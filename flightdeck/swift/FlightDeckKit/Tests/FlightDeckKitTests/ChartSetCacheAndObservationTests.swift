@@ -75,6 +75,14 @@ struct ChartSetCacheAndObservationTests {
         }
         #expect(store.chartSetCacheMissCount - missesAfterInstall == 1)
 
+        // A change in another folder says nothing about this one.
+        let missesBeforeOtherFolder = store.chartSetCacheMissCount
+        try ChartSheets.removeAllEditions(
+            of: "seattle", root: base.appendingPathComponent("other", isDirectory: true)
+        )
+        #expect(store.usVfrChartStatus(at: Self.now, sectionalRoot: sectionalRoot).isValidForUse)
+        #expect(store.chartSetCacheMissCount == missesBeforeOtherFolder)
+
         // Direct ChartSheets.remove must also invalidate immediately on the next read.
         try ChartSheets.remove(sheet, root: sectionalRoot)
         let missesBeforeRemoveRead = store.chartSetCacheMissCount

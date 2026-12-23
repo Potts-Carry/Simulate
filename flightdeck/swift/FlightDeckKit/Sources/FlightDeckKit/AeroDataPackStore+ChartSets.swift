@@ -25,10 +25,9 @@ extension AeroDataPackStore {
         for set: ChartSet,
         root: URL? = nil
     ) -> [ChartSheets.InstalledEntry] {
-        let resolvedRoot = root ?? set.defaultRootDirectory
-        let key = ChartSetSnapshotKey(set: set, rootPath: resolvedRoot.standardizedFileURL.path)
+        let key = ChartSetSnapshotKey(set: set, rootPath: ChartSheets.folderKey(of: set, root: root))
         let storeRev = chartSetRevisions[set] ?? 0
-        let diskRev = ChartSheets.diskMutationRevision(for: set)
+        let diskRev = ChartSheets.diskMutationRevision(for: set, root: root)
         if let cached = chartSetSnapshotCache[key],
            cached.storeRevision == storeRev,
            cached.diskMutationRevision == diskRev {
