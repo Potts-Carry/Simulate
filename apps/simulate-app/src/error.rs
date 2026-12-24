@@ -10,7 +10,7 @@ use sim_scenario::ScenarioError;
 use sim_spacetime::{SynodicError, TimeError};
 use sim_universe::UniverseError;
 
-use crate::flight::SolarSystemError;
+use crate::flight::{SolarSystemError, SystemsError};
 
 /// Typed errors raised while initialising, stepping, or compositing the cockpit app.
 #[derive(Debug, thiserror::Error)]
@@ -134,6 +134,15 @@ pub enum AppSimError {
     NpcScript {
         /// Diagnostic description.
         detail: String,
+    },
+    /// The systems of the aircraft flown could not be installed, or refused a step.
+    #[error("the systems of the aircraft {aircraft} cannot be flown")]
+    Systems {
+        /// Id of the aircraft's package.
+        aircraft: String,
+        /// What is wrong with them.
+        #[source]
+        fault: Box<SystemsError>,
     },
     /// Requested external hangar aircraft package was not loaded.
     #[error("external hangar aircraft '{aircraft_id}' not loaded")]

@@ -1,0 +1,99 @@
+//! Any aircraft on the bench, and the cockpit of one that has systems.
+
+use sim_aircraft_systems::Standing;
+use sim_avionics_bay::Fault;
+use sim_core::{ControlWork, CrewAction};
+
+use super::{AIRCRAFT, Bench, BenchError};
+use crate::vehicles::FreeFlightVehicle;
+
+/// The aircraft the simulator comes with that a pilot flies by hand.
+const BUILT_IN: [FreeFlightVehicle; 4] = [
+    FreeFlightVehicle::JsbsimC172,
+    FreeFlightVehicle::JsbsimC172p,
+    FreeFlightVehicle::JsbsimP38g,
+    FreeFlightVehicle::JsbsimWp3d,
+];
+
+impl Bench {
+    /// Begins a flight on the aircraft whose package has the id `aircraft`: one the
+    /// simulator comes with, or one from a folder of packages. It has the systems that a
+    /// maker of the equipment builds for it, and the avionics of a maker that it fits.
+    ///
+    /// # Errors
+    ///
+    /// Returns that there is no such aircraft, or why the flight could not begin: systems
+    /// that cannot be flown refuse it, with the reason.
+    pub fn take_aircraft(&mut self, aircraft: &str) -> Result<(), BenchError> {
+        self.flight
+            .liveries_mut()
+            .ensure_external_loaded(aircraft)?;
+        let liveries = self.flight.liveries();
+        let brought = liveries
+            .external_slot_by_id(aircraft)
+            .map(FreeFlightVehicle::External);
+        let vehicle = BUILT_IN
+            .into_iter()
+            .find(|vehicle| vehicle.aircraft_id() == Some(aircraft))
+            .or(brought)
+            .ok_or_else(|| BenchError::NoAircraft {
+                id: aircraft.to_owned(),
+            })?;
+        Ok(self.flight.select_vehicle(vehicle)?)
+    }
+
+    /// The id of the package of the aircraft on the bench.
+    #[must_use]
+    pub fn aircraft(&self) -> &str {
+        let flown = self.flight.free_vehicle();
+        flown
+            .and_then(|vehicle| self.flight.vehicle_aircraft_id(vehicle))
+            .unwrap_or(AIRCRAFT)
+    }
+
+    /// Has the crew work the control called `control` in the cockpit of the aircraft, from
+    /// the aircraft's next step on: a hand moves it, opens or shuts its guard, or lets it
+    /// go. The cockpit answers as the control allows, so a move that a shut guard keeps it
+    /// from does nothing. Returns `false` when the aircraft has no systems or no control
+    /// of that name.
+    pub fn work(&mut self, control: &str, work: ControlWork) -> bool {
+        let Some(id) = self.flight.control_called(control) else {
+            return false;
+        };
+        self.flight.work(CrewAction::WorkControl {
+            panel_id: id.panel,
+            control_id: id.control,
+            work,
+        })
+    }
+
+    /// Where the control called `control` stands, with everything the crew did up to the
+    /// aircraft's last step carried out. `None` when the aircraft has no systems or no
+    /// control of that name.
+    #[must_use]
+    pub fn standing(&self, control: &str) -> Option<Standing> {
+        let id = self.flight.control_called(control)?;
+        self.flight.standing(id)
+    }
+
+    /// What the systems of the aircraft tell under `name`, as their last step left it; for
+    /// a state, its place among the states the signal names. `None` when the aircraft has
+    /// no systems, for a name they do not tell, and where there is nothing to tell.
+    #[must_use]
+    pub fn signal(&self, name: &str) -> Option<f64> {
+        self.flight.signal(name)
+    }
+
+    /// What an instructor can break in the systems of the aircraft, with what is broken
+    /// now.
+    #[must_use]
+    pub fn systems_faults(&self) -> Vec<Fault> {
+        self.flight.systems_faults()
+    }
+
+    /// Breaks or mends the fault called `id` in the systems of the aircraft, from the
+    /// aircraft's next step on. Returns `false` when they have no fault of that name.
+    pub fn switch_systems_fault(&mut self, id: &str, active: bool) -> bool {
+        self.flight.switch_systems_fault(id, active)
+    }
+}

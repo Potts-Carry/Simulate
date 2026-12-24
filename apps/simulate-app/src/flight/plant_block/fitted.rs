@@ -1,0 +1,469 @@
+//! The systems of the aircraft flown, aboard the plant.
+//!
+//! They step on whole steps of the flight model, between the hands of the crew and the
+//! model's properties, and go back with the plant when a flight is taken back. In an
+//! aircraft that nobody equips with systems the plant steps as if there were no such file.
+
+use std::fmt;
+use std::sync::Arc;
+
+use sim_aircraft_systems::{
+    AirAround, Cockpit, ControlId, Effects, Installation, InstallationError, InstalledSystems,
+    Positions, SystemsInput,
+};
+use sim_atmosphere::AtmosphereSample;
+use sim_avionics_bay::{Fault, Signal};
+use sim_core::{
+    AntiIceControls, BlockError, ControlInputs, CrewAction, CrewStationPort, IcingEffects,
+    JsbsimFdmBlock, SimInstant, TickSpan,
+};
+use tracing::debug;
+
+use super::PlantBlock;
+use crate::error::AppSimError;
+
+/// Why the systems of an aircraft cannot be flown.
+#[derive(Debug, thiserror::Error)]
+pub enum SystemsError {
+    /// The maker could not build them, or what it handed over does not hold together.
+    #[error("the installation cannot be flown")]
+    Installation(#[from] InstallationError),
+    /// The systems do not step on whole steps of the flight model.
+    #[error(
+        "the systems step every {systems_s} s, which is no whole number of the flight model's steps of {model_s} s"
+    )]
+    Period {
+        /// The period of the systems, seconds.
+        systems_s: f64,
+        /// The step of the flight model, seconds.
+        model_s: f64,
+    },
+    /// The systems read or set properties by name, and the aircraft flies no flight model
+    /// that has them so.
+    #[error("the aircraft flies no flight model whose properties are read and set by name")]
+    NoModel,
+    /// The flight model refused the properties wired, or a value held.
+    #[error("the flight model refused what the systems read or hold")]
+    Model(#[source] Box<BlockError>),
+}
+
+impl SystemsError {
+    /// The refusal of a flight of `aircraft` for this reason.
+    pub(crate) fn refuses(self, aircraft: &str) -> AppSimError {
+        AppSimError::Systems {
+            aircraft: aircraft.to_owned(),
+            fault: Box::new(self),
+        }
+    }
+}
+
+fn model_refused(err: BlockError) -> SystemsError {
+    SystemsError::Model(Box::new(err))
+}
+
+/// A fault to break or mend, from the instant it is switched at.
+#[derive(Debug, Clone, PartialEq)]
+struct FaultSwitch {
+    at: SimInstant,
+    id: String,
+    active: bool,
+}
+
+/// What of an aircraft's systems goes back with the plant when a flight is taken back.
+pub(super) struct SavedSystems {
+    systems: Box<dyn InstalledSystems>,
+    positions: Positions,
+    port: CrewStationPort,
+    /// Faults that wait for their instant.
+    faults: Vec<FaultSwitch>,
+    /// The controls a hand has put at another detent since the systems last stepped.
+    fresh: Vec<ControlId>,
+    /// What the crew did with such a control since: it waits until the systems have seen
+    /// where the control stands, so that a press shorter than their period is not lost.
+    waiting: Vec<CrewAction>,
+    /// The instant the flight model's next step begins at.
+    at: SimInstant,
+    /// Steps of the flight model before the systems' next step.
+    until_step: u64,
+    /// What the systems' last step keeps free of ice.
+    protection: AntiIceControls,
+}
+
+impl Clone for SavedSystems {
+    fn clone(&self) -> Self {
+        Self {
+            systems: self.systems.copy(),
+            positions: self.positions.clone(),
+            port: self.port.clone(),
+            faults: self.faults.clone(),
+            fresh: self.fresh.clone(),
+            waiting: self.waiting.clone(),
+            at: self.at,
+            until_step: self.until_step,
+            protection: self.protection,
+        }
+    }
+}
+
+impl fmt::Debug for SavedSystems {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SavedSystems")
+            .field("positions", &self.positions)
+            .field("port", &self.port)
+            .field("faults", &self.faults)
+            .field("waiting", &self.waiting)
+            .field("at", &self.at)
+            .field("until_step", &self.until_step)
+            .field("protection", &self.protection)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The systems of the aircraft flown, with the cockpit they are worked from.
+pub struct Fitted {
+    aircraft: String,
+    cockpit: Arc<Cockpit>,
+    signals: Arc<[Signal]>,
+    /// Steps of the flight model in one step of the systems.
+    every: u64,
+    /// What the systems' last step stated.
+    effects: Effects,
+    live: SavedSystems,
+}
+
+/// The control a hand works by `action`.
+fn worked(action: &CrewAction) -> Option<ControlId> {
+    match *action {
+        CrewAction::WorkControl {
+            panel_id,
+            control_id,
+            ..
+        } => Some(ControlId {
+            panel: panel_id,
+            control: control_id,
+        }),
+        _ => None,
+    }
+}
+
+/// How many steps of a flight model that steps every `model` make one step of systems
+/// that step every `systems`.
+fn steps_in(systems: TickSpan, model: TickSpan) -> Result<u64, SystemsError> {
+    let every = match (systems.ticks_u128(), model.ticks_u128()) {
+        (0, _) | (_, 0) => None,
+        (long, short) if long.is_multiple_of(short) => u64::try_from(long / short).ok(),
+        _ => None,
+    };
+    every.ok_or(SystemsError::Period {
+        systems_s: systems.as_seconds(),
+        model_s: model.as_seconds(),
+    })
+}
+
+fn air_of(sample: &AtmosphereSample, true_airspeed_m_s: f64) -> AirAround {
+    AirAround {
+        temperature_k: sample.temperature_k,
+        pressure_pa: sample.pressure_pa,
+        density_kg_m3: sample.density_kg_m3,
+        true_airspeed_m_s,
+    }
+}
+
+impl Fitted {
+    /// Every control and indicator of the cockpit.
+    #[must_use]
+    pub fn cockpit(&self) -> &Cockpit {
+        &self.cockpit
+    }
+
+    /// Where each control stands, with everything the crew did up to the flight model's
+    /// last step carried out.
+    #[must_use]
+    pub fn positions(&self) -> &Positions {
+        &self.live.positions
+    }
+
+    /// What the systems tell under `name`, as their last step left it. `None` for a name
+    /// they do not tell, and where there is nothing to tell.
+    #[must_use]
+    pub fn signal(&self, name: &str) -> Option<f64> {
+        let place = self.signals.iter().position(|signal| signal.name == name)?;
+        self.live.systems.signals().get(place).copied().flatten()
+    }
+
+    /// What an instructor can break, with what is broken now.
+    #[must_use]
+    pub fn faults(&self) -> Vec<Fault> {
+        self.live.systems.faults()
+    }
+
+    /// Does in the cockpit what the systems stated, and keeps what they keep free of ice.
+    fn take_effects(&mut self) {
+        for effect in &self.effects.cockpit {
+            if let Err(refused) = self.cockpit.apply(&mut self.live.positions, effect) {
+                debug!(
+                    aircraft = %self.aircraft,
+                    ?effect,
+                    %refused,
+                    "the cockpit refused what the systems did in it"
+                );
+            }
+        }
+        self.live.protection = self.effects.protection;
+    }
+
+    /// Switches the faults whose instant has come.
+    fn switch_faults(&mut self) {
+        if self.live.faults.is_empty() {
+            return;
+        }
+        let at = self.live.at;
+        let (due, later): (Vec<FaultSwitch>, Vec<FaultSwitch>) =
+            std::mem::take(&mut self.live.faults)
+                .into_iter()
+                .partition(|switch| switch.at <= at);
+        self.live.faults = later;
+        for switch in due {
+            if !self.live.systems.switch_fault(&switch.id, switch.active) {
+                debug!(aircraft = %self.aircraft, id = %switch.id, "the systems have no such fault");
+            }
+        }
+    }
+
+    /// Carries out what the crew did up to this tick. What is done with a control that
+    /// stands at a detent the systems have not seen yet waits for their next step.
+    fn carry_out_due(&mut self) {
+        let due = self.live.port.take_due(self.live.at);
+        if due.is_empty() && self.live.waiting.is_empty() {
+            return;
+        }
+        let mut actions = std::mem::take(&mut self.live.waiting);
+        actions.extend(due.into_iter().map(|stamped| stamped.action));
+        for action in actions {
+            let control = worked(&action);
+            if control.is_some_and(|id| self.live.fresh.contains(&id)) {
+                self.live.waiting.push(action);
+                continue;
+            }
+            let before = control.and_then(|id| self.live.positions.detent(id));
+            match self.cockpit.carry_out(&mut self.live.positions, &action) {
+                Ok(()) => {
+                    let after = control.and_then(|id| self.live.positions.detent(id));
+                    if let Some(id) = control
+                        && before != after
+                    {
+                        self.live.fresh.push(id);
+                    }
+                }
+                Err(refused) => debug!(
+                    aircraft = %self.aircraft,
+                    ?action,
+                    %refused,
+                    "the cockpit refused what the crew did"
+                ),
+            }
+        }
+    }
+
+    /// One tick, ahead of the flight model's step: the faults and the crew's actions due by
+    /// now, then a step of the systems when one is due. Returns whether they stepped.
+    fn tick(
+        &mut self,
+        pilot: ControlInputs,
+        model: &[f64],
+        air: AirAround,
+        ice: IcingEffects,
+    ) -> bool {
+        self.switch_faults();
+        self.carry_out_due();
+        let due = self.live.until_step == 0;
+        if due {
+            self.effects.clear();
+            self.live.systems.step(
+                &SystemsInput {
+                    positions: &self.live.positions,
+                    pilot,
+                    model,
+                    air,
+                    ice,
+                },
+                &mut self.effects,
+            );
+            self.take_effects();
+            self.live.fresh.clear();
+            self.live.until_step = self.every.saturating_sub(1);
+        } else {
+            self.live.until_step = self.live.until_step.saturating_sub(1);
+        }
+        due
+    }
+}
+
+impl PlantBlock {
+    /// Puts the systems of `installation` aboard the aircraft `aircraft` at `now`, the
+    /// flight's first instant, before anything steps and before avionics are switched on.
+    /// The installation is checked, the properties it reads and sets are found in the
+    /// flight model, and the systems begin on the model as it was set up and on the air
+    /// around it; what they state then is held and done.
+    ///
+    /// # Errors
+    ///
+    /// [`AppSimError::Systems`] with the reason: an installation that does not hold
+    /// together, a period that is no whole number of the flight model's steps, a property
+    /// the model does not have, or a value it does not take.
+    pub fn fit(
+        &mut self,
+        aircraft: &str,
+        installation: Installation,
+        now: SimInstant,
+    ) -> Result<(), AppSimError> {
+        installation
+            .check()
+            .map_err(|err| SystemsError::from(err).refuses(aircraft))?;
+        let Installation {
+            cockpit,
+            positions,
+            wiring,
+            signals,
+            mut systems,
+            ..
+        } = installation;
+        let every =
+            steps_in(systems.period(), self.plant.period()).map_err(|err| err.refuses(aircraft))?;
+        match self.plant.open_fdm_mut() {
+            Some(fdm) => fdm
+                .wire(&wiring.read, &wiring.set)
+                .map_err(|err| model_refused(err).refuses(aircraft))?,
+            None if wiring.read.is_empty() && wiring.set.is_empty() => {}
+            None => return Err(SystemsError::NoModel.refuses(aircraft)),
+        }
+        let (_, _, sample, tas_m_s) = self.air_around();
+        let mut effects = Effects::for_wiring(&wiring);
+        let none: &[f64] = &[];
+        systems.begin(
+            &SystemsInput {
+                positions: &positions,
+                pilot: ControlInputs::default(),
+                model: self.plant.open_fdm().map_or(none, JsbsimFdmBlock::wired),
+                air: air_of(&sample, tas_m_s),
+                ice: self.latest_icing.get(),
+            },
+            &mut effects,
+        );
+        let mut fitted = Fitted {
+            aircraft: aircraft.to_owned(),
+            cockpit,
+            signals,
+            every,
+            effects,
+            live: SavedSystems {
+                systems,
+                positions,
+                port: CrewStationPort::new(),
+                faults: Vec::new(),
+                fresh: Vec::new(),
+                waiting: Vec::new(),
+                at: now,
+                until_step: 0,
+                protection: AntiIceControls::default(),
+            },
+        };
+        fitted.take_effects();
+        if let Some(fdm) = self.plant.open_fdm_mut() {
+            fdm.hold_wired(&fitted.effects.model)
+                .map_err(|err| model_refused(err).refuses(aircraft))?;
+        }
+        self.fitted = Some(fitted);
+        Ok(())
+    }
+
+    /// The systems of the aircraft; none in one that nobody equips with them.
+    #[must_use]
+    pub fn fitted(&self) -> Option<&Fitted> {
+        self.fitted.as_ref()
+    }
+
+    /// Queues what the crew does at `at`, to be carried out at the first step of the
+    /// flight model that begins at or after it. `false`, and nothing queued, in an
+    /// aircraft without systems and for an instant that has passed.
+    pub fn submit_work(&mut self, at: SimInstant, action: CrewAction) -> bool {
+        let Some(fitted) = self.fitted.as_mut() else {
+            return false;
+        };
+        match fitted.live.port.submit(at, action) {
+            Ok(()) => true,
+            Err(err) => {
+                debug!(aircraft = %fitted.aircraft, %err, "the crew's action was not taken");
+                false
+            }
+        }
+    }
+
+    /// Queues the fault called `id` to be broken or mended at `at`. `false`, and nothing
+    /// queued, when the systems have no fault of that name.
+    pub fn queue_systems_fault(&mut self, at: SimInstant, id: &str, active: bool) -> bool {
+        let Some(fitted) = self.fitted.as_mut() else {
+            return false;
+        };
+        let known = fitted.faults().iter().any(|fault| fault.id == id);
+        if known {
+            fitted.live.faults.push(FaultSwitch {
+                at,
+                id: id.to_owned(),
+                active,
+            });
+        }
+        known
+    }
+
+    /// The systems as they are now, to keep with a snapshot of the plant.
+    pub(super) fn saved_systems(&self) -> Option<SavedSystems> {
+        self.fitted.as_ref().map(|fitted| fitted.live.clone())
+    }
+
+    /// Returns to the systems a snapshot kept.
+    pub(super) fn restore_systems(&mut self, saved: Option<&SavedSystems>) {
+        if let (Some(fitted), Some(saved)) = (self.fitted.as_mut(), saved) {
+            fitted.live = saved.clone();
+        }
+    }
+
+    /// The flight model has flown the step the systems were ticked for: the next begins a
+    /// period later.
+    pub(super) fn systems_flown(&mut self) {
+        if let Some(fitted) = self.fitted.as_mut() {
+            fitted.live.at = fitted.live.at.advanced(self.plant.period());
+        }
+    }
+
+    /// One tick of the systems, ahead of the flight model's step that begins now and with
+    /// the air it flies in: what the crew did is carried out, the systems step when they
+    /// are due, and what they state for the flight model is held from this step on.
+    /// Returns what they keep free of ice; `None` in an aircraft without systems.
+    pub(super) fn step_systems(
+        &mut self,
+        pilot: &ControlInputs,
+        sample: &AtmosphereSample,
+        tas_m_s: f64,
+    ) -> Result<Option<AntiIceControls>, BlockError> {
+        let Some(fitted) = self.fitted.as_mut() else {
+            return Ok(None);
+        };
+        let none: &[f64] = &[];
+        let model = self.plant.open_fdm().map_or(none, JsbsimFdmBlock::wired);
+        let ice = self.latest_icing.get();
+        let stepped = fitted.tick(*pilot, model, air_of(sample, tas_m_s), ice);
+        let protection = fitted.live.protection;
+        let held = match self.plant.open_fdm_mut() {
+            Some(fdm) if stepped => fdm.hold_wired(&fitted.effects.model),
+            _ => Ok(()),
+        };
+        match held {
+            Ok(()) => Ok(Some(protection)),
+            Err(err) => {
+                let aircraft = fitted.aircraft.clone();
+                Err(self.refuse(model_refused(err).refuses(&aircraft)))
+            }
+        }
+    }
+}

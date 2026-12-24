@@ -21,6 +21,23 @@ impl Flight {
         &mut self.liveries
     }
 
+    /// Imports the aircraft packages in each of `dirs`, folders a program brings with it.
+    /// In a browser there are no folders to read: they are passed over with a warning.
+    pub(crate) fn bring_packages(&mut self, dirs: &[std::path::PathBuf]) {
+        #[cfg(not(target_arch = "wasm32"))]
+        for dir in dirs {
+            let imported = self.liveries.import_package_dir(dir);
+            tracing::info!(folder = %dir.display(), ?imported, "read a folder of aircraft packages");
+        }
+        #[cfg(target_arch = "wasm32")]
+        if !dirs.is_empty() {
+            tracing::warn!(
+                folders = dirs.len(),
+                "folders of aircraft packages cannot be read in a browser"
+            );
+        }
+    }
+
     /// Selects `livery_id` (or `tail_code`) on `aircraft_id`.
     #[cfg(test)]
     pub fn select_livery(

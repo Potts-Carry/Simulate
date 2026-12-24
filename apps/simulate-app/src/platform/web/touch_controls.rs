@@ -227,6 +227,7 @@ impl TouchCockpit {
         mapper.set(sim_input::Control::Pitch, 0.0);
         mapper.set(sim_input::Control::Yaw, 0.0);
         flight.update_system_controls(|sys| sys.wheel_brake_norm = 0.0);
+        flight.take_hands_off();
     }
 
     /// Writes active touch/gyro controls into `mapper` and drains queued UI actions.

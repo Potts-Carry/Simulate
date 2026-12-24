@@ -17,6 +17,7 @@ use crate::vehicles::FreeFlightVehicle;
 use crate::weather_rig::WeatherRig;
 use crate::world_surface::WorldSurfaceHandle;
 
+mod aircraft_systems;
 mod airport_spawn;
 mod avionics_bay;
 mod display;
@@ -63,7 +64,7 @@ pub use manual::SpawnMode;
 use mode::{FreeSpawn, Mode};
 pub use pacing::{PacingMonitor, PacingSession, PacingStats};
 use panel_gauges::PanelGauges;
-pub use plant_block::X500Command;
+pub use plant_block::{SystemsError, X500Command};
 use radio_sets::RadioSets;
 pub use readouts::ChainReadout;
 use rewind::{RewindHistory, seconds};
@@ -118,6 +119,8 @@ pub struct Flight {
     page: Option<crate::vehicles::PageFeed>,
     /// The avionics installed in the aircraft, and who may install them.
     bay: avionics_bay::AvionicsBay,
+    /// Who builds the systems of aircraft, and the hands on the cockpit of the one flown.
+    systems: aircraft_systems::SystemsCrew,
     /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
     gimbal_articulation: [f64; 4],
 }
@@ -191,6 +194,7 @@ impl Flight {
             radio: RadioSets::default(),
             page: None,
             bay: avionics_bay::AvionicsBay::default(),
+            systems: aircraft_systems::SystemsCrew::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
@@ -271,6 +275,7 @@ impl Flight {
         self.gauges = PanelGauges::for_flight(self)?;
         self.fit_radio_sets()?;
         self.power_up_avionics();
+        self.forget_hands();
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = self.capture_checkpoint()

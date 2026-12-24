@@ -388,6 +388,7 @@ impl Keyboard {
                 }
             });
         }
+        flight.take_hands_off();
         *self = Self::default();
     }
 

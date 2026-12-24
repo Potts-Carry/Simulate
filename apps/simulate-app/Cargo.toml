@@ -31,6 +31,7 @@ indicate-instrument-glyphs = { workspace = true }
 indicate-instrument-scene = { workspace = true }
 mbd-airdata = { workspace = true }
 mbd-core = { workspace = true }
+sim-aircraft-systems = { workspace = true }
 sim-apollo = { workspace = true }
 sim-analysis = { workspace = true }
 sim-atmosphere = { workspace = true }

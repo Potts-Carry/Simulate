@@ -230,7 +230,8 @@ impl FreeWorld {
             .map(|plant| &plant.session)
     }
 
-    fn session_mut(&mut self) -> Option<&mut SimSession<PlantBlock>> {
+    /// The ownship's session, for what is put in its plant between two steps.
+    pub(super) fn session_mut(&mut self) -> Option<&mut SimSession<PlantBlock>> {
         self.universe
             .local_mut::<SessionPlant>(OWNSHIP)
             .map(|plant| &mut plant.session)

@@ -88,6 +88,7 @@ impl Flight {
             radio: super::radio_sets::RadioSets::default(),
             page: Some(feed),
             bay: super::avionics_bay::AvionicsBay::default(),
+            systems: super::aircraft_systems::SystemsCrew::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;

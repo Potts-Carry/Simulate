@@ -92,6 +92,7 @@ sim-airspace = { path = "crates/sim-airspace" }
 sim-analysis = { path = "crates/sim-analysis" }
 sim-analysis-contract = { path = "crates/sim-analysis-contract" }
 sim-atmosphere = { path = "crates/sim-atmosphere" }
+sim-aircraft-systems = { path = "crates/sim-aircraft-systems" }
 sim-avionics-bay = { path = "crates/sim-avionics-bay" }
 sim-aviate = { path = "adapters/sim-aviate" }
 sim-bodies = { path = "crates/sim-bodies" }
