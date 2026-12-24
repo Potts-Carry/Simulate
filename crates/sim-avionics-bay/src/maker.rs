@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sim_geo::Geodetic;
 
-use crate::InstalledAvionics;
+use crate::{InstalledAvionics, Signal};
 
 /// The aircraft flown, as far as it decides what is installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +38,10 @@ pub struct PowerOn {
     pub on_for_s: f64,
     /// The ground of the simulated world.
     pub ground: Ground,
+    /// What the aircraft's systems tell by names of their own, in the order of
+    /// [`Readings::signals`](crate::Readings::signals). It stays as it is for as long as
+    /// the set has power. Empty in an aircraft without systems.
+    pub signals: Arc<[Signal]>,
 }
 
 /// Height of the ground above mean sea level, metres, where it is known.

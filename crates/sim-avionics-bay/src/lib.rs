@@ -6,6 +6,11 @@
 //! answers with a [`ServoDemand`], which the aircraft's flight controller flies. Its route,
 //! the keys that stand for its knobs and its faults pass through [`InstalledAvionics`] too.
 //!
+//! An aircraft with systems of its own tells more than its sensors: voltages, where valves
+//! stand, what runs. The names of those signals are given with the power
+//! ([`PowerOn::signals`]) and their values at every step ([`Readings::signals`]); a set
+//! finds the ones it reads with [`Wanted`].
+//!
 //! The radio aboard is the maker's: a set receives what [`Readings::antenna`] picks up in the
 //! world [`Readings::around`] it, as the aircraft's own receivers do.
 //!
@@ -21,6 +26,8 @@ mod route;
 mod servo;
 mod signal;
 mod traffic;
+mod untold;
+mod wanted;
 
 pub use avionics::InstalledAvionics;
 pub use fault::Fault;
@@ -31,3 +38,5 @@ pub use route::RoutePoint;
 pub use servo::{AxisDemand, ServoDemand, ServoReport, TrimSwitch, YokeButtons};
 pub use signal::{Signal, SignalKind};
 pub use traffic::HeardTraffic;
+pub use untold::{Untold, Why};
+pub use wanted::Wanted;

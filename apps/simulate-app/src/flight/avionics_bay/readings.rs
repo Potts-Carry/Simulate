@@ -87,6 +87,7 @@ impl Flight {
             traffic: &traffic,
             weather: &weather,
             servos: self.servo_report().unwrap_or_default(),
+            signals: self.told(),
         });
         self.queue_servos(asked, period);
     }
