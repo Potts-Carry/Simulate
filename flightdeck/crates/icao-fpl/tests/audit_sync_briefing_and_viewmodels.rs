@@ -249,6 +249,31 @@ fn headless_viewmodels_drive_all_editors_and_forms() {
 }
 
 #[test]
+fn an_ifr_plan_offers_the_same_altitude_flown_vfr() {
+    let uid = UserId::new("u-sfra").unwrap();
+    let vehicle = sync_vehicle(&uid).unwrap();
+    let pilot = PilotProfile::new(uid.clone());
+    let id = PlanId::new("vm-sfra").unwrap();
+    let rec = FlightPlanRecord::new_draft(id, uid, &vehicle, &pilot, T0);
+    let set = |form: &FlightPlanFormState, rules: FlightRules, level: &str| {
+        let value = level.to_owned();
+        form.clone()
+            .reduce(FlightPlanFormAction::SetFlightRules { rules }, T0)
+            .reduce(FlightPlanFormAction::SetCruisingLevel { value }, T0)
+    };
+    let form = FlightPlanFormState::new(rec, AuthSessionGate::SignedOut, T0);
+
+    let ifr = set(&form, FlightRules::Ifr, "A055");
+    assert_eq!(ifr.other_vfr_level.as_deref(), Some("VFR/055"));
+    let vfr = set(&ifr, FlightRules::Ifr, "VFR/055");
+    assert_eq!(vfr.record.plan.cruising_level.to_icao(), "VFR/055");
+    assert_eq!(vfr.other_vfr_level.as_deref(), Some("A055"));
+
+    assert_eq!(set(&form, FlightRules::Vfr, "A055").other_vfr_level, None);
+    assert_eq!(set(&form, FlightRules::Ifr, "F210").other_vfr_level, None);
+}
+
+#[test]
 fn vehicle_editor_preserves_bundeswehr_tail_and_reports_colors_that_cannot_be_sent() {
     let uid = UserId::new("u-bw").unwrap();
     let v = UserVehicle {

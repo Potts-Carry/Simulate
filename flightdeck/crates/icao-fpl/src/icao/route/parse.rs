@@ -193,28 +193,24 @@ const fn is_valid_change_point(point: &RouteToken) -> bool {
     )
 }
 
+/// Length of the speed at the start of `<speed><level>`.
+///
+/// A speed in knots may have three digits when a letter starts the level. Digits alone are read as
+/// four of speed and three of level, the only way to tell them apart.
 fn speed_prefix_len(right: &str) -> Option<usize> {
-    if right.starts_with('M')
-        && right
-            .get(1..4)
-            .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some(4);
-    }
-    if right.starts_with(['N', 'K'])
-        && right
-            .get(1..5)
-            .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some(5);
-    }
-    if right
-        .get(0..4)
-        .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some(4);
-    }
-    None
+    let unit_len = usize::from(right.starts_with(['N', 'K', 'M']));
+    let number = right.get(unit_len..)?;
+    let digits = number.bytes().take_while(u8::is_ascii_digit).count();
+    let level = number.get(digits..)?;
+    let digits = match right.as_bytes().first()? {
+        b'M' if digits >= 3 => 3,
+        b'M' => return None,
+        _ if digits >= 4 => 4,
+        b'K' => return None,
+        _ if digits == 3 && level.starts_with(['A', 'F', 'M', 'S', 'V']) => 3,
+        _ => return None,
+    };
+    Some(unit_len.saturating_add(digits))
 }
 
 fn level_prefix_len(s: &str) -> Option<usize> {

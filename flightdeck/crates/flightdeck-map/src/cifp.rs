@@ -6,6 +6,7 @@ pub mod assemble;
 pub mod models;
 pub mod parser;
 pub mod procedures;
+pub mod route_procedure;
 pub mod splice;
 
 pub use models::{
@@ -14,4 +15,5 @@ pub use models::{
     SpliceProcedureRequest, SpliceProcedureResult,
 };
 pub use parser::CifpDatabase;
+pub use route_procedure::{RouteProcedure, RouteProcedureRequest};
 pub use splice::{splice_procedure_waypoints, tokenize_route_tokens};

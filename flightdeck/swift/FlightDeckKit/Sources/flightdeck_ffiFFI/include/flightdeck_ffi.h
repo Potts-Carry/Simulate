@@ -655,6 +655,9 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
     const char *note_utf8,
     int64_t now_unix
 );
+FlightDeckByteBuffer flightdeck_fpl_read_form_text_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_show_form_text_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_form_text_unit_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
 FlightDeckByteBuffer flightdeck_fpl_parse_atc_amendment_json(
     const uint8_t *raw_ptr,
@@ -911,6 +914,10 @@ FlightDeckByteBuffer flightdeck_cifp_transition_legs_json(
     size_t leg_count
 );
 FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
+    const FlightDeckCifpDb *handle,
+    const char *request_json
+);
+FlightDeckByteBuffer flightdeck_cifp_follow_route_procedure_json(
     const FlightDeckCifpDb *handle,
     const char *request_json
 );

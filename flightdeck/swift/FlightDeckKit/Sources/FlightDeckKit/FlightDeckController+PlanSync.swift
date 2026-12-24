@@ -415,34 +415,26 @@ extension FlightDeckController {
     /// Resolves and inserts `tokens` into `slot` (appending when `index` is `nil`).
     public func appendTokens(_ tokens: [String], to slot: PlanSlotId, at index: Int? = nil) {
         let base = waypoints(for: slot)
-        let depHint: String?
-        let destHint: String?
-        if slot == .alternate1 || slot == .alternate2 {
-            depHint = authoritativePlanRecord?.plan.destination?.icaoString
-            destHint = nil
-        } else {
-            depHint = nil
-            destHint = nil
+        let place = index.flatMap { base.indices.contains($0) ? $0 : nil } ?? base.count
+        let isAlternate = slot == .alternate1 || slot == .alternate2
+        let result = resolveRouteTokensInternal(
+            tokens,
+            from: .typed,
+            onto: Array(base[..<place]),
+            departureHint: isAlternate ? authoritativePlanRecord?.plan.destination?.icaoString : nil,
+            destinationHint: Self.destination(of: base[place...])
+        )
+        mutateSlot(slot, waypoints: result.updated + base[place...])
+        if slot == .standby {
+            standbyUnresolvedTokens = result.unresolved
+        } else if slot == .active {
+            activeRouteUnresolvedTokens = result.unresolved
         }
-        if let index, index >= 0, index < base.count {
-            let prefix = Array(base[..<index])
-            let suffix = Array(base[index...])
-            let res = resolveRouteTokensInternal(tokens, from: .typed, onto: prefix, departureHint: depHint, destinationHint: destHint)
-            mutateSlot(slot, waypoints: res.updated + suffix)
-            if slot == .standby {
-                standbyUnresolvedTokens = res.unresolved
-            } else if slot == .active {
-                activeRouteUnresolvedTokens = res.unresolved
-            }
-        } else {
-            let res = resolveRouteTokensInternal(tokens, from: .typed, onto: base, departureHint: depHint, destinationHint: destHint)
-            mutateSlot(slot, waypoints: res.updated)
-            if slot == .standby {
-                standbyUnresolvedTokens = res.unresolved
-            } else if slot == .active {
-                activeRouteUnresolvedTokens = res.unresolved
-            }
-        }
+    }
+
+    /// Where a route with these points at its end goes.
+    static func destination(of points: ArraySlice<FlightPlanWaypoint>) -> String? {
+        points.last { $0.kind == .airport }?.ident
     }
 
     /// Stages a diversion to `alternate1` or `alternate2` into `standby` without overwriting the active plan.
@@ -662,6 +654,7 @@ extension FlightDeckController {
         var unresolved: [String] = []
         var expandedSummaries: [String] = []
         var pendingModifier: String?
+        var nextPointTag: String?
         let cifpDb = activeCifpDatabase
 
         var idx = 0
@@ -700,6 +693,8 @@ extension FlightDeckController {
                 idx += 1
                 continue
             }
+            let departureTag = nextPointTag
+            nextPointTag = nil
 
             if let db = cifpDb,
                let entryWp = updated.last,
@@ -729,18 +724,9 @@ extension FlightDeckController {
                 let exitParts = extractBasePointAndSlc(parsed: nextParsed, fallback: nextAltSplit.baseIdent)
                 if let expanded = db.expandAirway(routeIdent: tokenBody, from: entryWp.ident, to: exitParts.baseIdent, includeEntry: false),
                    !expanded.isEmpty {
-                    var enriched = expanded.map { enrichCifpWaypoint($0) }
-                    if let lastIdx = enriched.indices.last {
-                        if let slc = exitParts.speedLevelChange {
-                            enriched[lastIdx].speedLevelChange = slc
-                        }
-                        if let alt = nextAltSplit.constraint {
-                            enriched[lastIdx].altitudeConstraint = alt
-                            enriched[lastIdx].altitudeConstraintTag = alt.conciseLabel
-                            recordPanelWaypointMetadata(enriched[lastIdx])
-                        }
-                    }
+                    let enriched = expanded.map { enrichCifpWaypoint($0) }
                     updated.append(contentsOf: enriched)
+                    applyChanges(in: nextRaw, to: &updated)
                     expandedSummaries.append("\(tokenBody) (\(enriched.count) fixes → \(exitParts.baseIdent))")
                     pendingModifier = nil
                     idx += 2
@@ -748,54 +734,23 @@ extension FlightDeckController {
                 }
             }
 
-            if let db = cifpDb {
-                let depCode = departureHint ?? updated.first(where: { $0.kind == .airport })?.ident
-                if let depCode,
-                   let sidMatch = db.procedures(forAirport: depCode, kind: .sid).first(where: {
-                       $0.procedureIdent.caseInsensitiveCompare(tokenBody) == .orderedSame
-                   }) {
-                    let nextCandidate = (idx + 1 < flatTokens.count) ? flatTokens[idx + 1].uppercased() : nil
-                    let validTrans = nextCandidate.flatMap { cand in
-                        sidMatch.enrouteOrFeederTransitions.first { $0.ident.uppercased() == cand }?.ident
-                    }
-                    let assembled = db.assembleProcedure(for: sidMatch, enrouteOrFeederTransitionIdent: validTrans)
-                    if !assembled.waypoints.isEmpty {
-                        let spliced = CifpRustBridge.spliceProcedureWaypoints(
-                            currentWaypoints: updated,
-                            procedure: sidMatch,
-                            rawLegs: assembled.waypoints,
-                            airportWaypoint: nil
-                        )
-                        updated = spliced.waypoints
-                        expandedSummaries.append("SID \(sidMatch.procedureIdent)")
-                        pendingModifier = nil
-                        idx += (validTrans != nil ? 2 : 1)
-                        continue
-                    }
+            if let followed = cifpDb?.followRouteProcedure(
+                tokenBody,
+                after: updated,
+                nextWords: Array(flatTokens[(idx + 1)...]),
+                departure: departureHint,
+                destination: destinationHint
+            ) {
+                updated = followed.waypoints.map { $0.toSwift() }
+                expandedSummaries.append(followed.title)
+                pendingModifier = nil
+                nextPointTag = followed.nextPointTag
+                idx += followed.wordsUsed
+                if followed.wordsUsed > 0 {
+                    applyChanges(in: flatTokens[idx], to: &updated)
                 }
-                if let destCode = destinationHint,
-                   let starMatch = db.procedures(forAirport: destCode, kind: .star).first(where: {
-                       $0.procedureIdent.caseInsensitiveCompare(tokenBody) == .orderedSame
-                   }) {
-                    let prevIdent = updated.last?.ident.uppercased()
-                    let validTrans = prevIdent.flatMap { prev in
-                        starMatch.enrouteOrFeederTransitions.first { $0.ident.uppercased() == prev }?.ident
-                    }
-                    let assembled = db.assembleProcedure(for: starMatch, enrouteOrFeederTransitionIdent: validTrans)
-                    if !assembled.waypoints.isEmpty {
-                        let spliced = CifpRustBridge.spliceProcedureWaypoints(
-                            currentWaypoints: updated,
-                            procedure: starMatch,
-                            rawLegs: assembled.waypoints,
-                            airportWaypoint: nil
-                        )
-                        updated = spliced.waypoints
-                        expandedSummaries.append("STAR \(starMatch.procedureIdent)")
-                        pendingModifier = nil
-                        idx += 1
-                        continue
-                    }
-                }
+                idx += 1
+                continue
             }
 
             let ref = updated.last
@@ -809,6 +764,10 @@ extension FlightDeckController {
                 if let mod = pendingModifier {
                     wp.routeModifier = appendModifier(wp.routeModifier, mod)
                     pendingModifier = nil
+                }
+                if let departureTag, wp.kind != .airport {
+                    wp.airwayOrProcedureTag = departureTag
+                    wp.joinsProcedure = true
                 }
                 let prevKey = updated.last?.icaoDefinition ?? updated.last?.ident
                 let nextKey = wp.icaoDefinition ?? wp.ident
@@ -826,6 +785,21 @@ extension FlightDeckController {
     }
 
     // MARK: - Private Helpers
+
+    /// Sets the speed, level and altitude that `word` gives its point on the last point of `route`.
+    private func applyChanges(in word: String, to route: inout [FlightPlanWaypoint]) {
+        guard let last = route.indices.last else { return }
+        let split = RouteAsciiInput.splitWaypointAndAltitude(word)
+        let parsed = (try? FplBridge.parseIcaoRoute(split.baseIdent))?.tokens.first
+        if let change = extractBasePointAndSlc(parsed: parsed, fallback: split.baseIdent).speedLevelChange {
+            route[last].speedLevelChange = change
+        }
+        if let altitude = split.constraint {
+            route[last].altitudeConstraint = altitude
+            route[last].altitudeConstraintTag = altitude.conciseLabel
+            recordPanelWaypointMetadata(route[last])
+        }
+    }
 
     private func ensureOrBuildAuthoritativeRecord(nowUnix: Int64) -> FlightPlanRecord {
         if let existing = activeFlightPlanRecord {
@@ -939,7 +913,8 @@ extension FlightDeckController {
             currentWaypoints: waypoints,
             procedure: proc,
             rawLegs: assembled.waypoints,
-            airportWaypoint: nil
+            airportWaypoint: nil,
+            keepsEnds: true
         )
         let sel = LoadedProcedureSelection(
             kind: proc.kind,

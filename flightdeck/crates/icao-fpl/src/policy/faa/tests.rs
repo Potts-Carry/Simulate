@@ -127,7 +127,7 @@ fn wrong_content_gets_the_rule_instead() {
     );
     assert_eq!(
         message_at(ValidationField::Field18Dep, misspell),
-        "Say where the departure is, because ZZZZ does not name a place."
+        "Say in DEP/ where the departure is, because ZZZZ does not name a place."
     );
     assert!(message_at(ValidationField::Route, misspell).starts_with("'MERIT//' is not a fix"));
 }

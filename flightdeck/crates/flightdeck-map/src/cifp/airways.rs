@@ -363,5 +363,6 @@ fn make_airway_waypoint(route_ident: &str, fx: &RawAirwayFix) -> FlightPlanWaypo
         speed_level_change: None,
         route_modifier: None,
         tot_utc_s: None,
+        joins_procedure: false,
     }
 }

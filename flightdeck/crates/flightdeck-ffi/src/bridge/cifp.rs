@@ -6,11 +6,12 @@ use core::slice;
 use std::path::Path;
 
 use flightdeck_map::cifp::{
-    AssembleProcedureRequest, CifpDatabase, SpliceProcedureRequest, splice_procedure_waypoints,
+    AssembleProcedureRequest, CifpDatabase, RouteProcedureRequest, SpliceProcedureRequest,
+    splice_procedure_waypoints,
 };
 
 use super::FlightDeckByteBuffer;
-use super::fpl::{json_err, json_ok, read_str};
+use super::fpl::{json_err, json_ok, read_json, read_str};
 
 /// Opaque heap-owned [`CifpDatabase`] handle transferred across the C ABI.
 pub struct FlightDeckCifpDb {
@@ -247,6 +248,28 @@ pub unsafe extern "C" fn flightdeck_cifp_assemble_procedure_json(
         Err(err) => return json_err("ParseError", err),
     };
     json_ok(&inner.db.assemble_procedure(&req))
+}
+
+/// Follows the departure or the arrival that a word of route text names. The JSON is `null` when the
+/// word names neither at the airports of the flight.
+///
+/// # Safety
+///
+/// `handle` must be valid or `NULL`; `request_json` must be null or NUL-terminated UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_cifp_follow_route_procedure_json(
+    handle: *const FlightDeckCifpDb,
+    request_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    let Some(inner) = (unsafe { handle.as_ref() }) else {
+        return json_err("NullHandle", "CIFP handle is null");
+    };
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<RouteProcedureRequest>(request_json, "request_json") } {
+        Ok(request) => json_ok(&inner.db.follow_route_procedure(&request)),
+        Err(reply) => reply,
+    }
 }
 
 /// Splices assembled SID/STAR/Approach legs into an existing route waypoint list.

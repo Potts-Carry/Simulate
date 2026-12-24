@@ -632,6 +632,7 @@ public enum FlightPlanRustBridge {
         let speedLevelChange: String?
         let routeModifier: String?
         let totUtcS: Int64?
+        let joinsProcedure: Bool
 
         init(_ wp: FlightPlanWaypoint) {
             id = wp.id.uuidString
@@ -655,10 +656,11 @@ public enum FlightPlanRustBridge {
             speedLevelChange = wp.speedLevelChange
             routeModifier = wp.routeModifier
             totUtcS = wp.totUtcS
+            joinsProcedure = wp.joinsProcedure
         }
 
         func toSwift() -> FlightPlanWaypoint {
-            FlightPlanWaypoint(
+            var waypoint = FlightPlanWaypoint(
                 id: UUID(uuidString: id) ?? UUID(),
                 pointKey: pointKey,
                 ident: ident,
@@ -681,6 +683,8 @@ public enum FlightPlanRustBridge {
                 routeModifier: routeModifier,
                 totUtcS: totUtcS
             )
+            waypoint.joinsProcedure = joinsProcedure
+            return waypoint
         }
 
         static func wireKind(_ kind: WaypointKind) -> String {

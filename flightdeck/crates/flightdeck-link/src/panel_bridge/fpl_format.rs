@@ -351,15 +351,13 @@ fn parse_slash_lat_lon(token: &str) -> Option<(f64, f64)> {
     }
 }
 
+/// Whether `token` is a number with a unit or a time. Fixes such as `CRAFT` end like units.
 fn is_foreflight_metadata_token(token: &str) -> bool {
     let lower = token.to_ascii_lowercase();
-    lower.ends_with("kts")
-        || lower.ends_with("kt")
-        || lower.ends_with("mph")
-        || lower.ends_with("gph")
-        || lower.ends_with("pph")
-        || lower.ends_with("lph")
-        || lower.ends_with("ft")
+    ["kts", "kt", "mph", "gph", "pph", "lph", "ft"]
+        .iter()
+        .filter_map(|unit| lower.strip_suffix(unit))
+        .any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
         || (lower.ends_with('z') && lower.contains('t') && lower.len() >= 15)
 }
 

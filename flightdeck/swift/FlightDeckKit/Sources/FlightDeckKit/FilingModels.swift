@@ -575,6 +575,11 @@ public enum CruisingLevel: Codable, Sendable, Equatable {
         }
     }
 
+    /// Whether an IFR plan flies this altitude VFR.
+    public var isVfrAltitude: Bool {
+        if case .vfrAltitudeHundredsFt = self { true } else { false }
+    }
+
     public var icaoString: String {
         switch self {
         case let .altitudeHundredsFt(v): return String(format: "A%03d", v)
@@ -1846,6 +1851,8 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
     public var authBlockedReason: String?
     public var canEditFlightRules: Bool
     public var allowVfrNnnLevel: Bool
+    /// Level that changes an IFR plan between `Annn` and `VFR/nnn` at the same altitude.
+    public var otherVfrLevel: String?
     public var requiresDepField18: Bool
     public var requiresDestField18: Bool
     public var requiresAltnField18: Bool
@@ -1873,6 +1880,7 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
         self.authBlockedReason = try c.decodeIfPresent(String.self, forKey: .authBlockedReason)
         self.canEditFlightRules = try c.decode(Bool.self, forKey: .canEditFlightRules)
         self.allowVfrNnnLevel = try c.decode(Bool.self, forKey: .allowVfrNnnLevel)
+        self.otherVfrLevel = try c.decodeIfPresent(String.self, forKey: .otherVfrLevel)
         self.requiresDepField18 = try c.decode(Bool.self, forKey: .requiresDepField18)
         self.requiresDestField18 = try c.decode(Bool.self, forKey: .requiresDestField18)
         self.requiresAltnField18 = try c.decode(Bool.self, forKey: .requiresAltnField18)

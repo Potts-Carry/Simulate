@@ -2,9 +2,11 @@
 //! waypoint splicing with Longest-Common-Suffix deduplication and runway hint matching.
 
 use crate::flight_plan::{
-    FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind, normalize_ascii_route_ident,
+    FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind, is_arrival_point,
+    is_departure_point, normalize_ascii_route_ident, remove_arrival, remove_departure,
 };
 
+use super::assemble::apply_partial_slices;
 use super::models::{SpliceProcedureRequest, SpliceProcedureResult};
 
 /// Normalizes route token strings and expands dot-chained airway expressions (`SBJ.V3.MXE` -> `["SBJ", "V3", "MXE"]`)
@@ -61,7 +63,17 @@ pub fn splice_procedure_waypoints(req: &SpliceProcedureRequest) -> SpliceProcedu
 
 fn splice_sid(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
     let mut current = req.current_waypoints.clone();
-    current.retain(|w| !w.airway_or_procedure_tag.starts_with("SID "));
+    let mut legs = req.raw_legs.clone();
+    if req.keeps_ends {
+        let exit = current
+            .iter()
+            .rfind(|w| w.airway_or_procedure_tag == req.short_badge);
+        apply_partial_slices(&mut legs, None, exit.map(|w| w.ident.as_str()));
+    }
+    if let Some((_, on_the_way)) = legs.split_last() {
+        leave_points_to(on_the_way, &mut current, is_departure_point);
+    }
+    remove_departure(&mut current);
     let insert_at =
         if let Some(dep_idx) = current.iter().position(|w| w.kind == WaypointKind::Airport) {
             dep_idx.wrapping_add(1)
@@ -71,39 +83,65 @@ fn splice_sid(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
         } else {
             0
         };
-    let mut to_insert = req.raw_legs.clone();
-    if let Some(prev_idx) = insert_at.checked_sub(1)
-        && current.get(prev_idx).map(|w| &w.ident) == to_insert.first().map(|w| &w.ident)
-    {
-        to_insert.remove(0);
-    }
-    if let Some(next_wp) = current.get_mut(insert_at)
-        && to_insert.last().is_some_and(|l| l.ident == next_wp.ident)
-    {
-        next_wp.airway_or_procedure_tag = req.short_badge.clone();
-        if let Some(last) = to_insert.pop() {
-            if next_wp.altitude_constraint_tag.is_empty() {
-                next_wp.altitude_constraint_tag = last.altitude_constraint_tag;
-            }
-            if next_wp.altitude_constraint == WaypointAltitudeConstraint::None {
-                next_wp.altitude_constraint = last.altitude_constraint;
-            }
-        }
-    }
-    current.splice(insert_at..insert_at, to_insert);
+    join_departure(&mut current, insert_at, &req.short_badge, legs);
     SpliceProcedureResult {
         waypoints: current,
         explicit_runway: None,
     }
 }
 
+/// Where the procedure that is replaced joined the route, the new one may only pass. Its legs bring
+/// that point, and the route would otherwise fly there twice.
+fn leave_points_to(
+    legs: &[FlightPlanWaypoint],
+    route: &mut [FlightPlanWaypoint],
+    is_part: fn(&FlightPlanWaypoint) -> bool,
+) {
+    for point in route.iter_mut().filter(|point| is_part(point)) {
+        if legs.iter().any(|leg| leg.ident == point.ident) {
+            point.joins_procedure = false;
+        }
+    }
+}
+
+/// Puts the legs of a departure at `insert_at`. A point that the route has already is not repeated:
+/// the one after becomes the end of the departure.
+pub(super) fn join_departure(
+    route: &mut Vec<FlightPlanWaypoint>,
+    insert_at: usize,
+    short_badge: &str,
+    mut legs: Vec<FlightPlanWaypoint>,
+) {
+    if let Some(previous) = insert_at.checked_sub(1).and_then(|i| route.get(i))
+        && legs.first().is_some_and(|f| f.ident == previous.ident)
+    {
+        legs.remove(0);
+    }
+    if let Some(next) = route.get_mut(insert_at)
+        && legs.last().is_some_and(|l| l.ident == next.ident)
+        && let Some(last) = legs.pop()
+    {
+        take_over(next, last, short_badge);
+    }
+    route.splice(insert_at..insert_at, legs);
+}
+
 fn splice_star(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
     let mut current = req.current_waypoints.clone();
-    current.retain(|w| !w.airway_or_procedure_tag.starts_with("STAR "));
+    let mut legs = req.raw_legs.clone();
+    if req.keeps_ends {
+        let entry = current
+            .iter()
+            .find(|w| w.airway_or_procedure_tag == req.short_badge);
+        apply_partial_slices(&mut legs, entry.map(|w| w.ident.as_str()), None);
+    }
+    if let Some((_, on_the_way)) = legs.split_first() {
+        leave_points_to(on_the_way, &mut current, is_arrival_point);
+    }
+    remove_arrival(&mut current);
     let insert_at = if let Some(first_iap) = current.iter().position(|w| {
         !w.airway_or_procedure_tag.is_empty()
             && !w.airway_or_procedure_tag.starts_with("SID ")
-            && !w.airway_or_procedure_tag.starts_with("STAR ")
             && w.point_key.starts_with("cifp:")
     }) {
         first_iap
@@ -116,22 +154,41 @@ fn splice_star(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
     } else {
         current.len()
     };
-
-    let mut to_insert = req.raw_legs.clone();
-    if let Some(prev_idx) = insert_at.checked_sub(1)
-        && let Some(prev) = current.get_mut(prev_idx)
-        && to_insert.first().is_some_and(|f| f.ident == prev.ident)
-    {
-        prev.airway_or_procedure_tag = req.short_badge.clone();
-        to_insert.remove(0);
-    }
-    if current.get(insert_at).map(|w| &w.ident) == to_insert.last().map(|w| &w.ident) {
-        to_insert.pop();
-    }
-    current.splice(insert_at..insert_at, to_insert);
+    join_arrival(&mut current, insert_at, &req.short_badge, legs);
     SpliceProcedureResult {
         waypoints: current,
         explicit_runway: None,
+    }
+}
+
+/// Puts the legs of an arrival at `insert_at`. A point that the route has already is not repeated:
+/// the one before becomes the entry of the arrival.
+pub(super) fn join_arrival(
+    route: &mut Vec<FlightPlanWaypoint>,
+    insert_at: usize,
+    short_badge: &str,
+    mut legs: Vec<FlightPlanWaypoint>,
+) {
+    if let Some(previous) = insert_at.checked_sub(1).and_then(|i| route.get_mut(i))
+        && legs.first().is_some_and(|f| f.ident == previous.ident)
+    {
+        take_over(previous, legs.remove(0), short_badge);
+    }
+    if route.get(insert_at).map(|w| &w.ident) == legs.last().map(|w| &w.ident) {
+        legs.pop();
+    }
+    route.splice(insert_at..insert_at, legs);
+}
+
+/// Makes a point of the route a part of the procedure. What the pilot set on it stays.
+fn take_over(point: &mut FlightPlanWaypoint, leg: FlightPlanWaypoint, short_badge: &str) {
+    point.joins_procedure = true;
+    point.airway_or_procedure_tag = short_badge.to_owned();
+    if point.altitude_constraint_tag.is_empty() {
+        point.altitude_constraint_tag = leg.altitude_constraint_tag;
+    }
+    if point.altitude_constraint == WaypointAltitudeConstraint::None {
+        point.altitude_constraint = leg.altitude_constraint;
     }
 }
 

@@ -387,13 +387,21 @@ extension FlightDeckController {
     /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
     /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
     /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
+    ///
+    /// `rest` is the part of the route that comes after the tokens. It tells the destination, to which
+    /// an arrival belongs.
     public func appendRouteTokensWithCifp(
         _ rawTokens: [String],
         from source: RouteTextSource = .typed,
-        onto existing: [FlightPlanWaypoint]
+        onto existing: [FlightPlanWaypoint],
+        before rest: ArraySlice<FlightPlanWaypoint> = []
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
         resolveRouteTokensInternal(
-            rawTokens, from: source, onto: existing, departureHint: nil, destinationHint: nil
+            rawTokens,
+            from: source,
+            onto: existing,
+            departureHint: nil,
+            destinationHint: Self.destination(of: rest)
         )
     }
 

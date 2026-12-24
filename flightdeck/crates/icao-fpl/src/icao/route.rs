@@ -115,7 +115,7 @@ pub enum RouteToken {
     },
     /// US/FAA, ICAO Annex 11 ATS route, or organized track (`V3`, `J80`, `Q75`, `UL612`, `NATA`, `N480`).
     Airway(String),
-    /// Military Training Route (`AR`/`IR`/`VR`/`SR` + 2..=4 alnum).
+    /// Military Training Route (`AR`/`IR`/`VR`/`SR` + 2..=4 alnum from a digit on).
     Mtr(String),
     /// Combined speed and level change at a point (`<point>/<speed><level>`, A-14).
     SpeedLevelChange {
