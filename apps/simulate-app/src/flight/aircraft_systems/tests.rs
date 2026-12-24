@@ -1,5 +1,6 @@
 //! An aircraft's systems on a whole flight.
 
+mod read;
 mod rewound;
 
 use std::rc::Rc;

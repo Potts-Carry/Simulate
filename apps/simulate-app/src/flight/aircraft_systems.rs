@@ -10,9 +10,10 @@
 mod tests;
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use sim_aircraft_systems::{ControlId, FlightStart, Place, Standing};
-use sim_avionics_bay::Fault;
+use sim_avionics_bay::{Fault, Signal};
 use sim_core::{ControlWork, CrewAction, EngineStartMode, SimInstant};
 use tracing::info;
 
@@ -153,6 +154,19 @@ impl Flight {
     #[must_use]
     pub fn signal(&self, name: &str) -> Option<f64> {
         self.fitted()?.signal(name)
+    }
+
+    /// Every signal the systems of the aircraft flown tell, for the avionics switched on
+    /// in it; none in an aircraft without systems.
+    pub(super) fn told_names(&self) -> Arc<[Signal]> {
+        let names = self.fitted().map(|fitted| Arc::clone(fitted.told_names()));
+        names.unwrap_or_default()
+    }
+
+    /// What the systems of the aircraft flown tell, as their last step left it, in the
+    /// order of [`told_names`](Self::told_names); nothing in an aircraft without systems.
+    pub(super) fn told(&self) -> &[Option<f64>] {
+        self.fitted().map(Fitted::told).unwrap_or_default()
     }
 
     /// What the crew does in the cockpit, from the aircraft's next step on: the action is

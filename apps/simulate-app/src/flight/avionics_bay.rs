@@ -12,10 +12,12 @@ mod tests;
 use std::fmt;
 use std::rc::Rc;
 
-use sim_avionics_bay::{Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail};
+use sim_avionics_bay::{
+    Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail, Untold, Wanted,
+};
 use sim_core::{SimInstant, TickSpan};
 use sim_navaids::RunwayInUse;
-use tracing::info;
+use tracing::{info, warn};
 
 use super::Flight;
 use super::mode::Mode;
@@ -115,6 +117,20 @@ impl Flight {
     #[must_use]
     pub(crate) fn avionics(&self) -> Option<&dyn InstalledAvionics> {
         Some(self.bay.fitted.as_ref()?.avionics.as_ref())
+    }
+
+    /// The signals the avionics installed read of the aircraft's systems that the
+    /// aircraft does not tell as they want them, each with the reason: no signal of that
+    /// name, another unit, other states. Each reads as nothing for the whole flight, as a
+    /// sensor without power does, so a misspelt name shows here and nowhere else. An
+    /// aircraft without systems tells none of them.
+    #[must_use]
+    pub(crate) fn untold_signals(&self) -> Vec<Untold> {
+        let Some(avionics) = self.avionics() else {
+            return Vec::new();
+        };
+        let wanted = Wanted::among(&self.told_names(), avionics.wanted_signals());
+        wanted.untold().to_vec()
     }
 
     /// The avionics of the aircraft flown, to work them.
@@ -220,6 +236,9 @@ impl Flight {
             livery,
             avionics,
         });
+        for untold in self.untold_signals() {
+            warn!(%untold, "the avionics will read nothing of a signal they want");
+        }
     }
 
     fn power(&self) -> PowerOn {
@@ -231,6 +250,7 @@ impl Flight {
                 ON_BEFORE_FLIGHT_S
             },
             ground: Ground::new(move |place| surface.orthometric_ground_m(place)),
+            signals: self.told_names(),
         }
     }
 

@@ -1,7 +1,7 @@
 //! Any aircraft on the bench, and the cockpit of one that has systems.
 
 use sim_aircraft_systems::Standing;
-use sim_avionics_bay::Fault;
+use sim_avionics_bay::{Fault, Untold};
 use sim_core::{ControlWork, CrewAction};
 
 use super::{AIRCRAFT, Bench, BenchError};
@@ -82,6 +82,16 @@ impl Bench {
     #[must_use]
     pub fn signal(&self, name: &str) -> Option<f64> {
         self.flight.signal(name)
+    }
+
+    /// The signals the avionics installed read of the aircraft's systems that the
+    /// aircraft does not tell as they want them, each with the reason: no signal of that
+    /// name, another unit, other states. Each reads as nothing for the whole flight, so
+    /// this is where a misspelt name shows. Empty without avionics; in an aircraft without
+    /// systems it is every signal they read.
+    #[must_use]
+    pub fn untold_signals(&self) -> Vec<Untold> {
+        self.flight.untold_signals()
     }
 
     /// What an instructor can break in the systems of the aircraft, with what is broken

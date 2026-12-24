@@ -4,6 +4,8 @@
 //! model's properties, and go back with the plant when a flight is taken back. In an
 //! aircraft that nobody equips with systems the plant steps as if there were no such file.
 
+mod told;
+
 use std::fmt;
 use std::sync::Arc;
 
@@ -189,27 +191,10 @@ impl Fitted {
         &self.live.positions
     }
 
-    /// What the systems tell under `name`, as their last step left it. `None` for a name
-    /// they do not tell, and where there is nothing to tell.
-    #[must_use]
-    pub fn signal(&self, name: &str) -> Option<f64> {
-        let place = self.signals.iter().position(|signal| signal.name == name)?;
-        self.live.systems.signals().get(place).copied().flatten()
-    }
-
     /// What an instructor can break, with what is broken now.
     #[must_use]
     pub fn faults(&self) -> Vec<Fault> {
         self.live.systems.faults()
-    }
-
-    /// The refusal of systems that tell a signal as a value that is not finite.
-    fn told_wrong(&self) -> Option<SystemsError> {
-        let place = sim_aircraft_systems::not_finite(self.live.systems.signals())?;
-        let name = self.signals.get(place).map(|signal| signal.name.clone());
-        Some(SystemsError::Signal {
-            name: name.unwrap_or_default(),
-        })
     }
 
     /// Does in the cockpit what the systems stated, and keeps what they keep free of ice.
@@ -440,7 +425,9 @@ impl PlantBlock {
         self.fitted.as_ref().map(|fitted| fitted.live.clone())
     }
 
-    /// Returns to the systems a snapshot kept.
+    /// Returns to the systems a snapshot kept. A snapshot is of the flight it was taken in,
+    /// whose aircraft has systems from its first instant or never: one without systems
+    /// leaves those of the plant as they are.
     pub(super) fn restore_systems(&mut self, saved: Option<&SavedSystems>) {
         if let (Some(fitted), Some(saved)) = (self.fitted.as_mut(), saved) {
             fitted.live = saved.clone();

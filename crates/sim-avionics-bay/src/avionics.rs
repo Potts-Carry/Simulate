@@ -4,7 +4,7 @@ use std::any::Any;
 
 use sim_core::TickSpan;
 
-use crate::{Fault, PanelKey, Readings, RoutePoint, ServoDemand};
+use crate::{Fault, PanelKey, Readings, RoutePoint, ServoDemand, Signal};
 
 /// Avionics switched on in the aircraft flown.
 ///
@@ -47,6 +47,15 @@ pub trait InstalledAvionics: Any {
 
     /// Does what a key of the keyboard stands for on the set.
     fn press(&mut self, key: PanelKey);
+
+    /// The signals the set reads of those its aircraft tells by name
+    /// ([`Readings::signals`]), each as the set wants it told. Nothing in a flight depends
+    /// on the answer: it is there to ask which of them the aircraft does not tell and why
+    /// ([`Wanted::untold`](crate::Wanted::untold)); those read as nothing for the whole
+    /// flight.
+    fn wanted_signals(&self) -> Vec<Signal> {
+        Vec::new()
+    }
 
     /// What an instructor can break, with what is broken now.
     fn faults(&self) -> Vec<Fault> {

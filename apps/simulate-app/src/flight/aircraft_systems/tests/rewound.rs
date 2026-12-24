@@ -54,6 +54,9 @@ fn repeats_beside_avionics(test: &str, systems: TickSpan, avionics: TickSpan) ->
     assert_eq!(detent(&flight, FLAP_BREAKER), 1);
     fly(&mut flight, back_s, FRAME_S);
     assert_eq!(both(&flight), live, "the same flight, bit for bit");
+    // What the avionics kept holds every signal they were told at every step.
+    assert_eq!(live.1.named, SIGNALS.len());
+    assert_eq!(live.1.read.first(), Some(&Some(BUS_V)));
     live.1
 }
 

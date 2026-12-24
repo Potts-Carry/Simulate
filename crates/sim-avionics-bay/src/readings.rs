@@ -39,6 +39,11 @@ pub struct Readings<'a> {
     pub weather: &'a dyn AtmosphereField,
     /// The autopilot's servos.
     pub servos: ServoReport,
+    /// What the aircraft's systems tell by names of their own, as their last finished step
+    /// left it, in the order of [`PowerOn::signals`](crate::PowerOn::signals). `None`
+    /// where there is nothing to tell: a sensor without power gives no value. Empty in an
+    /// aircraft without systems.
+    pub signals: &'a [Option<f64>],
 }
 
 /// What a pitot-static system and a temperature probe measure.
