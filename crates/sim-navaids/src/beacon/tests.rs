@@ -121,6 +121,19 @@ fn an_outer_marker_covers_600_metres_of_the_glide_path() {
     assert!(!over(marker, 0.0, 0.0, 2.05 * path));
 }
 
+/// Olathe, Kansas: a localizer and an outer marker lead to runway 36, but no glide slope. The
+/// marker is 5.33 miles before the threshold, where a path of 3 degrees is 518 m up, and is
+/// heard to twice that height.
+#[test]
+fn an_outer_marker_sounds_without_a_glide_slope() {
+    let marker = Site::new(38.753_123, -94.736_847, 336.0);
+    let over = |up: f64| {
+        let above = at(&marker, 0.0, [0.0, 0.0, up]);
+        lamps(&above, MarkerSensitivity::Low).outer
+    };
+    assert!(over(518.0) && over(1_020.0) && !over(1_050.0));
+}
+
 #[test]
 fn high_sensitivity_hears_every_marker_longer_and_in_the_same_order() {
     use MarkerKind::{Inner, Middle, Outer};
