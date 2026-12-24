@@ -331,6 +331,30 @@ fn a_value_the_flight_model_cannot_take_refuses_the_step() {
 }
 
 #[test]
+fn a_signal_told_as_no_number_refuses_the_flight_or_the_step() {
+    let package = Package::new("told");
+    let names_the_bus = |refused: &AppSimError| {
+        let fault = fault_of(refused);
+        assert!(matches!(fault, SystemsError::Signal { .. }), "{fault}");
+        let told = chain(refused);
+        assert!(told.contains(BUS_VOLTS), "{told}");
+    };
+    // In the air the aircraft runs, so the bus is told when the systems begin.
+    let mut flight = package.simulator(OneBusMaker::of(&package.id).breaking_at_step(0));
+    names_the_bus(&package.fly_in(&mut flight).unwrap_err());
+
+    // Systems that go wrong in flight fail the step they go wrong at, and not one before.
+    let mut flight = package.airborne(OneBusMaker::of(&package.id).breaking_at_step(60));
+    fly(&mut flight, 0.25, 0.25);
+    assert_eq!(flight.signal(BUS_VOLTS), Some(BUS_V));
+    assert_eq!(flight.signal(STEPS), Some(30.0));
+    let refused = flight
+        .advance_by(0.5, cruise(), SimTimeScale::RealTime)
+        .unwrap_err();
+    names_the_bus(&refused);
+}
+
+#[test]
 fn a_press_shorter_than_a_step_of_the_systems_is_not_lost() {
     let package = Package::new("press");
     let slow = OneBusMaker::of(&package.id).stepping_every(model_steps(7));

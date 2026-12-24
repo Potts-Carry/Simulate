@@ -79,6 +79,8 @@ pub(crate) struct OneBusMaker {
     drives_to: f64,
     /// Why it cannot build the aircraft, when it cannot.
     cannot: Option<&'static str>,
+    /// The step from which the systems tell the bus as a value that is not finite.
+    breaks_at: Option<u64>,
 }
 
 impl OneBusMaker {
@@ -91,7 +93,15 @@ impl OneBusMaker {
             reads_besides: None,
             drives_to: 1.0,
             cannot: None,
+            breaks_at: None,
         }
+    }
+
+    /// The same with systems that go wrong at their step number `step`: from then on they
+    /// tell the bus as a value that is not finite.
+    pub(crate) fn breaking_at_step(mut self, step: u64) -> Self {
+        self.breaks_at = Some(step);
+        self
     }
 
     /// The same with systems that step every `period`.
@@ -268,6 +278,7 @@ impl SystemsMaker for OneBusMaker {
             flaps: found(FLAPS)?,
             heat: found(PITOT_HEAT)?,
             drives_to: self.drives_to,
+            breaks_at: self.breaks_at,
         };
         let mut positions = cockpit.at_rest();
         if start.engines == EngineStartMode::Running {
@@ -310,6 +321,7 @@ struct Plan {
     flaps: ControlId,
     heat: ControlId,
     drives_to: f64,
+    breaks_at: Option<u64>,
 }
 
 /// The systems in a flight.
@@ -356,8 +368,10 @@ impl OneBus {
         }
         effects.protection.pitot_heat = powered && on(plan.heat);
         let state = |is: bool| Some(f64::from(u8::from(is)));
+        let broken = plan.breaks_at.is_some_and(|at| self.steps >= at);
+        let bus_v = if broken { f64::NAN } else { BUS_V };
         self.told = vec![
-            powered.then_some(BUS_V),
+            powered.then_some(bus_v),
             state(runs),
             state(powered && pressed),
             Some(self.presses as f64),

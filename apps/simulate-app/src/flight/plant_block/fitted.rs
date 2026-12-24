@@ -45,6 +45,12 @@ pub enum SystemsError {
     /// The flight model refused the properties wired, or a value held.
     #[error("the flight model refused what the systems read or hold")]
     Model(#[source] Box<BlockError>),
+    /// The systems told a value that is not finite, where only a number or nothing is told.
+    #[error("the systems told the signal {name} as a value that is not finite")]
+    Signal {
+        /// The signal.
+        name: String,
+    },
 }
 
 impl SystemsError {
@@ -197,6 +203,15 @@ impl Fitted {
         self.live.systems.faults()
     }
 
+    /// The refusal of systems that tell a signal as a value that is not finite.
+    fn told_wrong(&self) -> Option<SystemsError> {
+        let place = sim_aircraft_systems::not_finite(self.live.systems.signals())?;
+        let name = self.signals.get(place).map(|signal| signal.name.clone());
+        Some(SystemsError::Signal {
+            name: name.unwrap_or_default(),
+        })
+    }
+
     /// Does in the cockpit what the systems stated, and keeps what they keep free of ice.
     fn take_effects(&mut self) {
         for effect in &self.effects.cockpit {
@@ -310,7 +325,8 @@ impl PlantBlock {
     ///
     /// [`AppSimError::Systems`] with the reason: an installation that does not hold
     /// together, a period that is no whole number of the flight model's steps, a property
-    /// the model does not have, or a value it does not take.
+    /// the model does not have, a value it does not take, or a signal the systems begin
+    /// with that is not finite.
     pub fn fit(
         &mut self,
         aircraft: &str,
@@ -368,6 +384,9 @@ impl PlantBlock {
                 protection: AntiIceControls::default(),
             },
         };
+        if let Some(wrong) = fitted.told_wrong() {
+            return Err(wrong.refuses(aircraft));
+        }
         fitted.take_effects();
         if let Some(fdm) = self.plant.open_fdm_mut() {
             fdm.hold_wired(&fitted.effects.model)
@@ -439,7 +458,9 @@ impl PlantBlock {
     /// One tick of the systems, ahead of the flight model's step that begins now and with
     /// the air it flies in: what the crew did is carried out, the systems step when they
     /// are due, and what they state for the flight model is held from this step on.
-    /// Returns what they keep free of ice; `None` in an aircraft without systems.
+    /// Returns what they keep free of ice; `None` in an aircraft without systems. A step
+    /// of the systems that tells a signal as a value that is not finite, or states one the
+    /// flight model does not take, fails the step of the plant.
     pub(super) fn step_systems(
         &mut self,
         pilot: &ControlInputs,
@@ -454,15 +475,20 @@ impl PlantBlock {
         let ice = self.latest_icing.get();
         let stepped = fitted.tick(*pilot, model, air_of(sample, tas_m_s), ice);
         let protection = fitted.live.protection;
-        let held = match self.plant.open_fdm_mut() {
-            Some(fdm) if stepped => fdm.hold_wired(&fitted.effects.model),
-            _ => Ok(()),
+        let wrong = if stepped {
+            fitted.told_wrong().or_else(|| {
+                let fdm = self.plant.open_fdm_mut()?;
+                let held = fdm.hold_wired(&fitted.effects.model);
+                held.err().map(model_refused)
+            })
+        } else {
+            None
         };
-        match held {
-            Ok(()) => Ok(Some(protection)),
-            Err(err) => {
+        match wrong {
+            None => Ok(Some(protection)),
+            Some(wrong) => {
                 let aircraft = fitted.aircraft.clone();
-                Err(self.refuse(model_refused(err).refuses(&aircraft)))
+                Err(self.refuse(wrong.refuses(&aircraft)))
             }
         }
     }
