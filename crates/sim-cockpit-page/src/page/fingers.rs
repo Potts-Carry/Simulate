@@ -270,7 +270,7 @@ impl CockpitPage {
         match key {
             PaneKey::Open(list) => {
                 self.open_list(list);
-                self.runner.update(view, now);
+                self.go_on(view, now);
                 self.see_present(view);
             }
             PaneKey::All => {
@@ -279,12 +279,12 @@ impl CockpitPage {
             }
             PaneKey::Restart => {
                 self.runner.restart();
-                self.runner.update(view, now);
+                self.go_on(view, now);
                 self.see_present(view);
             }
             PaneKey::Tick(item) => {
                 self.runner.tick(item);
-                if self.runner.update(view, now) > 0 {
+                if self.go_on(view, now) > 0 {
                     self.see_present(view);
                 }
             }

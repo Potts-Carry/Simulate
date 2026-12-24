@@ -2,7 +2,7 @@ use sim_aircraft_systems::{Cockpit, Place, Signal};
 use sim_core::{ControlWork, TickSpan};
 
 use super::*;
-use crate::drawing::{Shape, Text};
+use crate::drawing::{Shape, Sheet, Text};
 use crate::made_up::{self, BREAKER_PANEL, FOUR, KINDS};
 use crate::runner::ItemState;
 
@@ -143,6 +143,11 @@ impl Desk {
     }
 }
 
+/// What is drawn of the open panel's sheet: the picture without the lines around it.
+fn cells(drawing: &Drawing) -> &Sheet {
+    &drawing.sheets[2]
+}
+
 /// What was asked of the controls, without which of them.
 fn works(answer: &PageAnswer) -> Vec<ControlWork> {
     let works = answer.actions.iter().map(|action| match action {
@@ -201,4 +206,63 @@ fn a_checklist_goes_on_while_the_cockpit_is_worked() {
         work(ControlWork::To(-10.0)),
     ]);
     assert_eq!(desk.page.runner().present(), Some(1));
+}
+
+#[test]
+fn while_the_flight_is_held_the_page_shows_what_was_asked_and_goes_on_from_there() {
+    let mut desk = Desk::window();
+    assert!(desk.page.open_list(2));
+    let lever = desk.go_to("thrust.left");
+    let id = desk.cockpit.find("thrust.left").unwrap();
+    let rest = desk.positions.clone();
+    let before = desk.draw();
+    let put = |desk: &mut Desk, phase, at| {
+        desk.with(|page, view, now| page.finger(view, now, PageFinger { id: 1, phase, at }))
+    };
+
+    // The latch is opened, and stays open for the lever, though nothing was carried out.
+    let mut asked = put(&mut desk, Phase::Down, lever[0]).actions;
+    asked.extend(put(&mut desk, Phase::Up, lever[0]).actions);
+    desk.with(|page, view, now| page.update(view, now));
+    assert_eq!(asked.len(), 1);
+    assert_eq!(desk.positions, rest);
+    let held = desk.draw();
+    assert_ne!(cells(&held), cells(&before));
+
+    // Were the hands taken off now, the latch would be shut again.
+    let mut left = desk.page.clone();
+    let shut = desk.with(|_, view, _| {
+        assert_eq!(left.let_go(view).len(), 1);
+        left.draw(view)
+    });
+    assert_eq!(cells(&shut), cells(&before));
+
+    // The aircraft carries it out: the picture is the same, now that it is so.
+    desk.carry_out(&asked);
+    assert!(desk.positions.standing(id).unwrap().guard_open);
+    assert_eq!(desk.draw(), held);
+}
+
+#[test]
+fn what_was_asked_and_never_carried_out_is_forgotten_with_the_next_instant() {
+    let mut desk = Desk::window();
+    let place = desk.go_to("battery");
+    let last = place[place.len() - 1];
+    let before = desk.draw();
+    let finger = PageFinger {
+        id: 1,
+        phase: Phase::Down,
+        at: last,
+    };
+    let answer = desk.with(|page, view, now| page.finger(view, now, finger));
+    assert_eq!(answer.actions.len(), 1);
+    let lifted = PageFinger {
+        phase: Phase::Up,
+        ..finger
+    };
+    desk.with(|page, view, now| page.finger(view, now, lifted));
+    assert_ne!(cells(&desk.draw()), cells(&before));
+    // The answer in the foot line stays; what the battery's cell shows does not.
+    desk.carry_out(&[]);
+    assert_eq!(cells(&desk.draw()), cells(&before));
 }

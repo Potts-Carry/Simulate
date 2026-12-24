@@ -30,16 +30,23 @@ impl CockpitPage {
                 *grip = Grip::Spent;
             }
         }
-        self.ahead = None;
+        loose.retain(|id| view.cockpit.control(*id).is_some_and(has_a_spring));
+        let foreseen = self.ahead.take().and_then(|(asked, mut ahead)| {
+            let mut releases = loose.iter().map(|id| {
+                let let_go = view.cockpit.work(&mut ahead, *id, ControlWork::Release);
+                let_go.is_ok()
+            });
+            releases.all(|let_go| let_go).then_some((asked, ahead))
+        });
+        self.ahead = foreseen;
         loose
             .into_iter()
-            .filter(|id| view.cockpit.control(*id).is_some_and(has_a_spring))
             .map(|id| action(id, ControlWork::Release))
             .collect()
     }
 
     /// Where the controls stand once everything that was asked at `now` is carried out.
-    fn ahead(&self, view: &CockpitView<'_>, now: SimInstant) -> Positions {
+    pub(super) fn ahead(&self, view: &CockpitView<'_>, now: SimInstant) -> Positions {
         match &self.ahead {
             Some((at, positions)) if *at == now => positions.clone(),
             _ => view.positions.clone(),

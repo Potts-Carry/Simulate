@@ -215,9 +215,35 @@ impl CockpitPage {
     /// Goes on with the open checklist as `view` shows the cockpit at `now`, and keeps its
     /// present item in sight. To be called once after every step of the flight, or in every
     /// frame.
+    ///
+    /// Until `now` changes, what was asked of the aircraft is not carried out yet. The page
+    /// shows the controls as they will stand by then, so that a person can set up a cockpit
+    /// while the simulation is held.
     pub fn update(&mut self, view: &CockpitView<'_>, now: SimInstant) {
-        if self.runner.update(view, now) > 0 {
+        self.ahead = self.ahead.take().filter(|(asked, _)| *asked == now);
+        if self.go_on(view, now) > 0 {
             self.see_present(view);
+        }
+    }
+
+    /// Goes on with the open checklist, and returns how many of its items that finished.
+    fn go_on(&mut self, view: &CockpitView<'_>, now: SimInstant) -> usize {
+        let positions = self.ahead(view, now);
+        let seen = CockpitView {
+            positions: &positions,
+            ..*view
+        };
+        self.runner.update(&seen, now)
+    }
+
+    /// `view` with the controls as they will stand once what was asked is carried out.
+    fn foreseen<'a>(&'a self, view: &CockpitView<'a>) -> CockpitView<'a> {
+        CockpitView {
+            positions: self
+                .ahead
+                .as_ref()
+                .map_or(view.positions, |(_, positions)| positions),
+            ..*view
         }
     }
 
@@ -348,10 +374,11 @@ impl CockpitPage {
         holds.collect()
     }
 
-    /// The picture of the page. The same page with the same `view` is always the same
-    /// picture.
+    /// The picture of the page, after an [`update`](Self::update) with the same `view`. The
+    /// same page with the same `view` is always the same picture.
     #[must_use]
     pub fn draw(&self, view: &CockpitView<'_>) -> Drawing {
+        let view = &self.foreseen(view);
         let frame = self.frame();
         let sheet = self.sheet(view, &frame);
         let pane = self.pane(view, &frame);
