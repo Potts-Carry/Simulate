@@ -17,13 +17,16 @@ fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: 
     let count = select(4u, tail + select(0u, 1u, near), high);
     let growth = select(2.85, select(2.19, 3.30, rotating), high);
     let spread = mix(0.03, 0.10, smoothstep(100.0, 700.0, distance));
+    // Light wanders a hundred metres through a cloud before it leaves, so buds smaller than
+    // that hardly darken the creases between them. From afar their shadows look like pits.
+    let shown = detail * select(mix(0.75, 0.0, smoothstep(1500.0, 6000.0, distance)), 1.0, rotating);
     for (var i = 0u; i < count; i++) {
         if (i == tail) { dt *= detail; }
         let phase = sample_phase(jitter, i, 0.5698403);
         let along = t + dt * (0.485 + spread * (phase - 0.5));
         let s = along + select(0.0, gap.y, along >= gap.x);
         let cone = max(width * 0.95, dt * 0.48);
-        let sample = volume_sample(p + sun * s, cone, select(0.0, detail, i < 4u));
+        let sample = volume_sample(p + sun * s, cone, select(0.0, shown, i < 4u));
         let depth = sample.x * dt;
         // Far shadow samples subtend a cone. A single dense hit in a
         // large interval must not switch off the whole direct lobe.
@@ -50,8 +53,12 @@ fn scattered_sun(tau: f32, light: Illumination) -> f32 {
     // then slowly, which leaves the holes between them grey instead of black. The slow part
     // must still die out in the depths. Shade that sunlight leaks into is flat and pale,
     // and real shade takes its blue and its shape from the sky.
-    let glow = 1.14 * light.glow * (0.6 * exp(-0.42 * tau) + 0.4 * exp(-0.26 * tau));
-    let back = 1.14 * light.back * (0.6 * exp(-0.75 * tau) + 0.4 * exp(-0.42 * tau));
+    // The eyewall of a cyclone has its own model of the light in its depths.
+    let rate = select(vec4<f32>(0.36, 0.17, 0.60, 0.25), vec4<f32>(0.42, 0.26, 0.75, 0.42), u_atmo.field.vortex.x > 0.0);
+    let slow = select(0.5, 0.4, u_atmo.field.vortex.x > 0.0);
+    let falls = exp(-rate * tau);
+    let glow = 1.14 * light.glow * mix(falls.x, falls.y, slow);
+    let back = 1.14 * light.back * mix(falls.z, falls.w, slow);
     return light.beam * exp(-3.0 * tau) + glow + back + 0.16 / (1.0 + 0.45 * tau);
 }
 

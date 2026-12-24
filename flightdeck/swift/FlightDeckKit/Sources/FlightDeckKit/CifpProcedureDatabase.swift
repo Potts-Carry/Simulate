@@ -200,7 +200,7 @@ public final class CifpProcedureDatabase: Sendable {
     public let airwayCount: Int
     public let procedureCount: Int
 
-    private let handle: CifpDbHandle?
+    let handle: CifpDbHandle?
 
     public init(fileUrl: URL? = nil) {
         let resolvedUrl = fileUrl ?? Self.locateDefaultUrl()
@@ -245,12 +245,6 @@ public final class CifpProcedureDatabase: Sendable {
             .appendingPathComponent("cifp_procedures.bin")
         if FileManager.default.fileExists(atPath: staged.path) {
             return staged
-        }
-        let flightbagDist = URL(
-            fileURLWithPath: "/Users/fangluo/Flightbag/dist/cycles/2026-10-29/cifp_procedures.bin"
-        )
-        if FileManager.default.fileExists(atPath: flightbagDist.path) {
-            return flightbagDist
         }
         return nil
     }

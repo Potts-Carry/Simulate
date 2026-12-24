@@ -87,7 +87,10 @@ const fn is_route_suffix(b: u8) -> bool {
     matches!(b, b'F' | b'G' | b'Y' | b'Z' | b'N' | b'S' | b'E' | b'W')
 }
 
-/// Returns `true` for Military Training Routes (`AR`/`IR`/`VR`/`SR` + 2..=4 alnum).
+/// Returns `true` for Military Training Routes (`AR`/`IR`/`VR`/`SR` + 2..=4 alnum from a digit on).
+///
+/// The digit tells them from the fixes and procedures that start with the same letters, such as
+/// `ARDEN` and `IRONS7`.
 #[must_use]
 pub(super) fn is_mtr(s: &str) -> bool {
     let Some(prefix) = s.get(0..2) else {
@@ -98,6 +101,7 @@ pub(super) fn is_mtr(s: &str) -> bool {
     };
     matches!(prefix, "AR" | "IR" | "VR" | "SR")
         && (2..=4).contains(&rest.len())
+        && rest.starts_with(|c: char| c.is_ascii_digit())
         && rest.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 

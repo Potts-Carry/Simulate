@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::coords::normalize_longitude_deg;
 
 use super::models::{FlightPlanWaypoint, LoadedProcedureSelection, WaypointKind};
+use super::procedure_points::{airway_to, is_arrival_point, is_departure_point};
 
 /// Formatted ICAO departure, destination, and Field 15 route string.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +49,8 @@ pub fn format_icao_route(
     let destination = active.last().copied().map(icao_point_text);
     let end_idx = active.len().saturating_sub(1);
     let interior = active.get(1..end_idx).unwrap_or(&[]);
-    let tokens = format_interior_tokens(interior, dep_proc, arr_proc);
+    let mut tokens: Vec<String> = changes_after(first).map(str::to_owned).collect();
+    tokens.extend(format_interior_tokens(interior, dep_proc, arr_proc));
     let route_raw = if tokens.is_empty() {
         "DCT".to_owned()
     } else {
@@ -70,16 +72,16 @@ fn format_interior_tokens(
     let mut idx = 0_usize;
     while let Some(wp) = interior.get(idx).copied() {
         let tag = wp.airway_or_procedure_tag.trim();
-        if tag.starts_with("SID ") {
+        if is_departure_point(wp) {
             idx = emit_sid_run(interior, idx, tag, dep_proc, &mut tokens);
-        } else if tag.starts_with("STAR ") {
+        } else if is_arrival_point(wp) {
             idx = emit_star_run(interior, idx, tag, arr_proc, &mut tokens);
         } else if is_enroute_airway_tag(wp, tag) {
             idx = emit_airway_run(interior, idx, tag, &mut tokens);
-        } else if is_approach_cifp_waypoint(wp, tag) {
+        } else if is_approach_point(wp) {
             idx = idx.wrapping_add(1);
         } else {
-            emit_modifier_and_point(wp, &mut tokens);
+            emit_point(wp, &mut tokens);
             idx = idx.wrapping_add(1);
         }
     }
@@ -94,10 +96,7 @@ fn emit_sid_run(
     tokens: &mut Vec<String>,
 ) -> usize {
     let mut end = start;
-    while interior
-        .get(end)
-        .is_some_and(|w| w.airway_or_procedure_tag.trim().starts_with("SID "))
-    {
+    while interior.get(end).is_some_and(|w| is_departure_point(w)) {
         end = end.wrapping_add(1);
     }
     let proc_ident = dep_proc
@@ -108,11 +107,13 @@ fn emit_sid_run(
         tokens.push(proc_ident.to_owned());
     }
     if let Some(exit_wp) = end.checked_sub(1).and_then(|i| interior.get(i)).copied() {
-        emit_modifier_and_point(exit_wp, tokens);
+        emit_point(exit_wp, tokens);
     }
     end
 }
 
+/// Writes the entry of an arrival and its name. The entry is also the end of the airway that leads
+/// to it.
 fn emit_star_run(
     interior: &[&FlightPlanWaypoint],
     start: usize,
@@ -121,14 +122,19 @@ fn emit_star_run(
     tokens: &mut Vec<String>,
 ) -> usize {
     let mut end = start;
-    while interior
-        .get(end)
-        .is_some_and(|w| w.airway_or_procedure_tag.trim().starts_with("STAR "))
-    {
+    while interior.get(end).is_some_and(|w| is_arrival_point(w)) {
         end = end.wrapping_add(1);
     }
     if let Some(entry_wp) = interior.get(start).copied() {
-        emit_modifier_and_point(entry_wp, tokens);
+        if let Some(airway) = airway_to(entry_wp) {
+            let previous = start.checked_sub(1).and_then(|i| interior.get(i));
+            if previous.is_some_and(|w| airway_to(w) == Some(airway) && !has_change(w)) {
+                tokens.pop();
+            } else {
+                tokens.push(airway.to_owned());
+            }
+        }
+        emit_point(entry_wp, tokens);
     }
     let proc_ident = arr_proc
         .map(|p| p.procedure_ident.trim())
@@ -140,49 +146,72 @@ fn emit_star_run(
     end
 }
 
+/// Writes an airway and the point where it ends, which is also any point with a change of its own.
 fn emit_airway_run(
     interior: &[&FlightPlanWaypoint],
     start: usize,
     tag: &str,
     tokens: &mut Vec<String>,
 ) -> usize {
-    let mut end = start;
-    while interior.get(end).is_some_and(|w| {
-        !is_approach_cifp_waypoint(w, tag) && w.airway_or_procedure_tag.trim() == tag
-    }) {
-        end = end.wrapping_add(1);
+    let mut last = start;
+    while interior.get(last).is_some_and(|w| !has_change(w))
+        && interior.get(last.wrapping_add(1)).is_some_and(|w| {
+            is_enroute_airway_tag(w, tag) && w.airway_or_procedure_tag.trim() == tag
+        })
+    {
+        last = last.wrapping_add(1);
     }
     tokens.push(tag.to_owned());
-    if let Some(exit_wp) = end.checked_sub(1).and_then(|i| interior.get(i)).copied() {
-        tokens.push(format_point_with_slc(exit_wp));
+    if let Some(exit_wp) = interior.get(last) {
+        emit_point(exit_wp, tokens);
     }
-    end
+    last.wrapping_add(1)
 }
 
-fn is_approach_cifp_waypoint(wp: &FlightPlanWaypoint, tag: &str) -> bool {
-    wp.point_key.starts_with("cifp:") && !tag.starts_with("SID ") && !tag.starts_with("STAR ")
+/// Points of an approach are not part of Field 15.
+fn is_approach_point(wp: &FlightPlanWaypoint) -> bool {
+    wp.point_key.starts_with("cifp:")
 }
 
 fn is_enroute_airway_tag(wp: &FlightPlanWaypoint, tag: &str) -> bool {
-    !tag.is_empty()
-        && !tag.starts_with("SID ")
-        && !tag.starts_with("STAR ")
-        && !wp.point_key.starts_with("cifp:")
+    !tag.is_empty() && !is_departure_point(wp) && !is_arrival_point(wp) && !is_approach_point(wp)
 }
 
-fn emit_modifier_and_point(wp: &FlightPlanWaypoint, tokens: &mut Vec<String>) {
-    if let Some(modifier) = wp
-        .route_modifier
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        tokens.push(modifier.to_owned());
+/// Writes a point with the direct leg that leads to it and the changes that start there.
+fn emit_point(wp: &FlightPlanWaypoint, tokens: &mut Vec<String>) {
+    if modifiers(wp).any(is_direct) {
+        tokens.push("DCT".to_owned());
     }
     let formatted = format_point_with_slc(wp);
     if !formatted.is_empty() {
         tokens.push(formatted);
     }
+    tokens.extend(changes_after(wp).map(str::to_owned));
+}
+
+fn modifiers(wp: &FlightPlanWaypoint) -> impl Iterator<Item = &str> {
+    wp.route_modifier
+        .as_deref()
+        .unwrap_or_default()
+        .split_whitespace()
+}
+
+fn is_direct(word: &str) -> bool {
+    word.eq_ignore_ascii_case("DCT")
+}
+
+/// Words such as `VFR` and `STAY1/0030`, which Field 15 writes after the point where they start.
+fn changes_after(wp: &FlightPlanWaypoint) -> impl Iterator<Item = &str> {
+    modifiers(wp).filter(|word| !is_direct(word))
+}
+
+/// Whether the route text must name this point, because something changes there.
+fn has_change(wp: &FlightPlanWaypoint) -> bool {
+    let has_speed_level = wp
+        .speed_level_change
+        .as_deref()
+        .is_some_and(|change| !change.trim().is_empty());
+    has_speed_level || modifiers(wp).next().is_some()
 }
 
 fn format_point_with_slc(wp: &FlightPlanWaypoint) -> String {

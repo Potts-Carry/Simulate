@@ -85,6 +85,19 @@ impl FlightDeckSession {
         )
     }
 
+    /// Identifier of the airport nearest `(lat_deg, lon_deg)`, or `None` when none is near.
+    #[must_use]
+    pub fn nearest_airport_ident(
+        &self,
+        lat_deg: f64,
+        lon_deg: f64,
+        now_utc_s: f64,
+    ) -> Option<String> {
+        self.navdata
+            .nearest_airport(&self.planet, (lat_deg, lon_deg), now_utc_s)
+            .map(|airport| airport.ident)
+    }
+
     /// Searches `SIMWPT01`/`SIMWPT02` or planetary landmarks by identifier prefix (empty `"[]"` when expired).
     #[must_use]
     pub fn search_nav_points_json(

@@ -1562,6 +1562,7 @@ extension FlightDeckController {
         }
         guard let known else { return }
         waypoint.totUtcS = known.totUtcS
+        waypoint.joinsProcedure = known.joinsProcedure
         guard known.kind == .coordinate, waypoint.kind == .coordinate else { return }
         waypoint.ident = known.ident
         waypoint.name = known.name

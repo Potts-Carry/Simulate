@@ -6,10 +6,10 @@ use std::ffi::CString;
 use flightdeck_ffi::{
     FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_cifp_airways_geojson,
     flightdeck_cifp_assemble_procedure_json, flightdeck_cifp_expand_airway_json,
-    flightdeck_cifp_free, flightdeck_cifp_lookup_airway_json, flightdeck_cifp_metadata_json,
-    flightdeck_cifp_open_bytes, flightdeck_cifp_open_file, flightdeck_cifp_procedures_json,
-    flightdeck_cifp_splice_procedure_json, flightdeck_cifp_tokenize_route_json,
-    flightdeck_cifp_transition_legs_json,
+    flightdeck_cifp_follow_route_procedure_json, flightdeck_cifp_free,
+    flightdeck_cifp_lookup_airway_json, flightdeck_cifp_metadata_json, flightdeck_cifp_open_bytes,
+    flightdeck_cifp_open_file, flightdeck_cifp_procedures_json,
+    flightdeck_cifp_splice_procedure_json, flightdeck_cifp_transition_legs_json,
 };
 use serde_json::{Value, json};
 
@@ -190,13 +190,6 @@ fn cifp_ffi_procedures_assemble_and_splice_work() {
     .unwrap_or(Value::Null);
     assert_eq!(assembled["vtfFafIdent"], "DANDY");
 
-    let tok_in = cstr(&json!(["SBJ.V3.MXE"]).to_string());
-    let tok_out: Value = serde_json::from_str(&unsafe {
-        take_utf8_and_free(flightdeck_cifp_tokenize_route_json(tok_in.as_ptr()))
-    })
-    .unwrap_or(Value::Null);
-    assert_eq!(tok_out, json!(["SBJ", "V3", "MXE"]));
-
     let splice_req = cstr(
         &json!({
             "currentWaypoints": [],
@@ -213,5 +206,34 @@ fn cifp_ffi_procedures_assemble_and_splice_work() {
     })
     .unwrap_or(Value::Null);
     assert_eq!(spliced["waypoints"].as_array().map(Vec::len), Some(2));
+    unsafe { flightdeck_cifp_free(db) };
+}
+
+#[test]
+fn cifp_ffi_follows_an_arrival_in_route_text() {
+    let mut data = sample_fbcifp01();
+    let approach = [&pad8("I22L")[..], &[2]].concat();
+    let at = data
+        .windows(approach.len())
+        .position(|w| w == approach)
+        .unwrap();
+    data[at..at + approach.len()].copy_from_slice(&[&pad8("ARDEN4")[..], &[1]].concat());
+    let db = unsafe { flightdeck_cifp_open_bytes(data.as_ptr(), data.len()) };
+    assert!(!db.is_null());
+
+    let follow = |word: &str| -> Value {
+        let request =
+            cstr(&json!({ "waypoints": [], "word": word, "nextWords": ["KEWR"] }).to_string());
+        let reply = unsafe { flightdeck_cifp_follow_route_procedure_json(db, request.as_ptr()) };
+        serde_json::from_str(&unsafe { take_utf8_and_free(reply) }).unwrap()
+    };
+    let arrival = follow("ARDEN4");
+    assert_eq!(arrival["title"], "STAR ARDEN4");
+    assert_eq!(arrival["waypoints"].as_array().map(Vec::len), Some(2));
+    assert_eq!(arrival["wordsUsed"], 0);
+    assert_eq!(follow("ARDEN5"), Value::Null);
+
+    let no_db = unsafe { flightdeck_cifp_follow_route_procedure_json(ptr::null(), ptr::null()) };
+    assert!(unsafe { take_utf8_and_free(no_db) }.contains("NullHandle"));
     unsafe { flightdeck_cifp_free(db) };
 }

@@ -164,7 +164,7 @@ extension FlightDeckController {
             let rustHasCanonicalCoord = rustResults.contains {
                 $0.kind == .coordinate && ($0.region == "FRD" || $0.region == "XRAD" || $0.region == "COORD")
             }
-            if !rustHasCanonicalCoord, let coordPt = RouteAsciiInput.parseCoordinate(normalized) {
+            if !rustHasCanonicalCoord, let coordPt = RouteAsciiInput.parseCoordinate(normalized, isEarth: true) {
                 appendUnique(coordPt)
             }
             for usr in matchingUser where usr.identifier.uppercased() == normalized {
@@ -225,7 +225,7 @@ extension FlightDeckController {
         }) {
             return canonicalCoord
         }
-        if let coord = RouteAsciiInput.parseCoordinate(normalized) {
+        if let coord = RouteAsciiInput.parseCoordinate(normalized, isEarth: primaryBody == .earth) {
             return coord
         }
         if let exact = matches.first(where: { $0.identifier == normalized }) {
@@ -387,11 +387,22 @@ extension FlightDeckController {
     /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
     /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
     /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
+    ///
+    /// `rest` is the part of the route that comes after the tokens. It tells the destination, to which
+    /// an arrival belongs.
     public func appendRouteTokensWithCifp(
         _ rawTokens: [String],
-        onto existing: [FlightPlanWaypoint]
+        from source: RouteTextSource = .typed,
+        onto existing: [FlightPlanWaypoint],
+        before rest: ArraySlice<FlightPlanWaypoint> = []
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        resolveRouteTokensInternal(rawTokens, onto: existing, departureHint: nil, destinationHint: nil)
+        resolveRouteTokensInternal(
+            rawTokens,
+            from: source,
+            onto: existing,
+            departureHint: nil,
+            destinationHint: Self.destination(of: rest)
+        )
     }
 
     internal func resolveSingleWaypointToken(

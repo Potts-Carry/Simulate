@@ -163,6 +163,7 @@ public enum CifpRustBridge {
         let associatedRunwayDesignator: String?
         let rawLegs: [FlightPlanRustBridge.WireWaypoint]
         let airportWaypoint: FlightPlanRustBridge.WireWaypoint?
+        let keepsEnds: Bool
     }
 
     private struct SpliceResultDto: Decodable {
@@ -360,19 +361,16 @@ public enum CifpRustBridge {
         )
     }
 
-    public static func tokenizeRouteTokens(_ rawTokens: [String]) -> [String] {
-        guard let jsonStr = encodeUtf8(rawTokens) else { return [] }
-        let data = jsonStr.withCString { ptr in
-            takeBuffer(flightdeck_cifp_tokenize_route_json(ptr))
-        }
-        return (try? decoder.decode([String].self, from: data)) ?? []
-    }
-
+    /// Puts the legs of a procedure into a route.
+    ///
+    /// `keepsEnds` is for a route that may follow this procedure already, and must still join and
+    /// leave it at the same points.
     public static func spliceProcedureWaypoints(
         currentWaypoints: [FlightPlanWaypoint],
         procedure: CifpProcedureSummary,
         rawLegs: [FlightPlanWaypoint],
-        airportWaypoint: FlightPlanWaypoint?
+        airportWaypoint: FlightPlanWaypoint?,
+        keepsEnds: Bool = false
     ) -> (waypoints: [FlightPlanWaypoint], explicitRunway: String?) {
         let req = SpliceRequestDto(
             currentWaypoints: currentWaypoints.map(FlightPlanRustBridge.WireWaypoint.init),
@@ -381,7 +379,8 @@ public enum CifpRustBridge {
             shortBadge: procedure.shortBadge,
             associatedRunwayDesignator: procedure.associatedRunwayDesignator,
             rawLegs: rawLegs.map(FlightPlanRustBridge.WireWaypoint.init),
-            airportWaypoint: airportWaypoint.map(FlightPlanRustBridge.WireWaypoint.init)
+            airportWaypoint: airportWaypoint.map(FlightPlanRustBridge.WireWaypoint.init),
+            keepsEnds: keepsEnds
         )
         guard let jsonStr = encodeUtf8(req) else { return (currentWaypoints, nil) }
         let data = jsonStr.withCString { ptr in

@@ -36,12 +36,6 @@ final class PadPointTools {
 }
 
 extension FlightDeckController {
-    /// The visit of the active route to a point that is still to come, or else the last one.
-    func routeVisit(to point: NavigationPoint) -> FlightPlanWaypoint? {
-        let passes = passes(over: point)
-        return (passes.first { !$0.isPassed } ?? passes.last)?.waypoint
-    }
-
     /// Sets the time at a point, which joins the route when it is not in it. Returns what was done.
     func setTimeOnTarget(at point: NavigationPoint, utcS: Int64?) -> String {
         guard let utcS else {

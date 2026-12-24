@@ -453,8 +453,8 @@ extension FlightDeckController {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    /// Applies a VR Planning waypoint mutation (add, replace, or delete), persists the updated
-    /// `FlightPlanRecord` into `UserStore`, and schedules an encrypted `doc-sync` push.
+    /// Adds, replaces or deletes a point of the plan. The edit saves the plan like any other edit, so
+    /// the route keeps its airways and a filed plan stays the same plan.
     @discardableResult
     public func applyVrPlanningWaypointEdit(
         latDeg: Double,
@@ -464,8 +464,7 @@ extension FlightDeckController {
     ) -> Bool {
         if let deleteIndex {
             guard deleteIndex >= 0, deleteIndex < flightPlanWaypoints.count else { return false }
-            removeFlightPlanWaypoint(at: deleteIndex)
-            return persistActiveVrFlightPlanAndQueueSync()
+            return applyFlightPlanAction(.removeWaypointAtIndex(deleteIndex))
         }
 
         guard latDeg.isFinite, lonDeg.isFinite,
@@ -490,35 +489,10 @@ extension FlightDeckController {
         if let replaceIndex {
             guard replaceIndex >= 0, replaceIndex < flightPlanWaypoints.count else { return false }
             let targetId = flightPlanWaypoints[replaceIndex].id
-            guard replaceFlightPlanWaypoint(id: targetId, with: point) else { return false }
-        } else {
-            _ = insertFlightPlanPointOptimally(point)
+            return replaceFlightPlanWaypoint(id: targetId, with: point)
         }
-        return persistActiveVrFlightPlanAndQueueSync()
-    }
-
-    private func persistActiveVrFlightPlanAndQueueSync() -> Bool {
-        let nowUnix = Int64(Date().timeIntervalSince1970)
-        do {
-            let record: FlightPlanRecord
-            if var existing = activeFlightPlanRecord,
-               case .draft = existing.filing {
-                if let dep = flightPlanWaypoints.first?.ident,
-                   let dest = flightPlanWaypoints.last?.ident,
-                   flightPlanWaypoints.count >= 2 {
-                    existing.plan.departure = .airportIdentifier(dep)
-                    existing.plan.destination = .airportIdentifier(dest)
-                    existing.plan.routeRaw = flightPlanWaypoints.map(\.ident).joined(separator: " ")
-                }
-                existing.updatedAtUnix = nowUnix
-                record = existing
-            } else {
-                record = try createFlightPlanDraftFromActiveRoute(nowUnix: nowUnix)
-            }
-            try saveFlightPlanRecord(record)
-            return true
-        } catch {
-            return false
-        }
+        let countBefore = flightPlanWaypoints.count
+        _ = insertFlightPlanPointOptimally(point)
+        return flightPlanWaypoints.count > countBefore
     }
 }

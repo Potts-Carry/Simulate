@@ -10,10 +10,7 @@ struct PadFilingUnknownPoints: View {
         if model.isAuthoritative, let unknown = model.controller.compiledRoute(for: slot)?.unresolvedTokens,
            !unknown.isEmpty {
             PadProblemList(problems: [
-                PadProblem(
-                    status: .caution,
-                    text: "\(unknown.joined(separator: ", ")) \(unknown.count == 1 ? "is" : "are") not in the navigation database"
-                ),
+                PadProblem(status: .caution, text: FlightPlanRustBridge.describeUnresolved(unknown)),
             ])
         }
     }

@@ -3,6 +3,7 @@
 mod corridor;
 mod cross_point;
 mod mutations;
+mod procedure_points;
 mod reconcile;
 
 pub mod actions;
@@ -13,6 +14,7 @@ pub mod metrics;
 pub mod models;
 pub mod profile;
 pub mod reducer;
+pub mod route_words;
 pub mod sequencing;
 
 pub use actions::{FlightPlanAction, FlightPlanReduceResult};
@@ -34,12 +36,18 @@ pub use models::{
     LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
     WaypointTurnType,
 };
+pub(crate) use procedure_points::{
+    is_arrival_point, is_departure_point, remove_arrival, remove_departure,
+};
 pub use profile::{
     AlongTrackSamplePoint, AlongTrackSamplesInput, VerticalProfileFixPoint, VerticalProfileInput,
     VerticalProfileSnapshot, VerticalProfileTerrainSample, along_track_sample_coordinates,
     build_vertical_profile_snapshot,
 };
 pub use reducer::{normalized_state, reduce};
+pub use route_words::{
+    RouteTextSource, RouteWord, describe_unresolved_words, read_route_words, split_route_words,
+};
 pub use sequencing::{
     SequencingAction, SequencingDecision, SequencingInput, SequencingPoint, decide_sequencing,
 };

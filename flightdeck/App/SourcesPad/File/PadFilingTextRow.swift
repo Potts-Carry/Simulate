@@ -60,18 +60,19 @@ struct PadFilingTextRow: View {
     }
 
     private var capitalization: TextInputAutocapitalization {
-        switch field.kind {
+        if field.isPhone { return .never }
+        return switch field.kind {
         case .words: field == .pilotName ? .words : .sentences
-        case .phone, .duration: .never
-        case .aerodrome, .speed, .level, .people, .code: .characters
+        case .duration: .never
+        case .departure, .aerodrome, .speed, .level, .levelOrVfrAltitude, .people, .code: .characters
         }
     }
 
     private var keyboard: UIKeyboardType {
-        switch field.kind {
-        case .phone: .phonePad
-        case .duration, .speed, .level, .people: .numbersAndPunctuation
-        case .aerodrome, .code, .words: .asciiCapable
+        if field.isPhone { return .phonePad }
+        return switch field.kind {
+        case .duration, .speed, .level, .levelOrVfrAltitude, .people: .numbersAndPunctuation
+        case .departure, .aerodrome, .code, .words: .asciiCapable
         }
     }
 }

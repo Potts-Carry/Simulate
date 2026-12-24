@@ -51,11 +51,16 @@ fn coordinate_options_reach_the_host() {
         "4042N07410W"
     );
     let raw = cstr("4030N07415W");
-    let typed = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr()) });
+    let typed = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr(), true) });
     assert_eq!(typed["latitudeDeg"], 40.5);
     assert_eq!(typed["isRouteText"], true);
-    let null = value(unsafe { flightdeck_parse_coordinate_json(ptr::null()) });
+    let null = value(unsafe { flightdeck_parse_coordinate_json(ptr::null(), true) });
     assert_eq!(null, Value::Null);
+    let raw = cstr("13TDE559748");
+    let grid = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr(), true) });
+    assert_eq!(grid["isRouteText"], false);
+    let moon = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr(), false) });
+    assert_eq!(moon, Value::Null);
 }
 
 #[test]
@@ -199,5 +204,43 @@ fn a_leg_is_framed_or_refused() {
     assert_eq!(
         value(unsafe { flightdeck_frame_leg_json(raw.as_ptr()) }),
         Value::Null
+    );
+}
+
+#[test]
+fn route_words_reach_the_host() {
+    let read = |words: &Value, is_flight_plan| {
+        let words = cstr(&words.to_string());
+        value(unsafe { flightdeck_read_route_words_json(words.as_ptr(), is_flight_plan) })
+    };
+    let words = json!(["SBJ.V3.MXE", "13TDE180020"]);
+    let word = |text: &str, is_refused: bool| json!({ "text": text, "isRefused": is_refused });
+    let expected = |is_refused| {
+        json!([
+            word("SBJ", false),
+            word("V3", false),
+            word("MXE", false),
+            word("13TDE180020", is_refused)
+        ])
+    };
+    assert_eq!(read(&words, false), expected(false));
+    assert_eq!(read(&words, true), expected(true));
+    let broken = value(unsafe { flightdeck_read_route_words_json(ptr::null(), true) });
+    assert_eq!(broken["error"]["code"], "InvalidArgument");
+
+    let typed = cstr("kewr dct B AL 180 020");
+    let split = value(unsafe { flightdeck_split_route_words_json(typed.as_ptr()) });
+    assert_eq!(split, json!(["KEWR", "B AL 180 020"]));
+    let nothing = value(unsafe { flightdeck_split_route_words_json(ptr::null()) });
+    assert_eq!(nothing, json!([]));
+
+    let missing = cstr(&json!(["XYZZY"]).to_string());
+    let note = text(unsafe { flightdeck_describe_unresolved_words(missing.as_ptr()) });
+    assert_eq!(note, "Not found: XYZZY.");
+    let radial = cstr("QQQ180020");
+    let reason = text(unsafe { flightdeck_describe_missing_station(radial.as_ptr(), true) });
+    assert!(
+        reason.contains("QQQ, which is not in the navigation data"),
+        "{reason}"
     );
 }

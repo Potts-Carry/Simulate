@@ -6,12 +6,12 @@ extension PadFilingModel {
     func text(of field: PadFilingField) -> String {
         if let draft = drafts[field] { return draft }
         guard let record else { return "" }
-        let shown = PadFilingFormat.shown(field.stored(in: record), as: field.kind)
-        return focused == field ? PadFilingFormat.editable(shown, as: field.kind) : shown
+        let shown = FilingFormText.show(field.stored(in: record), as: field.kind)
+        return focused == field ? shown.editable : shown.text
     }
 
     func unit(of field: PadFilingField) -> String? {
-        PadFilingFormat.unit(of: text(of: field), as: field.kind)
+        FilingFormText.unit(of: text(of: field), as: field.kind)
     }
 
     func write(_ text: String, in field: PadFilingField) {
@@ -59,8 +59,9 @@ extension PadFilingModel {
     /// Fields outside the plan have nowhere else to keep their text.
     private func isKeptAsDraft(_ field: PadFilingField) -> Bool { field == .landingPlace }
 
-    private func read(_ draft: String, for field: PadFilingField) -> PadFilingFormat.Reading {
-        PadFilingFormat.read(draft, as: field.kind, allowsVfrAltitude: state?.allowVfrNnnLevel ?? false)
+    private func read(_ draft: String, for field: PadFilingField) -> FilingTextReading {
+        let takesVfrAltitude = field.kind == .level && state?.allowVfrNnnLevel == true
+        return FilingFormText.read(draft, as: takesVfrAltitude ? .levelOrVfrAltitude : field.kind)
     }
 
     /// Why `draft` cannot be used, or nil when the plan has it.

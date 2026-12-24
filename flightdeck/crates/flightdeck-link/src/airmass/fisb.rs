@@ -285,12 +285,16 @@ impl AirmassCoordinator {
             .and_then(Value::as_str)
             .unwrap_or("leidos-adv")
             .to_owned();
-        let adv_type = match item.get("kind").and_then(Value::as_str).unwrap_or("") {
-            "convective_sigmet" => WeatherAdvisoryType::ConvectiveSigmet,
-            "sigmet" => WeatherAdvisoryType::Sigmet,
-            "airmet" => WeatherAdvisoryType::Airmet,
-            "cwa" => WeatherAdvisoryType::CenterWeatherAdvisory,
-            _ => WeatherAdvisoryType::GAirmet,
+        let adv_type = match item.get("kind").and_then(Value::as_str) {
+            Some("convective_sigmet") => WeatherAdvisoryType::ConvectiveSigmet,
+            Some("sigmet") => WeatherAdvisoryType::Sigmet,
+            Some("airmet") => WeatherAdvisoryType::Airmet,
+            Some("g_airmet") => WeatherAdvisoryType::GAirmet,
+            Some("cwa") => WeatherAdvisoryType::CenterWeatherAdvisory,
+            Some("warning") => WeatherAdvisoryType::AviationWeatherWarning,
+            // An area under a wrong name misleads more than one that is missing: the briefing itself
+            // still lists it.
+            _ => return false,
         };
         let coords = extract_ring_lon_lat(item);
         if coords.len() < 3 {

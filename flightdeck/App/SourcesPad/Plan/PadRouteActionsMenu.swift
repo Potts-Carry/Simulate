@@ -197,13 +197,12 @@ struct PadRouteActionsMenu: View {
             onNotice(read)
             return
         }
-        // Points that were skipped matter more once the route has left the iPad.
+        guard result.isComplete else {
+            onNotice(.caution("\(read.text) The route was not sent to the panel."))
+            return
+        }
         let sent = controller.sendRouteToPanel(.enrouteFixesOnly)
-        onNotice(
-            PadRouteNotice(
-                status: read.status == .caution ? .caution : sent.status, text: "\(read.text) \(sent.text)"
-            )
-        )
+        onNotice(PadRouteNotice(status: sent.status, text: "\(read.text) \(sent.text)"))
     }
 
     private func getFromPanel() -> Bool {
@@ -247,13 +246,12 @@ struct PadRouteHeaderSymbol: View {
 extension PadRouteNotice {
     /// Outcome of reading a route from a file, a link or pasted text.
     static func imported(_ result: ExternalFlightPlanImportResult, isActiveRoute: Bool) -> Self {
-        let missing = result.unresolvedTokens.isEmpty
-            ? "" : " Not found: \(result.unresolvedTokens.joined(separator: ", "))."
+        let missing = result.unresolvedNote
         if result.succeeded {
             let place = isActiveRoute ? "" : " to the active route"
-            let text = "Imported \(PadRouteWords.points(result.waypointCount))\(place).\(missing)"
-            return missing.isEmpty ? .good(text) : .caution(text)
+            let text = "Imported \(PadRouteWords.points(result.waypointCount))\(place)."
+            return result.isComplete ? .good(text) : .caution("\(text) \(missing)")
         }
-        return .caution(missing.isEmpty ? "\(result.message)." : "No route imported.\(missing)")
+        return .caution(missing.isEmpty ? "\(result.message)." : "No route imported. \(missing)")
     }
 }

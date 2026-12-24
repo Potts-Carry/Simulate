@@ -71,6 +71,43 @@ struct NavigationToolsTests {
         #expect(ctrl.coordinateOptions(latDeg: .nan, lonDeg: 0).isEmpty)
     }
 
+    @Test("A copied position can be pasted back in every format")
+    func coordinatesReadBack() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for option in ctrl.coordinateOptions(latDeg: 40.422957, lonDeg: -105.519251) {
+            let pasted = try #require(RouteAsciiInput.normalized(option.value))
+            let point = try #require(RouteAsciiInput.parseCoordinate(pasted, isEarth: true), "\(option.value)")
+            #expect(abs(point.latitudeDeg - 40.422957) < 0.006, "\(option.value)")
+            #expect(abs(point.longitudeDeg + 105.519251) < 0.006, "\(option.value)")
+            #expect(ctrl.resolveNavigationIdentifier(option.value)?.kind == .coordinate, "\(option.value)")
+        }
+        #expect(RouteAsciiInput.parseCoordinate("13TDE559748", isEarth: false) == nil)
+    }
+
+    @Test("A round trip is crossed and timed where it arrives, also before takeoff")
+    func roundTrip() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let home = FlightPlanWaypoint(
+            ident: "KEWR", kind: .airport, name: "Newark", latitudeDeg: 40.6925, longitudeDeg: -74.1687
+        )
+        ctrl.applyFlightPlanAction(.setWaypoints([newark, teterboro, home], preferredActiveIndex: 1))
+        let arrival = try #require(ctrl.flightPlanWaypoints.last)
+        let onMap = NavigationPoint(
+            key: "apt:KEWR", identifier: "KEWR", kind: .airport, name: "Newark", region: "",
+            latitudeDeg: 40.6925, longitudeDeg: -74.1687
+        )
+        #expect(ctrl.routeVisit(to: onMap)?.id == arrival.id)
+
+        // The map names the visit, and another client may only know the place.
+        for target in [try #require(ctrl.routeVisit(to: onMap)), FlightPlanWaypoint(point: onMap)] {
+            #expect(ctrl.addCrossing(crossing(of: target, in: ctrl)))
+            #expect(ctrl.flightPlanWaypoints.map(\.ident) == ["KEWR", "KTEB", "KEWR-IN031T-1", "KEWR"])
+            #expect(ctrl.undoFlightPlanEdit())
+        }
+    }
+
     @Test("A one mile inbound leg survives undo, redo and loading the plan again")
     func crossingSurvivesTheRouteText() throws {
         let (ctrl, dir) = try makeController()
@@ -238,6 +275,32 @@ struct NavigationToolsTests {
         #expect(ctrl.timeOnTarget.guidance == nil)
     }
 
+    @Test("The only point of a route is crossed once too")
+    func crossingTheOnlyPoint() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let start = 1_798_000_000.0
+        ctrl.applyFlightPlanAction(.setWaypoints(
+            [FlightPlanWaypoint(ident: "AAAAA", kind: .fix, name: "", latitudeDeg: 40, longitudeDeg: -74)],
+            preferredActiveIndex: 0
+        ))
+        ctrl.setTimeOnTarget(waypointId: try #require(ctrl.flightPlanWaypoints.first).id, utcS: Int64(start))
+
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: ownship(39.9, -74, speedKt: 120), nowUtcS: start - 180)
+        #expect(ctrl.totCrossing == nil)
+        let over = ownship(40, -74, speedKt: 120)
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: over, nowUtcS: start + 1)
+        #expect(ctrl.totCrossing?.ident == "AAAAA")
+        #expect(ctrl.totCrossing?.crossedUtcS == start + 1)
+        #expect(ctrl.activeWaypointIndex == 0)
+        ctrl.refreshTimeOnTarget(ownship: over, nowUtcS: start + 2, isForced: true)
+        #expect(ctrl.timeOnTarget.guidance?.phase == .fixCrossed)
+
+        // Still beside the point a second later, which is no second crossing.
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: over, nowUtcS: start + 2)
+        #expect(ctrl.totCrossing?.crossedUtcS == start + 1)
+    }
+
     @Test("A recorded track gives no guidance, because it replays another time")
     func replayGivesNoGuidance() throws {
         let (controller, dir) = try makeController()
@@ -275,6 +338,10 @@ struct NavigationToolsTests {
         let after = try FlightDeckController.timeOnTarget(from: "08:00", isLocal: true, now: before, timeZone: newYork).get()
         #expect(FlightPlanRustBridge.clock(utcS: after) == "12:00:00Z")
         #expect(FlightDeckController.clock(utcS: after, isLocal: true, timeZone: newYork) == "08:00:00")
+
+        // With a Z it is Zulu, whatever clock is selected.
+        let zulu = try FlightDeckController.timeOnTarget(from: "12:00Z", isLocal: true, now: before, timeZone: newYork).get()
+        #expect(zulu == after)
     }
 
     @Test("A sync with the panel keeps the time and the name of a point")

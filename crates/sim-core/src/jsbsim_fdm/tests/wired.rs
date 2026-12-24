@@ -7,6 +7,8 @@ const MIXTURE: &str = "fcs/mixture-cmd-norm";
 const AIRSPEED: &str = "velocities/vc-kts";
 const STEERING: &str = "fcs/steer-cmd-norm";
 const CENTRE_BRAKE: &str = "fcs/center-brake-cmd-norm";
+const HEIGHT: &str = "position/h-sl-ft";
+const HEIGHT_OVER_GROUND: &str = "position/h-agl-ft";
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| (*name).to_owned()).collect()
@@ -61,6 +63,29 @@ fn a_property_is_held_until_it_is_let_go() {
     assert!(flap_position(&block) < out, "the block's own command again");
     run(&mut block, 360, cruise());
     assert_eq!(flap_position(&block), 0.0);
+}
+
+#[test]
+fn what_is_held_is_written_in_the_order_it_was_wired() {
+    // Both properties state the height, so the one written last is the height flown from.
+    let flown_from = |set: [&str; 2]| {
+        let mut block = c172(0.0);
+        block.wire(&names(&[HEIGHT]), &names(&set)).unwrap();
+        let held = set.map(|name| Some(if name == HEIGHT { 6_000.0 } else { 1_000.0 }));
+        block.hold_wired(&held).unwrap();
+        run(&mut block, 1, cruise());
+        block.wired()[0]
+    };
+    let over_the_sea_last = flown_from([HEIGHT_OVER_GROUND, HEIGHT]);
+    let over_the_ground_last = flown_from([HEIGHT, HEIGHT_OVER_GROUND]);
+    assert!(
+        (over_the_sea_last - 6_000.0).abs() < 5.0,
+        "{over_the_sea_last}"
+    );
+    assert!(
+        (over_the_ground_last - 1_000.0).abs() < 5.0,
+        "{over_the_ground_last}"
+    );
 }
 
 #[test]

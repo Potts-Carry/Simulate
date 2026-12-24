@@ -1,10 +1,12 @@
 //! Cross-EFB flight-plan exchange codecs (`.fpl` v1 XML, `.gpx`, ForeFlight/Garmin URLs, and route text).
 
+mod ats_route;
 pub mod fpl_xml;
 pub mod gpx;
 
 use serde::{Deserialize, Serialize};
 
+pub use ats_route::ats_message_route;
 pub use fpl_xml::{export_garmin_fpl_xml, is_garmin_fpl_xml, parse_garmin_fpl_xml};
 pub use gpx::{is_gpx_flight_plan_route, parse_gpx_route};
 
@@ -80,7 +82,8 @@ pub struct CommentMetadata {
     pub turn_direction: Option<String>,
 }
 
-/// Parses `.fpl` XML, `.gpx` routes, ForeFlight/Garmin/Sokoly deep links, or space/dot-separated route strings.
+/// Parses `.fpl` XML, `.gpx` routes, ForeFlight/Garmin/Sokoly deep links, ICAO `FPL` messages, or
+/// space/dot-separated route strings.
 #[must_use]
 pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
     let trimmed = raw.trim();
@@ -120,12 +123,15 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
             });
         }
     }
-    let tokens = tokenize_icao_route_text(trimmed);
+    let (format_label, tokens) = match ats_message_route(trimmed) {
+        Some(tokens) => ("ICAO flight plan message", tokens),
+        None => ("ICAO / ForeFlight Route", tokenize_icao_route_text(trimmed)),
+    };
     if tokens.is_empty() {
         return None;
     }
     Some(ParsedExchangeRoute {
-        format_label: "ICAO / ForeFlight Route".to_owned(),
+        format_label: format_label.to_owned(),
         route_name: String::new(),
         tokens,
         explicit_waypoints: None,
@@ -218,21 +224,17 @@ pub fn tokenize_icao_route_text(raw: &str) -> Vec<String> {
     cleaned
         .split_whitespace()
         .map(str::trim)
-        .filter(|tok| {
-            if tok.is_empty() || matches!(*tok, "DCT" | "DIRECT" | "TO") {
-                return false;
-            }
-            let lower = tok.to_ascii_lowercase();
-            !lower.ends_with("kts")
-                && !lower.ends_with("kt")
-                && !lower.ends_with("mph")
-                && !lower.ends_with("gph")
-                && !lower.ends_with("pph")
-                && !lower.ends_with("lph")
-                && !lower.ends_with("ft")
-        })
+        .filter(|tok| !matches!(*tok, "DCT" | "DIRECT" | "TO") && !is_quantity(tok))
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether `word` is a number with a unit, such as `115KTS`. Fixes such as `CRAFT` end like units.
+fn is_quantity(word: &str) -> bool {
+    ["KTS", "KT", "MPH", "GPH", "PPH", "LPH", "FT"]
+        .iter()
+        .filter_map(|unit| word.strip_suffix(unit))
+        .any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
 }
 
 fn extract_efb_url_query(raw: &str) -> Option<(&'static str, String)> {

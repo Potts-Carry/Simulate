@@ -519,10 +519,10 @@ FlightDeckByteBuffer flightdeck_decode_aviation_text_json(
     const uint8_t *flight_category_utf8,
     size_t flight_category_len
 );
-int32_t flightdeck_airmass_ingest_leidos_json(
+int32_t flightdeck_airmass_ingest_briefing_json(
     FlightDeckSession *session,
-    const uint8_t *json_utf8,
-    size_t json_len,
+    const uint8_t *items_utf8,
+    size_t items_len,
     int64_t now_utc_s,
     uint64_t now_ms
 );
@@ -655,6 +655,9 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
     const char *note_utf8,
     int64_t now_unix
 );
+FlightDeckByteBuffer flightdeck_fpl_read_form_text_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_show_form_text_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_form_text_unit_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
 FlightDeckByteBuffer flightdeck_fpl_parse_atc_amendment_json(
     const uint8_t *raw_ptr,
@@ -777,7 +780,39 @@ FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
     double lon_deg,
     bool is_earth
 );
-FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
+FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8, bool is_earth);
+
+/// Splits what stands in a route field into the words that are added one by one, as a JSON array.
+FlightDeckByteBuffer flightdeck_split_route_words_json(const char *text_utf8);
+/// Splits route text into the words that are looked up, as a JSON array of `{ text, isRefused }`.
+FlightDeckByteBuffer flightdeck_read_route_words_json(const char *words_json, bool is_flight_plan);
+/// Says which words of a route have no position, and what to do about grid references.
+FlightDeckByteBuffer flightdeck_describe_unresolved_words(const char *words_json);
+/// Says why a point on a radial, such as `BAL180020`, has no position. Empty for other text.
+FlightDeckByteBuffer flightdeck_describe_missing_station(const char *text_utf8, bool is_navdata_current);
+
+/// Identifier of the airport nearest a position, as a guess at where a flight has landed. Empty when
+/// none is near.
+FlightDeckByteBuffer flightdeck_session_nearest_airport_ident(
+    const FlightDeckSession *session,
+    double lat_deg,
+    double lon_deg,
+    double now_utc_s
+);
+
+/// Terrain and building colours in synthetic vision. An unknown ground elevation is NaN.
+double flightdeck_svs_quantized_altitude_m(double altitude_msl_m);
+bool flightdeck_svs_ground_inhibited(double altitude_msl_m, double ground_elevation_m);
+/// MapLibre colour expressions as JSON.
+FlightDeckByteBuffer flightdeck_svs_terrain_color_json(
+    bool is_relative,
+    double altitude_msl_m,
+    double ground_elevation_m
+);
+FlightDeckByteBuffer flightdeck_svs_building_color_json(
+    double altitude_msl_m,
+    double ground_elevation_m
+);
 
 /// Sunrise, sunset and civil twilight on the solar day that contains `at_unix`, as
 /// `{ civilDawnUnix, sunriseUnix, sunsetUnix, civilDuskUnix, isNight }`.
@@ -882,7 +917,10 @@ FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
     const FlightDeckCifpDb *handle,
     const char *request_json
 );
-FlightDeckByteBuffer flightdeck_cifp_tokenize_route_json(const char *tokens_json);
+FlightDeckByteBuffer flightdeck_cifp_follow_route_procedure_json(
+    const FlightDeckCifpDb *handle,
+    const char *request_json
+);
 FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
 FlightDeckByteBuffer flightdeck_georef_solve_geopdf_vp_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_vectors_json(const char *input_json);

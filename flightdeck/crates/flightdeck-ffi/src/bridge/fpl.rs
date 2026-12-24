@@ -2,6 +2,7 @@
 //! headless ViewModels, per-user [`JsonDirStore`], Phase 2 exchange/payloads, and Connext FPN dedup.
 
 pub mod clearance;
+pub mod form_text;
 pub mod phase2;
 #[cfg(feature = "staging-env")]
 pub mod preview;
@@ -31,6 +32,10 @@ use super::FlightDeckByteBuffer;
 pub use clearance::{
     flightdeck_fpl_clearance_desk_open_json, flightdeck_fpl_clearance_desk_reduce_json,
     flightdeck_fpl_clearance_load_standby_json,
+};
+pub use form_text::{
+    flightdeck_fpl_form_text_unit_json, flightdeck_fpl_read_form_text_json,
+    flightdeck_fpl_show_form_text_json,
 };
 pub use phase2::{
     flightdeck_connext_decode_fpn_json, flightdeck_connext_encode_fpn_json,

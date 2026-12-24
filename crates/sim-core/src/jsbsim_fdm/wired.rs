@@ -142,8 +142,8 @@ impl Wiring {
         ))
     }
 
-    /// Writes every value held. A property the model does not let be written is refused
-    /// by name.
+    /// Writes every value held, in the order of the properties to set. A property the
+    /// model does not let be written is refused by name.
     pub(super) fn write_held(&self, fdm: &mut Fdm, values: &WiredValues) -> Result<(), BlockError> {
         let places = self.set.iter().zip(&self.names.set);
         for ((node, name), held) in places.zip(&values.held) {
@@ -232,6 +232,10 @@ impl JsbsimFdmBlock {
     /// [`Self::wire`]: `Some(value)` is written before every step from the next one on,
     /// after everything the block writes itself; `None` writes nothing. The statement is
     /// whole: it replaces the one before.
+    ///
+    /// The values are written one after another in that same order. Where the writing of
+    /// one property decides what the next one acts on (a selector, then a command to
+    /// what is selected), the order given to [`Self::wire`] is the order that counts.
     ///
     /// Hold what the flight model takes as given. Holding is a write before the step and
     /// nothing more: the output of one of the model's own channels has the channel's

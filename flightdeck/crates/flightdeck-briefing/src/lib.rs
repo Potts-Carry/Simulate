@@ -9,6 +9,7 @@ mod panel_summary;
 mod runway;
 mod tools;
 mod tour;
+mod weather_feed;
 
 pub use anchor::{
     anchor_all, anchor_item, extract_factual_badges, extract_runway_token, has_altitude_conflict,
@@ -52,3 +53,4 @@ pub use tour::{
     build_deterministic_tour, build_prompt_bundle, build_prompt_bundle_with_runways,
     validate_and_ground_tour,
 };
+pub use weather_feed::weather_feed;

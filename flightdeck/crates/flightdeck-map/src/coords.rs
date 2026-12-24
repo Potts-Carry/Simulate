@@ -4,7 +4,7 @@
 //! Every client shows and copies the strings this module returns, so one position reads the same
 //! on the map, in the route and in a briefing.
 
-use geoconvert::LatLon;
+use geoconvert::{LatLon, Mgrs};
 use serde::{Deserialize, Serialize};
 
 /// Half-width of the band around the equator whose grid reference is taken just north of it.
@@ -88,7 +88,8 @@ pub fn normalize_longitude_deg(lon_deg: f64) -> f64 {
 /// Writes a position in every format that applies to it, in display order.
 ///
 /// Returns nothing when the position is not on the globe: a non-finite value or a latitude beyond
-/// a pole. MGRS is a grid of the Earth, so other bodies get the three angular formats only.
+/// a pole. MGRS is a grid of the Earth, so other bodies get the three angular formats only, and near
+/// the poles of the Earth it is written in ten digits only.
 #[must_use]
 pub fn format_coordinate_options(
     lat_deg: f64,
@@ -129,6 +130,39 @@ pub fn format_coordinate(lat_deg: f64, lon_deg: f64) -> Option<String> {
         .into_iter()
         .find(|option| option.is_default)
         .map(|option| option.value)
+}
+
+/// Reads an MGRS reference of the Earth as the centre of its square, in degrees of latitude and
+/// longitude. Spaces between its parts are allowed.
+///
+/// Takes the precisions [`format_coordinate_options`] writes. Near a pole a reference has no zone
+/// number, and one of fewer than ten digits can also be a point on a radial: `BAL180020` is 20 NM
+/// from the navaid BAL on its radial 180, half a world from the square of that name. Pilots mean
+/// the point, so such a square is read only when its letters stand apart as `B AL 180 020`.
+#[must_use]
+pub fn parse_mgrs(raw: &str) -> Option<(f64, f64)> {
+    let text = raw
+        .split_whitespace()
+        .collect::<String>()
+        .to_ascii_uppercase();
+    let zone_len = text.bytes().take_while(u8::is_ascii_digit).count();
+    let (zone, square) = text.split_at_checked(zone_len)?;
+    let (letters, digits) = square.split_at_checked(3)?;
+    let is_unmistakable = !zone.is_empty()
+        || digits.len() == 10
+        || raw.split_whitespace().map(str::len).take(2).eq([1, 2]);
+    // `geoconvert` also reads a reference with parts missing, and overflows on a very long one.
+    let is_whole = zone.len() <= 2
+        && letters.bytes().all(|b| b.is_ascii_uppercase())
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && matches!(digits.len(), 6 | 8 | 10);
+    if !is_whole || !is_unmistakable {
+        return None;
+    }
+    let centre = Mgrs::parse_str(&text).ok()?.to_latlon();
+    let (lat_deg, lon_deg) = (centre.latitude(), centre.longitude());
+    ((-90.0..=90.0).contains(&lat_deg) && lon_deg.is_finite())
+        .then(|| (lat_deg, normalize_longitude_deg(lon_deg)))
 }
 
 /// Joins both axes. `write` returns the text of a magnitude and whether it rounded to zero, which
@@ -176,7 +210,8 @@ fn degrees_minutes_seconds(magnitude_deg: f64) -> (String, bool) {
     (text, n == 0)
 }
 
-/// Grid reference truncated to `digits` per axis; UPS squares stand in for UTM near the poles.
+/// Grid reference truncated to `digits` per axis; UPS squares stand in for UTM near the poles, where
+/// only the longest is written because a shorter one can be read as a point on a radial.
 fn mgrs(lat_deg: f64, lon_deg: f64, digits: i32, is_earth: bool) -> Option<String> {
     if !is_earth {
         return None;
@@ -187,7 +222,9 @@ fn mgrs(lat_deg: f64, lon_deg: f64, digits: i32, is_earth: bool) -> Option<Strin
         lat_deg
     };
     let position = LatLon::create(lat_deg, lon_deg).ok()?;
-    Some(position.to_mgrs(digits).to_string())
+    let reference = position.to_mgrs(digits).to_string();
+    let has_zone = reference.starts_with(|first: char| first.is_ascii_digit());
+    (has_zone || digits == 5).then_some(reference)
 }
 
 #[cfg(test)]

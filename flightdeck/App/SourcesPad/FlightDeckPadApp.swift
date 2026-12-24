@@ -150,7 +150,8 @@ struct FlightDeckPadApp: App {
               controller.isGarminAccessoryConnected || controller.isConnextConnected else {
             return res.message
         }
-        let pkts = controller.sendPlanToPanel(mode: .enrouteFixesOnly)
+        guard res.isComplete else { return "\(res.message) Not sent to the panel." }
+        let pkts = controller.sendImportedPlanToPanel(res)
         return pkts.isEmpty ? res.message : "\(res.message) · Sent to Panel"
     }
 

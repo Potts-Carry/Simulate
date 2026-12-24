@@ -1,4 +1,5 @@
 import FlightDeckAuth
+import flightdeck_ffiFFI
 import Foundation
 
 extension FlightDeckController {
@@ -210,10 +211,9 @@ extension FlightDeckController {
     ) {
         withdrawSettledCockpitPrompt(nowUnix: nowUnix)
         let own = ownship ?? latestFrame?.ownship
-        let suggestedAirport: String? = if let lat = own?.latitudeDeg, let lon = own?.longitudeDeg {
-            nearestAirportIdent(nearLatitudeDeg: lat, longitudeDeg: lon)
-        } else {
-            nil
+        let suggestedAirport = { () -> String? in
+            guard let lat = own?.latitudeDeg, let lon = own?.longitudeDeg else { return nil }
+            return self.nearestAirportIdent(nearLatitudeDeg: lat, longitudeDeg: lon)
         }
 
         // 1. SAR Overdue
@@ -222,7 +222,7 @@ extension FlightDeckController {
                 .sarOverdue(
                     planId: overdue.planId,
                     routeTitle: overdue.routeTitle,
-                    suggestedAirport: suggestedAirport
+                    suggestedAirport: suggestedAirport()
                 )
             )
             return
@@ -273,7 +273,7 @@ extension FlightDeckController {
                         .closeVfrOnLanding(
                             planId: vfrActive.id,
                             routeTitle: "\(dep) → \(dest)",
-                            suggestedAirport: suggestedAirport
+                            suggestedAirport: suggestedAirport()
                         )
                     )
                     return
@@ -301,47 +301,16 @@ extension FlightDeckController {
         }
     }
 
-    /// Returns the nearest airport identifier within 35 NM of `(latDeg, lonDeg)`, if available.
+    /// The airport nearest a position, or nil when none is near.
     public func nearestAirportIdent(nearLatitudeDeg latDeg: Double, longitudeDeg lonDeg: Double) -> String? {
-        guard primaryBody == .earth, latDeg.isFinite, lonDeg.isFinite else { return nil }
-        let r = bodyParameters.renderRadiusMeters
-        var best: (ident: String, distNm: Double)?
-        let consider = { (ident: String, aptLat: Double, aptLon: Double) in
-            let distNm = RouteLegMetrics.between(
-                lat1Deg: latDeg,
-                lon1Deg: lonDeg,
-                lat2Deg: aptLat,
-                lon2Deg: aptLon,
-                radiusMeters: r
-            ).distanceNauticalMiles
-            if distNm <= 35.0, (best == nil || distNm < (best?.distNm ?? .infinity)) {
-                best = (ident, distNm)
-            }
-        }
-
-        if let nearby = rustSearchNavigationPoints(
-            query: "",
-            nearLatDeg: latDeg,
-            nearLonDeg: lonDeg,
-            viewportBbox: (latDeg - 0.5, lonDeg - 0.5, latDeg + 0.5, lonDeg + 0.5),
-            limit: 24
-        ) {
-            for pt in nearby where pt.kind == .airport {
-                consider(pt.identifier, pt.latitudeDeg, pt.longitudeDeg)
-            }
-        }
-        for wp in flightPlanWaypoints where wp.kind == .airport {
-            consider(wp.ident, wp.latitudeDeg, wp.longitudeDeg)
-        }
-        if let rec = activeFlightPlanRecord {
-            for code in [rec.plan.departure?.icaoString, rec.plan.destination?.icaoString,
-                         rec.plan.alternate1?.icaoString, rec.plan.alternate2?.icaoString].compactMap({ $0 }) {
-                if let apt = lookupAirport(code) {
-                    consider(apt.code, apt.latitudeDeg, apt.longitudeDeg)
-                }
-            }
-        }
-        return best?.ident
+        syncNavdataPackToRust()
+        let nowUtcS = (dataPackStore.referenceUtcOverride ?? Date()).timeIntervalSince1970
+        return sessionHandle.withSession { session in
+            let buffer = flightdeck_session_nearest_airport_ident(session, latDeg, lonDeg, nowUtcS)
+            defer { flightdeck_byte_buffer_free(buffer) }
+            guard let start = buffer.ptr, buffer.len > 0 else { return nil }
+            return String(decoding: UnsafeBufferPointer(start: start, count: buffer.len), as: UTF8.self)
+        } ?? nil
     }
 
     /// Persists `PilotProfile` to Rust `JsonDirStore` for `activeUserId`.

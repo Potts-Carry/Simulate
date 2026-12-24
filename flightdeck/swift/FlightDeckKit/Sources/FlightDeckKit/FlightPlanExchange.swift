@@ -11,6 +11,12 @@ public struct ExternalFlightPlanImportResult: Equatable, Sendable {
     public let unresolvedTokens: [String]
     public let message: String
 
+    /// Whether every part of the text became a part of the route.
+    public var isComplete: Bool { succeeded && unresolvedTokens.isEmpty }
+
+    /// Which parts have no position, in words. Empty when there are none.
+    public var unresolvedNote: String { FlightPlanRustBridge.describeUnresolved(unresolvedTokens) }
+
     public init(
         succeeded: Bool,
         formatLabel: String,
@@ -307,7 +313,7 @@ extension FlightDeckController {
         if let explicit = parsed.explicitWaypoints {
             return applyExternalRawWaypoints(explicit, formatLabel: parsed.formatLabel, routeName: "")
         }
-        let appended = appendRouteTokensWithCifp(parsed.tokens, onto: [])
+        let appended = appendRouteTokensWithCifp(parsed.tokens, from: .flightPlan, onto: [])
         guard !appended.updated.isEmpty else {
             return ExternalFlightPlanImportResult(
                 succeeded: false,
@@ -315,11 +321,12 @@ extension FlightDeckController {
                 routeName: "",
                 waypointCount: 0,
                 unresolvedTokens: appended.unresolved,
-                message: "Could not resolve waypoints: \(appended.unresolved.joined(separator: ", "))"
+                message: FlightPlanRustBridge.describeUnresolved(appended.unresolved)
             )
         }
         replaceFlightPlanWaypoints(appended.updated)
-        let warnSuffix = appended.unresolved.isEmpty ? "" : " (skipped: \(appended.unresolved.joined(separator: ", ")))"
+        let warnSuffix = appended.unresolved.isEmpty
+            ? "" : ". \(FlightPlanRustBridge.describeUnresolved(appended.unresolved))"
         let msg = "Imported \(appended.updated.count) wpts (\(flightPlanRouteSummary)) via \(parsed.formatLabel)\(warnSuffix)"
         panelSyncNote = msg
         return ExternalFlightPlanImportResult(
@@ -330,6 +337,14 @@ extension FlightDeckController {
             unresolvedTokens: appended.unresolved,
             message: msg
         )
+    }
+
+    /// Sends a route that was just imported to the panel. A route with a part that has no position is
+    /// not sent, because the panel would fly past that part without a word.
+    @discardableResult
+    public func sendImportedPlanToPanel(_ result: ExternalFlightPlanImportResult) -> [[UInt8]] {
+        guard result.isComplete else { return [] }
+        return sendPlanToPanel(mode: .enrouteFixesOnly)
     }
 
     /// Exports the active route to a temporary `.fpl` file URL suitable for `ShareLink` / AirDrop to ForeFlight or Garmin Pilot.
@@ -401,7 +416,8 @@ extension FlightDeckController {
             }
 
             // 2. Match against NASR / user waypoints if within `0.15°` (or if raw entry omitted lat/lon).
-            if let navMatch = resolveNavigationIdentifier(ident, near: resolved.last) {
+            if !(raw.latitudeDeg == nil && FlightPlanRustBridge.isRefusedInFlightPlan(ident)),
+               let navMatch = resolveNavigationIdentifier(ident, near: resolved.last) {
                 let closeEnough: Bool = if let la = raw.latitudeDeg, let lo = raw.longitudeDeg {
                     hypot(la - navMatch.latitudeDeg, lo - navMatch.longitudeDeg) < 0.15
                 } else {
@@ -449,7 +465,8 @@ extension FlightDeckController {
 
         replaceFlightPlanWaypoints(resolved)
         let summary = flightPlanRouteSummary
-        let msg = "Imported \(resolved.count) wpts (\(summary)) from \(formatLabel)"
+        let warnSuffix = unresolved.isEmpty ? "" : ". \(FlightPlanRustBridge.describeUnresolved(unresolved))"
+        let msg = "Imported \(resolved.count) wpts (\(summary)) from \(formatLabel)\(warnSuffix)"
         panelSyncNote = msg
         return ExternalFlightPlanImportResult(
             succeeded: true,

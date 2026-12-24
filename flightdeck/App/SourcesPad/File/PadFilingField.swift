@@ -14,21 +14,23 @@ enum PadFilingField: Hashable {
     case landingPlace
     case entry(PadFilingIndicator)
 
-    var kind: PadFilingFormat.Kind {
+    var kind: FilingTextKind {
         switch self {
-        case .departure, .standbyDeparture: .aerodrome(canFileInFlight: true)
-        case .destination, .standbyDestination, .alternate1, .alternate2: .aerodrome(canFileInFlight: false)
+        case .departure, .standbyDeparture: .departure
+        case .destination, .standbyDestination, .alternate1, .alternate2: .aerodrome
         case .speed, .standbySpeed: .speed
         case .level, .standbyLevel: .level
         case .totalEet, .standbyTotalEet, .fuelEndurance: .duration
         case .personsOnBoard: .people
-        case .pilotPhone, .pilotHomeBasePhone: .phone
-        case .aircraftColor, .supplementalRemarks, .pilotName, .pilotHomeBase: .words
+        case .aircraftColor, .supplementalRemarks, .pilotName, .pilotHomeBase, .pilotPhone, .pilotHomeBasePhone:
+            .words
         case let .entry(indicator): indicator.keepsCase ? .words : .code
         case .aircraftId, .aircraftType, .route, .alternate1Route, .alternate2Route, .standbyRoute, .landingPlace:
             .code
         }
     }
+
+    var isPhone: Bool { self == .pilotPhone || self == .pilotHomeBasePhone }
 
     var label: String {
         switch self {
@@ -89,8 +91,8 @@ enum PadFilingField: Hashable {
     /// The plan stores nothing for a value it cannot use, so the field compares what comes back.
     var isReadBack: Bool {
         switch kind {
-        case .aerodrome, .speed, .level, .duration: true
-        case .people, .phone, .code, .words: false
+        case .departure, .aerodrome, .speed, .level, .levelOrVfrAltitude, .duration: true
+        case .people, .code, .words: false
         }
     }
 

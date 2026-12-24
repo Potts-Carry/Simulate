@@ -1,6 +1,10 @@
 //! Ownship-centered 3D runway/HITS approach overlays and offline ground-reference surface mesh
 //! backed by `flightbag-airports` on an explicitly declared [`PlanetaryReference`].
 
+/// Which terrain is a caution or a warning to the aircraft.
+pub mod awareness;
+/// Terrain and building colours for synthetic vision.
+pub mod color_ramp;
 /// Global `AirportDatabase` destination/approach runway resolver.
 pub mod runways;
 /// Surveyed airport runway GeoJSON `FeatureCollection` builder.
@@ -9,6 +13,7 @@ mod runways_iac;
 mod runways_markings;
 mod runways_overruns;
 
+use awareness::{HazardElevations, TerrainHazard, is_ground_inhibited};
 use flightdeck_link::planet::{PlanetaryBodyId, PlanetaryReference};
 use flightdeck_link::telemetry::{FEET_TO_METRES, OwnshipState};
 use glam::DVec3;
@@ -36,14 +41,14 @@ pub struct RunwayOverlay3D {
     pub glideslope_gates_enu_m: Vec<[[f32; 3]; 4]>,
 }
 
-/// Ownship-centered 3D ground reference patch with HTAWS relative-elevation vertex colors.
+/// Ownship-centered 3D ground reference patch with terrain awareness vertex colors.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TerrainMesh {
     /// Vertex positions in local East-North-Up metres (`[east_m, north_m, up_m]`).
     pub positions_enu_m: Vec<[f32; 3]>,
     /// Unit surface normals in local East-North-Up (`[nx, ny, nz]`).
     pub normals_enu: Vec<[f32; 3]>,
-    /// Per-vertex HTAWS + hypsometric RGBA8 colors (`[r, g, b, a]`).
+    /// Per-vertex terrain awareness + hypsometric RGBA8 colors (`[r, g, b, a]`).
     pub colors_rgba: Vec<[u8; 4]>,
     /// Counter-clockwise triangle indices (`3 * tri_count`).
     pub indices: Vec<u32>,
@@ -160,7 +165,15 @@ pub fn build_mesh_with_eye_and_approach(
     let (heights_datum, positions) = sample_terrain_grid(&flat_origin, own_alt_datum_m, planet);
     let side = (GRID_HALF_STEPS * 2 + 1) as usize;
     let normals = compute_grid_normals(&heights_datum, side, GRID_STEP_M as f32);
-    let colors = compute_htaws_colors(&heights_datum, &normals, own_alt_datum_m, planet);
+    let colors = compute_terrain_colors(
+        &heights_datum,
+        &normals,
+        HazardElevations::at(
+            own_alt_datum_m,
+            is_ground_inhibited(own_alt_datum_m, Some(center_ground_m)),
+        ),
+        planet,
+    );
     let indices = build_grid_indices(side);
     let eye = eye_override.unwrap_or(RunwayEyeAnchor {
         latitude_deg: own_lat_deg,
@@ -273,10 +286,10 @@ fn compute_grid_normals(heights: &[f64], side: usize, step_m: f32) -> Vec<[f32; 
     out
 }
 
-fn compute_htaws_colors(
+fn compute_terrain_colors(
     heights_datum: &[f64],
     normals: &[[f32; 3]],
-    own_alt_datum_m: f64,
+    limits: HazardElevations,
     planet: &PlanetaryReference,
 ) -> Vec<[u8; 4]> {
     let [sx, sy, sz] = [-0.45_f32, 0.35, 0.82];
@@ -284,15 +297,14 @@ fn compute_htaws_colors(
     for (idx, &h_datum) in heights_datum.iter().enumerate() {
         let [nx, ny, nz] = normals.get(idx).copied().unwrap_or([0.0, 0.0, 1.0]);
         let shade = (nx * sx + ny * sy + nz * sz).clamp(0.35, 1.08);
-        let clearance_m = own_alt_datum_m - h_datum;
         let [br, bg, bb]: [f32; 3] = if planet.is_earth_wgs84() && h_datum <= 1.2 {
             [24.0, 58.0, 96.0]
-        } else if clearance_m <= 30.48 {
-            [232.0, 48.0, 42.0]
-        } else if clearance_m <= 152.4 {
-            [236.0, 172.0, 34.0]
         } else {
-            hypsometric_rgb(h_datum, planet.id)
+            match limits.hazard(h_datum) {
+                TerrainHazard::Warning => [232.0, 48.0, 42.0],
+                TerrainHazard::Caution => [236.0, 172.0, 34.0],
+                TerrainHazard::Clear => hypsometric_rgb(h_datum, planet.id),
+            }
         };
         colors.push([
             (br * shade).clamp(0.0, 255.0) as u8,

@@ -33,6 +33,7 @@ fn waypoint(ident: &str, lat: f64, lon: f64, kind: WaypointKind) -> FlightPlanWa
         speed_level_change: None,
         route_modifier: None,
         tot_utc_s: None,
+        joins_procedure: false,
     }
 }
 
@@ -205,6 +206,32 @@ fn a_route_that_returns_uses_the_visit_that_was_picked_or_the_one_ahead() {
     };
     let ahead = reduce_crossing(state(route, 2), cross(picked, 90.0, 1.0));
     assert_eq!(ahead.state.waypoints[3].ident, "SBJ-IN090T-1");
+}
+
+#[test]
+fn a_round_trip_is_crossed_where_it_arrives() {
+    let home = FlightPlanWaypoint {
+        id: "home-again".to_owned(),
+        ..kewr()
+    };
+    let picked = FlightPlanWaypoint {
+        id: "picked-on-map".to_owned(),
+        ..kewr()
+    };
+    let route = vec![kewr(), sbj(), home];
+    for active in [0, 1, 2] {
+        let result = reduce_crossing(
+            state(route.clone(), active),
+            cross(picked.clone(), 90.0, 5.0),
+        );
+        assert_eq!(
+            idents(&result.state),
+            ["KEWR", "SBJ", "KEWR-IN090T-5", "KEWR"],
+            "{active}"
+        );
+    }
+    // Picked by name, the departure stays the departure.
+    assert!(!reduce_crossing(state(route, 0), cross(kewr(), 90.0, 5.0)).mutated);
 }
 
 #[test]

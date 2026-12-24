@@ -262,6 +262,10 @@ pub struct FlightPlanWaypoint {
     /// Time the pilot wants to cross this point, in seconds since the Unix epoch.
     #[serde(default)]
     pub tot_utc_s: Option<i64>,
+    /// The route has this point of its own, and a departure or an arrival joins it here. The point
+    /// stays when the procedure goes.
+    #[serde(default)]
+    pub joins_procedure: bool,
 }
 
 impl FlightPlanWaypoint {

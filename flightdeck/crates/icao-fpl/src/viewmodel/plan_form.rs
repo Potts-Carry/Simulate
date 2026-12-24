@@ -47,6 +47,9 @@ pub struct FlightPlanFormState {
     pub can_edit_flight_rules: bool,
     /// True ONLY when `flight_rules == Ifr` (B-05: allows `VFR/nnn` DC SFRA level).
     pub allow_vfr_nnn_level: bool,
+    /// Level that changes an IFR plan between `Annn` and `VFR/nnn` at the same altitude.
+    #[serde(default)]
+    pub other_vfr_level: Option<String>,
     /// Dynamic Field 18 prompts driven by `ZZZZ`/`AFIL`/callsign entries (B-02, B-03, B-04).
     pub requires_dep_field18: bool,
     /// Dynamic `DEST/` prompt (B-02).
@@ -103,6 +106,7 @@ impl FlightPlanFormState {
             auth_blocked_reason: None,
             can_edit_flight_rules: true,
             allow_vfr_nnn_level: false,
+            other_vfr_level: None,
             requires_dep_field18: false,
             requires_dest_field18: false,
             requires_altn_field18: false,
@@ -146,6 +150,11 @@ impl FlightPlanFormState {
             .map(|e| e.to_string());
         self.can_edit_flight_rules = matches!(self.record.filing, FilingState::Draft);
         self.allow_vfr_nnn_level = plan.flight_rules == FlightRules::Ifr;
+        self.other_vfr_level = plan
+            .cruising_level
+            .other_vfr_form()
+            .filter(|_| self.allow_vfr_nnn_level)
+            .map(|level| level.to_icao());
         self.requires_dep_field18 = plan
             .departure
             .as_ref()

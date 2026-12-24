@@ -186,6 +186,38 @@ struct XrSsiAndProjectionTests {
         #expect(controller.flightPlanWaypoints.count == 2)
     }
 
+    @Test("An edit on Vision Pro keeps the airways of a filed plan, and the plan stays one plan")
+    func vrEditKeepsAirways() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fd-vr-airway-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = try Self.makeTempController(root: root, suite: "vr-airway")
+        controller.setFlightPlanCodes(["KEWR", "SBJ", "V3", "MXE", "KDOV"])
+        var record = try #require(controller.authoritativePlanRecord)
+        #expect(record.plan.routeRaw == "SBJ V3 MXE")
+        record.filing = .filed(FiledPlanMeta(
+            providerPlanId: "TEST", status: .proposed, filedRules: .ifr, artccGroup: .standard, atcControlled: true,
+            sarActive: false, filedAtUnix: 1_798_034_400, serverVersion: 1, lastSyncedSnapshot: record.plan
+        ))
+        controller.commitAuthoritativePlan(record)
+        let pointsBefore = controller.flightPlanWaypoints.count
+
+        #expect(controller.applyVrPlanningWaypointEdit(latDeg: 39.52, lonDeg: -75.55))
+
+        #expect(controller.flightPlanWaypoints.count == pointsBefore + 1)
+        #expect(controller.flightPlanRecords.count == 1)
+        let saved = try #require(controller.flightPlanRecords.first)
+        #expect(saved.id == record.id)
+        #expect(saved.plan.departure?.icaoString == "KEWR")
+        #expect(saved.plan.destination?.icaoString == "KDOV")
+        #expect(saved.plan.routeRaw.hasPrefix("SBJ V3 MXE "))
+        #expect(!saved.plan.routeRaw.contains("KEWR") && !saved.plan.routeRaw.contains("KDOV"))
+        let reopened = controller.compileFlightPlan(record: saved).active.waypoints.map(\.ident)
+        #expect(reopened == controller.flightPlanWaypoints.map(\.ident))
+        // A delete with nothing to delete changes nothing.
+        #expect(!controller.applyVrPlanningWaypointEdit(latDeg: 0, lonDeg: 0, deleteIndex: 99))
+    }
+
     @Test("XrSsiBufferLayout enforces triple-buffered capacities and Metal 4096 B inline limit")
     func ssiBufferLayoutHelpers() {
         #expect(XrSsiBufferLayout.maxInlineBytes == 4096)

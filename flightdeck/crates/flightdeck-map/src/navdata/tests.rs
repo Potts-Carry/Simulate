@@ -215,7 +215,8 @@ fn multi_format_coordinates_and_pbd_parse_cleanly() {
 #[test]
 fn typed_coordinates_read_alike_in_every_client() {
     let read = |raw: &str| {
-        let typed = search::parse_typed_coordinate(raw).unwrap_or_else(|| panic!("reads {raw}"));
+        let typed =
+            search::parse_typed_coordinate(raw, true).unwrap_or_else(|| panic!("reads {raw}"));
         (typed.latitude_deg, typed.longitude_deg, typed.is_route_text)
     };
     for (raw, is_route_text) in [
@@ -241,7 +242,108 @@ fn typed_coordinates_read_alike_in_every_client() {
         "38.85",
         "JFK180020",
     ] {
-        assert_eq!(search::parse_typed_coordinate(raw), None, "{raw}");
+        assert_eq!(search::parse_typed_coordinate(raw, true), None, "{raw}");
+    }
+}
+
+#[test]
+fn a_position_is_read_back_in_every_format_it_is_written_in() {
+    let db = flightbag_airports::builtin();
+    let earth = PlanetaryReference::earth_wgs84_egm96();
+    for (lat, lon) in [
+        (40.422957, -105.519251),
+        (-33.946111, 151.177222),
+        (0.0, 0.0),
+        (-54.8, -68.3),
+        (78.246, 15.4656),
+        (60.29, 5.22),
+    ] {
+        for option in crate::coords::format_coordinate_options(lat, lon, true) {
+            let typed = search::parse_typed_coordinate(&option.value, true)
+                .unwrap_or_else(|| panic!("reads {}", option.value));
+            // Hundredths of a degree are the coarsest that is written.
+            assert!((typed.latitude_deg - lat).abs() < 0.006, "{}", option.value);
+            assert!(
+                (typed.longitude_deg - lon).abs() < 0.006,
+                "{}",
+                option.value
+            );
+            assert!(!typed.is_route_text, "{}", option.value);
+            let found = search::parse_coordinate_or_pbd(&option.value, None, db, &earth, None)
+                .unwrap_or_else(|| panic!("finds {}", option.value));
+            assert_eq!(found.region, "COORD", "{}", option.value);
+            assert_eq!(found.lat_deg, typed.latitude_deg, "{}", option.value);
+        }
+    }
+}
+
+#[test]
+fn grid_references_do_not_take_the_place_of_other_text() {
+    let db = flightbag_airports::builtin();
+    let earth = PlanetaryReference::earth_wgs84_egm96();
+    // A grid zone alone is also the identifier of an airport, a polar square that of a navaid, and
+    // three letters with six digits are a point on a radial.
+    for raw in [
+        "47N",
+        "BAL",
+        "BAL180020",
+        "BAL12180020",
+        "BAL 180 020",
+        "BAL361020",
+        "ALLAN",
+        "13TDE",
+        "13TDE55",
+        "13T DE 45 11",
+    ] {
+        assert_eq!(search::parse_typed_coordinate(raw, true), None, "{raw}");
+        let found = search::parse_coordinate_or_pbd(raw, None, db, &earth, None);
+        assert!(found.is_none_or(|f| f.region != "COORD"), "{raw}");
+    }
+    for (raw, is_south) in [
+        ("BAL1218020020", true),
+        ("B AL 180 020", true),
+        ("13TDE180020", false),
+        ("13T DE 180 020", false),
+    ] {
+        let typed =
+            search::parse_typed_coordinate(raw, true).unwrap_or_else(|| panic!("reads {raw}"));
+        assert_eq!(typed.latitude_deg < -80.0, is_south, "{raw}");
+        // The text is no word of an ICAO route, so nothing may keep it as one.
+        assert!(!typed.is_route_text, "{raw}");
+    }
+    let moon = PlanetaryReference::moon_iau();
+    assert!(search::parse_coordinate_or_pbd("13TDE559748", None, db, &moon, None).is_none());
+    assert_eq!(search::parse_typed_coordinate("13TDE559748", false), None);
+}
+
+#[test]
+fn a_point_on_a_radial_without_its_station_says_so_and_goes_nowhere_else() {
+    let db = flightbag_airports::builtin();
+    let earth = PlanetaryReference::earth_wgs84_egm96();
+    for raw in ["QQQ180020", "bal12180020", "BAL361020"] {
+        let raw = raw.to_ascii_uppercase();
+        assert!(
+            search::parse_coordinate_or_pbd(&raw, None, db, &earth, None).is_none(),
+            "{raw}"
+        );
+    }
+    assert_eq!(
+        search::describe_missing_station(" qqq180020 ", true).as_deref(),
+        Some("QQQ180020 is a point on a radial of QQQ, which is not in the navigation data.")
+    );
+    let expired = search::describe_missing_station("BAL180020", false).expect("a radial");
+    assert!(
+        expired.contains("without current navigation data"),
+        "{expired}"
+    );
+    for raw in [
+        "BAL",
+        "BAL361020",
+        "13TDE180020",
+        "BAL1218020020",
+        "KEWR SBJ",
+    ] {
+        assert_eq!(search::describe_missing_station(raw, true), None, "{raw}");
     }
 }
 

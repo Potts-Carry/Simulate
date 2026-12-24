@@ -67,19 +67,26 @@ pub(super) fn handle_cross_point(
     Some(finish(current, updated, target_idx, inbound_id, &edit))
 }
 
-/// The occurrence still ahead wins over one already passed, because a route may return to a point.
+/// The visit `target` names, or else the best of those at its position. One still ahead wins over
+/// one already passed, and one a leg arrives at wins over the departure, because a route may return
+/// to a point.
 fn index_in_route(current: &FlightPlanState, target: &FlightPlanWaypoint) -> Option<usize> {
-    let same = |w: &FlightPlanWaypoint| is_same_point(w, target, current.body_radius_meters);
-    current
-        .waypoints
-        .iter()
-        .position(|w| w.id == target.id)
+    let named = current.waypoints.iter().position(|w| w.id == target.id);
+    let visits = || {
+        let route = current.waypoints.iter().enumerate();
+        route
+            .filter(|(_, w)| is_same_point(w, target, current.body_radius_meters))
+            .map(|(idx, _)| idx)
+    };
+    let mut arrivals = visits().filter(|idx| !starts_at_airport(current, *idx));
+    named
         .or_else(|| {
-            let ahead = current.active_waypoint_index;
-            let after = current.waypoints.iter().skip(ahead).position(same);
-            after.map(|offset| ahead.saturating_add(offset))
+            arrivals
+                .clone()
+                .find(|idx| *idx >= current.active_waypoint_index)
         })
-        .or_else(|| current.waypoints.iter().position(same))
+        .or_else(|| arrivals.next())
+        .or_else(|| visits().next())
 }
 
 /// No leg arrives at the airport a route departs from.
@@ -184,6 +191,7 @@ fn inbound_waypoint(
         speed_level_change: None,
         route_modifier: None,
         tot_utc_s: None,
+        joins_procedure: false,
     }
 }
 

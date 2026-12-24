@@ -307,6 +307,10 @@ pub struct SpliceProcedureRequest {
     /// Resolved airport waypoint fallback if procedure airport is missing from `current_waypoints`.
     #[serde(default)]
     pub airport_waypoint: Option<FlightPlanWaypoint>,
+    /// True when `current_waypoints` may follow this procedure already, and must still join and
+    /// leave it at the same points.
+    #[serde(default)]
+    pub keeps_ends: bool,
 }
 
 /// Spliced waypoint list and aligned destination runway produced by `splice_procedure_waypoints`.

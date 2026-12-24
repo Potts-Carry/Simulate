@@ -15,7 +15,9 @@ pub use bridge::georef::*;
 pub use bridge::nav_tools::*;
 pub use bridge::notices::*;
 pub use bridge::planning::*;
+pub use bridge::route_words::*;
 pub use bridge::ssi::*;
+pub use bridge::terrain::*;
 pub use bridge::user_store::*;
 pub use bridge::{
     FlightDeckBodyInfo, FlightDeckByteBuffer, FlightDeckKmlStatus, FlightDeckMapSymbologyScale,
@@ -23,7 +25,7 @@ pub use bridge::{
     flightdeck_aero_symbol_layers_for_preset_json, flightdeck_airac_code_at_unix,
     flightdeck_aircraft_classify_json, flightdeck_aircraft_parse_lookup_json,
     flightdeck_airmass_advisories_geojson, flightdeck_airmass_geojson,
-    flightdeck_airmass_ingest_awc_json, flightdeck_airmass_ingest_leidos_json,
+    flightdeck_airmass_ingest_awc_json, flightdeck_airmass_ingest_briefing_json,
     flightdeck_airmass_stations_geojson, flightdeck_airmass_summary_json,
     flightdeck_briefing_airport_badges_json, flightdeck_briefing_airport_key,
     flightdeck_briefing_build_geojson_json, flightdeck_briefing_build_panel_summary_json,

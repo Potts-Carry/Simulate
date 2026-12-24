@@ -307,6 +307,7 @@ fn tokenizes_routes_and_splices_approaches() {
             speed_level_change: None,
             route_modifier: None,
             tot_utc_s: None,
+            joins_procedure: false,
         }],
         kind: 2,
         airport_ident: "KEWR".to_owned(),
@@ -314,6 +315,7 @@ fn tokenizes_routes_and_splices_approaches() {
         associated_runway_designator: Some("22L".to_owned()),
         raw_legs: assembled.waypoints,
         airport_waypoint: None,
+        keeps_ends: false,
     });
     assert_eq!(spliced.explicit_runway.as_deref(), Some("22L"));
     assert_eq!(
@@ -324,12 +326,12 @@ fn tokenizes_routes_and_splices_approaches() {
 
 #[test]
 fn reads_real_local_cifp_binary_when_present() {
-    let real_path =
-        Path::new("/Users/fangluo/FSgame/target/ipad-bundle-resources/cifp_procedures.bin");
+    let real_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../target/ipad-bundle-resources/cifp_procedures.bin");
     if !real_path.is_file() {
         return;
     }
-    let maybe_db = CifpDatabase::from_file(real_path);
+    let maybe_db = CifpDatabase::from_file(&real_path);
     assert!(maybe_db.is_some());
     let Some(db) = maybe_db else {
         return;

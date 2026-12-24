@@ -8,6 +8,7 @@ pub mod clearance;
 pub mod error;
 #[cfg(feature = "exchange")]
 pub mod exchange;
+pub mod form_text;
 pub mod icao;
 pub mod identity;
 pub mod lifecycle;
@@ -26,6 +27,9 @@ pub use alerts::{FlightPlanAlert, FlightPlanAlertKind, parse_webhook_alert_json}
 pub use error::{
     AuthGateError, FplError, RemoveError, StoreError, ValidationField, ValidationIssue,
     ValidationSeverity,
+};
+pub use form_text::{
+    FormReading, FormTextKind, ShownFormText, form_text_unit, read_form_text, show_form_text,
 };
 pub use icao::{
     AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm, Field18, FlightRules, FlightType,
