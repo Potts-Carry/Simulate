@@ -1,7 +1,7 @@
 //! Outside views must hold steady while gusts shake the vehicle they watch.
 
 use glam::{DQuat, DVec3};
-use sim_core::{ControlInputs, VirtualCameraPlacement};
+use sim_core::{AirframeVisibility, ControlInputs, VirtualCameraPlacement};
 use sim_geo::BodyEllipsoid;
 use sim_render::Camera;
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
@@ -138,5 +138,33 @@ fn a_restart_puts_the_chase_view_straight_behind_the_nose() -> Result<(), AppSim
     let aft = camera.pose.position_ecef - state.position_ecef;
     let right = state.attitude * DVec3::Y;
     assert!(aft.dot(right).abs() < 0.2, "{} m aside", aft.dot(right));
+    Ok(())
+}
+
+#[test]
+fn no_outside_view_of_a_parked_aircraft_lies_underground() -> Result<(), AppSimError> {
+    let mut flight = Flight::new()?;
+    for vehicle in [
+        FreeFlightVehicle::JsbsimWp3d,
+        FreeFlightVehicle::JsbsimP38g,
+        FreeFlightVehicle::JsbsimC172,
+    ] {
+        flight.select_vehicle(vehicle)?;
+        flight.restart()?;
+        flight.advance_by(FRAME_S, ControlInputs::default(), SimTimeScale::RealTime)?;
+        for spec in flight.vehicle_cameras().to_vec() {
+            if spec.airframe != AirframeVisibility::External {
+                continue;
+            }
+            let Some(camera) = flight.virtual_camera(BodyEllipsoid::WGS84, &spec) else {
+                continue;
+            };
+            let place = sim_geo::ecef_to_geodetic(camera.pose.position_ecef);
+            if let Some(ground_m) = flight.surface.ellipsoidal_ground_m(&place) {
+                let clear_m = place.height_m - ground_m;
+                assert!(clear_m > 0.5, "{vehicle:?} {}: {clear_m} m", spec.id);
+            }
+        }
+    }
     Ok(())
 }

@@ -4,7 +4,7 @@
 
 use std::f32::consts::TAU;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::drawing::INCH_M;
 use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed, glowing, mat};
@@ -62,6 +62,30 @@ impl Face {
     /// Point on the front of a faceplate mounted at `[x, y]` inches.
     pub(crate) fn on_plate(self, xy: [f32; 2]) -> Vec3 {
         self.at(xy) + self.normal() * PLATE_M
+    }
+}
+
+/// Solid with straight edges between `corners`, inches, from `low` to `high` metres above `f`.
+pub(crate) fn outline_block(
+    mesh: &mut MeshBuilder,
+    f: Face,
+    corners: &[[f32; 2]],
+    [low, high]: [f32; 2],
+) {
+    let n = f.normal();
+    let ring =
+        |height: f32| -> Vec<Vec3> { corners.iter().map(|&c| f.at(c) + n * height).collect() };
+    let (bottom, top) = (ring(low), ring(high));
+    let centre = top.iter().copied().sum::<Vec3>() / top.len() as f32;
+    mesh.polygon(&top, n);
+    mesh.polygon(&bottom, -n);
+    let next = |ring: &[Vec3]| -> Vec<Vec3> {
+        let after = ring.iter().copied().cycle().skip(1);
+        after.take(ring.len()).collect()
+    };
+    let (next_top, next_bottom) = (next(&top), next(&bottom));
+    for ((&a, b), (&c, d)) in top.iter().zip(next_top).zip(bottom.iter().zip(next_bottom)) {
+        mesh.polygon(&[a, b, d, c], (a + b) * 0.5 - centre);
     }
 }
 
@@ -149,6 +173,18 @@ impl PanelKit {
             let stud = [x + sx * (0.5 * w - 0.20), y + sy * (0.5 * h - 0.20)];
             let turn = 0.4 + sx * 0.9 + sy * 0.5;
             self.metal.screw(f.on_plate(stud), n, 0.0026, turn);
+        }
+    }
+
+    /// Faceplate with straight edges between `corners`, inches, screwed down near each one.
+    pub(crate) fn plate_outline(&mut self, f: Face, corners: &[[f32; 2]]) {
+        outline_block(&mut self.plates, f, corners, [0.0, PLATE_M]);
+        let middle = corners.iter().map(|&c| Vec2::from(c)).sum::<Vec2>() / corners.len() as f32;
+        for (turn, &corner) in (0_u8..).zip(corners) {
+            let inward = (middle - Vec2::from(corner)).normalize_or_zero() * 0.32;
+            let stud = f.on_plate((Vec2::from(corner) + inward).to_array());
+            let turn = 0.4 + 0.9 * f32::from(turn);
+            self.metal.screw(stud, f.normal(), 0.0026, turn);
         }
     }
 

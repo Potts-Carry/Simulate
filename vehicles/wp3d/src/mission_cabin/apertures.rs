@@ -133,8 +133,9 @@ fn build_surround(s: &mut Surrounds, window: &WindowAperture, side: f32) {
     } else {
         Inside::Winding
     };
+    // The tunnel runs out to the rubber seal, behind which the hull's own window wall ends.
     s.reveal
-        .loft(&[ring(0.45, 3.4), ring(0.25, 0.45)], false, tunnel);
+        .loft(&[ring(0.45, 3.4), ring(0.0, 0.3)], false, tunnel);
     let mut closed = |mesh_is_ring: bool, clearance: f32, inset: f32, radius: f32| {
         let mut points = ring(clearance, inset);
         if let Some(&first) = points.first() {

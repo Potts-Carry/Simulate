@@ -1,7 +1,7 @@
 //! Stuffed cushions, contoured headrests, and draped quilting shared by the flight-deck and
 //! mission-cabin interiors.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use glam::{Vec2, Vec3};
 
@@ -30,17 +30,21 @@ impl Section {
     }
 }
 
-/// Lofts a closed cushion through `sections` with rounded rectangular outlines.
+/// Lofts a closed cushion through `sections` with rounded rectangular outlines. Its `u` runs
+/// along the cushion and its `v` round it, metres from the middle of the edge `across` points
+/// to, so that cloth laid by them follows the cushion's curve and is joined on the far edge.
 pub(crate) fn cushion(mesh: &mut MeshBuilder, sections: &[Section]) {
     let rings: Vec<Vec<Vec3>> = sections
         .iter()
         .map(|s| {
             (0..SECTION_POINTS)
-                .map(|i| s.rim(TAU * i as f32 / SECTION_POINTS as f32))
+                .map(|i| s.rim(TAU * (0.5 + i as f32 / SECTION_POINTS as f32)))
                 .collect()
         })
         .collect();
+    let first = mesh.vertex_count();
     mesh.loft(&rings, true, Inside::Axis);
+    mesh.centre_girth(first, rings.len(), SECTION_POINTS as usize + 1);
 }
 
 /// How full a cushion is at `t` along its length: rounded ends, pinched at `seams` stitch lines.
@@ -127,9 +131,13 @@ impl Headrest {
 
     /// Sections over the middle `share` of the span, `grown` past the roll's own size.
     fn sections(self, share: f32, grown: f32) -> Vec<Section> {
-        const STEPS: u32 = 24;
+        const STEPS: u32 = 32;
+        // Closer together towards the ends, where the roll closes.
         (0..=STEPS)
-            .map(|i| self.section(share * (-1.0 + 2.0 * i as f32 / STEPS as f32), grown))
+            .map(|i| {
+                let t = (i as f32 / STEPS as f32 - 0.5) * PI;
+                self.section(share * t.sin(), grown)
+            })
             .collect()
     }
 
@@ -137,7 +145,7 @@ impl Headrest {
         let [curl_up, curl_fwd] = self.curl;
         let sweep = s * s;
         let end = ((1.0 - s.abs()) / 0.16).clamp(0.0, 1.0);
-        let round = 0.30 + 0.70 * (1.0 - (1.0 - end) * (1.0 - end)).max(0.0).sqrt();
+        let round = 0.05 + 0.95 * (1.0 - (1.0 - end) * (1.0 - end)).max(0.0).sqrt();
         Section {
             centre: self.centre
                 + self.across * s

@@ -152,6 +152,10 @@ impl Default for AirframeArticulation {
     }
 }
 
+/// Shaft speed from which a propeller is drawn as a blur, revolutions per minute: a blade then
+/// sweeps some thirty degrees, twice its own width, within one displayed frame.
+const BLUR_RPM: f64 = 330.0;
+
 impl AirframeArticulation {
     /// Computes the optical blade vs. blurred-disc state for the primary (or port) propeller.
     #[must_use]
@@ -211,17 +215,17 @@ impl AirframeArticulation {
             };
         }
         let abs_rpm = shaft.rpm.abs();
-        // The disc fades in exactly as the solid blades fade out, so a turning
-        // propeller is always drawn one way or the other.
-        let blade_t = smoothstep(350.0, 900.0, abs_rpm);
-        let disc_t = blade_t;
+        // Blades are solid metal: below this speed they are drawn as such, above it as the
+        // blur they leave while the shutter is open. Fading one into the other would draw
+        // them as glass, and turboprops idle on the ground at such speeds.
+        let blurred = abs_rpm >= BLUR_RPM;
         let blur = ((abs_rpm * TAU / 60.0) * shutter_exposure_s.clamp(1.0 / 2_000.0, 1.0 / 24.0))
             .clamp(0.06, PI);
         PropellerVisualState {
             phase_rad: shaft.phase_rad.rem_euclid(TAU) as f32,
             blade_angle_deg: shaft.blade_angle_deg as f32,
-            blade_opacity: (1.0 - blade_t) as f32,
-            disc_opacity: (0.34 * disc_t) as f32,
+            blade_opacity: if blurred { 0.0 } else { 1.0 },
+            disc_opacity: if blurred { 0.34 } else { 0.0 },
             shutter_blur_angle_rad: blur as f32,
             blade_count: 2,
         }

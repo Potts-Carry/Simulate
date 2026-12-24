@@ -25,10 +25,14 @@ const FACES: [[Vec3; 3]; 6] = [
 struct Triangle {
     corners: [Vec3; 3],
     prim: usize,
+    /// Drawn from its front only, so that from behind one looks straight through it.
+    one_sided: bool,
 }
 
-/// Nearest thing seen along each ray: its distance and prim.
-type View = Vec<(f32, Option<usize>)>;
+/// Nearest surface along a ray: its distance and prim.
+type Nearest = (f32, Option<usize>);
+/// For each ray the nearest surface drawn, and the nearest one that shows only its undrawn back.
+type View = Vec<[Nearest; 2]>;
 
 fn ray([forward, right, up]: [Vec3; 3], column: usize, row: usize) -> Vec3 {
     let at = |i: usize| (i as f32 + 0.5) / FACE as f32 * 2.0 - 1.0;
@@ -73,9 +77,11 @@ fn covered(corners: [Vec3; 3], [forward, right, up]: [Vec3; 3]) -> Option<[usize
 }
 
 fn look_around(eye: Vec3, triangles: &[Triangle]) -> View {
-    let mut view: View = vec![(f32::INFINITY, None); FACES.len() * FACE * FACE];
+    let mut view: View = vec![[(f32::INFINITY, None); 2]; FACES.len() * FACE * FACE];
     for triangle in triangles {
         let corners = triangle.corners.map(|c| c - eye);
+        let [a, b, c] = corners;
+        let undrawn = triangle.one_sided && (b - a).cross(c - a).dot(a) >= 0.0;
         for (f, &axes) in FACES.iter().enumerate() {
             let Some([c0, c1, r0, r1]) = covered(corners, axes) else {
                 continue;
@@ -83,7 +89,8 @@ fn look_around(eye: Vec3, triangles: &[Triangle]) -> View {
             for row in r0..r1 {
                 for column in c0..c1 {
                     if let Some(t) = hit(ray(axes, column, row), corners) {
-                        let seen = &mut view[(f * FACE + row) * FACE + column];
+                        let seen =
+                            &mut view[(f * FACE + row) * FACE + column][usize::from(undrawn)];
                         if t < seen.0 {
                             *seen = (t, Some(triangle.prim));
                         }
@@ -119,18 +126,19 @@ fn leaks_from(
     prims: &[Wp3dMeshPrim],
 ) -> BTreeMap<String, usize> {
     let mut leaks = BTreeMap::new();
-    for (i, &(t, prim)) in look_around(eye, triangles).iter().enumerate() {
-        let what = match prim.map(|p| prims[p].prim_path.as_str()) {
-            None => "sky",
-            Some("/Wp3d/Fuselage/UpperWhite") => "UpperWhite",
-            Some("/Wp3d/Fuselage/LowerGrey") => "LowerGrey",
-            Some(_) => continue,
-        };
+    let path = |prim: Option<usize>| prim.map_or("sky", |p| prims[p].prim_path.as_str());
+    for (i, &[(t, prim), (back_t, back)]) in look_around(eye, triangles).iter().enumerate() {
+        let skin = ["/Wp3d/Fuselage/UpperWhite", "/Wp3d/Fuselage/LowerGrey"];
+        if prim.is_some() && !skin.contains(&path(prim)) {
+            continue;
+        }
         let axes = FACES[i / (FACE * FACE)];
         let dir = ray(axes, i % FACE, (i / FACE) % FACE);
-        let p = eye + dir * if t.is_finite() { t } else { 1.0 };
+        let p = eye + dir * if t.is_finite() { t } else { back_t.min(9.0) };
         let key = format!(
-            "{name}: {what} FS {:.0} BL {:.0} WL {:.0}",
+            "{name}: {} through {} FS {:.0} BL {:.0} WL {:.0}",
+            path(prim),
+            path(back),
             (y_to_fs(p.y) / 8.0).round() * 8.0,
             (x_to_bl(p.x) / 12.0).round() * 12.0,
             (z_to_wl(p.z) / 8.0).round() * 8.0,
@@ -159,6 +167,7 @@ fn the_lining_hides_the_outer_skin_from_every_seat() {
             triangles.push(Triangle {
                 corners: [place(ids[0]), place(ids[1]), place(ids[2])],
                 prim: index,
+                one_sided: !prim.double_sided && prim.role != Wp3dPartRole::CabinGlass,
             });
         }
     }

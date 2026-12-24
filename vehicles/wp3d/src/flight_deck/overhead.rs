@@ -9,11 +9,11 @@
 use glam::Vec3;
 
 use super::{
-    BRUSHED_STEEL, DECK_GREY, HAZARD_YELLOW, LAMP_RED, LAMP_WARM, MACHINED_ALU, OVERHEAD_BLUE_GREY,
-    SWITCH_COVER, interior, overhead_gauges, wp3d_flood_lamp_m,
+    BRUSHED_STEEL, CONSOLE_SLATE, DECK_GREY, HAZARD_YELLOW, LAMP_RED, LAMP_WARM, MACHINED_ALU,
+    OVERHEAD_BLUE_GREY, SWITCH_COVER, interior, overhead_gauges, wp3d_flood_lamp_m,
 };
 use crate::drawing::{INCH_M, station_to_m};
-use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
+use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit, outline_block};
 use crate::mesh::{MeshBuilder, Wp3dMeshPrim};
 
 /// Forward edge of the centre panel `(FS, WL)`, inches.
@@ -26,6 +26,14 @@ const CENTRE_FS_IN: f32 = 217.3;
 const CENTRE_HALF_BL_IN: f32 = 26.4;
 /// Outward fall of the wing panels, radians.
 const WING_FALL_RAD: f32 = 0.40;
+/// Width of a wing panel from its hinge line outboard, inches.
+const WING_WIDTH_IN: f32 = 13.2;
+/// Front edge of every panel at the centre and at the wings' hinges, inches ahead of the middle.
+const FRONT_Y_IN: f32 = -11.6;
+/// How much farther aft the outer front corner of a wing panel lies than the hinge corner, inches.
+/// Rays through that corner in `cockpit_01` and `cockpit_02` agree on one fall (19 to 23 degrees)
+/// only if it lies 6 to 8 inches back, which also keeps the panel behind the windshield header.
+const WING_SWEEP_IN: f32 = 6.5;
 
 /// Panel waterline at station `fs` on the centreline, inches.
 pub(super) fn overhead_wl(fs: f32) -> f32 {
@@ -59,6 +67,35 @@ fn wing_face(side: f32) -> Face {
     Face::new(hinge + outward * (6.6 * INCH_M), outward * side, aftward())
 }
 
+/// Front edge of a wing panel at `x` inches outboard of its middle: the panel's own `y`.
+pub(super) fn wing_front_y(x: f32) -> f32 {
+    let along = (0.5 + x / WING_WIDTH_IN).clamp(0.0, 1.0);
+    FRONT_Y_IN + WING_SWEEP_IN * along
+}
+
+/// Point on the front edge of the overhead panels at model `x`, metres.
+pub(super) fn front_edge(x: f32) -> Vec3 {
+    let (side, bl) = (x.signum(), x.abs() / INCH_M);
+    if bl <= CENTRE_HALF_BL_IN {
+        return centre_face().at([x / INCH_M, FRONT_Y_IN]);
+    }
+    let half = 0.5 * WING_WIDTH_IN;
+    let out = ((bl - CENTRE_HALF_BL_IN) / WING_FALL_RAD.cos() - half).min(half);
+    wing_face(side).at([side * out, wing_front_y(out)])
+}
+
+/// Corners of a plate on the wing at `side` that follows the swept front edge and ends at `aft`,
+/// `inset` inches inside the panel's edges.
+fn wing_outline(side: f32, inset: f32, aft: f32) -> [[f32; 2]; 4] {
+    let half = 0.5 * WING_WIDTH_IN - inset;
+    [
+        [-side * half, wing_front_y(-half) + inset],
+        [side * half, wing_front_y(half) + inset],
+        [side * half, aft],
+        [-side * half, aft],
+    ]
+}
+
 /// Builds all overhead panel, light bar, gauge block, flood lamp, and ditching-hatch prims.
 pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut kit = PanelKit::default();
@@ -68,7 +105,7 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut out = forward_light_bar();
     out.push(interior("Overhead/ConsoleTray", DECK_GREY, tray()));
     out.push(interior("Overhead/SwitchCovers", SWITCH_COVER, covers));
-    out.extend(overhead_gauges::prims(wing_face(1.0)));
+    out.extend(overhead_gauges::prims(wing_face(-1.0), wing_face(1.0)));
     out.extend(kit.into_prims("/Wp3d/FlightDeck/Overhead/", OVERHEAD_BLUE_GREY));
     out.extend(lamps_and_ditching_hatch());
     out
@@ -89,13 +126,11 @@ fn tray() -> MeshBuilder {
         n * 0.0115,
     );
     for side in [-1.0_f32, 1.0] {
-        let w = wing_face(side);
-        let wn = w.normal();
-        mesh.slab(
-            w.at([0.0, 0.0]) + shift * 2.2 - wn * 0.0085,
-            (w.at([1.0, 0.0]) - w.at([0.0, 0.0])) * 5.5,
-            half_length * 0.95,
-            wn * 0.008,
+        outline_block(
+            &mut mesh,
+            wing_face(side),
+            &wing_outline(side, 0.3, 12.0),
+            [-0.0165, -0.0005],
         );
         mesh.slab(
             f.at([side * 26.5, 0.0]) + shift + n * 0.002,
@@ -180,12 +215,11 @@ fn add_centre_banks(kit: &mut PanelKit, covers: &mut MeshBuilder) {
 
 fn add_wing_banks(kit: &mut PanelKit) {
     let port = wing_face(-1.0);
-    kit.bank(port, [0.0, -6.0], [12.6, 11.0], Bank::Meters);
-    kit.bank(port, [0.0, 5.6], [12.6, 11.4], Bank::Selectors);
+    kit.plate_outline(port, &wing_outline(-1.0, 0.15, 3.1));
+    kit.bank(port, [0.0, 7.2], [12.8, 8.0], Bank::Selectors);
     let starboard = wing_face(1.0);
-    kit.plate(starboard, [0.0, -8.85], [12.8, 5.1]);
-    kit.plate(starboard, [0.0, 1.0], [12.8, 14.4]);
-    kit.bank(starboard, [0.0, 10.0], [12.8, 3.4], Bank::Switches);
+    kit.plate_outline(starboard, &wing_outline(1.0, 0.15, 9.1));
+    kit.bank(starboard, [0.0, 10.4], [12.8, 2.4], Bank::Switches);
 }
 
 /// Exterior light, wiper, and bell cut-out bar hanging over the centre windshield.
@@ -271,7 +305,7 @@ fn lamps_and_ditching_hatch() -> Vec<Wp3dMeshPrim> {
     .to_vec();
     handle.conduit(&grip, 0.008, 12);
     vec![
-        interior("Overhead/LampBox", DECK_GREY, lamp_box),
+        interior("Overhead/LampBox", CONSOLE_SLATE, lamp_box),
         interior("Overhead/FloodLampShrouds", BRUSHED_STEEL, shrouds),
         interior("Overhead/FloodLampLenses", LAMP_WARM, lenses),
         interior("Overhead/DitchingHatchFrame", HAZARD_YELLOW, surround),

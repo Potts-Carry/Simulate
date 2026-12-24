@@ -8,6 +8,7 @@ use super::windshield_spec::{
     EYEBROW_SPECS, WINDSHIELD_PILLARS, cabin_window_loop, eyebrow_window_loop, pillar_endpoints,
     sculpted_fuselage_normal, sculpted_fuselage_point, side_windows,
 };
+use crate::cabin_contract::COCKPIT_AFT_BULKHEAD_FS_IN;
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
 use crate::stations::{
     ANTIGLARE_MATTE_BLACK, BARE_ALUMINUM, COCKPIT_PANEL_CHARCOAL, NOAA_WHITE, WindowAperture,
@@ -15,6 +16,9 @@ use crate::stations::{
 
 /// Fuselage wall depth from outer skin (`R68"`) to cabin lining (`R65"`), metres.
 const WALL_DEPTH_M: f32 = 0.076;
+/// Depth of the hull's own window wall where the mission cabin lines the opening: it ends behind
+/// the rubber seal, and the cabin's tunnel carries on from there.
+const LINED_WALL_DEPTH_M: f32 = 0.012;
 /// Cockpit windshield structural reveal depth, metres.
 const WINDSHIELD_REVEAL_M: f32 = 0.068;
 
@@ -202,28 +206,19 @@ fn build_cabin_window_frame(
         .map(|p| sculpted_fuselage_normal(p.x, p.y))
         .collect();
 
+    let depth_m = if win.fs_in >= COCKPIT_AFT_BULKHEAD_FS_IN {
+        LINED_WALL_DEPTH_M
+    } else {
+        WALL_DEPTH_M
+    };
     if win.bubble_protrusion_in > 0.0 {
         add_aperture_reveal_and_bezel(
-            &pts_out,
-            &nrms,
-            WALL_DEPTH_M,
-            0.018,
-            0.012,
-            collars,
-            reveals,
-            seals,
+            &pts_out, &nrms, depth_m, 0.018, 0.012, collars, reveals, seals,
         );
         add_bubble_bolt_ring(&pts_out, &nrms, collars);
     } else {
         add_aperture_reveal_and_bezel(
-            &pts_out,
-            &nrms,
-            WALL_DEPTH_M,
-            0.013,
-            0.007,
-            bezels,
-            reveals,
-            seals,
+            &pts_out, &nrms, depth_m, 0.013, 0.007, bezels, reveals, seals,
         );
     }
 }
@@ -252,7 +247,18 @@ fn add_aperture_reveal_and_bezel(
         .map(|(&p, &n)| p - n * depth_m)
         .collect();
     let reveal_rows = [rim.to_vec(), inner_rim.clone()];
-    reveal_mesh.loft(&reveal_rows, false, Inside::Point(centre + avg_n * 2.0));
+    // Drawn on the side that faces across the opening, whichever way round the rim runs.
+    let turn: f32 = rim
+        .iter()
+        .zip(rim.iter().cycle().skip(1))
+        .map(|(&a, &b)| (a - centre).cross(b - centre).dot(avg_n))
+        .sum();
+    let facing = if turn > 0.0 {
+        Inside::Winding
+    } else {
+        Inside::ReverseWinding
+    };
+    reveal_mesh.loft(&reveal_rows, false, facing);
 
     // 2. Sculpted outer raised beveled mounting bezel hugging the fuselage curve.
     let mut bezel_outer = Vec::with_capacity(rim.len());
@@ -283,7 +289,6 @@ fn add_bubble_bolt_ring(rim: &[Vec3], normals: &[Vec3], mesh: &mut MeshBuilder) 
         return;
     }
     let centre: Vec3 = rim.iter().copied().sum::<Vec3>() / rim.len() as f32;
-    let avg_n: Vec3 = normals.iter().copied().sum::<Vec3>().normalize_or(Vec3::X);
 
     // Secondary raised clamping flange ring around the observer bubble base.
     let mut flange_ring = Vec::with_capacity(rim.len().wrapping_add(1));
@@ -299,26 +304,6 @@ fn add_bubble_bolt_ring(rim: &[Vec3], normals: &[Vec3], mesh: &mut MeshBuilder) 
         flange_ring.push(first);
     }
     mesh.conduit(&flange_ring, 0.011, 10);
-
-    // Subtle interior frame lip facing into the cabin.
-    let inner_lip: Vec<Vec3> = rim
-        .iter()
-        .zip(normals)
-        .map(|(&p, &n)| {
-            let radial = ((p - centre) - n * (p - centre).dot(n)).normalize_or(Vec3::Z);
-            p - n * WALL_DEPTH_M - radial * 0.012
-        })
-        .collect();
-    let inner_base: Vec<Vec3> = rim
-        .iter()
-        .zip(normals)
-        .map(|(&p, &n)| p - n * WALL_DEPTH_M)
-        .collect();
-    mesh.loft(
-        &[inner_base, inner_lip],
-        false,
-        Inside::Point(centre + avg_n * 2.0),
-    );
 }
 
 fn sweep_beveled_bar(

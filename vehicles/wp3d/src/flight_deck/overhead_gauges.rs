@@ -1,5 +1,6 @@
-//! Engine oil gauges of the starboard overhead wing: five rows of four small round dials behind
-//! a staggered group of larger pale-rimmed ones, as `cockpit_01` shows them.
+//! Gauges of the two overhead wings. To starboard five rows of four small engine oil dials lie
+//! behind a staggered group of larger pale-rimmed ones, as `cockpit_01` shows them. To port ten
+//! larger ones step back with the swept front edge, behind a row of toggles (`cockpit_02`).
 //!
 //! The photograph shows round gauges but no legible scale. The order of the rows follows the
 //! coloured arcs of the screen that later took their place (`cockpit_02`); which quantity each
@@ -9,6 +10,7 @@ use std::f32::consts::TAU;
 
 use glam::Vec2;
 
+use super::overhead::wing_front_y;
 use super::{COVER_GLASS, DECK_GREY, DIAL_BLANK, interior};
 use crate::drawing::INCH_M;
 use crate::faceplate::{FACEPLATE_BLACK, Face, PanelKit};
@@ -19,7 +21,7 @@ const DRAWING: &str = "overhead_engine_gauges";
 /// Pitch of the dials `[across, aft]`, inches.
 const PITCH_IN: [f32; 2] = [2.90, 2.75];
 /// Middle of the foremost inboard dial, inches from the middle of the wing panel.
-const FIRST_IN: [f32; 2] = [-4.35, -4.35];
+const FIRST_IN: [f32; 2] = [-4.35, -3.35];
 /// Radius of a dial's case, inches.
 const CASE_IN: f32 = 1.16;
 /// Radius of a dial's printed face, inches.
@@ -30,12 +32,43 @@ const FACE_IN_DRAWING: f32 = 0.195;
 /// power section pressure, gearbox pressure, cooler flaps, and oil quantity.
 const HANDS_DEG: [f32; 5] = [203.0, 211.0, 236.0, 150.0, 263.0];
 
-/// Builds the gauges on the starboard wing `f`.
-pub(super) fn prims(f: Face) -> Vec<Wp3dMeshPrim> {
+/// Middles of the port wing's gauges, inches outboard and aft of the middle of the panel.
+const PORT_GAUGES_IN: [[f32; 2]; 10] = [
+    [-4.6, -6.9],
+    [-4.6, -4.0],
+    [-4.6, -1.1],
+    [-1.6, -5.5],
+    [-1.6, -2.6],
+    [-1.6, 0.3],
+    [1.4, -4.1],
+    [1.4, -1.2],
+    [4.5, -2.6],
+    [4.5, 0.4],
+];
+
+/// Gauges, toggles, and selectors of the port wing `f`.
+fn port_wing(kit: &mut PanelKit, rims: &mut MeshBuilder, f: Face) {
+    for [x, y] in PORT_GAUGES_IN {
+        let at = [-x, y];
+        pale_rim(rims, f, at, 1.28);
+        kit.meter(f, at, 1.10, -1.9 + 0.23 * x - 0.17 * y);
+    }
+    for i in 0..5_u8 {
+        let x = -5.0 + 1.9 * f32::from(i);
+        kit.toggle(f, [-x, wing_front_y(x) + 1.15]);
+    }
+    for [x, y] in [[4.9_f32, 2.3_f32], [2.9, 1.0], [-0.1, 2.3], [-3.1, 1.6]] {
+        kit.knob(f, [-x, y], 0.24);
+    }
+}
+
+/// Builds the gauges on the `port` wing and on the starboard wing `f`.
+pub(super) fn prims(port: Face, f: Face) -> Vec<Wp3dMeshPrim> {
     let mut kit = PanelKit::default();
     let mut faces = MeshBuilder::new();
     let mut glass = MeshBuilder::new();
     let mut rims = MeshBuilder::new();
+    port_wing(&mut kit, &mut rims, port);
     let n = f.normal();
     for (row, hand) in (0_u8..).zip(HANDS_DEG) {
         for engine in 0..4_u8 {
@@ -54,20 +87,15 @@ pub(super) fn prims(f: Face) -> Vec<Wp3dMeshPrim> {
     }
     // Larger gauges ahead of the rows, with small selectors between them.
     for (xy, r) in [
-        ([-3.5_f32, -7.5_f32], 1.30_f32),
-        ([0.45, -7.8], 1.30),
-        ([4.05, -7.45], 1.30),
-        ([-2.9, -10.2], 1.05),
+        ([-4.7_f32, -8.9_f32], 1.25_f32),
+        ([-4.7, -6.0], 1.25),
+        ([-1.6, -7.2], 1.25),
+        ([1.4, -6.0], 1.20),
     ] {
         pale_rim(&mut rims, f, xy, r);
         kit.meter(f, xy, 0.86 * r, -1.1 + 0.3 * xy[0]);
     }
-    for xy in [
-        [-1.55_f32, -8.4_f32],
-        [2.25, -8.5],
-        [0.2, -10.3],
-        [4.6, -10.3],
-    ] {
+    for xy in [[-3.0_f32, -9.5_f32], [0.0, -8.3], [2.9, -6.9], [4.6, -5.6]] {
         kit.knob(f, xy, 0.24);
     }
     let mut cover = fixed(

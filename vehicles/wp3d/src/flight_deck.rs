@@ -98,8 +98,6 @@ pub(super) const BEZEL_BLACK: Wp3dMaterial = mat([0.022, 0.023, 0.026], 0.36, 0.
 pub(super) const DIAL_BLANK: Wp3dMaterial = mat([0.018, 0.019, 0.022], 0.0, 0.90);
 /// Recessed anti-reflective instrument crystal cover glass.
 pub(super) const COVER_GLASS: Wp3dMaterial = glass([0.82, 0.88, 0.92], 0.05, 0.11);
-/// Tinted translucent acrylic sun visor.
-pub(super) const SUN_VISOR_GLASS: Wp3dMaterial = glass([0.08, 0.18, 0.12], 0.08, 0.42);
 /// Padded vinyl matte-black glareshield coaming and yoke grips.
 pub(super) const COAMING_VINYL: Wp3dMaterial = mat([0.024, 0.024, 0.024], 0.0, 0.93);
 /// Pale cloth laid over the glareshield. Both `cockpit_01` and `cockpit_02` show it far
@@ -117,8 +115,9 @@ pub(super) const MACHINED_ALU: Wp3dMaterial = mat([0.66, 0.68, 0.70], 0.86, 0.24
 pub(super) const CADMIUM: Wp3dMaterial = mat([0.42, 0.41, 0.37], 0.82, 0.34);
 /// Cream enamel of the large elevator trim wheels (`cockpit_05`).
 pub(super) const TRIM_WHEEL_CREAM: Wp3dMaterial = mat([0.48, 0.45, 0.36], 0.0, 0.48);
-/// Worn pale blue-grey paint of the overhead switch panels (`cockpit_01`, `cockpit_03`).
-pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.170, 0.188, 0.190], 0.03, 0.50);
+/// Semi-gloss blue-grey paint of the overhead switch panels. Beside the seats and posts of
+/// `cockpit_01` and `cockpit_02` it is dark; in `cockpit_03` it shines with the sky ahead.
+pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.086, 0.097, 0.101], 0.03, 0.42);
 /// Yellowed clear plastic of the large switch covers (`cockpit_03`).
 pub(super) const SWITCH_COVER: Wp3dMaterial = mat([0.46, 0.38, 0.24], 0.0, 0.30);
 /// Dark coated face of an electronic display.
@@ -156,7 +155,7 @@ pub(super) const DECK_WORN: Wp3dMaterial = mat([0.120, 0.094, 0.066], 0.04, 0.70
 /// Dark quilted sidewall pads below the side windows.
 pub(super) const SIDEWALL_PAD: Wp3dMaterial = mat([0.085, 0.090, 0.092], 0.0, 0.74);
 /// Grey quilted headliner vinyl (`cockpit_03`).
-pub(super) const HEADLINER_VINYL: Wp3dMaterial = mat([0.17, 0.17, 0.155], 0.0, 0.58);
+pub(super) const HEADLINER_VINYL: Wp3dMaterial = mat([0.100, 0.100, 0.092], 0.0, 0.58);
 /// Dark grey privacy curtain fabric at `FS 295` cockpit doorway.
 pub(super) const CURTAIN_GREY: Wp3dMaterial = mat([0.09, 0.095, 0.10], 0.0, 0.92);
 /// NOAA Corps royal-navy flight suit fabric (`cockpit_02`).

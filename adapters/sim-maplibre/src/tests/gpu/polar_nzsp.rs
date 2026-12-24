@@ -11,7 +11,7 @@
 //!    leftover mid-latitude DEM tiles (`exaggeration == 1.0`).
 //! 2. Simultaneous `otw_slot` + `sensor_slot` rendering on `TruthSceneMap` must share the
 //!    64-texture `DrapeCache` without starving OTW polar wedges into `DrapeState::Withheld`.
-//! 3. Polar-cap fills (`antarctic-ice-fill` `#dce6f0`) must composite independently of 2D drape
+//! 3. Polar-cap fills (`polar-ice-fill` `#dce6f0`) must composite independently of 2D drape
 //!    availability so no `#0b1626` `sky-bg` wedges ever appear in the Antarctic snowfield.
 
 use std::{sync::Arc, time::Duration};

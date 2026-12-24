@@ -187,14 +187,15 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
 }
 
 /// Relief, pitch in metres and weathering of a cabin part. The weaves are those of the crew
-/// seats and deck in `cockpit_01`; pitches are scaled from the seat widths there, except the
+/// seats and deck in `cockpit_01`; the headrests' and backrests' pitches come from the spectra
+/// of the same patches there and in our picture of it, the others from the seat widths, and the
 /// smudges of handled paint and the creases, which are assumed.
 fn cabin_relief(path: &str) -> (Relief, f32, f32) {
     let ends = |names: &[&str]| names.iter().any(|name| path.ends_with(name));
     if ends(&["Headrest"]) {
-        (Relief::Ribbed, 0.0042, 0.05)
+        (Relief::Ribbed, 0.0021, 0.05)
     } else if ends(&["Upholstery"]) {
-        (Relief::Waffle, 0.0075, 0.08)
+        (Relief::Cellular, 0.0033, 0.08)
     } else if ends(&["Sheepskin"]) {
         (Relief::Fleece, 0.0090, 0.0)
     } else if ends(&["Harness", "Webbing"]) {

@@ -22,7 +22,7 @@ pub enum Relief {
     /// None; the pitch is that of a fine stipple.
     #[default]
     Plain,
-    /// Ribbed wool or corduroy, ribs across the part's `x`.
+    /// Ribbed wool, its ribs along the surface's `u` and one pitch of `v` apart.
     Ribbed,
     /// Open waffle-knit upholstery.
     Waffle,
@@ -36,6 +36,8 @@ pub enum Relief {
     Handled,
     /// Loose cloth or vinyl creased by hand.
     Wrinkled,
+    /// Open cellular cloth: holes in square rows along the surface's `u` and `v`.
+    Cellular,
 }
 
 impl Relief {
@@ -50,6 +52,7 @@ impl Relief {
             Self::Tread => 5.0,
             Self::Handled => 6.0,
             Self::Wrinkled => 7.0,
+            Self::Cellular => 8.0,
         }
     }
 }

@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use glam::{Vec2, Vec3};
 
-use super::{Inside, MeshBuilder, row_centroid};
+use super::{Inside, MeshBuilder, Wp3dMeshVertex, row_centroid};
 
 impl MeshBuilder {
     /// Lofts an open sheet through equal-length `rows` with metric `(u, v)` coordinates.
@@ -39,6 +39,38 @@ impl MeshBuilder {
             let turn = if reverse { -1.0 } else { 1.0 };
             self.polygon(first, ring_area(first) * -turn);
             self.polygon(last, ring_area(last) * turn);
+        }
+    }
+
+    /// Number of vertices so far.
+    pub(crate) fn vertex_count(&self) -> usize {
+        self.vertices.len()
+    }
+
+    /// Shades the first and the last row of `columns` vertices since `first` as one surface.
+    pub(crate) fn weld_ends(&mut self, first: usize, columns: usize) {
+        let lofted = self.vertices.get_mut(first..).unwrap_or_default();
+        let Some(rest) = lofted.len().checked_sub(columns) else {
+            return;
+        };
+        let (head, tail) = lofted.split_at_mut(rest);
+        for (a, b) in head.iter_mut().zip(tail) {
+            let (na, nb) = (Vec3::from_array(a.normal), Vec3::from_array(b.normal));
+            let shared = (na + nb).normalize_or(na).to_array();
+            a.normal = shared;
+            b.normal = shared;
+        }
+    }
+
+    /// Measures `v` from the middle of each of the `rows` rows of `columns` vertices from
+    /// `first` on, instead of from their start.
+    pub(crate) fn centre_girth(&mut self, first: usize, rows: usize, columns: usize) {
+        let lofted = self.vertices.get_mut(first..).unwrap_or_default();
+        for row in lofted.chunks_exact_mut(columns.max(1)).take(rows) {
+            let middle = row.last().map_or(0.0, |vertex| 0.5 * vertex.uv[1]);
+            for Wp3dMeshVertex { uv: [_, v], .. } in row {
+                *v -= middle;
+            }
         }
     }
 

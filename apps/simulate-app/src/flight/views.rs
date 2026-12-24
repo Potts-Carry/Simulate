@@ -1,6 +1,7 @@
 //! The flying vehicle's own camera views and chase distance.
 
-use sim_core::{AirframeArticulation, CameraPoseEcef, VirtualCameraSpec};
+use glam::{DQuat, DVec3};
+use sim_core::{AirframeArticulation, AirframeVisibility, CameraPoseEcef, VirtualCameraSpec};
 use sim_geo::BodyEllipsoid;
 use sim_render::Camera;
 use sim_scenario::OperatorViewportMode;
@@ -17,6 +18,9 @@ use crate::error::AppSimError;
 /// The chase camera's distance behind and above `Raketa`'s centre of gravity,
 /// metres: far enough to hold the whole hull in view.
 const SPACE_CHASE_BACK_UP_M: (f64, f64) = (45.0, 4.0);
+
+/// Least height above the ground of a view from outside the vehicle, metres.
+const OUTSIDE_EYE_CLEARANCE_M: f64 = 0.6;
 
 impl Flight {
     /// The free-flight vehicle's own camera views from its package, none in a scenario.
@@ -63,7 +67,36 @@ impl Flight {
             .spectator
             .pose_and_intrinsics_on(spec, &body, &shown, cg_body_m)
             .ok()?;
-        Some(camera_from_posed_spec(posed))
+        let camera = camera_from_posed_spec(posed);
+        let on_earth = !matches!(self.mode, Mode::Space(_));
+        Some(
+            if on_earth && spec.airframe == AirframeVisibility::External {
+                self.raised_from_the_ground(camera, shown.position_ecef)
+            } else {
+                camera
+            },
+        )
+    }
+
+    /// `camera`, or where its place on a parked vehicle lies underground the same view from
+    /// just above it, still aimed at the point beside `vehicle_ecef` it was looking at.
+    fn raised_from_the_ground(&self, mut camera: Camera, vehicle_ecef: DVec3) -> Camera {
+        let eye = camera.pose.position_ecef;
+        let place = sim_geo::ecef_to_geodetic(eye);
+        let Some(ground_m) = self.surface.ellipsoidal_ground_m(&place) else {
+            return camera;
+        };
+        let lift_m = ground_m + OUTSIDE_EYE_CLEARANCE_M - place.height_m;
+        if lift_m <= 0.0 {
+            return camera;
+        }
+        let axis = camera.pose.orientation * DVec3::NEG_Z;
+        let aim = eye + axis * (vehicle_ecef - eye).dot(axis).max(1.0);
+        let raised = eye + sim_geo::LocalFrame::at(&place).up() * lift_m;
+        let turn = DQuat::from_rotation_arc(axis, (aim - raised).normalize_or(axis));
+        camera.pose.position_ecef = raised;
+        camera.pose.orientation = (turn * camera.pose.orientation).normalize();
+        camera
     }
 
     /// Aboard pilot eye pose in body-fixed ECEF coordinates, the eye mounted on the drawn

@@ -17,7 +17,7 @@ use super::windshield_spec::{
 };
 use crate::cabin_contract::COCKPIT_AFT_BULKHEAD_FS_IN;
 use crate::drawing::{NOSE_APEX_FS_IN, fs_to_y, wl_to_z, y_to_fs};
-use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
+use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed, stitch};
 use crate::stations::{
     ANTIGLARE_MATTE_BLACK, NOAA_GULL_GREY, NOAA_WHITE, RADOME_GLOSS_BLACK, interpolate_fuselage,
 };
@@ -29,10 +29,29 @@ pub(crate) fn shell_prims() -> Vec<Wp3dMeshPrim> {
 
     build_upper_hull(&mut upper);
     build_lower_belly_with_nose_bay(&mut lower);
+    let mut antiglare = nose_antiglare_deck();
+    let radome_rings = radome_rings();
+    let mut radome = MeshBuilder::new();
+    let inner_ref = Vec3::new(0.0, fs_to_y(148.0), wl_to_z(132.0));
+    radome.loft(&radome_rings, false, Inside::Point(inner_ref));
+    stitch(&mut [&mut upper, &mut lower, &mut antiglare, &mut radome]);
+    if let Some(aft) = radome_rings.last() {
+        radome.polygon(aft, Vec3::NEG_Y);
+    }
 
     vec![
-        build_nose_weather_radome(),
-        build_nose_antiglare_deck(),
+        fixed(
+            "/Wp3d/Radome/NoseCband",
+            Wp3dPartRole::CabinExterior,
+            RADOME_GLOSS_BLACK,
+            radome,
+        ),
+        fixed(
+            "/Wp3d/Fuselage/NoseAntiGlare",
+            Wp3dPartRole::NoseCowling,
+            ANTIGLARE_MATTE_BLACK,
+            antiglare,
+        ),
         fixed(
             "/Wp3d/Fuselage/UpperWhite",
             Wp3dPartRole::CabinExterior,
@@ -69,8 +88,7 @@ pub(crate) fn flight_deck_lining(inset_m: f32) -> MeshBuilder {
     })
 }
 
-fn build_nose_weather_radome() -> Wp3dMeshPrim {
-    let mut mesh = MeshBuilder::new();
+fn radome_rings() -> Vec<Vec<Vec3>> {
     let segs = 64_usize;
     let stations: Vec<f32> = (0..=20)
         .map(|i| {
@@ -79,7 +97,7 @@ fn build_nose_weather_radome() -> Wp3dMeshPrim {
             NOSE_APEX_FS_IN + (NOSE_RADOME_AFT_FS - NOSE_APEX_FS_IN) * s
         })
         .collect();
-    let rings: Vec<Vec<Vec3>> = stations
+    stations
         .iter()
         .map(|&fs| {
             (0..segs)
@@ -89,21 +107,10 @@ fn build_nose_weather_radome() -> Wp3dMeshPrim {
                 })
                 .collect()
         })
-        .collect();
-    let inner_ref = Vec3::new(0.0, fs_to_y(148.0), wl_to_z(132.0));
-    mesh.loft(&rings, false, Inside::Point(inner_ref));
-    if let Some(aft) = rings.last() {
-        mesh.polygon(aft, Vec3::NEG_Y);
-    }
-    fixed(
-        "/Wp3d/Radome/NoseCband",
-        Wp3dPartRole::CabinExterior,
-        RADOME_GLOSS_BLACK,
-        mesh,
-    )
+        .collect()
 }
 
-fn build_nose_antiglare_deck() -> Wp3dMeshPrim {
+fn nose_antiglare_deck() -> MeshBuilder {
     let mut mesh = MeshBuilder::new();
     let [_, main_port, _, _, main_stbd, _] = WINDSHIELD_PILLARS;
     let th_lo = main_port.sill.1;
@@ -127,12 +134,7 @@ fn build_nose_antiglare_deck() -> Wp3dMeshPrim {
         &rows,
         Inside::Point(Vec3::new(0.0, fs_to_y(175.0), wl_to_z(125.0))),
     );
-    fixed(
-        "/Wp3d/Fuselage/NoseAntiGlare",
-        Wp3dPartRole::NoseCowling,
-        ANTIGLARE_MATTE_BLACK,
-        mesh,
-    )
+    mesh
 }
 
 fn build_forward_hull_below_sill(mesh: &mut MeshBuilder) {

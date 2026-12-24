@@ -96,7 +96,6 @@ fn seen_past(p: &Wp3dMeshPrim) -> bool {
             | Wp3dPartRole::PropellerDisc
             | Wp3dPartRole::PropellerBlades
     ) || p.prim_path.contains("Wiper")
-        || p.prim_path.contains("SunVisor")
         || p.prim_path.contains("/Compass/")
         || p.prim_path.contains("magnetic_compass")
 }

@@ -507,10 +507,10 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
     let tip_paint = select(draw.base_color.rgb, draw.emissive.rgb, length(draw.emissive.rgb) > 0.05);
     var paint = mix(draw.base_color.rgb, tip_paint, smoothstep(BLADE_TIP_PAINT - 0.005, BLADE_TIP_PAINT + 0.005, r));
     if blades == 4.0 {
-        // Wide-chord turboprop blur: smoky grey sweeps from the blades alone, black near the
+        // Wide-chord turboprop blur: grey sweeps from the blades alone, black near the
         // rubber-booted root, with the narrow tip bands averaged into one faint warm edge.
-        let edge_fade = smoothstep(BLADE_ROOT, BLADE_ROOT + 0.06, r) * smoothstep(1.0, 0.93, r);
-        alpha = clamp(alpha * 1.25, 0.0, 0.36) * edge_fade;
+        // A blade that stays over a point for the whole exposure hides what is behind it.
+        alpha *= smoothstep(BLADE_ROOT, BLADE_ROOT + 0.06, r) * smoothstep(1.0, 0.985, r);
         let boot = 1.0 - smoothstep(0.36, 0.46, r);
         let tip = smoothstep(0.86, 0.90, r);
         paint = mix(draw.base_color.rgb, vec3<f32>(0.03), boot * 0.85);

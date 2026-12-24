@@ -1,27 +1,25 @@
 //! Flight-deck side consoles (nosewheel steering wheel, oxygen regulators, communication
-//! boxes, map lights, and headsets) and the stowed sun visors.
+//! boxes, map lights, and headsets) and the padded band over the windshield.
 
 use glam::Vec3;
 
-use super::shell::lining;
-use super::{
-    BRUSHED_STEEL, CADMIUM, COAMING_VINYL, CONSOLE_SLATE, LAMP_WARM, SUN_VISOR_GLASS, interior,
-};
-use crate::cabin_contract::{FLIGHT_DECK_FLOOR_WL_IN, WINDSCREEN_HEADER_WL_IN};
+use super::shell::{lining, post_inward};
+use super::{CADMIUM, COAMING_VINYL, CONSOLE_SLATE, LAMP_WARM, interior, overhead};
+use crate::cabin_contract::FLIGHT_DECK_FLOOR_WL_IN;
 use crate::drawing::station_to_m;
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
-use crate::fuselage::fuselage_theta_for_wl;
-use crate::mesh::{MeshBuilder, Wp3dMeshPrim, centroid_glass_prim};
+use crate::fuselage::{fuselage_theta_for_wl, windshield_pillar_ends};
+use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim};
 
 /// Inboard face of the side consoles, inches from the centreline.
 const CONSOLE_FACE_BL_IN: f32 = 42.6;
 /// Top of the side consoles, inches.
 const CONSOLE_TOP_WL_IN: f32 = 155.0;
 
-/// Builds all side consoles and visors.
+/// Builds the side consoles and the band over the windshield.
 pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut out = side_consoles();
-    out.extend(sun_visors());
+    out.push(header_band());
     out
 }
 
@@ -127,29 +125,49 @@ fn build_nosewheel_tiller(dark: &mut MeshBuilder, metal: &mut MeshBuilder) {
     }
 }
 
-/// Tinted visors folded up against the windshield header, clear of the crew's view.
-fn sun_visors() -> Vec<Wp3dMeshPrim> {
-    let mut rail = MeshBuilder::new();
-    let mut visor = MeshBuilder::new();
-    for side in [-1.0_f32, 1.0] {
-        let a = station_to_m(206.6, side * 18.6, WINDSCREEN_HEADER_WL_IN - 0.4);
-        let b = station_to_m(213.6, side * 32.0, WINDSCREEN_HEADER_WL_IN - 2.6);
-        rail.tube(a, b, 0.0045, 0.0045, 10);
-        let along = (b - a) * 0.5;
-        let back = Vec3::new(0.0, -0.98, 0.20);
-        visor.slab(
-            (a + b) * 0.5 + back * 0.050,
-            along * 0.92,
-            back * 0.045,
-            along.cross(back).normalize_or(Vec3::Z) * 0.0014,
-        );
-    }
-    vec![
-        interior("Windscreen/SunVisorRails", BRUSHED_STEEL, rail),
-        centroid_glass_prim(
-            "/Wp3d/FlightDeck/Windscreen/SunVisorsCoverGlass",
-            SUN_VISOR_GLASS,
-            visor,
-        ),
-    ]
+/// Padded band from the windshield header back to the front edge of the overhead panels, which
+/// closes the space between them (`cockpit_01`, `cockpit_02`).
+fn header_band() -> Wp3dMeshPrim {
+    const STEPS: u32 = 48;
+    /// Depth of the header trim inside the skin, metres.
+    const TRIM_M: f32 = 0.066;
+    let [_, a, b, c, d, _] = windshield_pillar_ends().map(|(_, header)| header);
+    let line @ [.., last] = [a, b, c, d].map(|p| p + post_inward(p) * TRIM_M);
+    let header = |x: f32| -> Vec3 {
+        line.windows(2)
+            .find_map(|pair| {
+                let &[p, q] = pair else { return None };
+                (x <= q.x).then(|| p.lerp(q, ((x - p.x) / (q.x - p.x)).clamp(0.0, 1.0)))
+            })
+            .unwrap_or(last)
+    };
+    let half = last.x;
+    let (front, back): (Vec<Vec3>, Vec<Vec3>) = (0..=STEPS)
+        .map(|i| {
+            let x = half * (2.0 * i as f32 / STEPS as f32 - 1.0);
+            (header(x), overhead::front_edge(x))
+        })
+        .unzip();
+    // Soft padding sags a little between its two edges.
+    let row = |t: f32, sag: f32| -> Vec<Vec3> {
+        front
+            .iter()
+            .zip(&back)
+            .map(|(&f, &b)| f.lerp(b, t) + Vec3::NEG_Z * sag)
+            .collect()
+    };
+    let mut mesh = MeshBuilder::new();
+    mesh.loft_open(
+        &[
+            row(0.0, 0.0),
+            row(0.12, 0.010),
+            row(0.5, 0.014),
+            row(0.9, 0.008),
+            row(1.0, 0.0),
+        ],
+        Inside::ReverseWinding,
+    );
+    let mut prim = interior("Overhead/HeaderBand", COAMING_VINYL, mesh);
+    prim.double_sided = true;
+    prim
 }

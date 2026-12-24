@@ -91,7 +91,7 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
         ("Shell/WindshieldPosts", DECK_GREY, posts),
         (
             "Shell/WindowSurrounds",
-            DECK_GREY,
+            CONSOLE_SLATE,
             flight_deck_lining(SURROUND_INSET_M),
         ),
         ("Shell/WindowTrim", CONSOLE_SLATE, trim),
@@ -325,7 +325,7 @@ const POST_DEPTH_M: f32 = 0.077;
 const POST_HALF_THICK_M: f32 = 0.010;
 
 /// Direction from a windshield post towards the crew.
-fn post_inward(p: Vec3) -> Vec3 {
+pub(super) fn post_inward(p: Vec3) -> Vec3 {
     (station_to_m(240.0, 0.0, 178.0) - p).normalize_or(Vec3::NEG_Y)
 }
 
