@@ -519,14 +519,22 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
     let edge = fan + 0.62 * tongues + 0.16 * ragged;
     // The dome of the updraft pushes through the top of the shield.
     // `ConvectiveCell::cloud_top_m` in sim-weather gives the weather the same top.
-    let dome = 0.060 * (1.0 - smoothstep(0.0, 0.60, r)) * (0.6 + 0.8 * n.g);
+    // Turrets of the updraft stand out of it, with gaps between them.
+    let dome = 0.060 * (1.0 - smoothstep(0.0, 0.60, r)) * clamp(0.98 + 3.2 * (n.g - 0.48) + 1.6 * (n.b - 0.48), 0.2, 1.5);
     // Ripples and streaks roughen its upper side, which a low sun picks out.
-    let level = 0.862 + dome + 0.034 * (ice.r - 0.35) + 0.040 * (n.g - 0.48) + 0.030 * ragged;
+    // Cells of every size, bent by the coarser ones: one size alone looks like a quilt.
+    var level = 0.862 + dome + 0.034 * (ice.r - 0.35) + 0.018 * (n.g - 0.48) + 0.030 * ragged;
+    // Farther from the surface than this the small ones change nothing.
+    if (width < 260.0 && abs(h - level + 0.013) < 0.034) {
+        let bent = vec3<f32>(combed, height * 1.4) + 520.0 * (n.gba - vec3<f32>(0.48)) + 300.0 * (fibre.gba - vec3<f32>(0.48));
+        let small = cloud_noise(bent.yzx / 1536.0) - vec4<f32>(0.42, 0.48, 0.48, 0.48);
+        level += (1.0 - smoothstep(90.0, 260.0, width)) * dot(small, vec4<f32>(0.020, 0.018, 0.012, 0.008));
+    }
     // The underside flares out of the updraft and climbs to meet the top at the far edge.
     let flare = 1.0 - exp(-1.5 * max(r - 0.45, 0.0));
     let bottom = mix(0.56, 0.800, flare) + 0.045 * smoothstep(0.35, 1.0, edge)
         + 0.050 * (ice.g - 0.48) + 0.034 * (lobes.g - 0.47) + 0.050 * ragged;
-    let veil = smoothstep(bottom - 0.015, bottom + 0.055, h) * (1.0 - smoothstep(level - 0.034, level - 0.004, h));
+    let veil = smoothstep(bottom - 0.015, bottom + 0.055, h) * (1.0 - smoothstep(level - 0.022, level - 0.004, h));
     let spread = 1.0 - smoothstep(0.30, 1.02, edge);
     let strands = 0.75 * ragged * smoothstep(0.8, 1.6, r) * (1.0 - smoothstep(0.85, 1.20, edge));
     let anvil = veil * (0.62 * spread + strands) - 0.10;

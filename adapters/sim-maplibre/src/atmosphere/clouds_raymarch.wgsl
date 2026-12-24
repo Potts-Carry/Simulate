@@ -234,8 +234,10 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, buds: f32, pad: f32) -> 
             // A distant tower shows its turrets, not the tufts on them. Tufts near the
             // size of a ray only speckle the shaded side.
             let far = smoothstep(14.0, 62.0, width);
-            let strength = 1.15 * (1.0 - 0.25 * far) * (1.0 - smoothstep(0.59, 0.80, tower.y) * 0.88)
-                * smoothstep(-0.18, 0.0, shape);
+            // The clear air over the ice has a shape of -0.10, and no shreds may form in it.
+            let cap = smoothstep(0.59, 0.80, tower.y);
+            let strength = 1.15 * (1.0 - 0.25 * far) * (1.0 - 0.60 * cap)
+                * smoothstep(mix(-0.18, -0.095, cap), 0.0, shape);
             swell = strength * detail * erode(cloud_world(p), tower.y, width * (1.4 + 0.7 * far));
             shape += swell;
         }
@@ -259,7 +261,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, buds: f32, pad: f32) -> 
             thickness = mix(rain, thickness, smoothstep(foot, 0.026, tower.y));
         }
         // Ice thins out over kilometres, while the towers end in a firm face.
-        let dense = mix(0.14, 0.50, smoothstep(0.64, 0.80, tower.y));
+        let dense = mix(0.14, 0.34, smoothstep(0.64, 0.80, tower.y));
         let sigma = thickness * smoothstep(-0.03, dense, shape) * (1.0 - smoothstep(0.96, 1.0, shaft));
         if (sigma > volume.x) {
             let flash = flash_glow(p, z, cell, i);
