@@ -83,7 +83,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
     let deck_bias = (cover - 0.5) * 0.76 - 0.145 + 0.20 * smoothstep(0.61, 1.0, cover);
-    let cumulus = coverage_bias(cover, vec4<f32>(-0.158, 0.236, 0.085, 0.105));
+    let cumulus = coverage_bias(cover, vec4<f32>(-0.186, 0.262, 0.046, 0.133));
     let bias = select(deck_bias, cumulus, layer.w == 1.0);
     if (flat) {
         // Stable layers grow laterally. Keep coherent openings in a broken
@@ -110,7 +110,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
 // nearby, the face of a parcel still rising is only metres deep.
 fn density_band(width: f32, convective: bool) -> vec2<f32> {
     let spread = 0.048 * smoothstep(8.0, 104.0, width);
-    let face = mix(0.011, 0.025, smoothstep(4.0, 40.0, width));
+    let face = mix(0.004, 0.022, smoothstep(4.0, 40.0, width));
     let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.061 - face, 0.061 + face), convective);
     return band + vec2<f32>(-spread, spread);
 }
@@ -122,15 +122,17 @@ fn refinement_support(shape: f32, boundary: f32, margin: f32) -> f32 {
 
 // Water condenses in proportion to the climb above the base while the
 // number of droplets stays the same, so extinction grows as its two-thirds
-// power. The quick rise just above the base draws a flat, dark underside.
+// power. Dry air mixes in on the way up, so it grows more slowly than that and levels off
+// towards the top. The quick rise just above the base draws a flat, dark underside.
 fn condensate(h: f32) -> f32 {
-    return mix(0.12, 1.0, pow(clamp(h / 0.90, 0.0, 1.0), 0.667));
+    return mix(0.12, 1.0, pow(clamp(h / 0.70, 0.0, 1.0), 0.5));
 }
 
-// Detached filaments mix with drier air at the edge of a rising
-// parcel. Bound their liquid water by the resolved, uneroded mass.
+// Filaments that break away from a rising parcel mix with drier air. Thin them out by
+// their distance from the resolved, uneroded mass. Leave room for the buds that swell out
+// of it. A limit at its surface lets detail dig pits but never form a bud.
 fn mixing_fraction(shape: f32, kind: f32) -> f32 {
-    return select(1.0, 0.026 + 0.974 * smoothstep(-0.006, 0.14, shape), kind > 0.5);
+    return select(1.0, 0.026 + 0.974 * smoothstep(-0.14, -0.06, shape), kind > 0.5);
 }
 
 // The column shape already accounts for cover. Scale peak extinction

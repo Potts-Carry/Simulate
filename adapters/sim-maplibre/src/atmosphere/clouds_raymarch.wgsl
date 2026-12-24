@@ -75,7 +75,9 @@ fn sample_width(step_m: f32, distance_m: f32) -> f32 {
 }
 
 // Detail volumes have 4, 8 and 14 cells per period. The coarse field
-// sculpts the silhouette. The finer fields only fray a resolved boundary.
+// sculpts the silhouette. The finer fields only fray a resolved boundary. Each octave
+// is weaker in step with its size, so domes carry smaller domes. A strong fine octave
+// digs pits and worms into them instead.
 fn erode(q: vec3<f32>, h: f32, width: f32) -> f32 {
     if (width >= 235.0) { return 0.0; }
     let eddy = vec3<f32>(0.35, -0.27, 0.7) * u_atmo.observer_and_time.z;
@@ -85,28 +87,34 @@ fn erode(q: vec3<f32>, h: f32, width: f32) -> f32 {
     // Rising parcels bulge. Under the base, sinking damp air hangs in shreds, which are
     // cells turned inside out. Take those from other octaves. The same ones would cancel
     // where the two meet and leave a bare, smooth ribbon just above the base.
-    let rise = smoothstep(0.0, 0.17, h);
-    let sink = -0.45 * (1.0 - rise);
-    let weights = bands * vec3<f32>(0.301, 0.209, 0.131);
+    let rise = smoothstep(0.0, 0.07, h);
+    let sink = -0.75 * (1.0 - rise);
+    let weights = bands * vec3<f32>(0.119, 0.057, 0.032);
     var shape = dot(rise * (a.rgb - vec3<f32>(0.48)) + sink * (a.gbr - vec3<f32>(0.48)), weights);
     // Turrets between the largest of those cells and the smallest of the deck. Without them
     // a cloud seen from a few hundred metres keeps the straight sides of the coarse field.
+    // The largest cell is the strongest: a few broad domes carry the smaller ones, where
+    // equal shares of every size look like popcorn.
+    // The air rises in some places and rests in others, so buds crowd on a part of the face
+    // and leave the rest of it calm.
+    var vigour = 1.0;
     if (width < 160.0) {
         let turret = cloud_noise((q.yzx + 60.0 * a.gbr) / 2048.0);
+        vigour = mix(0.60, 1.35, smoothstep(0.16, 0.56, turret.r));
         shape += (1.0 - smoothstep(30.0, 160.0, width))
-            * dot(turret.gba - vec3<f32>(0.48), vec3<f32>(0.15, 0.13, 0.10));
+            * dot(turret - vec4<f32>(0.42, 0.48, 0.48, 0.48), vec4<f32>(0.147, 0.112, 0.055, 0.015));
     }
     if (width < 62.0) {
-        let curl = (a.gba - vec3<f32>(0.47)) * 87.0;
+        let curl = (a.gba - vec3<f32>(0.47)) * 34.0;
         let b = textureSampleLevel(detail_3d, repeat_sampler, (q.zxy + curl - eddy.yzx) / 256.0, 0.0);
         let coarse = 1.0 - smoothstep(10.0, 62.0, width);
         let fine = 1.0 - smoothstep(5.0, 28.0, width);
         let tufts = rise * (b.rga - vec3<f32>(0.48, 0.48, 0.5)) + sink * (b.gba - vec3<f32>(0.48, 0.48, 0.5));
-        shape += dot(tufts, vec3<f32>(0.240 * coarse, 0.125 * fine, 0.066 * fine));
+        shape += vigour * dot(tufts, vec3<f32>(0.062 * coarse, 0.037 * fine, 0.018 * fine));
         if (width < 20.0 && u_atmo.cam_vel_and_quality.w > 0.5) {
             let c = textureSampleLevel(detail_3d, repeat_sampler, (q.yzx + b.gba * 21.0 + eddy) / 128.0, 0.0);
-            let frays = rise * (c.ra - vec2<f32>(0.48, 0.5)) + sink * (c.ga - vec2<f32>(0.48, 0.5));
-            shape += (1.0 - smoothstep(3.7, 20.0, width)) * dot(frays, vec2<f32>(0.116, 0.072));
+            let frays = rise * (c.rgb - vec3<f32>(0.48)) + sink * (c.gbr - vec3<f32>(0.48));
+            shape += vigour * (1.0 - smoothstep(3.7, 20.0, width)) * dot(frays, vec3<f32>(0.026, 0.026, 0.019));
         }
     }
     return shape;
@@ -119,9 +127,21 @@ fn volume_sample(p: vec3<f32>, width: f32, detail: f32) -> vec4<f32> {
 
 const CELL_EXTINCTION: f32 = 0.022;
 
+const FRAY: f32 = 0.04;
+
+// A rising top has a firm face. Where the air no longer rises, the edge evaporates and
+// fades out over tens of metres. Both kinds meet on one cloud, hundreds of metres apart,
+// and most of the firm ones are near the top. Close to the eye the vapour itself is
+// resolved, so blur the edge less.
+fn fraying(q: vec3<f32>, h: f32, distance: f32) -> f32 {
+    let growth = smoothstep(0.26, 0.56, cloud_noise((q.zxy + 311.0) / 4096.0).r + 0.35 * (h - 0.45));
+    return FRAY * (1.0 - growth) * mix(0.35, 1.0, smoothstep(300.0, 1500.0, distance));
+}
+
 struct CloudProbe {
     material: vec4<f32>,
     support: f32,
+    relief: f32, // how far the detail swells the face outwards
 };
 
 // The midpoint of a grazing step can miss the cloud while its ends
@@ -135,6 +155,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
     let immersion = 1.0 - smoothstep(12.0, 80.0, length(p));
     let local_width = max(width, 20.0 * immersion);
     var support = 0.0;
+    var relief = 0.0;
     var volume = vec4<f32>(0.0);
     for (var i = 0u; i < deck_count(); i++) {
         let d = u_atmo.field.decks[i];
@@ -144,33 +165,39 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         let q = deck_coordinate(p, layer, h);
         let deck = deck_shape(q, p, layer, h, local_width);
         var shape = deck.x;
-        let margin_start = select(-0.18, -0.092, layer.w > 0.5);
+        var swell = 0.0;
+        let margin_start = select(-0.18, -0.20, layer.w > 0.5);
         if (shape + pad < margin_start) { continue; }
         if (detail > 0.0 && shape > margin_start && shape < 0.41) {
             let enter = select(smoothstep(-0.18, -0.035, shape),
-                smoothstep(-0.092, 0.057, shape), layer.w > 0.5);
+                smoothstep(-0.20, -0.09, shape), layer.w > 0.5);
             let margin = enter * (1.0 - smoothstep(0.28, 0.41, shape));
-            let strength = select(0.97, mix(0.56, 0.23, smoothstep(0.68, 0.97, layer.x)), layer.w < 0.5);
-            shape += strength * margin * detail * erode(q, h, local_width);
+            let strength = select(0.97, mix(0.90, 0.36, smoothstep(0.68, 0.97, layer.x)), layer.w < 0.5);
+            swell = strength * margin * detail * erode(q, h, local_width);
+            shape += swell;
         }
-        let band = density_band(width, layer.w > 0.5) + vec2<f32>(-0.025, 0.025) * immersion;
+        var band = density_band(width, layer.w > 0.5) + vec2<f32>(-0.025, 0.025) * immersion;
+        if (layer.w > 0.5 && shape > band.x - 0.6 * FRAY && shape < band.y + 1.4 * FRAY) {
+            band += vec2<f32>(-0.6, 1.4) * fraying(q, h, length(p));
+        }
         let mixing = mixing_fraction(deck.x, layer.w);
         let sigma = mixing * deck_extinction(u_atmo.field.extinction[i], h, vec2<f32>(shape, deck.y), band);
         support = max(support, refinement_support(shape, band.x, pad));
         if (sigma > volume.x) {
             volume = vec4<f32>(sigma, h, 0.0, select(0.0, 0.60, layer.w > 1.5));
+            relief = swell;
         }
     }
-    if (SINGLE_DECK) { return CloudProbe(volume, support); }
+    if (SINGLE_DECK) { return CloudProbe(volume, support, relief); }
     if (u_atmo.field.vortex.x > 0.0) {
         let low = eye_cloud_sample(p, z, max(width, (1.0 - detail) * 125.0), pad * 0.74);
         support = max(support, low.z);
-        if (low.x > volume.x) { volume = vec4<f32>(low.xy, 0.0, 0.0); }
+        if (low.x > volume.x) { volume = vec4<f32>(low.xy, 0.0, 0.0); relief = 0.0; }
         let wall = cyclone_shape(p, z);
         var shape = wall.x;
         if (detail > 0.0 && shape > -0.23) {
             let margin = smoothstep(-0.23, -0.07, shape);
-            let strength = mix(0.605, 0.046, smoothstep(0.40, 0.80, wall.y));
+            let strength = mix(1.41, 0.112, smoothstep(0.40, 0.80, wall.y));
             shape += strength * margin * detail * erode(cloud_world(p), wall.y, width);
         }
         support = max(support, refinement_support(shape, -0.023, pad * 0.61));
@@ -178,20 +205,23 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         let sigma = max(core, ICE_EXTINCTION * wall.z) * u_atmo.field.vortex.y;
         if (sigma > volume.x) {
             volume = vec4<f32>(sigma, wall.y, 0.0, 1.0);
+            relief = 0.0;
         }
     }
     for (var i = 0u; i < cell_count(); i++) {
         let cell = u_atmo.field.cells[i];
         let tower = tower_shape(p, z, cell);
         var shape = tower.x;
+        var swell = 0.0;
         if (detail > 0.0 && shape > -0.18) {
             // Small turrets give way to a smoother glaciated cap.
             // A distant tower shows its turrets, not the tufts on them. Tufts near the
             // size of a ray only speckle the shaded side.
             let far = smoothstep(14.0, 62.0, width);
-            let strength = (1.0 - 0.52 * far) * (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
+            let strength = 1.6 * (1.0 - 0.52 * far) * (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
                 * smoothstep(-0.18, 0.0, shape);
-            shape += strength * detail * erode(cloud_world(p), tower.y, width * (1.0 + 1.1 * far));
+            swell = strength * detail * erode(cloud_world(p), tower.y, width * (1.0 + 1.1 * far));
+            shape += swell;
         }
         support = max(support, refinement_support(shape, -0.05, pad));
         let shaft = max(tower.y, 0.0);
@@ -214,9 +244,10 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         if (sigma > volume.x) {
             let flash = flash_glow(p, z, cell, i);
             volume = vec4<f32>(sigma, shaft, flash, 1.0);
+            relief = swell;
         }
     }
-    return CloudProbe(volume, support);
+    return CloudProbe(volume, support, relief);
 }
 
 // The temporal pass needs the distance of the light visible along the ray.
@@ -296,6 +327,7 @@ struct OpticalStep {
     distance_m: f32,
     opacity: f32,
     width_m: f32,
+    relief: f32,
 };
 
 const REFINE_START: f32 = 1.7;
@@ -308,7 +340,7 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
     let coarse = probe.material;
     let opacity = 1.0 - exp(-coarse.x * span);
     if (optical_depth <= REFINE_START) {
-        return OpticalStep(coarse, dist, opacity, width);
+        return OpticalStep(coarse, dist, opacity, width, probe.relief);
     }
     let limit = select(6u, 10u, u_atmo.cam_vel_and_quality.w > 0.5);
     // Resolve the near face with about three samples per step. Grow the
@@ -329,16 +361,18 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
     let footprint = mix(width, resolved, shown);
     var alpha = 0.0;
     var moment = 0.0;
+    var relief = 0.0;
     var material = vec4<f32>(0.0);
     for (var j = 0u; j < limit; j++) {
         let start = f32(j) * stride;
         let dt = min(stride, span - start);
         if (dt < 0.001) { break; }
         let offset = start + 0.5 * dt;
-        let sample = volume_sample(rd * (start_m + offset), footprint, 1.0);
-        let weight = (1.0 - alpha) * (1.0 - exp(-sample.x * dt));
+        let sample = sample_column(rd * (start_m + offset), footprint, 1.0, 0.0);
+        let weight = (1.0 - alpha) * (1.0 - exp(-sample.material.x * dt));
         alpha += weight;
-        material += weight * sample;
+        material += weight * sample.material;
+        relief += weight * sample.relief;
         moment += weight * offset;
         if (alpha > 0.992) { break; }
     }
@@ -349,7 +383,8 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
     let combined = mix(opacity, alpha, blend);
     let inv = 1.0 / max(0.00001, combined);
     let center = mix((dist - start_m) * opacity, moment, blend) * inv;
-    return OpticalStep(mix(coarse * opacity, material, blend) * inv, start_m + center, combined, footprint);
+    return OpticalStep(mix(coarse * opacity, material, blend) * inv, start_m + center, combined, footprint,
+        mix(probe.relief * opacity, relief, blend) * inv);
 }
 
 fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination, ice: CloudRay) -> CloudSegment {
@@ -400,7 +435,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination,
         let point = rd * sample.distance_m;
         let seed = fract(jitter.x + f32(i) * 0.381966);
         let tau = solar_depth(sample, point, light.sun, seed);
-        let source = cloud_radiance(light, tau, sample.material, point, sample.distance_m);
+        let source = cloud_radiance(light, tau, sample, point);
         let weight = trans * sample.opacity;
         disparity += cloud_disparity(weight, sample.distance_m);
         radiance += weight * source.rgb;
@@ -505,7 +540,7 @@ fn fs_main(in: FullscreenOut) -> CloudOutput {
         let extra = px.x >= row.split;
         let x = screen_column(px.x, row);
         pixel.clip.x = f32(x) + 0.5;
-        pixel.uv = pixel.clip.xy / dims;
+        pixel.uv = (pixel.clip.xy + ray_offset()) / dims;
         if (extra && !crosses_edge(pixel.uv, dims)) {
             // Transmittance is non-negative for every integrated sample.
             return CloudOutput(vec4<f32>(-1.0), vec2<f32>(0.0));

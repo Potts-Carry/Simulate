@@ -402,6 +402,14 @@ pub(super) const VIEWS: &[View] = &[
         ..CLOUDS
     },
     View {
+        name: "congestus",
+        location: [33.80, -84.05, 3_600.0],
+        heading_deg: 130.0,
+        depression_deg: 4.0,
+        sun_deg: [118.0, 47.0],
+        weather: WeatherPreset::Custom,
+    },
+    View {
         name: "eye",
         location: [38.92, -75.20, 2_600.0],
         heading_deg: 72.0,

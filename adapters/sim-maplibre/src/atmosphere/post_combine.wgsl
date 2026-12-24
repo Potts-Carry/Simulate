@@ -68,7 +68,8 @@ fn lit_cloud_texel(coord: vec2<i32>, dims: vec2<i32>) -> vec4<f32> {
     if (clouds.a > 1.0) { return clouds; }
     let local = max(u_atmo.field.cells[0].radii.w, u_atmo.field.cells[1].radii.w);
     if (max(local, u_atmo.wind_and_post.z) <= 0.0) { return clouds; }
-    let flash = textureLoad(cloud_depth_flash, c, 0).g;
+    let at = (vec2<f32>(c) + 0.5) / vec2<f32>(dims);
+    let flash = textureSampleLevel(cloud_depth_flash, clamp_sampler, at, 0.0).g;
     return clouds + flash * vec4<f32>(0.74, 0.78, 1.0, 0.0);
 }
 

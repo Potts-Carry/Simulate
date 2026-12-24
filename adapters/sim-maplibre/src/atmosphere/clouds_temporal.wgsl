@@ -178,6 +178,58 @@ fn gather(px: vec2<i32>, last: vec2<i32>) -> Neighbourhood {
     return Neighbourhood(color, mean, low, high, select(depth, -1.0, blocked), missing);
 }
 
+struct RayTap {
+    px: vec2<i32>,
+    nearness: f32,
+};
+
+// The ray traced closest to a pixel of the history. Next to the aircraft the closest one
+// can end on the wrong side of its outline, so take the closest on the same side.
+// Without one, the pixel learns nothing from this frame.
+fn closest_ray(uv: vec2<f32>, rays: vec2<f32>, res: vec2<f32>) -> RayTap {
+    let at = uv * rays - ray_offset();
+    let base = floor(at);
+    if (all(rays == res)) { return RayTap(vec2<i32>(base), 1.0); }
+    let last = rays - 1.0;
+    let offset = at - base - 0.5;
+    let toward = select(vec2<f32>(-1.0), vec2<f32>(1.0), offset >= vec2<f32>(0.0));
+    let size = vec2<f32>(textureDimensions(scene_depth_tex));
+    let here = near_object(uv * size, size);
+    for (var i = 0u; i < 4u; i++) {
+        let hop = toward * vec2<f32>(f32(i & 1u), f32(i >> 1u));
+        let px = clamp(base + hop, vec2<f32>(0.0), last);
+        let end = near_object((px + 0.5 + ray_offset()) / rays * size, size);
+        if (outline_crossed(here, end, end)) { continue; }
+        return RayTap(vec2<i32>(px), ray_nearness(offset - hop));
+    }
+    return RayTap(vec2<i32>(clamp(base, vec2<f32>(0.0), last)), 0.0);
+}
+
+// How well a ray speaks for a pixel of the history some texels away.
+fn ray_nearness(offset: vec2<f32>) -> f32 {
+    return exp(-2.4 * dot(offset, offset));
+}
+
+// Without usable history, interpolate between the rays around a pixel. The closest
+// alone would show the larger ray texels as blocks.
+fn between_rays(uv: vec2<f32>, rays: vec2<f32>, nearest: vec4<f32>) -> vec4<f32> {
+    let at = uv * rays - ray_offset() - 0.5;
+    let base = floor(at);
+    let f = at - base;
+    let last = vec2<i32>(rays) - 1;
+    var sum = vec4<f32>(0.0);
+    var total = 0.0;
+    for (var i = 0; i < 4; i++) {
+        let corner = vec2<i32>(i & 1, i >> 1u);
+        let tap = gather(clamp(vec2<i32>(base) + corner, vec2<i32>(0), last), last);
+        if (tap.depth_km < 0.0) { continue; }
+        let side = mix(1.0 - f, f, vec2<f32>(corner));
+        sum += side.x * side.y * mix(tap.color, tap.mean, 0.5);
+        total += side.x * side.y;
+    }
+    return select(nearest, sum / max(total, 1e-4), total > 0.05);
+}
+
 // At the focus of expansion the screen velocity is zero even when the
 // eye is flying through a fog bank. Subtract the rotated ray's clip
 // depth to recover the advance relative to the cloud itself.
@@ -196,8 +248,9 @@ fn column_overlap(travel: f32) -> f32 {
 // the wisp for hundreds of metres. For constant travel d and history
 // weight w, the mean age in metres is d*w/(1-w). Target 32 m and
 // retain enough samples at high speed to average the ray jitter.
-fn translation_limit(displacement_m: f32) -> f32 {
-    let trail_m = 32.0;
+// Cloud kilometres away hardly changes its face over twice that.
+fn translation_limit(displacement_m: f32, range: f32) -> f32 {
+    let trail_m = mix(32.0, 64.0, smoothstep(500.0, 2000.0, range));
     return max(0.84, trail_m / (trail_m + displacement_m));
 }
 
@@ -210,7 +263,8 @@ fn clear_air_history(displacement: f32, transmittance: f32) -> f32 {
     return 1.0 - 0.83 * retreat;
 }
 
-// Repeated bilinear history taps soften a moving edge. Factor the
+// Repeated bilinear history taps soften a moving edge. Even a small share of one adds
+// up over the frames that a cloud stays in view, so use none in motion. Factor the
 // central Catmull-Rom weights into a single bilinear tap and omit the
 // four low-weight corners, renormalizing to preserve constant radiance.
 fn history_sample(uv: vec2<f32>, size: vec2<f32>, motion: f32) -> vec4<f32> {
@@ -239,21 +293,31 @@ fn history_sample(uv: vec2<f32>, size: vec2<f32>, motion: f32) -> vec4<f32> {
     let low_tap = min(mid, min(min(l, r), min(u, d)));
     let high_tap = max(mid, max(max(l, r), max(u, d)));
     let cubic = clamp(result / norm, low_tap, high_tap);
-    return mix(linear, cubic, 0.88 * smoothstep(0.015, 0.5, motion));
+    return mix(linear, cubic, smoothstep(0.0, 0.04, motion));
 }
 
 // Neighbour averaging removes both phase noise and real gradients. Estimate
 // the shared gradient from the last resolved frame, never a single new ray.
 // The diagonal offsets are one cloud texel away, measured radially.
-fn history_detail(history: vec4<f32>, uv: vec2<f32>, res: vec2<f32>) -> vec4<f32> {
-    let px = vec2<f32>(0.70710678) / res;
+// Every frame sharpens the last one again, so the gain compounds. Average the centre
+// over a texel as well where the history is fine. Dither at the pixel limit would
+// otherwise grow into rows of dots.
+fn history_ring(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> {
     let diagonal = vec2<f32>(px.x, -px.y);
     let a = textureSampleLevel(clouds_prev, clamp_sampler, uv + px, 0.0);
     let b = textureSampleLevel(clouds_prev, clamp_sampler, uv - px, 0.0);
     let c = textureSampleLevel(clouds_prev, clamp_sampler, uv + diagonal, 0.0);
     let d = textureSampleLevel(clouds_prev, clamp_sampler, uv - diagonal, 0.0);
-    if (any(vec4<f32>(a.a, b.a, c.a, d.a) > vec4<f32>(1.0))) { return vec4<f32>(0.0); }
-    return history - (a + b + c + d) * 0.25;
+    if (any(vec4<f32>(a.a, b.a, c.a, d.a) > vec4<f32>(1.0))) { return vec4<f32>(16.0); }
+    return (a + b + c + d) * 0.25;
+}
+
+fn history_detail(history: vec4<f32>, uv: vec2<f32>, res: vec2<f32>, fine: bool) -> vec4<f32> {
+    let ring = history_ring(uv, vec2<f32>(select(0.70710678, 1.5, fine)) / res);
+    if (ring.a > 1.0) { return vec4<f32>(0.0); }
+    if (!fine) { return history - ring; }
+    let core = history_ring(uv, vec2<f32>(0.5) / res);
+    return select(core - ring, vec4<f32>(0.0), core.a > 1.0);
 }
 
 // Stop at the first channel to leave the current neighbourhood. Retain
@@ -282,20 +346,25 @@ fn round_history(value: vec4<f32>) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
-    let px = vec2<i32>(in.clip.xy);
-    let cloud_res = textureDimensions(clouds_raw);
+    let cloud_res = vec2<f32>(textureDimensions(clouds_raw));
+    let res = vec2<f32>(textureDimensions(clouds_prev));
+    let finer = any(cloud_res != res);
+    let tap = closest_ray(in.uv, cloud_res, res);
+    let px = tap.px;
     let local = gather(px, vec2<i32>(cloud_res) - 1);
     let curr = local.color;
     let contrast = smoothstep(0.08, 0.78, local.high.a - local.low.a);
     // The primary's own phase supplies the final quarter. Keep direct
     // samples at depth discontinuities sharper to preserve silhouettes.
     let primary = u_atmo.field.sampling.w != 0u && (px.x & 1) == cloud_row(px.y).parity;
-    let fresh = mix(curr, local.mean, select(0.48 + 0.25 * contrast, 0.75, primary));
-    let dist = 1000.0 * local.depth_km;
+    let ray = mix(curr, local.mean, select(0.48 + 0.25 * contrast, 0.75, primary));
+    let dist = select(1000.0 * local.depth_km, -1.0, tap.nearness == 0.0);
     // Tag foreground holes even on the first frame. A clear sky value here
     // would leave dark copies of a moving wing behind it. The out-of-range
     // transmittance survives bilinear taps with >1/16 occluder coverage.
     if (dist < 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 16.0); }
+    var fresh = ray;
+    if (finer) { fresh = between_rays(in.uv, cloud_res, ray); }
     if (u_atmo.field.sampling.z == 0u) { return fresh; }
     // A jittered step may miss a fine cloud on alternate frames. Keep
     // accumulating its neighbours during slow motion instead of flickering.
@@ -320,21 +389,20 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         return fresh;
     }
 
-    if (across_outline(in.uv, prev_uv, vec2<f32>(cloud_res))) {
+    if (across_outline(in.uv, prev_uv, cloud_res)) {
         return fresh;
     }
 
     // Project the direction at infinity (w = 0) to remove the part of
     // screen motion caused solely by the camera turning.
-    let res = vec2<f32>(cloud_res);
     let prev_ray = u_atmo.prev_clip_from_curr_enu * vec4<f32>(rd, 0.0);
-    let parallax = 0.5 * length((prev_ndc - prev_ray.xy / max(1e-4, prev_ray.w)) * res);
+    let parallax = 0.5 * length((prev_ndc - prev_ray.xy / max(1e-4, prev_ray.w)) * cloud_res);
     let travel = column_advance(prev_clip.w, prev_ray.w, range);
-    let forward_px = travel * res.y;
-    let motion_px = length((prev_uv - in.uv) * res);
+    let forward_px = travel * cloud_res.y;
+    let motion_px = length((prev_uv - in.uv) * cloud_res);
     let turn = smoothstep(0.2, 9.0, motion_px);
     let travel_px = max(parallax, forward_px);
-    let displacement = travel_px * range / res.y;
+    let displacement = travel_px * range / cloud_res.y;
     let shift = smoothstep(0.3, 8.0, travel_px);
     let motion = max(shift, turn);
 
@@ -348,7 +416,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let bounded = clamp(history, max(local.low - pad, vec4<f32>(0.0)), local.high + pad);
     // Clip along the segment joining the two estimates. Independently
     // clamping RGB and transmittance introduces bright or dark fringes.
-    let excess = abs(history - bounded) / max(abs(history - fresh), vec4<f32>(1e-5));
+    let excess = abs(history - bounded) / max(abs(history - ray), vec4<f32>(1e-5));
     let clip = max(max(excess.r, excess.g), max(excess.b, excess.a));
     // Give direct rays more weight than interpolated checkerboard holes.
     let staggered = select(0.988, 0.996, local.missing);
@@ -356,7 +424,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let near = (1.0 - smoothstep(80.0, 480.0, dist)) * (1.0 - curr.a);
     let aligned = mix(stable, 0.988, turn);
     let moving = mix(aligned, 0.86, smoothstep(0.3, 3.5, travel_px));
-    let trust = min(translation_limit(displacement), mix(moving, 0.69 + 0.08 * near, shift));
+    let trust = min(translation_limit(displacement, range), mix(moving, 0.69 + 0.08 * near, shift));
     // Average the first few frames after a cut. High steady-state weights
     // applied immediately would freeze the very first noisy frame.
     let age = f32(u_atmo.field.sampling.z);
@@ -372,12 +440,26 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let support = smoothstep(vec2<f32>(0.0), rolloff, margin);
     let overlap = column_overlap(travel);
     let confidence = min(support.x, support.y) * (1.0 - obscured) * overlap;
-    let current = mix(curr, fresh, mix(0.85, 1.0, motion));
     let retained = clear_air_history(displacement, fresh.a);
-    let reuse = blend * confidence * retained;
+    let settled = blend * confidence * retained;
+    // A finer history sharpens as rays land in each of its pixels in turn. Let the closest
+    // speak loudest, and interpolate only where too little history survives to do so. Count
+    // a ray next to a checkerboard gap in full. The gaps fall on the same pixels over and
+    // over, and pixels that learn less than their neighbours show up as a woven pattern.
+    // Cloud close by has no such detail and sweeps past too fast to gather any.
+    let steady = select(0.0, smoothstep(0.60, 0.90, settled) * smoothstep(250.0, 1200.0, range), finer);
+    let heard = min(1.5 * tap.nearness, 1.0);
+    let reuse = 1.0 - (1.0 - settled) * mix(1.0, heard, steady);
+    let direct = mix(curr, ray, mix(0.45, 1.0, motion));
+    let current = mix(mix(curr, fresh, mix(0.85, 1.0, motion)), direct, steady);
     // Discount the correction on turns. Missing support and rejection
     // of stale history must suppress it along with the old radiance.
-    let detail = mix(0.55, 0.066, turn) * reuse * history_detail(history, prev_uv, res);
-    let corrected = restore_detail(current, detail, local.low, local.high);
+    let detail = mix(mix(0.55, 0.60, steady), 0.066, turn) * reuse * history_detail(history, prev_uv, res, steady > 0.0);
+    // Leave differences of a percent or two alone. They are what remains of the ray offsets,
+    // and sharpening them on every frame would weave a cloth over a smooth, sunlit face.
+    let tone = max(dot(history.rgb, vec3<f32>(0.333)), 0.05);
+    let relief = dot(abs(detail.rgb), vec3<f32>(0.333)) / tone;
+    let kept = mix(1.0, smoothstep(0.015, 0.05, relief), steady);
+    let corrected = restore_detail(current, kept * detail, local.low, local.high);
     return round_history(mix(corrected, history, reuse));
 }

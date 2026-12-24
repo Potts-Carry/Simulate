@@ -109,7 +109,12 @@ impl SlotAtmosphereTargets {
             .map_or(MarchMode::General, |current| current.march_mode)
     }
 
-    fn new(device: &wgpu::Device, size_px: [u32; 2], cloud_px: [u32; 2]) -> Self {
+    fn new(
+        device: &wgpu::Device,
+        size_px: [u32; 2],
+        cloud_px: [u32; 2],
+        history_px: [u32; 2],
+    ) -> Self {
         let [w, h] = size_px;
         let half_px = [(w / 2).max(1), (h / 2).max(1)];
         let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -132,8 +137,8 @@ impl SlotAtmosphereTargets {
             cloud_px,
             CLOUD_DEPTH_FLASH_FORMAT,
         );
-        let (hist_0, hist_0_view) = hdr("atmo clouds hist 0", cloud_px);
-        let (hist_1, hist_1_view) = hdr("atmo clouds hist 1", cloud_px);
+        let (hist_0, hist_0_view) = hdr("atmo clouds hist 0", history_px);
+        let (hist_1, hist_1_view) = hdr("atmo clouds hist 1", history_px);
         let (hdr_scene, hdr_scene_view) = hdr("atmo hdr scene", size_px);
         let (bloom_mips, bloom_views) = make_bloom_chain(device, half_px);
 
@@ -366,7 +371,8 @@ pub(crate) fn prepare(
     let [fw, fh] = frame.size_px;
     let size = [fw.max(1), fh.max(1)];
     let cloud_px = super::field::cloud_resolution(size, frame.weather.quality);
-    gpu.fit_slot(device, slot, size, cloud_px);
+    let history_px = super::field::history_resolution(size, frame.weather.quality);
+    gpu.fit_slot(device, slot, size, cloud_px, history_px);
     if let Some(target) = gpu.slots.get_mut(&slot) {
         let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history, cloud_px);
         if valid {

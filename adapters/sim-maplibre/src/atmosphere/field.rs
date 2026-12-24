@@ -19,6 +19,21 @@ pub(super) fn cloud_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u
     size.map(|n| ((n as f32 * scale).round() as u32).max(1))
 }
 
+/// Frames of shifted rays build up a sharper picture than any one of them. Keep it at
+/// the resolution of the view, up to full HD. Compact views keep what they trace.
+pub(super) fn history_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u32; 2] {
+    let [w, h] = size;
+    let longest = w.max(h).max(1);
+    if quality == AtmosphereQuality::Compact || longest > 2 * HISTORY_EDGE_PX {
+        return cloud_resolution(size, quality);
+    }
+    let scale = (HISTORY_EDGE_PX as f32 / longest as f32).min(1.0);
+    size.map(|n| ((n as f32 * scale).round() as u32).max(1))
+}
+
+/// Longest edge of the accumulated cloud picture.
+const HISTORY_EDGE_PX: u32 = 1_920;
+
 /// All noise periods divide this distance. Wrap the absolute origin in f64 so a
 /// moving camera keeps sub-metre detail, including across the antimeridian.
 const PERIOD_M: f64 = 65_536.0;
@@ -123,6 +138,15 @@ impl History {
         }
         true
     }
+}
+
+// The weather gives one water content for a whole layer. A parcel rising through it condenses
+// about 2 g/m³ for every kilometre and keeps some 40% of that once dry air has mixed in, so
+// deep cumulus is far denser at its tops than a flat layer. Kunkel (1984) turns water
+// content into extinction.
+fn updraft_extinction(depth_m: f32) -> f32 {
+    let water_g_m3 = 0.4 * 2.0 * 0.001 * depth_m.clamp(0.0, 3_000.0);
+    0.1447 * water_g_m3.powf(0.88)
 }
 
 // A deck with geometry only keeps nominal extinction. Bound the shortest
@@ -249,7 +273,11 @@ impl CloudFieldGpu {
             if c.kind == 3 {
                 self.state = [0.0, 0.0, c.base_m, c.top_m];
             } else if let Some((dst, extinction)) = slots.next() {
-                *extinction = peak_extinction(c.extinction_per_m);
+                let depth_m = c.top_m - c.base_m;
+                *extinction = match c.kind {
+                    1 => peak_extinction(c.extinction_per_m.max(updraft_extinction(depth_m))),
+                    _ => peak_extinction(c.extinction_per_m),
+                };
                 *dst = [
                     c.coverage.clamp(0.0, 1.0),
                     c.base_m,
