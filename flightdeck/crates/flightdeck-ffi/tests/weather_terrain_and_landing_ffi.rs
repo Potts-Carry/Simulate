@@ -1,9 +1,11 @@
-//! Integration tests for terrain colours.
+//! Integration tests for briefing weather on the map and terrain colours.
 
 use core::slice;
 
 use flightdeck_ffi::*;
-use serde_json::Value;
+use serde_json::{Value, json};
+
+const NOW_S: i64 = 1_798_000_000;
 
 fn text(buf: FlightDeckByteBuffer) -> String {
     if buf.ptr.is_null() {
@@ -12,6 +14,52 @@ fn text(buf: FlightDeckByteBuffer) -> String {
     let bytes = unsafe { slice::from_raw_parts(buf.ptr, buf.len) }.to_vec();
     unsafe { flightdeck_byte_buffer_free(buf) };
     String::from_utf8(bytes).unwrap_or_default()
+}
+
+fn advisory(id: &str, title: &str, section: &str, west_deg: f64) -> Value {
+    json!({
+        "id": id, "category": "weatherAdvisory", "severity": "caution",
+        "code": id, "title": title, "summary": "", "encodedText": "", "plainText": "",
+        "geometry": { "polygon": { "ringLonLat": [
+            [west_deg, 40.0], [west_deg + 1.0, 40.0], [west_deg + 1.0, 41.0], [west_deg, 40.0],
+        ] } },
+        "sections": [section],
+        "effective": { "start": NOW_S - 600, "end": NOW_S + 7_200 },
+    })
+}
+
+#[test]
+fn briefing_advisories_reach_the_map_under_their_own_names() {
+    let session = flightdeck_session_new_on(0);
+    let items = json!([
+        advisory("G1", "G-AIRMET Icing G1", "gicing", -75.0),
+        advisory("A1", "AIRMET Icing A1", "icing", -78.0),
+        advisory("C1", "Center Weather Advisory C1", "cwa", -81.0),
+        advisory("F1", "Flow control F1", "flowControl", -84.0),
+    ])
+    .to_string();
+    let taken = unsafe {
+        flightdeck_airmass_ingest_briefing_json(session, items.as_ptr(), items.len(), NOW_S, 1)
+    };
+    assert_eq!(taken, 3);
+    let map: Value = serde_json::from_str(&text(unsafe {
+        flightdeck_airmass_advisories_geojson(session, NOW_S, 6.0, false, true, false)
+    }))
+    .unwrap();
+    let mut kinds: Vec<(String, String)> = map["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|feature| &feature["properties"])
+        .map(|area| {
+            let of = |key: &str| area[key].as_str().unwrap_or_default().to_owned();
+            (of("id"), of("advisory_type"))
+        })
+        .collect();
+    kinds.sort();
+    let kinds: Vec<(&str, &str)> = kinds.iter().map(|(a, b)| (&**a, &**b)).collect();
+    assert_eq!(kinds, [("A1", "airmet"), ("C1", "cwa"), ("G1", "g_airmet")]);
+    unsafe { flightdeck_session_free(session) };
 }
 
 #[test]

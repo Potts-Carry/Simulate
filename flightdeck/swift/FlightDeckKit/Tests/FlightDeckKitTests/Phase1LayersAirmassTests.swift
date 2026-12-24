@@ -260,6 +260,7 @@ struct Phase1LayersAirmassTests {
             geometry: .polygon(ringLonLat: [
                 [-75.0, 40.0], [-73.5, 40.0], [-73.5, 41.2], [-75.0, 41.2], [-75.0, 40.0],
             ]),
+            sections: ["ws"],
             altitude: BriefingAltitudeRange(lowerFt: 3_000, upperFt: 12_000, datum: .msl),
             effective: BriefingEffectiveTime(
                 start: Date(timeIntervalSince1970: TimeInterval(nowUtcS - 600)),
@@ -309,5 +310,8 @@ struct Phase1LayersAirmassTests {
         let advFc = try #require(try JSONSerialization.jsonObject(with: advData) as? [String: Any])
         let advFeats = try #require(advFc["features"] as? [[String: Any]])
         #expect(advFeats.count == 1)
+        let advProps = try #require(advFeats.first?["properties"] as? [String: Any])
+        #expect(advProps["advisory_type"] as? String == "sigmet")
+        #expect(advProps["base_ft"] as? Int == 3_000)
     }
 }

@@ -7,86 +7,199 @@ use super::geometry::{
 use crate::models::{BriefingAttentionItem, BriefingHazardCategory, BriefingSeverity};
 use serde_json::Value;
 
-/// Sections of the briefing that hold advisories, with the name and the severity of their items.
-const SECTIONS: [(&str, &str, BriefingSeverity); 21] = [
-    ("wst", "Convective SIGMET", BriefingSeverity::Warning),
-    ("sevwx", "Severe weather", BriefingSeverity::Warning),
-    (
+/// Kind of a weather advisory, as the weather store names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AdvisoryKind {
+    ConvectiveSigmet,
+    Sigmet,
+    GAirmet,
+    Airmet,
+    CenterWeather,
+    Warning,
+}
+
+impl AdvisoryKind {
+    /// The name the weather store reads.
+    pub(crate) const fn slug(self) -> &'static str {
+        match self {
+            Self::ConvectiveSigmet => "convective_sigmet",
+            Self::Sigmet => "sigmet",
+            Self::GAirmet => "g_airmet",
+            Self::Airmet => "airmet",
+            Self::CenterWeather => "cwa",
+            Self::Warning => "warning",
+        }
+    }
+}
+
+/// A part of the briefing that holds advisories.
+struct AdvisorySection {
+    key: &'static str,
+    /// Starts the title of each item.
+    label: &'static str,
+    severity: BriefingSeverity,
+    /// `None` for what is not weather.
+    kind: Option<AdvisoryKind>,
+}
+
+const fn section(
+    key: &'static str,
+    label: &'static str,
+    severity: BriefingSeverity,
+    kind: Option<AdvisoryKind>,
+) -> AdvisorySection {
+    AdvisorySection {
+        key,
+        label,
+        severity,
+        kind,
+    }
+}
+
+const SECTIONS: [AdvisorySection; 21] = [
+    section(
+        "wst",
+        "Convective SIGMET",
+        BriefingSeverity::Warning,
+        Some(AdvisoryKind::ConvectiveSigmet),
+    ),
+    section(
+        "sevwx",
+        "Severe weather",
+        BriefingSeverity::Warning,
+        Some(AdvisoryKind::Warning),
+    ),
+    section(
         "volcanicAshAdvisory",
         "Volcanic ash advisory",
         BriefingSeverity::Warning,
+        Some(AdvisoryKind::Warning),
     ),
-    (
+    section(
         "nhcbulletin",
         "Hurricane bulletin",
         BriefingSeverity::Warning,
+        Some(AdvisoryKind::Warning),
     ),
-    ("flowControl", "Flow control", BriefingSeverity::Caution),
-    ("ws", "SIGMET", BriefingSeverity::Warning),
-    ("cwa", "Center Weather Advisory", BriefingSeverity::Caution),
-    ("gicing", "G-AIRMET Icing", BriefingSeverity::Caution),
-    ("gifr", "G-AIRMET IFR", BriefingSeverity::Caution),
-    (
+    section(
+        "flowControl",
+        "Flow control",
+        BriefingSeverity::Caution,
+        None,
+    ),
+    section(
+        "ws",
+        "SIGMET",
+        BriefingSeverity::Warning,
+        Some(AdvisoryKind::Sigmet),
+    ),
+    section(
+        "cwa",
+        "Center Weather Advisory",
+        BriefingSeverity::Caution,
+        Some(AdvisoryKind::CenterWeather),
+    ),
+    section(
+        "gicing",
+        "G-AIRMET Icing",
+        BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
+    ),
+    section(
+        "gifr",
+        "G-AIRMET IFR",
+        BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
+    ),
+    section(
         "gturblo",
         "G-AIRMET Turbulence, low altitude",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
     ),
-    (
+    section(
         "gturbhigh",
         "G-AIRMET Turbulence, high altitude",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
     ),
-    (
+    section(
         "gmtnobscn",
         "G-AIRMET Mountain obscuration",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
     ),
-    (
+    section(
         "gllws",
         "G-AIRMET Low-level wind shear",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
     ),
-    (
+    section(
         "gwindsgt30",
         "G-AIRMET Surface wind above 30 kt",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::GAirmet),
     ),
-    ("icing", "AIRMET Icing", BriefingSeverity::Caution),
-    ("ifr", "AIRMET IFR", BriefingSeverity::Caution),
-    (
+    section(
+        "icing",
+        "AIRMET Icing",
+        BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
+    ),
+    section(
+        "ifr",
+        "AIRMET IFR",
+        BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
+    ),
+    section(
         "turbolo",
         "AIRMET Turbulence, low altitude",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
     ),
-    (
+    section(
         "turbohigh",
         "AIRMET Turbulence, high altitude",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
     ),
-    (
+    section(
         "mtnobscn",
         "AIRMET Mountain obscuration",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
     ),
-    (
+    section(
         "llws",
         "AIRMET Low-level wind shear",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
     ),
-    (
+    section(
         "windsgt30",
         "AIRMET Surface wind above 30 kt",
         BriefingSeverity::Caution,
+        Some(AdvisoryKind::Airmet),
     ),
 ];
+
+/// Kind of the weather advisories in `section_key`, or `None` when it holds no weather.
+pub(crate) fn advisory_kind(section_key: &str) -> Option<AdvisoryKind> {
+    SECTIONS
+        .iter()
+        .find(|section| section.key == section_key)
+        .and_then(|section| section.kind)
+}
 
 /// Parses SIGMET / AIRMET / G-AIRMET / CWA / Flow Control advisories.
 pub fn parse_weather_advisories(
     ngb: &serde_json::Map<String, Value>,
     emit: &mut dyn FnMut(BriefingAttentionItem),
 ) {
-    for (section_key, label, severity) in SECTIONS {
-        let Some(raw_val) = ngb.get(section_key) else {
+    for section in &SECTIONS {
+        let Some(raw_val) = ngb.get(section.key) else {
             continue;
         };
         let containers: Vec<&serde_json::Map<String, Value>> =
@@ -99,14 +212,17 @@ pub fn parse_weather_advisories(
             } else {
                 continue;
             };
-        emit_advisory_containers(section_key, label, severity, &containers, emit);
+        emit_advisory_containers(section, &containers, emit);
     }
 }
 
 fn emit_advisory_containers(
-    section_key: &str,
-    label: &str,
-    severity: BriefingSeverity,
+    &AdvisorySection {
+        key: section_key,
+        label,
+        severity,
+        ..
+    }: &AdvisorySection,
     containers: &[&serde_json::Map<String, Value>],
     emit: &mut dyn FnMut(BriefingAttentionItem),
 ) {
