@@ -628,6 +628,8 @@ FlightDeckByteBuffer flightdeck_briefing_geometry_polygon_ring_json(
 );
 FlightDeckByteBuffer flightdeck_airac_code_at_unix(int64_t unix_secs);
 FlightDeckByteBuffer flightdeck_chart_56day_cycle_json(int64_t unix_secs);
+/* {"installed": [..], "listed": [..]} of one product and cycle -> {"installed", "fetch", "conflict"}. */
+FlightDeckByteBuffer flightdeck_choose_pack_json(const char *request_json);
 
 /* ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels,
  * briefing request payloads, .fpl/.gpx exchange, and Connext FPN/RI.

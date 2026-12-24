@@ -101,6 +101,7 @@ run_lint() {
     gate "$repo_root/flightdeck/scripts/check-swift-perf-guards.sh" "$repo_root"
     gate "$repo_root/flightdeck/scripts/check-swift-style.sh" "$repo_root"
     gate "$repo_root/flightdeck/scripts/check-release-env-gate.sh" "$repo_root"
+    gate "$repo_root/flightdeck/scripts/fetch-bundle-resources.test.sh"
 }
 
 run_test() {

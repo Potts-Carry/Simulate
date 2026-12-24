@@ -16,6 +16,7 @@ private struct NasrManifest: Decodable {
     let expiresDate: String
     let effectiveFromUtc: Date
     let effectiveUntilUtc: Date
+    let correction: AeroPackCorrection?
     let upstreamNasr: Upstream?
     let airspacePmtiles: Tiles?
 
@@ -37,7 +38,8 @@ private struct NasrManifest: Decodable {
             effectiveDate: effectiveDate, expiresDate: expiresDate,
             effectiveFromUtc: effectiveFromUtc, effectiveUntilUtc: effectiveUntilUtc,
             sha256Hex: info.sha256Hex, sizeBytes: info.sizeBytes, minZoom: info.minZoom,
-            maxZoom: info.maxZoom, bounds: info.bounds, filePath: tile.path, isBundledSeed: true
+            maxZoom: info.maxZoom, bounds: info.bounds, filePath: tile.path, isBundledSeed: true,
+            correction: correction
         )
         pack.rebuiltFromSha256Hex = info.rebuiltFromSha256Hex
         return pack

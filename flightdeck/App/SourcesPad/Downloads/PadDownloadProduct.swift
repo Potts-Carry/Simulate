@@ -36,9 +36,14 @@ extension PadDownloadProduct {
         return store.bundleDownloadPhase(for: authorities)
     }
 
-    /// Whether the edition in effect is here and will be replaced by the next one.
+    /// Whether the edition in effect is here as last corrected and will be replaced by the next one.
     func isKept(in store: AeroDataPackStore) -> Bool {
         authorities.allSatisfy(store.holdsCurrentEdition) && store.isProductBundleSubscribed(authorities)
+            && missingCorrection(in: store) == nil
+    }
+
+    private func missingCorrection(in store: AeroDataPackStore) -> AeroPackCorrection? {
+        authorities.lazy.compactMap(store.pendingCorrection).first
     }
 
     func status(in store: AeroDataPackStore) -> PadDownloadStatus {
@@ -64,8 +69,14 @@ extension PadDownloadProduct {
             if bytes > 0 { return PadDownloadStatus(text: PadDownloadWords.size(bytes)) }
             return PadDownloadStatus(text: store.lastCatalogCheckUtc == nil ? "Size not known yet" : "Not published yet")
         }
+        if let missing = missingCorrection(in: store) {
+            return PadDownloadStatus(text: "A corrected edition is published. \(missing.note)", level: .caution)
+        }
         let built = packs.allSatisfy(\.isBundledSeed) ? "Came with the app, valid" : "Valid"
-        return PadDownloadStatus(text: "\(built) until \(PadDownloadWords.day(end)). \(outlook(in: store, editions))")
+        let notes = packs.compactMap(\.correction).map { " \($0.note)" }.joined()
+        return PadDownloadStatus(
+            text: "\(built) until \(PadDownloadWords.day(end)). \(outlook(in: store, editions))\(notes)"
+        )
     }
 
     /// What happens when the edition in effect ends.

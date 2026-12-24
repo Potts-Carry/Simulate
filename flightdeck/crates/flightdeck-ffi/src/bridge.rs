@@ -76,6 +76,7 @@ pub use layers_airmass::{
     flightdeck_resolve_style_config_json, flightdeck_session_ingest_gdl90_at,
     flightdeck_set_layers_json, flightdeck_set_map_viewport,
 };
+pub use navdata::pack_edition_ffi::flightdeck_choose_pack_json;
 pub use navdata::{
     FlightDeckMapSymbologyScale, FlightDeckSpriteImage, flightdeck_aero_style_layers_json,
     flightdeck_airac_code_at_unix, flightdeck_chart_56day_cycle_json,
