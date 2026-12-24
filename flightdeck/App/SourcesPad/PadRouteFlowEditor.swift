@@ -544,8 +544,9 @@ struct PadRouteFlowEditor: View {
         let expansion: String?
         if editingSlot == .active {
             let current = controller.flightPlanWaypoints
-            let result = controller.appendRouteTokensWithCifp(tokens, onto: Array(current[..<place]))
-            let combined = result.updated + Array(current[place...])
+            let rest = current[place...]
+            let result = controller.appendRouteTokensWithCifp(tokens, onto: Array(current[..<place]), before: rest)
+            let combined = result.updated + rest
             controller.replaceFlightPlanWaypoints(combined)
             moveInsertionIndex(from: place, by: result.updated.count - place, count: combined.count)
             unresolved = result.unresolved

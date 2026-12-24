@@ -6,6 +6,9 @@ use super::models::{
     FlightPlanState, FlightPlanWaypoint, LoadedProcedureSelection, WaypointAltitudeConstraint,
     WaypointKind, WaypointTurnDirection, WaypointTurnType,
 };
+use super::procedure_points::{
+    is_arrival_point, is_departure_point, remove_arrival, remove_departure,
+};
 use super::reconcile::{
     apply_replaced_waypoints, clear_arr_appr_if_mismatch, clear_dep_if_mismatch,
     clear_mismatched_endpoint_procs,
@@ -179,10 +182,10 @@ pub(super) fn handle_replace_waypoint(
     clear_mismatched_endpoint_procs(&mut next, replacing_origin, replacing_dest, &rep_ident_up);
     // A procedure of the airport that went takes its points along.
     if before.active_departure_procedure.is_some() && next.active_departure_procedure.is_none() {
-        updated.retain(|w| !is_departure_point(w));
+        remove_departure(&mut updated);
     }
     if before.active_arrival_procedure.is_some() && next.active_arrival_procedure.is_none() {
-        updated.retain(|w| !is_arrival_point(w));
+        remove_arrival(&mut updated);
     }
     if before.active_approach_procedure.is_some() && next.active_approach_procedure.is_none() {
         updated.retain(|w| !is_approach_point(w));
@@ -242,14 +245,6 @@ pub(super) fn handle_update_metadata(
     Some(next)
 }
 
-fn is_departure_point(point: &FlightPlanWaypoint) -> bool {
-    point.airway_or_procedure_tag.starts_with("SID ")
-}
-
-fn is_arrival_point(point: &FlightPlanWaypoint) -> bool {
-    point.airway_or_procedure_tag.starts_with("STAR ")
-}
-
 fn is_approach_point(point: &FlightPlanWaypoint) -> bool {
     point.is_missed_approach
         || (point.point_key.starts_with("cifp:")
@@ -266,11 +261,11 @@ pub(super) fn handle_clear_procedure(
     match proc_kind {
         0 => {
             next.active_departure_procedure = None;
-            updated.retain(|w| !is_departure_point(w));
+            remove_departure(&mut updated);
         }
         1 => {
             next.active_arrival_procedure = None;
-            updated.retain(|w| !is_arrival_point(w));
+            remove_arrival(&mut updated);
         }
         _ => {
             next.active_approach_procedure = None;

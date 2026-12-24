@@ -314,6 +314,7 @@ fn tokenizes_routes_and_splices_approaches() {
         associated_runway_designator: Some("22L".to_owned()),
         raw_legs: assembled.waypoints,
         airport_waypoint: None,
+        keeps_ends: false,
     });
     assert_eq!(spliced.explicit_runway.as_deref(), Some("22L"));
     assert_eq!(

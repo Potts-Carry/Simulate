@@ -238,7 +238,8 @@ fn apply_vtf_trim(
     (faf_ident, faf_lat, faf_lon, course)
 }
 
-fn apply_partial_slices(
+/// Cuts off what lies before `partial_start` and after `partial_exit`, where the points have them.
+pub(super) fn apply_partial_slices(
     assembled: &mut Vec<FlightPlanWaypoint>,
     partial_start: Option<&str>,
     partial_exit: Option<&str>,

@@ -200,7 +200,7 @@ public final class CifpProcedureDatabase: Sendable {
     public let airwayCount: Int
     public let procedureCount: Int
 
-    private let handle: CifpDbHandle?
+    let handle: CifpDbHandle?
 
     public init(fileUrl: URL? = nil) {
         let resolvedUrl = fileUrl ?? Self.locateDefaultUrl()

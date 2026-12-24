@@ -917,6 +917,10 @@ FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
     const FlightDeckCifpDb *handle,
     const char *request_json
 );
+FlightDeckByteBuffer flightdeck_cifp_follow_route_procedure_json(
+    const FlightDeckCifpDb *handle,
+    const char *request_json
+);
 FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
 FlightDeckByteBuffer flightdeck_georef_solve_geopdf_vp_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_vectors_json(const char *input_json);

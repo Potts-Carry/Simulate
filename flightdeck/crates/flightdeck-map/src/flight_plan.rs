@@ -3,6 +3,7 @@
 mod corridor;
 mod cross_point;
 mod mutations;
+mod procedure_points;
 mod reconcile;
 
 pub mod actions;
@@ -35,6 +36,7 @@ pub use models::{
     LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
     WaypointTurnType,
 };
+pub(crate) use procedure_points::{remove_arrival, remove_departure};
 pub use profile::{
     AlongTrackSamplePoint, AlongTrackSamplesInput, VerticalProfileFixPoint, VerticalProfileInput,
     VerticalProfileSnapshot, VerticalProfileTerrainSample, along_track_sample_coordinates,
