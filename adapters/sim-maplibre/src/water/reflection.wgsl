@@ -181,8 +181,7 @@ fn reflected_cover(p: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
         var coverage = layer.x;
         if (blur < 1.0) {
             let pos = p + dir * ((level - z) / max(0.04, dir.z));
-            let q = deck_coordinate(pos, layer, h);
-            let deck = deck_shape(q, pos, layer, h, radius);
+            let deck = layer_shape(i, pos, layer, h, radius);
             let spread = 0.047 + 0.00013 * radius;
             let local = smoothstep(0.055 - spread, 0.055 + spread, deck.x);
             coverage = mix(local, layer.x, blur);

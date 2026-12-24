@@ -20,6 +20,9 @@ struct CloudField {
     sampling: vec4<u32>, // ray dimensions, valid frame count, interleaved rays
     extinction: vec4<f32>, // peak liquid-equivalent extinction per deck (1/m)
     eye_cloud: vec4<f32>, // central cover, base, top, peak extinction (1/m)
+    cumulus: vec4<f32>, // index of the deck in the cumulus table, or -1
+    cumulus_east: vec4<f32>, // EN and up to metres east of the corner of the table
+    cumulus_north: vec4<f32>,
 };
 
 struct AtmosphereUniform {

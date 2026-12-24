@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod clouds;
+pub(crate) mod cumulus;
 mod field;
 pub(crate) mod gpu;
 mod luts;

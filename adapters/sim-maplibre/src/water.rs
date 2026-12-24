@@ -55,6 +55,7 @@ pub const OSM_WATER_SURFACE_PASS: &str = "osm_water_surface_pass";
 const SHADER: &str = concat!(
     include_str!("atmosphere/uniform.wgsl"),
     include_str!("atmosphere/cloud_field.wgsl"),
+    include_str!("atmosphere/cumulus.wgsl"),
     include_str!("atmosphere/surface.wgsl"),
     include_str!("atmosphere/sunlight.wgsl"),
     include_str!("atmosphere/terrain_shadow.wgsl"),

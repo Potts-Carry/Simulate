@@ -11,7 +11,8 @@ const POST_COMBINE_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../post_combine.wgsl"),
     include_str!("../lightning.wgsl"),
-    include_str!("../cloud_field.wgsl")
+    include_str!("../cloud_field.wgsl"),
+    include_str!("../cumulus.wgsl")
 );
 const BLOOM_SHADER: &str = include_str!("../bloom.wgsl");
 const TONEMAP_SHADER: &str = concat!(
@@ -217,9 +218,12 @@ pub(super) fn texture_layout(binding: u32, filterable: bool) -> wgpu::BindGroupL
 
 fn combine_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let tex_2d = texture_layout;
+    let [cumulus, places] = super::super::cumulus::layout(13, wgpu::ShaderStages::FRAGMENT);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo combine"),
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::FRAGMENT,

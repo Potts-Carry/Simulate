@@ -5,7 +5,10 @@ use glam::{DVec3, Vec2};
 
 mod sampling;
 
-use super::{AtmosphereQuality, SlotAtmosphereFrame};
+use super::{
+    AtmosphereQuality, SlotAtmosphereFrame,
+    cumulus::{CumulusRows, CumulusTable, CumulusVolume, Lookout},
+};
 use crate::pose::sphere_enu_basis;
 
 // Use the extra budget on small High views to resolve billows. At full HD
@@ -62,6 +65,7 @@ pub(super) struct CloudFieldGpu {
     sampling: [u32; 4],
     extinction: [f32; 4],
     eye_cloud: [f32; 4],
+    cumulus: CumulusRows,
 }
 
 /// Shapes that can be compiled out of the general cloud march.
@@ -237,6 +241,29 @@ impl CloudFieldGpu {
                 .any(|cell| matches!(cell.radii, [_, _, _, glow] if glow > 0.0));
         data.sampling = sampling::pattern(cloud_px, current.history_frames, motion, dt, flash);
         (data, prev.is_some())
+    }
+
+    /// Finds the simulated clouds around the viewer in the air that the wind carries along.
+    pub(super) fn place_cumulus(
+        &mut self,
+        frame: &SlotAtmosphereFrame,
+        queue: &wgpu::Queue,
+        volume: &CumulusVolume,
+        table: &mut CumulusTable,
+    ) {
+        let anchor = &frame.stamp.anchor;
+        let basis = sphere_enu_basis(anchor.lat_deg, anchor.lon_deg);
+        let [east, north, up] = basis;
+        let planet_m = frame.stamp.render_body.radius_meters;
+        let w = frame.weather.sanitized();
+        let (sin, cos) = f64::from(w.wind_from_deg).to_radians().sin_cos();
+        let run_m = f64::from(w.wind_speed_m_s) * f64::from(frame.elapsed_s);
+        let lookout = Lookout {
+            centre: up * planet_m + (east * sin + north * cos) * run_m,
+            basis,
+            planet_m,
+        };
+        self.cumulus = table.follow(queue, volume, &lookout, &self.decks);
     }
 
     // Cirrus has a separate integrator. Only specialize a cyclone when

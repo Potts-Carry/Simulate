@@ -309,6 +309,7 @@ impl WaterPassGpu {
             sky: &spectrum.dummy_view,
             weather: &spectrum.dummy_view,
             noise: &environment::empty_cloud_volume(device),
+            cumulus: &crate::atmosphere::cumulus::CumulusMap::empty(device),
             shore: &shoreline.view,
             sun: &crate::atmosphere::sunlight::SunMap::empty(device),
             clouds: &spectrum.dummy_view,

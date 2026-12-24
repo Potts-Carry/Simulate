@@ -1,7 +1,7 @@
 //! Bind the same water environment for live and sky-disabled views.
 //! The 1×1 fallback tells the shader when an input has no valid history.
 
-use crate::atmosphere::{gpu::UNIFORM_BYTES, sunlight};
+use crate::atmosphere::{cumulus, gpu::UNIFORM_BYTES, sunlight};
 
 pub(in crate::water) struct Samplers {
     repeat: wgpu::Sampler,
@@ -50,7 +50,7 @@ impl Samplers {
 // Spray evaluates the bed, cloud, shore and sun fields at its launch site.
 fn visibility(binding: u32) -> wgpu::ShaderStages {
     match binding {
-        0 | 4 | 7..=9 | 11..=14 => wgpu::ShaderStages::VERTEX_FRAGMENT,
+        0 | 4 | 7..=9 | 11..=14 | 19..=20 => wgpu::ShaderStages::VERTEX_FRAGMENT,
         _ => wgpu::ShaderStages::FRAGMENT,
     }
 }
@@ -61,6 +61,7 @@ pub(super) fn env_bind_group_layout(
 ) -> wgpu::BindGroupLayout {
     use std::num::NonZeroU64;
     let [depth, compare] = sunlight::layout(13, visibility(13));
+    let [grown, places] = cumulus::layout(19, visibility(19));
     let tex = |binding, filterable| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: visibility(binding),
@@ -108,6 +109,8 @@ pub(super) fn env_bind_group_layout(
             tex(12, true),
             depth,
             compare,
+            grown,
+            places,
             tex(15, true),
             tex(16, true),
             tex(18, false),
@@ -124,6 +127,7 @@ pub(in crate::water) struct Environment<'a> {
     pub(in crate::water) sky: &'a wgpu::TextureView,
     pub(in crate::water) weather: &'a wgpu::TextureView,
     pub(in crate::water) noise: &'a wgpu::TextureView,
+    pub(in crate::water) cumulus: &'a cumulus::CumulusMap,
     pub(in crate::water) shore: &'a wgpu::TextureView,
     pub(in crate::water) sun: &'a sunlight::SunMap,
     pub(in crate::water) clouds: &'a wgpu::TextureView,
@@ -204,6 +208,7 @@ impl Environment<'_> {
         samplers: &Samplers,
     ) -> wgpu::BindGroup {
         let [depth, compare] = self.sun.entries(13);
+        let [grown, places] = self.cumulus.entries(19);
         let [swell, waves, ripples] = waves;
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("osm water env bg"),
@@ -231,6 +236,8 @@ impl Environment<'_> {
                 texture(12, self.shore),
                 depth,
                 compare,
+                grown,
+                places,
                 texture(15, self.clouds),
                 texture(16, self.mirror.0),
                 texture(18, self.cabin),
@@ -303,6 +310,7 @@ mod tests {
             sky: view,
             weather: view,
             noise: &empty_cloud_volume(device),
+            cumulus: &cumulus::CumulusMap::empty(device),
             shore: &pass.shoreline.view,
             sun: &sunlight::SunMap::empty(device),
             clouds: view,

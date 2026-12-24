@@ -15,7 +15,8 @@ const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../terrain_material.wgsl"),
     include_str!("../sky_terrain.wgsl"),
     include_str!("../lightning.wgsl"),
-    include_str!("../cloud_field.wgsl")
+    include_str!("../cloud_field.wgsl"),
+    include_str!("../cumulus.wgsl")
 );
 const BLIT_SRGB_SHADER: &str = include_str!("../blit_srgb.wgsl");
 
@@ -211,9 +212,12 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         count: None,
     };
     let [depth, compare] = super::super::sunlight::layout(11, wgpu::ShaderStages::FRAGMENT);
+    let [cumulus, places] = super::super::cumulus::layout(15, wgpu::ShaderStages::FRAGMENT);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo sky terrain"),
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::FRAGMENT,

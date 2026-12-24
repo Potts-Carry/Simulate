@@ -17,6 +17,8 @@
 @group(0) @binding(12) var sun_test: sampler_comparison;
 @group(0) @binding(13) var shore_map: texture_2d<f32>;
 @group(0) @binding(14) var land_map: texture_2d<f32>;
+@group(0) @binding(15) var cumulus_volume: texture_3d<f32>;
+@group(0) @binding(16) var cumulus_table: texture_2d_array<u32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,

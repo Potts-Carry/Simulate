@@ -3,6 +3,7 @@
 
 mod bindings;
 mod resize;
+mod textures;
 
 use std::collections::BTreeMap;
 
@@ -16,13 +17,16 @@ use maplibre::{
 use super::field::{CloudFieldGpu, History, MarchMode};
 use super::{
     AtmosphereQuality, AtmosphereWeatherParams, RegionalWeatherMap, SharedAtmosphereSlots,
-    SharedRegionalWeather, SlotAtmosphereFrame, luts::AtmosphereLuts,
-    noise_gen::CloudNoiseTextures, weather_origin_and_domain,
+    SharedRegionalWeather, SlotAtmosphereFrame,
+    cumulus::{CumulusTable, CumulusVolume},
+    luts::AtmosphereLuts,
+    noise_gen::CloudNoiseTextures,
+    weather_origin_and_domain,
 };
 use crate::clip_from_anchor_enu;
+use textures::{BLOOM_LEVELS, make_bloom_chain, make_tex_view};
 
-pub(crate) const UNIFORM_BYTES: usize = 704;
-const BLOOM_LEVELS: usize = 5;
+pub(crate) const UNIFORM_BYTES: usize = 752;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
@@ -79,6 +83,7 @@ pub(crate) struct SlotAtmosphereTargets {
     pub(crate) has_casters: bool,
     pub(crate) weather: AtmosphereWeatherParams,
     pub(super) sky_inputs: super::luts::SkyInputs,
+    pub(crate) cumulus: CumulusTable,
 }
 
 impl Drop for SlotAtmosphereTargets {
@@ -114,6 +119,7 @@ impl SlotAtmosphereTargets {
         size_px: [u32; 2],
         cloud_px: [u32; 2],
         history_px: [u32; 2],
+        volume: &CumulusVolume,
     ) -> Self {
         let [w, h] = size_px;
         let half_px = [(w / 2).max(1), (h / 2).max(1)];
@@ -172,47 +178,9 @@ impl SlotAtmosphereTargets {
             has_casters: false,
             weather: AtmosphereWeatherParams::default(),
             sky_inputs: Default::default(),
+            cumulus: CumulusTable::new(device, volume),
         }
     }
-}
-
-fn make_tex_view(
-    device: &wgpu::Device,
-    label: &str,
-    size: [u32; 2],
-    format: wgpu::TextureFormat,
-) -> (wgpu::Texture, wgpu::TextureView) {
-    let tex = make_2d_tex(device, label, size, format);
-    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-    (tex, view)
-}
-
-fn make_bloom_chain(
-    device: &wgpu::Device,
-    half_px: [u32; 2],
-) -> (
-    [wgpu::Texture; BLOOM_LEVELS],
-    [wgpu::TextureView; BLOOM_LEVELS],
-) {
-    let [mut bw, mut bh] = half_px;
-    let mut sizes = [[1_u32; 2]; BLOOM_LEVELS];
-    for dst in &mut sizes {
-        *dst = [bw, bh];
-        bw = (bw / 2).max(1);
-        bh = (bh / 2).max(1);
-    }
-    let mips = sizes.map(|sz| {
-        make_2d_tex(
-            device,
-            "atmo bloom mip",
-            sz,
-            wgpu::TextureFormat::Rgba16Float,
-        )
-    });
-    let views = mips
-        .each_ref()
-        .map(|tex| tex.create_view(&Default::default()));
-    (mips, views)
 }
 
 /// Shared GPU state stored in `World` resources for atmosphere, water, and post nodes.
@@ -220,6 +188,7 @@ pub(crate) struct AtmosphereGpu {
     clear_sun: super::sunlight::SunMap,
     pub(crate) luts: AtmosphereLuts,
     pub(crate) noise: CloudNoiseTextures,
+    cumulus: CumulusVolume,
     pub(crate) clamp_sampler: wgpu::Sampler,
     pub(crate) repeat_sampler: wgpu::Sampler,
     pub(crate) skyview_sampler: wgpu::Sampler,
@@ -303,6 +272,7 @@ impl AtmosphereGpu {
         Self {
             clear_sun: super::sunlight::SunMap::empty(device),
             luts,
+            cumulus: CumulusVolume::new(device, queue),
             noise,
             clamp_sampler,
             repeat_sampler,
@@ -374,7 +344,8 @@ pub(crate) fn prepare(
     let history_px = super::field::history_resolution(size, frame.weather.quality);
     gpu.fit_slot(device, slot, size, cloud_px, history_px);
     if let Some(target) = gpu.slots.get_mut(&slot) {
-        let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history, cloud_px);
+        let (mut field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history, cloud_px);
+        field.place_cumulus(&frame, queue.inner(), &gpu.cumulus, &mut target.cumulus);
         if valid {
             target.history_write_idx = target.history_write_idx.wrapping_add(1) % 2;
         }
@@ -468,26 +439,4 @@ fn pack_uniform(
         maplibre_twilight,
         eye: [1.0, super::field::flash_number(frame), 0.0, 0.0],
     }
-}
-
-fn make_2d_tex(
-    device: &wgpu::Device,
-    label: &str,
-    [w, h]: [u32; 2],
-    format: wgpu::TextureFormat,
-) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width: w.max(1),
-            height: h.max(1),
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    })
 }

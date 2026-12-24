@@ -365,6 +365,7 @@ fn capture_and_bind(
         sky: &atmo_gpu.luts.skyview_view,
         weather: &atmo_gpu.noise.weather_2d_view,
         noise: &atmo_gpu.noise.base_3d_view,
+        cumulus: &target.cumulus.map,
         shore: &gpu.shoreline.view,
         sun: atmo_gpu.sunlight(target),
         clouds,

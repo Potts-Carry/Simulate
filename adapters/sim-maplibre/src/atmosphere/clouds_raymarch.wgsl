@@ -25,6 +25,8 @@ fn cell_count() -> u32 {
 @group(0) @binding(9) var repeat_sampler: sampler;
 @group(0) @binding(10) var skyview_sampler: sampler;
 @group(0) @binding(11) var depth_sampler: sampler;
+@group(0) @binding(13) var cumulus_volume: texture_3d<f32>;
+@group(0) @binding(14) var cumulus_table: texture_2d_array<u32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -122,7 +124,8 @@ fn erode(q: vec3<f32>, h: f32, width: f32) -> f32 {
 
 // Extinction per metre, relative height, internal light and storm fraction.
 fn volume_sample(p: vec3<f32>, width: f32, detail: f32) -> vec4<f32> {
-    return sample_column(p, width, detail, 0.0).material;
+    // Light wanders through the small gaps between the buds of a cumulus and fills them.
+    return sample_column(p, width, detail, 0.45, 0.0).material;
 }
 
 const CELL_EXTINCTION: f32 = 0.022;
@@ -147,7 +150,7 @@ struct CloudProbe {
 // The midpoint of a grazing step can miss the cloud while its ends
 // are inside. Test a wider boundary for subdivision only. Never integrate
 // that padding as density, including while refinement is fading in.
-fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe {
+fn sample_column(p: vec3<f32>, width: f32, detail: f32, buds: f32, pad: f32) -> CloudProbe {
     let z = cloud_height(p);
     // Within a few mean free paths a single tuft can cover the whole
     // view between frames. Integrate those wisps over a wider footprint
@@ -163,6 +166,18 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         if (z < layer.y || z > layer.z) { continue; }
         let h = (z - layer.y) / (layer.z - layer.y);
         let q = deck_coordinate(p, layer, h);
+        if (is_cumulus(i)) {
+            var parcel = cumulus_parcel(p, q, z - layer.y, h, local_width, detail * buds);
+            parcel.band += vec2<f32>(-0.045, 0.045) * immersion;
+            let sigma = parcel.water
+                * deck_extinction(u_atmo.field.extinction[i], h, vec2<f32>(parcel.shape, h), parcel.band);
+            support = max(support, refinement_support(parcel.shape, parcel.band.x, pad));
+            if (sigma > volume.x) {
+                volume = vec4<f32>(sigma, h, 0.0, 0.0);
+                relief = parcel.relief;
+            }
+            continue;
+        }
         let deck = deck_shape(q, p, layer, h, local_width);
         var shape = deck.x;
         var swell = 0.0;
@@ -369,7 +384,7 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
         let dt = min(stride, span - start);
         if (dt < 0.001) { break; }
         let offset = start + 0.5 * dt;
-        let sample = sample_column(rd * (start_m + offset), footprint, 1.0, 0.0);
+        let sample = sample_column(rd * (start_m + offset), footprint, 1.0, 1.0, 0.0);
         let weight = (1.0 - alpha) * (1.0 - exp(-sample.material.x * dt));
         alpha += weight;
         material += weight * sample.material;
@@ -429,7 +444,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination,
         // face of a dense cloud. Fade the work out behind surface mist.
         let optical_depth = step_m * refinement_peak(p, sample_width(0.0, dist), haze * dist);
         let pad = select(0.0, 0.05 + 0.10 * smoothstep(5.0, 38.0, optical_depth), optical_depth > REFINE_START);
-        let probe = sample_column(p, width, 1.0, pad);
+        let probe = sample_column(p, width, 1.0, 1.0, pad);
         if (probe.material.x <= 0.000002 && probe.support <= 0.0) { continue; }
         let sample = optical_step(rd, width, dist, start_m, step_m, probe, optical_depth);
         if (sample.opacity <= 0.00001) { continue; }

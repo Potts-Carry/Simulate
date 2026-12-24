@@ -32,6 +32,8 @@ fn gentle_shoulder(x: vec3<f32>) -> vec3<f32> {
 @group(1) @binding(14) var sun_test: sampler_comparison;
 
 @group(1) @binding(18) var cabin_depth: texture_2d<f32>;
+@group(1) @binding(19) var cumulus_volume: texture_3d<f32>;
+@group(1) @binding(20) var cumulus_table: texture_2d_array<u32>;
 
 // Leave an unmasked pixel around contours and narrow gaps to protect
 // silhouettes at MSAA sample positions. Glass never enters the mask.

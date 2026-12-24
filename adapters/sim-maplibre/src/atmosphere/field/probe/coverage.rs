@@ -5,8 +5,8 @@ use std::error::Error;
 use bytemuck::Zeroable;
 use wgpu::util::DeviceExt;
 
-use super::{AtmosphereUniformGpu, CloudFieldGpu, MarchMode, dispatch, march_shader};
-use crate::atmosphere::noise_gen::CloudNoiseTextures;
+use super::{AtmosphereUniformGpu, CloudFieldGpu, MarchMode, dispatch, grown, march_shader};
+use crate::atmosphere::{cumulus::CumulusMap, noise_gen::CloudNoiseTextures};
 
 const COVERAGE: &str = include_str!("coverage.wgsl");
 const DETAIL: &str = include_str!("detail.wgsl");
@@ -49,7 +49,7 @@ fn field(cover: f32, kind: Option<f32>) -> AtmosphereUniformGpu {
 
 fn inputs(
     device: &wgpu::Device,
-    noise: &CloudNoiseTextures,
+    (noise, clouds): (&CloudNoiseTextures, &CumulusMap),
     layout: &wgpu::BindGroupLayout,
     out: &wgpu::Buffer,
     data: &AtmosphereUniformGpu,
@@ -82,6 +82,7 @@ fn inputs(
     .into_iter()
     .filter(|(binding, _)| regional || *binding != REGION)
     .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+    .chain(clouds.entries(13).into_iter().filter(|_| regional))
     .collect::<Vec<_>>();
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("cloud coverage"),
@@ -104,14 +105,15 @@ fn sky_and_eye_column_cover_follow_weather() -> Result<(), Box<dyn Error>> {
         .flat_map(|kind| [0.15, 0.35, 0.65, 0.85].map(|cover| (Some(kind), cover)));
     for (kind, cover) in decks.chain([0.20, 0.58, 0.75].map(|cover| (None, cover))) {
         let eye = kind.is_none();
-        let data = field(cover, kind);
+        let mut data = field(cover, kind);
+        let (_volume, clouds) = grown(device, queue, &mut data.field);
         let bytes = dispatch(
             device,
             queue,
             source.clone(),
             256 * 256 * 4,
             32,
-            |layout, out| inputs(device, &noise, layout, out, &data, true),
+            |layout, out| inputs(device, (&noise, &clouds.map), layout, out, &data, true),
         )?;
         let mut count = 0u32;
         let mut sum = 0.0;
@@ -159,7 +161,8 @@ fn specialized_marches_preserve_deck_and_eye_opacity_per_ray() -> Result<(), Box
         (Some(1.0), MarchMode::Cumuliform),
         (None, MarchMode::Cyclone),
     ] {
-        let data = field(0.52, kind);
+        let mut data = field(0.52, kind);
+        let (_volume, clouds) = grown(device, queue, &mut data.field);
         let trace = |variant| {
             dispatch(
                 device,
@@ -167,7 +170,7 @@ fn specialized_marches_preserve_deck_and_eye_opacity_per_ray() -> Result<(), Box
                 format!("{}\n{COVERAGE}", march_shader(variant)),
                 256 * 256 * 4,
                 32,
-                |layout, out| inputs(device, &noise, layout, out, &data, true),
+                |layout, out| inputs(device, (&noise, &clouds.map), layout, out, &data, true),
             )
         };
         let general = trace(MarchMode::General)?;
@@ -198,7 +201,8 @@ fn a_cloud_keeps_its_ragged_edge_at_every_height_above_the_base() -> Result<(), 
     let noise = CloudNoiseTextures::new(device, queue);
     let data = field(0.35, Some(1.0));
     let bytes = dispatch(device, queue, source, 256 * 256 * 4, 32, |layout, out| {
-        inputs(device, &noise, layout, out, &data, false)
+        let clouds = CumulusMap::empty(device);
+        inputs(device, (&noise, &clouds), layout, out, &data, false)
     })?;
     let (samples, _) = bytes.as_chunks::<4>();
     let samples: Vec<f64> = samples

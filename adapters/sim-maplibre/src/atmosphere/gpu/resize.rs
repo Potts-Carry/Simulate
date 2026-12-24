@@ -22,10 +22,11 @@ impl AtmosphereGpu {
         if self.slots.get(&slot).is_some_and(fits) {
             return;
         }
-        let mut next = SlotAtmosphereTargets::new(device, size, rays, history);
+        let mut next = SlotAtmosphereTargets::new(device, size, rays, history, &self.cumulus);
         if let Some(old) = self.slots.get_mut(&slot) {
             // The eye keeps its adaptation when only the size of its picture changes.
             std::mem::swap(&mut next.meter, &mut old.meter);
+            std::mem::swap(&mut next.cumulus, &mut old.cumulus);
         }
         self.slots.insert(slot, next);
     }

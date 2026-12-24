@@ -14,6 +14,8 @@
 @group(0) @binding(10) var base_3d: texture_3d<f32>;
 @group(0) @binding(11) var repeat_sampler: sampler;
 @group(0) @binding(12) var cloud_depth_flash: texture_2d<f32>;
+@group(0) @binding(13) var cumulus_volume: texture_3d<f32>;
+@group(0) @binding(14) var cumulus_table: texture_2d_array<u32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,

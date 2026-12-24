@@ -477,6 +477,12 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     return vec2<f32>(max(base, anvil), h);
 }
 
+// Shape and height of a layer, whichever way its clouds are made.
+fn layer_shape(i: u32, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) -> vec2<f32> {
+    if (is_cumulus(i)) { return vec2<f32>(cumulus_shape(p, cloud_height(p) - layer.y, width).x, h); }
+    return deck_shape(deck_coordinate(p, layer, h), p, layer, h, width);
+}
+
 fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
     if (direction.z < 0.01 || u_atmo.field.up.w < 0.5) {
         return 1.0;
@@ -487,19 +493,22 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
     for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
         let layer = u_atmo.field.decks[i];
         if (h0 >= layer.z) { continue; }
-        for (var k = 0u; k < 3u; k++) {
-            let h = 0.18 + f32(k) * 0.24;
+        // Small cumulus fills only the foot of its layer, so look there more often.
+        let slabs = select(3u, 5u, is_cumulus(i));
+        for (var k = 0u; k < slabs; k++) {
+            let near = (f32(k) + 0.5) / 5.0;
+            let h = select(0.18 + f32(k) * 0.24, near * near, slabs == 5u);
+            let part = select(1.0 / 3.0, 0.4 * near, slabs == 5u);
             let range = (mix(layer.y, layer.z, h) - h0) / slope;
             if (range <= 0.0 || range > 90000.0) { continue; }
             let pos = p + direction * range;
-            let q = deck_coordinate(pos, layer, h);
-            let deck = deck_shape(q, pos, layer, h, 104.0);
+            let deck = layer_shape(i, pos, layer, h, 104.0);
             let band = density_band(104.0, layer.w > 0.5);
             let sigma = mixing_fraction(deck.x, layer.w)
                 * deck_extinction(u_atmo.field.extinction[i], h, deck, band);
             // A single column sample represents a broad slab. Bound its
             // contribution where it cannot resolve gaps in the shadow.
-            let depth = sigma * (layer.z - layer.y) / (3.0 * slope);
+            let depth = sigma * part * (layer.z - layer.y) / slope;
             optical += depth / (1.0 + 0.5 * depth);
         }
     }

@@ -6,7 +6,11 @@ use bytemuck::Zeroable;
 use wgpu::util::{DeviceExt, DownloadBuffer, TextureDataOrder};
 
 use super::{CellGpu, CloudFieldGpu, MarchMode};
-use crate::atmosphere::{clouds::march_shader, gpu::AtmosphereUniformGpu};
+use crate::atmosphere::{
+    clouds::march_shader,
+    cumulus::{CumulusMap, CumulusTable, CumulusVolume, Lookout},
+    gpu::AtmosphereUniformGpu,
+};
 
 type Measurements = [[f32; 4]; 36];
 
@@ -44,6 +48,27 @@ fn column() -> AtmosphereUniformGpu {
         },
         ..AtmosphereUniformGpu::zeroed()
     }
+}
+
+// Repeatable clouds around a viewer at the axes of the test field.
+fn grown(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    field: &mut CloudFieldGpu,
+) -> (CumulusVolume, CumulusTable) {
+    let volume = CumulusVolume::new(device, queue);
+    let mut table = CumulusTable::new(device, &volume);
+    let axis = |[x, y, z, _]: [f32; 4]| glam::DVec3::new(x.into(), y.into(), z.into());
+    let basis = [field.east, field.north, field.up].map(axis);
+    let planet_m = 6_371_000.0;
+    let [_, _, up] = basis;
+    let lookout = Lookout {
+        centre: up * planet_m,
+        basis,
+        planet_m,
+    };
+    field.cumulus = table.follow(queue, &volume, &lookout, &field.decks);
+    (volume, table)
 }
 
 fn inputs(
@@ -89,6 +114,8 @@ fn inputs(
         (12, out.as_entire_binding()),
     ]
     .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource });
+    let none = CumulusMap::empty(device);
+    let entries: Vec<_> = entries.into_iter().chain(none.entries(13)).collect();
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("storm probe"),
         layout,
