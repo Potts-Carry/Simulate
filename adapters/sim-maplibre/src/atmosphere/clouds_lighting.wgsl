@@ -186,17 +186,18 @@ fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: v
         / (max(0.08, sun.z) * eye.z));
     let visible = 1.0 - smoothstep(0.75, 1.065, length(aperture));
     let shoulder = 0.30 + 0.99 * smoothstep(0.25, 0.73, h);
-    // The top of the canopy sees the sun even above a shaded recess.
+    // The top of the canopy sees the sun even above a shaded recess. The light of the wall
+    // stays in the eye, or the rim would glow.
     let overhead = smoothstep(0.3, 0.8, -p.z / max(distance, 1.0));
-    inner *= 1.0 - m.w * overhead * smoothstep(0.55, 0.87, h);
+    inner *= 1.0 - m.w * max(overhead * smoothstep(0.55, 0.87, h), smoothstep(0.70, 0.88, h));
     let shade = mix(0.18, 1.0, m.w);
     let open_sky = mix(1.0, shade * mix(0.025, 1.0, visible), inner);
     let projected = dot(spot, sun.xy);
     let facing = projected / max(x, 0.01);
     let sunlit = smoothstep(-0.02, 0.68, 0.55 * h * sun.z - facing);
-    let crown = smoothstep(0.81, 0.89, h) * smoothstep(0.0, 0.42, sun.z);
     let exposure = 0.353 + 1.52 * exp(-0.58 * tau);
-    let wall_light = m.w * inner * (shoulder * (0.032 + 1.95 * sunlit * exposure) + 1.34 * crown);
+    let below_top = 1.0 - smoothstep(0.68, 0.88, h);
+    let wall_light = m.w * inner * below_top * shoulder * (0.032 + 1.95 * sunlit * exposure);
     // The wall opposite the sun lights the adjacent low clouds. Use the
     // signed offset so the two sides meet smoothly at the eye centre.
     let bounce = 0.023 + 0.09 * smoothstep(-0.41, 0.54, -projected);
