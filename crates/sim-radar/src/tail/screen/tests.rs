@@ -45,6 +45,7 @@ fn flown(air: &dyn AtmosphereField, seconds: u32, [heading_deg, roll_deg]: [f64;
         let scene = RfScene {
             air,
             surface: &Unmapped,
+            emitters: &[],
             utc: utc(),
         };
         radar.advance(&platform, &own, scene).unwrap();

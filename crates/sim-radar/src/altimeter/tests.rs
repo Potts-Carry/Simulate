@@ -30,6 +30,7 @@ fn over(surface: &dyn RadarSurface) -> RfScene<'_> {
     RfScene {
         air: &StillAir,
         surface,
+        emitters: &[],
         utc: utc(),
     }
 }

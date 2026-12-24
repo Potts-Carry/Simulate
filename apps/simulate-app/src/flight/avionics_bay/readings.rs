@@ -82,6 +82,7 @@ impl Flight {
             around: RfScene {
                 air: air.as_ref(),
                 surface: &terrain,
+                emitters: &[],
                 utc: weather.utc,
             },
             traffic: &traffic,

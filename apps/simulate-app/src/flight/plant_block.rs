@@ -255,6 +255,7 @@ impl PlantBlock {
         let outcome = rig.step_datalink(RfScene {
             air: air.as_ref(),
             surface: &SceneryTerrain(&*self.surface.read()),
+            emitters: &[],
             utc: self.utc,
         });
         outcome.map_err(|source| self.refuse(source.into()))

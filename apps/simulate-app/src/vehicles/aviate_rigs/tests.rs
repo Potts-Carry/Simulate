@@ -293,6 +293,7 @@ fn flown_at_a_wall(top_m: f64) -> Vec<(f64, f64, f64, bool)> {
         let scene = sim_rf::RfScene {
             air: &sim_atmosphere::StandardAtmosphere,
             surface: &wall,
+            emitters: &[],
             utc: UtcTime::from_unix_seconds(0.0),
         };
         rig.step_datalink(scene).expect("a link over flat land");

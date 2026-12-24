@@ -6668,6 +6668,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-gnss"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "sim-atmosphere",
+ "sim-geo",
+ "sim-rf",
+ "sim-scenery",
+ "sim-spacetime",
+]
+
+[[package]]
 name = "sim-hst"
 version = "0.1.0"
 dependencies = [

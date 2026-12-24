@@ -6,13 +6,15 @@
 //! from sea and land ([`RadarSurface`]). A signal that is only sent one way ([`LinkBudget`])
 //! loses what distance and the ground in between take ([`free_space_loss_db`],
 //! [`terrain_loss_db`]). A receiver sees what comes back through its own noise
-//! ([`GateNoise`]).
+//! ([`GateNoise`]), and through whatever else is on the air in its band ([`Emitter`],
+//! [`Arrival`]).
 //!
 //! The crate reads the true world through an [`RfScene`] and hands out powers
 //! and echoes. A set built on it shows its crew only what its receiver makes of
 //! them.
 
 mod decibel;
+mod emitter;
 mod error;
 #[cfg(test)]
 mod fixtures;
@@ -25,6 +27,7 @@ mod scene;
 mod surface;
 
 pub use decibel::{from_db, to_db};
+pub use emitter::{Arrival, Band, Emitter};
 pub use error::RfError;
 pub use link::{Antenna, LinkBudget, free_space_loss_db, receiver_noise_dbm, terrain_loss_db};
 pub use path::{BentEarth, GroundTrack, Sightline};

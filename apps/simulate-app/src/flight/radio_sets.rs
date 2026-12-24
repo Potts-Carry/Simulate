@@ -100,6 +100,7 @@ impl<'a> Around<'a> {
         Ok(look(RfScene {
             air: self.air.as_ref(),
             surface: &SceneryTerrain(&*surface),
+            emitters: &[],
             utc,
         })?)
     }
