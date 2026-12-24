@@ -45,7 +45,7 @@ const GROUP_M: f64 = 3_900.0;
 /// Independent grids. A nearly closed sky needs more than one group in a cell.
 const SHEETS: u64 = 3;
 /// Share of the cover that single small heaps provide.
-const HEAP_SHARE: f64 = 0.16;
+const HEAP_SHARE: f64 = 0.26;
 
 struct Site {
     place: DVec3,
@@ -195,33 +195,40 @@ impl Growth {
         (index, self.stages.get(index).copied().unwrap_or_default())
     }
 
-    // A tower and the younger heaps that build its shoulders.
+    // A tower and the younger heaps that build its shoulders. The shoulders are wide and most
+    // groups stay low: a crowd of narrow towers looks artificial.
     fn group(&self, site: &Site, planet_m: f64, crowd: f64, grown: f64) -> [Cloud; 3] {
         let [age, girth, height, turn] = draws(site.seed, 2);
         let [bearing, gap, near, far] = draws(site.seed, 3);
-        let climb = age.powf(1.5) * mix(0.45, 1.25, crowd);
+        let climb = age.powf(2.4) * mix(0.45, 1.25, crowd);
         let (stage, shape) = self.stage((1.0 + self.oldest * climb).floor());
         let room = mix(0.55, 0.98, height) * self.depth_m / f64::from(shape.top_m).max(1.0);
         let scale = mix(0.80, 1.35, girth).min(room) * grown;
-        let step = scale * mix(850.0, 1_250.0, gap) / planet_m;
+        let step = scale * mix(750.0, 1_150.0, gap) / planet_m;
         let cloud = |place, stage, scale: f64, turn: f64| Cloud {
             place,
             stage,
             scale: scale.min(1.9) as f32,
             turn: turn as f32,
         };
+        // A shoulder may widen until it reaches the top of the layer.
+        let shoulder = |stage: usize, widen: f64| {
+            let (_, shape) = self.stage(stage as f64);
+            (scale * widen).min(1.1 * self.depth_m / f64::from(shape.top_m).max(1.0))
+        };
+        let older = self.stage(1.0).0.min(stage);
         [
             cloud(site.place, stage, scale, turn),
             cloud(
                 beside(site.place, bearing, step),
-                self.stage(1.0).0.min(stage),
-                scale * mix(0.75, 1.05, near),
+                older,
+                shoulder(older, mix(1.05, 1.45, near)),
                 gap,
             ),
             cloud(
                 beside(site.place, bearing + 0.25, 0.9 * step),
                 0,
-                scale * mix(0.80, 1.20, far),
+                shoulder(0, mix(1.10, 1.55, far)),
                 girth,
             ),
         ]
