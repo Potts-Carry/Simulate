@@ -103,15 +103,16 @@ show the selected magnetic course.
 | `F10` | Seek a received VOR and set the inbound course once. On the ADF, tune the strongest beacon |
 | `F11` | Seek a received front-course localizer and set its course once |
 | `F12` | Set the inbound course for the current signal |
-| `F5` | Use geometric runway guidance, identified as `SIM RW` |
+| `F5` | Use geometric runway guidance, identified as `SIM RW`. Its course follows the runway until you turn the OBS |
 | `,` / `.` / `/` | Move the heading bug left or right by 5°, or sync it to heading |
 
 The frequency and course steps repeat when held. Seek leaves the current
 setting intact if no station is available. A manual frequency change or
 successful seek leaves `SIM RW` mode. The HSI overlay and the HUD follow
 the flight plan while one is active, and NAV1 otherwise. Without a signal
-they keep the selected course and drop the deviation bar. Radio tuning
-does not change the flight plan or steer the autopilot.
+they keep the selected course and drop the deviation bar. Many runways
+have no localizer, and there `F5` guides you instead. Radio tuning does
+not change the flight plan or steer the autopilot.
 
 For a simulator check, put an airborne 172S northeast of Newark on
 the front course of runway 22L. Select NAV1, tune 108.70 MHz and press

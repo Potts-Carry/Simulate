@@ -149,7 +149,9 @@ impl Channel {
             }
             Tuning::Off => {}
         }
-        self.direct = false;
+        // The runway's direction from the local north turns as the aircraft flies, by half a
+        // circle across a pole. The training approach follows it until the pilot turns the OBS.
+        self.direct &= self.tuning == Tuning::Runway;
         output.selected = selected;
         output.course_rad = f32::from(self.course).to_radians();
         Ok(output)

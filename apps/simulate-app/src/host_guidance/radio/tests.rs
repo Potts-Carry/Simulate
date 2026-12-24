@@ -155,6 +155,30 @@ fn tuning_wraps_and_trainer_never_appears_as_a_station() {
     assert!(observed.right.is_none());
 }
 
+/// The runway's course number changes where meridians meet, by 180 degrees across a pole.
+#[test]
+fn the_training_course_follows_the_runway_until_the_pilot_turns_it() {
+    let mut channel = Channel::new(false);
+    let place = at(0., 0., 400.);
+    let course_deg = |channel: &mut Channel, runway_deg: f32| {
+        let head = Receiver {
+            tuning: Tuning::Runway,
+            course_rad: runway_deg.to_radians(),
+            ..Receiver::default()
+        };
+        let read = channel.read(place, Some(head), true).unwrap();
+        read.course_rad.to_degrees().round()
+    };
+    channel.command(Command::Training);
+    assert_eq!(course_deg(&mut channel, 179.), 179.);
+    assert_eq!(course_deg(&mut channel, 359.), 359.);
+    channel.command(Command::Course(5));
+    assert_eq!(course_deg(&mut channel, 359.), 4.);
+    assert_eq!(course_deg(&mut channel, 90.), 4.);
+    channel.command(Command::Direct);
+    assert_eq!(course_deg(&mut channel, 90.), 90.);
+}
+
 #[test]
 fn failed_seek_keeps_tuning_and_pilots_course() {
     let mut channel = Channel::new(true);
