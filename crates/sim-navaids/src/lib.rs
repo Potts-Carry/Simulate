@@ -26,7 +26,9 @@ mod stage;
 mod station;
 mod vor;
 
-pub use beacon::{AdfReading, DmeReading, MarkerLamps, direction, lamps, seek_ndb};
+pub use beacon::{
+    AdfReading, DmeReading, MarkerLamps, MarkerSensitivity, direction, lamps, seek_ndb,
+};
 pub use error::NavaidError;
 pub use ils::{GLIDE_FULL_SCALE_DDM, LOCALIZER_FULL_SCALE_DDM};
 pub use listener::{Listener, RunwayInUse};

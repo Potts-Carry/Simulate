@@ -223,6 +223,18 @@ impl MapLibreRig {
         &self.tier
     }
 
+    /// The map engine every map of the rig is drawn by.
+    #[must_use]
+    pub const fn runtime(&self) -> &SharedMapRuntime {
+        &self.runtime
+    }
+
+    /// The deepest terrain zoom of the offline catalog; `None` with real-world tiles.
+    #[must_use]
+    pub fn offline_dem_zoom(&self) -> Option<u8> {
+        self.catalog.as_ref().map(|_| self.endpoints.dem_maxzoom)
+    }
+
     /// The simulator's physical scene.
     #[must_use]
     pub const fn truth(&self) -> &TruthSceneMap {
@@ -356,6 +368,26 @@ impl MapLibreRig {
         )
     }
 
+    /// The maps of the instrument dock that nothing on the screen shows in `mode`, while
+    /// the dock is or is not `covered`.
+    fn unseen_dock_maps(
+        &self,
+        mode: OperatorViewportMode,
+        covered: bool,
+    ) -> [Option<&'static str>; 2] {
+        // Without an airport-surface map the moving map is the full-window chart.
+        let chart_fallback = mode == OperatorViewportMode::ChartMap
+            && self.avionics.get(AIRPORT_SURFACE_MAP).is_none();
+        // The EFB replaces the dock's moving map.
+        let chart = (covered || self.efb_shown()) && !chart_fallback;
+        // The volumetric scene is laid over the terrain the synthetic view has loaded.
+        let synthetic_view = covered && mode != OperatorViewportMode::VolumetricScene;
+        [
+            chart.then_some(MFD_CHART_MAP),
+            synthetic_view.then_some(PFD_SVS_MAP),
+        ]
+    }
+
     fn step_instrument_maps(
         &mut self,
         input: &MapFrameInput<'_>,
@@ -368,14 +400,10 @@ impl MapLibreRig {
             .map_or(BodyEllipsoid::WGS84, |p| p.world().body());
         let own_geo = body.fixed_to_geodetic(input.estimated_vehicle.position_ecef);
         self.last_ownship_tile = Some(scenery::tile_at(&own_geo, 11));
-        // The EFB replaces the dock's moving map; the map still draws as the full-window
-        // chart of a preset without an airport-surface map.
-        let chart_fallback = mode == OperatorViewportMode::ChartMap
-            && self.avionics.get(AIRPORT_SURFACE_MAP).is_none();
-        let skip_dock_chart = self.efb_shown() && !chart_fallback;
+        let unseen = self.unseen_dock_maps(mode, input.dock_covered);
         let any_due = self.avionics.iter().any(|s| {
             s.is_due(sim_dur)
-                && !(skip_dock_chart && s.id() == MFD_CHART_MAP)
+                && !unseen.contains(&Some(s.id()))
                 && !(s.id() == AIRPORT_SURFACE_MAP && mode != OperatorViewportMode::ChartMap)
         });
         if !any_due {
@@ -389,7 +417,7 @@ impl MapLibreRig {
         let belief_entities = input.supervisor.belief_entities(ViewSlotMask::ALL);
         let own = charts::map_ownship(&input.estimated_vehicle, input.steered);
         for surface in self.avionics.iter_mut() {
-            if !surface.is_due(sim_dur) || (skip_dock_chart && surface.id() == MFD_CHART_MAP) {
+            if !surface.is_due(sim_dur) || unseen.contains(&Some(surface.id())) {
                 continue;
             }
             if surface.is_conformal() {

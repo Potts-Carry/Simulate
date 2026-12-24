@@ -6,6 +6,7 @@ use winit::event_loop::{EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowAttributes};
 
 use crate::app::{AppEvent, FlightApp, GpuReady};
+use crate::equipment::Equipment;
 use crate::weather_rig::{StartupCliAction, parse_startup_args};
 
 mod special_modes;
@@ -16,8 +17,9 @@ pub const fn is_handheld_browser() -> bool {
     false
 }
 
-/// Runs the app until its window closes (or renders a headless gallery when `--render-gallery <dir>` is passed).
-pub fn run() -> ExitCode {
+/// Runs the app with `equipment` until its window closes (or renders a headless gallery when
+/// `--render-gallery <dir>` is passed).
+pub fn run(equipment: Equipment) -> ExitCode {
     // Logs go to stderr: the stdio bridge and the case list own stdout.
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -30,7 +32,8 @@ pub fn run() -> ExitCode {
     if let Some(code) = special_modes::run_special_mode() {
         return code;
     }
-    let startup_weather = match parse_startup_args(std::env::args().skip(1)) {
+    let arguments = equipment.without_own_options(std::env::args().skip(1));
+    let startup_weather = match parse_startup_args(arguments) {
         Ok(StartupCliAction::ListCases(help)) => {
             if let Err(err) =
                 std::io::Write::write_all(&mut std::io::stdout().lock(), help.as_bytes())
@@ -53,15 +56,19 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut app =
-        match FlightApp::new_with_startup_weather(event_loop.create_proxy(), Host, startup_weather)
-        {
-            Ok(app) => app,
-            Err(err) => {
-                error!(%err, "starting the flight simulation failed");
-                return ExitCode::FAILURE;
-            }
-        };
+    let app = FlightApp::new_with_startup_weather(
+        event_loop.create_proxy(),
+        Host,
+        startup_weather,
+        equipment,
+    );
+    let mut app = match app {
+        Ok(app) => app,
+        Err(err) => {
+            error!(%err, "starting the flight simulation failed");
+            return ExitCode::FAILURE;
+        }
+    };
     match event_loop.run_app(&mut app) {
         Ok(()) if app.failed() => ExitCode::FAILURE,
         Ok(()) => ExitCode::SUCCESS,

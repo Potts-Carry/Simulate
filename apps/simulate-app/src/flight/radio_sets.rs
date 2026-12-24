@@ -136,17 +136,12 @@ impl Flight {
         self.radio.altimeter.as_ref()?.height_m()
     }
 
-    /// Lets the navigation receivers listen from the aircraft as it stands at `state`.
-    /// `runway` is the end the tower is landing aircraft on.
-    pub(crate) fn hear<T>(
-        &self,
-        state: &VehicleState,
-        runway: Option<RunwayInUse>,
-        hear: impl FnOnce(Ether<'_>) -> Result<T, NavaidError>,
-    ) -> Result<T, AppSimError> {
+    /// The antennas of the aircraft as it stands at `state`. `runway` is the end the tower is
+    /// landing aircraft on.
+    pub(super) fn listener(&self, state: &VehicleState, runway: Option<RunwayInUse>) -> Listener {
         let here = platform(self.now(), state);
         let (lat, lon) = (here.position.lat_rad, here.position.lon_rad);
-        let listener = Listener {
+        Listener {
             at: here.at,
             position: here.position,
             velocity_ecef_m_s: state.velocity_ecef,
@@ -155,8 +150,20 @@ impl Flight {
             pitch_rad: here.pitch_rad,
             roll_rad: here.roll_rad,
             runway,
-        };
-        Around::new(&self.weather, self.world_surface()).seen(here.at, self.sim_epoch(), |scene| {
+        }
+    }
+
+    /// Lets the navigation receivers listen from the aircraft as it stands at `state`.
+    /// `runway` is the end the tower is landing aircraft on.
+    pub(crate) fn hear<T>(
+        &self,
+        state: &VehicleState,
+        runway: Option<RunwayInUse>,
+        hear: impl FnOnce(Ether<'_>) -> Result<T, NavaidError>,
+    ) -> Result<T, AppSimError> {
+        let listener = self.listener(state, runway);
+        let around = Around::new(&self.weather, self.world_surface());
+        around.seen(listener.at, self.sim_epoch(), |scene| {
             hear(Ether { listener, scene })
         })
     }

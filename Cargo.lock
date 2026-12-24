@@ -6490,6 +6490,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-avionics-bay"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "sim-atmosphere",
+ "sim-core",
+ "sim-geo",
+ "sim-navaids",
+ "sim-rf",
+]
+
+[[package]]
 name = "sim-bodies"
 version = "0.1.0"
 dependencies = [
@@ -6601,6 +6613,7 @@ dependencies = [
  "pilotage-protocol",
  "sim-atmosphere",
  "sim-aviate",
+ "sim-avionics-bay",
  "sim-bodies",
  "sim-core",
  "sim-devices",
@@ -7250,6 +7263,7 @@ dependencies = [
  "sim-apollo",
  "sim-atmosphere",
  "sim-aviate",
+ "sim-avionics-bay",
  "sim-bodies",
  "sim-chain-trial",
  "sim-core",

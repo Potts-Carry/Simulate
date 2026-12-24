@@ -1,0 +1,136 @@
+//! What installed avionics are given to read at one step.
+
+use sim_atmosphere::{AtmosphereError, AtmosphereField, AtmosphereSample};
+use sim_avionics_bay::{
+    AirData, HeardTraffic, InstalledAvionics, Readings, ServoReport, StandbyReadings,
+};
+use sim_core::{SimInstant, TickSpan, VehicleState};
+use sim_geo::{Geodetic, UtcTime};
+use sim_rf::{RadarSurface, RfScene, SceneryTerrain, SurfacePatch};
+use sim_scenery::SceneryError;
+use tracing::warn;
+
+use super::{Flight, Mode};
+use crate::sensor_bus::{SensorErrors, sensed_specific_force};
+use crate::weather_rig::SharedWeatherField;
+use crate::world_surface::WorldSurfaceHandle;
+
+/// Gas constant of dry air, J/(kg·K).
+const AIR_GAS_J_KG_K: f64 = 287.052_87;
+
+/// The simulated weather as ground stations observe it, at the hour it is held at.
+struct Observed {
+    field: SharedWeatherField,
+    utc: UtcTime,
+}
+
+impl AtmosphereField for Observed {
+    fn sample(&self, at: &Geodetic, _utc: UtcTime) -> Result<AtmosphereSample, AtmosphereError> {
+        self.field.sample(at, self.utc)
+    }
+}
+
+/// The ground that hides a transmitter from the antennas.
+///
+/// It reads the elevation surface anew for every sample. The avionics may look a height up
+/// themselves while they listen, and a thread that holds the surface already can wait
+/// forever when it asks for it again.
+struct Terrain<'a>(&'a WorldSurfaceHandle);
+
+impl RadarSurface for Terrain<'_> {
+    fn patch(&self, at: &Geodetic) -> Result<Option<SurfacePatch>, SceneryError> {
+        SceneryTerrain(&*self.0.read()).patch(at)
+    }
+}
+
+impl Flight {
+    /// Steps the `avionics`, which step every `period`, on the sensors as they are now, and
+    /// passes on what they ask of the servos.
+    pub(super) fn step_avionics(&self, avionics: &mut dyn InstalledAvionics, period: TickSpan) {
+        let utc = match self.sim_epoch().utc_at(self.now()) {
+            Ok(utc) => utc,
+            Err(err) => {
+                warn!(%err, "the avionics missed a step: the flight has no UTC now");
+                return;
+            }
+        };
+        let truth = self.vehicle_state();
+        let errors = self.sensor_errors(false).unwrap_or_default();
+        // The standby instrument has sensors of its own: what the primary ones err by is
+        // not in what it measures.
+        let own = SensorErrors::default();
+        let force = self.specific_force_frd_m_s2();
+        let weather = Observed {
+            field: self.weather.shared(),
+            utc: self.weather.effective_utc(utc),
+        };
+        let air = weather.field.world();
+        let terrain = Terrain(self.world_surface());
+        let traffic = self.bay.heard.aged(self.now());
+        let asked = avionics.step(&Readings {
+            utc,
+            solution: self.estimated_vehicle_state(),
+            specific_force_m_s2: sensed_specific_force(force, &errors),
+            air: self.air(&truth, &errors),
+            standby: StandbyReadings {
+                motion: truth,
+                specific_force_m_s2: sensed_specific_force(force, &own),
+                air: self.air(&truth, &own),
+            },
+            airframe: &self.articulation(),
+            antenna: self.listener(&truth, self.bay.runway),
+            around: RfScene {
+                air: air.as_ref(),
+                surface: &terrain,
+                utc: weather.utc,
+            },
+            traffic: &traffic,
+            weather: &weather,
+            servos: self.servo_report().unwrap_or_default(),
+        });
+        self.queue_servos(asked, period);
+    }
+
+    fn air(&self, truth: &VehicleState, errors: &SensorErrors) -> Option<AirData> {
+        let air = self.air_data_of(truth, errors)?.value;
+        Some(AirData {
+            indicated_m_s: air.indicated_airspeed_m_s(),
+            static_pa: air.static_pressure_pa,
+            temperature_k: air
+                .static_pressure_pa
+                .map(|static_pa| static_pa / (air.density_kg_m3 * AIR_GAS_J_KG_K)),
+        })
+    }
+
+    /// What the aircraft's servos tell; nothing in one that has none for avionics.
+    pub(super) fn servo_report(&self) -> Option<ServoReport> {
+        let Mode::Free { world, .. } = &self.mode else {
+            return None;
+        };
+        let c172 = world.session()?.block().plant().autopilot_c172()?;
+        Some(c172.servo_report())
+    }
+}
+
+/// What the traffic receiver heard, and when.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Heard {
+    pub(super) at: SimInstant,
+    pub(super) traffic: Vec<HeardTraffic>,
+}
+
+impl Heard {
+    /// The aircraft heard, their ages counted to `now`.
+    fn aged(&self, now: SimInstant) -> Vec<HeardTraffic> {
+        let since_s = if now > self.at {
+            now.duration_since(self.at).as_seconds()
+        } else {
+            0.0
+        };
+        let mut traffic = self.traffic.clone();
+        for other in &mut traffic {
+            other.age_s += since_s;
+        }
+        traffic
+    }
+}

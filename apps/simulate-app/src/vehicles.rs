@@ -135,6 +135,23 @@ impl FreeFlightPlant {
         }
     }
 
+    /// The hand-flown C172, whose servos installed avionics can have.
+    #[must_use]
+    pub fn autopilot_c172(&self) -> Option<&AutopilotC172> {
+        match self {
+            Self::C172Autopilot(c172) => Some(c172),
+            _ => None,
+        }
+    }
+
+    /// Mutable access to the hand-flown C172.
+    pub fn autopilot_c172_mut(&mut self) -> Option<&mut AutopilotC172> {
+        match self {
+            Self::C172Autopilot(c172) => Some(c172),
+            _ => None,
+        }
+    }
+
     /// The JSBSim flight model of a plant that flies one in the open.
     fn jsbsim_fdm(&self) -> Option<&JsbsimFdmBlock> {
         match self {

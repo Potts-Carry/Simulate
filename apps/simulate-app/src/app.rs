@@ -15,6 +15,7 @@ use winit::window::{Window, WindowId};
 use crate::camera_view::LookOffset;
 use crate::cockpit_rig::{CockpitRig, SensorRenderPolicy};
 use crate::controls::ControlScheme;
+use crate::equipment::Equipment;
 use crate::error::AppSimError;
 use crate::esc_menu::{EscMenu, HubCatalog, HubTab, MenuOverlay, menu_input_for_code};
 use crate::flight::Flight;
@@ -22,6 +23,7 @@ use crate::gamepad::Gamepads;
 use crate::hangar::HangarRig;
 use crate::keyboard::{Keyboard, cockpit_action, scenario_key};
 use crate::map_rig::ScenerySource;
+use crate::panel_desk::PanelDesk;
 use crate::platform;
 use crate::sky_rig::SkyRig;
 use crate::telemetry;
@@ -32,6 +34,7 @@ pub(crate) mod cadence;
 mod efb_input;
 mod frame;
 mod hub;
+mod installed_avionics;
 mod occlusion;
 mod pace;
 pub(crate) mod page_panels;
@@ -116,6 +119,8 @@ pub struct FlightApp {
     warmup: warmup::SceneryWarmup,
     google_3dtiles_key: Option<sim_maplibre::SecretString>,
     remote: remote_x500::RemoteX500State,
+    /// What installed avionics share with the rest of the app.
+    desk: PanelDesk,
 }
 
 impl FlightApp {
@@ -125,8 +130,12 @@ impl FlightApp {
         not(target_arch = "wasm32"),
         allow(dead_code, reason = "native constructs via new_with_startup_weather")
     )]
-    pub fn new(proxy: EventLoopProxy<AppEvent>, host: platform::Host) -> Result<Self, AppSimError> {
-        Self::with_flight(proxy, host, Flight::new()?)
+    pub fn new(
+        proxy: EventLoopProxy<AppEvent>,
+        host: platform::Host,
+        equipment: Equipment,
+    ) -> Result<Self, AppSimError> {
+        Self::with_flight(proxy, host, Flight::new()?, equipment)
     }
 
     /// Initialises the world view of a link's page directly on `feed` without allocating a
@@ -137,14 +146,17 @@ impl FlightApp {
         host: platform::Host,
         feed: crate::vehicles::PageFeed,
     ) -> Result<Self, AppSimError> {
-        Self::with_flight(proxy, host, Flight::new_page_mission(feed)?)
+        let flight = Flight::new_page_mission(feed)?;
+        Self::with_flight(proxy, host, flight, Equipment::default())
     }
 
     fn with_flight(
         proxy: EventLoopProxy<AppEvent>,
         host: platform::Host,
-        flight: Flight,
+        mut flight: Flight,
+        equipment: Equipment,
     ) -> Result<Self, AppSimError> {
+        let desk = PanelDesk::new(equipment, &mut flight)?;
         let mut mapper = InputMapper::new(ProfileLibrary::default());
         let vehicle = flight.preferred_vehicle();
         mapper.set(
@@ -211,6 +223,7 @@ impl FlightApp {
             #[cfg(target_arch = "wasm32")]
             google_3dtiles_key: None,
             remote: remote_x500::initial_remote_state(),
+            desk,
         };
         app.apply_launch_options()?;
         Ok(app)
@@ -309,6 +322,7 @@ impl FlightApp {
                     })
                     .flatten();
                 info!(backend = ?renderer.backend(), scale_factor, handheld = self.handheld, "composite cockpit ready");
+                rig.install_panels(self.desk.take_panels());
                 self.host.startup_done();
                 self.cockpit_rig = Some(rig);
                 self.renderer = Some(renderer);
@@ -477,5 +491,6 @@ impl ApplicationHandler<AppEvent> for FlightApp {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         telemetry::log_pacing_summary(&self.flight);
+        self.switch_avionics_off();
     }
 }

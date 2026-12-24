@@ -6,8 +6,8 @@ use sim_core::analog::{DirectionFinder, Distance, MarkerLamps, Panel, Receiver, 
 use sim_geo::geodetic_to_ecef;
 use sim_indicate::analog::bearing_pointer;
 use sim_navaids::{
-    Field, GLIDE_FULL_SCALE_DDM, LOCALIZER_FULL_SCALE_DDM, Listener, NavReceiver, NavaidError,
-    Reception, direction, lamps, seek_ndb,
+    Field, GLIDE_FULL_SCALE_DDM, LOCALIZER_FULL_SCALE_DDM, Listener, MarkerSensitivity,
+    NavReceiver, NavaidError, Reception, direction, lamps, seek_ndb,
 };
 use sim_rf::RfScene;
 use sim_scenery::LandingRunwayGeometry;
@@ -307,7 +307,7 @@ impl Stack {
         ];
         panel.dme = first.distance(ether)?;
         panel.adf = self.finder.read(&ether.listener, active == Active::Finder);
-        let lit = lamps(&ether.listener);
+        let lit = lamps(&ether.listener, MarkerSensitivity::Low);
         panel.markers = MarkerLamps {
             outer: lit.outer,
             middle: lit.middle,

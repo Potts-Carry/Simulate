@@ -354,7 +354,10 @@ fn beacons(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
     settle(h, 4)?;
     for _ in 0..30 {
         let state = h.flight.display_vehicle_state();
-        let lamps = |ether: Ether<'_>| Ok(sim_navaids::lamps(&ether.listener));
+        let lamps = |ether: Ether<'_>| {
+            let low = sim_navaids::MarkerSensitivity::Low;
+            Ok(sim_navaids::lamps(&ether.listener, low))
+        };
         if h.flight.hear(&state, None, lamps)?.outer {
             break;
         }

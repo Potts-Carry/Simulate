@@ -18,6 +18,7 @@ use crate::weather_rig::WeatherRig;
 use crate::world_surface::WorldSurfaceHandle;
 
 mod airport_spawn;
+mod avionics_bay;
 mod display;
 mod estimate;
 mod free_world;
@@ -115,6 +116,8 @@ pub struct Flight {
     radio: RadioSets,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
+    /// The avionics installed in the aircraft, and who may install them.
+    bay: avionics_bay::AvionicsBay,
     /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
     gimbal_articulation: [f64; 4],
 }
@@ -187,6 +190,7 @@ impl Flight {
             weather,
             radio: RadioSets::default(),
             page: None,
+            bay: avionics_bay::AvionicsBay::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
@@ -266,6 +270,7 @@ impl Flight {
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
         self.gauges = PanelGauges::for_flight(self)?;
         self.fit_radio_sets()?;
+        self.power_up_avionics();
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = self.capture_checkpoint()

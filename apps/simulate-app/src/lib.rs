@@ -3,18 +3,23 @@
 //! (`TruthSceneMap` + avionics-preset instrument maps), `Indicate` PFD/HSI/HUD and 3D
 //! volumetric scenes, `SimSupervisor`, JSBSim aircraft, and Tier-0 `Aviate`.
 //!
-//! [`run`] is the whole program; an executable only calls it.
+//! [`run`] is the whole program; an executable only calls it, with the [`Equipment`] it
+//! installs in aircraft of its choice.
 
 mod airport_lighting_rig;
 mod app;
 mod atmosphere_rig;
 mod avionics;
+mod avionics_panel;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod bench;
 mod camera_view;
 mod chain_avionics;
 mod cockpit_rig;
 mod controls;
 mod efb_plan;
 mod environment;
+mod equipment;
 mod error;
 mod esc_menu;
 mod flight;
@@ -43,6 +48,7 @@ mod map_rig;
 mod npc_fleet;
 mod page_map;
 mod page_status;
+mod panel_desk;
 mod platform;
 mod remote_control;
 mod sensor_bus;
@@ -60,4 +66,6 @@ mod world_surface;
 #[cfg(test)]
 mod tests;
 
+pub use avionics_panel::{AvionicsPanel, Finger, FingerPhase, PanelFrame, PanelMaps, Unit};
+pub use equipment::Equipment;
 pub use platform::run;

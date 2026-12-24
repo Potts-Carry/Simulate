@@ -55,6 +55,7 @@ pub(super) fn frame_input<'a>(
         show_cockpit_interior,
         ownship_livery_override: flight.active_ownship_livery_override(),
         npcs: flight.evaluate_npcs(supervisor.active_anchor_msl(flight.profile())),
+        dock_covered: false,
         runway_lights: None,
     }
 }
@@ -74,6 +75,11 @@ impl CockpitRig {
         // A handheld's folded map leaves nothing on the window: the page's touch overlay
         // unfolds it.
         if self.handheld && status.collapsed {
+            return None;
+        }
+        // A panel that fills the window is all there is to see: the corner map would lie
+        // over it.
+        if status.mode == EfbDisplayMode::CompactCorner && self.window_covered() {
             return None;
         }
         Some(self.inset_chrome(EfbChrome::new(

@@ -211,9 +211,11 @@ impl FlightApp {
         manual: ControlInputs,
         time_scale: SimTimeScale,
     ) -> ControlInputs {
+        self.hand_autopilot_over();
         let (own_deg, _) = self.ownship_deg_and_gs_kt();
         let prev_progress = self.efb_workspace.progress;
         self.efb_workspace.update_sequencing(own_deg);
+        self.follow_active_point();
         if self.efb_workspace.progress != prev_progress {
             self.sync_efb_route_to_rig();
         }

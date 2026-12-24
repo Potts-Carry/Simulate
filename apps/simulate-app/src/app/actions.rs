@@ -129,6 +129,9 @@ impl FlightApp {
         event_loop: &ActiveEventLoop,
         action: CockpitAction,
     ) {
+        if self.panel_key(action) {
+            return;
+        }
         match action {
             CockpitAction::CycleAirport => self.switch_airport(event_loop, Step::Next),
             CockpitAction::CycleVehicle => self.switch_vehicle(event_loop, Step::Next),
@@ -180,13 +183,7 @@ impl FlightApp {
                 let preset = self.flight.cycle_weather_preset(Step::Next);
                 info!(?preset, "cycled weather preset");
             }
-            CockpitAction::SyncBaroQnh => {
-                let qnh_hpa = self.flight.sync_baro_qnh();
-                if let Some(rig) = self.cockpit_rig.as_mut() {
-                    rig.set_baro_hpa(&mut self.flight, qnh_hpa);
-                }
-                info!(qnh_hpa, "synced baro altimeter to ambient QNH");
-            }
+            CockpitAction::SyncBaroQnh => self.sync_baro_qnh(),
             CockpitAction::ToggleAntiIce
             | CockpitAction::ToggleAutopilot
             | CockpitAction::KeyCom1Ptt => {
@@ -203,6 +200,14 @@ impl FlightApp {
         ) {
             self.sync_hub_layout();
         }
+    }
+
+    fn sync_baro_qnh(&mut self) {
+        let qnh_hpa = self.flight.sync_baro_qnh();
+        if let Some(rig) = self.cockpit_rig.as_mut() {
+            rig.set_baro_hpa(&mut self.flight, qnh_hpa);
+        }
+        info!(qnh_hpa, "synced baro altimeter to ambient QNH");
     }
 
     fn handle_utility_toggle(&mut self, event_loop: &ActiveEventLoop, action: CockpitAction) {

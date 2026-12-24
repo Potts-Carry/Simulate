@@ -13,7 +13,7 @@ mod marker;
 mod tests;
 
 pub use adf::{AdfReading, direction, seek_ndb};
-pub use marker::{MarkerLamps, lamps};
+pub use marker::{MarkerLamps, MarkerSensitivity, lamps};
 
 pub(crate) use adf::Ndb;
 pub(crate) use marker::{Marker, MarkerKind};

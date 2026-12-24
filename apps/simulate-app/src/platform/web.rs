@@ -11,6 +11,7 @@ use winit::platform::web::EventLoopExtWebSys;
 use winit::window::Window;
 
 use crate::app::{AppEvent, FlightApp, GpuReady};
+use crate::equipment::Equipment;
 use crate::vehicles::PageFeed;
 
 mod chain_start;
@@ -30,8 +31,8 @@ pub use host::{Host, PageView};
 use progress_surface::ProgressSurface;
 pub use touch_controls::TouchCockpit;
 
-/// Starts the app; the browser drives the event loop from here on.
-pub fn run() {
+/// Starts the app with `equipment`; the browser drives the event loop from here on.
+pub fn run(equipment: Equipment) {
     // A panic ends the wasm instance; the console alone would leave a
     // visitor looking at a frozen page.
     std::panic::set_hook(Box::new(|info| {
@@ -66,7 +67,7 @@ pub fn run() {
             return;
         }
     };
-    let app = match FlightApp::new(event_loop.create_proxy(), Host::Page) {
+    let app = match FlightApp::new(event_loop.create_proxy(), Host::Page, equipment) {
         Ok(app) => app,
         Err(err) => {
             error!(%err, "starting the flight simulation failed");
