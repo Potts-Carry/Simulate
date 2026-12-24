@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+import c172_upholstery as upholstery
 import canopy
 import numpy as np
 from pxr import UsdGeom
@@ -150,35 +151,17 @@ def door_rails(part, side):
     canopy.section(part("DoorTrim"), jamb)
 
 
-def cushion(part, center, width, depth, height, axes=(X, Y, Z)):
-    """Continuous convex bolstered cushion with piped seam welt."""
-    x, y, z = axes
-    loops = []
-    for v, factor in (
-        (-0.50, 0.81),
-        (-0.43, 0.94),
-        (-0.27, 0.99),
-        (0.10, 1.00),
-        (0.32, 0.978),
-        (0.45, 0.92),
-        (0.50, 0.78),
-    ):
-        shape = rounded(width * factor, depth * factor, min(width, depth) * 0.19, 3)
-        loops.append(center + z * height * v + np.outer(shape[:, 0], x) + np.outer(shape[:, 1], y))
-    part("Leather").loft(loops)
-    part("Piping").sweep(loops[4], 0.0017, z, 6, True)
-
-
 def rear_belts(part, side, y):
     """Short rear lap straps and outboard buckles resting on the bench cushion."""
     strap = [
         (side * x, y + dy, z)
         for x, dy, z in (
-            (0.014, -0.190, -0.310),
-            (0.021, -0.154, -0.239),
-            (0.074, -0.148, -0.229),
-            (0.127, -0.145, -0.228),
-            (0.175, -0.141, -0.232),
+            (0.014, -0.200, -0.300),
+            (0.021, -0.158, -0.243),
+            (0.050, -0.132, -0.238),
+            (0.085, -0.118, -0.236),
+            (0.130, -0.112, -0.236),
+            (0.175, -0.108, -0.236),
         )
     ]
     part("Webbing").sweep(strap, 1.0, Z, section=rounded(0.042, 0.006, 0.002, 2))
@@ -199,32 +182,47 @@ def seat_pair(assembly, front):
         ahead = np.cross(upright, X)
         back = np.array([x, y - 0.238, 0.029 if front else -0.034])
         height = 0.648 if front else 0.532
-        cushion(part, back, 0.405 if front else 0.391, height, 0.126, (-X, upright, ahead))
-        # Woven tweed centre bolster inset on the seatback.
-        part("Textile").box(
-            back + 0.060 * ahead - 0.030 * upright,
-            (0.205, 0.008, 0.360 if front else 0.280),
-            0.016,
-            2,
-            (X, ahead, upright),
-            0.003,
+        # Vinyl bolsters and head end around a woven tweed centre in two channels.
+        low, shoulder = -height / 2, height / 2 - 0.130
+        upholstery.padded(
+            part("Leather"),
+            back,
+            0.405 if front else 0.391,
+            height,
+            0.126,
+            (-X, upright, ahead),
+            seams=[
+                ((-0.112, low), (-0.112, height / 2)),
+                ((0.112, low), (0.112, height / 2)),
+                ((-0.112, shoulder), (0.112, shoulder)),
+                ((-0.112, -0.060), (0.112, -0.060)),
+            ],
+            bolster=0.112 if front else None,
+            cloth=(part("Textile"), [((-0.112, low + 0.060), (0.112, shoulder))]),
+            gap=part("SeamGap"),
         )
         for dx in (-0.068, 0.068):
             p = back + dx * X + (height * 0.5 - 0.027) * upright
             part("Chrome").bar(p, p + 0.106 * upright, 0.0065)
         head = back + (height * 0.5 + 0.088) * upright
-        cushion(part, head, 0.253, 0.133, 0.125, (-X, upright, ahead))
-        for dx in (-0.104, 0.104):
-            p = back + dx * X + 0.063 * ahead
-            part("Piping").bar(p - 0.236 * upright, p + 0.046 * upright, 0.0015, 6)
-        p = back + 0.063 * ahead + 0.045 * upright
-        part("Piping").bar(p - 0.150 * X, p + 0.150 * X, 0.0015, 6)
+        upholstery.padded(part("Leather"), head, 0.253, 0.133, 0.125, (-X, upright, ahead))
         if front:
-            cushion(part, np.array([x, y, -0.324]), 0.410, 0.488, 0.141)
-            part("Textile").box((x, y - 0.010, -0.256), (0.206, 0.008, 0.310), 0.016, 2, (X, Z, -Y), 0.003)
-        for dx in (-0.104, 0.104):
-            p = np.array([x + dx, y, -0.2535])
-            part("Piping").bar(p - 0.165 * Y, p + 0.143 * Y, 0.0014, 6)
+            upholstery.padded(
+                part("Leather"),
+                np.array([x, y, -0.324]),
+                0.410,
+                0.488,
+                0.141,
+                seams=[
+                    ((-0.114, -0.244), (-0.114, 0.244)),
+                    ((0.114, -0.244), (0.114, 0.244)),
+                    ((-0.114, 0.110), (0.114, 0.110)),
+                    ((-0.114, -0.040), (0.114, -0.040)),
+                ],
+                bolster=0.114,
+                cloth=(part("Textile"), [((-0.114, -0.196), (0.114, 0.110))]),
+                gap=part("SeamGap"),
+            )
         for dx in (-0.129, 0.129):
             part("Brushed").box((x + dx, y, -0.468), (0.023, 0.555, 0.017), 0.003)
             part("Charcoal").box((x + dx, y, -0.420), (0.023, 0.332, 0.090), 0.008)
@@ -236,24 +234,39 @@ def seat_pair(assembly, front):
             part("Red").box(buckle + 0.028 * Z, (0.022, 0.037, 0.005), 0.002)
         else:
             rear_belts(part, side, y)
-        belt = [
-            (side * (centre + 0.175), y - 0.220, back[2] + height / 2 + 0.015),
-            (side * (centre + 0.166), y - 0.152, -0.026),
-            (side * (centre + 0.190), y - 0.154, -0.186),
-            (side * (centre + 0.198), y - 0.101, -0.362),
-        ]
+        belt = upholstery.shoulder_belt(side, centre, y, back, height, ahead, upright)
         part("Webbing").sweep(belt, 1.0, X, section=rounded(0.038, 0.004, 0.001, 1))
         part("Webbing").bar(np.array(belt[0]) - 0.065 * Y - 0.046 * Z, belt[0], 0.009)
         part("Fasteners").box(np.array(belt[0]), (0.043, 0.019, 0.027), 0.004)
-        part("Fasteners").box(np.array(belt[1]) + 0.007 * Y, (0.041, 0.009, 0.032), 0.004)
-        part("Charcoal").box(np.array(belt[1]) + 0.012 * Y, (0.034, 0.006, 0.023), 0.004)
+        part("Fasteners").box(np.array(belt[3]) + 0.007 * Y, (0.041, 0.009, 0.032), 0.004)
+        part("Charcoal").box(np.array(belt[3]) + 0.012 * Y, (0.034, 0.006, 0.023), 0.004)
         if front:
             p = back - 0.066 * ahead - 0.125 * upright
             part("Leather").box(p, (0.296, 0.017, 0.222), 0.027, 3, (X, ahead, upright), 0.007)
             p = p + 0.104 * upright - 0.007 * ahead
             part("Piping").bar(p - 0.134 * X, p + 0.134 * X, 0.003)
     if not front:
-        cushion(part, np.array([0, y, -0.324]), 0.830, 0.479, 0.141)
+        # Two places divided by a raised strip, with the front seats' tweed in each.
+        seams, tweed = [], []
+        for side in (-1, 1):
+            inner, outer = side * 0.078, side * 0.318
+            tweed.append(((min(inner, outer), -0.190), (max(inner, outer), 0.110)))
+            seams += [
+                ((inner, -0.2395), (inner, 0.2395)),
+                ((outer, -0.2395), (outer, 0.2395)),
+                ((inner, 0.110), (outer, 0.110)),
+                ((inner, -0.040), (outer, -0.040)),
+            ]
+        upholstery.padded(
+            part("Leather"),
+            np.array([0, y, -0.324]),
+            0.830,
+            0.479,
+            0.141,
+            seams=seams,
+            cloth=(part("Textile"), tweed),
+            gap=part("SeamGap"),
+        )
 
 
 def side_walls(part, side):

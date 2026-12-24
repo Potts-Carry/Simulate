@@ -47,10 +47,23 @@ The N172SP demonstrator shares the trainer cabin as an approximation.
   the shadow map. A finish can specify `sim:grainPitchM` in metres to
   texture the painted panel, vinyl brow, moulded trim, grips and upholstery.
   The shader measures the grain in each part's frame and filters it at
-  distance. The neutral clay package clears this override independently
-  of the material colours. Acrylic panes are a single double-sided sheet. Baked
+  distance. `sim:relief` names a finish of its own, such as `leather`, `tweed`,
+  `webbing`, `fleece` or `handled`, and the pitch is then that of its pattern.
+  The loader rejects an unknown name. The neutral clay package clears both
+  independently of the material colours. Acrylic panes are a single double-sided sheet. Baked
   vertex occlusion is measured in the neutral pose, so control motion
   does not dynamically recompute every contact shadow.
+- The seats are padded panels between sunken seams, laid out after the rear
+  seats of 172S8060: side bolsters, a shoulder panel over a split lumbar pad,
+  a thigh pad ahead of a split seat, and a raised strip between the two rear
+  places. [`c172_upholstery.py`](../../tools/c172_upholstery.py) builds them for
+  both Skyhawks. A seam is 16 mm deep, closes at a dark gap 2.2 mm wide, and is
+  crowded with vertices so that the baked light can follow it. The shoulder
+  belts run over the outer bolsters. The bolsters of the front seats are assumed.
+- The colours of the leather, door trim, inserts and belts were set so that
+  `rear_bench` shows the levels of the 172S8060 photograph. The panel is a
+  neutral grey after N328ME, whose photograph has a cool cast. Neither
+  photograph has a known exposure or white balance.
 - The source materials, upholstery patterns, section shapes, service
   panel placement, hinge travel, tread and small hardware are visual
   estimates. The existing physics model supplies the aircraft dynamics.

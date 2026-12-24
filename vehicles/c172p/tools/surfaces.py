@@ -10,13 +10,19 @@ X, Y, Z = np.identity(3)
 # Physical moulded surface grain pitch in metres. The shader filters the grain
 # back to the base finish once a pixel covers more than one pore.
 GRAIN_PITCH_M = {
-    "Panel": 0.00048,
+    "DoorTrim": 0.00080,
     "InstrumentInsert": 0.00050,
     "Shroud": 0.00072,
-    "DoorTrim": 0.00080,
-    "Leather": 0.00110,
-    "Textile": 0.00085,
     "Yoke": 0.00044,
+}
+
+# Finishes with a relief of their own in `relief.wgsl`, and the pitch of its pattern in metres.
+RELIEF = {
+    "Leather": ("leather", 0.024),
+    "Webbing": ("webbing", 0.0020),
+    "Textile": ("tweed", 0.0022),
+    "Carpet": ("fleece", 0.0048),
+    "Panel": ("handled", 0.032),
 }
 
 # Approximate linear reflectance, metallic fraction, and perceptual roughness
@@ -27,6 +33,7 @@ FINISHES = {
     "DoorTrim": ((0.545, 0.515, 0.455), 0.0, 0.62),
     "Textile": ((0.275, 0.245, 0.215), 0.0, 0.92),
     "Carpet": ((0.132, 0.128, 0.126), 0.0, 0.98),
+    "SeamGap": ((0.150, 0.140, 0.128), 0.0, 0.95),
     "Webbing": ((0.112, 0.114, 0.118), 0.0, 0.87),
     "Radio": ((0.095, 0.098, 0.104), 0.08, 0.42),
     "Panel": ((0.208, 0.198, 0.188), 0.04, 0.70),
@@ -416,6 +423,10 @@ class Assembly:
                 prim.CreateAttribute("sim:grainPitchM", Sdf.ValueTypeNames.Float).Set(
                     GRAIN_PITCH_M[material]
                 )
+            if material in RELIEF:
+                kind, pitch = RELIEF[material]
+                prim.CreateAttribute("sim:relief", Sdf.ValueTypeNames.Token).Set(kind)
+                prim.CreateAttribute("sim:grainPitchM", Sdf.ValueTypeNames.Float).Set(pitch)
             if role == "display_surface":
                 uv = UsdGeom.PrimvarsAPI(prim).CreatePrimvar(
                     "st", Sdf.ValueTypeNames.TexCoord2fArray, "vertex"

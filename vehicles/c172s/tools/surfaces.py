@@ -12,25 +12,33 @@ X, Y, Z = np.identity(3)
 # Approximate moulded textures in metres. The shader averages the grain
 # back to the finish colour once a pixel covers more than one pore.
 GRAIN_PITCH_M = {
-    "Panel": 0.00050,
+    "DoorTrim": 0.00081,
     "InstrumentInsert": 0.00052,
     "Shroud": 0.00075,
-    "DoorTrim": 0.00081,
-    "Leather": 0.00112,
-    "Textile": 0.00086,
     "Yoke": 0.00045,
+}
+# Finishes with a relief of their own in `relief.wgsl`, and the pitch of its pattern in metres.
+RELIEF = {
+    "Leather": ("leather", 0.024),
+    "Webbing": ("webbing", 0.0020),
+    "Strap": ("webbing", 0.0020),
+    "Textile": ("tweed", 0.0026),
+    "Carpet": ("fleece", 0.0048),
+    "Panel": ("handled", 0.032),
 }
 
 FINISHES = {
-    "Leather": ((0.43, 0.418, 0.392), 0.0, 0.65),
+    "Leather": ((0.311, 0.317, 0.329), 0.0, 0.46),
     "Piping": ((0.24, 0.224, 0.205), 0.0, 0.72),
-    "DoorTrim": ((0.53, 0.508, 0.458), 0.0, 0.62),
-    "Textile": ((0.28, 0.255, 0.229), 0.0, 0.93),
-    "Carpet": ((0.139, 0.140, 0.145), 0.0, 0.98),
+    "DoorTrim": ((0.398, 0.402, 0.410), 0.0, 0.62),
+    "Textile": ((0.300, 0.292, 0.311), 0.0, 0.93),
+    "Carpet": ((0.092, 0.096, 0.102), 0.0, 0.98),
+    "SeamGap": ((0.140, 0.141, 0.145), 0.0, 0.95),
     "Webbing": ((0.118, 0.121, 0.125), 0.0, 0.87),
+    "Strap": ((0.470, 0.475, 0.510), 0.0, 0.80),
     "Radio": ((0.125, 0.131, 0.139), 0.06, 0.45),
-    "Panel": ((0.229, 0.222, 0.215), 0.03, 0.72),
-    "InstrumentInsert": ((0.157, 0.154, 0.149), 0.06, 0.68),
+    "Panel": ((0.214, 0.223, 0.223), 0.03, 0.72),
+    "InstrumentInsert": ((0.150, 0.156, 0.156), 0.06, 0.68),
     "Retainer": ((0.094, 0.090, 0.088), 0.62, 0.33),
     "HorizonSky": ((0.072, 0.420, 0.820), 0.0, 0.58),
     "HorizonEarth": ((0.491, 0.203, 0.062), 0.0, 0.60),
@@ -509,6 +517,10 @@ class Assembly:
                 prim.CreateAttribute("sim:grainPitchM", Sdf.ValueTypeNames.Float).Set(
                     GRAIN_PITCH_M[material]
                 )
+            if material in RELIEF:
+                kind, pitch = RELIEF[material]
+                prim.CreateAttribute("sim:relief", Sdf.ValueTypeNames.Token).Set(kind)
+                prim.CreateAttribute("sim:grainPitchM", Sdf.ValueTypeNames.Float).Set(pitch)
             if role == "display_surface":
                 uv = UsdGeom.PrimvarsAPI(prim).CreatePrimvar(
                     "st", Sdf.ValueTypeNames.TexCoord2fArray, "vertex"
