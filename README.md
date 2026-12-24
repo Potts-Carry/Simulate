@@ -74,6 +74,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-atmosphere` | `crates/sim-atmosphere` | Atmosphere and cloud fields |
 | `sim-avionics-bay` | `crates/sim-avionics-bay` | Where avionics are installed in an aircraft: what a set reads, what it asks of the servos and what it shares with the cockpit |
 | `sim-aircraft-systems` | `crates/sim-aircraft-systems` | Where an aircraft's own systems are installed: the inventory of its cockpit, what its systems read and state at a step, and its checklists |
+| `sim-cockpit-page` | `crates/sim-cockpit-page` | Every panel of an aircraft's cockpit as a flat page: its layout and drawing, mouse and fingers as crew actions, checklists, and an automatic crew that runs a checklist with the same hands |
 | `sim-weather` | `crates/sim-weather` | 4D atmospheric weather world, offline AWC/NOTAM/NEXRAD/NWP schemas, storms, wind triangle, and planetary atmospheres |
 | `sim-bodies` | `crates/sim-bodies` | Body catalog and the gravity and magnetic truth fields every tier reads |
 | `sim-core` | `crates/sim-core` | Master clock, the `Block` contract, vehicle state, rigid-body and JSBSim dynamics, XIL bridges |
