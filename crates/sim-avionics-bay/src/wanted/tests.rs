@@ -70,10 +70,10 @@ fn what_is_not_told_as_it_is_wanted_reads_as_nothing_and_is_named() {
     assert_eq!(
         said,
         [
-            "`bus.volt`: the aircraft tells no signal of that name",
-            "`spool.speed`: wanted in `1`, told in `%`",
-            "`valve`: wanted with the states closed, open, told with the states closed, moving, open",
-            "`bus.volts`: wanted with the states dead, live, told in `V`",
+            "`bus.volt`: the aircraft has no signal of that name",
+            "`spool.speed`: wanted in `1`, and the aircraft has it in `%`",
+            "`valve`: wanted with the states closed, open, and the aircraft has it with the states closed, moving, open",
+            "`bus.volts`: wanted with the states dead, live, and the aircraft has it in `V`",
         ]
     );
 }

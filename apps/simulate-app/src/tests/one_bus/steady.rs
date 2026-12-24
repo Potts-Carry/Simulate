@@ -1,14 +1,19 @@
-//! Avionics made up for the tests, beside an aircraft that has systems: they ask nothing of
-//! the servos and keep what they read at each of their steps, so that two flights can be
-//! compared by them.
+//! Avionics made up for the tests, beside an aircraft that has systems: they keep what they
+//! read at each of their steps, so that two flights can be compared by them, and ask
+//! nothing of the aircraft unless a test has them ask.
 
 use sim_avionics_bay::{
-    AvionicsMaker, InstalledAvionics, PanelKey, PowerOn, Readings, RoutePoint, ServoDemand, Signal,
-    Tail, Wanted,
+    Asks, AvionicsMaker, AxisDemand, InstalledAvionics, PanelKey, PowerOn, Readings, RoutePoint,
+    ServoDemand, ServoReport, Signal, Tail, Wanted,
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan, VehicleState};
 
-use super::{BUS_VOLTS, FLAP_MOTOR, STEPS};
+use super::{BUS_VOLTS, FLAP_MOTOR, LAMP_ASK, STEPS};
+
+/// The avionics that ask do so for this many steps, after as many in which they do not.
+pub(crate) const ASKING_STEPS: u64 = 10;
+/// The nose-up attitude they ask of the pitch servo, degrees.
+pub(crate) const ASKED_PITCH_DEG: f64 = 5.0;
 
 /// Fifty steps a second.
 pub(crate) fn fifty_hz() -> TickSpan {
@@ -28,6 +33,8 @@ pub(crate) struct Kept {
     pub(crate) read: Vec<Option<f64>>,
     /// Everything the aircraft told at every step, folded into one number.
     told: u64,
+    /// What the servos told at its last step.
+    pub(crate) servos: ServoReport,
     /// How many signals the aircraft named when the set was switched on.
     pub(crate) named: usize,
 }
@@ -37,6 +44,9 @@ pub(crate) struct Kept {
 pub(crate) struct Steady {
     period: TickSpan,
     wanted: Wanted,
+    asks: Asks,
+    /// What it asks the lamp under test with; `None` in a set that asks nothing.
+    lamp: Option<f64>,
     pub(crate) kept: Kept,
 }
 
@@ -45,6 +55,7 @@ pub(crate) struct SteadyMaker {
     aircraft: String,
     period: TickSpan,
     wants: Vec<Signal>,
+    lamp: Option<f64>,
 }
 
 /// What the set reads of the aircraft with one bus, as that aircraft tells it: the volts
@@ -65,7 +76,15 @@ impl SteadyMaker {
             aircraft: aircraft.to_owned(),
             period,
             wants: told_by_one_bus(),
+            lamp: None,
         }
+    }
+
+    /// The same maker, whose sets ask for the lamp under test with `lamp` and for a nose-up
+    /// attitude of the pitch servo, in every second run of [`ASKING_STEPS`] steps.
+    pub(crate) fn asking(mut self, lamp: f64) -> Self {
+        self.lamp = Some(lamp);
+        self
     }
 
     /// The same maker, whose sets read `wants` in place of what they read before.
@@ -84,12 +103,15 @@ impl AvionicsMaker for SteadyMaker {
         Box::new(Steady {
             period: self.period,
             wanted: Wanted::among(&power.signals, self.wants.clone()),
+            asks: Asks::among(&power.takes, vec![Signal::state(LAMP_ASK, &["no", "yes"])]),
+            lamp: self.lamp,
             kept: Kept {
                 steps: 0,
                 last: None,
                 places: 0,
                 read: Vec::new(),
                 told: 0,
+                servos: ServoReport::default(),
                 named: power.signals.len(),
             },
         })
@@ -118,6 +140,7 @@ impl InstalledAvionics for Steady {
             .iter()
             .fold(kept.places, |all, bits| all.rotate_left(7) ^ bits);
         kept.last = Some(motion);
+        kept.servos = readings.servos;
         // Nothing told is none of the values a signal can have: all bits set is no number.
         kept.told = readings.signals.iter().fold(kept.told, |all, value| {
             all.rotate_left(7) ^ value.map_or(u64::MAX, f64::to_bits)
@@ -126,7 +149,24 @@ impl InstalledAvionics for Steady {
         kept.read = (0..wanted.signals().len())
             .map(|nth| wanted.read(readings.signals, nth))
             .collect();
-        ServoDemand::default()
+        let asking = (kept.steps / ASKING_STEPS) % 2 == 1;
+        let lamp = self.lamp.filter(|_| asking);
+        self.asks.set(0, lamp);
+        ServoDemand {
+            pitch: lamp.map(|_| AxisDemand {
+                attitude_deg: ASKED_PITCH_DEG,
+                share: 1.0,
+            }),
+            ..ServoDemand::default()
+        }
+    }
+
+    fn asks(&self) -> &[Option<f64>] {
+        self.asks.values()
+    }
+
+    fn wanted_takes(&self) -> Vec<Signal> {
+        self.asks.signals().to_vec()
     }
 
     fn wanted_signals(&self) -> Vec<Signal> {

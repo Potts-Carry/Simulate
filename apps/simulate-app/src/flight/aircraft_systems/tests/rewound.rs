@@ -25,16 +25,16 @@ fn a_flight_with_systems_repeats_after_a_rewind() {
 }
 
 /// Flies the aircraft with systems that step every `systems` beside avionics that step
-/// every `avionics`, in frames that end between two steps of the flight model, takes the
-/// flight back four seconds and flies it again. Returns what the avionics kept.
+/// every `avionics` and ask of the aircraft now and then, in frames that end between two
+/// steps of the flight model, takes the flight back four seconds and flies it again.
+/// Returns what the avionics kept.
 fn repeats_beside_avionics(test: &str, systems: TickSpan, avionics: TickSpan) -> Kept {
     const FRAME_S: f64 = 0.26;
     let package = Package::new(test);
     let maker = OneBusMaker::of(&package.id).stepping_every(systems);
     let mut flight = package.simulator(maker);
-    flight
-        .equip(vec![Rc::new(SteadyMaker::every(&package.id, avionics))])
-        .unwrap();
+    let avionics = SteadyMaker::every(&package.id, avionics).asking(1.0);
+    flight.equip(vec![Rc::new(avionics)]).unwrap();
     package.fly_in(&mut flight).unwrap();
     let both = |flight: &Flight| {
         let set = flight.avionics().expect("the avionics fit the aircraft");

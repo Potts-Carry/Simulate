@@ -1,36 +1,37 @@
-//! A signal a set of avionics wants that its aircraft does not tell as wanted.
+//! What a set of avionics wants by name that its aircraft does not have as wanted.
 
 use std::fmt;
 
 use crate::{Signal, SignalKind};
 
-/// A signal a set of avionics wants and its aircraft does not tell as it is wanted. The
-/// set reads nothing of it for the whole flight.
+/// A signal a set of avionics wants to read and its aircraft does not tell as it is wanted,
+/// or one it wants to ask for and its aircraft does not take so. Nothing is read of the
+/// one, and nothing asked by the other, for the whole flight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Untold {
     /// The signal as the set wants it.
     pub wanted: Signal,
-    /// The signal of that name as the aircraft tells it; `None` when it tells none.
+    /// The signal of that name as the aircraft tells or takes it; `None` when there is none.
     pub told: Option<Signal>,
 }
 
-/// Why an aircraft does not tell a signal as a set of avionics wants it.
+/// Why an aircraft does not tell or take a signal as a set of avionics wants it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
-    /// The aircraft tells no signal of that name: it has none, or the name is misspelt.
+    /// The aircraft has no signal of that name, or the name is misspelt.
     NoSuchName,
-    /// The aircraft tells the quantity in another unit.
+    /// The aircraft has the quantity in another unit.
     OtherUnit,
-    /// The aircraft tells the state with other states, or the same in another order, so
+    /// The aircraft has the state with other states, or the same in another order, so
     /// that a place in its list stands for something else than in the set's.
     OtherStates,
-    /// The aircraft tells a state where the set wants a quantity, or a quantity where it
+    /// The aircraft has a state where the set wants a quantity, or a quantity where it
     /// wants a state.
     OtherKind,
 }
 
 impl Untold {
-    /// Why the signal is not told as it is wanted.
+    /// Why the aircraft does not have the signal as it is wanted.
     #[must_use]
     pub fn why(&self) -> Why {
         match (&self.wanted.kind, self.told.as_ref().map(|told| &told.kind)) {
@@ -59,10 +60,10 @@ impl fmt::Display for Untold {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = &self.wanted.name;
         match &self.told {
-            None => write!(f, "`{name}`: the aircraft tells no signal of that name"),
+            None => write!(f, "`{name}`: the aircraft has no signal of that name"),
             Some(told) => write!(
                 f,
-                "`{name}`: wanted {}, told {}",
+                "`{name}`: wanted {}, and the aircraft has it {}",
                 InWords(&self.wanted.kind),
                 InWords(&told.kind)
             ),

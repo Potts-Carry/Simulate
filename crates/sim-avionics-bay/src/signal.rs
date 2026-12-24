@@ -50,6 +50,16 @@ impl Signal {
 }
 
 impl SignalKind {
+    /// Whether the signal can have `value`: a finite one for a quantity, a place in the
+    /// list for a state.
+    #[must_use]
+    pub fn can_be(&self, value: f64) -> bool {
+        match self {
+            Self::Quantity { .. } => value.is_finite(),
+            Self::State { .. } => self.state_of(value).is_some(),
+        }
+    }
+
     /// The value that stands for the state called `state`; `None` for a quantity and for
     /// a state the signal does not have.
     #[must_use]

@@ -45,8 +45,8 @@ impl RadarSurface for Terrain<'_> {
 
 impl Flight {
     /// Steps the `avionics`, which step every `period`, on the sensors as they are now, and
-    /// passes on what they ask of the servos.
-    pub(super) fn step_avionics(&self, avionics: &mut dyn InstalledAvionics, period: TickSpan) {
+    /// passes on what they ask of the aircraft.
+    pub(super) fn step_avionics(&mut self, avionics: &mut dyn InstalledAvionics, period: TickSpan) {
         let utc = match self.sim_epoch().utc_at(self.now()) {
             Ok(utc) => utc,
             Err(err) => {
@@ -89,7 +89,7 @@ impl Flight {
             servos: self.servo_report().unwrap_or_default(),
             signals: self.told(),
         });
-        self.queue_servos(asked, period);
+        self.pass_on(asked, avionics.asks(), period);
     }
 
     fn air(&self, truth: &VehicleState, errors: &SensorErrors) -> Option<AirData> {
@@ -103,8 +103,12 @@ impl Flight {
         })
     }
 
-    /// What the aircraft's servos tell; nothing in one that has none for avionics.
-    pub(super) fn servo_report(&self) -> Option<ServoReport> {
+    /// What the aircraft's servos tell; nothing in one that has none for avionics. In an
+    /// aircraft with systems the servos are theirs.
+    pub(in crate::flight) fn servo_report(&self) -> Option<ServoReport> {
+        if let Some(fitted) = self.fitted() {
+            return fitted.servo_report();
+        }
         let Mode::Free { world, .. } = &self.mode else {
             return None;
         };
