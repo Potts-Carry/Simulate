@@ -779,6 +779,15 @@ FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
 );
 FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
 
+/// Identifier of the airport nearest a position, as a guess at where a flight has landed. Empty when
+/// none is near.
+FlightDeckByteBuffer flightdeck_session_nearest_airport_ident(
+    const FlightDeckSession *session,
+    double lat_deg,
+    double lon_deg,
+    double now_utc_s
+);
+
 /// Terrain and building colours in synthetic vision. An unknown ground elevation is NaN.
 double flightdeck_svs_quantized_altitude_m(double altitude_msl_m);
 bool flightdeck_svs_ground_inhibited(double altitude_msl_m, double ground_elevation_m);

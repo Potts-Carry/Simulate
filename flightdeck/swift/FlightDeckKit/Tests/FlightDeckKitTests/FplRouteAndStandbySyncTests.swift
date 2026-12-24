@@ -646,4 +646,14 @@ struct FplRouteAndStandbySyncTests {
             Issue.record("Expected closeVfrOnLanding, got \(landingPrompt)")
         }
     }
+
+    @Test("The place of landing is the nearest airport, also when it is not in the plan")
+    func landingAwayFromThePlan() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(ctrl.nearestAirportIdent(nearLatitudeDeg: 40.6925, longitudeDeg: -74.1687) == "KEWR")
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        #expect(ctrl.nearestAirportIdent(nearLatitudeDeg: 40.5829, longitudeDeg: -74.7364) == "N51")
+        #expect(ctrl.nearestAirportIdent(nearLatitudeDeg: 35.0, longitudeDeg: -40.0) == nil)
+    }
 }

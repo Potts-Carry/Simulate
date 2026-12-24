@@ -1,4 +1,4 @@
-//! Integration tests for briefing weather on the map and terrain colours.
+//! Integration tests for briefing weather on the map, terrain colours and the airport of landing.
 
 use core::slice;
 
@@ -59,6 +59,19 @@ fn briefing_advisories_reach_the_map_under_their_own_names() {
     kinds.sort();
     let kinds: Vec<(&str, &str)> = kinds.iter().map(|(a, b)| (&**a, &**b)).collect();
     assert_eq!(kinds, [("A1", "airmet"), ("C1", "cwa"), ("G1", "g_airmet")]);
+    unsafe { flightdeck_session_free(session) };
+}
+
+#[test]
+fn the_airport_of_landing_needs_no_plan() {
+    let session = flightdeck_session_new_on(0);
+    let near = |lat_deg, lon_deg| {
+        text(unsafe {
+            flightdeck_session_nearest_airport_ident(session, lat_deg, lon_deg, NOW_S as f64)
+        })
+    };
+    assert_eq!(near(39.1295, -75.4660), "KDOV");
+    assert_eq!(near(35.0, -40.0), "");
     unsafe { flightdeck_session_free(session) };
 }
 

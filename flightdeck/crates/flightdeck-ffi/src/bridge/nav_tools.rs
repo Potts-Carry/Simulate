@@ -3,7 +3,7 @@
 
 use core::ffi::c_char;
 
-use flightdeck_core::{apply_waypoint_overrides, extract_waypoint_overrides};
+use flightdeck_core::{FlightDeckSession, apply_waypoint_overrides, extract_waypoint_overrides};
 use flightdeck_map::coords::format_coordinate_options;
 use flightdeck_map::cross_bearing::{
     CrossBearingRequest, LEG_LENGTH_PRESETS_NM, MAX_LEG_LENGTH_NM, MIN_LEG_LENGTH_NM,
@@ -49,6 +49,27 @@ pub unsafe extern "C" fn flightdeck_parse_coordinate_json(
 ) -> FlightDeckByteBuffer {
     // SAFETY: Same contract as this function.
     json_ok(&unsafe { read_str(text_utf8) }.and_then(parse_typed_coordinate))
+}
+
+/// Identifier of the airport nearest a position, as a guess at where a flight has landed. Empty when
+/// none is near.
+///
+/// # Safety
+///
+/// `session` must be null or a valid [`FlightDeckSession`] pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_nearest_airport_ident(
+    session: *const FlightDeckSession,
+    lat_deg: f64,
+    lon_deg: f64,
+    now_utc_s: f64,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    unsafe { session.as_ref() }
+        .and_then(|session| session.nearest_airport_ident(lat_deg, lon_deg, now_utc_s))
+        .map_or_else(FlightDeckByteBuffer::empty, |ident| {
+            FlightDeckByteBuffer::from_vec(ident.into_bytes())
+        })
 }
 
 /// Sunrise, sunset and civil twilight on the solar day that contains `at_unix`, as
