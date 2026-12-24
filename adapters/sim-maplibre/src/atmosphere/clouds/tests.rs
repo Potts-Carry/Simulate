@@ -261,3 +261,22 @@ fn packed_rays_round_trip_on_odd_and_even_rows_across_phase_wrap()
         }",
     )
 }
+
+// One such value in the history would blacken the sky around it, a texel more every frame.
+#[test]
+fn values_that_are_no_number_never_enter_the_history() -> Result<(), Box<dyn std::error::Error>> {
+    check(
+        CLOUDS_TEMPORAL_SHADER,
+        r"
+        // Take the bits from memory, or the compiler refuses to build the values.
+        let zero = min(verdict, 0u);
+        let infinite = bitcast<f32>(0x7f800000u + zero);
+        let nothing = bitcast<f32>(0x7fc00000u + zero);
+        if (is_broken(vec4<f32>(0.0, 1.0, 65504.0, 16.0))) { return 1u; }
+        if (is_broken(vec4<f32>(-1.0, 1e-30, 3e38, 0.0))) { return 2u; }
+        if (!is_broken(vec4<f32>(0.0, infinite, 0.0, 0.0))) { return 3u; }
+        if (!is_broken(vec4<f32>(0.0, 0.0, 0.0, -infinite))) { return 4u; }
+        if (!is_broken(vec4<f32>(nothing, 0.0, 0.0, 0.0))) { return 5u; }
+        ",
+    )
+}

@@ -116,7 +116,7 @@ impl TropicalCyclone {
     }
 }
 
-fn smoothstep(low: f64, high: f64, value: f64) -> f64 {
+pub(super) fn smoothstep(low: f64, high: f64, value: f64) -> f64 {
     let u = ((value - low) / (high - low)).clamp(0.0, 1.0);
     u * u * (3.0 - 2.0 * u)
 }

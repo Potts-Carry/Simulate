@@ -47,7 +47,7 @@ fn field(cover: f32, kind: Option<f32>) -> AtmosphereUniformGpu {
     }
 }
 
-fn inputs(
+pub(super) fn inputs(
     device: &wgpu::Device,
     (noise, clouds): (&CloudNoiseTextures, &CumulusMap),
     layout: &wgpu::BindGroupLayout,

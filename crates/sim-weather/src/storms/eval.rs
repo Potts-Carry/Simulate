@@ -5,9 +5,18 @@ use sim_geo::{Geodetic, UtcTime};
 use super::{
     ConvectiveCell, DustStorm, Microburst, SquallLine, StormDelta, StormLifecycle,
     WeatherPhenomenon,
-    cyclone::{apply_cyclone, cyclone_cloud_layers},
+    cyclone::{apply_cyclone, cyclone_cloud_layers, smoothstep},
 };
 use crate::thermo::radar_dbz_from_precip;
+
+/// Height of the level top of the anvil, as a share of the depth of the storm.
+const ANVIL_TOP: f64 = 0.845;
+/// Further height of the dome that the updraft pushes through the anvil.
+const DOME_RISE: f64 = 0.058;
+/// Radius of that dome, in core radii.
+const DOME_RADIUS: f64 = 0.6;
+/// Half the depth over which cloud gives way to clear air at its top, metres.
+const TOP_FADE_M: f64 = 150.0;
 
 /// Evaluates all `phenomena` at `(pos, utc, ambient_temp_k)`.
 #[must_use]
@@ -77,7 +86,7 @@ fn cell_cloud_layer(c: &ConvectiveCell, pos: &Geodetic, utc: UtcTime) -> Option<
         layer: CloudSample {
             coverage: cov.clamp(0.1, 1.0),
             base_m: c.base_m as f32,
-            top_m: c.top_m as f32,
+            top_m: c.cloud_top_m(r) as f32,
             kind: CloudKind::Convective,
         },
         density_kg_m3: (c.peak_lwc_kg_m3 as f32) * cov,
@@ -141,6 +150,19 @@ pub(super) fn advected_offset_m(
     (dn, de)
 }
 
+impl ConvectiveCell {
+    /// Height MSL at which the cloud ends, `distance_m` from the middle of the storm.
+    ///
+    /// `top_m` bounds the highest turrets. The cloud shader draws this same profile, and
+    /// above it an aircraft flies in the clear.
+    #[must_use]
+    pub fn cloud_top_m(&self, distance_m: f64) -> f64 {
+        let radii = distance_m / self.core_radius_m.max(1.0);
+        let dome = 1.0 - smoothstep(0.0, DOME_RADIUS, radii);
+        self.base_m + (self.top_m - self.base_m) * (ANVIL_TOP + DOME_RISE * dome)
+    }
+}
+
 fn convective_vertical_profile(height_m: f64, c: &ConvectiveCell) -> f64 {
     if height_m < c.base_m {
         1.0
@@ -199,12 +221,15 @@ fn apply_convective_cell(
     out.wind_ned_m_s += DVec3::new(dir_n * outflow, dir_e * outflow, w_draft);
     out.gust_ned_m_s += DVec3::new(dir_n * 8.0 * horiz, dir_e * 8.0 * horiz, 0.0);
     out.turbulence_edr = out.turbulence_edr.max(0.65 * intensity);
-    if pos.height_m >= c.base_m && pos.height_m <= c.top_m {
+    let top_m = c.cloud_top_m(r);
+    let below_top = 1.0 - smoothstep(top_m - TOP_FADE_M, top_m + TOP_FADE_M, pos.height_m);
+    if pos.height_m >= c.base_m {
         let freeze_frac = ((273.15 - ambient_temp_k) / 25.0).clamp(0.0, 1.0);
-        out.lwc_kg_m3 += c.peak_lwc_kg_m3 * intensity * (1.0 - 0.7 * freeze_frac);
-        out.iwc_kg_m3 += c.peak_lwc_kg_m3 * intensity * freeze_frac;
+        let condensate = c.peak_lwc_kg_m3 * intensity * below_top;
+        out.lwc_kg_m3 += condensate * (1.0 - 0.7 * freeze_frac);
+        out.iwc_kg_m3 += condensate * freeze_frac;
     }
-    let rate = c.peak_precip_mm_h * horiz;
+    let rate = c.peak_precip_mm_h * horiz * below_top;
     if rate > out.precip_rate_mm_h {
         out.precip_rate_mm_h = rate;
         out.precip_kind = convective_precip_kind(c.hail_intensity, horiz, ambient_temp_k);

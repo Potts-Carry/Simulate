@@ -344,8 +344,23 @@ fn round_history(value: vec4<f32>) -> vec4<f32> {
     return bitcast<vec4<f32>>(rounded) - bias;
 }
 
+// Whether a channel is infinite or not a number. Compilers may drop a comparison that asks
+// for either, so look at the bits.
+fn is_broken(value: vec4<f32>) -> bool {
+    let exponent = vec4<u32>(0x7f800000u);
+    return any((bitcast<vec4<u32>>(value) & exponent) == exponent);
+}
+
+// A broken value in the history would reach one more texel around it with every frame, until
+// the sky is black. Leave a hole instead, which the next frame fills.
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
+    let color = resolved(in);
+    if (is_broken(color)) { return vec4<f32>(0.0, 0.0, 0.0, 16.0); }
+    return color;
+}
+
+fn resolved(in: FullscreenOut) -> vec4<f32> {
     let cloud_res = vec2<f32>(textureDimensions(clouds_raw));
     let res = vec2<f32>(textureDimensions(clouds_prev));
     let finer = any(cloud_res != res);
