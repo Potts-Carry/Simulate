@@ -353,13 +353,23 @@ fn entries_mean_the_next_such_time() {
     assert_eq!(format_clock(now + 1_200, -18_000), "19:10:00");
     // And on one that is already in the next day.
     assert_eq!(parse_tot_entry("09:00:00", 32_400, now), Ok(now + 600));
+    // A `Z` names the clock itself.
+    for entry in ["00:10:00Z", "0010z", " 00:10 Z "] {
+        for offset_s in [0, -18_000, 32_400] {
+            assert_eq!(
+                parse_tot_entry(entry, offset_s, now),
+                Ok(now + 1_200),
+                "{entry}"
+            );
+        }
+    }
 }
 
 #[test]
 fn entries_that_are_not_a_time_say_why() {
     for entry in [
         "", "12", "12:", "12:3x", "1:2:3:4", "12345", "٠١٠٢", "+1:20", "123:00", "11:3", "11:35:2",
-        "11:3:25",
+        "11:3:25", "Z", "11:35ZZ",
     ] {
         assert_eq!(
             parse_tot_entry(entry, 0, 0),

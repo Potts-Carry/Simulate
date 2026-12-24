@@ -275,6 +275,10 @@ struct NavigationToolsTests {
         let after = try FlightDeckController.timeOnTarget(from: "08:00", isLocal: true, now: before, timeZone: newYork).get()
         #expect(FlightPlanRustBridge.clock(utcS: after) == "12:00:00Z")
         #expect(FlightDeckController.clock(utcS: after, isLocal: true, timeZone: newYork) == "08:00:00")
+
+        // With a Z it is Zulu, whatever clock is selected.
+        let zulu = try FlightDeckController.timeOnTarget(from: "12:00Z", isLocal: true, now: before, timeZone: newYork).get()
+        #expect(zulu == after)
     }
 
     @Test("A sync with the panel keeps the time and the name of a point")
