@@ -2,7 +2,7 @@
 
 use core::f64::consts::TAU;
 use flightbag_core::AirspacePolygon;
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 use world_core::{DecimalYear, GeodeticPosition, LocalTangentPlane, Ned};
 
 /// Default evaluation epoch (`2026.86`, matching the `2026-10-29` AIRAC cycle and WMM2025 window).

@@ -4,7 +4,8 @@
 
 ## Architecture
 
-1. **Rust Crates (`flightdeck/crates/{flightdeck-link,flightdeck-map,flightdeck-core}`)**:
+1. **Rust Crates (`flightdeck/crates/{flightdeck-ownship,flightdeck-link,flightdeck-map,flightdeck-core}`)**:
+   - **Planet and own ship (`flightdeck-ownship`)**: ellipsoid, vertical datum, magnetic variation and the state of the own ship, shared by the other crates. It knows no radio link.
    - **Ownship GNSS, AHRS & ADS-B (`flightdeck-link`: `avionics-link` + GDL-90)**:
      - Decodes Garmin Connext framed streams (`AccessoryLink`, `TelemetryDecoder`, `TelemetryClock`), preserving honest missing-sensor semantics (`IAS` and `VSI` stay `None` when absent on the bus).
      - Decodes FAA GDL-90 (`0x0A` Ownship, `0x0B` Geo Alt, `0x14` Traffic, `0x65` ForeFlight AHRS) over UDP `:4000` with verified CRC-CCITT (`0x8BB3`).

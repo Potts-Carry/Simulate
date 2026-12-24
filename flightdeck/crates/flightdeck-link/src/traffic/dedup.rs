@@ -13,8 +13,8 @@ use super::{
     SOURCE_MASK_GDL90, SOURCE_MASK_INTERNET, SOURCE_MASK_PANEL, SOURCE_MASK_REPLAY_SIM,
     SurveillanceSourceCounts, TrafficDisplayTarget,
 };
-use crate::telemetry::FEET_TO_METRES;
 use crate::traffic::projection::vertical_trend_arrow;
+use flightdeck_ownship::telemetry::FEET_TO_METRES;
 use std::collections::BTreeMap;
 use world::surveillance::{
     AddressNamespace, DeliveryPath, ObservationOrigin, TrackKey, TrackPhase, TrackSnapshot,

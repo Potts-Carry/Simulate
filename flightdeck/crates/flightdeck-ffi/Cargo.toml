@@ -25,6 +25,7 @@ flightdeck-core = { path = "../flightdeck-core" }
 flightdeck-link = { path = "../flightdeck-link" }
 flightdeck-map = { path = "../flightdeck-map" }
 flightdeck-notam = { path = "../flightdeck-notam" }
+flightdeck-ownship = { path = "../flightdeck-ownship" }
 flightdeck-planning = { path = "../flightdeck-planning" }
 flightdeck-store = { path = "../flightdeck-store" }
 icao-fpl = { path = "../icao-fpl" }

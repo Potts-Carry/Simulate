@@ -2,7 +2,7 @@
 //! distance-aware altitude tagging for fused `world-surveillance` traffic targets.
 
 use super::{METRES_PER_NM, TrafficDisplayTarget, TrafficThreat};
-use crate::telemetry::{FEET_TO_METRES, OwnshipState};
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, OwnshipState};
 use world_core::{GeodeticPosition, LocalTangentPlane};
 
 /// Lightweight landing-runway bounding box passed from `flightdeck-core` without coupling

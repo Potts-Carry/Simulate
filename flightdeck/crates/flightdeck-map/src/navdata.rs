@@ -43,7 +43,7 @@ use symbology::{
     select_viewport_features_with_filter,
 };
 
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 
 /// Viewport rendering query parameters bundled cleanly for FFI & callers.
 #[derive(Clone, Copy, Debug)]

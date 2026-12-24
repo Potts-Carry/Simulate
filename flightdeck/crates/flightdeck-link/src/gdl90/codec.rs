@@ -1,11 +1,11 @@
 //! GDL-90 binary payload encoders and decoders (`0x00`, `0x0A`, `0x0B`, `0x14`, `0x65`).
 
-use crate::error::FlightDeckError;
 use crate::gdl90::{
     ESCAPE_BYTE, ESCAPE_XOR, FLAG_BYTE, Gdl90AhrsReport, Gdl90Message, Gdl90ParticipantReport,
     crc16_gdl90,
 };
-use crate::telemetry::FEET_TO_METRES;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::FEET_TO_METRES;
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 /// Encodes a GDL-90 `0x00` Heartbeat framed packet.

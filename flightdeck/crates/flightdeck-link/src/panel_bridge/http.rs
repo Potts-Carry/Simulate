@@ -9,7 +9,7 @@ use super::fpl_format::{
     parse_external_flight_plan,
 };
 use crate::connext::plan::json_escape;
-use crate::telemetry::RouteWaypoint;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 
 const MAX_HTTP_BODY_BYTES: usize = 256 * 1024;
 const MAX_ACTIVE_HTTP_PEERS: usize = 8;

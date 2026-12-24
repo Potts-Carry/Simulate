@@ -2,7 +2,7 @@
 
 use super::dedup::delivery_precedence;
 use super::{METRES_PER_NM, TrafficDisplayTarget};
-use crate::telemetry::KNOTS_TO_MPS;
+use flightdeck_ownship::telemetry::KNOTS_TO_MPS;
 use std::collections::BTreeMap;
 use world::surveillance::{
     AirGroundState, PositionObservation, TimeBasis, TrackSnapshot, TrafficObservation,

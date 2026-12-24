@@ -25,7 +25,7 @@ use airmass_geojson::{FeatureDelta, Wgs84Position, encode_feature_delta, map_sna
 pub use advisories::{AreaAdvisory, AreaAdvisoryKind};
 pub use map_geojson::MapAdvisoryRenderParams;
 
-use crate::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 
 const SOURCE_FISB_ID: &str = "fisb-uat";
 const SOURCE_AWC_ID: &str = "awc-live";

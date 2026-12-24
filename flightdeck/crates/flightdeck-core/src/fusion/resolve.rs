@@ -3,8 +3,8 @@
 
 use super::{AttitudeFusionMode, GRAVITY_MPS2, OwnshipSensorFusion};
 use crate::session::TelemetrySourceMode;
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
 use world_core::DecimalYear;
 
 const EXTERNAL_FIX_FRESH_MS: f64 = 5_000.0;

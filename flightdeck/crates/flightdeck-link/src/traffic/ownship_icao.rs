@@ -3,7 +3,7 @@
 
 use super::SurveillanceSourceCounts;
 use super::projection::ProjectedRelative;
-use crate::telemetry::{FEET_TO_METRES, OwnshipIdentity};
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, OwnshipIdentity};
 use world::surveillance::{AddressNamespace, DeliveryPath, TrackSnapshot};
 
 /// Valid 24-letter FAA registration suffix alphabet (excludes `'I'` and `'O'`).

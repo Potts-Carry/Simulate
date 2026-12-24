@@ -5,10 +5,10 @@ use super::state::{
     SsiOrientationMode, SsiState,
 };
 use crate::hwd_config::HwdCockpitConfig;
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{OwnshipState, RouteWaypoint};
 use flightdeck_link::traffic::{SOURCE_MASK_PANEL, TrafficDisplayTarget};
 use flightdeck_map::airspace::AirspaceRenderVolume;
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{OwnshipState, RouteWaypoint};
 use serde::{Deserialize, Serialize};
 use world_core::{GeodeticPosition, LocalTangentPlane};
 

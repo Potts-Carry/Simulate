@@ -16,6 +16,7 @@ flightbag-airports = { workspace = true }
 flightbag-core = { workspace = true }
 flightdeck-link = { workspace = true }
 flightdeck-map = { workspace = true }
+flightdeck-ownship = { workspace = true }
 flightdeck-notam = { workspace = true }
 flightdeck-planning = { workspace = true }
 flightdeck-store = { workspace = true }

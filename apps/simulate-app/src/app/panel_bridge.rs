@@ -8,8 +8,9 @@ use flightdeck_link::connext::device::DeviceAuthMode;
 use flightdeck_link::gdl90::Gdl90ParticipantReport;
 use flightdeck_link::panel_bridge::{
     PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, decode_hex_seed_48,
-    earth_mag_var_east_deg, participant_reports_from_surveillance,
+    participant_reports_from_surveillance,
 };
+use flightdeck_ownship::planet::earth_mag_var_east_deg;
 use glam::DVec3;
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame, ecef_to_geodetic};
 use sim_indicate::pressure_altitude_m;

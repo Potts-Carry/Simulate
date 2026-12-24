@@ -6,7 +6,7 @@ use core::slice;
 use flightdeck_link::connext::plan::{
     decode_fpn_route, encode_fpn_coord, encode_fpn_ri_body, validate_fpn_ri_body,
 };
-use flightdeck_link::telemetry::RouteWaypoint;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 use icao_fpl::briefing_payload::{build_area_briefing_payload, build_route_briefing_payload};
 use icao_fpl::exchange::{
     ExportWaypoint, export_garmin_fpl_xml, parse_comment_metadata, parse_route_text_or_url,

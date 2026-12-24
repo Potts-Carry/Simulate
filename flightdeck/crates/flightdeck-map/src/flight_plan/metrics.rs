@@ -154,7 +154,7 @@ pub fn compute_cross_track_nm(
 /// Returns WMM2025 magnetic declination in degrees (East positive, so `mag = true - variation`).
 #[must_use]
 pub fn approx_magnetic_variation_deg(lat_deg: f64, lon_deg: f64) -> f64 {
-    flightdeck_link::panel_bridge::earth_mag_var_east_deg(lat_deg, lon_deg, 0.0)
+    flightdeck_ownship::planet::earth_mag_var_east_deg(lat_deg, lon_deg, 0.0)
 }
 
 /// Converts a bearing from magnetic to true north, `0.0..360.0`, given the variation east.

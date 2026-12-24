@@ -9,7 +9,7 @@ use super::plan::{encode_fpn_rp_active_leg_record, encode_fpn_rp_route_record, p
 use super::telemetry_encode::encode_device_info_record;
 use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND, MARKER, TRAFFIC_KIND};
 use super::{encode_control_record, encode_data_record};
-use crate::telemetry::RouteWaypoint;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 
 const DEFAULT_DEVICE_INFO: (&str, &str, &str, &str) =
     ("1.00", "SIMPANEL01", "Simulate Panel", "006-SIM00-01");

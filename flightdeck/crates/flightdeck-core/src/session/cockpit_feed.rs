@@ -11,7 +11,7 @@ use flightdeck_link::cockpit_feed::derive_cockpit_feed_key;
 use flightdeck_link::cockpit_feed::{
     COCKPIT_FEED_KEY_LEN, ReplayTracker, STATE_FRAME_LEN, uid_hash_hex,
 };
-use flightdeck_link::telemetry::{OwnshipState, TelemetryGroup};
+use flightdeck_ownship::telemetry::{OwnshipState, TelemetryGroup};
 use zeroize::Zeroizing;
 
 pub(super) const PANEL_AHRS_FRESH_MS: u64 = 2_500;
@@ -223,7 +223,7 @@ impl FlightDeckSession {
     pub(super) fn snapshot_frame_traffic(
         &mut self,
         fused_own: &OwnshipState,
-        extra_ids: &[flightdeck_link::telemetry::OwnshipIdentity],
+        extra_ids: &[flightdeck_ownship::telemetry::OwnshipIdentity],
         agl_ft: Option<f64>,
         approach: Option<&flightdeck_map::terrain::runways::ApproachRunwaySelection>,
         now_ms: u64,

@@ -11,6 +11,7 @@ members = [
     "flightdeck/crates/flightdeck-link",
     "flightdeck/crates/flightdeck-map",
     "flightdeck/crates/flightdeck-notam",
+    "flightdeck/crates/flightdeck-ownship",
     "flightdeck/crates/flightdeck-pilotage",
     "flightdeck/crates/flightdeck-planning",
     "flightdeck/crates/flightdeck-store",
@@ -101,6 +102,7 @@ sim-flight-chain = { path = "adapters/sim-flight-chain" }
 flightdeck-briefing = { path = "flightdeck/crates/flightdeck-briefing" }
 flightdeck-link = { path = "flightdeck/crates/flightdeck-link" }
 flightdeck-map = { path = "flightdeck/crates/flightdeck-map" }
+flightdeck-ownship = { path = "flightdeck/crates/flightdeck-ownship" }
 flightdeck-notam = { path = "flightdeck/crates/flightdeck-notam" }
 flightdeck-planning = { path = "flightdeck/crates/flightdeck-planning" }
 flightdeck-store = { path = "flightdeck/crates/flightdeck-store" }

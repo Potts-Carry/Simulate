@@ -1,5 +1,5 @@
 use crate::terrain::runways::build_airport_runways_geojson;
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 
 #[test]
 fn emits_iac_centerline_linestrings_for_paved_midzoom_symbols() {

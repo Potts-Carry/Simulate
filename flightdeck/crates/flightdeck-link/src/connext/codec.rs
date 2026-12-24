@@ -6,8 +6,8 @@ use super::auth::encode_fpl_filetype_negotiation;
 use super::plan::decode_fpn_route;
 use super::{CONTROL_HEADER, CONTROL_KIND, ConnextEvent, DATA_HEADER, DATA_KIND, MARKER};
 use crate::connext::nmea::ConnextTrafficTarget;
-use crate::error::FlightDeckError;
-use crate::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
 
 /// Live packet, CXP, and flight-plan diagnostic counters tracked by [`super::ConnextIngestor`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

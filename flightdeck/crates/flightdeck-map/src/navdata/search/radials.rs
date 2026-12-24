@@ -3,7 +3,7 @@
 use core::f64::consts::PI;
 
 use flightbag::AirportDatabase;
-use flightdeck_link::panel_bridge::earth_mag_var_east_deg;
+use flightdeck_ownship::planet::earth_mag_var_east_deg;
 use glam::DVec3;
 
 use super::super::simwpt::{NavPointKind, NavPointRecord, SimWptIndex};

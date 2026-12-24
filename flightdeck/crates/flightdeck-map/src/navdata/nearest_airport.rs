@@ -1,7 +1,7 @@
 //! The airport nearest a position, as a guess at where a flight has landed.
 
 use flightbag_core::airport::AerodromeTier;
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 
 use super::NavdataStore;
 use super::builtin_airports::PickedAirport;

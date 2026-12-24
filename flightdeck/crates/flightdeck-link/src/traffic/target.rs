@@ -11,7 +11,7 @@ use super::{
     METRES_PER_NM, SurveillanceSourceCounts, TrafficCoordinator, TrafficDisplayTarget,
     TrafficThreat,
 };
-use crate::telemetry::{FEET_TO_METRES, KNOTS_TO_MPS, OwnshipIdentity, OwnshipState};
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, KNOTS_TO_MPS, OwnshipIdentity, OwnshipState};
 use world::surveillance::TrackSnapshot;
 use world::traffic::{Ownship, TrafficRefusal};
 

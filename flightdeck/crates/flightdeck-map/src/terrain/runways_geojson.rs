@@ -4,7 +4,7 @@
 use crate::airspace::query::{CommFrequencyJson, comm_records_to_json};
 use flightbag::{AirportRecord, FrequencyRole, VerticalDatum};
 use flightbag_core::{CommFrequencyRecord, CommFrequencyRole, CommIndex};
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 
 /// Generates a GeoJSON `FeatureCollection` of surveyed airport runways (surface polygons, perimeter outlines,
 /// centerlines, threshold bars, approach lead-in lines, and designator labels) from

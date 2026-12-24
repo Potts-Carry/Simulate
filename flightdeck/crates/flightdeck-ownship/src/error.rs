@@ -1,4 +1,4 @@
-//! Typed error hierarchy for `flightdeck-link`.
+//! Typed error hierarchy of the flight deck crates.
 
 use thiserror::Error;
 

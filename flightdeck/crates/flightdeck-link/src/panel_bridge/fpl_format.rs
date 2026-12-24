@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::connext::plan::{decode_fpn_waypoints, json_escape};
-use crate::telemetry::RouteWaypoint;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 
 /// Formats `waypoints` as a ForeFlight deep-link URL (`foreflightmobile://maps/search?q=...`).
 #[must_use]

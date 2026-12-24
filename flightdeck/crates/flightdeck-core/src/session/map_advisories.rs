@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::FlightDeckSession;
 use flightdeck_link::airmass::{AreaAdvisory, AreaAdvisoryKind};
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_planning::advisories::{
     Advisory, AdvisoryBase, AdvisoryTop, Hazard, parse_gairmets, parse_sigmets,
 };

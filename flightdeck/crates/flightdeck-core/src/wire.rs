@@ -6,10 +6,10 @@
 
 use crate::instruments::VerifiedGlyphPack;
 use crate::session::FlightDeckFrameSnapshot;
-use flightdeck_link::error::FlightDeckError;
 use flightdeck_link::traffic::{OwnshipFlightPhase, TrafficDisplayTarget};
 use flightdeck_map::airspace::AirspaceRenderVolume;
 use flightdeck_map::terrain::{RunwayOverlay3D, TerrainMesh};
+use flightdeck_ownship::error::FlightDeckError;
 
 /// Magic header bytes for an encoded [`FlightDeckFrameSnapshot`].
 pub const FRAME_WIRE_MAGIC: &[u8; 4] = b"FDKF";

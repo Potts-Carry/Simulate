@@ -380,8 +380,8 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
     Ok(())
 }
 
-fn kdov_kewr_route() -> Vec<flightdeck_link::telemetry::RouteWaypoint> {
-    use flightdeck_link::telemetry::RouteWaypoint;
+fn kdov_kewr_route() -> Vec<flightdeck_ownship::telemetry::RouteWaypoint> {
+    use flightdeck_ownship::telemetry::RouteWaypoint;
     vec![
         RouteWaypoint {
             ident: "KDOV".into(),

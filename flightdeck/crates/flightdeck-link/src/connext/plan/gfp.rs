@@ -2,8 +2,8 @@
 //! and raw `FPN/RI` validation helpers.
 
 use super::parse_fpn_coord;
-use crate::error::FlightDeckError;
-use crate::telemetry::RouteWaypoint;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 
 /// Structured route and procedure tags decoded from a Garmin `FPN/RP:` or `FPN/RI:` payload.
 #[derive(Clone, Debug, Default, PartialEq)]

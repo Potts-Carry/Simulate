@@ -134,7 +134,7 @@ fn off_nose_glance_projects_horizon_compass_into_attitude_layer() {
         ..OwnshipState::default()
     };
     own.clock
-        .mark(flightdeck_link::TelemetryGroup::Attitude, 10);
+        .mark(flightdeck_ownship::TelemetryGroup::Attitude, 10);
     suite.prepare_hud_state(
         &own,
         &PlanetaryReference::earth_wgs84_egm96(),

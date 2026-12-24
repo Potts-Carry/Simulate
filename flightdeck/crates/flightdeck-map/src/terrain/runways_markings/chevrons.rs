@@ -2,7 +2,7 @@
 //! FAA AC 150/5340-1M ground-draped runway markings.
 
 use flightbag::{AirportRecord, VerticalDatum};
-use flightdeck_link::planet::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
+use flightdeck_ownship::planet::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 use glam::DVec3;
 
 use super::super::runways_iac::{append_line_feature, append_ring_polygon_feature, strip_ring};
