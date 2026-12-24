@@ -173,7 +173,7 @@ pub fn tilt_axes_for_orientation(
 )]
 #[derive(Debug, Clone, Copy)]
 pub struct TouchUiSnapshot {
-    /// Whether the Flight Hub overlay is currently open.
+    /// Whether the Flight Hub, or the flat page of the cockpit, covers the window.
     pub hub_open: bool,
     /// Current throttle lever norm (`0.0..=1.0`).
     pub throttle_norm: f64,

@@ -324,6 +324,7 @@ impl VerifyHarness {
                 show_cockpit_interior: self.rig.shows_cockpit_interior(),
                 glance: true,
                 storm_radars: self.flight.radar_controls(),
+                flat_page: None,
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,

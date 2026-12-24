@@ -294,6 +294,7 @@ impl Default for MenuStatus {
                 show_cockpit_interior: true,
                 glance: true,
                 storm_radars: None,
+                flat_page: None,
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
@@ -325,4 +326,7 @@ pub struct CockpitStatus {
     pub glance: bool,
     /// The storm radars' panels, on a type that carries them.
     pub storm_radars: Option<crate::flight::StormRadarControls>,
+    /// Whether the flat page of the cockpit is open, on an aircraft whose systems give it
+    /// one.
+    pub flat_page: Option<bool>,
 }

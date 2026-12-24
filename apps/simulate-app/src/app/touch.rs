@@ -192,7 +192,9 @@ impl FlightApp {
     /// EFB tap/pan, or single-finger cockpit/chase camera look.
     pub(super) fn touch_event(&mut self, event_loop: &ActiveEventLoop, touch: Touch) {
         let pos = self.window_pos_to_surface([touch.location.x, touch.location.y]);
-        if self.panel_touched(touch.id, touch.phase, pos) {
+        if self.page_touched(touch.id, touch.phase, pos)
+            || self.panel_touched(touch.id, touch.phase, pos)
+        {
             return;
         }
         match touch.phase {

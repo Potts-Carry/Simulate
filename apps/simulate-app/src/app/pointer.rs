@@ -1,5 +1,5 @@
 //! Mouse routing: with the hub open, its widgets and its live 3D preview; with the hub
-//! closed, the cockpit's EFB.
+//! closed, the flat page of the cockpit when it is open, and else the cockpit's EFB.
 
 use winit::event::MouseScrollDelta;
 use winit::event_loop::ActiveEventLoop;
@@ -47,6 +47,8 @@ pub enum PointerDrag {
     },
     /// Something on the panel of installed avionics, which knows what the cursor has hold of.
     Panel,
+    /// Something on the flat page of the cockpit, which knows it too.
+    Page,
 }
 
 impl FlightApp {
@@ -89,6 +91,7 @@ impl FlightApp {
                 });
             }
             Some(PointerDrag::Panel) => self.panel_dragged(position),
+            Some(PointerDrag::Page) => self.page_dragged(position),
             None => {}
         }
         self.cursor_px = position;
@@ -100,7 +103,7 @@ impl FlightApp {
 
     pub(super) fn mouse_pressed(&mut self, event_loop: &ActiveEventLoop) {
         if !self.esc_menu.is_open() {
-            if self.warmup_pressed() {
+            if self.warmup_pressed() || self.page_pressed() {
                 return;
             }
             if !self.efb_pressed()
@@ -133,6 +136,7 @@ impl FlightApp {
     pub(super) fn mouse_released(&mut self) {
         match self.hub.drag.take() {
             Some(PointerDrag::Panel) => self.panel_released(),
+            Some(PointerDrag::Page) => self.page_released(),
             Some(PointerDrag::Globe { origin, .. }) if self.esc_menu.is_open() => {
                 self.release_globe(origin, self.cursor_px);
             }
@@ -154,7 +158,7 @@ impl FlightApp {
             MouseScrollDelta::PixelDelta(p) => -p.y / WHEEL_PIXELS_PER_ROW,
         };
         if !self.esc_menu.is_open() {
-            let _taken = self.efb_wheel(rows) || self.panel_wheel(rows);
+            let _taken = self.page_wheel(rows) || self.efb_wheel(rows) || self.panel_wheel(rows);
             return;
         }
         if self.cursor_in_preview() {

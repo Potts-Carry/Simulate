@@ -93,6 +93,8 @@ pub enum CockpitAction {
     ToggleAntiIce,
     /// `9`: toggle EFB lateral/vertical autopilot guidance (`AP NAV` / `AP OFF`).
     ToggleAutopilot,
+    /// `Backspace`: open or close the flat page of the cockpit of an aircraft with systems.
+    ToggleCockpitPage,
     /// `Enter`: press cockpit COM1 PTT once for FAA AIM 2-1-8 Pilot-Controlled Lighting.
     KeyCom1Ptt,
 }
@@ -171,6 +173,7 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
         KeyCode::Quote => Some(CockpitAction::SyncBaroQnh),
         KeyCode::Backquote => Some(CockpitAction::ToggleAntiIce),
         KeyCode::Digit9 => Some(CockpitAction::ToggleAutopilot),
+        KeyCode::Backspace => Some(CockpitAction::ToggleCockpitPage),
         KeyCode::Enter => Some(CockpitAction::KeyCom1Ptt),
         _ => None,
     }
@@ -265,6 +268,7 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
         | CockpitAction::SyncBaroQnh
         | CockpitAction::ToggleAntiIce
         | CockpitAction::ToggleAutopilot
+        | CockpitAction::ToggleCockpitPage
         | CockpitAction::KeyCom1Ptt => {}
     });
 }
