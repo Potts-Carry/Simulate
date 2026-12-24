@@ -420,10 +420,6 @@ impl FlightApp {
             return;
         }
         self.remote.telemetry_age_s = 0.0;
-        if self.flight.drone_hears_operator() == Some(false) {
-            // The radio that carries orders up carries the telemetry down.
-            return;
-        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let has_tcp = self
@@ -436,7 +432,9 @@ impl FlightApp {
                 .pilotage_sidecar
                 .as_ref()
                 .is_some_and(SimVideoSidecar::is_connected);
-            if !has_tcp && !has_sidecar {
+            // The radio that carries orders up carries the telemetry down.
+            let silent = self.flight.drone_hears_operator() == Some(false);
+            if silent || (!has_tcp && !has_sidecar) {
                 return;
             }
             let state = self.flight.display_vehicle_state();
