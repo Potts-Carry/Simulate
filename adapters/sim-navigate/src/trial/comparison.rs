@@ -146,6 +146,6 @@ fn baseline(report: &SetReport, reports: &[SetReport]) -> Option<Baseline> {
         set: best.name.clone(),
         horizontal_rms_m: theirs,
         horizontal_rms_change_m: own - theirs,
-        horizontal_rms_ratio: (theirs > 0.0).then(|| own / theirs),
+        horizontal_rms_ratio: (theirs > 0.0).then_some(own / theirs),
     })
 }

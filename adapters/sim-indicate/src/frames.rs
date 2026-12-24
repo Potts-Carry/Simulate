@@ -119,7 +119,7 @@ pub fn heading_rate_rad_s(display_to_ned: DQuat, rate_display_rad_s: DVec3) -> O
     let cos_pitch = pitch.cos();
     let (sin_bank, cos_bank) = bank.sin_cos();
     (cos_pitch >= MIN_NOSE_HORIZONTAL)
-        .then(|| (rate_display_rad_s.y * sin_bank + rate_display_rad_s.z * cos_bank) / cos_pitch)
+        .then_some((rate_display_rad_s.y * sin_bank + rate_display_rad_s.z * cos_bank) / cos_pitch)
 }
 
 /// The `f32` quaternion Indicate reads.

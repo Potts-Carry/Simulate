@@ -7185,7 +7185,6 @@ dependencies = [
  "image",
  "openusd",
  "serde_json",
- "syspack",
  "thiserror 2.0.21",
 ]
 
