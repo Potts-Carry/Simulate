@@ -39,6 +39,9 @@ pub enum AppSimError {
     /// The radio navigation receivers could not listen.
     #[error("the navigation radios failed")]
     NavigationRadio(#[from] sim_navaids::NavaidError),
+    /// The drone's radio link could not be worked out.
+    #[error("the X500's radio link failed")]
+    Datalink(#[from] sim_rf::RfError),
     /// The transponder or the traffic receiver could not listen.
     #[error("the transponder band failed")]
     Transponder(#[from] sim_transponder::TransponderError),

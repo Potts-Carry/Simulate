@@ -21,11 +21,13 @@ use super::jsbsim::{build_jsbsim_fdm, step_jsbsim_with_force};
 use crate::{
     error::AppSimError, weather_rig::SharedWeatherField, world_surface::WorldSurfaceHandle,
 };
+use datalink::Datalink;
 use plant::{
     GimbalState, RemoteMode, clamp_vel_lead, position_command, remote_guidance_cmd,
     velocity_command,
 };
 
+mod datalink;
 mod plant;
 #[cfg(test)]
 mod tests;
@@ -61,6 +63,7 @@ pub struct AviateX500Rig {
     yaw_rad: f32,
     remote: RemoteMode,
     gimbal: GimbalState,
+    datalink: Datalink,
     last_rotor_speeds_rad_s: [f64; 4],
     seq: u32,
 }
@@ -143,6 +146,7 @@ pub(super) fn build_aviate_x500_with_ground(
         yaw_rad: wrap_pi_f32(heading_rad as f32),
         remote: RemoteMode::None,
         gimbal: GimbalState::default(),
+        datalink: Datalink::new(origin),
         last_rotor_speeds_rad_s: [0.0; 4],
         seq: 0,
     })
@@ -383,6 +387,7 @@ pub struct X500Snapshot {
     yaw_rad: f32,
     remote: RemoteMode,
     gimbal: GimbalState,
+    datalink: Datalink,
 }
 
 /// Rewindable state of an [`AviateFixedWingRig`]; the flight controller is rebuilt on restore.
@@ -410,6 +415,7 @@ impl AviateX500Rig {
             yaw_rad: self.yaw_rad,
             remote: self.remote,
             gimbal: self.gimbal,
+            datalink: self.datalink,
         }
     }
 
@@ -440,6 +446,7 @@ impl AviateX500Rig {
         self.yaw_rad = snap.yaw_rad;
         self.remote = snap.remote;
         self.gimbal = snap.gimbal;
+        self.datalink = snap.datalink;
         self.seq = 0;
         Ok(())
     }

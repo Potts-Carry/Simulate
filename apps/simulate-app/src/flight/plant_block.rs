@@ -11,6 +11,7 @@ use sim_core::{
     TurbulenceInput, TurbulenceSnapshot, VehicleState,
 };
 use sim_geo::{BodyEllipsoid, LocalFrame, UtcTime, ecef_to_geodetic};
+use sim_rf::{RfScene, SceneryTerrain};
 use tracing::error;
 
 use crate::error::AppSimError;
@@ -46,6 +47,14 @@ impl PlantBlockSnapshot {
         }
     }
 }
+
+/// Sticks that nobody touches.
+const HANDS_OFF: ControlInputs = ControlInputs {
+    pitch: 0.0,
+    roll: 0.0,
+    yaw: 0.0,
+    throttle: 0.5,
+};
 
 /// Queued flight-control command forwarded onto `AviateX500Rig` at the start of the next step.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -213,6 +222,21 @@ impl PlantBlock {
         }
     }
 
+    /// Carries the X500's radio link through one step, over the ground that lies between the
+    /// drone and its operator.
+    fn step_datalink(&mut self) -> Result<(), BlockError> {
+        let Some(rig) = self.plant.x500_mut() else {
+            return Ok(());
+        };
+        let air = self.weather.world();
+        let outcome = rig.step_datalink(RfScene {
+            air: air.as_ref(),
+            surface: &SceneryTerrain(&*self.surface.read()),
+            utc: self.utc,
+        });
+        outcome.map_err(|source| self.refuse(source.into()))
+    }
+
     fn step_environment(&mut self, input: &ControlInputs) -> Result<(), BlockError> {
         let state = self.plant.state();
         let geo = ecef_to_geodetic(state.position_ecef);
@@ -332,9 +356,12 @@ impl Block for PlantBlock {
         {
             rig.set_gimbal_state(pan, tilt, roll, zoom);
         }
+        self.step_datalink()?;
         if let Some(rig) = self.plant.x500_mut() {
             let queued: Vec<X500Command> = self.pending_x500.borrow_mut().drain(..).collect();
-            for cmd in queued {
+            // What the operator sends over a lost link never arrives.
+            let hears = rig.hears_operator();
+            for cmd in queued.into_iter().filter(|_| hears) {
                 match cmd {
                     X500Command::ToggleArm => rig.set_armed(!rig.is_armed()),
                     X500Command::SetArmed(armed) => rig.set_armed(armed),
@@ -353,6 +380,8 @@ impl Block for PlantBlock {
             self.plant.set_page_target_cycle(cycle);
         }
         self.step_environment(input)?;
+        let deaf = self.plant.x500().is_some_and(|rig| !rig.hears_operator());
+        let input = if deaf { &HANDS_OFF } else { input };
         match self.plant.step(*input, &self.surface) {
             Ok(()) => {
                 self.utc = self.utc.advanced_by(self.plant.period().as_seconds());

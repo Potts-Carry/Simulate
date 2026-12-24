@@ -6,7 +6,7 @@ use sim_flight_chain::C172_RATE_HZ;
 use sim_geo::{Geodetic, UtcTime};
 use sim_scenario::ScenarioProfile;
 
-use super::{PlantBlock, PlantBlockSnapshot};
+use super::{PlantBlock, PlantBlockSnapshot, X500Command};
 use crate::vehicles::{AutopilotC172, FreeFlightPlant, FreeFlightVehicle};
 use crate::world_surface::WorldSurfaceHandle;
 
@@ -159,4 +159,82 @@ fn a_parked_hand_flown_c172_stands_and_answers_its_switches() {
         assert!(rolled > 10.0, "{vehicle:?}: it rolled {rolled} m");
         assert!(block.plant().articulation(0.0).flap_deg < 1.0);
     }
+}
+
+/// An X500 in the air whose operator stands at `operator`, after a second and a half in which
+/// neither end hears the other if they are too far apart.
+fn drone_operated_from(operator: Geodetic) -> PlantBlock {
+    let mut plant = FreeFlightPlant::new_at(
+        FreeFlightVehicle::AviateX500Direct,
+        aloft(),
+        HEADING_RAD,
+        FIELD_M,
+        test_utc(),
+    )
+    .unwrap();
+    plant.x500_mut().unwrap().operate_from(operator);
+    let mut block = PlantBlock::new(plant, WorldSurfaceHandle::new());
+    run_for(&mut block, 1.5, neutral());
+    block
+}
+
+fn neutral() -> ControlInputs {
+    ControlInputs {
+        throttle: 0.5,
+        ..ControlInputs::default()
+    }
+}
+
+fn run_for(block: &mut PlantBlock, seconds: f64, controls: ControlInputs) {
+    let steps = (seconds / block.period().as_seconds()).round() as usize;
+    for _ in 0..steps {
+        block.step(&controls).unwrap();
+    }
+}
+
+fn armed(block: &PlantBlock) -> bool {
+    block.plant().x500().unwrap().is_armed()
+}
+
+/// Speed over the ground after two seconds of full forward stick, m/s.
+fn dash_m_s(block: &mut PlantBlock) -> f64 {
+    let forward = ControlInputs {
+        pitch: -1.0,
+        ..neutral()
+    };
+    run_for(block, 2.0, forward);
+    let down = sim_geo::LocalFrame::at(&aloft()).ecef_to_ned_vector(block.output().velocity_ecef);
+    down.truncate().length()
+}
+
+#[test]
+fn a_drone_in_reach_obeys_its_operator() {
+    let mut block = drone_operated_from(aloft());
+    assert!(armed(&block));
+    assert!(dash_m_s(&mut block) > 3.0);
+    block.queue_x500_command(X500Command::SetArmed(false));
+    run_for(&mut block, 0.1, neutral());
+    assert!(!armed(&block));
+}
+
+#[test]
+fn a_drone_out_of_reach_hears_neither_sticks_nor_commands() {
+    let far = Geodetic::from_degrees(41.5, -75.5244, 0.0);
+    let mut block = drone_operated_from(far);
+    assert!(!block.plant().x500().unwrap().hears_operator());
+    block.queue_x500_command(X500Command::SetArmed(false));
+    run_for(&mut block, 0.1, neutral());
+    assert!(armed(&block), "an order it never heard");
+    let snapshot = block.snapshot();
+    let deaf_m_s = dash_m_s(&mut block);
+    assert!(
+        deaf_m_s < 1.0,
+        "{deaf_m_s:.1} m/s on a stick it does not feel"
+    );
+    block.restore(&snapshot);
+    assert!(block.take_fault().is_none());
+    assert!(
+        !block.plant().x500().unwrap().hears_operator(),
+        "the link rewinds too"
+    );
 }

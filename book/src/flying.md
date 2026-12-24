@@ -17,7 +17,7 @@ directly:
 | C172S Skyhawk SP | JSBSim, `vehicles/c172s` (`N642SP` default, `N172SP` selectable) | Control surfaces and throttle directly |
 | C172P Skyhawk II | JSBSim, `vehicles/c172p` (`D-ECJB` default, `N53295` selectable) | Control surfaces and throttle directly |
 | Lockheed P-38G Lightning | JSBSim, `vehicles/p38g` | Control surfaces and throttle directly; opens on its period panel with the HUD and glass dock hidden |
-| X500 quadrotor | Rigid body flown by Aviate's multirotor controller in-process | Velocity: stick for horizontal speed, throttle above or below centre to climb or descend, rudder for yaw rate |
+| X500 quadrotor | Rigid body flown by Aviate's multirotor controller in-process | Velocity: stick for horizontal speed, throttle above or below centre to climb or descend, rudder for yaw rate. Your commands reach it by radio: when terrain or distance cuts the link, it climbs to 60 m and flies home until it hears you again |
 | Fixed-wing fly-by-wire | JSBSim C172 flown by Aviate's fixed-wing controller in-process | Bank and pitch attitude, throttle, rudder for heading |
 | C172 on a Pilotage mission | The same JSBSim C172 and Aviate controller, commanded in MAVLink by Pilotage's host core, with Navigate's navigation sets beside it on the same sensors | Nothing: it starts in the air near Zaragoza on the first shareable link's route, Pilotage arms and flies it, and the window title shows the mission phase and each navigation set's error. Restart flies it again; it cannot be rewound |
 | Kinematic | Kinematic 6-DoF model | Direct |
