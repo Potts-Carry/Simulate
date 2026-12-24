@@ -11,6 +11,7 @@ mod ground;
 mod mass;
 mod system;
 mod weather;
+mod wired;
 
 use articulation::ArticulationNodes;
 pub use articulation::{AirframeArticulation, PropellerVisualState};
@@ -18,6 +19,7 @@ use mass::MassNodes;
 use system::SystemNodes;
 pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
 use weather::WeatherNodes;
+use wired::{WiredValues, Wiring};
 
 #[cfg(test)]
 mod tests;
@@ -128,6 +130,33 @@ pub struct JsbsimFdmSnapshot {
     cg_structural_in: DVec3,
     pub(super) weather_power_scale: f64,
     pub(super) weather_override_active: bool,
+    wired: WiredValues,
+}
+
+impl JsbsimFdmSnapshot {
+    /// The snapshot a block has before its first capture.
+    fn before_capture(system: SystemControls) -> Self {
+        Self {
+            fdm: Snapshot::new(),
+            output: VehicleState {
+                position_ecef: DVec3::ZERO,
+                velocity_ecef: DVec3::ZERO,
+                attitude: DQuat::IDENTITY,
+                angular_rate_body: DVec3::ZERO,
+            },
+            engine: EngineStatus {
+                running: false,
+                propeller_rpm: 0.0,
+            },
+            articulation: AirframeArticulation::default(),
+            system,
+            ground_version: None,
+            cg_structural_in: DVec3::ZERO,
+            weather_power_scale: 1.0,
+            weather_override_active: false,
+            wired: WiredValues::default(),
+        }
+    }
 }
 
 /// A JSBSim aircraft as a flight dynamics [`Block`], with the same input and
@@ -151,6 +180,7 @@ pub struct JsbsimFdmBlock {
     period: TickSpan,
     latest: JsbsimFdmSnapshot,
     last_ground_sync_m: Option<f64>,
+    wiring: Wiring,
 }
 
 fn fdm_error(source: jsbsim::Error) -> BlockError {
@@ -254,26 +284,9 @@ impl JsbsimFdmBlock {
             fdm,
             nodes,
             period: config.period,
-            latest: JsbsimFdmSnapshot {
-                fdm: Snapshot::new(),
-                output: VehicleState {
-                    position_ecef: DVec3::ZERO,
-                    velocity_ecef: DVec3::ZERO,
-                    attitude: DQuat::IDENTITY,
-                    angular_rate_body: DVec3::ZERO,
-                },
-                engine: EngineStatus {
-                    running: false,
-                    propeller_rpm: 0.0,
-                },
-                articulation: AirframeArticulation::default(),
-                system,
-                ground_version: None,
-                cg_structural_in: DVec3::ZERO,
-                weather_power_scale: 1.0,
-                weather_override_active: false,
-            },
+            latest: JsbsimFdmSnapshot::before_capture(system),
             last_ground_sync_m: terrain_elevation_m,
+            wiring: Wiring::default(),
         };
         block.capture(0.0)?;
         Ok(block)
@@ -355,9 +368,10 @@ impl JsbsimFdmBlock {
         })
     }
 
-    /// Restores `snapshot`, or reports that it does not fit this aircraft and
-    /// leaves the block unchanged.
+    /// Restores `snapshot`, or reports that it does not fit this aircraft or the
+    /// properties wired by [`Self::wire`], and leaves the block unchanged.
     pub fn try_restore(&mut self, snapshot: &JsbsimFdmSnapshot) -> Result<(), BlockError> {
+        self.wiring.fits(&snapshot.wired)?;
         self.fdm.restore(&snapshot.fdm).map_err(fdm_error)?;
         self.latest.clone_from(snapshot);
         Ok(())
@@ -388,7 +402,8 @@ impl JsbsimFdmBlock {
             eff_throttle,
             self.latest.system,
             self.period.as_seconds(),
-        )
+        )?;
+        self.wiring.write_held(&mut self.fdm, &self.latest.wired)
     }
 
     /// Reads the output and takes the snapshot of this instant.
@@ -425,7 +440,7 @@ impl JsbsimFdmBlock {
             self.latest.system,
             dt_s,
         )?;
-        Ok(())
+        self.wiring.read_into(&mut self.fdm, &mut self.latest.wired)
     }
 
     fn advance(&mut self, controls: ControlInputs) -> Result<(), BlockError> {
@@ -464,11 +479,11 @@ impl Block for JsbsimFdmBlock {
         self.latest.clone()
     }
 
-    /// Restores `snapshot`. One taken from a different aircraft is logged and
-    /// ignored; [`JsbsimFdmBlock::try_restore`] reports it instead.
+    /// Restores `snapshot`. One that does not fit this aircraft or its wired
+    /// properties is logged and ignored; [`JsbsimFdmBlock::try_restore`] reports it.
     fn restore(&mut self, snapshot: &JsbsimFdmSnapshot) {
         if let Err(error) = self.try_restore(snapshot) {
-            tracing::error!(%error, "JSBSim snapshot does not fit this aircraft");
+            tracing::error!(%error, "JSBSim snapshot does not fit this block");
         }
     }
 }
