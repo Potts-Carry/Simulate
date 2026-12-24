@@ -100,6 +100,8 @@ pub struct SystemControls {
     pub carb_heat: bool,
     /// Airframe & propeller de-ice system switch.
     pub deice_active: bool,
+    /// Engages the yaw damper, on aircraft whose flight controls have one.
+    pub yaw_damper: bool,
     /// The canopy's hatch and side windows. The flight model takes no drag or
     /// noise from an open canopy; this is what the airframe is drawn with.
     pub canopy: CanopyOpening,
@@ -142,6 +144,7 @@ impl SystemControls {
             pitot_heat: false,
             carb_heat: false,
             deice_active: false,
+            yaw_damper: true,
             canopy: CanopyOpening {
                 hatch: 0.0,
                 side_windows: [0.0; 2],
@@ -160,6 +163,7 @@ impl SystemControls {
             oil_shutter_norm: [0.0; 2],
             landing_light: false,
             wheel_brake_norm: 1.0,
+            yaw_damper: false,
             canopy: CanopyOpening {
                 hatch: 0.0,
                 side_windows: [0.0; 2],
@@ -211,6 +215,7 @@ pub(super) struct SystemNodes {
     coolant_flap: [Option<NodeId>; 2],
     oil_shutter: [Option<NodeId>; 2],
     trim: [Option<NodeId>; 3],
+    yaw_damper: Option<NodeId>,
     cutoff: Option<NodeId>,
     flaps: Option<NodeId>,
     gear: Option<NodeId>,
@@ -267,6 +272,7 @@ impl SystemNodes {
                 node("fcs/pitch-trim-cmd-norm")?,
                 node("fcs/yaw-trim-cmd-norm")?,
             ],
+            yaw_damper: node("fcs/yaw-damper-cmd-norm")?,
             cutoff: node("propulsion/cutoff_cmd")?,
             flaps: node("fcs/flap-cmd-norm")?,
             gear: node("gear/gear-cmd-norm")?,
@@ -391,6 +397,7 @@ impl SystemNodes {
                 controls.flaps_norm,
             ),
             (self.gear, flag(controls.gear_down)),
+            (self.yaw_damper, flag(controls.yaw_damper)),
             (self.brake_left, controls.wheel_brake_norm),
             (self.brake_right, controls.wheel_brake_norm),
             (trim_r.filter(|_| tr_roll.abs() > 1e-9), tr_roll),

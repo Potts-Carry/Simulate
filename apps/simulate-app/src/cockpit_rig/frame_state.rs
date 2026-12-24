@@ -14,7 +14,6 @@ use crate::avionics::AvionicsFrameInput;
 use crate::error::AppSimError;
 use crate::flight::Flight;
 use crate::host_guidance::StandInPilotageHost;
-use crate::map_rig::MapFrameInput;
 use crate::sky_rig::SkyFrame;
 
 impl CockpitRig {

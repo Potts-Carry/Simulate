@@ -73,7 +73,7 @@ Cockpit keys act once per press:
 | `O` | Landing light |
 | `M` | In a scenario or a spaceflight, take manual control. In free flight, cycle the magnetos: both, left, right, off |
 | `R` / `T` | Mixture richer / leaner |
-| `Q` | P-38G flap hold valve |
+| `Q` | WP-3D yaw damper, P-38G flap hold valve |
 | `I` | P-38G coolant and oil cooler flaps |
 | `Z` / `X` | P-38G feather left / right propeller |
 | `Cmd+Q` / `Super+Q` | Quit |
@@ -108,9 +108,10 @@ show the selected magnetic course.
 
 The frequency and course steps repeat when held. Seek leaves the current
 setting intact if no station is available. A manual frequency change or
-successful seek leaves `SIM RW` mode. The HSI overlay and the physical
-HSI have separate navigation sources. Radio tuning does not change the
-flight plan or steer the autopilot.
+successful seek leaves `SIM RW` mode. The HSI overlay and the HUD follow
+the flight plan while one is active, and NAV1 otherwise. Without a signal
+they keep the selected course and drop the deviation bar. Radio tuning
+does not change the flight plan or steer the autopilot.
 
 For a simulator check, put an airborne 172S northeast of Newark on
 the front course of runway 22L. Select NAV1, tune 108.70 MHz and press

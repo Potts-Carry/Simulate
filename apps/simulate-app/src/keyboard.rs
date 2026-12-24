@@ -6,6 +6,10 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 
 use crate::controls::{KeyAction, KeyBindings, THROTTLE_RATE_PER_S};
 use crate::flight::Flight;
+use crate::vehicles::FreeFlightVehicle;
+
+#[cfg(test)]
+mod tests;
 
 const FLAP_STEP: f64 = 1.0 / 3.0;
 const MIXTURE_STEP: f64 = 0.10;
@@ -60,8 +64,9 @@ pub enum CockpitAction {
     CycleSensorRealism,
     /// `J`: expand the top-right EFB moving map into the EFB tablet, or minimize it again.
     ToggleEfb,
-    /// `Q`: toggle hydraulic Fowler flap `CLOSED` hold valve (`T.O. 01-75F-1`).
-    ToggleFlapHoldValve,
+    /// `Q`: toggle the switch that only this type has: the yaw damper of the WP-3D, or the
+    /// `CLOSED` hold valve of the P-38G's hydraulic Fowler flaps (`T.O. 01-75F-1`).
+    ToggleTypeSwitch,
     /// `I`: cycle radiator coolant flaps & oil cooler shutters (`20%` → `60%` → `100%` → `0%`).
     CycleCoolingFlaps,
     /// `Z`: feather or unfeather the outermost port propeller (`85°` edge-on).
@@ -152,7 +157,7 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
         KeyCode::KeyT => Some(CockpitAction::MixtureLean),
         KeyCode::KeyN => Some(CockpitAction::CycleSensorRealism),
         KeyCode::KeyJ => Some(CockpitAction::ToggleEfb),
-        KeyCode::KeyQ => Some(CockpitAction::ToggleFlapHoldValve),
+        KeyCode::KeyQ => Some(CockpitAction::ToggleTypeSwitch),
         KeyCode::KeyI => Some(CockpitAction::CycleCoolingFlaps),
         KeyCode::KeyZ => Some(CockpitAction::ToggleFeatherLeft),
         KeyCode::KeyX => Some(CockpitAction::ToggleFeatherRight),
@@ -195,6 +200,7 @@ fn radio_key(code: KeyCode, repeat: bool) -> Option<crate::host_guidance::radio:
 /// Applies discrete aircraft [`SystemControls`](sim_core::SystemControls) actions to `flight`.
 pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) {
     let engines = flight.articulation().gauges.engine_count;
+    let damped = flight.free_vehicle() == Some(FreeFlightVehicle::JsbsimWp3d);
     flight.update_system_controls(|sys| match action {
         CockpitAction::FlapsDown => sys.flaps_norm = (sys.flaps_norm + FLAP_STEP).clamp(0.0, 1.0),
         CockpitAction::FlapsUp => sys.flaps_norm = (sys.flaps_norm - FLAP_STEP).clamp(0.0, 1.0),
@@ -215,7 +221,8 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
         CockpitAction::MixtureLean => {
             sys.mixture_norm = (sys.mixture_norm - MIXTURE_STEP).clamp(0.0, 1.0);
         }
-        CockpitAction::ToggleFlapHoldValve => sys.flap_valve_closed = !sys.flap_valve_closed,
+        CockpitAction::ToggleTypeSwitch if damped => sys.yaw_damper = !sys.yaw_damper,
+        CockpitAction::ToggleTypeSwitch => sys.flap_valve_closed = !sys.flap_valve_closed,
         CockpitAction::CycleCoolingFlaps => {
             let [cur, _] = sys.coolant_flap_norm;
             let next = if cur < 0.10 {
