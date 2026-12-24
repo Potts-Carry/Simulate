@@ -61,12 +61,14 @@ const PROCEDURES: [(&str, &str, u8, &[Part<'static>]); 8] = [
     ("KCCC", "BACK7", SID, &[("", 1, &["AWAY"])]),
 ];
 
+#[cfg(test)]
 fn pad8(s: &str) -> [u8; 8] {
     let mut out = [0_u8; 8];
     out[..s.len()].copy_from_slice(s.as_bytes());
     out
 }
 
+#[cfg(test)]
 fn database() -> CifpDatabase {
     let (mut procedures, mut transitions, mut legs) = (Vec::new(), Vec::new(), Vec::new());
     for (airport, name, kind, parts) in PROCEDURES {
@@ -156,6 +158,7 @@ fn idents(route: &[FlightPlanWaypoint]) -> String {
 }
 
 /// Follows the first word of `words` after `before`.
+#[cfg(test)]
 fn follow(before: &str, words: &str) -> Option<RouteProcedure> {
     let mut words = words.split_whitespace().map(str::to_owned);
     database().follow_route_procedure(&RouteProcedureRequest {
@@ -166,6 +169,7 @@ fn follow(before: &str, words: &str) -> Option<RouteProcedure> {
     })
 }
 
+#[cfg(test)]
 fn followed(before: &str, words: &str) -> (String, usize, Option<String>) {
     let route = follow(before, words).unwrap();
     (
@@ -369,6 +373,7 @@ fn text(route: &[FlightPlanWaypoint]) -> String {
     format_icao_route(route, None, None).route_raw
 }
 
+#[cfg(test)]
 fn star_after(mut route: Vec<FlightPlanWaypoint>) -> Vec<FlightPlanWaypoint> {
     route = database()
         .follow_route_procedure(&RouteProcedureRequest {
