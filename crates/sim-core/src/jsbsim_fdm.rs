@@ -368,9 +368,10 @@ impl JsbsimFdmBlock {
         })
     }
 
-    /// Restores `snapshot`, or reports that it does not fit this aircraft and
-    /// leaves the block unchanged.
+    /// Restores `snapshot`, or reports that it does not fit this aircraft or the
+    /// properties wired by [`Self::wire`], and leaves the block unchanged.
     pub fn try_restore(&mut self, snapshot: &JsbsimFdmSnapshot) -> Result<(), BlockError> {
+        self.wiring.fits(&snapshot.wired)?;
         self.fdm.restore(&snapshot.fdm).map_err(fdm_error)?;
         self.latest.clone_from(snapshot);
         Ok(())
@@ -478,11 +479,11 @@ impl Block for JsbsimFdmBlock {
         self.latest.clone()
     }
 
-    /// Restores `snapshot`. One taken from a different aircraft is logged and
-    /// ignored; [`JsbsimFdmBlock::try_restore`] reports it instead.
+    /// Restores `snapshot`. One that does not fit this aircraft or its wired
+    /// properties is logged and ignored; [`JsbsimFdmBlock::try_restore`] reports it.
     fn restore(&mut self, snapshot: &JsbsimFdmSnapshot) {
         if let Err(error) = self.try_restore(snapshot) {
-            tracing::error!(%error, "JSBSim snapshot does not fit this aircraft");
+            tracing::error!(%error, "JSBSim snapshot does not fit this block");
         }
     }
 }
