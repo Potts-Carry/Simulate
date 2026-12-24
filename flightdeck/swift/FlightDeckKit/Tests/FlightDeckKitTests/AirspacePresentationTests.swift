@@ -243,11 +243,13 @@ struct AirspacePresentationTests {
         )
         goodStore.setReferenceUtcOverride(nasr.effectiveFromUtc.addingTimeInterval(60))
         #expect(goodStore.validity(for: .faaNasrAirspace).isValidForUse)
-        #expect(goodStore.hasVerifiedInstalledPack(
-            authority: .faaNasrAirspace,
-            effectiveDate: nasr.effectiveDate,
-            sha256Hex: rebuiltFromSha
-        ))
+        let release = AeroDataPackStore.parseRemoteManifestEntries(Data("""
+        [{"authority": "faa_nasr", "airac_code": "\(nasr.airacCode)", "effective_date": "\(nasr.effectiveDate)",
+          "expires_date": "\(nasr.expiresDate)", "url": "file:///absent", "sha256_hex": "\(rebuiltFromSha)", "size_bytes": 1}]
+        """.utf8))
+        let choice = goodStore.choosePack(for: .faaNasrAirspace, listed: release)
+        #expect(release.count == 1)
+        #expect(choice.fetch == nil && !choice.conflict)
 
         // Without flightbag_nasr_manifest.json (the Vision Pro bundling gap), the seed cannot be
         // discovered, causing the store to attempt downloading the stripped upstream archive.

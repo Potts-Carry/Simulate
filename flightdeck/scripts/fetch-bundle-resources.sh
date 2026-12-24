@@ -6,7 +6,9 @@
 #   FLIGHTBAG_TAG=airac-2026-12-24 flightdeck/scripts/fetch-bundle-resources.sh
 #   flightdeck/scripts/fetch-bundle-resources.sh --with-generated   # also basemap/fonts/beacons
 #
-# Needs authenticated `gh` for releases. Use --force to download again. Archives
+# Needs authenticated `gh` for releases. A file that is here is kept while it equals
+# the one in the release, so a corrected pack replaces the faulty one. Without a
+# connection it is kept unchecked. Use --force to download again. Archives
 # missing NASR vertical references are rebuilt from the verified same-cycle FAA
 # subscription. FLIGHTBAG_NASR_ZIP can point to a local copy of that subscription.
 # Full iPad builds also stage the following airspace edition when published.
@@ -39,10 +41,41 @@ trap '\rm -rf "${work}"' EXIT
 
 need() { [[ "${FORCE}" -eq 1 || ! -s "${RES_DIR}/$1" ]]; }
 
+# published_sha <tag> <asset>: the digest of a release asset, empty when it is not known.
+published_sha() {
+  local list="${work}/digests-$1"
+  if [[ ! -e "${list}" ]]; then
+    gh release view "$1" -R "${FLIGHTBAG_REPO}" --json assets \
+      --jq '.assets[] | "\(.name) \(.digest // "")"' > "${list}" 2>/dev/null || : > "${list}"
+  fi
+  awk -v asset="$2" '$1 == asset { sub(/^sha256:/, "", $2); print $2 }' "${list}"
+}
+
+# matches_release <tag> <asset> <sha256>: whether a file with this digest is still the published one.
+matches_release() {
+  local published
+  published="$(published_sha "$1" "$2")"
+  if [[ -z "${published}" ]]; then
+    echo "note   $2 is not checked ($1 cannot be read or gives no digest)" >&2
+    return 0
+  fi
+  [[ "${published}" == "$3" ]]
+}
+
+sha_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+
+# airspace_matches_release <tag> <manifest>. An archive that was rebuilt here counts as the
+# release it was rebuilt from.
+airspace_matches_release() {
+  matches_release "$1" airspace.pmtiles "$(python3 -c 'import json, sys
+record = json.load(open(sys.argv[1]))["airspace_pmtiles"]
+print(record.get("rebuilt_from_sha256_hex") or record["sha256_hex"])' "$2")"
+}
+
 # fetch <tag> <asset> [dest-name]
 fetch() {
   local tag="$1" asset="$2" dest="${3:-$2}"
-  if ! need "${dest}"; then
+  if ! need "${dest}" && matches_release "${tag}" "${asset}" "$(sha_of "${RES_DIR}/${dest}")"; then
     echo "keep   ${dest}"
     return
   fi
@@ -65,7 +98,8 @@ stage_airspace() {
     [[ "$dist/airspace.pmtiles" -nt "$RES_DIR/airspace.pmtiles" ||
        "$dist/manifest.json" -nt "$RES_DIR/flightbag_nasr_manifest.json" ]]; then
     python3 "$script" "$RES_DIR" "$dist"
-  elif need airspace.pmtiles || need flightbag_nasr_manifest.json; then
+  elif need airspace.pmtiles || need flightbag_nasr_manifest.json ||
+    { [[ -z "$dist" ]] && ! airspace_matches_release "$FLIGHTBAG_TAG" "$RES_DIR/flightbag_nasr_manifest.json"; }; then
     mkdir "$work/nasr"
     RES_DIR="$work/nasr" fetch "$FLIGHTBAG_TAG" airspace.pmtiles
     RES_DIR="$work/nasr" fetch "$FLIGHTBAG_TAG" manifest.json
@@ -83,7 +117,8 @@ stage_next_airspace() {
   tag="airac-$effective"
   if [[ "$FORCE" -eq 0 && -s "$next/airspace.pmtiles" && -s "$next/flightbag_nasr_manifest.json" ]] &&
     python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1]))["effective_date"] != sys.argv[2])' \
-      "$next/flightbag_nasr_manifest.json" "$effective"; then
+      "$next/flightbag_nasr_manifest.json" "$effective" &&
+    airspace_matches_release "$tag" "$next/flightbag_nasr_manifest.json"; then
     (unset FLIGHTBAG_NASR_ZIP; python3 "$script" "$next")
     return
   fi

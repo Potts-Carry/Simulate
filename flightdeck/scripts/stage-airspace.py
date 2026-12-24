@@ -100,6 +100,8 @@ def stage(directory, source=None):
         # The iPad can recognize this exact release during sync without repeatedly
         # downloading the same archive that discarded the altitude references.
         updated["airspace_pmtiles"]["rebuilt_from_sha256_hex"] = manifest["airspace_pmtiles"]["sha256_hex"]
+        if "correction" in manifest:
+            updated["correction"] = manifest["correction"]
         (output / "manifest.json").write_text(json.dumps(updated, indent=2) + "\n")
         tile.replace(airspace)
         (output / "manifest.json").replace(manifest_path)

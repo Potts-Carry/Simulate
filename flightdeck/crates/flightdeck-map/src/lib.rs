@@ -1,5 +1,6 @@
 //! Aeronautical navigation symbology, SDF sprites, runway GeoJSON/markings, 3D airspace
-//! extrusion, terrain overlays, AIRAC cycle arithmetic, and map-hold route editing.
+//! extrusion, terrain overlays, AIRAC cycle arithmetic, the choice between the packs of a
+//! cycle, and map-hold route editing.
 
 pub mod airac;
 pub mod airspace;
@@ -10,6 +11,7 @@ pub mod flight_plan;
 pub mod georef;
 pub mod map_framing;
 pub mod navdata;
+pub mod pack_edition;
 pub mod route_editor;
 pub mod style;
 pub mod terrain;
@@ -37,6 +39,7 @@ pub use navdata::{
     DisplayMetrics, MapSymbologyScale, NavdataCycleWindow, NavdataStore, RenderedAeroSprite,
     compute_map_symbology_scale, render_aero_sprite_rgba,
 };
+pub use pack_edition::{InstalledPack, ListedPack, PackChoice, choose_pack};
 pub use route_editor::{
     OptimalInsertDisposition, RouteLegHit, RoutePointCoord, format_coordinate_ident,
     great_circle_distance_m, nearest_route_leg_hit, optimal_insertion_index, sanitize_route_ident,

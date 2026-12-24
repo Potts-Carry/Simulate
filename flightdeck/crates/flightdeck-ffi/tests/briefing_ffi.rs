@@ -11,8 +11,9 @@ use flightdeck_ffi::{
     flightdeck_briefing_runway_closure_line_on_json, flightdeck_briefing_runway_closure_lines_json,
     flightdeck_briefing_same_airport, flightdeck_briefing_same_runway_end,
     flightdeck_briefing_validate_tour_json, flightdeck_byte_buffer_free,
-    flightdeck_chart_56day_cycle_json, flightdeck_decode_aviation_text_json,
-    flightdeck_fpl_parse_comment_metadata_json, flightdeck_session_free, flightdeck_session_new_on,
+    flightdeck_chart_56day_cycle_json, flightdeck_choose_pack_json,
+    flightdeck_decode_aviation_text_json, flightdeck_fpl_parse_comment_metadata_json,
+    flightdeck_session_free, flightdeck_session_new_on,
 };
 use serde_json::{Value, json};
 
@@ -441,6 +442,23 @@ fn filter_geometry_airac_and_comment_metadata_c_abi_round_trip() {
         chart_val.get("effectiveDate").and_then(Value::as_str),
         Some("2026-10-29")
     );
+
+    let packs = json!({
+        "installed": [{"sha256": ["a"], "complete": true, "path": "/a"}],
+        "listed": [
+            {"sha256": "a", "live": true},
+            {"sha256": "b", "correction": 1, "live": false}
+        ]
+    });
+    let packs = std::ffi::CString::new(packs.to_string()).unwrap_or_default();
+    let choice = unsafe { take_utf8_and_free(flightdeck_choose_pack_json(packs.as_ptr())) };
+    let choice: Value = serde_json::from_str(&choice).unwrap_or_default();
+    assert_eq!(
+        choice,
+        json!({"installed": 0, "fetch": 1, "conflict": false})
+    );
+    let refused = unsafe { take_utf8_and_free(flightdeck_choose_pack_json(std::ptr::null())) };
+    assert!(refused.contains("InvalidArgument"), "{refused}");
 
     let comment = std::ffi::CString::new("Fix | ALT:>=3000 | TURN:FO·L").unwrap_or_default();
     let meta_str =

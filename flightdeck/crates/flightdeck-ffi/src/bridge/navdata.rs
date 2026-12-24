@@ -1,6 +1,7 @@
-//! Cycle-gated aeronautical navdata, tap picking, prefix search, AIRAC cycles, and vector sprite C-ABI bridge.
+//! Cycle-gated aeronautical navdata, tap picking, prefix search, AIRAC cycles and their packs, and vector sprite C-ABI bridge.
 
 pub mod airac_ffi;
+pub mod pack_edition_ffi;
 
 pub use airac_ffi::{flightdeck_airac_code_at_unix, flightdeck_chart_56day_cycle_json};
 

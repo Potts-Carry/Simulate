@@ -290,6 +290,7 @@ struct XrOfflinePacksSheet: View {
             let earliest = validPacks.map(\.effectiveUntilUtc).min() ?? Date()
             let allBundled = validPacks.allSatisfy(\.isBundledSeed)
             var text = (allBundled ? "Built-in, valid until " : "Valid until ") + formattedDate(earliest)
+            text += validPacks.compactMap(\.correction).map { " · \($0.note)" }.joined()
             if !store.isProductBundleSubscribed(authorities) {
                 text += " · download to keep updated"
             }
@@ -310,6 +311,7 @@ struct XrOfflinePacksSheet: View {
         switch store.validity(for: authority) {
         case let .valid(pack, _, hasNext):
             var text = (pack.isBundledSeed ? "Built-in, valid until " : "Valid until ") + formattedDate(pack.effectiveUntilUtc)
+            text += pack.correction.map { " · \($0.note)" } ?? ""
             if !store.subscriptions.products.contains(authority) {
                 text += " · download to keep updated"
             } else if hasNext {
