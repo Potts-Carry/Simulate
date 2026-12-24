@@ -1,4 +1,6 @@
-//! Camera cycling, global airports, vertical datum, and traffic heights.
+//! Camera cycling, global airports, vertical datum, and the heights and names of the traffic.
+
+use std::collections::BTreeSet;
 
 use glam::{DMat3, DQuat, DVec3};
 use sim_core::{SimInstant, VehicleState, VirtualCameraPlacement};
@@ -9,6 +11,7 @@ use sim_scenery::{AerodromeId, AirportSceneryExt, CatalogVerticalDatum, builtin_
 
 use super::SupervisorRig;
 use crate::camera_view::camera_from_virtual_spec_on;
+use crate::flight::Flight;
 
 fn idx(code: &str) -> sim_scenery::AirportIdx {
     builtin_airport_database().by_code(code).unwrap().0
@@ -246,4 +249,49 @@ fn traffic_entities_follow_the_vertical_datum_around_the_airport() {
         (pattern - 420.0).abs() < 5.0,
         "pattern traffic {pattern} m over the ARP"
     );
+}
+
+/// A name as it goes out over the air, where a registration has no dash.
+fn on_the_air(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// Everyone who sends in `profile`, published as a frame of the cockpit does it.
+fn names_on_the_air(flight: &mut Flight, profile: Option<ScenarioProfile>) -> BTreeSet<String> {
+    flight.select(profile).unwrap();
+    let mut rig = SupervisorRig::new().unwrap();
+    let npcs = flight.evaluate_npcs(rig.active_anchor_msl(profile));
+    rig.ingest_npc_transponders(&npcs, flight.now());
+    rig.advance_traffic(flight.now(), profile);
+    let truth = &rig.supervisor().truth_world().surveillance;
+    let names: BTreeSet<_> = truth
+        .snapshots()
+        .filter_map(|track| Some(on_the_air(&track.callsign.as_ref()?.value.text)))
+        .collect();
+    assert!(names.len() > npcs.len(), "{profile:?}: {names:?}");
+    names
+}
+
+/// The pilot flies under the registration of the livery. Another aircraft of that name would
+/// look like their own on a traffic display.
+#[test]
+fn no_scripted_aircraft_has_the_registration_of_a_livery() {
+    let mut flight = Flight::new().unwrap();
+    let hangar = flight.liveries();
+    let registrations: BTreeSet<_> = hangar
+        .registry()
+        .variants()
+        .flat_map(|aircraft| hangar.liveries_for(&aircraft.id))
+        .map(|livery| on_the_air(&livery.tail_code))
+        .collect();
+    assert!(!registrations.is_empty());
+    let profiles = ScenarioProfile::ALL.into_iter().map(Some);
+    for profile in [None].into_iter().chain(profiles) {
+        let names = names_on_the_air(&mut flight, profile);
+        let taken: Vec<_> = names.intersection(&registrations).collect();
+        assert!(taken.is_empty(), "{profile:?}: {taken:?}");
+    }
 }
