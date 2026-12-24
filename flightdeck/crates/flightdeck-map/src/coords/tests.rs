@@ -222,3 +222,73 @@ fn every_position_on_the_earth_has_a_well_formed_grid_reference() {
         );
     }
 }
+
+/// Metres between two positions, over a sphere, which is close enough at the size of a square.
+fn metres(a: (f64, f64), b: (f64, f64)) -> f64 {
+    crate::flight_plan::compute_leg_metrics(a.0, a.1, b.0, b.1, 6_371_000.0).distance_meters
+}
+
+#[test]
+fn a_grid_reference_is_read_as_the_middle_of_its_square() {
+    // Zones and bands have their edges here, and a square can lie across one.
+    let lats = (-80..=80)
+        .step_by(8)
+        .chain([-90, 84, 90])
+        .flat_map(|edge| [-3.3, -1e-4, 0.0, 1e-4, 2.7].map(|offset| f64::from(edge) + offset))
+        .filter(|lat| lat.abs() <= 90.0);
+    let lons: Vec<f64> = (-180..180)
+        .step_by(3)
+        .flat_map(|edge| [-1e-4, 0.0, 1e-4, 1.3].map(|offset| f64::from(edge) + offset))
+        .collect();
+    for (lat, lon) in lats.flat_map(|lat| lons.iter().map(move |lon| (lat, *lon))) {
+        let is_polar = !(-80.0..84.0).contains(&lat);
+        for (text, square_m) in values(lat, lon).iter().skip(3).zip([100.0, 10.0, 1.0]) {
+            let read = parse_mgrs(text);
+            if is_polar && square_m == 100.0 {
+                assert_eq!(read, None, "{text} also reads as a point on a radial");
+                continue;
+            }
+            let read = read.unwrap_or_else(|| panic!("reads {text}"));
+            // Half a diagonal, with room for the scale of the grid and the shape of the Earth.
+            let off = metres(read, (lat, lon));
+            assert!(off < square_m * 0.72, "{text}: {off} m from {lat} {lon}");
+        }
+    }
+}
+
+#[test]
+fn a_grid_reference_may_have_spaces_and_a_zone_of_one_digit() {
+    let written = parse_mgrs("13TDE5595174832");
+    assert!(written.is_some());
+    assert_eq!(parse_mgrs(" 13t de 55951 74832 "), written);
+    assert_eq!(parse_mgrs("4QFJ123678"), parse_mgrs("04QFJ123678"));
+    assert!(parse_mgrs("4QFJ123678").is_some());
+}
+
+#[test]
+fn text_that_is_no_whole_grid_reference_is_not_read() {
+    for text in [
+        "",
+        "13",
+        "13T",
+        "13TDE",
+        "13TDE5",
+        "13TDE55",
+        "13TDE5574",
+        "13TDE55974",
+        "13TDE559512748321",
+        "13TDE55951274832112345678901234567890",
+        "0TDE559748",
+        "61TDE559748",
+        "113TDE559748",
+        "13IDE559748",
+        "13TIE559748",
+        "13TDE55974X",
+        "13T\u{b0}E559748",
+        "YXL",
+        "YXL614811",
+        "CXL61434811",
+    ] {
+        assert_eq!(parse_mgrs(text), None, "{text}");
+    }
+}

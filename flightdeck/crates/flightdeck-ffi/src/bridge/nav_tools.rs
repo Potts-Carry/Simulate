@@ -38,7 +38,7 @@ pub extern "C" fn flightdeck_format_coordinate_options_json(
 }
 
 /// Reads a position a pilot typed, as `{ latitudeDeg, longitudeDeg, ident, isRouteText }`, or JSON
-/// `null` when the text is not a position.
+/// `null` when the text is not a position. Off the Earth it reads no MGRS.
 ///
 /// # Safety
 ///
@@ -46,9 +46,11 @@ pub extern "C" fn flightdeck_format_coordinate_options_json(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flightdeck_parse_coordinate_json(
     text_utf8: *const c_char,
+    is_earth: bool,
 ) -> FlightDeckByteBuffer {
     // SAFETY: Same contract as this function.
-    json_ok(&unsafe { read_str(text_utf8) }.and_then(parse_typed_coordinate))
+    let text = unsafe { read_str(text_utf8) };
+    json_ok(&text.and_then(|text| parse_typed_coordinate(text, is_earth)))
 }
 
 /// Identifier of the airport nearest a position, as a guess at where a flight has landed. Empty when

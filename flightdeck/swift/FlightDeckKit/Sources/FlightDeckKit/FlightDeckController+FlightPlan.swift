@@ -164,7 +164,7 @@ extension FlightDeckController {
             let rustHasCanonicalCoord = rustResults.contains {
                 $0.kind == .coordinate && ($0.region == "FRD" || $0.region == "XRAD" || $0.region == "COORD")
             }
-            if !rustHasCanonicalCoord, let coordPt = RouteAsciiInput.parseCoordinate(normalized) {
+            if !rustHasCanonicalCoord, let coordPt = RouteAsciiInput.parseCoordinate(normalized, isEarth: true) {
                 appendUnique(coordPt)
             }
             for usr in matchingUser where usr.identifier.uppercased() == normalized {
@@ -225,7 +225,7 @@ extension FlightDeckController {
         }) {
             return canonicalCoord
         }
-        if let coord = RouteAsciiInput.parseCoordinate(normalized) {
+        if let coord = RouteAsciiInput.parseCoordinate(normalized, isEarth: primaryBody == .earth) {
             return coord
         }
         if let exact = matches.first(where: { $0.identifier == normalized }) {

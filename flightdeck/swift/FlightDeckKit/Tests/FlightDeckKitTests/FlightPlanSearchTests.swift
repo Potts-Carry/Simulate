@@ -78,7 +78,7 @@ struct FlightPlanSearchTests {
         )
         #expect(sorted.map(\.identifier) == ["KLNS", "KLNN", "PALB"])
 
-        let coord = RouteAsciiInput.parseCoordinate("40.58/-74.70")
+        let coord = RouteAsciiInput.parseCoordinate("40.58/-74.70", isEarth: true)
         #expect(coord != nil)
         if let coord {
             let withCoord = NavigationDatabaseIndex.sortSearchCandidates(
@@ -137,16 +137,16 @@ struct FlightPlanSearchTests {
 
     @Test("Multi-format coordinates and CommFrequencyItem/InspectedAirspace decode cleanly")
     func multiFormatCoordsAndCommsDecodeCleanly() throws {
-        let comma = RouteAsciiInput.parseCoordinate("38.39, -119.55")
+        let comma = RouteAsciiInput.parseCoordinate("38.39, -119.55", isEarth: true)
         #expect(comma != nil)
         #expect(abs((comma?.latitudeDeg ?? 0) - 38.39) < 0.001)
         #expect(abs((comma?.longitudeDeg ?? 0) - (-119.55)) < 0.001)
 
-        let spacedDm = RouteAsciiInput.parseCoordinate("N38 23.4 W119 33.0")
+        let spacedDm = RouteAsciiInput.parseCoordinate("N38 23.4 W119 33.0", isEarth: true)
         #expect(spacedDm != nil)
         #expect(abs((spacedDm?.latitudeDeg ?? 0) - 38.39) < 0.001)
 
-        let dms = RouteAsciiInput.parseCoordinate("38°23'24\"N 119°33'00\"W")
+        let dms = RouteAsciiInput.parseCoordinate("38°23'24\"N 119°33'00\"W", isEarth: true)
         #expect(dms != nil)
         #expect(abs((dms?.latitudeDeg ?? 0) - 38.39) < 0.001)
 

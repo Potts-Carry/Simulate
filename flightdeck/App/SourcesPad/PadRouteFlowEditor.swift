@@ -461,7 +461,7 @@ struct PadRouteFlowEditor: View {
             let onlyWord = words.count == 1 ? words[0] : ""
             // An airway or a coordinate can look like the start of a point's name.
             let standsForItself = !onlyWord.isEmpty && (
-                RouteAsciiInput.parseCoordinate(onlyWord) != nil
+                RouteAsciiInput.parseCoordinate(onlyWord, isEarth: controller.primaryBody == .earth) != nil
                     || (controller.primaryBody == .earth && Self.isAirway(onlyWord))
             )
             if standsForItself, !userNavigatedMatches {
@@ -532,7 +532,7 @@ struct PadRouteFlowEditor: View {
 
     private func commit(_ tokens: [String]) {
         if controller.primaryBody == .earth, !controller.isEarthNavdataUsable,
-           tokens.contains(where: { RouteAsciiInput.parseCoordinate($0) == nil }) {
+           tokens.contains(where: { RouteAsciiInput.parseCoordinate($0, isEarth: true) == nil }) {
             show(.caution("Identifiers cannot be looked up without current navigation data. Coordinates can."))
             return
         }

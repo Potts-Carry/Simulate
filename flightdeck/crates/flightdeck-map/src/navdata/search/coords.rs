@@ -7,8 +7,9 @@ use serde::Serialize;
 use super::super::simwpt::{NavPointKind, SimWptIndex};
 use super::super::symbology::ClassifiedNavFeature;
 use super::radials::{parse_crossing_radials, parse_frd};
+use crate::coords::parse_mgrs;
 
-/// Parses an explicit ICAO/decimal/DMS coordinate, crossing radial (`JFK180/DPK270`, `JFK180*DPK270`),
+/// Parses an explicit MGRS/ICAO/decimal/DMS coordinate, crossing radial (`JFK180/DPK270`, `JFK180*DPK270`),
 /// or Place-Bearing-Distance / FRD (`JFK180020`) token into a synthetic feature.
 #[must_use]
 pub fn parse_coordinate_or_pbd(
@@ -22,7 +23,7 @@ pub fn parse_coordinate_or_pbd(
     if trimmed.is_empty() {
         return None;
     }
-    if let Some((lat, lon, label)) = parse_coord_formats(&trimmed) {
+    if let Some((lat, lon, label)) = parse_coord_formats(&trimmed, planet.is_earth_wgs84()) {
         let name = format!("{lat:.4}, {lon:.4}");
         return Some(make_coord_feature(lat, lon, label, "COORD", name));
     }
@@ -63,12 +64,12 @@ pub struct TypedCoordinate {
     pub is_route_text: bool,
 }
 
-/// Reads a position in decimal degrees, degrees and minutes, degrees, minutes and seconds, or one
-/// of the compact forms of ICAO and ARINC 424 routes.
+/// Reads a position in decimal degrees, degrees and minutes, degrees, minutes and seconds, one of
+/// the compact forms of ICAO and ARINC 424 routes, or MGRS, which is a grid of the Earth only.
 #[must_use]
-pub fn parse_typed_coordinate(raw: &str) -> Option<TypedCoordinate> {
+pub fn parse_typed_coordinate(raw: &str, is_earth: bool) -> Option<TypedCoordinate> {
     let text = raw.trim().to_ascii_uppercase();
-    let (latitude_deg, longitude_deg, ident) = parse_coord_formats(&text)?;
+    let (latitude_deg, longitude_deg, ident) = parse_coord_formats(&text, is_earth)?;
     Some(TypedCoordinate {
         latitude_deg,
         longitude_deg,
@@ -77,7 +78,10 @@ pub fn parse_typed_coordinate(raw: &str) -> Option<TypedCoordinate> {
     })
 }
 
-fn parse_coord_formats(raw: &str) -> Option<(f64, f64, String)> {
+fn parse_coord_formats(raw: &str, is_earth: bool) -> Option<(f64, f64, String)> {
+    if is_earth && let Some((lat, lon)) = parse_mgrs(raw) {
+        return Some((lat, lon, format_compact_lat_lon(lat, lon)));
+    }
     if let Some(hit) = parse_slash_deg_min(raw) {
         return Some(hit);
     }
@@ -311,10 +315,11 @@ fn parse_angle(raw: &str, is_lat: bool) -> Option<f64> {
         return Some(value);
     }
     let cleaned = s.replace(['°', '\'', '"'], " ");
+    // One word that is no number makes it something else, such as a grid reference.
     let nums: Vec<f64> = cleaned
         .split_whitespace()
-        .filter_map(|p| p.parse::<f64>().ok())
-        .collect();
+        .map(|p| p.parse::<f64>().ok())
+        .collect::<Option<_>>()?;
     if nums.is_empty() || nums.len() > 3 || !nums.iter().all(|v| v.is_finite()) {
         return None;
     }

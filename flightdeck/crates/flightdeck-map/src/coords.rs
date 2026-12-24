@@ -4,7 +4,7 @@
 //! Every client shows and copies the strings this module returns, so one position reads the same
 //! on the map, in the route and in a briefing.
 
-use geoconvert::LatLon;
+use geoconvert::{LatLon, Mgrs};
 use serde::{Deserialize, Serialize};
 
 /// Half-width of the band around the equator whose grid reference is taken just north of it.
@@ -129,6 +129,35 @@ pub fn format_coordinate(lat_deg: f64, lon_deg: f64) -> Option<String> {
         .into_iter()
         .find(|option| option.is_default)
         .map(|option| option.value)
+}
+
+/// Reads an MGRS reference of the Earth as the centre of its square, in degrees of latitude and
+/// longitude. Spaces between its parts are allowed.
+///
+/// Takes the precisions [`format_coordinate_options`] writes. The one exception is a polar square
+/// of 100 m: `BAL180020` is one, and is also the point 20 NM from the navaid BAL on its radial 180.
+/// Pilots mean the second.
+#[must_use]
+pub fn parse_mgrs(raw: &str) -> Option<(f64, f64)> {
+    let text = raw
+        .split_whitespace()
+        .collect::<String>()
+        .to_ascii_uppercase();
+    let zone_len = text.bytes().take_while(u8::is_ascii_digit).count();
+    let (zone, square) = text.split_at_checked(zone_len)?;
+    let (letters, digits) = square.split_at_checked(3)?;
+    // `geoconvert` also reads a reference with parts missing, and overflows on a very long one.
+    let is_whole = zone.len() <= 2
+        && letters.bytes().all(|b| b.is_ascii_uppercase())
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && matches!((zone.len(), digits.len()), (1.., 6) | (_, 8 | 10));
+    if !is_whole {
+        return None;
+    }
+    let centre = Mgrs::parse_str(&text).ok()?.to_latlon();
+    let (lat_deg, lon_deg) = (centre.latitude(), centre.longitude());
+    ((-90.0..=90.0).contains(&lat_deg) && lon_deg.is_finite())
+        .then(|| (lat_deg, normalize_longitude_deg(lon_deg)))
 }
 
 /// Joins both axes. `write` returns the text of a magnitude and whether it rounded to zero, which

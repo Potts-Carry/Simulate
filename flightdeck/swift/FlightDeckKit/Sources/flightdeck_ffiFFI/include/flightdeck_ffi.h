@@ -777,7 +777,7 @@ FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
     double lon_deg,
     bool is_earth
 );
-FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
+FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8, bool is_earth);
 
 /// Identifier of the airport nearest a position, as a guess at where a flight has landed. Empty when
 /// none is near.

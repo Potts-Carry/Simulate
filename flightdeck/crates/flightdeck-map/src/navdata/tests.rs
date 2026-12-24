@@ -215,7 +215,8 @@ fn multi_format_coordinates_and_pbd_parse_cleanly() {
 #[test]
 fn typed_coordinates_read_alike_in_every_client() {
     let read = |raw: &str| {
-        let typed = search::parse_typed_coordinate(raw).unwrap_or_else(|| panic!("reads {raw}"));
+        let typed =
+            search::parse_typed_coordinate(raw, true).unwrap_or_else(|| panic!("reads {raw}"));
         (typed.latitude_deg, typed.longitude_deg, typed.is_route_text)
     };
     for (raw, is_route_text) in [
@@ -241,8 +242,63 @@ fn typed_coordinates_read_alike_in_every_client() {
         "38.85",
         "JFK180020",
     ] {
-        assert_eq!(search::parse_typed_coordinate(raw), None, "{raw}");
+        assert_eq!(search::parse_typed_coordinate(raw, true), None, "{raw}");
     }
+}
+
+#[test]
+fn a_position_is_read_back_in_every_format_it_is_written_in() {
+    let db = flightbag_airports::builtin();
+    let earth = PlanetaryReference::earth_wgs84_egm96();
+    for (lat, lon) in [
+        (40.422957, -105.519251),
+        (-33.946111, 151.177222),
+        (0.0, 0.0),
+        (-54.8, -68.3),
+        (78.246, 15.4656),
+        (60.29, 5.22),
+    ] {
+        for option in crate::coords::format_coordinate_options(lat, lon, true) {
+            let typed = search::parse_typed_coordinate(&option.value, true)
+                .unwrap_or_else(|| panic!("reads {}", option.value));
+            // Hundredths of a degree are the coarsest that is written.
+            assert!((typed.latitude_deg - lat).abs() < 0.006, "{}", option.value);
+            assert!(
+                (typed.longitude_deg - lon).abs() < 0.006,
+                "{}",
+                option.value
+            );
+            assert!(!typed.is_route_text, "{}", option.value);
+            let found = search::parse_coordinate_or_pbd(&option.value, None, db, &earth, None)
+                .unwrap_or_else(|| panic!("finds {}", option.value));
+            assert_eq!(found.region, "COORD", "{}", option.value);
+            assert_eq!(found.lat_deg, typed.latitude_deg, "{}", option.value);
+        }
+    }
+}
+
+#[test]
+fn grid_references_do_not_take_the_place_of_other_text() {
+    let db = flightbag_airports::builtin();
+    let earth = PlanetaryReference::earth_wgs84_egm96();
+    // A grid zone alone is also the identifier of an airport, a polar square that of a navaid, and
+    // three letters with six digits are a point on a radial.
+    for raw in [
+        "47N",
+        "BAL",
+        "BAL180020",
+        "ALLAN",
+        "13TDE",
+        "13TDE55",
+        "13T DE 45 11",
+    ] {
+        assert_eq!(search::parse_typed_coordinate(raw, true), None, "{raw}");
+        let found = search::parse_coordinate_or_pbd(raw, None, db, &earth, None);
+        assert!(found.is_none_or(|f| f.region != "COORD"), "{raw}");
+    }
+    let moon = PlanetaryReference::moon_iau();
+    assert!(search::parse_coordinate_or_pbd("13TDE559748", None, db, &moon, None).is_none());
+    assert_eq!(search::parse_typed_coordinate("13TDE559748", false), None);
 }
 
 #[test]

@@ -1063,7 +1063,7 @@ extension FlightDeckController {
         }
         if trimmed == "AFIL" { return .afil }
         if trimmed == "ZZZZ" { return .zzzz }
-        if RouteAsciiInput.parseCoordinate(trimmed) != nil {
+        if RouteAsciiInput.parseCoordinate(trimmed, isEarth: true) != nil {
             return .latLon(trimmed)
         }
         if trimmed.count >= 8 && trimmed.count <= 12 && trimmed.suffix(6).allSatisfy({ $0.isASCII && $0.isNumber }) {

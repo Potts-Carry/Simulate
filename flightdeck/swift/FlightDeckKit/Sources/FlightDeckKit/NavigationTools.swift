@@ -172,8 +172,8 @@ extension FlightPlanRustBridge {
     }
 
     /// Reads a position a pilot typed.
-    static func parseCoordinate(_ text: String) -> TypedCoordinate? {
-        let data = text.withCString { takeBuffer(flightdeck_parse_coordinate_json($0)) }
+    static func parseCoordinate(_ text: String, isEarth: Bool) -> TypedCoordinate? {
+        let data = text.withCString { takeBuffer(flightdeck_parse_coordinate_json($0, isEarth)) }
         return try? decoder.decode(TypedCoordinate.self, from: data)
     }
 

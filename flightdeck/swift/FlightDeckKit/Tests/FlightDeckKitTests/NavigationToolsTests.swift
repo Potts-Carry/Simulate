@@ -71,6 +71,20 @@ struct NavigationToolsTests {
         #expect(ctrl.coordinateOptions(latDeg: .nan, lonDeg: 0).isEmpty)
     }
 
+    @Test("A copied position can be pasted back in every format")
+    func coordinatesReadBack() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for option in ctrl.coordinateOptions(latDeg: 40.422957, lonDeg: -105.519251) {
+            let pasted = try #require(RouteAsciiInput.normalized(option.value))
+            let point = try #require(RouteAsciiInput.parseCoordinate(pasted, isEarth: true), "\(option.value)")
+            #expect(abs(point.latitudeDeg - 40.422957) < 0.006, "\(option.value)")
+            #expect(abs(point.longitudeDeg + 105.519251) < 0.006, "\(option.value)")
+            #expect(ctrl.resolveNavigationIdentifier(option.value)?.kind == .coordinate, "\(option.value)")
+        }
+        #expect(RouteAsciiInput.parseCoordinate("13TDE559748", isEarth: false) == nil)
+    }
+
     @Test("A one mile inbound leg survives undo, redo and loading the plan again")
     func crossingSurvivesTheRouteText() throws {
         let (ctrl, dir) = try makeController()

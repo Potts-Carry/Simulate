@@ -194,9 +194,10 @@ public enum RouteAsciiInput {
 
     /// Reads a position a pilot typed, or returns nil when the text is not one.
     ///
-    /// A position in a form that ICAO and ARINC 424 routes use keeps that text as its identifier.
-    public static func parseCoordinate(_ rawToken: String) -> NavigationPoint? {
-        guard let typed = FlightPlanRustBridge.parseCoordinate(rawToken) else { return nil }
+    /// A position in a form that ICAO and ARINC 424 routes use keeps that text as its identifier. Grid
+    /// references are read on the Earth only.
+    public static func parseCoordinate(_ rawToken: String, isEarth: Bool) -> NavigationPoint? {
+        guard let typed = FlightPlanRustBridge.parseCoordinate(rawToken, isEarth: isEarth) else { return nil }
         guard typed.isRouteText else { return makeCoordinatePoint(lat: typed.latitudeDeg, lon: typed.longitudeDeg) }
         return NavigationPoint(
             key: "coord:\(typed.ident)",
@@ -308,7 +309,7 @@ public final class NavigationDatabaseIndex: Sendable {
             }
         }
 
-        if let coordPt = RouteAsciiInput.parseCoordinate(query) {
+        if let coordPt = RouteAsciiInput.parseCoordinate(query, isEarth: primaryBody == .earth) {
             appendUnique(coordPt)
         } else if primaryBody == .earth, allowEarthDatabase {
             if let xrad = resolveFallbackCrossingRadials(query, airportLookup: airportLookup) {

@@ -51,11 +51,16 @@ fn coordinate_options_reach_the_host() {
         "4042N07410W"
     );
     let raw = cstr("4030N07415W");
-    let typed = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr()) });
+    let typed = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr(), true) });
     assert_eq!(typed["latitudeDeg"], 40.5);
     assert_eq!(typed["isRouteText"], true);
-    let null = value(unsafe { flightdeck_parse_coordinate_json(ptr::null()) });
+    let null = value(unsafe { flightdeck_parse_coordinate_json(ptr::null(), true) });
     assert_eq!(null, Value::Null);
+    let raw = cstr("13TDE559748");
+    let grid = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr(), true) });
+    assert_eq!(grid["isRouteText"], false);
+    let moon = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr(), false) });
+    assert_eq!(moon, Value::Null);
 }
 
 #[test]

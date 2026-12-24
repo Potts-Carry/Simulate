@@ -293,13 +293,13 @@ struct FlightDeckKitTests {
         #expect(RouteAsciiInput.words(from: "KEWR DCT SBJ N51") == ["KEWR", "SBJ", "N51"])
 
         // 2. Coordinate token parsing (decimal slash and ICAO compact DDMMNDDDMMW).
-        let slashCoord = RouteAsciiInput.parseCoordinate("40.58/-74.70")
+        let slashCoord = RouteAsciiInput.parseCoordinate("40.58/-74.70", isEarth: true)
         #expect(slashCoord?.kind == .coordinate)
         #expect(slashCoord?.kind.badge == "GPS")
         #expect(abs((slashCoord?.latitudeDeg ?? 0.0) - 40.58) < 1e-4)
         #expect(abs((slashCoord?.longitudeDeg ?? 0.0) - (-74.70)) < 1e-4)
 
-        let icaoCoord = RouteAsciiInput.parseCoordinate("3851N07702W")
+        let icaoCoord = RouteAsciiInput.parseCoordinate("3851N07702W", isEarth: true)
         #expect(icaoCoord?.kind == .coordinate)
         #expect(abs((icaoCoord?.latitudeDeg ?? 0.0) - 38.85) < 1e-3)
         #expect(abs((icaoCoord?.longitudeDeg ?? 0.0) - (-77.03333)) < 1e-3)
