@@ -1,11 +1,11 @@
 //! Translation from [`OwnshipState`] to `Indicate` [`AircraftState`] on an explicit
 //! [`PlanetaryReference`].
 
-use flightdeck_link::planet::{PlanetaryReference, VerticalDatumKind};
-use flightdeck_link::telemetry::{
+use flightdeck_map::terrain::runways::ApproachRunwaySelection;
+use flightdeck_ownship::planet::{PlanetaryReference, VerticalDatumKind};
+use flightdeck_ownship::telemetry::{
     FEET_TO_METRES, FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup,
 };
-use flightdeck_map::terrain::runways::ApproachRunwaySelection;
 use indicate_instrument_state::{
     AirData, AircraftState, AltitudeClass, AltitudeDeclaration, Attitude, EstimateQuality,
     GeoidModelId, HeadingReference, HeadingSample, IdentStr, Kinematics, MagneticVariation,

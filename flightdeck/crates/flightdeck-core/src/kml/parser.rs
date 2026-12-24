@@ -1,8 +1,8 @@
 //! Zero-dependency XML extractor for FlightAware / Google Earth `<gx:Track>`, `<LineString>`,
 //! and GPX `<trkpt>` flight track logs.
 
-use flightdeck_link::error::FlightDeckError;
-use flightdeck_link::telemetry::RouteWaypoint;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 
 /// Raw decoded sample before kinematic smoothing.
 #[derive(Clone, Copy, Debug)]

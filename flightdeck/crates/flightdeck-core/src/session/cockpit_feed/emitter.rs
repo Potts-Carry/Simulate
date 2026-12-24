@@ -16,8 +16,8 @@ use flightdeck_link::cockpit_feed::{
     SRC_DEVICE_GNSS, SRC_GDL90_AHRS, SRC_GDL90_GNSS, STATE_FRAME_LEN, TrafficBatchEntry,
     TrafficBatchPayload, encode_state_frame, encode_traffic_batch_frame,
 };
-use flightdeck_link::telemetry::{FEET_TO_METRES, OwnshipState, TelemetryGroup};
 use flightdeck_link::traffic::{SOURCE_MASK_PANEL, TrafficDisplayTarget};
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, OwnshipState, TelemetryGroup};
 use std::collections::BTreeMap;
 
 fn is_fresh(stamp: Option<u64>, now_ms: u64, window_ms: u64) -> bool {

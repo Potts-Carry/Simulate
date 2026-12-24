@@ -5,9 +5,9 @@ use super::FlightDeckSession;
 use crate::flight::{FlightRecord, FlightStore};
 use crate::layers::LayerConfiguration;
 use flightdeck_link::airmass::MapAdvisoryRenderParams;
-use flightdeck_link::error::FlightDeckError;
 use flightdeck_link::traffic::{RunwayEnvelope, TrafficContext};
 use flightdeck_map::terrain::runways::ApproachRunwaySelection;
+use flightdeck_ownship::error::FlightDeckError;
 
 impl FlightDeckSession {
     /// Serializes the active [`LayerConfiguration`] as compact JSON.

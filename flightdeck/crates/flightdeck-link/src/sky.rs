@@ -1,14 +1,16 @@
 //! Ephemeris-driven Sun, Moon, atmosphere, and ~5,000 Johnson-V star catalog evaluation
 //! across declared planetary bodies (`Earth`, `Moon`, `Mars`).
 
-use super::inertial::{InertialTransform, UtcTime};
+mod inertial;
+
+use flightdeck_ownship::planet::{PlanetaryBodyId, PlanetaryReference};
 use glam::{DMat3, DVec3};
 use navigate_celestial::{
     AnalyticEphemeris, Correction, Epoch, FrameId, StarSight, State, civil_time, moon_ecef,
     observe_body, stars_ecef, sun_ecef,
 };
 
-use super::{PlanetaryBodyId, PlanetaryReference};
+use inertial::{InertialTransform, UtcTime};
 
 /// Number of `f32` values per packed star entry: `[dir_x, dir_y, dir_z, v_mag, r, g, b]`.
 pub const STAR_PACKED_STRIDE_F32: usize = 7;

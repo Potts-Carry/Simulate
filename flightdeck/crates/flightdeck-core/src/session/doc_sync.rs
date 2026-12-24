@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 #[cfg(not(target_arch = "wasm32"))]
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::{DocSyncWirePull, E2eeKeyMaterial, StoreError};
 #[cfg(not(target_arch = "wasm32"))]

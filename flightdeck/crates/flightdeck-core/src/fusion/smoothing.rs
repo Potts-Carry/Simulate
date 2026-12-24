@@ -1,7 +1,7 @@
 //! Intra-packet kinematic and attitude smoother for `60-120 Hz` live SVS & moving-map rendering.
 
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
 
 const ATT_TAU_S: f64 = 0.025;
 const POS_TAU_S: f64 = 0.040;

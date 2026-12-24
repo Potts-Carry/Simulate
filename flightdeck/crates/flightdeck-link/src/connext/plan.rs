@@ -4,8 +4,8 @@
 pub mod gfp;
 
 use super::{DATA_KIND, encode_control_record, encode_data_record};
-use crate::error::FlightDeckError;
-use crate::telemetry::RouteWaypoint;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::RouteWaypoint;
 pub use gfp::{
     ParsedFpnRoute, decode_fpn_route_gfp, parse_raw_fpn_body_json, validate_fpn_ri_body,
 };

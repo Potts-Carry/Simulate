@@ -17,7 +17,7 @@ use flightbag_core::{
 };
 use world_core::GeodeticPosition;
 
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 
 pub use super::pmtiles_wire::{PmTilesHeader, parse_pmtiles_header};
 pub use limits::{CeilingSource, TerrainLimits};

@@ -13,9 +13,9 @@ pub use codec::{
     encode_heartbeat_frame, encode_participant_frame, encode_uat_uplink_frame,
 };
 
-use crate::error::FlightDeckError;
 use crate::gdl90::codec::decode_unescaped_message;
-use crate::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 pub(crate) const FLAG_BYTE: u8 = 0x7E;
@@ -273,7 +273,11 @@ pub fn apply_gdl90_message(
                 .zip(ownship.longitude_deg)
                 .filter(|(lat, lon)| ownship.gnss_valid && lat.is_finite() && lon.is_finite())
                 .map(|(lat, lon)| {
-                    *alt_m - crate::planet::egm96_undulation_m(lat.to_radians(), lon.to_radians())
+                    *alt_m
+                        - flightdeck_ownship::planet::egm96_undulation_m(
+                            lat.to_radians(),
+                            lon.to_radians(),
+                        )
                 });
             ownship.set_geometric_altitude(height, now_ms);
         }

@@ -1,7 +1,7 @@
 //! The 3D view, the airspace sheet and the vertical profile show one airspace at one height.
 
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{FEET_TO_METRES, OwnshipState};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, OwnshipState};
 use world_core::DecimalYear;
 
 use super::super::{AirspacePoint, RouteSample, trace_crossings};

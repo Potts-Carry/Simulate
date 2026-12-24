@@ -1,6 +1,6 @@
 //! One route in installed avionics and on the tablet.
 
-use flightdeck_link::RouteWaypoint;
+use flightdeck_ownship::RouteWaypoint;
 use sim_avionics_bay::RoutePoint;
 
 use crate::efb_plan::EfbWorkspace;

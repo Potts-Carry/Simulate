@@ -13,7 +13,7 @@ workspace = true
 flightbag = { workspace = true }
 flightbag-airports = { workspace = true }
 flightbag-core = { workspace = true }
-flightdeck-link = { workspace = true }
+flightdeck-ownship = { workspace = true }
 flate2 = { workspace = true }
 geoconvert = { workspace = true }
 glam = { workspace = true }
@@ -26,6 +26,5 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
-world = { workspace = true }
 world-core = { workspace = true }
 world-notices = { workspace = true }

@@ -4,8 +4,8 @@
 use super::KmlTrackPoint;
 use super::parser::RawSample;
 use flightbag::{AerodromeTier, AirportDatabase, AirportRecord, VerticalDatum};
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{KNOTS_TO_MPS, RouteWaypoint};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{KNOTS_TO_MPS, RouteWaypoint};
 
 const MPS_TO_KNOTS: f64 = 1.0 / KNOTS_TO_MPS;
 const MPS_TO_FPM: f64 = 60.0 / 0.3048;

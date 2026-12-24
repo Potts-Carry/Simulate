@@ -1,7 +1,7 @@
 //! Height of a published limit over the local ground, for the 3D volumes and the vertical profile.
 
 use flightbag_core::{AltitudeDatum, VerticalLimit};
-use flightdeck_link::telemetry::FEET_TO_METRES;
+use flightdeck_ownship::telemetry::FEET_TO_METRES;
 
 use super::query::InspectedAirspaceHit;
 

@@ -5,7 +5,7 @@ mod coords;
 mod radials;
 
 use flightbag::{AirportDatabase, AirportRecord};
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 
 use super::simwpt::{NavPointKind, SimWptIndex};
 use super::symbology::{

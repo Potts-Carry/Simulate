@@ -5,9 +5,9 @@
 mod kinematics;
 mod parser;
 
-use flightdeck_link::error::FlightDeckError;
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{
     ActiveRoute, KNOTS_TO_MPS, OwnshipIdentity, OwnshipState, RouteWaypoint, TelemetryGroup,
 };
 use kinematics::{build_smoothed_points, calibrate_baro_qnh_offset, normalize_sample_offsets};

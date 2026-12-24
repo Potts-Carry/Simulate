@@ -1,0 +1,19 @@
+[package]
+name = "flightdeck-ownship"
+description = "The planet under the aircraft, the state of the own ship over it, and the error type of the flight deck crates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flightbag = { workspace = true }
+flightbag-core = { workspace = true }
+glam = { workspace = true }
+libm = { workspace = true }
+thiserror = { workspace = true }
+world-core = { workspace = true }
+world-geomag = { workspace = true }

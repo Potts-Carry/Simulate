@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Standalone CI runner for the `flightdeck/` EFB product boundary.
 # Runs only EFB crates (`aircraft-registry`, `flightdeck-briefing`, `flightdeck-core`,
-# `flightdeck-link`, `flightdeck-map`, `icao-fpl`) plus `flightdeck-ffi` without touching
+# `flightdeck-link`, `flightdeck-map`, `flightdeck-ownship`, `icao-fpl`) plus `flightdeck-ffi` without touching
 # any simulator, vehicle, orbital, or `simulate-app` targets.
 #
 # Usage:
@@ -44,6 +44,7 @@ EFB_CRATES=(
     flightdeck-link
     flightdeck-map
     flightdeck-notam
+    flightdeck-ownship
     flightdeck-planning
     flightdeck-store
     icao-fpl

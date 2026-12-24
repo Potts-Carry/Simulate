@@ -268,7 +268,7 @@ def compute_scope(
             has_efb = True
             member = find_member_for_path(f, pkg_dirs)
             if member:
-                if member in {"flightdeck-map", "flightdeck-link"}:
+                if member in {"flightdeck-map", "flightdeck-link", "flightdeck-ownship"}:
                     efb_bridge = True
                 rev = transitive_closure({member}, rev_deps) - {member}
                 for dep in rev:

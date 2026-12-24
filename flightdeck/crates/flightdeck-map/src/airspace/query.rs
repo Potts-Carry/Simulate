@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use flightbag_core::AltitudeDatum;
 use flightbag_core::{AirspacePolygon, CommIndex, VerticalLimit};
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 
 pub use along::{
     AirspaceCrossing, RouteAirspaceReader, RouteSample, is_restriction, trace_crossings,

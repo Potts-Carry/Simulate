@@ -7,10 +7,10 @@ use indicate_instrument_hmd::ScreenView;
 
 pub use self::state::{build_aircraft_state, build_aircraft_state_with_approach};
 
-use flightdeck_link::error::FlightDeckError;
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::OwnshipState;
 use flightdeck_map::terrain::runways::ApproachRunwaySelection;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::OwnshipState;
 use indicate_instrument_descriptor::{DesignFrame, DrawContext, SceneTarget};
 use indicate_instrument_glyphs::{CELL_H, CELL_W, PANEL_GLYPHS};
 use indicate_instrument_hmd::{DisplayContext, HMD_FRAME, directions, draw_hwd, use_compact};

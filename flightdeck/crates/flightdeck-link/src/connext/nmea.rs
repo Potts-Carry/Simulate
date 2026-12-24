@@ -1,7 +1,7 @@
 //! Decoders for Connext NMEA navigation sentences, Flight Stream AHRS, and ADS-B traffic.
 
 pub use super::plan::decode_fpn_waypoints;
-use crate::telemetry::OwnshipIdentity;
+use flightdeck_ownship::telemetry::OwnshipIdentity;
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 const AHRS_CONFIRMED_FORMAT: u32 = 0x103f_6403;

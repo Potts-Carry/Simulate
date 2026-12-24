@@ -3,7 +3,7 @@
 use airmass_awc::{AwcAirmet, AwcHazardType, AwcSigmet};
 
 use super::{AirmassCoordinator, SOURCE_AWC_ID};
-use crate::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 
 /// Kind of an area advisory, which decides how strongly the map draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

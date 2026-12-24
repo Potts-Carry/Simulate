@@ -310,7 +310,7 @@ fn test_class_d() -> Result<flightbag_core::AirspaceVolume, Box<dyn std::error::
 #[test]
 fn ssi_anchors_route_geometry_at_ground_datum_below_airborne_ownship() -> R {
     use flightdeck_core::ssi::{SsiFrameInput, SsiState, build_ssi_frame};
-    use flightdeck_link::telemetry::{OwnshipState, RouteWaypoint};
+    use flightdeck_ownship::telemetry::{OwnshipState, RouteWaypoint};
 
     let own_alt_m = 3_000.0 * 0.3048;
     let mut state = SsiState::new();

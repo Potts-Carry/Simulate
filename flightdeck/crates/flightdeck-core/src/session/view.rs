@@ -4,14 +4,14 @@
 use super::{FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode};
 use crate::instruments::{CameraViewPose, InstrumentScenes};
 use crate::kml::{KmlFlightTrack, KmlReplayPlayer, KmlReplayStatus};
-use flightdeck_link::error::FlightDeckError;
-use flightdeck_link::telemetry::OwnshipState;
 use flightdeck_map::airspace::AirspaceAlert;
 use flightdeck_map::terrain::runways::{
     RunwayEyeAnchor, build_airport_runways_geojson, extract_route_airport_codes,
     lookup_airport_json_with_comms,
 };
 use flightdeck_map::terrain::{TerrainMesh, resolve_pad_surface_and_approach};
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::OwnshipState;
 
 impl FlightDeckSession {
     /// Designates (or clears) a specific ADS-B traffic `track_id` for HUD target lock cues.

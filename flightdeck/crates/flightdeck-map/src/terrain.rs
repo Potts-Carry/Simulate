@@ -14,8 +14,8 @@ mod runways_markings;
 mod runways_overruns;
 
 use awareness::{HazardElevations, TerrainHazard, is_ground_inhibited};
-use flightdeck_link::planet::{PlanetaryBodyId, PlanetaryReference};
-use flightdeck_link::telemetry::{FEET_TO_METRES, OwnshipState};
+use flightdeck_ownship::planet::{PlanetaryBodyId, PlanetaryReference};
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, OwnshipState};
 use glam::DVec3;
 use indicate_instrument_hud::Runway as HudRunway;
 use runways::{
@@ -206,7 +206,7 @@ pub fn build_mesh_with_eye_and_approach(
 }
 
 fn sample_terrain_grid(
-    flat_origin: &flightdeck_link::planet::Geodetic,
+    flat_origin: &flightdeck_ownship::planet::Geodetic,
     own_alt_datum_m: f64,
     planet: &PlanetaryReference,
 ) -> (Vec<f64>, Vec<[f32; 3]>) {

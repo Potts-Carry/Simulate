@@ -1,7 +1,7 @@
 //! Coordinate, FRD (`JFK180020`), and crossing-radial (`JFK180/DPK270`) parsing helpers for search.
 
 use flightbag::AirportDatabase;
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 use serde::Serialize;
 
 use super::super::simwpt::{NavPointKind, SimWptIndex};

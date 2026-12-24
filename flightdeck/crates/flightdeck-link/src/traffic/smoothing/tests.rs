@@ -2,9 +2,9 @@
 
 use crate::connext::nmea::ConnextTrafficTarget;
 use crate::gdl90::Gdl90ParticipantReport;
-use crate::planet::PlanetaryReference;
-use crate::telemetry::OwnshipState;
 use crate::traffic::{SOURCE_MASK_PANEL, TrafficCoordinator};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::OwnshipState;
 use world::surveillance::{AddressNamespace, DeliveryPath};
 
 fn earth_ownship() -> OwnshipState {

@@ -276,7 +276,7 @@ fn emit_glyph_char(
     let pt = |u: f64, v: f64| {
         let along = y_bottom + v * height_m;
         let across = x_left + u * width_m;
-        let g = flightdeck_link::planet::ecef_to_geodetic(
+        let g = flightdeck_ownship::planet::ecef_to_geodetic(
             end.start_ecef + end.inward_fwd * along + end.inward_right * across,
         );
         [g.lon_deg(), g.lat_deg()]

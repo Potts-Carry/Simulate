@@ -10,8 +10,7 @@ mod http;
 pub use discovery::{
     DEFAULT_CONNEXT_TCP_PORT, DEFAULT_GDL90_PORT, DEFAULT_PANEL_HTTP_PORT, DISCOVERY_BEACON_PORT,
     DiscoveredPanelBeacon, PanelBridgeConfig, PanelTelemetryFrame, decode_hex_seed_48,
-    earth_mag_var_east_deg, encode_discovery_beacon, parse_discovery_beacon,
-    participant_reports_from_surveillance,
+    encode_discovery_beacon, parse_discovery_beacon, participant_reports_from_surveillance,
 };
 pub use foreflight::{FOREFLIGHT_PEER_TTL_MS, parse_foreflight_presence_beacon};
 
@@ -27,7 +26,7 @@ use crate::connext::telemetry_encode::{
     encode_nmea_gga_record, encode_nmea_pgrmv_record, encode_nmea_rmc_record,
     encode_pressure_altitude_record, encode_traffic_record,
 };
-use crate::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, RouteWaypoint};
+use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, RouteWaypoint};
 
 const TELEMETRY_INTERVAL_MS: u64 = 14;
 const CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS: u64 = 100;

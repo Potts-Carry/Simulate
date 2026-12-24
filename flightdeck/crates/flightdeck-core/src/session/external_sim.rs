@@ -4,10 +4,10 @@
 use super::{FlightDeckSession, TelemetrySourceMode};
 use flightdeck_link::fisb::FisBDecodedEvent;
 use flightdeck_link::gdl90::{Gdl90Message, apply_gdl90_message};
-use flightdeck_link::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
 use flightdeck_link::xplane_udp::{
     XPlaneUdpMessage, apply_xplane_message, parse_xplane_udp_datagram,
 };
+use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
 
 impl FlightDeckSession {
     /// Active external simulator label reported by incoming `XGPS`/`XATT`/`XTRA` UDP `:49002` packets.

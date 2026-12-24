@@ -8,8 +8,8 @@ use super::phase::{
 use super::{METRES_PER_NM, TrafficDisplayTarget, TrafficThreat};
 use crate::connext::nmea::ConnextTrafficTarget;
 use crate::gdl90::Gdl90ParticipantReport;
-use crate::planet::PlanetaryReference;
-use crate::telemetry::{FEET_TO_METRES, FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState};
 use indicate_instrument_hud::{Contact, Domain, Identity, MAX_CONTACTS, TargetPicture};
 use indicate_instrument_state::SignalStatus;
 use world::surveillance::{

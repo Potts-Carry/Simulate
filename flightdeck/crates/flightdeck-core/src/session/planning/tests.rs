@@ -1,5 +1,5 @@
 use super::*;
-use flightdeck_link::planet::PlanetaryReference;
+use flightdeck_ownship::planet::PlanetaryReference;
 use flightdeck_planning::assessment::{Severity, Subject};
 
 /// 2026-12-23 14:00Z.

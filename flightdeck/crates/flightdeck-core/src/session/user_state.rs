@@ -3,7 +3,7 @@
 
 use super::FlightDeckSession;
 use crate::flight::FlightStore;
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_store::{UserStore, UserWriteBatch};
 
 const NS_FLIGHT_STORE: &str = "flight_store";

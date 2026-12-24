@@ -5,7 +5,7 @@ use std::io::{Read, Seek, SeekFrom};
 
 use flate2::read::GzDecoder;
 use flightbag_core::{AirspacePolygon, AltitudeDatum, VerticalLimit};
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 use world_core::GeodeticPosition;
 
 use super::super::pmtiles::{CeilingSource, TerrainLimits};

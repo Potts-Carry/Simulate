@@ -40,6 +40,7 @@ sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }
 flightdeck-link = { workspace = true }
 flightdeck-map = { workspace = true }
+flightdeck-ownship = { workspace = true }
 flightdeck-notam = { workspace = true }
 flightdeck-store = { workspace = true }
 sim-core = { workspace = true }

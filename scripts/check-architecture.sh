@@ -196,7 +196,7 @@ efb_crates = sorted(
     if pkg["id"] in workspace_ids
     and "/flightdeck/crates/" in pkg["manifest_path"].replace("\\", "/")
 )
-for required_efb in ("flightdeck-link", "flightdeck-map", "flightdeck-core", "icao-fpl", "aircraft-registry"):
+for required_efb in ("flightdeck-ownship", "flightdeck-link", "flightdeck-map", "flightdeck-core", "icao-fpl", "aircraft-registry"):
     if required_efb not in efb_crates:
         errors.append(f"missing required EFB crate `{required_efb}`")
 for efb_crate in efb_crates:
@@ -225,8 +225,12 @@ if "flightdeck-link" in id_by_name:
     for higher in ("flightdeck-map", "flightdeck-core"):
         if higher in link_closure:
             errors.append(f"`flightdeck-link` must not depend on `{higher}`")
-if "flightdeck-map" in id_by_name and "flightdeck-core" in runtime_closure("flightdeck-map"):
-    errors.append("`flightdeck-map` must not depend on `flightdeck-core`")
+if "flightdeck-map" in id_by_name:
+    map_closure = runtime_closure("flightdeck-map")
+    # A panel that only reads charts takes the map crate without any radio link.
+    for other in ("flightdeck-core", "flightdeck-link"):
+        if other in map_closure:
+            errors.append(f"`flightdeck-map` must not depend on `{other}`")
 
 forbidden_aircraft_heavy_deps = {
     "flightbag-core",
