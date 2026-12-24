@@ -146,11 +146,16 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     return Illumination(sun, direct, mixed, bounce, ground, interior, air, far_air, phase, beam, glow, back, day, haze);
 }
 
-// Only the lower atmosphere contributes appreciable haze to the
-// sightline from a high-altitude observer.
-fn haze_column() -> f32 {
+// Share of the haze at the ground that lies on the way to a cloud at `altitude`. Haze thins
+// out with height, as `aerial_transmittance` has it for the land, so from high up far clouds
+// stay white. In mist and rain the whole lower air is thick.
+fn haze_column(altitude: f32) -> f32 {
     let alt = u_atmo.observer_and_time.x;
-    return min(1.0, 7600.0 / max(alt, 1.0)) * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt));
+    let mist = min(1.0, 7600.0 / max(alt, 1.0)) * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt));
+    let h = 0.001 * max(vec2<f32>(alt, altitude), vec2<f32>(0.0));
+    // `cloud_haze` already takes this mean for an eye below the clouds.
+    let clear = (0.44 * density_column(h.x, h.y, MIE_SCALE_KM) + 0.56 * density_column(h.x, h.y, 3.2)) / 0.52;
+    return mix(clear, mist, mist_weight());
 }
 
 struct EyeLight {
@@ -286,7 +291,7 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     let lower = 1.0 - smoothstep(2500.0, 9200.0, altitude);
     // Sinking air keeps the eye dry and clear above the spray near the sea.
     let spray = 1.0 - inner * mix(0.55, 0.12, lower);
-    let fade = exp(-light.haze * distance * haze_column() * spray);
+    let fade = exp(-light.haze * distance * haze_column(altitude) * spray);
     // Air scatters blue out of a long sightline first, so far clouds turn warm and pale.
     let molecules = RAYLEIGH_SCATTER_KM * distance * 0.001
         * density_column(max(u_atmo.observer_and_time.x * 0.001, 0.0), altitude * 0.001, RAYLEIGH_SCALE_KM);

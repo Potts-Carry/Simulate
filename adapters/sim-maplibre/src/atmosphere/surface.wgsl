@@ -47,6 +47,11 @@ fn clear_sky(rd: vec3<f32>, sun_dir: vec3<f32>, horizon_el: f32) -> vec3<f32> {
     return textureSampleLevel(skyview_lut, skyview_sampler, vec2<f32>(u, v), 0.0).rgb;
 }
 
+// The table takes a white card in the sun for 0.8, and the clouds are lit as if it were 1.2 to
+// 1.4. Light paths traced through the same air put the horizon at a quarter to a third of the
+// brightness of a white card in the sun.
+const SKY_GAIN: f32 = 1.5;
+
 fn sample_skyview(rd: vec3<f32>, sun_dir: vec3<f32>, h_km: f32, rg_km: f32) -> vec3<f32> {
     let horizon_el = horizon_elevation(h_km, rg_km);
     let el = asin(clamp(rd.z, -1.0, 1.0));
@@ -55,7 +60,7 @@ fn sample_skyview(rd: vec3<f32>, sun_dir: vec3<f32>, h_km: f32, rg_km: f32) -> v
     // Deepen the zenith a little, as film does. Keep it close to the integral.
     let blue = vec3<f32>(0.64, 1.00, 1.32);
     let scattering = mix(blue, vec3<f32>(1.42, 1.40, 1.42), horizon);
-    let lit = radiance * mix(vec3<f32>(1.0), scattering, smoothstep(-0.11, 0.14, sun_dir.z));
+    let lit = radiance * mix(vec3<f32>(1.0), SKY_GAIN * scattering, smoothstep(-0.11, 0.14, sun_dir.z));
     // Warm forward scattering near the solar horizon also colours the
     // path to distant terrain and the reflected low sky in the sea.
     let twilight = smoothstep(-0.11, 0.035, sun_dir.z) * (1.0 - smoothstep(0.055, 0.24, sun_dir.z));
