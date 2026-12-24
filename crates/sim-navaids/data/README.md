@@ -43,7 +43,7 @@ cargo test --locked -p sim-navaids
 `radios.bin` hashes to
 `0f6033e7eab88e13b30391bbb230514660b9e0bc4627485a21c3c7a39d4c1a57` and
 `beacons.bin` to
-`43167a8e9af002af4239b795e85c7af847c3f4ff712ffaa33d6e414d95133387`. For a new
+`eb6fbcf697613a4fbe7a7967d9b2f4f0467c652ab701e78c7a3a320a05c00f31`. For a new
 cycle, update the sources, counts and tests together, from one cycle for both.
 
 ## Records
@@ -72,10 +72,9 @@ float32 figures.
 | `W` localizer width | its own | half course width, degrees | none |
 
 NDB ranges follow the power each lists, or its class where it lists none, by
-the table in the FAA's own NAV record layout. Course widths follow the runway
-length, with the antenna taken to stand 1,000 feet past the stop end. The
-antenna of an LDA or SDF need not stand there, so its course is as wide as the
-coded procedures (CIFP) list it. They list 18 of the 26; the other 8 are
-assumed to be 6 degrees wide, the most common width. Where an approach lists
-no glide slope, the height over its marker is assumed to be that of a path of
-3 degrees to the threshold.
+the table in the FAA's own NAV record layout. Course widths are those of the
+coded procedures (CIFP), but at most the 6 degrees that ICAO allows. They list
+1,277 of the 1,552. Of the others, an LDA or SDF is assumed to be 6 degrees
+wide, and the rest reach full scale 107 m beside the threshold, as ICAO asks.
+Where an approach lists no glide slope, the height over its marker is assumed
+to be that of a path of 3 degrees to the threshold.

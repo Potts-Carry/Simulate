@@ -137,9 +137,13 @@ fn on_final_both_needles_point_to_the_beam() {
             "{glide}"
         );
     }
-    // Half scale is 53 m off at the threshold, by Annex 10's 0.00145 a metre.
-    let half_deg = localizer.half_width_rad.to_degrees();
-    assert!((1.7..2.0).contains(&half_deg), "{half_deg}");
+    // The needle is full over 107 m beside the threshold, by Annex 10's 0.00145 a metre. That
+    // threshold is displaced and lies 2,857 m before the antenna.
+    let full_scale_m = 2_857.0 * localizer.half_width_rad.tan();
+    assert!(
+        (full_scale_m - 0.155 / 0.00145).abs() < 1.0,
+        "{full_scale_m}"
+    );
 }
 
 #[test]

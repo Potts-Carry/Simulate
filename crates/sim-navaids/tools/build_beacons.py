@@ -17,13 +17,11 @@ LOCATOR_RANGE_NM = 15.0
 # FAA standard service volumes for DME, by the first letter of the class.
 DME_RANGES_NM = {"T": 25.0, "L": 40.0, "H": 130.0}
 MARKERS = {"OM": "O", "MM": "M", "IM": "I"}
-# A localizer usually stands this far past the stop end of its runway.
-LOCALIZER_SETBACK_M = 1000 * FOOT
 # Annex 10: full scale is this far off the centre line at the threshold, and at most 3 degrees.
 HALF_WIDTH_AT_THRESHOLD_M = 0.155 / 0.00145
 WIDEST_HALF_WIDTH_DEG = 3.0
-# LDA and SDF, with and without DME. Their antennas need not stand past the stop end, so the
-# runway's length says nothing about their beams.
+# LDA and SDF, with and without DME. Their courses need not lead over the threshold, so its
+# distance says nothing about their beams.
 DIRECTIONAL_AIDS = {"LA", "DD", "SF", "SD"}
 # Assumed for those with no width listed: the most common one, and the widest allowed.
 USUAL_AID_WIDTH_DEG = 6.0
@@ -142,14 +140,17 @@ def markers(data):
 
 
 def widths(data, listed):
+    ends = {ils_key(row): row for row in data["APT_RWY_END"]}
     for row in data["ILS_BASE"]:
         if not working(row):
             continue
         ident, hz = "I" + row["ILS_LOC_ID"], round(1e6 * float(row["LOC_FREQ"]))
-        if row["SYSTEM_TYPE_CODE"] in DIRECTIONAL_AIDS:
-            half = listed.get((ident, hz), USUAL_AID_WIDTH_DEG) / 2
+        if (ident, hz) in listed:
+            half = listed[ident, hz] / 2
+        elif row["SYSTEM_TYPE_CODE"] in DIRECTIONAL_AIDS:
+            half = USUAL_AID_WIDTH_DEG / 2
         else:
-            reach = float(row["RWY_LEN"]) * FOOT + LOCALIZER_SETBACK_M
+            reach = separation_m(site(row, "SITE_ELEVATION"), threshold(ends[ils_key(row)]))
             half = math.degrees(math.atan(HALF_WIDTH_AT_THRESHOLD_M / reach))
         yield ("W", ident, hz, *site(row, "SITE_ELEVATION"), min(half, WIDEST_HALF_WIDTH_DEG), 0.0)
 

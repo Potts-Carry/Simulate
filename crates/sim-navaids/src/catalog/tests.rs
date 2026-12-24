@@ -66,14 +66,13 @@ fn every_localizer_and_glide_slope_in_service_is_counted() {
 }
 
 /// The beam is 350 feet wide to either side at the threshold. Its antenna stands farthest
-/// back, 17,000 feet, on the 16,000 feet of Denver's longest runway, and no beam is wider
-/// than 3 degrees.
+/// back at Edwards, 5,210 m behind the threshold of 23L, and no beam is wider than 3 degrees.
 #[test]
 fn every_localizer_has_a_course_width_of_its_own() {
     for station in stations() {
         if let Facility::Localizer(localizer) = station.facility {
             assert!(beacons().widths.contains_key(&(station.khz, station.ident)));
-            let [least, most] = [1.179_f64, 3.0].map(f64::to_radians);
+            let [least, most] = [1.175_f64, 3.0].map(f64::to_radians);
             let half = localizer.half_width_rad;
             assert!((least..=most).contains(&half), "{half}");
         }
