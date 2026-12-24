@@ -15,6 +15,7 @@ use crate::atmosphere::{
 type Measurements = [[f32; 4]; 36];
 
 mod coverage;
+mod storm;
 
 const PROBE: &str = include_str!("probe/optics.wgsl");
 

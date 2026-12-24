@@ -432,7 +432,7 @@ impl View {
         let eye = if self.name == "anvil" {
             // The mature core is 38 km ENE. Move the observer downwind into
             // the anvil, still looking outward with the core behind the eye.
-            position + direction(66.0, 0.0) * 54_000.0 - local.up() * 229.0
+            position + direction(66.0, 0.0) * 51_000.0 - local.up() * 229.0
         } else if altitude > 12_000.0 {
             position + local.up() * (altitude - 12_000.0)
         } else {
