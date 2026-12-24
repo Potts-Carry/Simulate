@@ -239,3 +239,24 @@ fn the_panel_is_told_which_set_is_flown_and_when_none_is() {
     assert_eq!(seen.panel.borrow().unit, None, "the app is closed");
     assert_eq!(seen.shelf.log().last().unwrap(), "N642SP off");
 }
+
+#[test]
+fn a_set_that_a_rewind_brings_back_has_its_old_number() {
+    let (mut bench, seen) = bench();
+    bench.fly(2.0, FRAME_S, CRUISE).unwrap();
+    let first = seen.panel.borrow().unit;
+    assert!(first.is_some());
+    bench.wear("n172sp").unwrap();
+    bench.fly(1.0, FRAME_S, CRUISE).unwrap();
+    assert_eq!(seen.panel.borrow().unit, None);
+    bench.rewind(2.0).unwrap();
+    bench.attend();
+    assert_eq!(seen.panel.borrow().unit, first, "the same set");
+
+    // It wears the other livery still. The next set is a new one, whatever came back.
+    bench.fly(0.5, FRAME_S, CRUISE).unwrap();
+    assert_eq!(seen.panel.borrow().unit, None);
+    bench.wear("n642sp").unwrap();
+    bench.fly(0.5, FRAME_S, CRUISE).unwrap();
+    assert!(seen.panel.borrow().unit > first);
+}

@@ -24,7 +24,9 @@ pub trait InstalledAvionics: Any {
     fn copy(&self) -> Box<dyn InstalledAvionics>;
 
     /// The power goes. The maker keeps what the set is to remember. A copy that a flight was
-    /// not taken back to is dropped without this.
+    /// not taken back to is dropped without this, and so is the set itself when a copy of it
+    /// goes on in its place. A flight can come back to a copy of a set whose power has gone;
+    /// that one is switched off in its turn.
     fn switch_off(&mut self) {}
 
     /// The points of the route in use, the first flown first. The rest of the simulator

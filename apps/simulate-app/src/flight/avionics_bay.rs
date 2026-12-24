@@ -77,8 +77,13 @@ impl AvionicsBay {
         self.fitted.clone()
     }
 
-    /// Returns to the avionics a checkpoint kept.
+    /// Returns to the avionics a checkpoint kept. A copy goes on for the set it was made of;
+    /// a set that the checkpoint does not have loses its power.
     pub(super) fn restore(&mut self, saved: Option<&Fitted>) {
+        let id = |fitted: &Fitted| fitted.id;
+        if self.fitted.as_ref().map(id) != saved.map(id) {
+            self.switch_off();
+        }
         self.fitted = saved.cloned();
     }
 

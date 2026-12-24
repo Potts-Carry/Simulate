@@ -65,7 +65,10 @@ pub trait AvionicsPanel: Any {
 
 /// A set of avionics that has power, for its panel.
 pub struct Unit<'a> {
-    /// Which set it is of all that have been switched on; another number is another set.
+    /// Which set it is of all that have been switched on: another number is another set, and
+    /// no two sets have the same. A flight that is taken back or forth in its history can
+    /// bring a set back that had lost its power. It has its old number then, and is that set
+    /// as it was at the moment the flight returns to.
     pub number: u32,
     /// The avionics.
     pub avionics: &'a mut dyn InstalledAvionics,

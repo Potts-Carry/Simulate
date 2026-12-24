@@ -260,6 +260,86 @@ fn a_set_is_switched_off_before_the_next_one_which_can_remember_it() {
     assert!(flight.avionics().is_none());
 }
 
+/// The crew enters the points `idents`, wherever they are, into the set.
+fn enter(flight: &mut Flight, idents: &[&str]) {
+    let points: Vec<RoutePoint> = idents
+        .iter()
+        .map(|ident| RoutePoint {
+            ident: (*ident).to_owned(),
+            latitude_deg: 39.23,
+            longitude_deg: -75.52,
+        })
+        .collect();
+    set(flight).use_route(&points);
+}
+
+fn route(flight: &Flight) -> Vec<String> {
+    let points = state(flight).route;
+    points.into_iter().map(|point| point.ident).collect()
+}
+
+#[test]
+fn a_set_that_a_rewind_leaves_behind_is_switched_off_and_remembered() {
+    let (mut flight, shelf) = cessna("n642sp");
+    enter(&mut flight, &["ENO"]);
+    fly(&mut flight, 1.0, 0.25);
+    flight.select_livery("c172s", "n172sp").unwrap();
+    fly(&mut flight, 4.0, 0.25);
+    assert!(flight.avionics().is_none());
+    flight.select_livery("c172s", "n642sp").unwrap();
+    fly(&mut flight, 1.0, 0.25);
+    assert_eq!(route(&flight), ["ENO"]);
+    enter(&mut flight, &["ENO", "KPHL"]);
+    let left = flight.avionics_id().unwrap();
+
+    let before = shelf.log().len();
+    flight.rewind_by_seconds(3.0).unwrap();
+    assert!(flight.avionics().is_none(), "nobody equipped it then");
+    assert_eq!(shelf.log()[before..], ["N642SP off"]);
+    // It still wears the livery, so it is equipped again as it flies on.
+    fly(&mut flight, 0.25, 0.25);
+    assert_eq!(route(&flight), ["ENO", "KPHL"]);
+    assert!(flight.avionics_id().unwrap().number > left.number);
+}
+
+#[test]
+fn a_rewind_to_another_makers_set_switches_the_present_one_off() {
+    let mut flight = Flight::new().unwrap();
+    let makers = ["n642sp", "n172sp"].map(TwoAxisMaker::for_livery);
+    let shelves = [0, 1].map(|maker: usize| Rc::clone(&makers[maker].shelf));
+    let makers = makers.map(|maker| -> Rc<dyn AvionicsMaker> { Rc::new(maker) });
+    flight.equip(makers.into()).unwrap();
+    flight.select_livery("c172s", "n642sp").unwrap();
+    flight.restart().unwrap();
+    fly(&mut flight, 4.0, 0.25);
+    let (first, steps) = (flight.avionics_id().unwrap(), state(&flight).steps);
+    flight.select_livery("c172s", "n172sp").unwrap();
+    fly(&mut flight, 1.0, 0.25);
+    let second = flight.avionics_id().unwrap();
+    assert_eq!((first.maker, second.maker), (0, 1));
+
+    let logs = [0, 1].map(|maker: usize| shelves[maker].log().len());
+    flight.rewind_by_seconds(3.0).unwrap();
+    assert_eq!(shelves[1].log()[logs[1]..], ["N172SP off"]);
+    assert_eq!(flight.avionics_id(), Some(first), "the same set again");
+    assert!(state(&flight).steps < steps, "as it was then");
+
+    // And forth again, to the set that was just switched off.
+    flight.scrub_to_live().unwrap();
+    assert_eq!(shelves[0].log()[logs[0]..], ["N642SP off"]);
+    assert_eq!(flight.avionics_id(), Some(second));
+}
+
+#[test]
+fn a_rewind_within_the_life_of_a_set_leaves_its_power_on() {
+    let (mut flight, shelf) = cessna("n642sp");
+    fly(&mut flight, 4.0, 0.25);
+    let (id, log) = (flight.avionics_id(), shelf.log());
+    flight.rewind_by_seconds(2.0).unwrap();
+    fly(&mut flight, 1.0, 0.25);
+    assert_eq!((flight.avionics_id(), shelf.log()), (id, log));
+}
+
 #[test]
 fn traffic_grows_older_until_it_is_heard_again() {
     let (mut flight, _) = cessna("n642sp");
