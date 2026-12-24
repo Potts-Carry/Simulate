@@ -1,4 +1,4 @@
-// Fine relief of cloth, fleece, tread and handled paint (see `Relief`), drawn from the
+// Fine relief of cloth, fleece, leather, tread and handled paint (see `Relief`), drawn from the
 // part-local position in units of the pattern's pitch. It bends the shading normal and
 // shades the gaps, and fades out before a pixel spans the pattern, so it cannot shimmer.
 
@@ -10,6 +10,10 @@ const RELIEF_TREAD: i32 = 5;
 const RELIEF_HANDLED: i32 = 6;
 const RELIEF_WRINKLED: i32 = 7;
 const RELIEF_CELLULAR: i32 = 8;
+const RELIEF_LEATHER: i32 = 9;
+const RELIEF_TWEED: i32 = 10;
+// Pitch of leather's pores as a share of that of its dimples (assumed).
+const PORE_SHARE: f32 = 0.045;
 
 // The two coordinates along a surface that faces mostly along one local axis.
 fn relief_plane(p: vec3<f32>, facing: vec3<f32>) -> vec2<f32> {
@@ -21,6 +25,22 @@ fn relief_plane(p: vec3<f32>, facing: vec3<f32>) -> vec2<f32> {
         return p.xz;
     }
     return p.xy;
+}
+
+// The yarn on top at `uv` of a plain weave: x across it in yarns, y along it.
+fn yarn_at(uv: vec2<f32>) -> vec2<f32> {
+    let cell = floor(uv);
+    let weft = fract(0.5 * (cell.x + cell.y)) > 0.25;
+    return select(uv.yx + vec2<f32>(57.0, 0.0), uv, weft);
+}
+
+// How much lighter a tweed's flecked yarns make it at `uv`, about 0. The flecks are several
+// yarns long and each size fades before a pixel spans it.
+fn tweed_fleck(uv: vec2<f32>, pixel: f32) -> f32 {
+    let yarn = yarn_at(uv);
+    let strand = value_noise(vec3<f32>(floor(yarn.x) * 3.7, yarn.y * 0.35, 1.0)) - 0.5;
+    let slub = value_noise(vec3<f32>(uv.x * 0.16, uv.y * 0.5, 7.0)) + value_noise(vec3<f32>(uv.x * 0.5, uv.y * 0.16, 11.0)) - 1.0;
+    return strand * (1.0 - smoothstep(0.3, 1.0, pixel)) + 0.8 * slub * (1.0 - smoothstep(1.0, 3.0, pixel));
 }
 
 // Height of the pattern in 0..1 at `p`.
@@ -52,6 +72,16 @@ fn relief_height(kind: i32, p: vec3<f32>, facing: vec3<f32>) -> f32 {
         let ridge = abs(value_noise(p + 1.5 * value_noise(p * 0.6)) - 0.5);
         return smoothstep(0.0, 0.22, ridge);
     }
+    if (kind == RELIEF_LEATHER) {
+        // The hide lies smooth over its padding, but for soft dimples.
+        return 0.6 + 0.7 * (value_noise(p * 0.45) - 0.5) + 0.3 * (value_noise(p * 1.1) - 0.5);
+    }
+    if (kind == RELIEF_TWEED) {
+        // Round yarns, over and under each other.
+        let yarn = yarn_at(uv);
+        let across = 2.0 * fract(yarn.x) - 1.0;
+        return 1.0 - across * across;
+    }
     return 0.5;
 }
 
@@ -77,6 +107,8 @@ fn relief_strength(kind: i32) -> vec2<f32> {
         case RELIEF_TREAD: { return vec2<f32>(0.10, 0.40); }
         case RELIEF_WRINKLED: { return vec2<f32>(0.10, 0.12); }
         case RELIEF_CELLULAR: { return vec2<f32>(0.14, 0.75); }
+        case RELIEF_LEATHER: { return vec2<f32>(0.06, 0.04); }
+        case RELIEF_TWEED: { return vec2<f32>(0.10, 0.28); }
         default: { return vec2<f32>(0.0, 0.0); }
     }
 }
@@ -134,11 +166,21 @@ fn relieved(finish: Finish, kind: i32, pitch: f32, local: vec3<f32>, local_norma
         out.roughness = clamp(out.roughness - 0.38 * smudge - 0.10 * scuff, 0.08, 1.0);
         return out;
     }
+    if (kind == RELIEF_LEATHER) {
+        // Sitting polishes some places; the pores show only from close up.
+        let worn = value_noise(p * 0.23) * 0.65 + value_noise(p * 0.9) * 0.35 - 0.5;
+        let pores = (value_noise(p / PORE_SHARE) - 0.5) * (1.0 - smoothstep(0.35, 1.2, pixel / PORE_SHARE));
+        out.roughness = clamp(out.roughness - 0.22 * worn + 0.12 * pores, 0.08, 1.0);
+        out.albedo *= 1.0 + 0.05 * worn + 0.10 * pores;
+    }
+    let facing = normalize(local_normal);
+    if (kind == RELIEF_TWEED) {
+        out.albedo *= 1.0 + 0.32 * tweed_fleck(relief_plane(p, facing), pixel);
+    }
     let near = 1.0 - smoothstep(0.22, 0.75, pixel);
     if (near <= 0.0) {
         return out;
     }
-    let facing = normalize(local_normal);
     let strength = relief_strength(kind);
     let step = 0.06;
     let h = relief_height(kind, p, facing);

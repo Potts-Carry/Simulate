@@ -284,6 +284,45 @@ over "C172"
     assert_eq!(wing(&tail).map(|m| m.metallic), Some(0.08));
 }
 
+#[test]
+fn a_mesh_asks_for_its_relief_by_name() {
+    let tail = |relief: &str| {
+        let layer = format!(
+            r#"#usda 1.0
+(
+    defaultPrim = "C172"
+    subLayers = [@c172.usdc@]
+)
+over "C172"
+{{
+    over "Airframe"
+    {{
+        over "HighWingTrim"
+        {{
+            custom token sim:relief = "{relief}"
+            custom float sim:grainPitchM = 0.024
+        }}
+    }}
+}}
+"#
+        );
+        UsdAircraftAsset::from_usd_layers(
+            "tail.usda",
+            [
+                ("c172.usdc", embedded_c172_usdc().into()),
+                ("tail.usda", layer.into_bytes().into()),
+            ],
+        )
+    };
+    let asset = tail("leather").unwrap();
+    for part in asset.parts() {
+        let asked = part.prim_path.ends_with("/HighWingTrim");
+        assert_eq!(part.detail.relief == Relief::Leather, asked);
+        assert_eq!(part.detail.grain_pitch_m == 0.024, asked);
+    }
+    assert!(tail("lether").is_err(), "a misspelt relief must not pass");
+}
+
 /// Lowest rest-pose point of the part at `suffix`, and its rest origin, in metres.
 pub(super) fn rest_extremes(asset: &UsdAircraftAsset, suffix: &str) -> (f64, DVec3) {
     let part = asset.parts().iter().find(|p| p.prim_path.ends_with(suffix));
