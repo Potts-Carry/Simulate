@@ -226,7 +226,9 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     let eye = eye_lighting(light.sun, p, altitude, distance, m, tau);
     let inner = eye.inner;
     // A storm kilometres deep loses less light through its far side than a small cloud.
-    let energy = 1.0 + 0.20 * m.w * (1.0 - inner) - 0.42 * storm * (1.0 - 0.80 * inner);
+    // The ice of an anvil lets much of the sunlight through to the air below it.
+    let ice = light.daylight * m.w * (1.0 - inner) * smoothstep(0.62, 0.80, h);
+    let energy = 1.0 + 0.20 * m.w * (1.0 - inner) - 0.42 * storm * (1.0 - 0.80 * inner) - 0.42 * ice;
     // Suppress the leading edge of very thin samples, while retaining
     // the forward-scattered rim when looking towards the sun.
     let powder = 1.0 - exp(-m.x * 90.0);

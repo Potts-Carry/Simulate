@@ -192,8 +192,8 @@ impl FlightApp {
         designator: Option<&str>,
         mode: SpawnMode,
     ) -> Option<Result<(), crate::error::AppSimError>> {
-        let datum = self.cockpit_rig.as_ref().map_or_else(
-            || match self.hub.scenery {
+        let datum = self.cockpit_rig.as_ref().map_or(
+            match self.hub.scenery {
                 SceneryMode::Online => CatalogVerticalDatum::OrthometricMslEgm96,
                 SceneryMode::Offline => CatalogVerticalDatum::EllipsoidWgs84,
             },
@@ -215,8 +215,8 @@ impl FlightApp {
         mode: SpawnMode,
     ) -> Option<Result<(), crate::error::AppSimError>> {
         let aerodrome = self.catalog.ad_hoc.get(ad_hoc_idx)?.clone();
-        let datum = self.cockpit_rig.as_ref().map_or_else(
-            || match self.hub.scenery {
+        let datum = self.cockpit_rig.as_ref().map_or(
+            match self.hub.scenery {
                 SceneryMode::Online => CatalogVerticalDatum::OrthometricMslEgm96,
                 SceneryMode::Offline => CatalogVerticalDatum::EllipsoidWgs84,
             },

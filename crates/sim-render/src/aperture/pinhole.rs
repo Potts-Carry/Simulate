@@ -78,12 +78,10 @@ impl PinholeProjection {
     /// coordinates. `None` at or behind the image plane.
     pub fn pixel_of(&self, camera_direction: DVec3) -> Option<[f64; 2]> {
         let forward = -camera_direction.z;
-        (forward > 0.0).then(|| {
-            [
-                self.intrinsics.fx * camera_direction.x / forward + self.intrinsics.cx,
-                self.intrinsics.fy * -camera_direction.y / forward + self.intrinsics.cy,
-            ]
-        })
+        (forward > 0.0).then_some([
+            self.intrinsics.fx * camera_direction.x / forward + self.intrinsics.cx,
+            self.intrinsics.fy * -camera_direction.y / forward + self.intrinsics.cy,
+        ])
     }
 
     /// Distance along the optical axis of a depth-buffer value, metres.
