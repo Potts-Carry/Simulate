@@ -55,6 +55,10 @@ pub enum Condition {
     },
     /// The value of the signal called `name`, or of the control of that name that has a
     /// range, lies between two bounds. A signal without a value lies nowhere.
+    ///
+    /// The name means one thing: an installation in which a signal that is a quantity and
+    /// a control with a range share a name is refused. There is at least one bound, the
+    /// bounds are finite, and the least is not above the most.
     Within {
         /// The signal or the control.
         name: String,
@@ -75,9 +79,9 @@ pub enum Condition {
         /// What the crew confirms, by a stable name.
         name: String,
     },
-    /// Every one of these.
+    /// Every one of these. There is at least one.
     All(Vec<Condition>),
-    /// At least one of these.
+    /// At least one of these. There is at least one.
     Any(Vec<Condition>),
 }
 
@@ -93,5 +97,45 @@ impl Condition {
             }
         }
         found
+    }
+
+    /// What makes this condition, or one it is made of, no condition at all: one that is
+    /// always or never met whatever the aircraft does. `None` for one that can be asked.
+    /// Whether what it names is there is the installation's to check.
+    #[must_use]
+    pub fn fault(&self) -> Option<&'static str> {
+        let mut open = vec![self];
+        while let Some(condition) = open.pop() {
+            let fault = match condition {
+                Self::All(parts) | Self::Any(parts) => {
+                    open.extend(parts.iter());
+                    parts.is_empty().then_some("it is made of no conditions")
+                }
+                Self::Within { least, most, .. } => bounds_fault(*least, *most),
+                Self::Said { name } => name.is_empty().then_some("it has no name"),
+                Self::Stands { .. } | Self::Is { .. } => None,
+            };
+            if fault.is_some() {
+                return fault;
+            }
+        }
+        None
+    }
+}
+
+fn bounds_fault(least: Option<f64>, most: Option<f64>) -> Option<&'static str> {
+    if least.is_none() && most.is_none() {
+        return Some("it has no bound");
+    }
+    if [least, most]
+        .iter()
+        .flatten()
+        .any(|bound| !bound.is_finite())
+    {
+        return Some("a bound of it is not finite");
+    }
+    match (least, most) {
+        (Some(least), Some(most)) if least > most => Some("its least is above its most"),
+        _ => None,
     }
 }

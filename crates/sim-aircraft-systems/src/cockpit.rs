@@ -122,7 +122,8 @@ pub struct Mark {
     pub name: String,
     /// Its value in the range.
     pub at: f64,
-    /// How far from `at`, to either side, the control still stands at the mark.
+    /// How far from `at`, to either side, the control still stands at the mark. The
+    /// catches of two marks do not meet: a control stands at one mark at most.
     pub catch: f64,
 }
 

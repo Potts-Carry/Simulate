@@ -87,26 +87,43 @@ fn a_control_has_places_it_can_stand_at() {
     }
 }
 
+/// The name of the control refused when it has a range from 0 to 10 with `marks`, each
+/// given as name, value and catch.
+fn with_marks(marks: &[(&str, f64, f64)]) -> Option<String> {
+    let marks = marks
+        .iter()
+        .map(|&(name, at, catch)| Mark {
+            name: name.to_owned(),
+            at,
+            catch,
+        })
+        .collect();
+    control_fault(|control| {
+        control.travel = Travel::Range {
+            least: 0.0,
+            most: 10.0,
+            unit: String::new(),
+            marks,
+        };
+    })
+}
+
+#[test]
+fn a_control_stands_at_one_mark_at_most() {
+    let battery = Some("battery".to_owned());
+    assert_eq!(with_marks(&[("A", 2.0, 0.9), ("B", 4.0, 0.9)]), None);
+    // A lever at 3.0 would stand at both.
+    assert_eq!(with_marks(&[("A", 2.0, 1.0), ("B", 4.0, 1.0)]), battery);
+    assert_eq!(with_marks(&[("A", 2.0, 0.5), ("B", 4.0, 1.6)]), battery);
+    // Only neighbours can meet once the marks lie in order and each catch is checked.
+    assert_eq!(
+        with_marks(&[("A", 1.0, 0.4), ("B", 2.0, 0.4), ("C", 3.0, 0.7)]),
+        battery
+    );
+}
+
 #[test]
 fn the_marks_of_a_range_lie_in_it_from_the_least_upwards() {
-    let with_marks = |marks: &[(&str, f64, f64)]| {
-        let marks = marks
-            .iter()
-            .map(|&(name, at, catch)| Mark {
-                name: name.to_owned(),
-                at,
-                catch,
-            })
-            .collect();
-        control_fault(|control| {
-            control.travel = Travel::Range {
-                least: 0.0,
-                most: 10.0,
-                unit: String::new(),
-                marks,
-            };
-        })
-    };
     assert_eq!(with_marks(&[("A", 0.0, 0.1), ("B", 10.0, 0.1)]), None);
     let battery = Some("battery".to_owned());
     assert_eq!(with_marks(&[("A", 5.0, 0.1), ("B", 4.0, 0.1)]), battery);

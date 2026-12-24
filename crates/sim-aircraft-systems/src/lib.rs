@@ -33,4 +33,4 @@ pub use cockpit::{
 };
 pub use maker::{FlightStart, Installation, InstallationError, SystemsMaker};
 pub use sim_avionics_bay::{Fault, Signal, SignalKind};
-pub use systems::{AirAround, Effects, InstalledSystems, ModelWiring, SystemsInput};
+pub use systems::{AirAround, Effects, InstalledSystems, ModelWiring, SystemsInput, not_finite};

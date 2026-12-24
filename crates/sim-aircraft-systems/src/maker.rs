@@ -7,8 +7,8 @@ use sim_avionics_bay::{Signal, SignalKind};
 use sim_core::{EngineStartMode, TickSpan};
 
 use crate::{
-    Checklist, Cockpit, CockpitError, Condition, InstalledSystems, Item, ModelWiring, Positions,
-    Travel,
+    Checklist, Cockpit, CockpitError, Condition, IndicatorKind, InstalledSystems, Item,
+    ModelWiring, Positions, Travel,
 };
 
 #[cfg(test)]
@@ -94,6 +94,28 @@ pub enum InstallationError {
         told: usize,
         /// How many signals are listed.
         listed: usize,
+    },
+    /// A gauge or a row of digits shows a signal that is a state and has no number.
+    #[error("{owner} shows the signal `{name}` as a number, and it is a state")]
+    NotANumber {
+        /// The indicator.
+        owner: String,
+        /// The signal.
+        name: String,
+    },
+    /// An item of a checklist is done by what is no condition.
+    #[error("{owner} is done by a condition that is none: {fault}")]
+    Condition {
+        /// The item.
+        owner: String,
+        /// What is wrong with the condition.
+        fault: &'static str,
+    },
+    /// The systems tell a value that is not finite.
+    #[error("the systems tell the signal `{name}` as a value that is not finite")]
+    NotFinite {
+        /// The signal.
+        name: String,
     },
     /// Something names what the installation does not have.
     #[error("{owner} names the {what} `{name}`, which the installation does not have")]
@@ -190,17 +212,46 @@ impl Installation {
                 });
             }
         }
-        let told = self.systems.signals().len();
-        if told != self.signals.len() {
+        let told = self.systems.signals();
+        if told.len() != self.signals.len() {
             return Err(InstallationError::SignalCount {
-                told,
+                told: told.len(),
                 listed: self.signals.len(),
             });
         }
-        Ok(())
+        if let Some(signal) = crate::systems::not_finite(told).and_then(|at| self.signals.get(at)) {
+            return Err(InstallationError::NotFinite {
+                name: signal.name.clone(),
+            });
+        }
+        self.check_one_meaning()
     }
 
-    /// Every lamp and every indicator shows a signal that is told, in states it has.
+    /// No signal that is a quantity shares its name with a control that has a range:
+    /// [`Condition::Within`] names either, and must mean one.
+    fn check_one_meaning(&self) -> Result<(), InstallationError> {
+        let both = self.signals.iter().find(|signal| {
+            matches!(signal.kind, SignalKind::Quantity { .. }) && self.ranged(&signal.name)
+        });
+        match both {
+            Some(signal) => Err(InstallationError::Twice {
+                list: "quantities told and controls with a range",
+                name: signal.name.clone(),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the cockpit has a control called `name` that has a range.
+    fn ranged(&self, name: &str) -> bool {
+        self.cockpit
+            .find(name)
+            .and_then(|id| self.cockpit.control(id))
+            .is_some_and(|control| matches!(control.travel, Travel::Range { .. }))
+    }
+
+    /// Every lamp and every indicator shows a signal that is told: a lamp and a flag in
+    /// states it has, a gauge and digits a quantity.
     fn check_shown(&self) -> Result<(), InstallationError> {
         for (_, control) in self.cockpit.controls() {
             for lamp in &control.lamps {
@@ -208,7 +259,23 @@ impl Installation {
             }
         }
         for indicator in self.cockpit.indicators() {
-            self.check_states(&indicator.id, &indicator.shows, indicator.kind.states())?;
+            let (id, shows) = (&indicator.id, &indicator.shows);
+            match &indicator.kind {
+                IndicatorKind::Lamp { .. } | IndicatorKind::Flag { .. } => {
+                    self.check_states(id, shows, indicator.kind.states())?;
+                }
+                IndicatorKind::Gauge { .. } | IndicatorKind::Digits => {
+                    let (_, told) = self
+                        .signal(shows)
+                        .ok_or_else(|| unknown(id, "signal", shows))?;
+                    if !matches!(told.kind, SignalKind::Quantity { .. }) {
+                        return Err(InstallationError::NotANumber {
+                            owner: id.clone(),
+                            name: shows.clone(),
+                        });
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -241,6 +308,9 @@ impl Installation {
         {
             return Err(unknown(&owner, "control", control));
         }
+        if let Some(fault) = item.done_when.fault() {
+            return Err(InstallationError::Condition { owner, fault });
+        }
         for condition in item.done_when.leaves() {
             self.check_condition(&owner, condition)?;
         }
@@ -264,12 +334,7 @@ impl Installation {
                 let quantity = self
                     .signal(name)
                     .is_some_and(|(_, signal)| matches!(signal.kind, SignalKind::Quantity { .. }));
-                let range = self
-                    .cockpit
-                    .find(name)
-                    .and_then(|id| self.cockpit.control(id))
-                    .is_some_and(|control| matches!(control.travel, Travel::Range { .. }));
-                if quantity || range {
+                if quantity || self.ranged(name) {
                     Ok(())
                 } else {
                     Err(unknown(owner, "quantity or control with a range", name))
