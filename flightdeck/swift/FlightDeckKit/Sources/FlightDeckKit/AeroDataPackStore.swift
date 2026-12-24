@@ -1476,8 +1476,10 @@ public final class AeroDataPackStore {
         activity.resetBatchIfIdle()
 
         let pruned = pruneExpiredCycles(at: refUtc)
-        persistDownloadedPacks()
-        removeFiles(ofReplaced: replacedPacks)
+        // An index that still names the replaced packs needs their files at the next launch.
+        if persistDownloadedPacks() {
+            removeFiles(ofReplaced: replacedPacks)
+        }
         syncChartTileProxy()
         storeRevision &+= 1
         if !authorityErrors.isEmpty && (downloadedCount == 0 && verifiedExistingCount == 0 || onlyAuthorities != nil) {
@@ -1752,22 +1754,20 @@ public final class AeroDataPackStore {
         return tail == Data("FBCOMM01".utf8)
     }
 
-    private func persistDownloadedPacks() {
+    /// Replaces the index of downloaded packs in one step, and says whether it is on the disk. The
+    /// packs stay usable in this session either way.
+    @discardableResult
+    private func persistDownloadedPacks() -> Bool {
         let nonSeed = installedPacks.filter { !$0.isBundledSeed }
         do {
             try FileManager.default.createDirectory(at: storeRootDirectory, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(nonSeed)
-            let tmp = indexFileUrl.appendingPathExtension("tmp")
-            try data.write(to: tmp, options: .atomic)
-            if FileManager.default.fileExists(atPath: indexFileUrl.path) {
-                try FileManager.default.removeItem(at: indexFileUrl)
-            }
-            try FileManager.default.moveItem(at: tmp, to: indexFileUrl)
+            try encoder.encode(nonSeed).write(to: indexFileUrl, options: .atomic)
+            return true
         } catch {
-            // Keep in-memory state intact even if sandbox disk is read-only.
+            return false
         }
     }
 

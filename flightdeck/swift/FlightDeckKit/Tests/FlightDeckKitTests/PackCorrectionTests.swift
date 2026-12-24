@@ -129,6 +129,31 @@ struct PackCorrectionTests {
         #expect(try active(relaunched).sha256Hex == Self.corrected.sha)
     }
 
+    @Test("A replaced pack stays on the disk until the index names the one that replaces it")
+    func unwrittenIndexKeepsTheReplacedPack() async throws {
+        defer { cleanUp() }
+        let store = try store()
+        try await sync(store, live: try list(Self.faulty))
+        let before = try active(store)
+
+        // A file that is marked immutable can be neither written nor replaced, as on a full disk.
+        let index = root.appendingPathComponent("AeroDataStore/store_index.json")
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: index.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: index.path) }
+        try await sync(store, live: try list(Self.corrected))
+        #expect(try active(store).sha256Hex == Self.corrected.sha)
+        #expect(FileManager.default.fileExists(atPath: before.filePath))
+
+        // The next launch reads the index as it was, and gets the correction again.
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: index.path)
+        let relaunched = try self.store()
+        #expect(try active(relaunched).sha256Hex == Self.faulty.sha)
+        try await sync(relaunched, live: try list(Self.corrected))
+        #expect(try active(relaunched).sha256Hex == Self.corrected.sha)
+        #expect(!FileManager.default.fileExists(atPath: before.filePath))
+        #expect(try active(try self.store()).sha256Hex == Self.corrected.sha)
+    }
+
     @Test("Data the FAA posts again is due at launch from a live list, and a copy that differs is reported")
     func postedAgain() async throws {
         defer { cleanUp() }
