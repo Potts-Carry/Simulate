@@ -147,12 +147,13 @@ extension FlightDeckController {
         pdfBytes: Data
     ) -> GeoPdfRegistration? {
         let aptMeta = lookupAirport(airportCode)
-        let (aptLat, aptLon) = airportCoordinates(for: airportCode, fallbackLegs: [])
-        let rwyEnds = surveyedRunwayEnds(forAirport: airportCode, centerLatDeg: aptLat, centerLonDeg: aptLon)
+        let position = airportPosition(of: airportCode)
+        let rwyEnds = position.map {
+            surveyedRunwayEnds(forAirport: airportCode, centerLatDeg: $0.latitudeDeg, centerLonDeg: $0.longitudeDeg)
+        } ?? []
         return AirportDiagramGeoreferencer.solve(
             pdfData: pdfBytes,
-            referenceLatDeg: aptLat,
-            referenceLonDeg: aptLon,
+            reference: position,
             runwaySegments: aptMeta?.runwaySegments ?? [],
             runwayEnds: rwyEnds
         )
@@ -278,20 +279,14 @@ extension FlightDeckController {
         }
     }
 
-    private func airportCoordinates(
-        for airportCode: String,
-        fallbackLegs: [FlightPlanWaypoint]
-    ) -> (Double, Double) {
-        if let apt = lookupAirport(airportCode) {
-            return (apt.latitudeDeg, apt.longitudeDeg)
+    /// Where an airport is, or nil when it is not known. A chart is then placed only by what is
+    /// printed on it.
+    func airportPosition(of airportCode: String) -> (latitudeDeg: Double, longitudeDeg: Double)? {
+        if let airport = lookupAirport(airportCode) {
+            return (airport.latitudeDeg, airport.longitudeDeg)
         }
-        if let pt = resolveNavigationIdentifier(airportCode) {
-            return (pt.latitudeDeg, pt.longitudeDeg)
-        }
-        if let last = fallbackLegs.last {
-            return (last.latitudeDeg, last.longitudeDeg)
-        }
-        return (40.5829, -74.7364)
+        guard let point = resolveNavigationIdentifier(airportCode), point.kind == .airport else { return nil }
+        return (point.latitudeDeg, point.longitudeDeg)
     }
 
     // MARK: - Minimized `FPL` Navigation / Time / Fuel Summary

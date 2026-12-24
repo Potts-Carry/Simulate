@@ -656,4 +656,15 @@ struct FplRouteAndStandbySyncTests {
         #expect(ctrl.nearestAirportIdent(nearLatitudeDeg: 40.5829, longitudeDeg: -74.7364) == "N51")
         #expect(ctrl.nearestAirportIdent(nearLatitudeDeg: 35.0, longitudeDeg: -40.0) == nil)
     }
+
+    @Test("An airport that is not known has no position")
+    func unknownAirportHasNoPosition() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let newark = try #require(ctrl.airportPosition(of: "KEWR"))
+        #expect(abs(newark.latitudeDeg - 40.69) < 0.02 && abs(newark.longitudeDeg + 74.17) < 0.02)
+        #expect(ctrl.airportPosition(of: "ZZZ9") == nil)
+        // Solberg VOR has this name, and no airport does.
+        #expect(ctrl.airportPosition(of: "SBJ") == nil)
+    }
 }
