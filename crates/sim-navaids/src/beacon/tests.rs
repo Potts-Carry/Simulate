@@ -70,7 +70,42 @@ fn outer() -> &'static Marker {
 
 fn over(marker: &Marker, along: f64, across: f64, up: f64) -> bool {
     let course = marker.true_course_rad.to_degrees();
-    marker.heard(&at(&marker.site, course, [along, across, up]))
+    let place = at(&marker.site, course, [along, across, up]);
+    marker.heard(&place, MarkerSensitivity::Low)
+}
+
+/// Two markers of one approach, the one of the kind `first` before the other.
+fn approach(first: MarkerKind, then: MarkerKind) -> [&'static Marker; 2] {
+    let all = &catalog::beacons().markers;
+    let of_kind = |kind| all.iter().filter(move |marker| marker.kind == kind);
+    of_kind(first)
+        .find_map(|one| {
+            let other = of_kind(then).find(|other| {
+                (other.true_course_rad - one.true_course_rad).abs() < 1.0e-3
+                    && other.site.origin.distance(one.site.origin) < 15_000.0
+            })?;
+            Some([one, other])
+        })
+        .unwrap()
+}
+
+/// Where a flight down the glide path begins and ceases to hear each of `markers`, metres
+/// past the first.
+fn heard_from_to(markers: [&Marker; 2], sensitivity: MarkerSensitivity) -> [[f64; 2]; 2] {
+    let [one, other] = markers;
+    let apart_m = one.site.origin.distance(other.site.origin);
+    let course = one.true_course_rad.to_degrees();
+    let sinking = (other.path_height_m - one.path_height_m) / apart_m;
+    markers.map(|marker| {
+        let mut heard = (-1_500..(apart_m as i32 + 1_500))
+            .map(f64::from)
+            .filter(|along| {
+                let up = one.path_height_m + sinking * along;
+                marker.heard(&at(&one.site, course, [*along, 0.0, up]), sensitivity)
+            });
+        let from = heard.next().unwrap();
+        [from, heard.next_back().unwrap()]
+    })
 }
 
 /// Annex 10, 3.1.7.3.1: an outer marker covers 600 m of the glide path.
@@ -87,6 +122,39 @@ fn an_outer_marker_covers_600_metres_of_the_glide_path() {
 }
 
 #[test]
+fn high_sensitivity_hears_every_marker_longer_and_in_the_same_order() {
+    use MarkerKind::{Inner, Middle, Outer};
+    for (first, then) in [(Outer, Middle), (Middle, Inner)] {
+        let markers = approach(first, then);
+        let low = heard_from_to(markers, MarkerSensitivity::Low);
+        let high = heard_from_to(markers, MarkerSensitivity::High);
+        for ([low_from, low_to], [high_from, high_to]) in low.into_iter().zip(high) {
+            assert!(high_from < low_from && high_to > low_to, "{low:?} {high:?}");
+        }
+        for [[_, first_to], [then_from, _]] in [low, high] {
+            assert!(first_to < then_from, "{first:?} before {then:?}");
+        }
+    }
+}
+
+/// A third of the field reaches out to the root of 1 + log2(3) times as far: 482 m where low
+/// sensitivity has 300.
+#[test]
+fn high_sensitivity_lights_the_lamp_for_a_third_of_the_field() {
+    let marker = outer();
+    let course = marker.true_course_rad.to_degrees();
+    let lit = |along: f64, sensitivity| {
+        let place = [along, 0.0, marker.path_height_m];
+        lamps(&at(&marker.site, course, place), sensitivity).outer
+    };
+    for before in [-475.0, 475.0] {
+        assert!(lit(before, MarkerSensitivity::High));
+        assert!(!lit(before, MarkerSensitivity::Low));
+    }
+    assert!(!lit(-490.0, MarkerSensitivity::High) && !lit(490.0, MarkerSensitivity::High));
+}
+
+#[test]
 fn the_blue_lamp_flashes_twice_a_second_over_it() {
     let marker = outer();
     let course = marker.true_course_rad.to_degrees();
@@ -94,7 +162,7 @@ fn the_blue_lamp_flashes_twice_a_second_over_it() {
     let mut lit = Vec::new();
     for step in 0..120_u64 {
         listener.at = SimInstant::from_ticks_u128(u128::from(step * TICKS_PER_SECOND / 60));
-        let now = lamps(&listener);
+        let now = lamps(&listener, MarkerSensitivity::Low);
         assert!(!now.middle && !now.inner);
         lit.push(now.outer);
     }
@@ -104,7 +172,10 @@ fn the_blue_lamp_flashes_twice_a_second_over_it() {
         "four dashes in two seconds, the first already on"
     );
     assert_eq!(
-        lamps(&at(&marker.site, course, [5_000.0, 0.0, 400.0])),
+        lamps(
+            &at(&marker.site, course, [5_000.0, 0.0, 400.0]),
+            MarkerSensitivity::High
+        ),
         MarkerLamps::default()
     );
 }
