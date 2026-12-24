@@ -59,7 +59,10 @@ fn sun_visibility(world: vec3<f32>, normal: vec3<f32>, pixel: vec2<f32>) -> f32 
     var blocker_sum = 0.0;
     var blockers = 0.0;
     for (var i = 0u; i < 16u; i++) {
-        let tap = clamp(uv + vogel_tap(i, 16u, angle) * (BLOCKER_SEARCH_M * uv_per_m), vec2<f32>(0.0), vec2<f32>(1.0));
+        // Crowded toward the middle: a rail or a ring is thinner than the gaps between evenly
+        // spread taps, which would leave single sunlit pixels in its shade.
+        let spread = (f32(i) + 0.5) / 16.0;
+        let tap = clamp(uv + vogel_tap(i, 16u, angle) * (spread * BLOCKER_SEARCH_M * uv_per_m), vec2<f32>(0.0), vec2<f32>(1.0));
         let d = textureLoad(shadow_map, vec2<i32>(tap * (size - vec2<f32>(1.0))), 0);
         if (d < depth - bias) {
             blocker_sum += d;
