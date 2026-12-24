@@ -105,6 +105,7 @@ impl Flight {
     /// start.
     pub(crate) fn equip(&mut self, makers: Makers) -> Result<(), AppSimError> {
         self.bay.switch_off();
+        self.ask_nothing();
         self.bay.makers = makers;
         if self.wanted_avionics().is_some() {
             self.begin_flight()
@@ -130,6 +131,17 @@ impl Flight {
             return Vec::new();
         };
         let wanted = Wanted::among(&self.told_names(), avionics.wanted_signals());
+        wanted.untold().to_vec()
+    }
+
+    /// What the avionics installed ask of the aircraft's systems by name that the aircraft
+    /// does not take as they give it, each with the reason. None of it is ever asked.
+    #[must_use]
+    pub(crate) fn untaken_asks(&self) -> Vec<Untold> {
+        let Some(avionics) = self.avionics() else {
+            return Vec::new();
+        };
+        let wanted = Wanted::among(&self.taken_names(), avionics.wanted_takes());
         wanted.untold().to_vec()
     }
 
@@ -215,7 +227,7 @@ impl Flight {
         let had_some = fitted.is_some();
         // The set taken out leaves its maker what the next one remembers.
         self.bay.switch_off();
-        if had_some {
+        if had_some && !self.ask_nothing() {
             self.queue_servos(ServoDemand::default(), TickSpan::from_ticks(1));
         }
         let Some((id, livery, maker)) = fitting else {
@@ -239,6 +251,9 @@ impl Flight {
         for untold in self.untold_signals() {
             warn!(%untold, "the avionics will read nothing of a signal they want");
         }
+        for untaken in self.untaken_asks() {
+            warn!(%untaken, "the avionics will never ask for something they want to");
+        }
     }
 
     fn power(&self) -> PowerOn {
@@ -251,6 +266,7 @@ impl Flight {
             },
             ground: Ground::new(move |place| surface.orthometric_ground_m(place)),
             signals: self.told_names(),
+            takes: self.taken_names(),
         }
     }
 
@@ -288,6 +304,25 @@ impl Flight {
             steps += self.step_world(due.duration_since(now), step_s)?;
             self.step_avionics(avionics, period);
         }
+    }
+
+    /// Passes on what the avionics ask, from the aircraft's next step on. In an aircraft
+    /// with systems all of it goes to them and to nobody else: `asks`, by the place of each
+    /// thing they take, and `servos`. In one without, the servos do as asked for the `span`
+    /// until the avionics ask again.
+    pub(super) fn pass_on(&mut self, servos: ServoDemand, asks: &[Option<f64>], span: TickSpan) {
+        let block = self.plant_block_mut();
+        let taken = block.is_some_and(|block| block.ask_systems(asks, Some(servos)));
+        if !taken {
+            self.queue_servos(servos, span);
+        }
+    }
+
+    /// Nobody asks anything of the aircraft's systems from their next step on, as while no
+    /// avionics are installed. `false` in an aircraft without systems.
+    fn ask_nothing(&mut self) -> bool {
+        let block = self.plant_block_mut();
+        block.is_some_and(|block| block.ask_systems(&[], None))
     }
 
     /// Has the aircraft's servos do as `asked` from its next step on, for the `span` until

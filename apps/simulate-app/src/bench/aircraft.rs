@@ -94,6 +94,14 @@ impl Bench {
         self.flight.untold_signals()
     }
 
+    /// What the avionics installed ask of the aircraft's systems by name that the aircraft
+    /// does not take as they give it, each with the reason, as with
+    /// [`untold_signals`](Self::untold_signals). None of it is ever asked.
+    #[must_use]
+    pub fn untaken_asks(&self) -> Vec<Untold> {
+        self.flight.untaken_asks()
+    }
+
     /// What an instructor can break in the systems of the aircraft, with what is broken
     /// now.
     #[must_use]

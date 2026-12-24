@@ -54,6 +54,10 @@ pub struct Installation {
     pub wiring: ModelWiring,
     /// What the systems tell by name, in the order of [`InstalledSystems::signals`].
     pub signals: Arc<[Signal]>,
+    /// What the systems take by name from installed avionics, in the order of
+    /// [`Asked::values`](crate::Asked::values). A thing taken may have the name of a
+    /// signal that is told: a lamp that is asked to be lit, and whether it is.
+    pub takes: Arc<[Signal]>,
     /// The systems.
     pub systems: Box<dyn InstalledSystems>,
 }
@@ -177,7 +181,7 @@ impl Installation {
 
     /// Every list of names holds each name once, and the signals are as many as told.
     fn check_lists(&self) -> Result<(), InstallationError> {
-        let lists: [(&'static str, Option<&str>); 4] = [
+        let lists: [(&'static str, Option<&str>); 5] = [
             (
                 "properties read",
                 first_twice(self.wiring.read.iter().map(String::as_str)),
@@ -189,6 +193,10 @@ impl Installation {
             (
                 "signals",
                 first_twice(self.signals.iter().map(|signal| signal.name.as_str())),
+            ),
+            (
+                "things taken",
+                first_twice(self.takes.iter().map(|taken| taken.name.as_str())),
             ),
             (
                 "checklists",
@@ -203,7 +211,7 @@ impl Installation {
                 });
             }
         }
-        for signal in self.signals.iter() {
+        for signal in self.signals.iter().chain(self.takes.iter()) {
             if let SignalKind::State { names } = &signal.kind
                 && (names.is_empty() || first_twice(names.iter().map(String::as_str)).is_some())
             {

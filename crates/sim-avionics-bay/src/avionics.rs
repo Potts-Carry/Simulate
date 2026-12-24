@@ -16,7 +16,9 @@ pub trait InstalledAvionics: Any {
     fn period(&self) -> TickSpan;
 
     /// Goes on by one [`period`](Self::period) with what the sensors give at its end, and
-    /// says what the servos are to do until the next step.
+    /// says what the servos are to do until the next step. In an aircraft with systems the
+    /// demand goes to them: they own the clutches and the power, and give the
+    /// [`ServoReport`](crate::ServoReport).
     fn step(&mut self, readings: &Readings<'_>) -> ServoDemand;
 
     /// The same set, to come back to when the flight is taken back to this moment. It has to
@@ -47,6 +49,26 @@ pub trait InstalledAvionics: Any {
 
     /// Does what a key of the keyboard stands for on the set.
     fn press(&mut self, key: PanelKey);
+
+    /// What the set asks of its aircraft by name since its last step, in the order of
+    /// [`PowerOn::takes`](crate::PowerOn::takes); `None` asks for nothing, and so does a
+    /// place past the end of the list. It is read after every step, and stands until the
+    /// next: what is to go on being asked is answered again. The aircraft decides what
+    /// comes of it, and the hand of the crew on a control goes first.
+    ///
+    /// A value has to be finite, and for a state a place in its list. The simulator
+    /// refuses the aircraft's step on one that is not.
+    fn asks(&self) -> &[Option<f64>] {
+        &[]
+    }
+
+    /// The things the set asks for of those its aircraft takes by name, each as the set
+    /// gives it. As with [`wanted_signals`](Self::wanted_signals), nothing in a flight
+    /// depends on the answer: it is there to ask which of them the aircraft does not take
+    /// and why ([`Asks::untaken`](crate::Asks::untaken)).
+    fn wanted_takes(&self) -> Vec<Signal> {
+        Vec::new()
+    }
 
     /// The signals the set reads of those its aircraft tells by name
     /// ([`Readings::signals`]), each as the set wants it told. Nothing in a flight depends

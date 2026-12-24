@@ -147,6 +147,10 @@ fn installation(done_when: Condition) -> Installation {
             Signal::quantity("volts", "V"),
             Signal::state("relay", &["open", "closed"]),
         ]),
+        takes: Arc::from(vec![
+            Signal::state("relay", &["open", "closed"]),
+            Signal::quantity("field.height", "m"),
+        ]),
         systems: Box::new(Still {
             period: TickSpan::MILLISECOND,
             told: vec![None, Some(0.0)],

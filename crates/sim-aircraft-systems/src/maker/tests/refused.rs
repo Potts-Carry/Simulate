@@ -165,3 +165,30 @@ fn a_value_told_that_is_not_finite_is_refused_by_name() {
         Some(1)
     );
 }
+
+#[test]
+fn what_is_taken_has_a_name_of_its_own_and_states_that_are_some() {
+    let taking = |takes: Vec<Signal>| {
+        let mut installation = sound();
+        installation.takes = Arc::from(takes);
+        installation.check()
+    };
+    // A thing taken may have the name of a signal that is told.
+    taking(vec![Signal::state("relay", &["open", "closed"])]).unwrap();
+    taking(Vec::new()).unwrap();
+
+    let height = || Signal::quantity("field.height", "m");
+    assert_eq!(
+        taking(vec![height(), height()]),
+        Err(InstallationError::Twice {
+            list: "things taken",
+            name: "field.height".to_owned(),
+        })
+    );
+    assert_eq!(
+        taking(vec![height(), Signal::state("test", &[])]),
+        Err(InstallationError::NoStates {
+            name: "test".to_owned(),
+        })
+    );
+}

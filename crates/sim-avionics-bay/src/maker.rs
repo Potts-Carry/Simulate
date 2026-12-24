@@ -42,6 +42,10 @@ pub struct PowerOn {
     /// [`Readings::signals`](crate::Readings::signals). It stays as it is for as long as
     /// the set has power. Empty in an aircraft without systems.
     pub signals: Arc<[Signal]>,
+    /// What the aircraft's systems take by name, in the order of
+    /// [`InstalledAvionics::asks`]. It stays as it is for as long as the set has power.
+    /// Empty in an aircraft without systems.
+    pub takes: Arc<[Signal]>,
 }
 
 /// Height of the ground above mean sea level, metres, where it is known.

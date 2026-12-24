@@ -4,14 +4,15 @@
 //! model's properties, and go back with the plant when a flight is taken back. In an
 //! aircraft that nobody equips with systems the plant steps as if there were no such file.
 
+mod asked;
+mod refusal;
 mod told;
 
 use std::fmt;
 use std::sync::Arc;
 
 use sim_aircraft_systems::{
-    AirAround, Cockpit, ControlId, Effects, Installation, InstallationError, InstalledSystems,
-    Positions, SystemsInput,
+    AirAround, Cockpit, ControlId, Effects, Installation, InstalledSystems, Positions, SystemsInput,
 };
 use sim_atmosphere::AtmosphereSample;
 use sim_avionics_bay::{Fault, Signal};
@@ -23,51 +24,9 @@ use tracing::debug;
 
 use super::PlantBlock;
 use crate::error::AppSimError;
-
-/// Why the systems of an aircraft cannot be flown.
-#[derive(Debug, thiserror::Error)]
-pub enum SystemsError {
-    /// The maker could not build them, or what it handed over does not hold together.
-    #[error("the installation cannot be flown")]
-    Installation(#[from] InstallationError),
-    /// The systems do not step on whole steps of the flight model.
-    #[error(
-        "the systems step every {systems_s} s, which is no whole number of the flight model's steps of {model_s} s"
-    )]
-    Period {
-        /// The period of the systems, seconds.
-        systems_s: f64,
-        /// The step of the flight model, seconds.
-        model_s: f64,
-    },
-    /// The systems read or set properties by name, and the aircraft flies no flight model
-    /// that has them so.
-    #[error("the aircraft flies no flight model whose properties are read and set by name")]
-    NoModel,
-    /// The flight model refused the properties wired, or a value held.
-    #[error("the flight model refused what the systems read or hold")]
-    Model(#[source] Box<BlockError>),
-    /// The systems told a value that is not finite, where only a number or nothing is told.
-    #[error("the systems told the signal {name} as a value that is not finite")]
-    Signal {
-        /// The signal.
-        name: String,
-    },
-}
-
-impl SystemsError {
-    /// The refusal of a flight of `aircraft` for this reason.
-    pub(crate) fn refuses(self, aircraft: &str) -> AppSimError {
-        AppSimError::Systems {
-            aircraft: aircraft.to_owned(),
-            fault: Box::new(self),
-        }
-    }
-}
-
-fn model_refused(err: BlockError) -> SystemsError {
-    SystemsError::Model(Box::new(err))
-}
+use asked::Asking;
+pub use refusal::SystemsError;
+use refusal::model_refused;
 
 /// A fault to break or mend, from the instant it is switched at.
 #[derive(Debug, Clone, PartialEq)]
@@ -95,6 +54,8 @@ pub(super) struct SavedSystems {
     until_step: u64,
     /// What the systems' last step keeps free of ice.
     protection: AntiIceControls,
+    /// What installed avionics asked at their last step.
+    asked: Asking,
 }
 
 impl Clone for SavedSystems {
@@ -109,6 +70,7 @@ impl Clone for SavedSystems {
             at: self.at,
             until_step: self.until_step,
             protection: self.protection,
+            asked: self.asked.clone(),
         }
     }
 }
@@ -123,6 +85,7 @@ impl fmt::Debug for SavedSystems {
             .field("at", &self.at)
             .field("until_step", &self.until_step)
             .field("protection", &self.protection)
+            .field("asked", &self.asked)
             .finish_non_exhaustive()
     }
 }
@@ -132,6 +95,7 @@ pub struct Fitted {
     aircraft: String,
     cockpit: Arc<Cockpit>,
     signals: Arc<[Signal]>,
+    takes: Arc<[Signal]>,
     /// Steps of the flight model in one step of the systems.
     every: u64,
     /// What the systems' last step stated.
@@ -286,6 +250,7 @@ impl Fitted {
                     model,
                     air,
                     ice,
+                    asked: self.live.asked.given(),
                 },
                 &mut self.effects,
             );
@@ -326,6 +291,7 @@ impl PlantBlock {
             positions,
             wiring,
             signals,
+            takes,
             mut systems,
             ..
         } = installation;
@@ -341,6 +307,7 @@ impl PlantBlock {
         let (_, _, sample, tas_m_s) = self.air_around();
         let mut effects = Effects::for_wiring(&wiring);
         let none: &[f64] = &[];
+        let asked = Asking::nothing(&takes);
         systems.begin(
             &SystemsInput {
                 positions: &positions,
@@ -348,6 +315,7 @@ impl PlantBlock {
                 model: self.plant.open_fdm().map_or(none, JsbsimFdmBlock::wired),
                 air: air_of(&sample, tas_m_s),
                 ice: self.latest_icing.get(),
+                asked: asked.given(),
             },
             &mut effects,
         );
@@ -355,6 +323,7 @@ impl PlantBlock {
             aircraft: aircraft.to_owned(),
             cockpit,
             signals,
+            takes,
             every,
             effects,
             live: SavedSystems {
@@ -367,6 +336,7 @@ impl PlantBlock {
                 at: now,
                 until_step: 0,
                 protection: AntiIceControls::default(),
+                asked,
             },
         };
         if let Some(wrong) = fitted.told_wrong() {
@@ -445,9 +415,9 @@ impl PlantBlock {
     /// One tick of the systems, ahead of the flight model's step that begins now and with
     /// the air it flies in: what the crew did is carried out, the systems step when they
     /// are due, and what they state for the flight model is held from this step on.
-    /// Returns what they keep free of ice; `None` in an aircraft without systems. A step
-    /// of the systems that tells a signal as a value that is not finite, or states one the
-    /// flight model does not take, fails the step of the plant.
+    /// Returns what they keep free of ice; `None` in an aircraft without systems. A value
+    /// asked by the avionics that cannot be, a signal told as a value that is not finite,
+    /// and a value stated that the flight model does not take fail the step of the plant.
     pub(super) fn step_systems(
         &mut self,
         pilot: &ControlInputs,
@@ -457,6 +427,10 @@ impl PlantBlock {
         let Some(fitted) = self.fitted.as_mut() else {
             return Ok(None);
         };
+        if let Some(wrong) = fitted.asked_wrong() {
+            let refused = wrong.refuses(&fitted.aircraft);
+            return Err(self.refuse(refused));
+        }
         let none: &[f64] = &[];
         let model = self.plant.open_fdm().map_or(none, JsbsimFdmBlock::wired);
         let ice = self.latest_icing.get();

@@ -11,7 +11,7 @@ use sim_aircraft_systems::{
     Checklist, ChecklistKind, Cockpit, CockpitEffect, Condition, Control, ControlId, ControlKind,
     Detent, Effects, Fault, FlightStart, Guard, GuardKind, Indicator, IndicatorKind, Installation,
     InstallationError, InstalledSystems, Item, Keeps, Lamp, LampColour, ModelWiring, Panel, Place,
-    Role, Signal, SystemsInput, SystemsMaker, Travel,
+    Role, ServoReport, Signal, SystemsInput, SystemsMaker, Travel,
 };
 use sim_core::{ControlWork, EngineStartMode, TICKS_PER_SECOND, TickSpan};
 
@@ -49,6 +49,13 @@ pub(crate) const SIGNALS: [&str; 6] = [
     FLAP_POSITION,
     STEPS,
 ];
+
+/// Taken from avionics: the height of the landing field, metres, which nothing is made of.
+pub(crate) const FIELD_HEIGHT: &str = "field.height";
+/// Taken from avionics: whether the lamp under test is to be lit, `no` or `yes`.
+pub(crate) const LAMP_ASK: &str = "lamp.test.ask";
+/// The attitude asked of the pitch servo that takes all its effort, degrees.
+pub(crate) const FULL_PITCH_DEG: f64 = 20.0;
 
 /// The fault that takes the battery away.
 pub(crate) const DEAD_BATTERY: &str = "battery.dead";
@@ -232,6 +239,14 @@ fn signals() -> Vec<Signal> {
     ]
 }
 
+/// What the systems take, in their order.
+fn takes() -> Vec<Signal> {
+    vec![
+        Signal::quantity(FIELD_HEIGHT, "m"),
+        Signal::state(LAMP_ASK, &["no", "yes"]),
+    ]
+}
+
 fn checklist() -> Checklist {
     Checklist {
         id: "before_start".to_owned(),
@@ -299,6 +314,7 @@ impl SystemsMaker for OneBusMaker {
                 set: vec![FLAP_COMMAND.to_owned()],
             },
             signals: Arc::from(signals()),
+            takes: Arc::from(takes()),
             systems: Box::new(OneBus {
                 plan: Arc::new(plan),
                 battery_dead: false,
@@ -307,6 +323,7 @@ impl SystemsMaker for OneBusMaker {
                 pressed: false,
                 load_s: 0.0,
                 told: vec![None; SIGNALS.len()],
+                servos: ServoReport::default(),
             }),
         })
     }
@@ -336,6 +353,8 @@ struct OneBus {
     /// How long the flap motor has run since its breaker was last out, seconds.
     load_s: f64,
     told: Vec<Option<f64>>,
+    /// The servos, which hang on the bus.
+    servos: ServoReport,
 }
 
 impl OneBus {
@@ -367,13 +386,23 @@ impl OneBus {
             effects.hold(0, plan.drives_to);
         }
         effects.protection.pitot_heat = powered && on(plan.heat);
+        let asked = input.asked.value(1) == Some(1.0);
+        let pitch = input.asked.servos.and_then(|servos| servos.pitch);
+        self.servos = ServoReport {
+            ready: powered,
+            pitch_effort: match pitch {
+                Some(pitch) if powered => pitch.attitude_deg / FULL_PITCH_DEG,
+                _ => 0.0,
+            },
+            trim_failed: false,
+        };
         let state = |is: bool| Some(f64::from(u8::from(is)));
         let broken = plan.breaks_at.is_some_and(|at| self.steps >= at);
         let bus_v = if broken { f64::NAN } else { BUS_V };
         self.told = vec![
             powered.then_some(bus_v),
             state(runs),
-            state(powered && pressed),
+            state(powered && (pressed || asked)),
             Some(self.presses as f64),
             input.model.first().copied(),
             Some(self.steps as f64),
@@ -401,6 +430,10 @@ impl InstalledSystems for OneBus {
 
     fn signals(&self) -> &[Option<f64>] {
         &self.told
+    }
+
+    fn servos(&self) -> Option<ServoReport> {
+        Some(self.servos)
     }
 
     fn faults(&self) -> Vec<Fault> {

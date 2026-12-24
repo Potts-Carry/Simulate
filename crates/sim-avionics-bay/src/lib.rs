@@ -9,7 +9,8 @@
 //! An aircraft with systems of its own tells more than its sensors: voltages, where valves
 //! stand, what runs. The names of those signals are given with the power
 //! ([`PowerOn::signals`]) and their values at every step ([`Readings::signals`]); a set
-//! finds the ones it reads with [`Wanted`].
+//! finds the ones it reads with [`Wanted`]. It also takes some things by name, such as a
+//! test to run ([`PowerOn::takes`]); a set asks for them with [`Asks`].
 //!
 //! The radio aboard is the maker's: a set receives what [`Readings::antenna`] picks up in the
 //! world [`Readings::around`] it, as the aircraft's own receivers do.
@@ -17,6 +18,7 @@
 //! Everything here is a plain type or a trait, so a maker needs none of the simulator's
 //! drawing or flight model.
 
+mod asks;
 mod avionics;
 mod fault;
 mod key;
@@ -29,6 +31,7 @@ mod traffic;
 mod untold;
 mod wanted;
 
+pub use asks::Asks;
 pub use avionics::InstalledAvionics;
 pub use fault::Fault;
 pub use key::PanelKey;

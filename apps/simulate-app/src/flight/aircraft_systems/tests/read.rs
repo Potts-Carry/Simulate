@@ -42,6 +42,7 @@ fn avionics_read_what_the_last_step_of_the_systems_left() {
     let mut flight = beside(&package, true, maker);
     assert_eq!(kept(&flight).named, SIGNALS.len(), "named with the power");
     assert_eq!(untold(&flight), []);
+    assert_eq!(flight.untaken_asks(), []);
 
     fly(&mut flight, 1.0, 0.25);
     let after = kept(&flight);
@@ -100,6 +101,8 @@ fn avionics_in_an_aircraft_without_systems_are_told_nothing() {
         None,
         "no systems in this aircraft"
     );
+    let untaken: Vec<Why> = flight.untaken_asks().iter().map(Untold::why).collect();
+    assert_eq!(untaken, [Why::NoSuchName], "it takes nothing either");
     let none_named = told_by_one_bus()
         .into_iter()
         .map(|want| (want, Why::NoSuchName));

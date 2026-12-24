@@ -108,14 +108,14 @@ impl Flight {
     }
 
     /// The systems of the aircraft flown.
-    fn fitted(&self) -> Option<&Fitted> {
+    pub(super) fn fitted(&self) -> Option<&Fitted> {
         let Mode::Free { world, .. } = &self.mode else {
             return None;
         };
         world.session()?.block().fitted()
     }
 
-    fn plant_block_mut(&mut self) -> Option<&mut PlantBlock> {
+    pub(super) fn plant_block_mut(&mut self) -> Option<&mut PlantBlock> {
         let Mode::Free { world, .. } = &mut self.mode else {
             return None;
         };
@@ -160,6 +160,13 @@ impl Flight {
     /// in it; none in an aircraft without systems.
     pub(super) fn told_names(&self) -> Arc<[Signal]> {
         let names = self.fitted().map(|fitted| Arc::clone(fitted.told_names()));
+        names.unwrap_or_default()
+    }
+
+    /// Everything the systems of the aircraft flown take by name from the avionics
+    /// switched on in it; nothing in an aircraft without systems.
+    pub(super) fn taken_names(&self) -> Arc<[Signal]> {
+        let names = self.fitted().map(|fitted| Arc::clone(fitted.takes()));
         names.unwrap_or_default()
     }
 

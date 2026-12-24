@@ -47,8 +47,14 @@ impl Wanted {
     /// for a number past the last.
     #[must_use]
     pub fn read(&self, values: &[Option<f64>], nth: usize) -> Option<f64> {
-        let place = self.places.get(nth).copied().flatten()?;
+        let place = self.place(nth)?;
         values.get(place).copied().flatten()
+    }
+
+    /// Where number `nth` of those wanted stands among the signals the aircraft tells, if
+    /// it is told as wanted.
+    pub(crate) fn place(&self, nth: usize) -> Option<usize> {
+        self.places.get(nth).copied().flatten()
     }
 
     /// The signals wanted, in the order they are read by.
