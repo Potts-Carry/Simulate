@@ -1,11 +1,33 @@
 //! Resolve flight weather once for the sky, projected shadows and the water spectrum.
 
 use glam::DVec3;
-use sim_atmosphere::{CloudKind, WeatherConditions, WeatherPreset};
+use sim_atmosphere::{
+    CloudKind, PrecipitationKind, WeatherConditions, WeatherPreset, WeatherState,
+};
 use sim_geo::{Geodetic, ecef_to_geodetic};
 use sim_render::WeatherRenderFrame;
+use sim_weather::visibility_from_hydrometeors_m;
 
 use super::Flight;
+
+/// Visibility for the haze over the whole ground, from the weather at the surface.
+///
+/// An observer above a storm is out of its rain. The clouds draw that rain below, and
+/// spreading it out to the horizon would hide the clear country around the storm.
+fn haze_visibility_m(surface: &WeatherState, rain_at_eye_mm_h: f64) -> f64 {
+    let rain = surface.precip_rate_mm_h;
+    if rain_at_eye_mm_h >= rain || surface.precip_kind == PrecipitationKind::Dust {
+        return surface.visibility_m;
+    }
+    let aerosol = surface.aerosol_optical_depth;
+    let through = |rate| visibility_from_hydrometeors_m(0.0, surface.precip_kind, rate, aerosol);
+    // Fog or a reported visibility below that of the rain stays what it is.
+    if surface.visibility_m < 0.98 * through(rain) {
+        surface.visibility_m
+    } else {
+        through(rain_at_eye_mm_h)
+    }
+}
 
 impl Flight {
     /// The Weather tab or a startup scenario has taken control of the visual presets.
@@ -36,7 +58,8 @@ impl Flight {
         visual.gust_m_s = air.weather.gust_ned_m_s.truncate().length() as f32;
         // In-cloud extinction is integrated along the ray. Using the air sample at
         // aircraft altitude here would paint an IMC veil over gaps between clouds.
-        visual.visibility_m = air.weather.visibility_m as f32;
+        let rain_at_eye = f64::from(frame.precip_rate_mm_h);
+        visual.visibility_m = haze_visibility_m(&air.weather, rain_at_eye) as f32;
         visual.haze_density = (air.weather.aerosol_optical_depth as f32 * 1.6).clamp(0.02, 1.0);
         visual.precipitation = (frame.precip_rate_mm_h / 18.0).sqrt();
         visual.precip_is_snow = frame.precip_kind == 3;
@@ -66,5 +89,44 @@ impl Flight {
             }
         }
         visual.sanitized()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn surface(rain_mm_h: f64, reported_m: f64) -> WeatherState {
+        let rain = visibility_from_hydrometeors_m(0.0, PrecipitationKind::Rain, rain_mm_h, 0.1);
+        WeatherState {
+            precip_kind: PrecipitationKind::Rain,
+            precip_rate_mm_h: rain_mm_h,
+            aerosol_optical_depth: 0.1,
+            visibility_m: rain.min(reported_m),
+            ..WeatherState::CLEAR
+        }
+    }
+
+    #[test]
+    fn rain_below_an_observer_does_not_dim_the_whole_country() {
+        let storm = surface(50.0, 100_000.0);
+        assert!(storm.visibility_m < 6_000.0);
+        assert_eq!(haze_visibility_m(&storm, 50.0), storm.visibility_m);
+        let above = haze_visibility_m(&storm, 0.0);
+        assert!(above > 8.0 * storm.visibility_m, "{above}");
+        // It clears step by step through the top of the cloud.
+        let between = haze_visibility_m(&storm, 5.0);
+        assert!(storm.visibility_m < between && between < above);
+    }
+
+    #[test]
+    fn fog_and_dust_stay_when_the_rain_is_out_of_the_way() {
+        let fog = surface(5.0, 800.0);
+        assert_eq!(haze_visibility_m(&fog, 0.0), 800.0);
+        let dust = WeatherState {
+            precip_kind: PrecipitationKind::Dust,
+            ..surface(5.0, 100_000.0)
+        };
+        assert_eq!(haze_visibility_m(&dust, 0.0), dust.visibility_m);
     }
 }

@@ -217,6 +217,7 @@ fn hurricane_eye_and_eyewall_pressure_and_winds_match_profile() {
     assert!(eyewall.wind_ned_m_s.length() > eye.wind_ned_m_s.length() + 25.0);
 }
 
+mod convection;
 mod cyclone;
 
 #[test]

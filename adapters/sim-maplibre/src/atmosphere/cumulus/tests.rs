@@ -42,6 +42,48 @@ fn the_shader_reads_the_levels_that_the_file_holds() {
     }
 }
 
+// The towers of a storm carry their row of the table of stages and their proportions as
+// numbers, which spares the shader a table for every sample.
+#[test]
+fn the_towers_of_a_storm_keep_the_proportions_of_the_simulated_clouds() {
+    let stages = stages().into_iter().flatten().collect::<Vec<_>>();
+    let levels = stages.iter().map(|s| s.levels).sum::<u32>();
+    assert!(SHADER.contains(&format!("/ {levels}.0;")));
+    assert!(SHADER.contains(&format!("z >= {levels}u;")));
+    let towers = SHADER.split("best = storm_tower(best, at, up_m, storm, ");
+    let towers: Vec<Vec<f32>> = towers
+        .skip(1)
+        .map(|call| {
+            let call = call.split(";").next().unwrap_or_default();
+            let text = call.replace("vec4<f32>", "").replace("vec2<f32>", "");
+            text.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
+                .filter_map(|word| word.parse().ok())
+                .collect()
+        })
+        .collect();
+    assert_eq!(towers.len(), 7);
+    let mut last = f32::MAX;
+    for tower in &towers {
+        let [_, _, wide, tall, first, count, level_m, reach, x, y] = tower[..] else {
+            panic!("ten numbers, not {tower:?}");
+        };
+        let stage = stages.iter().find(|s| s.first_level as f32 == first);
+        let Some(stage) = stage else {
+            panic!("no stage starts at level {first}");
+        };
+        assert_eq!((count, reach), (stage.levels as f32, stage.reach_m.round()));
+        assert!((level_m - stage.level_m).abs() < 1e-3);
+        assert!((x.hypot(y) - 1.0).abs() < 1e-3);
+        // The tallest comes first. In a storm twice as deep as its core is wide, no tower
+        // is squashed or drawn out much.
+        let top = tall * stage.top_m;
+        assert!(top < last, "{top} after {last}");
+        last = top;
+        let ratio = 2.0 * tall / wide;
+        assert!((0.8..1.6).contains(&ratio), "{ratio}");
+    }
+}
+
 #[test]
 fn a_smaller_copy_averages_each_channel() {
     let texels: Vec<u8> = (0..8).flat_map(|k| [10 * k, 200]).collect();

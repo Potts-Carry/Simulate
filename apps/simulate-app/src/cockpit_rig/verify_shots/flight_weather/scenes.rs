@@ -357,7 +357,7 @@ pub(super) const VIEWS: &[View] = &[
     },
     View {
         name: "anvil",
-        location: [39.13, -75.47, 9_730.0],
+        location: [39.13, -75.47, 9_830.0],
         heading_deg: 66.0,
         depression_deg: 12.0,
         sun_deg: [55.0, 36.0],

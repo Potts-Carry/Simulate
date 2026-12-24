@@ -425,24 +425,9 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
     return vec3<f32>(shape, h, crystal);
 }
 
-fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
-    let h = (height - cell.position.z) / max(cell.position.w - cell.position.z, 1.0);
-    let core = p.xy - cell.position.xy;
-    let radius = max(1.0, cell.radii.x);
-    let extent = max(1.0, cell.radii.y);
-    let shear = cell.flow.xy;
-    if (h > 1.0 || height < 0.0 || dot(core, core) > 4.0 * extent * extent) {
-        return vec2<f32>(-1.0, 0.0);
-    }
-
-    // Tilt the updraft into the outflow. Slow vertical variation in the
-    // moisture field keeps the turrets attached to the common cloud base.
-    let axis = shear * (radius * 0.09 * smoothstep(0.04, 0.82, h));
-    let q = core - axis;
-    let moisture = cloud_noise(vec3<f32>(q, height * 0.24) / 24576.0);
-    let warp = vec3<f32>(q, height * 1.02) + 1240.0 * (moisture.gba - vec3<f32>(0.48));
-    let n = cloud_noise(warp / 8192.0);
-    let lobes = cloud_noise((warp + 440.0 * n.gba) / 3072.0);
+// Body of a storm made of noise: a solid updraft with younger towers behind it.
+fn updraft_shape(q: vec2<f32>, h: f32, radius: f32, shear: vec2<f32>,
+                 moisture: vec4<f32>, n: vec4<f32>, lobes: vec4<f32>) -> f32 {
     let growth = 0.42 * (moisture.g - 0.47) + 0.30 * (moisture.r - 0.34);
     // Lumps shape the surface of the towers. The updraft behind it stays solid.
     let bumps = (n.g - 0.47) * 0.34 + (n.r - 0.31) * 0.20 + (lobes.g - 0.47) * 0.23;
@@ -459,9 +444,65 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let tops = vec2<f32>(0.50, 0.33) + 0.55 * growth;
     let turret = max(1.15 * (0.62 - first) - 0.90 * smoothstep(tops.x - 0.06, tops.x + 0.07, h),
         1.15 * (0.55 - second) - 0.90 * smoothstep(tops.y - 0.06, tops.y + 0.07, h));
-    let lid = smoothstep(0.93, 1.0, h);
-    let base = max(stem, min(turret, 0.42)) + bumps - 0.58 * lid;
-    if (h < 0.36) { return vec2<f32>(base, h); }
+    return max(stem, min(turret, 0.42)) + bumps - 0.58 * smoothstep(0.93, 1.0, h);
+}
+
+fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
+    let h = (height - cell.position.z) / max(cell.position.w - cell.position.z, 1.0);
+    let core = p.xy - cell.position.xy;
+    let radius = max(1.0, cell.radii.x);
+    let extent = max(1.0, cell.radii.y);
+    let shear = cell.flow.xy;
+    if (h > 1.0 || height < 0.0 || dot(core, core) > 4.0 * extent * extent) {
+        return vec2<f32>(-1.0, 0.0);
+    }
+
+    let side = vec2<f32>(-shear.y, shear.x);
+    let simulated = h > 0.0 && has_storm_towers();
+    // The towers end within two core radii, and the ice above starts at half the depth.
+    if (simulated && h < 0.5 && dot(core, core) > 4.4 * radius * radius) {
+        return vec2<f32>(-1.0, h);
+    }
+
+    // Tilt the updraft into the outflow. Slow vertical variation in the
+    // moisture field keeps the turrets attached to the common cloud base.
+    let axis = shear * (radius * 0.09 * smoothstep(0.04, 0.82, h));
+    let q = core - axis;
+    let r = length(q) / radius;
+    // Behind the towers the updraft is solid, as the weather model has it.
+    let depth = max(cell.position.w - cell.position.z, 1.0);
+    let heart = min((mix(0.60, 0.22, h) - r) * radius, (0.80 - h) * depth);
+    if (simulated && h < 0.5 && min(heart, h * depth) > STORM_SOLID_M + 400.0) {
+        return vec2<f32>(0.5, h);
+    }
+    let moisture = cloud_noise(vec3<f32>(q, height * 0.24) / 24576.0);
+    let warp = vec3<f32>(q, height * 1.02) + 1240.0 * (moisture.gba - vec3<f32>(0.48));
+    var base = -0.6;
+    var n = vec4<f32>(0.47);
+    var lobes = vec4<f32>(0.47);
+    if (simulated) {
+        let turn = radius * 0.0071;
+        let storm = Storm(radius, depth, width, vec2<f32>(cos(turn), sin(turn)));
+        // Slow waves bend the towers, so no two storms are copies.
+        let bend = 0.10 * radius * (moisture.gb - vec2<f32>(0.48)) * smoothstep(0.0, 0.12, h);
+        let solid = heart + 1500.0 * (moisture.r - 0.35);
+        let at = vec2<f32>(dot(core, shear), dot(core, side)) + bend;
+        let inside = storm_towers(at, height - cell.position.z, solid, storm);
+        base = inside / 1000.0 + 0.045;
+        // Wide samples, as in a shadow, cannot show the bumps.
+        if (h < 0.5 && (width > 150.0 || inside > STORM_SOLID_M || inside < -260.0)) {
+            return vec2<f32>(base, h);
+        }
+        n = cloud_noise(warp / 5120.0);
+        if (h >= 0.5) { lobes = n.gbar; }
+        let bumps = (n.g - 0.47) * 0.36 + (n.r - 0.31) * 0.20;
+        base += 0.24 * bumps * smoothstep(0.0, 0.05, h);
+    } else {
+        n = cloud_noise(warp / 8192.0);
+        lobes = cloud_noise((warp + 440.0 * n.gba) / 3072.0);
+        base = updraft_shape(q, h, radius, shear, moisture, n, lobes);
+    }
+    if (h < 0.5) { return vec2<f32>(base, h); }
 
     // An ice canopy spreads laterally beneath the stable tropopause. Its
     // underside slopes up from the core, its downwind tip thins to fibres.
@@ -469,11 +510,25 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let along = dot(offset, shear);
     let fan = length(offset * 1.15 - 0.19 * along * shear) / extent;
     let ice = cloud_noise(vec3<f32>(offset - 0.72 * along * shear, height * 2.0) / 8192.0);
-    let level = 0.878 + 0.044 * (ice.r - 0.35) + 0.033 * (n.g - 0.48);
-    let bottom = 0.55 + 0.23 * smoothstep(0.50, 2.10, r) + 0.07 * (ice.g - 0.48) - 0.05 * (lobes.g - 0.47);
-    let veil = smoothstep(bottom - 0.02, bottom + 0.10, h) * (1.0 - smoothstep(level - 0.07, level + 0.02, h));
-    let spread = 1.0 - smoothstep(0.57, 1.21, fan);
-    let anvil = veil * (0.62 * spread + 0.13 * (ice.b - 0.47) + 0.12 * bumps) - 0.186;
+    // Fibres drawn out along the outflow. They lean with height, or they would stand upright.
+    let combed = offset - 0.86 * along * shear + side * (0.6 * height);
+    let fibre = cloud_noise(vec3<f32>(combed, height * 1.4) / 3072.0);
+    // Broad tongues reach out where the outflow was strong.
+    let tongues = 0.70 * (moisture.g - 0.47) + 0.14 * (n.b - 0.47) + 0.12 * (ice.g - 0.47);
+    let ragged = 0.42 * (fibre.r - 0.33) + 0.36 * (fibre.g - 0.47) + 0.22 * (fibre.b - 0.47);
+    let edge = fan + 0.62 * tongues + 0.16 * ragged;
+    // The dome of the updraft pushes through the top of the shield.
+    // `ConvectiveCell::cloud_top_m` in sim-weather gives the weather the same top.
+    let dome = 0.060 * (1.0 - smoothstep(0.0, 0.60, r)) * (0.6 + 0.8 * n.g);
+    let level = 0.862 + dome + 0.034 * (ice.r - 0.35) + 0.018 * (n.g - 0.48) + 0.006 * ragged;
+    // The underside flares out of the updraft and climbs to meet the top at the far edge.
+    let flare = 1.0 - exp(-1.5 * max(r - 0.45, 0.0));
+    let bottom = mix(0.56, 0.800, flare) + 0.045 * smoothstep(0.35, 1.0, edge)
+        + 0.050 * (ice.g - 0.48) + 0.034 * (lobes.g - 0.47) + 0.050 * ragged;
+    let veil = smoothstep(bottom - 0.015, bottom + 0.055, h) * (1.0 - smoothstep(level - 0.045, level + 0.006, h));
+    let spread = 1.0 - smoothstep(0.30, 1.02, edge);
+    let strands = 0.75 * ragged * smoothstep(0.8, 1.6, r) * (1.0 - smoothstep(0.85, 1.20, edge));
+    let anvil = veil * (0.62 * spread + strands) - 0.10;
     return vec2<f32>(max(base, anvil), h);
 }
 
@@ -532,10 +587,11 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
     }
     for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
         let cell = u_atmo.field.cells[i];
-        let z = mix(cell.position.z, cell.position.w, 0.62);
+        // At this height a slice of the storm shows both its core and its anvil.
+        let z = mix(cell.position.z, cell.position.w, 0.82);
         if (z <= h0) { continue; }
         let pos = p + direction * ((z - h0) / slope);
-        optical += 4.0 * smoothstep(-0.15, 0.12, tower_shape(pos, z, cell).x);
+        optical += 4.0 * smoothstep(-0.15, 0.12, tower_shape(pos, z, cell, 208.0).x);
     }
     return exp(-optical);
 }

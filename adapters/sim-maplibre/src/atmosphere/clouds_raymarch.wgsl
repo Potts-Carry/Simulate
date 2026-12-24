@@ -226,17 +226,17 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, buds: f32, pad: f32) -> 
     }
     for (var i = 0u; i < cell_count(); i++) {
         let cell = u_atmo.field.cells[i];
-        let tower = tower_shape(p, z, cell);
+        let tower = tower_shape(p, z, cell, local_width);
         var shape = tower.x;
         var swell = 0.0;
-        if (detail > 0.0 && shape > -0.18) {
+        if (detail > 0.0 && shape > -0.18 && shape < 0.42) {
             // Small turrets give way to a smoother glaciated cap.
             // A distant tower shows its turrets, not the tufts on them. Tufts near the
             // size of a ray only speckle the shaded side.
             let far = smoothstep(14.0, 62.0, width);
-            let strength = 1.6 * (1.0 - 0.52 * far) * (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
+            let strength = 1.15 * (1.0 - 0.25 * far) * (1.0 - smoothstep(0.59, 0.80, tower.y) * 0.88)
                 * smoothstep(-0.18, 0.0, shape);
-            swell = strength * detail * erode(cloud_world(p), tower.y, width * (1.0 + 1.1 * far));
+            swell = strength * detail * erode(cloud_world(p), tower.y, width * (1.4 + 0.7 * far));
             shape += swell;
         }
         support = max(support, refinement_support(shape, -0.05, pad));
@@ -254,9 +254,13 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, buds: f32, pad: f32) -> 
             let reach = length(streak) / max(cell.radii.x, 1.0) + 0.55 * (filaments.b - 0.48);
             let curtain = 1.0 - smoothstep(0.18, 1.02, reach);
             let rain = (0.00012 + 0.00082 * veil) * cell.radii.z * falloff * curtain;
-            thickness = mix(rain, thickness, smoothstep(-0.005, 0.026, tower.y));
+            // The simulated towers have a flat base of their own. Noise needs a soft one.
+            let foot = select(-0.005, 0.0, has_storm_towers());
+            thickness = mix(rain, thickness, smoothstep(foot, 0.026, tower.y));
         }
-        let sigma = thickness * smoothstep(-0.05, 0.20, shape) * (1.0 - smoothstep(0.96, 1.0, shaft));
+        // Ice thins out over kilometres, while the towers end in a firm face.
+        let dense = mix(0.14, 0.50, smoothstep(0.64, 0.80, tower.y));
+        let sigma = thickness * smoothstep(-0.03, dense, shape) * (1.0 - smoothstep(0.96, 1.0, shaft));
         if (sigma > volume.x) {
             let flash = flash_glow(p, z, cell, i);
             volume = vec4<f32>(sigma, shaft, flash, 1.0);
