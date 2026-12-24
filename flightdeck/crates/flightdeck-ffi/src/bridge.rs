@@ -31,13 +31,11 @@ pub mod planet;
 pub mod planning;
 /// Aircraft tail registration classification and civil registry parser C-ABI entry points.
 pub mod registry;
-/// Splitting route text into words C-ABI entry points.
 pub mod route_words;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
 pub mod sensors;
 /// Pure-Rust Floating 3D Spatial Situation Instrument (`SSI`) and `VR Planning` C-ABI entry points.
 pub mod ssi;
-/// Terrain and building colours in synthetic vision C-ABI entry points.
 pub mod terrain;
 pub mod tfr;
 /// `UserStore` (`Application Support/flightdeck-user.redb`) & non-CRDT `local_only_state` entry points.
