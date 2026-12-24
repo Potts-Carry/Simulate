@@ -110,4 +110,35 @@ PY
 run
 expect "an archive that was rebuilt here" ""
 
+# stage_next <edition>: an archive of the release, rebuilt on this machine ahead of its date.
+stage_next() {
+    mkdir -p "$RES_DIR/nasr-next"
+    python3 - "$RELEASES/airac-now" "$RES_DIR/nasr-next" "$1" <<'PY'
+import hashlib, json, pathlib, sys
+release, folder = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+published = (release / "airspace.pmtiles").read_bytes()
+archive = published + b" "
+(folder / "airspace.pmtiles").write_bytes(archive)
+(folder / "flightbag_nasr_manifest.json").write_text(json.dumps({
+    "effective_date": sys.argv[3],
+    "airspace_pmtiles": {"sha256_hex": hashlib.sha256(archive).hexdigest(), "size_bytes": len(archive),
+                         "rebuilt_from_sha256_hex": hashlib.sha256(published).hexdigest()}}))
+PY
+}
+
+publish_airspace "the next edition"
+stage_next now
+cp "$RES_DIR/nasr-next/airspace.pmtiles" "$scratch/staged"
+run
+expect "the upcoming edition became the current one" ""
+cmp "$scratch/staged" "$RES_DIR/airspace.pmtiles"
+[[ ! -e "$RES_DIR/nasr-next/airspace.pmtiles" ]] ||
+    { echo "fetch-bundle-resources: the current edition is still staged as the next one" >&2; exit 1; }
+
+publish_airspace "one more edition"
+stage_next later
+run
+expect "another edition is staged" airspace.pmtiles manifest.json
+cmp "$RELEASES/airac-now/airspace.pmtiles" "$RES_DIR/airspace.pmtiles"
+
 echo "fetch-bundle-resources: test ok"
