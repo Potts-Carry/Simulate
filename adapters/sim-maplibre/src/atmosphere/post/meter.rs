@@ -247,8 +247,22 @@ mod tests {
     }
 
     #[test]
-    fn the_meter_shader_validates() -> Result<(), String> {
+    fn sunlit_cloud_over_a_dark_sea_keeps_its_shape() -> Result<(), Box<dyn std::error::Error>> {
         crate::tests::validate_shader(METER_SHADER)?;
-        Ok(())
+        crate::tests::shader_math::check(
+            METER_SHADER,
+            r"
+            // A dark sea opens the eye until a cloud in the sun stands in the view.
+            let sea = -4.0;
+            let open = wanted_ev(sea, 0.1, 1.0);
+            let cloud = wanted_ev(sea, 1.2, 1.0);
+            if (open < 0.5) { return 1u; }
+            if (abs(1.2 * exp2(cloud) - HIGHLIGHT) > 0.001) { return 2u; }
+            // A sunlit landscape without anything white is exposed as it was.
+            if (abs(wanted_ev(DAY_KEY_EV, 0.35, 1.0)) > 0.001) { return 3u; }
+            // City lamps do not black out the night around them.
+            if (abs(wanted_ev(-8.0, 1.6, 0.0) - 0.45) > 0.001) { return 4u; }
+            ",
+        )
     }
 }

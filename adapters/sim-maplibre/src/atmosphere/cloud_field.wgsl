@@ -520,12 +520,13 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
     // The dome of the updraft pushes through the top of the shield.
     // `ConvectiveCell::cloud_top_m` in sim-weather gives the weather the same top.
     let dome = 0.060 * (1.0 - smoothstep(0.0, 0.60, r)) * (0.6 + 0.8 * n.g);
-    let level = 0.862 + dome + 0.034 * (ice.r - 0.35) + 0.018 * (n.g - 0.48) + 0.006 * ragged;
+    // Ripples and streaks roughen its upper side, which a low sun picks out.
+    let level = 0.862 + dome + 0.034 * (ice.r - 0.35) + 0.040 * (n.g - 0.48) + 0.030 * ragged;
     // The underside flares out of the updraft and climbs to meet the top at the far edge.
     let flare = 1.0 - exp(-1.5 * max(r - 0.45, 0.0));
     let bottom = mix(0.56, 0.800, flare) + 0.045 * smoothstep(0.35, 1.0, edge)
         + 0.050 * (ice.g - 0.48) + 0.034 * (lobes.g - 0.47) + 0.050 * ragged;
-    let veil = smoothstep(bottom - 0.015, bottom + 0.055, h) * (1.0 - smoothstep(level - 0.045, level + 0.006, h));
+    let veil = smoothstep(bottom - 0.015, bottom + 0.055, h) * (1.0 - smoothstep(level - 0.034, level - 0.004, h));
     let spread = 1.0 - smoothstep(0.30, 1.02, edge);
     let strands = 0.75 * ragged * smoothstep(0.8, 1.6, r) * (1.0 - smoothstep(0.85, 1.20, edge));
     let anvil = veil * (0.62 * spread + strands) - 0.10;
