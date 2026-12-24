@@ -78,6 +78,9 @@ pub(super) enum PipelineKind {
     Opaque,
     OpaqueDoubleSided,
     Translucent,
+    /// Opaque parts away from the eye, shaded once per sample (see `pipeline::Fine`).
+    Fine,
+    FineDoubleSided,
 }
 
 /// A slot's own uniform buffer and the draws it holds this frame.
@@ -108,6 +111,7 @@ pub(crate) struct UsdPassGpu {
     pub(super) cabin: wgpu::RenderPipeline,
     pub(super) opaque_double_sided: wgpu::RenderPipeline,
     pub(super) translucent: wgpu::RenderPipeline,
+    fine: Option<pipeline::Fine>,
     pub(super) shadow: ShadowGpu,
     shadow_map_size: u32,
     layout: wgpu::BindGroupLayout,
@@ -263,6 +267,15 @@ impl UsdPassGpu {
             cabin: cabin::pipeline(device, &layout, &module),
             opaque_double_sided: build(PipelineKind::OpaqueDoubleSided),
             translucent: build(PipelineKind::Translucent),
+            fine: pipeline::Fine::new(
+                device,
+                &pipeline_layout,
+                Attachments {
+                    color: format,
+                    depth: depth_format,
+                    samples,
+                },
+            ),
             module,
             shadow,
             shadow_map_size,
@@ -354,11 +367,7 @@ impl UsdPassGpu {
             if let Some(dst) = block.get_mut(..DRAW_BYTES) {
                 dst.copy_from_slice(&draw.uniform.to_le_bytes());
             }
-            let pipeline = match (draw.translucent, draw.double_sided) {
-                (true, _) => PipelineKind::Translucent,
-                (false, true) => PipelineKind::OpaqueDoubleSided,
-                (false, false) => PipelineKind::Opaque,
-            };
+            let pipeline = PipelineKind::of(draw);
             let Ok(offset) = u32::try_from((index as u64).saturating_mul(DRAW_STRIDE)) else {
                 break;
             };
@@ -420,10 +429,13 @@ impl UsdPassGpu {
     }
 
     pub(super) fn pipeline(&self, kind: PipelineKind) -> &wgpu::RenderPipeline {
+        let fine = self.fine.as_ref();
         match kind {
             PipelineKind::Opaque => &self.opaque,
             PipelineKind::OpaqueDoubleSided => &self.opaque_double_sided,
             PipelineKind::Translucent => &self.translucent,
+            PipelineKind::Fine => fine.map_or(&self.opaque, |f| &f.single),
+            PipelineKind::FineDoubleSided => fine.map_or(&self.opaque_double_sided, |f| &f.double),
         }
     }
 }
