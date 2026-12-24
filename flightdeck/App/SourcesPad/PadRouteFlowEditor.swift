@@ -543,12 +543,9 @@ struct PadRouteFlowEditor: View {
         let unresolved: [String]
         let expansion: String?
         if editingSlot == .active {
-            let current = controller.flightPlanWaypoints
-            let rest = current[place...]
-            let result = controller.appendRouteTokensWithCifp(tokens, onto: Array(current[..<place]), before: rest)
-            let combined = result.updated + rest
-            controller.replaceFlightPlanWaypoints(combined)
-            moveInsertionIndex(from: place, by: result.updated.count - place, count: combined.count)
+            let result = controller.insertRouteTokens(tokens, into: controller.flightPlanWaypoints, at: place)
+            controller.replaceFlightPlanWaypoints(result.route)
+            moveInsertionIndex(from: place, by: result.route.count - previousCount, count: result.route.count)
             unresolved = result.unresolved
             expansion = result.expandedNote
         } else {
