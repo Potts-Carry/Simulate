@@ -116,8 +116,8 @@ impl FlightApp {
         station_m: f64,
         engage_autoland: bool,
     ) {
-        let datum = self.cockpit_rig.as_ref().map_or_else(
-            || match self.hub.scenery {
+        let datum = self.cockpit_rig.as_ref().map_or(
+            match self.hub.scenery {
                 SceneryMode::Online => CatalogVerticalDatum::OrthometricMslEgm96,
                 SceneryMode::Offline => CatalogVerticalDatum::EllipsoidWgs84,
             },
