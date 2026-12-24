@@ -21,6 +21,7 @@ use super::{
     cumulus::{CumulusTable, CumulusVolume},
     luts::AtmosphereLuts,
     noise_gen::CloudNoiseTextures,
+    sky_pass::DEPTH_FORMAT,
     weather_origin_and_domain,
 };
 use crate::clip_from_anchor_enu;
@@ -129,7 +130,7 @@ impl SlotAtmosphereTargets {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let depth = |label, size| make_tex_view(device, label, size, wgpu::TextureFormat::R32Float);
+        let depth = |label, size| make_tex_view(device, label, size, DEPTH_FORMAT);
         let hdr =
             |label, size| make_tex_view(device, label, size, wgpu::TextureFormat::Rgba16Float);
         let (terrain_depth, terrain_depth_view) = depth("atmo terrain depth", size_px);

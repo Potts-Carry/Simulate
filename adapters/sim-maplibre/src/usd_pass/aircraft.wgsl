@@ -117,8 +117,8 @@ fn fs_occlude_dials() -> @location(0) vec4<f32> {
 }
 
 @fragment
-fn fs_cabin(@builtin(position) screen: vec4<f32>) -> @location(0) f32 {
-    return screen.w;
+fn fs_cabin(@builtin(position) screen: vec4<f32>) -> @location(0) vec2<f32> {
+    return vec2<f32>(screen.w, 1.0);
 }
 
 @vertex

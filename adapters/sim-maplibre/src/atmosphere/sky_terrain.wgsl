@@ -293,7 +293,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     if (depth <= 0.0) {
         let far_p = world_from_uv_depth(in.uv, 0.0);
         let rd = normalize(far_p);
-        return vec4<f32>(render_sky_pixel(rd, raw_linear, sun_dir, h_km, rg_km), 0.0);
+        return vec4<f32>(render_sky_pixel(above_horizon(rd), raw_linear, sun_dir, h_km, rg_km), 0.0);
     }
 
     let world_enu = world_from_uv_depth(in.uv, depth);
@@ -357,7 +357,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let scattered = ground_scattering(rd, sun_dir, mix(cloud_sh, 1.0, far_horizon), t_path);
     var final_hdr = lit_terrain * t_path + scattered;
     if (far_horizon > 0.0) {
-        let sky = render_sky_pixel(rd, vec3<f32>(0.0), sun_dir, h_km, rg_km);
+        let sky = render_sky_pixel(above_horizon(rd), vec3<f32>(0.0), sun_dir, h_km, rg_km);
         final_hdr = mix(final_hdr, sky, far_horizon);
     }
     let bed = photographic_bed(albedo_raw, slope.z, cloud_height(world_enu));

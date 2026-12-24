@@ -369,6 +369,29 @@ fn hidden_horizon_cannot_split_opaque_clouds() -> Result<(), Box<dyn std::error:
 }
 
 #[test]
+fn an_outline_pixel_gives_back_the_colour_of_the_wing() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        POST_COMBINE_SHADER,
+        r"
+        let wing = vec3<f32>(0.9, 0.8, 0.1);
+        let sea = vec3<f32>(0.1, 0.2, 0.4);
+        for (var hits = 1; hits < 4; hits++) {
+            let share = f32(hits) / 4.0;
+            let found = unmix(mix(sea, wing, share), sea, share);
+            if (any(abs(found.near - wing) > vec3<f32>(1e-4))) { return 1u; }
+            if (any(abs(found.rest - sea) > vec3<f32>(1e-4))) { return 2u; }
+        }
+        // A rotor disc darkens the pixel by more than a quarter of it can. None of that
+        // may get lost, or the rotor would vanish wherever an arm crosses it.
+        let tinted = vec3<f32>(0.4);
+        let found = unmix(tinted, vec3<f32>(0.9), 0.25);
+        if (any(found.near < vec3<f32>(0.0))) { return 3u; }
+        if (any(abs(mix(found.rest, found.near, 0.25) - tinted) > vec3<f32>(1e-4))) { return 4u; }
+        ",
+    )
+}
+
+#[test]
 fn bloom_uses_only_the_source_and_sampler() -> Result<(), String> {
     let (shader, _) = crate::tests::validate_shader(BLOOM_SHADER)?;
     assert_eq!(

@@ -105,6 +105,16 @@ fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     return mix(sky, imc, in_cloud_factor(u_atmo.observer_and_time.x));
 }
 
+// Just below the horizon the sky table holds the dark, blue light of the ground. Far land
+// and sea fade into the lowest strip of sky instead. From very high up the ground shows
+// through the air, and rays keep their own direction.
+fn above_horizon(rd: vec3<f32>) -> vec3<f32> {
+    let height = max(u_atmo.observer_and_time.x * 0.001, 0.0);
+    let low = sin(horizon_elevation(height, u_atmo.observer_and_time.y * 0.001)) + 0.006;
+    let lift = smoothstep(low - 0.12, low - 0.06, rd.z) * (1.0 - smoothstep(12.0, 20.0, height));
+    return normalize(vec3<f32>(rd.xy, mix(rd.z, max(rd.z, low), lift)));
+}
+
 // Air along a sightline so long that nothing shows through it. Its colour is that of the
 // lowest strip of sky, which lies below eye level when seen from a height.
 fn far_airlight(rd: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {

@@ -4,6 +4,8 @@ use std::num::NonZeroU64;
 
 use super::super::gpu::UNIFORM_BYTES;
 
+/// Depth of the nearest surface in a pixel and the share of the pixel that it covers.
+pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
 const DEPTH_RESOLVE_MS_SHADER: &str = include_str!("../depth_resolve_ms.wgsl");
 const DEPTH_RESOLVE_1X_SHADER: &str = include_str!("../depth_resolve_1x.wgsl");
 const SKY_TERRAIN_SHADER: &str = concat!(
@@ -178,7 +180,7 @@ fn build_depth_resolve(
         "atmo depth resolve",
         &pipe_layout,
         &module,
-        wgpu::TextureFormat::R32Float,
+        DEPTH_FORMAT,
         1,
     );
     (layout, pipe)

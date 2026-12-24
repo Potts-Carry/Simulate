@@ -20,7 +20,7 @@ use super::{
 };
 
 mod pipelines;
-pub(crate) use pipelines::{SkyPassPipelines, build_fullscreen_pipe};
+pub(crate) use pipelines::{DEPTH_FORMAT, SkyPassPipelines, build_fullscreen_pipe};
 pub(super) use pipelines::{build_fullscreen_targets, fullscreen_entry};
 
 #[derive(Default)]
