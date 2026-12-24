@@ -1520,7 +1520,8 @@ public final class AeroDataPackStore {
             }) {
                 // Prefer the entry carrying IPFS CID / mirror metadata.
                 let isLive = base[existingIdx].isFromLiveList || item.isFromLiveList
-                let correction = base[existingIdx].correction ?? item.correction
+                let correction = [base[existingIdx].correction, item.correction]
+                    .compactMap(\.self).max { $0.number < $1.number }
                 if (base[existingIdx].cid ?? "").isEmpty && !(item.cid ?? "").isEmpty {
                     base[existingIdx] = item
                 }

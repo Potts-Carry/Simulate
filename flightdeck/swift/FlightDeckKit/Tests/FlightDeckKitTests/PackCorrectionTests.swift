@@ -215,5 +215,12 @@ struct PackCorrectionTests {
         AeroDataPackStore.mergeManifestEntries(&merged, incoming: try entries(list(addressed)))
         #expect(merged.map(\.cid) == ["bafy"])
         #expect(merged.map(\.correction?.number) == [1])
+
+        // Of two numbers for one pack the higher counts, whichever list comes first.
+        let second = try entries(list(Published(bytes: Self.corrected.bytes, correction: 2)))
+        AeroDataPackStore.mergeManifestEntries(&merged, incoming: second)
+        #expect(merged.map(\.correction?.number) == [2])
+        AeroDataPackStore.mergeManifestEntries(&merged, incoming: try entries(list(Self.corrected)))
+        #expect(merged.map(\.correction?.number) == [2])
     }
 }
