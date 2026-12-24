@@ -20,7 +20,7 @@ pub enum CruisingSpeed {
 }
 
 impl CruisingSpeed {
-    /// Parses `Ndddd`, `Kdddd`, `dddd` (optional `N`), or `Mddd` (3 digits, zero disallowed).
+    /// Parses `Ndddd`, `Kdddd`, `Mddd`, or knots alone, as in `350`.
     ///
     /// # Errors
     ///
@@ -41,7 +41,7 @@ impl CruisingSpeed {
             return parse_kph_speed(rest);
         }
         let digits = s.strip_prefix('N').unwrap_or(&s);
-        if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        if !(1..=4).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return Err(ValidationIssue::error(
                 ValidationField::CruisingSpeed,
                 "invalid_knot_speed",
@@ -145,7 +145,8 @@ pub enum CruisingLevel {
 }
 
 impl CruisingLevel {
-    /// Parses any valid ICAO Item 15 level string (`F190`, `A090`, `M0230`, `S1230`, `VFR`, `VFR/012`).
+    /// Parses any valid ICAO Item 15 level string (`F190`, `A090`, `M0230`, `S1230`, `VFR`,
+    /// `VFR/012`), or hundreds of feet alone, as in `90` for 9,000 ft.
     ///
     /// # Errors
     ///
@@ -177,7 +178,7 @@ impl CruisingLevel {
         if let Some(rest) = s.strip_prefix('S') {
             return parse_metric(rest, true);
         }
-        if s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()) {
+        if (2..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()) {
             let val = s.parse::<u16>().unwrap_or(0);
             if (1..=179).contains(&val) {
                 return Ok(Self::AltitudeHundredsFt(val));

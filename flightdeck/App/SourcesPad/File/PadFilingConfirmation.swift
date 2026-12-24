@@ -37,9 +37,9 @@ struct PadFilingConfirmation: Identifiable {
     }
 
     private static func summary(of plan: IcaoFlightPlan, name: String, trip: String) -> String {
-        func shown(_ stored: String, _ kind: PadFilingFormat.Kind) -> String {
-            let text = PadFilingFormat.shown(stored, as: kind)
-            return PadFilingFormat.unit(of: text, as: kind).map { "\(text) \($0)" } ?? text
+        func shown(_ stored: String, _ kind: FilingTextKind) -> String {
+            let shown = FilingFormText.show(stored, as: kind)
+            return [shown.text, shown.unit].compactMap(\.self).joined(separator: " ")
         }
         let departure = plan.departureSchedule.departureUtcUnix.map(PadFormat.zuluDay) ?? "no time"
         let people = plan.supplementary.personsOnBoard

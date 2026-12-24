@@ -109,7 +109,7 @@ impl AerodromeLocation {
                         indicator_name.trim_end_matches('/').to_ascii_lowercase()
                     ),
                     format!(
-                        "Say where the {} is, because {} does not name a place.",
+                        "Say in {indicator_name} where the {} is, because {} does not name a place.",
                         place_name(indicator_name),
                         self.as_str()
                     ),
