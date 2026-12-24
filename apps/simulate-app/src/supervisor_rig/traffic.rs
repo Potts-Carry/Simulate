@@ -204,7 +204,7 @@ impl SupervisorRig {
             },
             near_pos,
             velocity_from_ned(3.0, 46.0, 0.0, Some(DELAWARE_RUNWAY_BEARING_RAD)),
-            "N172SP",
+            "TRNG21",
             EmitterCategory::LightAircraft,
             now_us,
         );
