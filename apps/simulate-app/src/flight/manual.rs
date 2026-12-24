@@ -158,7 +158,7 @@ impl Flight {
     }
 
     fn free_mode_at(&self, spawn: FreeSpawn, utc_s: f64) -> Result<Mode, AppSimError> {
-        Mode::free_at_with_weather(
+        let mut mode = Mode::free_at_with_weather(
             self.preferred_vehicle,
             spawn,
             &self.surface,
@@ -168,7 +168,9 @@ impl Flight {
             Some(&self.liveries),
             utc_s,
             &self.weather.shared(),
-        )
+        )?;
+        self.fit_systems(&mut mode, spawn)?;
+        Ok(mode)
     }
 
     /// Route time the page's flight is ahead of this flight's clock, seconds, when this

@@ -152,6 +152,24 @@ impl FreeFlightPlant {
         }
     }
 
+    /// The JSBSim flight model of a plant that is nothing else: its properties can be read
+    /// and held by name.
+    #[must_use]
+    pub fn open_fdm(&self) -> Option<&JsbsimFdmBlock> {
+        match self {
+            Self::Jsbsim { fdm, .. } => Some(fdm),
+            _ => None,
+        }
+    }
+
+    /// Mutable access to the flight model [`open_fdm`](Self::open_fdm) gives.
+    pub fn open_fdm_mut(&mut self) -> Option<&mut JsbsimFdmBlock> {
+        match self {
+            Self::Jsbsim { fdm, .. } => Some(fdm),
+            _ => None,
+        }
+    }
+
     /// The JSBSim flight model of a plant that flies one in the open.
     fn jsbsim_fdm(&self) -> Option<&JsbsimFdmBlock> {
         match self {

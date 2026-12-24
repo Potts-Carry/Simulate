@@ -33,11 +33,15 @@ pub(crate) struct PanelDesk {
 
 impl PanelDesk {
     /// Has the makers of `equipment` equip the aircraft of `flight`, and keeps their panels.
+    /// The aircraft packages the program brings are read first, and an aircraft has its
+    /// systems before avionics are switched on in it.
     pub(crate) fn new(equipment: Equipment, flight: &mut Flight) -> Result<Self, AppSimError> {
-        let (makers, panels) = equipment.into_parts();
-        flight.equip(makers)?;
+        let parts = equipment.into_parts();
+        flight.bring_packages(&parts.package_dirs);
+        flight.equip_systems(parts.systems)?;
+        flight.equip(parts.makers)?;
         Ok(Self {
-            waiting: InstalledPanels::new(panels),
+            waiting: InstalledPanels::new(parts.panels),
             ..Self::default()
         })
     }

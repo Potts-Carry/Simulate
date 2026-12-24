@@ -7,11 +7,11 @@ use glam::{DQuat, DVec3};
 use sim_atmosphere::{AtmosphereField, AtmosphereSample, GeoidStandardAtmosphere};
 use sim_avionics_bay::ServoDemand;
 use sim_core::{
-    Block, BlockError, ControlInputs, IcingBlock, IcingConfig, IcingEffects, IcingInput, IcingSeed,
-    IcingSnapshot, RateAdapter, SystemControls, TickSpan, TurbulenceBlock, TurbulenceConfig,
-    TurbulenceInput, TurbulenceSnapshot, VehicleState,
+    AntiIceControls, Block, BlockError, ControlInputs, IcingBlock, IcingConfig, IcingEffects,
+    IcingInput, IcingSeed, IcingSnapshot, RateAdapter, SystemControls, TickSpan, TurbulenceBlock,
+    TurbulenceConfig, TurbulenceInput, TurbulenceSnapshot, VehicleState,
 };
-use sim_geo::{BodyEllipsoid, LocalFrame, UtcTime, ecef_to_geodetic};
+use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame, UtcTime, ecef_to_geodetic};
 use sim_rf::{RfScene, SceneryTerrain};
 use tracing::error;
 
@@ -20,8 +20,11 @@ use crate::vehicles::{FreeFlightPlant, PlantSnapshot};
 use crate::weather_rig::SharedWeatherField;
 use crate::world_surface::WorldSurfaceHandle;
 
+mod fitted;
 #[cfg(test)]
 mod tests;
+
+pub use fitted::{Fitted, SystemsError};
 
 const BLOCK_NAME: &str = "free-flight plant";
 
@@ -34,6 +37,8 @@ pub struct PlantBlockSnapshot {
     utc: UtcTime,
     /// What installed avionics have asked of the servos, not yet done.
     servos: Option<(ServoDemand, TickSpan)>,
+    /// The aircraft's systems, in one that has them.
+    systems: Option<fitted::SavedSystems>,
 }
 
 impl PlantBlockSnapshot {
@@ -48,6 +53,7 @@ impl PlantBlockSnapshot {
             icing: IcingBlock::new(IcingConfig::default()).snapshot(),
             utc: UtcTime::from_unix_seconds(0.0),
             servos: None,
+            systems: None,
         }
     }
 }
@@ -105,6 +111,8 @@ pub struct PlantBlock {
     pending_servos: Cell<Option<(ServoDemand, TickSpan)>>,
     page_target_cycle: Cell<Option<u64>>,
     fault: RefCell<Option<AppSimError>>,
+    /// The aircraft's systems, in one that a maker equips with them.
+    fitted: Option<Fitted>,
 }
 
 impl PlantBlock {
@@ -152,6 +160,7 @@ impl PlantBlock {
             pending_servos: Cell::new(None),
             page_target_cycle: Cell::new(None),
             fault: RefCell::new(None),
+            fitted: None,
         }
     }
 
@@ -251,7 +260,8 @@ impl PlantBlock {
         outcome.map_err(|source| self.refuse(source.into()))
     }
 
-    fn step_environment(&mut self, input: &ControlInputs) -> Result<(), BlockError> {
+    /// The aircraft's state and place, the air there, and its speed through that air, m/s.
+    fn air_around(&self) -> (VehicleState, Geodetic, AtmosphereSample, f64) {
         let state = self.plant.state();
         let geo = ecef_to_geodetic(state.position_ecef);
         let sample = self.weather.sample(&geo, self.utc).unwrap_or_else(|_| {
@@ -269,13 +279,19 @@ impl PlantBlock {
         });
         let wind_ecef = LocalFrame::at(&geo).ned_to_ecef() * sample.wind_ned_m_s;
         let tas_m_s = (state.velocity_ecef - wind_ecef).length();
+        (state, geo, sample, tas_m_s)
+    }
+
+    fn step_environment(&mut self, input: &ControlInputs) -> Result<(), BlockError> {
+        let (state, geo, sample, tas_m_s) = self.air_around();
+        let protection = self.step_systems(input, &sample, tas_m_s)?;
         let agl_m = self
             .surface
             .ellipsoidal_ground_m(&geo)
             .map_or(geo.height_m.max(0.0), |g| (geo.height_m - g).max(0.0));
         let period = self.plant.period();
         let turb_ned_m_s = self.step_turbulence(period, &state, tas_m_s, agl_m, &sample);
-        let icing = self.step_icing(period, &sample, tas_m_s, input.throttle);
+        let icing = self.step_icing(period, &sample, tas_m_s, input.throttle, protection);
         self.latest_icing.set(icing);
         self.plant
             .apply_weather(&sample, turb_ned_m_s, &icing)
@@ -311,13 +327,8 @@ impl PlantBlock {
         LocalFrame::at(&geo).ned_to_ecef().transpose() * gust_ecef
     }
 
-    fn step_icing(
-        &mut self,
-        period: TickSpan,
-        sample: &AtmosphereSample,
-        tas_m_s: f64,
-        throttle: f64,
-    ) -> IcingEffects {
+    /// What the weather keys and the plant's own switches keep free of ice.
+    fn operator_anti_ice(&self) -> AntiIceControls {
         let mut anti_ice = self.weather.anti_ice();
         if let Some(sys) = self.plant.system_controls() {
             anti_ice.pitot_heat |= sys.pitot_heat;
@@ -326,6 +337,20 @@ impl PlantBlock {
             anti_ice.prop_deice |= sys.deice_active;
             anti_ice.windshield_heat |= sys.deice_active;
         }
+        anti_ice
+    }
+
+    /// Steps the ice. In an aircraft with systems `protection`, what they keep free of it,
+    /// is all the protection there is.
+    fn step_icing(
+        &mut self,
+        period: TickSpan,
+        sample: &AtmosphereSample,
+        tas_m_s: f64,
+        throttle: f64,
+        protection: Option<AntiIceControls>,
+    ) -> IcingEffects {
+        let anti_ice = protection.unwrap_or_else(|| self.operator_anti_ice());
         let steps = self.icing_rate.steps_for(period);
         for _ in 0..steps {
             if let Err(err) = self.icing.step(&IcingInput {
@@ -404,6 +429,7 @@ impl Block for PlantBlock {
         match self.plant.step(*input, &self.surface) {
             Ok(()) => {
                 self.utc = self.utc.advanced_by(self.plant.period().as_seconds());
+                self.systems_flown();
                 let _ = DQuat::IDENTITY;
                 Ok(())
             }
@@ -422,6 +448,7 @@ impl Block for PlantBlock {
             icing: self.icing.snapshot(),
             utc: self.utc,
             servos: self.pending_servos.get(),
+            systems: self.saved_systems(),
         }
     }
 
@@ -439,6 +466,7 @@ impl Block for PlantBlock {
             turb.restore(snap);
         }
         self.icing.restore(&snapshot.icing);
+        self.restore_systems(snapshot.systems.as_ref());
         self.utc = snapshot.utc;
         self.latest_icing.set(self.icing.output());
     }

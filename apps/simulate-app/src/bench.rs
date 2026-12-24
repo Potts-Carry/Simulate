@@ -1,9 +1,10 @@
 //! A flight without a window, for a program to try its [`Equipment`] on.
 //!
-//! It flies the aircraft and steps the avionics as the app does, in frames of the length
-//! asked for, with the tablet beside them. [`Bench::with_screen`] draws the cockpit too, into
-//! pictures.
+//! It flies the aircraft and steps its systems and the avionics as the app does, in frames
+//! of the length asked for, with the tablet beside them. [`Bench::with_screen`] draws the
+//! cockpit too, into pictures.
 
+mod aircraft;
 mod screen;
 
 use std::path::Path;
@@ -22,10 +23,11 @@ use crate::map_rig::ScenerySource;
 use crate::panel_desk::PanelDesk;
 use screen::Screen;
 
-/// The aircraft on the bench.
+/// The aircraft on the bench until another is taken.
 const AIRCRAFT: &str = "c172s";
 
-/// The Cessna 172 in flight with the equipment to try, and the tablet beside it.
+/// An aircraft in flight with the equipment to try, and the tablet beside it: the Cessna
+/// 172 until [`Bench::take_aircraft`] puts another on the bench.
 pub struct Bench {
     pub(crate) flight: Flight,
     pub(crate) desk: PanelDesk,
@@ -45,6 +47,12 @@ pub enum BenchError {
     NoAirport {
         /// What it was called.
         code: String,
+    },
+    /// The simulator has no aircraft whose package has the id that was asked for.
+    #[error("the simulator has no aircraft {id}")]
+    NoAircraft {
+        /// The id asked for.
+        id: String,
     },
 }
 
@@ -108,8 +116,9 @@ impl Bench {
     ///
     /// Returns why there is no such livery.
     pub fn wear(&mut self, livery: &str) -> Result<(), BenchError> {
+        let aircraft = self.aircraft().to_owned();
         let liveries = self.flight.liveries_mut();
-        liveries.select_livery(AIRCRAFT, livery)?;
+        liveries.select_livery(&aircraft, livery)?;
         Ok(())
     }
 

@@ -7282,6 +7282,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sim-aircraft-systems",
  "sim-analysis",
  "sim-apollo",
  "sim-atmosphere",

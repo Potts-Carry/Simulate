@@ -1,7 +1,9 @@
 //! What a program that runs the simulator installs in its aircraft.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
+use sim_aircraft_systems::SystemsMaker;
 use sim_avionics_bay::AvionicsMaker;
 
 use crate::avionics_panel::AvionicsPanel;
@@ -10,14 +12,30 @@ use crate::avionics_panel::AvionicsPanel;
 pub(crate) type Makers = Vec<Rc<dyn AvionicsMaker>>;
 /// The panels of the makers, in the same order.
 pub(crate) type Panels = Vec<Box<dyn AvionicsPanel>>;
+/// The makers of a program's aircraft systems, the first the preferred.
+pub(crate) type SystemsMakers = Vec<Rc<dyn SystemsMaker>>;
 
-/// The avionics a program adds to the simulator. With none, every aircraft has the
-/// instruments it comes with.
+/// The avionics, the aircraft systems and the aircraft a program adds to the simulator.
+/// With none, every aircraft has the instruments and the switches it comes with.
 #[derive(Default)]
 pub struct Equipment {
     makers: Makers,
     panels: Panels,
+    systems: SystemsMakers,
+    package_dirs: Vec<PathBuf>,
     options: Vec<&'static str>,
+}
+
+/// What a program installs, taken apart for those who install it.
+pub(crate) struct Parts {
+    /// The makers of the avionics.
+    pub(crate) makers: Makers,
+    /// Their panels, in the same order.
+    pub(crate) panels: Panels,
+    /// The makers of aircraft systems.
+    pub(crate) systems: SystemsMakers,
+    /// The folders of aircraft packages the program brings.
+    pub(crate) package_dirs: Vec<PathBuf>,
 }
 
 impl Equipment {
@@ -30,6 +48,24 @@ impl Equipment {
         self
     }
 
+    /// Adds the systems `maker` builds: everything between the cockpit and the flight model
+    /// of the aircraft it knows. The first maker that builds an aircraft equips it.
+    #[must_use]
+    pub fn with_systems(mut self, maker: Rc<dyn SystemsMaker>) -> Self {
+        self.systems.push(maker);
+        self
+    }
+
+    /// Adds the aircraft packages in `dir`, a folder the program brings with it: `dir`
+    /// itself when it is one package, else every package directly in it. They are imported
+    /// as the folders named in `SIMULATE_IMPORT_VARIANT` are, and the program needs no
+    /// environment variable for them. A browser has no folders to read and passes them over.
+    #[must_use]
+    pub fn with_package_dir(mut self, dir: PathBuf) -> Self {
+        self.package_dirs.push(dir);
+        self
+    }
+
     /// Has the simulator pass over the command-line option `name`, such as `--volume`, and
     /// the value after it: the program reads them itself.
     #[must_use]
@@ -38,9 +74,14 @@ impl Equipment {
         self
     }
 
-    /// The makers and, in the same order, their panels.
-    pub(crate) fn into_parts(self) -> (Makers, Panels) {
-        (self.makers, self.panels)
+    /// The makers, the panels and the package folders.
+    pub(crate) fn into_parts(self) -> Parts {
+        Parts {
+            makers: self.makers,
+            panels: self.panels,
+            systems: self.systems,
+            package_dirs: self.package_dirs,
+        }
     }
 
     /// `arguments` without the options the program reads itself, each of which has a value

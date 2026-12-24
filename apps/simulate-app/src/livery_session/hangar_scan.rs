@@ -26,9 +26,35 @@ pub(super) enum PendingExternalSource {
 }
 
 impl LiverySession {
+    /// Imports the aircraft packages a program brings in `dir`, each at once and in full, as
+    /// the folders named in `SIMULATE_IMPORT_VARIANT` are: `dir` itself when it is one
+    /// package (a folder with `syspack.json`, or a `*.simpack` archive), else every package
+    /// directly in it. Returns the ids imported; what cannot be read is passed over with a
+    /// warning.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn import_package_dir(&mut self, dir: &Path) -> Vec<String> {
+        let single = if dir.join("syspack.json").is_file() {
+            self.import_variant_dir(dir)
+        } else if dir.is_file() && dir.extension().is_some_and(|ext| ext == "simpack") {
+            self.import_simpack_file(dir)
+        } else {
+            return self.import_hangar_dir(dir);
+        };
+        match single {
+            Ok(id) => {
+                info!(aircraft_id = %id, path = %dir.display(), "imported a package the program brings");
+                vec![id]
+            }
+            Err(err) => {
+                warn!(error = %err, path = %dir.display(), "a package the program brings could not be imported");
+                Vec::new()
+            }
+        }
+    }
+
     /// Scans `dir` for immediate child directories containing `syspack.json` and `*.simpack`
     /// archives, importing each non-colliding valid aircraft package eagerly in lexical order.
-    #[cfg(all(not(target_arch = "wasm32"), test))]
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn import_hangar_dir(&mut self, dir: &Path) -> Vec<String> {
         let mut imported = Vec::new();
         for source in discover_hangar_sources(dir) {

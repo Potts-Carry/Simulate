@@ -23,6 +23,8 @@ use crate::vehicles::FreeFlightVehicle;
 
 mod hangar_plugins;
 mod liveries;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod one_bus;
 mod polar_nzsp;
 mod sensor_aperture;
 pub(crate) mod two_axis;
