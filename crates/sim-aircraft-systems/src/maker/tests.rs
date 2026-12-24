@@ -415,3 +415,5 @@ fn a_statement_is_whole_and_starts_empty() {
     assert_eq!(effects, Effects::for_wiring(&wiring));
     assert_eq!(effects.protection, AntiIceControls::default());
 }
+
+mod refused;

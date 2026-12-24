@@ -34,6 +34,12 @@ pub trait InstalledSystems {
     /// What the systems tell by name, as the last step left it, in the order of
     /// [`Installation::signals`](crate::Installation::signals). `None` where there is
     /// nothing to tell: a sensor without power gives none, and never zero.
+    ///
+    /// The list has its full length from the moment the systems are built, before
+    /// [`Self::begin`]: [`Installation::check`](crate::Installation::check) counts it then.
+    /// Every value told is finite, and `None` stands for everything else. A value that is
+    /// not finite is a fault of the systems, not something to show: the simulator refuses
+    /// the installation, or the step, that tells one ([`not_finite`]).
     fn signals(&self) -> &[Option<f64>];
 
     /// What an instructor can break, with what is broken now.
@@ -46,6 +52,14 @@ pub trait InstalledSystems {
     fn switch_fault(&mut self, _id: &str, _active: bool) -> bool {
         false
     }
+}
+
+/// The place of the first value in `told` that is not finite, which
+/// [`InstalledSystems::signals`] must never tell.
+#[must_use]
+pub fn not_finite(told: &[Option<f64>]) -> Option<usize> {
+    told.iter()
+        .position(|value| value.is_some_and(|value| !value.is_finite()))
 }
 
 /// What the systems are given at one step.

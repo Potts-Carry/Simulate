@@ -70,11 +70,13 @@ fn marks_fault(least: f64, most: f64, marks: &[Mark]) -> Option<&'static str> {
     if !in_range {
         return Some("a mark lies outside its range, or its catch is no distance");
     }
-    let ascending = marks
-        .iter()
-        .zip(marks.iter().skip(1))
-        .all(|(lower, upper)| lower.at < upper.at);
-    (!ascending).then_some("its marks do not lie from the least upwards")
+    let neighbours = || marks.iter().zip(marks.iter().skip(1));
+    if !neighbours().all(|(lower, upper)| lower.at < upper.at) {
+        return Some("its marks do not lie from the least upwards");
+    }
+    // A control stands at one mark at most: between two catches there is room.
+    let apart = neighbours().all(|(lower, upper)| lower.at + lower.catch < upper.at - upper.catch);
+    (!apart).then_some("the catches of two of its marks meet, so it could stand at both")
 }
 
 fn travel_fault(travel: &Travel) -> Option<&'static str> {
