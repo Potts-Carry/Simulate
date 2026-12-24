@@ -1,0 +1,128 @@
+use super::{RouteTextSource, describe_unresolved_words, read_route_words, split_route_words};
+
+fn read(route: &str, source: RouteTextSource) -> Vec<(String, bool)> {
+    let raw: Vec<String> = route.split_whitespace().map(str::to_owned).collect();
+    read_route_words(&raw, source)
+        .into_iter()
+        .map(|word| (word.text, word.is_refused))
+        .collect()
+}
+
+fn refused(route: &str, source: RouteTextSource) -> Vec<String> {
+    read(route, source)
+        .into_iter()
+        .filter_map(|(text, is_refused)| is_refused.then_some(text))
+        .collect()
+}
+
+#[test]
+fn a_flight_plan_holds_no_grid_reference() {
+    for reference in [
+        "13TDE180020",
+        "13TDE559748",
+        "4QFJ123678",
+        "13TDE5595174832",
+        "BAL1218020020",
+        "13TDE180020/N0110A045",
+        "C/13TDE180020/N0110A045PLUS",
+        "13TDE180020@5000",
+    ] {
+        let route = format!("KEWR {reference} KTEB");
+        assert_eq!(refused(&route, RouteTextSource::FlightPlan), [reference]);
+        assert_eq!(refused(&route, RouteTextSource::Typed), [""; 0]);
+    }
+}
+
+#[test]
+fn a_reference_with_spaces_stays_in_one_piece_and_names_nothing_else() {
+    for reference in [
+        "B AL 180 020",
+        "B AL 180020",
+        "13T DE 180 020",
+        "13TDE 180 020",
+        "13 T DE 55951 74832",
+        "13T DE 45 11",
+        "BAL 12180 20020",
+    ] {
+        let route = format!("KEWR {reference} KTEB");
+        let expected = [
+            ("KEWR".to_owned(), false),
+            (reference.to_owned(), true),
+            ("KTEB".to_owned(), false),
+        ];
+        assert_eq!(read(&route, RouteTextSource::Typed), expected);
+        assert_eq!(read(&route, RouteTextSource::FlightPlan), expected);
+        assert_eq!(split_route_words(&route), ["KEWR", reference, "KTEB"]);
+    }
+}
+
+#[test]
+fn icao_route_elements_are_never_refused() {
+    let route = "KEWR PORTT4 SBJ/N0120A070 V3 BAL180020 BAL12180020 DCT 47N AL 4030N07415W \
+                 40N074W 4030/07415 JFK180/DPK270 C/48N050W/M082F290F350 VFR STAY1/0030 IR801 \
+                 40.58/-74.70 LENDY6 KJFK";
+    for source in [RouteTextSource::Typed, RouteTextSource::FlightPlan] {
+        let words = read(route, source);
+        assert_eq!(words.len(), route.split_whitespace().count());
+        assert!(words.iter().all(|(_, is_refused)| !is_refused), "{words:?}");
+    }
+}
+
+#[test]
+fn the_cruising_speed_and_level_at_the_start_are_no_point() {
+    for group in [
+        "N0110A045",
+        "M082F350",
+        "K0830S1190",
+        "K0200M0840",
+        "N0110VFR",
+    ] {
+        for route in [
+            format!("{group} SBJ KTEB"),
+            format!("KEWR {group} SBJ KTEB"),
+        ] {
+            let words = read(&route, RouteTextSource::FlightPlan);
+            assert_eq!(words.last().map(|w| w.0.as_str()), Some("KTEB"));
+            assert!(!words.iter().any(|(text, _)| text == group), "{words:?}");
+            assert_eq!(words.len() + 1, route.split_whitespace().count());
+        }
+    }
+    // Further on, it belongs to a point that is missing, which the pilot has to know.
+    let late = read("KEWR SBJ N0110A045 KTEB", RouteTextSource::FlightPlan);
+    assert_eq!(late.len(), 4);
+    for point in ["N51", "M82", "N0110", "K0200A045X", "MXE"] {
+        assert_eq!(
+            read(point, RouteTextSource::FlightPlan),
+            [(point.to_owned(), false)]
+        );
+    }
+}
+
+#[test]
+fn words_of_a_route_field_leave_out_direct() {
+    assert_eq!(
+        split_route_words(" kewr dct sbj  n51 "),
+        ["KEWR", "SBJ", "N51"]
+    );
+    assert_eq!(split_route_words("  "), [""; 0]);
+}
+
+#[test]
+fn unresolved_words_say_what_to_do_about_a_grid_reference() {
+    let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| (*w).to_owned()).collect() };
+    assert_eq!(describe_unresolved_words(&[]), "");
+    assert_eq!(
+        describe_unresolved_words(&words(&["XYZZY", "BAL180020"])),
+        "Not found: XYZZY, BAL180020."
+    );
+    let both = describe_unresolved_words(&words(&["XYZZY", "13TDE180020"]));
+    assert!(
+        both.starts_with("Not found: XYZZY. 13TDE180020 is an MGRS reference"),
+        "{both}"
+    );
+    let two = describe_unresolved_words(&words(&["13TDE180020", "B AL 180 020"]));
+    assert!(
+        two.starts_with("13TDE180020, B AL 180 020 are MGRS references"),
+        "{two}"
+    );
+}

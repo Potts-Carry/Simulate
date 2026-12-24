@@ -324,12 +324,12 @@ fn tokenizes_routes_and_splices_approaches() {
 
 #[test]
 fn reads_real_local_cifp_binary_when_present() {
-    let real_path =
-        Path::new("/Users/fangluo/FSgame/target/ipad-bundle-resources/cifp_procedures.bin");
+    let real_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../target/ipad-bundle-resources/cifp_procedures.bin");
     if !real_path.is_file() {
         return;
     }
-    let maybe_db = CifpDatabase::from_file(real_path);
+    let maybe_db = CifpDatabase::from_file(&real_path);
     assert!(maybe_db.is_some());
     let Some(db) = maybe_db else {
         return;

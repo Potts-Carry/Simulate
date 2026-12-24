@@ -598,6 +598,11 @@ public enum BriefingRustBridge {
         withBytes(Data(string.utf8), body)
     }
 
+    /// `items` as the Rust side reads them.
+    static func encoded(_ items: [BriefingAttentionItem]) -> Data? {
+        try? encoder.encode(items)
+    }
+
     private static func withBytes<R>(
         _ data: Data,
         _ body: (UnsafePointer<UInt8>?, Int) -> R

@@ -427,7 +427,7 @@ extension FlightDeckController {
         if let index, index >= 0, index < base.count {
             let prefix = Array(base[..<index])
             let suffix = Array(base[index...])
-            let res = resolveRouteTokensInternal(tokens, onto: prefix, departureHint: depHint, destinationHint: destHint)
+            let res = resolveRouteTokensInternal(tokens, from: .typed, onto: prefix, departureHint: depHint, destinationHint: destHint)
             mutateSlot(slot, waypoints: res.updated + suffix)
             if slot == .standby {
                 standbyUnresolvedTokens = res.unresolved
@@ -435,7 +435,7 @@ extension FlightDeckController {
                 activeRouteUnresolvedTokens = res.unresolved
             }
         } else {
-            let res = resolveRouteTokensInternal(tokens, onto: base, departureHint: depHint, destinationHint: destHint)
+            let res = resolveRouteTokensInternal(tokens, from: .typed, onto: base, departureHint: depHint, destinationHint: destHint)
             mutateSlot(slot, waypoints: res.updated)
             if slot == .standby {
                 standbyUnresolvedTokens = res.unresolved
@@ -641,6 +641,7 @@ extension FlightDeckController {
         }
         let result = resolveRouteTokensInternal(
             rawTokens,
+            from: .flightPlan,
             onto: [],
             departureHint: depTrim.isEmpty ? nil : depTrim.uppercased(),
             destinationHint: destTrim.isEmpty ? nil : destTrim.uppercased()
@@ -650,11 +651,13 @@ extension FlightDeckController {
 
     internal func resolveRouteTokensInternal(
         _ rawTokens: [String],
+        from source: RouteTextSource,
         onto existing: [FlightPlanWaypoint],
         departureHint: String?,
         destinationHint: String?
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        let flatTokens = CifpRustBridge.tokenizeRouteTokens(rawTokens)
+        let words = FlightPlanRustBridge.readRouteWords(rawTokens, from: source)
+        let flatTokens = words.map(\.text)
         var updated = existing
         var unresolved: [String] = []
         var expandedSummaries: [String] = []
@@ -664,6 +667,11 @@ extension FlightDeckController {
         var idx = 0
         while idx < flatTokens.count {
             let rawToken = flatTokens[idx]
+            if words[idx].isRefused {
+                unresolved.append(rawToken)
+                idx += 1
+                continue
+            }
             let altSplit = RouteAsciiInput.splitWaypointAndAltitude(rawToken)
             let tokenBody = altSplit.baseIdent
             let parsedToken = (try? FplBridge.parseIcaoRoute(tokenBody))?.tokens.first
@@ -868,7 +876,10 @@ extension FlightDeckController {
         guard var wp = resolveSingleWaypointToken(parts.baseIdent, near: reference) else {
             return nil
         }
-        if parts.preservesIcaoDefinition || (wp.kind == .coordinate && wp.region == "COORD") {
+        // A position whose text a route cannot hold, such as a grid reference, is written as ICAO does.
+        let isForeignText = FlightPlanRustBridge.parseCoordinate(parts.baseIdent, isEarth: primaryBody == .earth)
+            .map { !$0.isRouteText } ?? false
+        if !isForeignText, parts.preservesIcaoDefinition || (wp.kind == .coordinate && wp.region == "COORD") {
             wp.ident = parts.baseIdent
             wp.icaoDefinition = parts.baseIdent
         }
@@ -1063,8 +1074,11 @@ extension FlightDeckController {
         }
         if trimmed == "AFIL" { return .afil }
         if trimmed == "ZZZZ" { return .zzzz }
-        if RouteAsciiInput.parseCoordinate(trimmed) != nil {
-            return .latLon(trimmed)
+        if !FlightPlanRustBridge.isRefusedInFlightPlan(trimmed),
+           let typed = FlightPlanRustBridge.parseCoordinate(trimmed, isEarth: true) {
+            return .latLon(typed.isRouteText
+                ? trimmed
+                : FlightPlanRustBridge.icaoCoordinate(latDeg: typed.latitudeDeg, lonDeg: typed.longitudeDeg))
         }
         if trimmed.count >= 8 && trimmed.count <= 12 && trimmed.suffix(6).allSatisfy({ $0.isASCII && $0.isNumber }) {
             return .frd(trimmed)

@@ -31,20 +31,7 @@ pub(super) fn parse_frd(
     radius_m: f64,
     near: Option<(f64, f64)>,
 ) -> Option<RadialResolution> {
-    let bytes = token.as_bytes();
-    if bytes.len() < 8 || bytes.len() > 12 {
-        return None;
-    }
-    let split = bytes.len().wrapping_sub(6);
-    let (anchor_ident, radial_dist) = token.split_at(split);
-    if !is_valid_anchor_ident(anchor_ident, 6) || !radial_dist.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let bearing_u32: u32 = radial_dist.get(0..3)?.parse().ok()?;
-    let dist_u32: u32 = radial_dist.get(3..6)?.parse().ok()?;
-    if bearing_u32 > 360 || dist_u32 == 0 || dist_u32 > 999 {
-        return None;
-    }
+    let (anchor_ident, radial_dist, bearing_u32, dist_u32) = split_frd(token)?;
 
     let (lat0, lon0, magvar) = resolve_anchor(anchor_ident, index, db, near)?;
     let true_brg_deg = (f64::from(bearing_u32) + magvar).rem_euclid(360.0);
@@ -67,6 +54,21 @@ pub(super) fn parse_frd(
         display_name,
         region: "FRD",
     })
+}
+
+/// Splits a Fix-Radial-Distance token into its station, the text after it, and the radial and
+/// distance that text gives.
+pub(super) fn split_frd(token: &str) -> Option<(&str, &str, u32, u32)> {
+    if !(8..=12).contains(&token.len()) {
+        return None;
+    }
+    let (anchor_ident, radial_dist) = token.split_at_checked(token.len().checked_sub(6)?)?;
+    if !is_valid_anchor_ident(anchor_ident, 6) || !radial_dist.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let bearing: u32 = radial_dist.get(0..3)?.parse().ok()?;
+    let distance: u32 = radial_dist.get(3..6)?.parse().ok()?;
+    (bearing <= 360 && distance > 0).then_some((anchor_ident, radial_dist, bearing, distance))
 }
 
 /// Parses crossing-radial tokens (`JFK180/DPK270` or `JFK180*DPK270`) using exact

@@ -204,7 +204,8 @@ struct PadMapSearchBar: View {
             search()
             if recent.kind == .airspace, let airspace = found.airspaces.first {
                 pick(.airspace(airspace))
-            } else if let point = found.points.first ?? RouteAsciiInput.parseCoordinate(recent.query) {
+            } else if let point = found.points.first
+                ?? RouteAsciiInput.parseCoordinate(recent.query, isEarth: controller.primaryBody == .earth) {
                 pick(.point(point))
             }
         }

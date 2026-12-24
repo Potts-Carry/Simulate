@@ -21,7 +21,8 @@ pub enum TotEntryError {
 /// Only the hour may be a single digit. `11:3` is `11:35` with a digit still to come, and it must
 /// not be taken for 11:03.
 ///
-/// `utc_offset_s` is the offset of the clock the entry was read from; zero reads Zulu.
+/// `utc_offset_s` is the offset of the clock the entry was read from; zero reads Zulu. An entry that
+/// ends in `Z` says itself that it is Zulu, and is read so on any clock.
 ///
 /// # Errors
 ///
@@ -31,7 +32,11 @@ pub fn parse_tot_entry(
     utc_offset_s: i32,
     not_before_utc_s: i64,
 ) -> Result<i64, TotEntryError> {
-    let entry = entry.trim().trim_end_matches(['z', 'Z']).trim_end();
+    let entry = entry.trim();
+    let (entry, utc_offset_s) = match entry.strip_suffix(['z', 'Z']) {
+        Some(zulu) => (zulu.trim_end(), 0),
+        None => (entry, utc_offset_s),
+    };
     let fields: Vec<&str> = if entry.contains(':') {
         entry.split(':').collect()
     } else if entry.is_ascii() && matches!(entry.len(), 4 | 6) {

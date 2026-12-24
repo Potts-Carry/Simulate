@@ -31,10 +31,12 @@ pub mod planet;
 pub mod planning;
 /// Aircraft tail registration classification and civil registry parser C-ABI entry points.
 pub mod registry;
+pub mod route_words;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
 pub mod sensors;
 /// Pure-Rust Floating 3D Spatial Situation Instrument (`SSI`) and `VR Planning` C-ABI entry points.
 pub mod ssi;
+pub mod terrain;
 pub mod tfr;
 /// `UserStore` (`Application Support/flightdeck-user.redb`) & non-CRDT `local_only_state` entry points.
 pub mod user_store;
@@ -67,7 +69,7 @@ pub use georef::*;
 pub use layers_airmass::{
     flightdeck_aero_symbol_layers_for_preset_json, flightdeck_airmass_advisories_geojson,
     flightdeck_airmass_geojson, flightdeck_airmass_ingest_awc_json,
-    flightdeck_airmass_ingest_leidos_json, flightdeck_airmass_stations_geojson,
+    flightdeck_airmass_ingest_briefing_json, flightdeck_airmass_stations_geojson,
     flightdeck_airmass_summary_json, flightdeck_decode_aviation_text_json,
     flightdeck_flight_bind_briefing, flightdeck_flight_upsert_json, flightdeck_flights_json,
     flightdeck_flights_restore_json, flightdeck_get_layers_json, flightdeck_metar_flight_category,
@@ -104,6 +106,7 @@ pub use planet::{
 };
 pub use planning::*;
 pub use registry::{flightdeck_aircraft_classify_json, flightdeck_aircraft_parse_lookup_json};
+pub use route_words::*;
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,
     flightdeck_session_ingest_device_imu, flightdeck_session_reset_attitude_cage,

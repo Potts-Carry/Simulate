@@ -459,9 +459,10 @@ struct PadRouteFlowEditor: View {
         let matches = searchMatches
         if !matches.isEmpty {
             let onlyWord = words.count == 1 ? words[0] : ""
-            // An airway or a coordinate can look like the start of a point's name.
-            let standsForItself = !onlyWord.isEmpty && (
-                RouteAsciiInput.parseCoordinate(onlyWord) != nil
+            // An airway or a coordinate can look like the start of a point's name. A grid reference
+            // with spaces is no word of a route, so the match that was found for it is taken.
+            let standsForItself = !onlyWord.isEmpty && !onlyWord.contains(" ") && (
+                RouteAsciiInput.parseCoordinate(onlyWord, isEarth: controller.primaryBody == .earth) != nil
                     || (controller.primaryBody == .earth && Self.isAirway(onlyWord))
             )
             if standsForItself, !userNavigatedMatches {
@@ -532,7 +533,7 @@ struct PadRouteFlowEditor: View {
 
     private func commit(_ tokens: [String]) {
         if controller.primaryBody == .earth, !controller.isEarthNavdataUsable,
-           tokens.contains(where: { RouteAsciiInput.parseCoordinate($0) == nil }) {
+           tokens.contains(where: { RouteAsciiInput.parseCoordinate($0, isEarth: true) == nil }) {
             show(.caution("Identifiers cannot be looked up without current navigation data. Coordinates can."))
             return
         }
@@ -575,7 +576,7 @@ struct PadRouteFlowEditor: View {
                     + "Get the current cycle in Downloads."
             ))
         } else {
-            show(.caution("Not found: \(unresolved.joined(separator: ", "))."))
+            show(.caution(FlightPlanRustBridge.describeUnresolved(unresolved)))
         }
     }
 

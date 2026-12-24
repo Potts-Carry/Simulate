@@ -7,6 +7,8 @@ pub mod builtin_airports;
 pub mod cycle;
 /// Zero-dependency GeoJSON and detail/search JSON serializers.
 pub mod geojson;
+/// The airport nearest a position, as a guess at where a flight has landed.
+pub mod nearest_airport;
 /// Cross-screen constant-visual-angle avionics map symbology scaling engine.
 pub mod scale;
 /// Unified search, multi-format coordinates, PBD radials, and effective-distance ranking.

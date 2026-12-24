@@ -109,86 +109,19 @@ extension FlightDeckController {
         return out.isEmpty ? "UNKNOWN" : out
     }
 
-    /// Seeds Airmass with METARs and weather advisories extracted from a Leidos NGB briefing bundle.
+    /// Adds the observations and advisory areas of a briefing to the weather on the map.
     @discardableResult
-    public func ingestLeidosBriefingWeather(_ bundle: LeidosBriefingBundle) -> Int32 {
-        guard celestialBody.isEarthWgs84 else { return 0 }
-        let metars: [[String: Any]] = bundle.attentionItems.compactMap { item in
-            guard item.category == .metar else { return nil }
-            let rawText = item.encodedText.isEmpty ? item.plainText : item.encodedText
-            var entry: [String: Any] = [
-                "station": item.code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
-                "rawText": rawText,
-            ]
-            if let lat = item.latitudeDeg, let lon = item.longitudeDeg {
-                entry["lat"] = lat
-                entry["lon"] = lon
-            }
-            if let fltCat = item.flightCategory {
-                entry["flightCategory"] = fltCat
-            }
-            if let obsDate = item.effective?.start {
-                entry["obsMs"] = Int64(obsDate.timeIntervalSince1970 * 1000.0)
-            }
-            return entry
-        }
-        let advisories: [[String: Any]] = bundle.attentionItems.compactMap { item in
-            guard item.category == .weatherAdvisory,
-                  let ring = item.geometry?.closedPolygonRingLonLat() else {
-                return nil
-            }
-            let titleUpper = (item.title + " " + item.code).uppercased()
-            let kind: String = if titleUpper.contains("CONVECTIVE") {
-                "convective_sigmet"
-            } else if titleUpper.contains("SIGMET") {
-                "sigmet"
-            } else if titleUpper.contains("AIRMET") {
-                "airmet"
-            } else if titleUpper.contains("CWA") {
-                "cwa"
-            } else {
-                "gairmet"
-            }
-            var entry: [String: Any] = [
-                "id": item.id,
-                "kind": kind,
-                "ringLonLat": ring,
-            ]
-            if let alt = item.altitude {
-                if let lower = alt.lowerFt { entry["lowerFt"] = lower }
-                if let upper = alt.upperFt { entry["upperFt"] = upper }
-                entry["datum"] = alt.datum.rawValue
-            }
-            if let start = item.effective?.start {
-                entry["startMs"] = Int64(start.timeIntervalSince1970 * 1000.0)
-            }
-            if let end = item.effective?.end {
-                entry["endMs"] = Int64(end.timeIntervalSince1970 * 1000.0)
-            }
-            return entry
-        }
-        guard !metars.isEmpty || !advisories.isEmpty,
-              let jsonData = try? JSONSerialization.data(withJSONObject: [
-                  "metars": metars,
-                  "advisories": advisories,
-              ]) else {
-            return 0
-        }
-        return ingestLeidosWeatherJsonData(jsonData)
-    }
-
-    /// Ingests preflight Leidos NGB weather JSON (`{"metars":[...],"advisories":[...]}`) into Airmass.
-    @discardableResult
-    public func ingestLeidosWeatherJsonData(
-        _ data: Data,
+    public func ingestLeidosBriefingWeather(
+        _ bundle: LeidosBriefingBundle,
         nowUtcS: Int64 = Int64(Date().timeIntervalSince1970)
     ) -> Int32 {
-        guard !data.isEmpty, celestialBody.isEarthWgs84 else { return 0 }
+        guard celestialBody.isEarthWgs84,
+              let data = BriefingRustBridge.encoded(bundle.attentionItems) else { return 0 }
         let nowMs = UInt64(max(CACurrentMediaTime() * 1000.0, 0))
         let count: Int32 = sessionHandle.withSession { session in
             data.withUnsafeBytes { rawBuf in
                 let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
-                return flightdeck_airmass_ingest_leidos_json(session, ptr, data.count, nowUtcS, nowMs)
+                return flightdeck_airmass_ingest_briefing_json(session, ptr, data.count, nowUtcS, nowMs)
             }
         } ?? -1
         if count > 0 {

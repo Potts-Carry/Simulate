@@ -3,6 +3,7 @@
 use super::FlightDeckByteBuffer;
 use super::navdata::FlightDeckMapSymbologyScale;
 use core::slice;
+use flightdeck_briefing::{BriefingAttentionItem, weather_feed};
 use flightdeck_core::navdata::style_layers::build_aero_nav_symbol_style_layers_for_preset;
 use flightdeck_core::navdata::{MapStylePresetId, ResolvedMapStyleConfig};
 use flightdeck_core::{FlightDeckSession, MapSymbologyScale};
@@ -319,26 +320,32 @@ pub unsafe extern "C" fn flightdeck_decode_aviation_text_json(
     FlightDeckByteBuffer::from_vec(json.into_bytes())
 }
 
-/// Ingests preflight Leidos NGB weather JSON (`{"metars":[...],"advisories":[...]}`) into Airmass.
+/// Adds the observations and advisory areas of a briefing to the weather on the map.
+///
+/// `items_utf8` is a JSON array of `BriefingAttentionItem`. Returns how many products were taken in,
+/// or `-1` without a session.
 ///
 /// # Safety
 ///
-/// `session` must be valid; `json_utf8` must reference `json_len` readable bytes when `json_len > 0`.
+/// `session` must be null or valid; `items_utf8` must reference `items_len` readable bytes when
+/// `items_len > 0`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_airmass_ingest_leidos_json(
+pub unsafe extern "C" fn flightdeck_airmass_ingest_briefing_json(
     session: *mut FlightDeckSession,
-    json_utf8: *const u8,
-    json_len: usize,
+    items_utf8: *const u8,
+    items_len: usize,
     now_utc_s: i64,
     now_ms: u64,
 ) -> i32 {
     let Some(sess) = (unsafe { session.as_mut() }) else {
         return -1;
     };
-    let Some(json_str) = (unsafe { read_utf8_arg(json_utf8, json_len) }) else {
-        return 0;
-    };
-    let count = sess.ingest_leidos_weather_json(json_str, now_utc_s, now_ms);
+    let feed = unsafe { read_utf8_arg(items_utf8, items_len) }
+        .and_then(|json| serde_json::from_str::<Vec<BriefingAttentionItem>>(json).ok())
+        .and_then(|items| weather_feed(&items));
+    let count = feed.map_or(0, |feed| {
+        sess.ingest_leidos_weather_json(&feed, now_utc_s, now_ms)
+    });
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 

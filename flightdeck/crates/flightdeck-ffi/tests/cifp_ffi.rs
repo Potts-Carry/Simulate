@@ -8,8 +8,7 @@ use flightdeck_ffi::{
     flightdeck_cifp_assemble_procedure_json, flightdeck_cifp_expand_airway_json,
     flightdeck_cifp_free, flightdeck_cifp_lookup_airway_json, flightdeck_cifp_metadata_json,
     flightdeck_cifp_open_bytes, flightdeck_cifp_open_file, flightdeck_cifp_procedures_json,
-    flightdeck_cifp_splice_procedure_json, flightdeck_cifp_tokenize_route_json,
-    flightdeck_cifp_transition_legs_json,
+    flightdeck_cifp_splice_procedure_json, flightdeck_cifp_transition_legs_json,
 };
 use serde_json::{Value, json};
 
@@ -189,13 +188,6 @@ fn cifp_ffi_procedures_assemble_and_splice_work() {
     })
     .unwrap_or(Value::Null);
     assert_eq!(assembled["vtfFafIdent"], "DANDY");
-
-    let tok_in = cstr(&json!(["SBJ.V3.MXE"]).to_string());
-    let tok_out: Value = serde_json::from_str(&unsafe {
-        take_utf8_and_free(flightdeck_cifp_tokenize_route_json(tok_in.as_ptr()))
-    })
-    .unwrap_or(Value::Null);
-    assert_eq!(tok_out, json!(["SBJ", "V3", "MXE"]));
 
     let splice_req = cstr(
         &json!({

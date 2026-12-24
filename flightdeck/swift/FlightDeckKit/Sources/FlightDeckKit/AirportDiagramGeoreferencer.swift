@@ -46,8 +46,7 @@ public enum AirportDiagramGeoreferencer {
     /// or lacks sufficient geometric control points.
     public static func solve(
         pdfData: Data,
-        referenceLatDeg: Double,
-        referenceLonDeg: Double,
+        reference: (latitudeDeg: Double, longitudeDeg: Double)?,
         runwaySegments: [SurveyedRunwaySegment] = [],
         runwayEnds: [SurveyedRunwayEnd]
     ) -> GeoPdfRegistration? {
@@ -67,26 +66,26 @@ public enum AirportDiagramGeoreferencer {
             return nil
         }
 
-        if !runwaySegments.isEmpty,
+        if let reference, !runwaySegments.isEmpty,
            let polyReg = solveFromVectorRunways(
                pdfData: pdfData,
                doc: doc,
                page: page,
                media: media,
-               refLatDeg: referenceLatDeg,
-               refLonDeg: referenceLonDeg,
+               refLatDeg: reference.latitudeDeg,
+               refLonDeg: reference.longitudeDeg,
                runwaySegments: runwaySegments
            ) {
             return polyReg
         }
 
-        if runwayEnds.count >= 3,
+        if let reference, runwayEnds.count >= 3,
            let thrReg = solveFromRunwayThresholds(
                doc: doc,
                page: page,
                media: media,
-               refLatDeg: referenceLatDeg,
-               refLonDeg: referenceLonDeg,
+               refLatDeg: reference.latitudeDeg,
+               refLonDeg: reference.longitudeDeg,
                runwayEnds: runwayEnds
            ) {
             return thrReg
