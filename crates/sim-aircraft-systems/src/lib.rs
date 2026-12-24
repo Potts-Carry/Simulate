@@ -32,7 +32,7 @@ pub use cockpit::{
     Refused, Role, Standing, Travel,
 };
 pub use maker::{FlightStart, Installation, InstallationError, SystemsMaker};
-pub use sim_avionics_bay::{Fault, ServoDemand, ServoReport, Signal, SignalKind};
+pub use sim_avionics_bay::{Fault, ServoDemand, ServoReport, ServoState, Signal, SignalKind};
 pub use systems::{
     AirAround, Asked, Effects, InstalledSystems, ModelWiring, SystemsInput, not_finite,
 };

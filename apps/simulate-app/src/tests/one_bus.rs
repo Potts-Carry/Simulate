@@ -11,7 +11,7 @@ use sim_aircraft_systems::{
     Checklist, ChecklistKind, Cockpit, CockpitEffect, Condition, Control, ControlId, ControlKind,
     Detent, Effects, Fault, FlightStart, Guard, GuardKind, Indicator, IndicatorKind, Installation,
     InstallationError, InstalledSystems, Item, Keeps, Lamp, LampColour, ModelWiring, Panel, Place,
-    Role, ServoReport, Signal, SystemsInput, SystemsMaker, Travel,
+    Role, ServoReport, ServoState, Signal, SystemsInput, SystemsMaker, Travel,
 };
 use sim_core::{ControlWork, EngineStartMode, TICKS_PER_SECOND, TickSpan};
 
@@ -56,6 +56,8 @@ pub(crate) const FIELD_HEIGHT: &str = "field.height";
 pub(crate) const LAMP_ASK: &str = "lamp.test.ask";
 /// The attitude asked of the pitch servo that takes all its effort, degrees.
 pub(crate) const FULL_PITCH_DEG: f64 = 20.0;
+/// The steady effort of the yaw servo while its damper is at work.
+pub(crate) const DAMPING: f64 = 0.125;
 
 /// The fault that takes the battery away.
 pub(crate) const DEAD_BATTERY: &str = "battery.dead";
@@ -387,14 +389,22 @@ impl OneBus {
         }
         effects.protection.pitot_heat = powered && on(plan.heat);
         let asked = input.asked.value(1) == Some(1.0);
-        let pitch = input.asked.servos.and_then(|servos| servos.pitch);
+        let servos = input.asked.servos.unwrap_or_default();
+        let servo = |effort: f64| {
+            Some(ServoState {
+                ready: powered,
+                failed: false,
+                effort: powered.then_some(effort),
+            })
+        };
         self.servos = ServoReport {
-            ready: powered,
-            pitch_effort: match pitch {
-                Some(pitch) if powered => pitch.attitude_deg / FULL_PITCH_DEG,
-                _ => 0.0,
-            },
-            trim_failed: false,
+            pitch: servo(
+                servos
+                    .pitch
+                    .map_or(0.0, |pitch| pitch.attitude_deg / FULL_PITCH_DEG),
+            ),
+            yaw: servo(if servos.yaw_damper { DAMPING } else { 0.0 }),
+            ..ServoReport::default()
         };
         let state = |is: bool| Some(f64::from(u8::from(is)));
         let broken = plan.breaks_at.is_some_and(|at| self.steps >= at);

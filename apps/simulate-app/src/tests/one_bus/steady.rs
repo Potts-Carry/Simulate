@@ -157,6 +157,7 @@ impl InstalledAvionics for Steady {
                 attitude_deg: ASKED_PITCH_DEG,
                 share: 1.0,
             }),
+            yaw_damper: asking,
             ..ServoDemand::default()
         }
     }
