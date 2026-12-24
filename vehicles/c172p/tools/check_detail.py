@@ -145,7 +145,7 @@ def verify_stage(path, expected_reg):
 
     check(disc is not None, "missing propeller disc")
     verify_stations(path.parents[1], tires, np.vstack(wing), disc)
-    check(len(panels) == 14, f"{path.name}: expected 14 instrument surfaces, found {len(panels)}")
+    check(len(panels) == 15, f"{path.name}: expected 15 instrument surfaces, found {len(panels)}")
     triangles = np.vstack(triangles)
     opaque_tris = np.vstack(opaque_tris)
     check(
@@ -160,7 +160,7 @@ def verify_stage(path, expected_reg):
         check(visible, f"{hit} masks {target}")
     print(
         f"{path.name}: {len(triangles):,} mesh triangles, 0 raw primitives, "
-        f"3 POH axle/contact + 75-in prop checks, 14 dial centres & forward ray clear"
+        f"3 POH axle/contact + 75-in prop checks, 15 dial centres & forward ray clear"
     )
 
 

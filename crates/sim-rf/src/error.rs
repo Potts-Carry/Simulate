@@ -33,6 +33,15 @@ pub enum RfError {
         #[source]
         source: sim_scenery::SceneryError,
     },
+    /// The loss over a path could not be worked out.
+    #[error("no loss for a path {length_m:.0} m long")]
+    Path {
+        /// Length over the ground.
+        length_m: f64,
+        /// The underlying propagation failure.
+        #[source]
+        source: world_propagation::PropagationError,
+    },
 }
 
 impl RfError {

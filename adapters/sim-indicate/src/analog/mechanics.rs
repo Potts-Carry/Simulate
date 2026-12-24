@@ -1,10 +1,15 @@
 //! Motion in the plane of the face. A tilted rate gyro also responds to
 //! roll during entry into a turn. The slip ball responds to force alone.
 
+use core::f32::consts::{FRAC_PI_2, PI, TAU};
+
 use super::{Input, law};
 use crate::{AircraftState, GaugeState, Sig};
 use serde::Deserialize;
 use sim_core::analog::{Airframe, Panel, Receiver, Sense};
+
+/// Where the pointer of a direction finder rests without a bearing.
+const PARKED_RAD: f32 = FRAC_PI_2;
 
 /// Apply the physical gyro and tube response to resolved Indicate samples.
 /// A zero time step settles a new aircraft or a time jump immediately.
@@ -51,6 +56,21 @@ pub fn airframe(now: Airframe, prev: Airframe, dt_s: f64) -> Airframe {
     }
 }
 
+/// The pointer of a direction finder after its servo has followed the received bearing for
+/// `dt_s`. It turns the short way, and starts from the bearing itself after a loss or a jump
+/// in time.
+#[must_use]
+pub fn bearing_pointer(now: Option<f32>, prev: Option<f32>, dt_s: f64) -> Option<f32> {
+    let to = now?;
+    let from = prev.map(|at| to + signed_angle(at - to));
+    damp(from, now, dt_s, 0.5).map(|at| at.rem_euclid(TAU))
+}
+
+/// `angle` as the turn of at most half a circle that it stands for, radians.
+fn signed_angle(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
+}
+
 fn damp(prev: Option<f32>, now: Option<f32>, dt: f64, time: f64) -> Option<f32> {
     match (prev, now) {
         (Some(a), Some(b)) if dt > 0.0 => Some(b + (a - b) * (-dt / time).exp() as f32),
@@ -82,6 +102,19 @@ pub(super) enum Drive {
     NavFlag,
     GlideFlag,
     HeadingFlag,
+    /// Pointer of a direction finder.
+    Bearing,
+    OuterMarker,
+    MiddleMarker,
+    InnerMarker,
+    /// A gauge of the airframe itself, which no exported plate has.
+    #[serde(skip)]
+    Gauge(Gauge),
+}
+
+/// What moves a gauge of the airframe itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Gauge {
     /// Hand of a radar altimeter, out of sight above its scale.
     RadarHeight,
     /// Shutter over the OFF label of a radar altimeter that reads.
@@ -129,7 +162,7 @@ impl Link {
         let radio = match self.input {
             Input::Nav1 => one,
             Input::Nav2 => two,
-            Input::None => Receiver::default(),
+            Input::None | Input::Adf | Input::Dme => Receiver::default(),
         };
         let [turn, right, down] = self.drive.position(panel, radio)?;
         let radius = self.radius_um as f32 * 1e-6;
@@ -186,11 +219,17 @@ impl Drive {
             Self::HeadingFlag => panel.magnetic_rad.is_none().then_some(fixed),
             Self::AttitudeFlag => panel.attitude_rad.is_none().then_some(fixed),
             Self::TurnFlag => panel.coordinator_rad_s.is_none().then_some(fixed),
-            _ => self.airframe(&panel.airframe),
+            Self::Bearing => Some(angle(panel.adf.bearing_rad.unwrap_or(PARKED_RAD))),
+            Self::OuterMarker => panel.markers.outer.then_some(fixed),
+            Self::MiddleMarker => panel.markers.middle.then_some(fixed),
+            Self::InnerMarker => panel.markers.inner.then_some(fixed),
+            Self::Gauge(gauge) => gauge.position(&panel.airframe),
         }
     }
+}
 
-    fn airframe(self, of: &Airframe) -> Option<[f32; 3]> {
+impl Gauge {
+    fn position(self, of: &Airframe) -> Option<[f32; 3]> {
         let hand = |deg: f32| [deg.to_radians(), 0., 0.];
         let gear =
             |shown: fn(f32) -> bool| of.gear_extension.filter(|g| shown(*g)).map(|_| [0.; 3]);
@@ -206,7 +245,6 @@ impl Drive {
             Self::GearDown => gear(|g| g > 0.99),
             Self::GearMoving => gear(|g| (0.01..=0.99).contains(&g)),
             Self::GearUp => gear(|g| g < 0.01),
-            _ => None,
         }
     }
 }

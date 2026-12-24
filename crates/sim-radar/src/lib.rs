@@ -1,4 +1,4 @@
-//! Airborne weather radars that see only what their antennas receive.
+//! Airborne radars that see only what their antennas receive.
 //!
 //! [`WeatherRadar`] turns its antenna on the master clock and paints one
 //! radial at a time. Each radial marches outward through the simulated world:
@@ -12,14 +12,17 @@
 //! well as its strength, wrapped as its pulse rate wraps it, and works out the
 //! wind where both beams have seen the same air.
 //!
+//! [`RadioAltimeter`] looks straight down and rides the first echo that comes back.
+//!
 //! Consumers read [`Radial`]s, [`TailRay`]s and [`WindSheet`]s or the picture
-//! of a [`PpiScreen`] or a [`TailScreen`]. None carries the true weather, only what the receiver
-//! infers.
+//! of a [`PpiScreen`] or a [`TailScreen`], and [`RadioAltimeter::height_m`]. None carries the
+//! true weather or the true height, only what the receiver infers.
 //!
 //! Noise is a hash of the seed, the ray and the range gate, so a run repeats
 //! exactly and does not depend on how the host slices time. A clone of a radar
 //! is its snapshot.
 
+mod altimeter;
 mod beam;
 mod error;
 #[cfg(test)]
@@ -32,6 +35,7 @@ mod spec;
 mod tail;
 mod trace;
 
+pub use altimeter::{AltimeterSpec, RadioAltimeter};
 pub use error::RadarError;
 pub use platform::RadarPlatform;
 pub use ppi::{PpiScreen, PpiStyle, ScopeUp};

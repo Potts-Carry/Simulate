@@ -27,7 +27,6 @@ mod live_dem;
 mod lunar;
 mod mercator;
 mod noise;
-pub mod radio;
 mod runway_datum;
 pub mod runway_lighting;
 mod sensor_render;

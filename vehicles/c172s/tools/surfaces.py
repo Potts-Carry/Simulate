@@ -56,7 +56,6 @@ FINISHES = {
     "Chrome": ((0.84, 0.86, 0.88), 0.96, 0.10),
     "Brass": ((0.68, 0.53, 0.25), 0.88, 0.26),
     "AmberJewel": ((0.22, 0.11, 0.012), 0.12, 0.10),
-    "BlueJewel": ((0.015, 0.055, 0.18), 0.12, 0.10),
     "RedJewel": ((0.18, 0.015, 0.012), 0.12, 0.10),
     "WhiteJewel": ((0.55, 0.54, 0.50), 0.08, 0.14),
     # Translucent finishes: (diffuse_rgb, metallic, roughness, opacity).

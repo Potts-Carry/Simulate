@@ -48,12 +48,45 @@ pub struct Receiver {
     pub sense: Sense,
 }
 
+/// What an automatic direction finder has tuned and found.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DirectionFinder {
+    /// Frequency in kHz.
+    pub khz: u32,
+    /// Whether the tuning controls address this set.
+    pub selected: bool,
+    /// Identified beacon, zero-padded ASCII. Blank in a signal outage.
+    pub ident: [u8; 4],
+    /// Direction of the beacon clockwise from the nose in radians.
+    pub bearing_rad: Option<f32>,
+}
+
+/// What a distance measuring set has found.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Distance {
+    /// Slant range to the station, metres.
+    pub slant_m: f32,
+    /// Rate at which it shrinks, metres per second.
+    pub closing_m_s: f32,
+}
+
+/// The lamps of a marker beacon receiver, lit in time with the tone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MarkerLamps {
+    /// Blue: the outer marker.
+    pub outer: bool,
+    /// Amber: the middle marker.
+    pub middle: bool,
+    /// White: the inner marker.
+    pub inner: bool,
+}
+
 /// What an aircraft senses of itself and the air and ground around it, for the
 /// gauges that no gyro or radio drives. An absent reading shows as a parked
 /// hand or a flag.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Airframe {
-    /// Height over the simulated ground or sea below, metres.
+    /// Height over the ground or sea below that the radio altimeter tracks, metres.
     pub radar_height_m: Option<f32>,
     /// Angle between the air met and the aircraft's datum, radians, nose up.
     pub incidence_rad: Option<f32>,
@@ -83,6 +116,12 @@ pub struct Panel {
     pub bug_rad: Option<f32>,
     /// Independent NAV1 and NAV2 channels in that order.
     pub receivers: [Receiver; 2],
+    /// The direction finder.
+    pub adf: DirectionFinder,
+    /// Distance to the station that the measuring set follows.
+    pub dme: Option<Distance>,
+    /// Marker beacon lamps.
+    pub markers: MarkerLamps,
     /// Readings of the airframe, the air and the ground.
     pub airframe: Airframe,
 }

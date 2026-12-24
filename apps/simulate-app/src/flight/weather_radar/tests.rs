@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
 use sim_core::ControlInputs;
-use sim_geo::Geodetic;
+use sim_geo::{Geodetic, ecef_to_geodetic};
 use sim_radar::{Radial, TailBeam};
 use sim_scenario::SimTimeScale;
 use sim_scenery::{LiveDemBridge, TerrariumTile, project_to_tile};
 
 use super::*;
+use crate::vehicles::FreeFlightVehicle;
 use crate::weather_rig::{StartupSpawnOverride, StartupVehicle, WeatherShowcaseCase};
+use crate::world_surface::WorldSurfaceHandle;
 
 const START_UTC_S: f64 = 1_780_000_000.0;
 

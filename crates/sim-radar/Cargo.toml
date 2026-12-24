@@ -1,6 +1,6 @@
 [package]
 name = "sim-radar"
-description = "Airborne weather radars: rain, sea and terrain echoes from the simulated world, and wind from a two-beam tail Doppler radar"
+description = "Airborne radars: rain, sea and terrain echoes from the simulated world, wind from a two-beam tail Doppler radar, and height from a radio altimeter"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

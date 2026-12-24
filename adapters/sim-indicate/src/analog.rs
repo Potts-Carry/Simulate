@@ -16,7 +16,7 @@ mod law;
 mod mechanics;
 mod readout;
 use mechanics::Drive;
-pub use mechanics::{Link, Pose, airframe, gyros};
+pub use mechanics::{Link, Pose, airframe, bearing_pointer, gyros};
 
 #[cfg(test)]
 mod tests;
@@ -54,12 +54,12 @@ pub struct Plate {
     /// Number of the drawing, for a plate drawn here rather than exported.
     #[serde(skip)]
     drawing: Option<usize>,
-    /// Whether the plate is part of the picture on a lit screen.
-    #[serde(skip)]
+    /// Whether the plate gives off its own light, as a lamp or a screen does.
+    #[serde(default)]
     pub lit: bool,
 }
 
-/// One of the two independent radio channels or an unconnected instrument.
+/// The radio that an instrument or a display window shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Input {
     /// The case contains no radio instrument.
@@ -69,6 +69,10 @@ pub enum Input {
     Nav1,
     /// The second navigation receiver.
     Nav2,
+    /// The direction finder. It has a window; its indicator needs no choice of receiver.
+    Adf,
+    /// The distance measuring set, which has a window only.
+    Dme,
 }
 
 impl Plate {
@@ -151,6 +155,11 @@ pub fn profile(name: &str, input: Input) -> Option<&'static [Plate]> {
         Some(plates) => plates.as_slice(),
         None => flight_deck::profile(name)?,
     };
-    let radio = plates.iter().any(|p| p.drive == Drive::NavFlag);
-    (radio == (input != Input::None)).then_some(plates)
+    let course = plates.iter().any(|p| p.drive == Drive::NavFlag);
+    let fits = match input {
+        Input::Nav1 | Input::Nav2 => course,
+        Input::None => !course,
+        Input::Adf | Input::Dme => false,
+    };
+    fits.then_some(plates)
 }

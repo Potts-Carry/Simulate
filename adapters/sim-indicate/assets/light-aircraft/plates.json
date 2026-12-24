@@ -1,53 +1,65 @@
 {"side":768,"profiles":{
   "pictorial-attitude": [
-    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"start":0,"end":732},
-    {"surface":"Disc","drive":"Horizon","height_mm":-0.62,"radius":1.19,"start":732,"end":3354},
-    {"surface":"Relief","drive":"Bank","height_mm":0.58,"radius":1,"start":3354,"end":3439},
-    {"surface":"Relief","drive":"Fixed","height_mm":1.18,"radius":1,"start":3439,"end":3683},
-    {"surface":"Relief","drive":"Fixed","height_mm":1.54,"radius":1,"start":3683,"end":3927},
-    {"surface":"Relief","drive":"AttitudeFlag","height_mm":2,"radius":1,"start":3927,"end":4059}
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":0,"end":732},
+    {"surface":"Disc","drive":"Horizon","height_mm":-0.62,"radius":1.19,"lit":false,"start":732,"end":3354},
+    {"surface":"Relief","drive":"Bank","height_mm":0.58,"radius":1,"lit":false,"start":3354,"end":3439},
+    {"surface":"Relief","drive":"Fixed","height_mm":1.18,"radius":1,"lit":false,"start":3439,"end":3683},
+    {"surface":"Relief","drive":"Fixed","height_mm":1.54,"radius":1,"lit":false,"start":3683,"end":3927},
+    {"surface":"Relief","drive":"AttitudeFlag","height_mm":2,"radius":1,"lit":false,"start":3927,"end":4059}
   ],
   "turn-coordinator": [
-    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"start":4059,"end":4848},
-    {"surface":"Relief","drive":"Turn","height_mm":1.2,"radius":1,"start":4848,"end":5136},
-    {"surface":"Relief","drive":"Ball","height_mm":0.38,"radius":1,"start":5136,"end":5174},
-    {"surface":"Relief","drive":"Ball","height_mm":0.66,"radius":1,"start":5174,"end":5212},
-    {"surface":"Relief","drive":"Fixed","height_mm":0.97,"radius":1,"start":5212,"end":5287},
-    {"surface":"Relief","drive":"TurnFlag","height_mm":1.7,"radius":1,"start":5287,"end":5329}
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":4059,"end":4848},
+    {"surface":"Relief","drive":"Turn","height_mm":1.2,"radius":1,"lit":false,"start":4848,"end":5136},
+    {"surface":"Relief","drive":"Ball","height_mm":0.38,"radius":1,"lit":false,"start":5136,"end":5174},
+    {"surface":"Relief","drive":"Ball","height_mm":0.66,"radius":1,"lit":false,"start":5174,"end":5212},
+    {"surface":"Relief","drive":"Fixed","height_mm":0.97,"radius":1,"lit":false,"start":5212,"end":5287},
+    {"surface":"Relief","drive":"TurnFlag","height_mm":1.7,"radius":1,"lit":false,"start":5287,"end":5329}
   ],
   "slaved-hsi": [
-    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"start":5329,"end":5371},
-    {"surface":"Disc","drive":"Heading","height_mm":0.42,"radius":0.953,"start":5371,"end":8473},
-    {"surface":"Relief","drive":"Course","height_mm":0.84,"radius":1,"start":8473,"end":8832},
-    {"surface":"Relief","drive":"CourseBar","height_mm":1.23,"radius":1,"start":8832,"end":8874},
-    {"surface":"Relief","drive":"CourseTo","height_mm":1.55,"radius":1,"start":8874,"end":8924},
-    {"surface":"Relief","drive":"CourseFrom","height_mm":1.55,"radius":1,"start":8924,"end":8974},
-    {"surface":"Relief","drive":"Fixed","height_mm":1.91,"radius":1,"start":8974,"end":9344},
-    {"surface":"Relief","drive":"Bug","height_mm":2.23,"radius":1,"start":9344,"end":9445},
-    {"surface":"Relief","drive":"Fixed","height_mm":2.58,"radius":1,"start":9445,"end":9752},
-    {"surface":"Relief","drive":"GlideBugs","height_mm":2.92,"radius":1,"start":9752,"end":9837},
-    {"surface":"Relief","drive":"NavFlag","height_mm":3.24,"radius":1,"start":9837,"end":9969},
-    {"surface":"Relief","drive":"HeadingFlag","height_mm":3.24,"radius":1,"start":9969,"end":10101}
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":5329,"end":5371},
+    {"surface":"Disc","drive":"Heading","height_mm":0.42,"radius":0.953,"lit":false,"start":5371,"end":8473},
+    {"surface":"Relief","drive":"Course","height_mm":0.84,"radius":1,"lit":false,"start":8473,"end":8832},
+    {"surface":"Relief","drive":"CourseBar","height_mm":1.23,"radius":1,"lit":false,"start":8832,"end":8874},
+    {"surface":"Relief","drive":"CourseTo","height_mm":1.55,"radius":1,"lit":false,"start":8874,"end":8924},
+    {"surface":"Relief","drive":"CourseFrom","height_mm":1.55,"radius":1,"lit":false,"start":8924,"end":8974},
+    {"surface":"Relief","drive":"Fixed","height_mm":1.91,"radius":1,"lit":false,"start":8974,"end":9344},
+    {"surface":"Relief","drive":"Bug","height_mm":2.23,"radius":1,"lit":false,"start":9344,"end":9445},
+    {"surface":"Relief","drive":"Fixed","height_mm":2.58,"radius":1,"lit":false,"start":9445,"end":9752},
+    {"surface":"Relief","drive":"GlideBugs","height_mm":2.92,"radius":1,"lit":false,"start":9752,"end":9837},
+    {"surface":"Relief","drive":"NavFlag","height_mm":3.24,"radius":1,"lit":false,"start":9837,"end":9969},
+    {"surface":"Relief","drive":"HeadingFlag","height_mm":3.24,"radius":1,"lit":false,"start":9969,"end":10101}
   ],
   "vor-ils": [
-    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"start":10101,"end":10143},
-    {"surface":"Disc","drive":"Obs","height_mm":0.42,"radius":0.953,"start":10143,"end":13245},
-    {"surface":"Relief","drive":"Fixed","height_mm":0.91,"radius":1,"start":13245,"end":14340},
-    {"surface":"Relief","drive":"Fixed","height_mm":0.91,"radius":1,"start":14340,"end":14585},
-    {"surface":"Relief","drive":"Lateral","height_mm":1.32,"radius":1,"start":14585,"end":14627},
-    {"surface":"Relief","drive":"Glide","height_mm":1.66,"radius":1,"start":14627,"end":14669},
-    {"surface":"Relief","drive":"To","height_mm":2.12,"radius":1,"start":14669,"end":14719},
-    {"surface":"Relief","drive":"From","height_mm":2.12,"radius":1,"start":14719,"end":14769},
-    {"surface":"Relief","drive":"NavFlag","height_mm":2.54,"radius":1,"start":14769,"end":14901},
-    {"surface":"Relief","drive":"GlideFlag","height_mm":2.54,"radius":1,"start":14901,"end":15033}
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":10101,"end":10143},
+    {"surface":"Disc","drive":"Obs","height_mm":0.42,"radius":0.953,"lit":false,"start":10143,"end":13245},
+    {"surface":"Relief","drive":"Fixed","height_mm":0.91,"radius":1,"lit":false,"start":13245,"end":14340},
+    {"surface":"Relief","drive":"Fixed","height_mm":0.91,"radius":1,"lit":false,"start":14340,"end":14585},
+    {"surface":"Relief","drive":"Lateral","height_mm":1.32,"radius":1,"lit":false,"start":14585,"end":14627},
+    {"surface":"Relief","drive":"Glide","height_mm":1.66,"radius":1,"lit":false,"start":14627,"end":14669},
+    {"surface":"Relief","drive":"To","height_mm":2.12,"radius":1,"lit":false,"start":14669,"end":14719},
+    {"surface":"Relief","drive":"From","height_mm":2.12,"radius":1,"lit":false,"start":14719,"end":14769},
+    {"surface":"Relief","drive":"NavFlag","height_mm":2.54,"radius":1,"lit":false,"start":14769,"end":14901},
+    {"surface":"Relief","drive":"GlideFlag","height_mm":2.54,"radius":1,"lit":false,"start":14901,"end":15033}
   ],
   "vor-loc": [
-    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"start":15033,"end":15075},
-    {"surface":"Disc","drive":"Obs","height_mm":0.42,"radius":0.953,"start":15075,"end":18177},
-    {"surface":"Relief","drive":"Fixed","height_mm":0.91,"radius":1,"start":18177,"end":19272},
-    {"surface":"Relief","drive":"Lateral","height_mm":1.32,"radius":1,"start":19272,"end":19314},
-    {"surface":"Relief","drive":"To","height_mm":2.12,"radius":1,"start":19314,"end":19364},
-    {"surface":"Relief","drive":"From","height_mm":2.12,"radius":1,"start":19364,"end":19414},
-    {"surface":"Relief","drive":"NavFlag","height_mm":2.54,"radius":1,"start":19414,"end":19546}
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":15033,"end":15075},
+    {"surface":"Disc","drive":"Obs","height_mm":0.42,"radius":0.953,"lit":false,"start":15075,"end":18177},
+    {"surface":"Relief","drive":"Fixed","height_mm":0.91,"radius":1,"lit":false,"start":18177,"end":19272},
+    {"surface":"Relief","drive":"Lateral","height_mm":1.32,"radius":1,"lit":false,"start":19272,"end":19314},
+    {"surface":"Relief","drive":"To","height_mm":2.12,"radius":1,"lit":false,"start":19314,"end":19364},
+    {"surface":"Relief","drive":"From","height_mm":2.12,"radius":1,"lit":false,"start":19364,"end":19414},
+    {"surface":"Relief","drive":"NavFlag","height_mm":2.54,"radius":1,"lit":false,"start":19414,"end":19546}
+  ],
+  "adf": [
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":19546,"end":19588},
+    {"surface":"Disc","drive":"Heading","height_mm":0.42,"radius":0.953,"lit":false,"start":19588,"end":22644},
+    {"surface":"Relief","drive":"Bearing","height_mm":1.1,"radius":1,"lit":false,"start":22644,"end":22756},
+    {"surface":"Relief","drive":"Fixed","height_mm":1.72,"radius":1,"lit":false,"start":22756,"end":22887}
+  ],
+  "marker-lamps": [
+    {"surface":"Face","drive":"Fixed","height_mm":0,"radius":1,"lit":false,"start":22887,"end":23136},
+    {"surface":"Relief","drive":"OuterMarker","height_mm":0.3,"radius":1,"lit":true,"start":23136,"end":23174},
+    {"surface":"Relief","drive":"MiddleMarker","height_mm":0.3,"radius":1,"lit":true,"start":23174,"end":23212},
+    {"surface":"Relief","drive":"InnerMarker","height_mm":0.3,"radius":1,"lit":true,"start":23212,"end":23250}
   ]
 }}

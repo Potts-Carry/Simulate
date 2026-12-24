@@ -37,6 +37,7 @@ mod panel_gauges;
 mod plant_block;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod presentation_tests;
+mod radio_sets;
 mod readouts;
 mod rewind;
 #[cfg(test)]
@@ -62,6 +63,7 @@ use mode::{FreeSpawn, Mode};
 pub use pacing::{PacingMonitor, PacingSession, PacingStats};
 use panel_gauges::PanelGauges;
 pub use plant_block::X500Command;
+use radio_sets::RadioSets;
 pub use readouts::ChainReadout;
 use rewind::{RewindHistory, seconds};
 use sensors::ScenarioSensorClock;
@@ -109,8 +111,8 @@ pub struct Flight {
     liveries: LiverySession,
     npc_fleet: crate::npc_fleet::NpcFleet,
     weather: WeatherRig,
-    /// The aircraft's own storm radars, on types that carry them.
-    radars: Option<StormRadars>,
+    /// The sets aboard that hear the world by radio.
+    radio: RadioSets,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
     /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
@@ -183,7 +185,7 @@ impl Flight {
             liveries,
             npc_fleet,
             weather,
-            radars: None,
+            radio: RadioSets::default(),
             page: None,
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
@@ -263,7 +265,7 @@ impl Flight {
         self.sync_scenario_npcs(self.profile())?;
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
         self.gauges = PanelGauges::for_flight(self)?;
-        self.fit_storm_radars()?;
+        self.fit_radio_sets()?;
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = self.capture_checkpoint()

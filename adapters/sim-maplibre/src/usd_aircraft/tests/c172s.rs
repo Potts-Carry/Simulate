@@ -25,9 +25,9 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
             .iter()
             .filter(|p| p.prim_path.contains("/Instruments/"))
             .count(),
-        14
+        15
     );
-    for input in [Input::Nav1, Input::Nav2] {
+    for input in [Input::Nav1, Input::Nav2, Input::Adf, Input::Dme] {
         assert!(
             asset
                 .parts()
@@ -36,6 +36,16 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
                     && matches!(p.surface, PartSurface::Display { .. }))
         );
     }
+    let lamps = asset
+        .parts()
+        .iter()
+        .filter(|p| p.prim_path.contains("/MarkerLamps/Plate"));
+    assert_eq!(
+        lamps
+            .filter(|p| matches!(p.surface, PartSurface::Screen { .. }))
+            .count(),
+        3
+    );
     assert!(
         surfaces
             .iter()

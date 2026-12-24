@@ -52,11 +52,11 @@ fn land_echoes_more_the_steeper_it_is_struck() {
     assert!((thirty - -18.0103).abs() < 1.0e-3);
 }
 
-/// One tile, land in its west half and sea in its east half.
-fn coast(land_m: f64) -> (AuthoritativeWorldSurface, TileId) {
+/// One tile, land in its west half and the sea bed in its east half.
+fn coast([land_m, bed_m]: [f64; 2]) -> (AuthoritativeWorldSurface, TileId) {
     let tile = project_to_tile(&home(0.0), 10).unwrap().tile;
     let heights = (0..64 * 64)
-        .map(|i| if i % 64 < 32 { land_m } else { 0.0 })
+        .map(|i| if i % 64 < 32 { land_m } else { bed_m })
         .collect();
     let mut world = AuthoritativeWorldSurface::earth(CatalogVerticalDatum::OrthometricMslEgm96);
     let raster = TerrariumTile::from_heights(64, 64, heights).unwrap();
@@ -66,7 +66,7 @@ fn coast(land_m: f64) -> (AuthoritativeWorldSurface, TileId) {
 
 #[test]
 fn our_own_elevation_data_tells_land_from_sea_and_from_nothing() {
-    let (world, tile) = coast(120.0);
+    let (world, tile) = coast([120.0, -40.0]);
     let terrain = SceneryTerrain(&world);
     let inland = tile_point_to_geodetic(tile, 0.25, 0.5).unwrap();
     let land = terrain.patch(&inland).unwrap().unwrap();
@@ -76,6 +76,8 @@ fn our_own_elevation_data_tells_land_from_sea_and_from_nothing() {
     let offshore = tile_point_to_geodetic(tile, 0.75, 0.5).unwrap();
     let sea = terrain.patch(&offshore).unwrap().unwrap();
     assert_eq!(sea.kind, SurfaceKind::Water);
+    let geoid_m = egm96_undulation_m(offshore.lat_rad, offshore.lon_rad);
+    assert!((sea.height_m - geoid_m).abs() < 0.1, "{sea:?}");
     let next = TileId {
         x: tile.x + 1,
         ..tile

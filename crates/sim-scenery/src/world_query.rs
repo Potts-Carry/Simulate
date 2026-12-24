@@ -94,6 +94,17 @@ pub trait WorldSurfaceQuery {
     /// nothing covers the point, never sea level.
     fn sample_surface(&self, position: &Geodetic) -> Result<Option<SurfaceSample>, SceneryError>;
 
+    /// The heights of [`Self::sample_surface`] without its normal, for callers that walk
+    /// long profiles and have no use for the slope.
+    fn surface_heights(
+        &self,
+        position: &Geodetic,
+    ) -> Result<Option<(EllipsoidalHeightM, OrthometricHeightM)>, SceneryError> {
+        Ok(self
+            .sample_surface(position)?
+            .map(|surface| (surface.ellipsoidal_height_m, surface.orthometric_msl_m)))
+    }
+
     /// How far `position`, an ellipsoidal height, is above the ground below
     /// it; negative underground.
     fn agl_clearance_m(&self, position: &Geodetic) -> Result<Option<AglHeightM>, SceneryError> {
@@ -440,6 +451,15 @@ impl WorldSurfaceQuery for AuthoritativeWorldSurface {
             source,
             world_version: self.world_version(),
         }))
+    }
+
+    fn surface_heights(
+        &self,
+        position: &Geodetic,
+    ) -> Result<Option<(EllipsoidalHeightM, OrthometricHeightM)>, SceneryError> {
+        Ok(self
+            .heights_at(position.lat_rad, position.lon_rad)?
+            .map(|(ellipsoidal, orthometric, _)| (ellipsoidal, orthometric)))
     }
 
     fn raycast_segment_ecef(
