@@ -1,0 +1,15 @@
+[package]
+name = "sim-aircraft-systems"
+description = "Where an aircraft's own systems are installed in the simulator: the inventory of its cockpit, what its systems read and state, and its checklists"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sim-avionics-bay = { workspace = true }
+sim-core = { workspace = true }
+thiserror = { workspace = true }

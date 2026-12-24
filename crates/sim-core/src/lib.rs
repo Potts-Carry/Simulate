@@ -38,7 +38,7 @@ pub use camera_sensor::{
 };
 pub use controls::ControlInputs;
 pub use crew_port::{
-    CrewAction, CrewObservation, CrewPortError, CrewStationPort, StampedCrewAction,
+    ControlWork, CrewAction, CrewObservation, CrewPortError, CrewStationPort, StampedCrewAction,
     StampedCrewObservation,
 };
 pub use flight_model::coupled_mechanism::{CoupledMechanism, CoupledMechanismState};

@@ -121,6 +121,42 @@ fn non_finite_actions_are_refused() {
     assert_eq!(port.queued_len(), 0);
 }
 
+fn work(work: ControlWork) -> CrewAction {
+    CrewAction::WorkControl {
+        panel_id: 2,
+        control_id: 5,
+        work,
+    }
+}
+
+#[test]
+fn a_control_is_worked_in_the_order_the_hand_did_it() {
+    let mut port = CrewStationPort::new();
+    let done = [
+        work(ControlWork::Guard { open: true }),
+        work(ControlWork::ToDetent(1)),
+        work(ControlWork::Release),
+        work(ControlWork::To(0.25)),
+    ];
+    for action in done {
+        port.submit(at(3), action).unwrap();
+    }
+    let delivered: Vec<CrewAction> = port.take_due(at(3)).iter().map(|s| s.action).collect();
+    assert_eq!(delivered, done);
+}
+
+#[test]
+fn a_control_is_not_moved_to_a_value_that_is_not_finite() {
+    let mut port = CrewStationPort::new();
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(
+            port.submit(at(1), work(ControlWork::To(value))),
+            Err(CrewPortError::NonFinite { .. })
+        ));
+    }
+    assert_eq!(port.queued_len(), 0);
+}
+
 #[test]
 fn the_snapshot_holds_the_latest_state_of_each_indicator() {
     let mut port = CrewStationPort::new();

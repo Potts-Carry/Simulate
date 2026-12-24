@@ -26,6 +26,7 @@ members = [
     "apps/simulate-app",
     "apps/wargame-harness",
     "crates/ccsds-ndm",
+    "crates/sim-aircraft-systems",
     "crates/sim-airspace",
     "crates/sim-analysis",
     "crates/sim-analysis-contract",

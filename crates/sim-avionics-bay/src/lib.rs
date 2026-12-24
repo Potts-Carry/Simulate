@@ -19,6 +19,7 @@ mod maker;
 mod readings;
 mod route;
 mod servo;
+mod signal;
 mod traffic;
 
 pub use avionics::InstalledAvionics;
@@ -28,4 +29,5 @@ pub use maker::{AvionicsMaker, Ground, PowerOn, Tail};
 pub use readings::{AirData, Readings, StandbyReadings};
 pub use route::RoutePoint;
 pub use servo::{AxisDemand, ServoDemand, ServoReport, TrimSwitch, YokeButtons};
+pub use signal::{Signal, SignalKind};
 pub use traffic::HeardTraffic;
