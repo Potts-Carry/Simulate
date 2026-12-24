@@ -416,7 +416,9 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     let depth = pixel_depth(in.clip.xy);
     let ds = depth.scene.x;
     var color = outlined_light(in.clip.xy, raw, depth);
-    let inside = select(0.0, depth.scene.y, is_near(in.uv, max(depth.terrain.x, ds)));
+    // The ground at the eye's feet is outside too, however near it is.
+    let airframe = ds > depth.terrain.x * 1.001 + 1e-6;
+    let inside = select(0.0, depth.scene.y, airframe && is_near(in.uv, ds));
 
     if (u_atmo.viewport_and_flags.w > 0.5) {
         let rd = normalize(world_from_uv_depth(in.uv, 0.0));
