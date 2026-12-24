@@ -289,6 +289,7 @@ fn a_speed_out_of_reach_is_marked_and_capped() {
             ));
             assert!(target.is_unable);
             assert_eq!(target.required_gs_kt, Some(MAX_REQUIRED_GS_KT));
+            assert_eq!(target.delta_gs_kt, None);
             assert_eq!(target.words.speed_title, "Unable");
             assert_eq!(target.words.speed_value, "over 999 kt");
         }

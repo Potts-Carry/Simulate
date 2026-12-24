@@ -265,7 +265,9 @@ fn target_guidance(input: &TotInput, first_ahead: usize) -> Option<TotGuidance> 
         .flatten()
         .map(|nm| required_gs_kt(nm, remaining_s));
     let required = needed.map(|kt| kt.min(MAX_REQUIRED_GS_KT));
-    let is_predicted = error.is_some() && phase != TotPhase::Missed;
+    let is_unable = needed.is_some_and(|kt| kt > MAX_REQUIRED_GS_KT);
+    // Against a capped speed the difference would read as one the pilot could fly.
+    let has_delta = error.is_some() && phase != TotPhase::Missed && !is_unable;
     let mut guidance = TotGuidance {
         phase,
         waypoint_id: target.id.clone(),
@@ -277,11 +279,11 @@ fn target_guidance(input: &TotInput, first_ahead: usize) -> Option<TotGuidance> 
         required_gs_kt: required,
         delta_gs_kt: required
             .zip(ground_speed_kt)
-            .filter(|_| is_predicted)
+            .filter(|_| has_delta)
             .map(|(required, gs)| required - gs),
         eta_utc_s: error.map(|late| tot as f64 + late),
         eta_error_s: error,
-        is_unable: needed.is_some_and(|kt| kt > MAX_REQUIRED_GS_KT),
+        is_unable,
         wants_attention: remaining_s >= -MISSED_ATTENTION_S,
         words: TotWords::default(),
     };
