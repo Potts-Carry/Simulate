@@ -48,7 +48,9 @@ pub enum Field {
         /// Degrees clockwise from the station's magnetic north.
         radial_deg: f64,
     },
-    /// A localizer's front course, with its glide slope where one is heard.
+    /// A localizer's course, with its glide slope where one is heard. On a back course the
+    /// needle is the raw one, reversed for an aircraft that flies in: a receiver cannot tell
+    /// the two sides of the antenna apart.
     Localizer {
         /// Published inbound course, degrees magnetic.
         course_deg: f64,
@@ -165,7 +167,10 @@ impl NavReceiver {
         let here = listener.surface();
         let mut near: Vec<(bool, f64, &Station)> = catalog::stations()
             .iter()
-            .filter(|s| localizer == matches!(s.facility, Facility::Localizer(_)))
+            .filter(|s| match s.facility {
+                Facility::Localizer(found) => localizer && found.faces(&s.site.sight(listener)),
+                Facility::Vor(_) => !localizer,
+            })
             .map(|s| {
                 (
                     !interlock::serves_runway(s, listener),

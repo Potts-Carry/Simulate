@@ -16,6 +16,10 @@ def read_rows(path, member):
             yield from csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig"))
 
 
+# The FAA's codes for a back course that is usable, with or without restrictions.
+USABLE_BACK_COURSE = {"Y", "N", "R"}
+
+
 def variation(row, key):
     return float(row[key]) * (-1 if row[key + "_HEMIS"] == "W" else 1)
 
@@ -43,8 +47,9 @@ def localizers(path):
             continue
         gs = glides.get(ils_key(row))
         slope = (*site(gs), float(gs["G_S_ANGLE"])) if gs else (0, 0, 0, 0)
+        kind = "B" if row["BK_COURSE_STATUS_CODE"] in USABLE_BACK_COURSE else "I"
         yield (
-            round(1000 * float(row["LOC_FREQ"])), "I" + row["ILS_LOC_ID"], "I",
+            round(1000 * float(row["LOC_FREQ"])), "I" + row["ILS_LOC_ID"], kind,
             *site(row), variation(row, "MAG_VAR"), float(row["APCH_BEAR"]), *slope,
         )
 
@@ -87,11 +92,12 @@ def catalog(folder):
     records = sorted([*vors(nav, global_nav), *localizers(ils)])
     encoded = bytearray()
     for freq, ident, kind, *values in records:
-        if is_loc(freq) != (kind == "I") or freq % 50 or not 1 <= len(ident) <= 4:
+        if is_loc(freq) != (kind in "BI") or freq % 50 or not 1 <= len(ident) <= 4:
             raise ValueError((freq, ident, kind))
         encoded.extend(struct.pack("<4sBc iif ff iiff", ident.encode("ascii"), (freq - 108000) // 50,
                                    kind.encode("ascii"), *values))
-    print(len(records), "stations,", sum(s[2] == "I" for s in records), "localizers,",
+    print(len(records), "stations,", sum(s[2] in "BI" for s in records), "localizers,",
+          sum(s[2] == "B" for s in records), "of them with a back course,",
           sum(s[-1] > 0 for s in records), "glide slopes")
     return encoded
 

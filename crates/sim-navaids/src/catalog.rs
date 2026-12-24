@@ -83,7 +83,7 @@ fn station(mut row: &[u8]) -> Option<Station> {
     let place = site(&mut row)?;
     let variation_deg = number(&mut row)?;
     let course_deg = number(&mut row)?;
-    let facility = if kind == b'I' {
+    let facility = if matches!(kind, b'I' | b'B') {
         let glide_site = site(&mut row)?;
         let angle_deg = number(&mut row)?;
         let width_deg = beacons().widths.get(&(khz, ident));
@@ -91,6 +91,7 @@ fn station(mut row: &[u8]) -> Option<Station> {
             magnetic_course_deg: course_deg,
             true_course_rad: (course_deg + variation_deg).to_radians(),
             half_width_rad: width_deg.unwrap_or(&USUAL_HALF_WIDTH_DEG).to_radians(),
+            back_course: kind == b'B',
             glide: (angle_deg > 0.0).then_some(Glide {
                 site: glide_site,
                 angle_rad: angle_deg.to_radians(),
