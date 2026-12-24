@@ -37,7 +37,7 @@ struct PadMapSearchResults: View {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 recent
             } else if found.isEmpty {
-                PadPlaceholder(kind: .empty, title: "Nothing found", message: "Try an identifier, a name or a coordinate.")
+                PadPlaceholder(kind: .empty, title: "Nothing found", message: nothingFoundReason)
             } else {
                 if let route = found.route { self.route(route) }
                 if !found.points.isEmpty { points }
@@ -45,6 +45,13 @@ struct PadMapSearchResults: View {
             }
         }
         .padding(PadStyle.Space.medium)
+    }
+
+    private var nothingFoundReason: String {
+        let isOnEarth = controller.primaryBody == .earth
+        return (isOnEarth ? FlightPlanRustBridge.describeMissingStation(
+            query, isNavdataCurrent: controller.isEarthNavdataUsable
+        ) : nil) ?? "Try an identifier, a name or a coordinate."
     }
 
     @ViewBuilder

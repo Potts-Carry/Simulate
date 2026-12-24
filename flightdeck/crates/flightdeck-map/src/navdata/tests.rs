@@ -287,6 +287,9 @@ fn grid_references_do_not_take_the_place_of_other_text() {
         "47N",
         "BAL",
         "BAL180020",
+        "BAL12180020",
+        "BAL 180 020",
+        "BAL361020",
         "ALLAN",
         "13TDE",
         "13TDE55",
@@ -296,9 +299,52 @@ fn grid_references_do_not_take_the_place_of_other_text() {
         let found = search::parse_coordinate_or_pbd(raw, None, db, &earth, None);
         assert!(found.is_none_or(|f| f.region != "COORD"), "{raw}");
     }
+    for (raw, is_south) in [
+        ("BAL1218020020", true),
+        ("B AL 180 020", true),
+        ("13TDE180020", false),
+        ("13T DE 180 020", false),
+    ] {
+        let typed =
+            search::parse_typed_coordinate(raw, true).unwrap_or_else(|| panic!("reads {raw}"));
+        assert_eq!(typed.latitude_deg < -80.0, is_south, "{raw}");
+        // The text is no word of an ICAO route, so nothing may keep it as one.
+        assert!(!typed.is_route_text, "{raw}");
+    }
     let moon = PlanetaryReference::moon_iau();
     assert!(search::parse_coordinate_or_pbd("13TDE559748", None, db, &moon, None).is_none());
     assert_eq!(search::parse_typed_coordinate("13TDE559748", false), None);
+}
+
+#[test]
+fn a_point_on_a_radial_without_its_station_says_so_and_goes_nowhere_else() {
+    let db = flightbag_airports::builtin();
+    let earth = PlanetaryReference::earth_wgs84_egm96();
+    for raw in ["QQQ180020", "bal12180020", "BAL361020"] {
+        let raw = raw.to_ascii_uppercase();
+        assert!(
+            search::parse_coordinate_or_pbd(&raw, None, db, &earth, None).is_none(),
+            "{raw}"
+        );
+    }
+    assert_eq!(
+        search::describe_missing_station(" qqq180020 ", true).as_deref(),
+        Some("QQQ180020 is a point on a radial of QQQ, which is not in the navigation data.")
+    );
+    let expired = search::describe_missing_station("BAL180020", false).expect("a radial");
+    assert!(
+        expired.contains("without current navigation data"),
+        "{expired}"
+    );
+    for raw in [
+        "BAL",
+        "BAL361020",
+        "13TDE180020",
+        "BAL1218020020",
+        "KEWR SBJ",
+    ] {
+        assert_eq!(search::describe_missing_station(raw, true), None, "{raw}");
+    }
 }
 
 #[test]

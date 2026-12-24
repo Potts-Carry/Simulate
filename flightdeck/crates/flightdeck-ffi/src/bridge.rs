@@ -31,6 +31,8 @@ pub mod planet;
 pub mod planning;
 /// Aircraft tail registration classification and civil registry parser C-ABI entry points.
 pub mod registry;
+/// Splitting route text into words C-ABI entry points.
+pub mod route_words;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
 pub mod sensors;
 /// Pure-Rust Floating 3D Spatial Situation Instrument (`SSI`) and `VR Planning` C-ABI entry points.
@@ -106,6 +108,7 @@ pub use planet::{
 };
 pub use planning::*;
 pub use registry::{flightdeck_aircraft_classify_json, flightdeck_aircraft_parse_lookup_json};
+pub use route_words::*;
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,
     flightdeck_session_ingest_device_imu, flightdeck_session_reset_attitude_cage,

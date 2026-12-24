@@ -389,9 +389,12 @@ extension FlightDeckController {
     /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
     public func appendRouteTokensWithCifp(
         _ rawTokens: [String],
+        from source: RouteTextSource = .typed,
         onto existing: [FlightPlanWaypoint]
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        resolveRouteTokensInternal(rawTokens, onto: existing, departureHint: nil, destinationHint: nil)
+        resolveRouteTokensInternal(
+            rawTokens, from: source, onto: existing, departureHint: nil, destinationHint: nil
+        )
     }
 
     internal func resolveSingleWaypointToken(

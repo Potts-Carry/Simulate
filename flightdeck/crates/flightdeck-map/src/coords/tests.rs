@@ -138,10 +138,35 @@ fn polar_quadrants_use_ups_squares() {
     ] {
         assert_eq!(value(lat, lon, CoordinateFormat::Mgrs10Digit), square);
     }
-    assert!(value(83.999_9, 0.0, CoordinateFormat::Mgrs6Digit).starts_with("31X"));
-    assert!(value(84.000_1, 0.0, CoordinateFormat::Mgrs6Digit).starts_with('Z'));
-    assert!(value(-79.999_9, 0.0, CoordinateFormat::Mgrs6Digit).starts_with("31C"));
-    assert!(value(-80.000_1, 0.0, CoordinateFormat::Mgrs6Digit).starts_with('B'));
+    assert!(value(83.999_9, 0.0, CoordinateFormat::Mgrs10Digit).starts_with("31X"));
+    assert!(value(84.000_1, 0.0, CoordinateFormat::Mgrs10Digit).starts_with('Z'));
+    assert!(value(-79.999_9, 0.0, CoordinateFormat::Mgrs10Digit).starts_with("31C"));
+    assert!(value(-80.000_1, 0.0, CoordinateFormat::Mgrs10Digit).starts_with('B'));
+}
+
+#[test]
+fn near_the_poles_only_the_reference_that_reads_as_nothing_else_is_written() {
+    let formats = |lat: f64| -> Vec<CoordinateFormat> {
+        format_coordinate_options(lat, 0.0, true)
+            .into_iter()
+            .map(|option| option.format)
+            .collect()
+    };
+    for lat in [84.000_1, 90.0, -80.000_1, -90.0] {
+        assert_eq!(
+            formats(lat),
+            [
+                CoordinateFormat::DecimalDegrees,
+                CoordinateFormat::DegreesMinutes,
+                CoordinateFormat::DegreesMinutesSeconds,
+                CoordinateFormat::Mgrs10Digit,
+            ],
+            "{lat}"
+        );
+    }
+    for lat in [83.999_9, 0.0, -79.999_9] {
+        assert_eq!(formats(lat), CoordinateFormat::ALL, "{lat}");
+    }
 }
 
 #[test]
@@ -213,13 +238,13 @@ fn every_position_on_the_earth_has_a_well_formed_grid_reference() {
     let edges = edge_lats.flat_map(|lat| edge_lons.iter().map(move |lon| (lat, *lon)));
     let grid = grid_lats.flat_map(|lat| grid_lons.iter().map(move |lon| (lat, *lon)));
     for (lat, lon) in edges.chain(grid).filter(|(lat, _)| lat.abs() <= 90.0) {
-        let prefix = if (-80.0..84.0).contains(&lat) { 5 } else { 3 };
+        let expected: &[usize] = if (-80.0..84.0).contains(&lat) {
+            &[11, 13, 15]
+        } else {
+            &[13]
+        };
         let lengths: Vec<usize> = values(lat, lon).iter().skip(3).map(String::len).collect();
-        assert_eq!(
-            lengths,
-            [prefix + 6, prefix + 8, prefix + 10],
-            "{lat} {lon}"
-        );
+        assert_eq!(lengths, expected, "{lat} {lon}");
     }
 }
 
@@ -241,14 +266,10 @@ fn a_grid_reference_is_read_as_the_middle_of_its_square() {
         .flat_map(|edge| [-1e-4, 0.0, 1e-4, 1.3].map(|offset| f64::from(edge) + offset))
         .collect();
     for (lat, lon) in lats.flat_map(|lat| lons.iter().map(move |lon| (lat, *lon))) {
-        let is_polar = !(-80.0..84.0).contains(&lat);
-        for (text, square_m) in values(lat, lon).iter().skip(3).zip([100.0, 10.0, 1.0]) {
-            let read = parse_mgrs(text);
-            if is_polar && square_m == 100.0 {
-                assert_eq!(read, None, "{text} also reads as a point on a radial");
-                continue;
-            }
-            let read = read.unwrap_or_else(|| panic!("reads {text}"));
+        for text in values(lat, lon).iter().skip(3) {
+            let digits = text.bytes().rev().take_while(u8::is_ascii_digit).count();
+            let square_m = 10_f64.powi(5 - i32::try_from(digits / 2).expect("few digits"));
+            let read = parse_mgrs(text).unwrap_or_else(|| panic!("reads {text}"));
             // Half a diagonal, with room for the scale of the grid and the shape of the Earth.
             let off = metres(read, (lat, lon));
             assert!(off < square_m * 0.72, "{text}: {off} m from {lat} {lon}");
@@ -263,6 +284,25 @@ fn a_grid_reference_may_have_spaces_and_a_zone_of_one_digit() {
     assert_eq!(parse_mgrs(" 13t de 55951 74832 "), written);
     assert_eq!(parse_mgrs("4QFJ123678"), parse_mgrs("04QFJ123678"));
     assert!(parse_mgrs("4QFJ123678").is_some());
+}
+
+#[test]
+fn a_short_polar_reference_is_read_only_with_its_letters_apart() {
+    for (joined, apart) in [
+        ("BAL180020", "B AL 180 020"),
+        ("BAL12180020", "b al 1218 0020"),
+        ("ZAH00010001", "Z AH 00010001"),
+    ] {
+        assert_eq!(parse_mgrs(joined), None, "{joined}");
+        let (lat, _) = parse_mgrs(apart).unwrap_or_else(|| panic!("reads {apart}"));
+        assert!(lat.abs() > 80.0, "{apart}: {lat}");
+    }
+    // Radials are written with spaces as well, and AL is a navaid of its own.
+    for radial in ["BAL 180 020", "BAL180 020", "B AL180020", "BA L 180 020"] {
+        assert_eq!(parse_mgrs(radial), None, "{radial}");
+    }
+    assert!(parse_mgrs("BAL1218020020").is_some());
+    assert_eq!(parse_mgrs("BAL 12180 20020"), parse_mgrs("BAL1218020020"));
 }
 
 #[test]
@@ -287,7 +327,7 @@ fn text_that_is_no_whole_grid_reference_is_not_read() {
         "13T\u{b0}E559748",
         "YXL",
         "YXL614811",
-        "CXL61434811",
+        "CXL6143448110",
     ] {
         assert_eq!(parse_mgrs(text), None, "{text}");
     }

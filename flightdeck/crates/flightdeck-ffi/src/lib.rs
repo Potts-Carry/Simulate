@@ -15,6 +15,7 @@ pub use bridge::georef::*;
 pub use bridge::nav_tools::*;
 pub use bridge::notices::*;
 pub use bridge::planning::*;
+pub use bridge::route_words::*;
 pub use bridge::ssi::*;
 pub use bridge::terrain::*;
 pub use bridge::user_store::*;

@@ -360,14 +360,6 @@ public enum CifpRustBridge {
         )
     }
 
-    public static func tokenizeRouteTokens(_ rawTokens: [String]) -> [String] {
-        guard let jsonStr = encodeUtf8(rawTokens) else { return [] }
-        let data = jsonStr.withCString { ptr in
-            takeBuffer(flightdeck_cifp_tokenize_route_json(ptr))
-        }
-        return (try? decoder.decode([String].self, from: data)) ?? []
-    }
-
     public static func spliceProcedureWaypoints(
         currentWaypoints: [FlightPlanWaypoint],
         procedure: CifpProcedureSummary,

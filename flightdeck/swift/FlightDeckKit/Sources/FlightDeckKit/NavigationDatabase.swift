@@ -184,12 +184,10 @@ public enum RouteAsciiInput {
         return (base, WaypointAltitudeConstraint.parse(suffix))
     }
 
-    /// Splits normalized route text into ordered identifier words, omitting `"DCT"` filler tokens.
+    /// Splits normalized route text into ordered identifier words, omitting `"DCT"` filler tokens. A
+    /// grid reference written with spaces is one word.
     public static func words(from text: String) -> [String] {
-        text
-            .split(whereSeparator: { $0.isWhitespace })
-            .map { String($0).uppercased() }
-            .filter { !$0.isEmpty && $0 != "DCT" }
+        FlightPlanRustBridge.splitRouteWords(text)
     }
 
     /// Reads a position a pilot typed, or returns nil when the text is not one.

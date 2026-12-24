@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::super::simwpt::{NavPointKind, SimWptIndex};
 use super::super::symbology::ClassifiedNavFeature;
-use super::radials::{parse_crossing_radials, parse_frd};
+use super::radials::{parse_crossing_radials, parse_frd, split_frd};
 use crate::coords::parse_mgrs;
 
 /// Parses an explicit MGRS/ICAO/decimal/DMS coordinate, crossing radial (`JFK180/DPK270`, `JFK180*DPK270`),
@@ -75,6 +75,25 @@ pub fn parse_typed_coordinate(raw: &str, is_earth: bool) -> Option<TypedCoordina
         longitude_deg,
         is_route_text: ident != format_compact_lat_lon(latitude_deg, longitude_deg),
         ident,
+    })
+}
+
+/// Says why a point on a radial, such as `BAL180020`, has no position: its station is not known.
+///
+/// Returns nothing for text of another form.
+#[must_use]
+pub fn describe_missing_station(raw: &str, is_navdata_current: bool) -> Option<String> {
+    let text = raw.trim().to_ascii_uppercase();
+    let (station, ..) = split_frd(&text)?;
+    if parse_mgrs(&text).is_some() {
+        return None;
+    }
+    Some(if is_navdata_current {
+        format!("{text} is a point on a radial of {station}, which is not in the navigation data.")
+    } else {
+        format!(
+            "{text} is a point on a radial of {station}, which cannot be looked up without current navigation data."
+        )
     })
 }
 

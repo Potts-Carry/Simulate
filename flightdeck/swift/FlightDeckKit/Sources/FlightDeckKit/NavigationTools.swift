@@ -443,7 +443,7 @@ extension FlightPlanRustBridge {
         return .failure(NavigationToolError(message: reply?.error.message ?? "Unable to calculate this."))
     }
 
-    private static func text(_ buffer: FlightDeckByteBuffer) -> String {
+    static func text(_ buffer: FlightDeckByteBuffer) -> String {
         String(decoding: takeBuffer(buffer), as: UTF8.self)
     }
 }

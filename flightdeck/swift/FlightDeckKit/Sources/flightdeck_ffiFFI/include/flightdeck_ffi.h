@@ -779,6 +779,15 @@ FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
 );
 FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8, bool is_earth);
 
+/// Splits what stands in a route field into the words that are added one by one, as a JSON array.
+FlightDeckByteBuffer flightdeck_split_route_words_json(const char *text_utf8);
+/// Splits route text into the words that are looked up, as a JSON array of `{ text, isRefused }`.
+FlightDeckByteBuffer flightdeck_read_route_words_json(const char *words_json, bool is_flight_plan);
+/// Says which words of a route have no position, and what to do about grid references.
+FlightDeckByteBuffer flightdeck_describe_unresolved_words(const char *words_json);
+/// Says why a point on a radial, such as `BAL180020`, has no position. Empty for other text.
+FlightDeckByteBuffer flightdeck_describe_missing_station(const char *text_utf8, bool is_navdata_current);
+
 /// Identifier of the airport nearest a position, as a guess at where a flight has landed. Empty when
 /// none is near.
 FlightDeckByteBuffer flightdeck_session_nearest_airport_ident(
@@ -905,7 +914,6 @@ FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
     const FlightDeckCifpDb *handle,
     const char *request_json
 );
-FlightDeckByteBuffer flightdeck_cifp_tokenize_route_json(const char *tokens_json);
 FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
 FlightDeckByteBuffer flightdeck_georef_solve_geopdf_vp_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_vectors_json(const char *input_json);

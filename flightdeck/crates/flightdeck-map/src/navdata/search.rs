@@ -12,7 +12,9 @@ use super::symbology::{
     AeroChartStyle, ClassifiedNavFeature, classify_record, is_legacy_vot_record,
 };
 
-pub use coords::{TypedCoordinate, parse_coordinate_or_pbd, parse_typed_coordinate};
+pub use coords::{
+    TypedCoordinate, describe_missing_station, parse_coordinate_or_pbd, parse_typed_coordinate,
+};
 
 const METRES_PER_NM: f64 = 1_852.0;
 
