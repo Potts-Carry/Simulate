@@ -85,6 +85,29 @@ struct NavigationToolsTests {
         #expect(RouteAsciiInput.parseCoordinate("13TDE559748", isEarth: false) == nil)
     }
 
+    @Test("A round trip is crossed and timed where it arrives, also before takeoff")
+    func roundTrip() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let home = FlightPlanWaypoint(
+            ident: "KEWR", kind: .airport, name: "Newark", latitudeDeg: 40.6925, longitudeDeg: -74.1687
+        )
+        ctrl.applyFlightPlanAction(.setWaypoints([newark, teterboro, home], preferredActiveIndex: 1))
+        let arrival = try #require(ctrl.flightPlanWaypoints.last)
+        let onMap = NavigationPoint(
+            key: "apt:KEWR", identifier: "KEWR", kind: .airport, name: "Newark", region: "",
+            latitudeDeg: 40.6925, longitudeDeg: -74.1687
+        )
+        #expect(ctrl.routeVisit(to: onMap)?.id == arrival.id)
+
+        // The map names the visit, and another client may only know the place.
+        for target in [try #require(ctrl.routeVisit(to: onMap)), FlightPlanWaypoint(point: onMap)] {
+            #expect(ctrl.addCrossing(crossing(of: target, in: ctrl)))
+            #expect(ctrl.flightPlanWaypoints.map(\.ident) == ["KEWR", "KTEB", "KEWR-IN031T-1", "KEWR"])
+            #expect(ctrl.undoFlightPlanEdit())
+        }
+    }
+
     @Test("A one mile inbound leg survives undo, redo and loading the plan again")
     func crossingSurvivesTheRouteText() throws {
         let (ctrl, dir) = try makeController()

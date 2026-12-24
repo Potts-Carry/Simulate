@@ -24,10 +24,7 @@ extension FlightDeckController {
         let route = Array(flightPlanWaypoints.prefix { !$0.isMissedApproach })
         let log = planEvaluation(for: .active)?.log
         return route.enumerated().compactMap { index, waypoint in
-            // Identifiers repeat around the world, so the place has to agree as well.
-            guard waypoint.pointKey == point.key || waypoint.ident == point.identifier,
-                  abs(waypoint.latitudeDeg - point.latitudeDeg) < 0.05,
-                  abs(waypoint.longitudeDeg - point.longitudeDeg) < 0.05 else { return nil }
+            guard waypoint.isVisit(to: point) else { return nil }
             let leg = index > 0 ? log?.legs[safe: index - 1] : nil
             return PadPointPass(
                 waypoint: waypoint,

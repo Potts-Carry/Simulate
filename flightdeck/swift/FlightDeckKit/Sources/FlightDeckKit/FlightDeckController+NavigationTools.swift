@@ -30,6 +30,18 @@ extension FlightDeckController {
         return MagneticPlace(latitudeDeg: latitudeDeg, longitudeDeg: longitudeDeg)
     }
 
+    // MARK: - Points of the route
+
+    /// The visit of the active route to a point that is still to come, or else the last one.
+    ///
+    /// The point a leg starts at is behind the aircraft, so a round trip gives its arrival, also
+    /// before it takes off.
+    public func routeVisit(to point: NavigationPoint) -> FlightPlanWaypoint? {
+        let visits = flightPlanWaypoints.prefix { !$0.isMissedApproach }.enumerated()
+            .filter { $0.element.isVisit(to: point) }
+        return (visits.first { $0.offset >= activeWaypointIndex } ?? visits.last)?.element
+    }
+
     // MARK: - Crossing a point on a bearing
 
     /// Describes a crossing of `target`, ready to preview or to add.
@@ -230,5 +242,15 @@ extension FlightDeckController {
         case .advance: _ = applyFlightPlanAction(.advanceActiveWaypoint, recordUndo: false)
         case .suspend: setSequencingSuspended(true)
         }
+    }
+}
+
+extension FlightPlanWaypoint {
+    /// Whether the route visits `point` here. Identifiers repeat around the world, so the place has to
+    /// agree as well.
+    public func isVisit(to point: NavigationPoint) -> Bool {
+        (pointKey == point.key || ident == point.identifier)
+            && abs(latitudeDeg - point.latitudeDeg) < 0.05
+            && abs(longitudeDeg - point.longitudeDeg) < 0.05
     }
 }
