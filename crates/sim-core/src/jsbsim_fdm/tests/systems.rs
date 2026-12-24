@@ -123,3 +123,19 @@ fn four_engine_shafts_and_cockpit_accessors_report_all_engines() {
     assert_eq!(art.cockpit.mixture_for(2), 0.85);
     assert_eq!(art.cockpit.throttle_for(4), 0.0);
 }
+
+/// Between stopped and cruise RPM a turning propeller is never drawn as nothing, nor its
+/// blades as glass: it is either solid blades or their blur (a P-38G idles near 860
+/// propeller RPM, a WP-3D near 730).
+#[test]
+fn a_turning_propeller_is_always_drawn_as_blades_or_a_disc() {
+    for rpm in [0.0, 200.0, 400.0, 600.0, 863.0, 1_200.0, 2_600.0] {
+        let art = AirframeArticulation {
+            propeller_rpm: rpm,
+            ..AirframeArticulation::default()
+        };
+        let vis = art.propeller_visual(1.0 / 60.0);
+        let drawn = (vis.blade_opacity, vis.disc_opacity);
+        assert!([(1.0, 0.0), (0.0, 0.34)].contains(&drawn), "{rpm}: {vis:?}");
+    }
+}
