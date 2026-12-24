@@ -9,6 +9,7 @@ extension MaplibreCoverageMetalView.Coordinator: MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        guard PadMapGpuAccess.isAllowed else { return }
         let nowMedia = CACurrentMediaTime()
         if !isPerformingSyncDraw {
             let minFrameInterval = 0.75 / Double(max(view.preferredFramesPerSecond, 60))

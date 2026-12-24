@@ -5,6 +5,7 @@
 #   2. Forbid reading `controller.latestFrame` in the root `PadCockpitView.swift` container
 #      so high-frequency `stepPadFrame` updates only invalidate small leaf telemetry views.
 #   3. Forbid synchronous `FileManager.contentsOfDirectory(` calls inside SwiftUI view files.
+#   7. Require every map to ask `PadMapGpuAccess` before it draws or takes a new canvas size.
 #
 # Usage: flightdeck/scripts/check-swift-perf-guards.sh [repo-root]
 set -euo pipefail
@@ -83,6 +84,27 @@ fi
 rule6_hits="$(grep -nE 'lastAppliedLayerVisibility = ' "$pad_dir/MaplibreMetalView.swift" || true)"
 if [[ "$(grep -c . <<<"$rule6_hits")" -ne 1 ]]; then
     fail "lastAppliedLayerVisibility must be assigned at exactly one site, after the map is created:"$'\n'"$rule6_hits"
+fi
+
+# Rule 7: a map asks PadMapGpuAccess before it draws or takes a new canvas size.
+# iPadOS drops GPU work from a background app without an error, and the renderer then keeps using
+# what it believes it sent: a size lost that way leaves the route line floating off the globe.
+rule7_hits="$(
+    find "$pad_dir" -type f -name '*.swift' -print0 | sort -z | xargs -0 awk '
+        FNR == 1 { in_fn = 0 }
+        /func (draw\(in view: MTKView\)|handleCanvasResize\()/ {
+            in_fn = 1; asked = 0; name = $0; line = FNR
+            indent = match($0, /[^ ]/) - 1
+        }
+        in_fn && /guard PadMapGpuAccess\.isAllowed else \{ return \}/ { asked = 1 }
+        in_fn && /^ *}$/ && match($0, /}/) - 1 == indent {
+            if (!asked) { printf "%s:%d:%s\n", FILENAME, line, name }
+            in_fn = 0
+        }
+    '
+)"
+if [[ -n "$rule7_hits" ]]; then
+    fail "Map drawing that does not ask PadMapGpuAccess.isAllowed first:"$'\n'"$rule7_hits"
 fi
 
 if [[ "$failures" -gt 0 ]]; then

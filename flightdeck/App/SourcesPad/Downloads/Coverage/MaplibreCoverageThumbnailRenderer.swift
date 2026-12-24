@@ -20,7 +20,7 @@ final class MaplibreCoverageThumbnailRenderer: @unchecked Sendable {
     private var cacheOrder: [[PadCoverageItem]] = []
 
     func snapshot(items: [PadCoverageItem]) async -> UIImage? {
-        guard !items.isEmpty else { return nil }
+        guard !items.isEmpty, await PadMapGpuAccess.isAllowed else { return nil }
         return await withCheckedContinuation { continuation in
             serialQueue.async {
                 let image = self.renderSync(items: items)
