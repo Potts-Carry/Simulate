@@ -172,6 +172,10 @@ fn the_training_course_follows_the_runway_until_the_pilot_turns_it() {
     channel.command(Command::Training);
     assert_eq!(course_deg(&mut channel, 179.), 179.);
     assert_eq!(course_deg(&mut channel, 359.), 359.);
+    // A search that finds nothing here changes nothing.
+    channel.command(Command::Vor);
+    assert_eq!(course_deg(&mut channel, 1.), 1.);
+    assert_eq!(course_deg(&mut channel, 359.), 359.);
     channel.command(Command::Course(5));
     assert_eq!(course_deg(&mut channel, 359.), 4.);
     assert_eq!(course_deg(&mut channel, 90.), 4.);

@@ -75,7 +75,7 @@ impl Channel {
             tuning: Tuning::Vhf(if localizer { 110_100 } else { 113_000 }),
             course: 0,
             seek: Some(localizer),
-            direct: true,
+            direct: false,
             set: NavReceiver::default(),
         }
     }
@@ -98,10 +98,7 @@ impl Channel {
                 self.seek = None;
                 self.direct = false;
             }
-            Command::Vor | Command::Loc => {
-                self.seek = Some(command == Command::Loc);
-                self.direct = true;
-            }
+            Command::Vor | Command::Loc => self.seek = Some(command == Command::Loc),
             Command::Direct => self.direct = true,
             Command::Training => {
                 self.tuning = Tuning::Runway;
@@ -118,12 +115,11 @@ impl Channel {
         selected: bool,
     ) -> Result<Receiver, NavaidError> {
         if let Some(localizer) = self.seek.take() {
+            // The search is a momentary control. A miss disturbs neither a working receiver
+            // nor the pilot's OBS.
             if let Some(heard) = self.set.seek(localizer, &ether.listener, ether.scene)? {
                 self.tuning = Tuning::Vhf(heard.khz);
-            } else {
-                // The search is a momentary control. Don't disturb a working
-                // receiver or the pilot's OBS on a miss.
-                self.direct = false;
+                self.direct = true;
             }
         }
         let mut output = Receiver {
