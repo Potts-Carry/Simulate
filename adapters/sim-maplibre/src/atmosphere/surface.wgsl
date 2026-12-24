@@ -105,6 +105,16 @@ fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     return mix(sky, imc, in_cloud_factor(u_atmo.observer_and_time.x));
 }
 
+// Air along a sightline so long that nothing shows through it. Its colour is that of the
+// lowest strip of sky, which lies below eye level when seen from a height.
+fn far_airlight(rd: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    let height = max(u_atmo.observer_and_time.x * 0.001, 0.0);
+    let radius = u_atmo.observer_and_time.y * 0.001;
+    let low = sin(horizon_elevation(height, radius)) + 0.006;
+    let dir = normalize(vec3<f32>(rd.xy, max(rd.z, low)));
+    return weather_sky(dir, sample_skyview(dir, sun, height, radius));
+}
+
 fn airlight(rd: vec3<f32>, sun: vec3<f32>, shadow: f32) -> vec3<f32> {
     let height = u_atmo.observer_and_time.x * 0.001;
     let radius = u_atmo.observer_and_time.y * 0.001;
@@ -123,7 +133,13 @@ fn airlight(rd: vec3<f32>, sun: vec3<f32>, shadow: f32) -> vec3<f32> {
 // already includes the optical depth of the whole atmospheric column.
 fn ground_scattering(rd: vec3<f32>, sun: vec3<f32>, shadow: f32, trans: vec3<f32>) -> vec3<f32> {
     let height = u_atmo.observer_and_time.x * 0.001;
-    let ground = airlight(rd, sun, shadow) * (vec3<f32>(1.0) - trans);
+    // Over a long path the air takes the colour of the sky at the horizon, so that far land,
+    // sea and cloud all fade into the same haze.
+    let near = smoothstep(0.03, 0.62, trans.g);
+    let light = mix(1.0, 0.78, near * (1.0 - max(mist_weight(), max(shadow, cloud_ceiling()))));
+    var air = airlight(rd, sun, shadow);
+    if (near < 1.0) { air = mix(far_airlight(rd, sun) * light, air, near); }
+    let ground = air * (vec3<f32>(1.0) - trans);
     if (height < 7.0) { return ground; }
     let radius = u_atmo.observer_and_time.y * 0.001;
     // The sky's zenith tint would otherwise be applied twice to the

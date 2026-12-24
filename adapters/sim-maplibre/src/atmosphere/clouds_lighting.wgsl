@@ -124,8 +124,8 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     // Sea and land return a tenth or so of the daylight that reaches them.
     let ground = vec3<f32>(0.085, 0.10, 0.11) * (direct * max(sun.z, 0.0) * 0.81 + bounce);
     let mist = mist_weight();
-    let far_air = airlight(rd, sun, 1.0);
-    let air = far_air;
+    let far_air = far_airlight(rd, sun);
+    let air = airlight(rd, sun, 1.0);
     let phase = 0.5 + 0.30 * phase_lobe(mu, 0.61) + 0.19 * phase_lobe(mu, -0.32)
         + 0.065 * min(40.0, phase_lobe(mu, 0.90));
     let beam = 0.82 * min(28.0, phase_lobe(mu, 0.86));
@@ -292,7 +292,7 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
         (1.0 - 0.12 * storm * clear * (1.0 - inner));
     // Fade the local tint over the last few optical depths so the far
     // edge of a high deck blends into the sky along this same ray.
-    let air = mix(light.far_air, near_air, smoothstep(0.016, 0.24, fade));
+    let air = mix(light.far_air, near_air, smoothstep(0.03, 0.62, fade));
     return vec4<f32>(mix(air, source, clarity), flash * fade);
 }
 
