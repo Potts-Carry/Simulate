@@ -6,8 +6,8 @@ use flightdeck_map::cifp::{
     splice_procedure_waypoints,
 };
 use flightdeck_map::flight_plan::{
-    FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
-    WaypointTurnType, format_icao_route,
+    FlightPlanAction, FlightPlanState, FlightPlanWaypoint, WaypointAltitudeConstraint,
+    WaypointKind, WaypointTurnDirection, WaypointTurnType, format_icao_route, reduce,
 };
 
 const SID: u8 = 0;
@@ -133,6 +133,7 @@ fn point(ident: &str) -> FlightPlanWaypoint {
         speed_level_change: None,
         route_modifier: None,
         tot_utc_s: None,
+        joins_procedure: false,
     }
 }
 
@@ -309,6 +310,40 @@ fn another_procedure_replaces_the_first_and_leaves_the_points_of_the_route() {
 }
 
 #[test]
+fn a_procedure_takes_its_points_along_and_leaves_those_of_the_route() {
+    let mut state = FlightPlanState {
+        waypoints: points("KAAA CLIMB WEST HALFE MEET KBBB"),
+        active_waypoint_index: 1,
+        destination_runway: None,
+        active_departure_procedure: None,
+        active_arrival_procedure: None,
+        active_approach_procedure: None,
+        direct_to_origin: None,
+        direct_to_intercept_deg: None,
+        sequencing_suspended: false,
+        active_hold: None,
+        parallel_offset_nm: 0.0,
+        route_revision: 0,
+        body_radius_meters: 6_371_000.0,
+    };
+    // As read from a panel, which does not say which points the route has of its own.
+    for (i, tag) in [(1, "SID A1"), (2, "SID A1"), (3, "STAR B2"), (4, "STAR B2")] {
+        state.waypoints[i].airway_or_procedure_tag = tag.to_owned();
+    }
+    let cleared = |state: &FlightPlanState, proc_kind: u8| {
+        let clear = FlightPlanAction::ClearProcedure { proc_kind };
+        idents(&reduce(state.clone(), clear).state.waypoints)
+    };
+    assert_eq!(cleared(&state, SID), "KAAA HALFE MEET KBBB");
+    assert_eq!(cleared(&state, STAR), "KAAA CLIMB WEST KBBB");
+
+    state.waypoints[2].joins_procedure = true;
+    state.waypoints[3].joins_procedure = true;
+    assert_eq!(cleared(&state, SID), "KAAA WEST HALFE MEET KBBB");
+    assert_eq!(cleared(&state, STAR), "KAAA CLIMB WEST HALFE KBBB");
+}
+
+#[test]
 fn a_procedure_of_a_saved_plan_joins_where_the_route_text_says() {
     let route = follow("KAAA HALFE KBBB", "ARDEN4").unwrap().waypoints;
     let all_legs = follow("KAAA EAST KBBB", "ARDEN4").unwrap().waypoints[1..6].to_vec();
@@ -327,7 +362,7 @@ fn a_procedure_of_a_saved_plan_joins_where_the_route_text_says() {
     };
     assert_eq!(restored(true), "KAAA HALFE MEET DOWN LAST KBBB");
     // The pilot has just chosen the transition, so all of it is flown.
-    assert_eq!(restored(false), "KAAA HALFE EAST HALFE MEET DOWN LAST KBBB");
+    assert_eq!(restored(false), "KAAA EAST HALFE MEET DOWN LAST KBBB");
 }
 
 fn text(route: &[FlightPlanWaypoint]) -> String {

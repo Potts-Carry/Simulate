@@ -767,6 +767,7 @@ extension FlightDeckController {
                 }
                 if let departureTag, wp.kind != .airport {
                     wp.airwayOrProcedureTag = departureTag
+                    wp.joinsProcedure = true
                 }
                 let prevKey = updated.last?.icaoDefinition ?? updated.last?.ident
                 let nextKey = wp.icaoDefinition ?? wp.ident

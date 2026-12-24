@@ -184,6 +184,7 @@ fn push_or_merge_leg_waypoint(
         speed_level_change: None,
         route_modifier: None,
         tot_utc_s: None,
+        joins_procedure: false,
     });
 }
 

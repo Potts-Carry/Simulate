@@ -36,7 +36,9 @@ pub use models::{
     LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
     WaypointTurnType,
 };
-pub(crate) use procedure_points::{remove_arrival, remove_departure};
+pub(crate) use procedure_points::{
+    is_arrival_point, is_departure_point, remove_arrival, remove_departure,
+};
 pub use profile::{
     AlongTrackSamplePoint, AlongTrackSamplesInput, VerticalProfileFixPoint, VerticalProfileInput,
     VerticalProfileSnapshot, VerticalProfileTerrainSample, along_track_sample_coordinates,

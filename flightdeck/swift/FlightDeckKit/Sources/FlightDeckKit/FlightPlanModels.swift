@@ -717,6 +717,9 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
     public var routeModifier: String?
     /// Time to cross this point, in Unix seconds.
     public var totUtcS: Int64?
+    /// The route has this point of its own, and a departure or an arrival joins it here. The point
+    /// stays when the procedure goes.
+    public var joinsProcedure = false
 
     public var effectiveAltitudeDisplayTag: String {
         let label = altitudeConstraint.conciseLabel

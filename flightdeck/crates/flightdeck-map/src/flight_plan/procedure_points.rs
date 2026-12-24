@@ -8,8 +8,6 @@ const DEPARTURE: &str = "SID ";
 const ARRIVAL: &str = "STAR ";
 /// Key of a point that an airway led to, before the airway and the point.
 const AIRWAY_KEY: &str = "cifp-awy:";
-/// Key of a point that only a procedure brought into the route.
-const PROCEDURE_KEY: &str = "cifp:";
 
 pub(crate) fn is_departure_point(point: &FlightPlanWaypoint) -> bool {
     point.airway_or_procedure_tag.trim().starts_with(DEPARTURE)
@@ -35,13 +33,12 @@ pub(crate) fn remove_arrival(route: &mut Vec<FlightPlanWaypoint>) {
     remove(route, is_arrival_point);
 }
 
-/// A procedure starts or ends at a point that the route may have had before. That point stays.
 fn remove(route: &mut Vec<FlightPlanWaypoint>, is_part: fn(&FlightPlanWaypoint) -> bool) {
     route.retain_mut(|point| {
         if !is_part(point) {
             return true;
         }
         point.airway_or_procedure_tag = airway_to(point).unwrap_or_default().to_owned();
-        !point.point_key.starts_with(PROCEDURE_KEY)
+        std::mem::take(&mut point.joins_procedure)
     });
 }

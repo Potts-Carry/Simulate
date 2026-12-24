@@ -34,6 +34,29 @@ struct RouteProcedureTests {
         #expect(route[1].ident == star.entry)
         #expect(route.dropFirst().dropLast().allSatisfy { $0.airwayOrProcedureTag == "STAR \(star.name)" })
         #expect(ctrl.activeFlightPlanRecord?.plan.routeRaw == "\(star.entry) \(star.name)")
+
+        ctrl.clearLoadedProcedure(kind: .star)
+        #expect(ctrl.flightPlanWaypoints.map(\.ident) == ["KBOS", star.entry, "KTEB"])
+    }
+
+    @Test("A pasted ICAO message brings its airports, route and arrival")
+    func pastedMessage() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let star = try arrival(ctrl)
+        let message = """
+        (FPL-N918SK-IG
+        -C182/L-SDFGR/LB1
+        -KBOS1530
+        -N0140A060 DCT \(star.entry) \(star.name)
+        -KTEB0045 KILG
+        -PBN/B2C2D2)
+        """
+        let result = ctrl.importExternalFlightPlan(textOrUrlString: message)
+        #expect(result.isComplete)
+        #expect(ctrl.flightPlanWaypoints.first?.ident == "KBOS" && ctrl.flightPlanWaypoints.last?.ident == "KTEB")
+        #expect(ctrl.flightPlanWaypoints.count > 4)
+        #expect(ctrl.activeFlightPlanRecord?.plan.routeRaw.hasSuffix("\(star.entry) \(star.name)") == true)
     }
 
     @Test("An arrival typed before the destination or after a complete route goes to the same place")
@@ -78,6 +101,10 @@ struct RouteProcedureTests {
         #expect(result.isComplete)
         #expect(ctrl.flightPlanWaypoints.map(\.ident) == [sid.airportIdent, "SBJ", "MXE", "KTEB"])
         #expect(ctrl.activeFlightPlanRecord?.plan.routeRaw == "\(sid.procedureIdent) SBJ MXE")
+
+        ctrl.clearLoadedProcedure(kind: .sid)
+        #expect(ctrl.flightPlanWaypoints.map(\.ident) == [sid.airportIdent, "SBJ", "MXE", "KTEB"])
+        #expect(ctrl.activeFlightPlanRecord?.plan.routeRaw.contains(sid.procedureIdent) == false)
     }
 
     @Test("A loaded arrival still starts where the pilot joins it after the plan is edited")
