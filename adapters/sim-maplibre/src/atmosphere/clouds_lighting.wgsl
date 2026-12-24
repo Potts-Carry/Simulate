@@ -18,14 +18,17 @@ fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: 
     let growth = select(2.85, select(2.19, 3.30, rotating), high);
     let spread = mix(0.03, 0.10, smoothstep(100.0, 700.0, distance));
     // Light wanders a hundred metres through a cloud before it leaves, so buds smaller than
-    // that hardly darken the creases between them. From afar their shadows look like pits.
-    let shown = detail * select(mix(0.75, 0.0, smoothstep(1500.0, 6000.0, distance)), 1.0, rotating);
+    // that hardly darken the creases between them. From afar their shadows look like pits, so
+    // probe a wider part of the cloud there.
+    let away = smoothstep(1500.0, 6000.0, distance);
+    let shown = detail * select(mix(0.75, 0.0, away), 1.0, rotating);
+    let blur = select(60.0 * away, 0.0, rotating);
     for (var i = 0u; i < count; i++) {
         if (i == tail) { dt *= detail; }
         let phase = sample_phase(jitter, i, 0.5698403);
         let along = t + dt * (0.485 + spread * (phase - 0.5));
         let s = along + select(0.0, gap.y, along >= gap.x);
-        let cone = max(width * 0.95, dt * 0.48);
+        let cone = max(max(width * 0.95, dt * 0.48), blur);
         let sample = volume_sample(p + sun * s, cone, select(0.0, shown, i < 4u));
         let depth = sample.x * dt;
         // Far shadow samples subtend a cone. A single dense hit in a
