@@ -1,6 +1,6 @@
 [package]
 name = "simulate-app"
-description = "Simulate executable for desktop and the browser"
+description = "Interactive cockpit for desktop and the browser: a library, and the Simulate executable that runs it"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -34,6 +34,7 @@ mbd-core = { workspace = true }
 sim-apollo = { workspace = true }
 sim-analysis = { workspace = true }
 sim-atmosphere = { workspace = true }
+sim-avionics-bay = { workspace = true }
 sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }
 flightdeck-link = { workspace = true }
@@ -54,8 +55,11 @@ sim-orbital = { workspace = true }
 sim-pack = { workspace = true }
 sim-pilotage = { workspace = true }
 sim-raketa = { workspace = true }
+sim-navaids = { workspace = true }
 sim-radar = { workspace = true }
 sim-render = { workspace = true }
+sim-rf = { workspace = true }
+sim-transponder = { workspace = true }
 sim-scenario = { workspace = true, default-features = true }
 sim-scenery = { workspace = true }
 sim-weather = { workspace = true }

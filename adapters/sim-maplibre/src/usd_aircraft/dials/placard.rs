@@ -12,10 +12,11 @@ use super::atlas::AtlasBuilder;
 use crate::usd_aircraft::{PartRole, PartSurface, UsdMeshPart};
 
 /// Pack drawings that are the picture on a lit screen rather than print.
-const SCREENS: [&str; 4] = [
+const SCREENS: [&str; 5] = [
     "avaps_dropsonde_display",
     "doppler_tdr_console",
     "flight_director_profile",
+    "laptop_chart",
     "weather_radar_ppi",
 ];
 

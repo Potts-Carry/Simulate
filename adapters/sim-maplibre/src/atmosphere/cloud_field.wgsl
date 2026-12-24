@@ -53,7 +53,7 @@ fn inversion_height(h: f32, sheet: f32, depth: f32, width: f32,
     return h + recess * smoothstep(0.60, 0.90, h);
 }
 
-// Fit the condensation threshold to sky opacity for cumulus and
+// Fit the condensation threshold to sky opacity for the decks and
 // to vertical column opacity below the inversion in a cyclone eye.
 fn coverage_bias(cover: f32, fit: vec4<f32>) -> f32 {
     let x = 2.0 * cover - 1.0;
@@ -82,9 +82,10 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let flat = layer.w < 0.5;
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
-    let deck_bias = (cover - 0.5) * 0.76 - 0.145 + 0.20 * smoothstep(0.61, 1.0, cover);
-    let cumulus = coverage_bias(cover, vec4<f32>(-0.158, 0.236, 0.085, 0.105));
-    let bias = select(deck_bias, cumulus, layer.w == 1.0);
+    var bias = coverage_bias(cover, select(vec4<f32>(-0.180, 0.262, 0.043, 0.138),
+        vec4<f32>(-0.128, 0.172, 0.079, 0.051), flat));
+    // Rain and layered decks reported as overcast have no gaps at all.
+    if (layer.w != 1.0) { bias += 0.26 * smoothstep(0.95, 1.0, cover); }
     if (flat) {
         // Stable layers grow laterally. Keep coherent openings in a broken
         // sheet and low relief on the inversion bounding a solid overcast.
@@ -102,7 +103,11 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let foot = 0.60 * (1.0 - smoothstep(0.013, 0.086, local_h + base));
     let stem = 0.022 * (1.0 - smoothstep(0.18, 0.60, local_h));
     let profile = cap + foot - stem + 0.24 * smoothstep(0.88, 1.02, local_h);
-    return vec2<f32>(group + growth + bias - profile, local_h);
+    // Small billows grow on a larger body. On their own they would float as loose crumbs.
+    let buds = vigour * dot(billow.ba - vec2<f32>(0.48), vec2<f32>(0.23, 0.13));
+    let body = group + growth - buds + bias - profile;
+    let grown = buds * select(1.0, smoothstep(-0.17, -0.02, body), buds > 0.0);
+    return vec2<f32>(body + grown, local_h);
 }
 
 // Growing cumulus condenses across a narrower boundary than a sheet.
@@ -110,7 +115,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
 // nearby, the face of a parcel still rising is only metres deep.
 fn density_band(width: f32, convective: bool) -> vec2<f32> {
     let spread = 0.048 * smoothstep(8.0, 104.0, width);
-    let face = mix(0.011, 0.025, smoothstep(4.0, 40.0, width));
+    let face = mix(0.004, 0.022, smoothstep(4.0, 40.0, width));
     let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.061 - face, 0.061 + face), convective);
     return band + vec2<f32>(-spread, spread);
 }
@@ -122,15 +127,17 @@ fn refinement_support(shape: f32, boundary: f32, margin: f32) -> f32 {
 
 // Water condenses in proportion to the climb above the base while the
 // number of droplets stays the same, so extinction grows as its two-thirds
-// power. The quick rise just above the base draws a flat, dark underside.
+// power. Dry air mixes in on the way up, so it grows more slowly than that and levels off
+// towards the top. The quick rise just above the base draws a flat, dark underside.
 fn condensate(h: f32) -> f32 {
-    return mix(0.12, 1.0, pow(clamp(h / 0.90, 0.0, 1.0), 0.667));
+    return mix(0.12, 1.0, pow(clamp(h / 0.70, 0.0, 1.0), 0.5));
 }
 
-// Detached filaments mix with drier air at the edge of a rising
-// parcel. Bound their liquid water by the resolved, uneroded mass.
+// Filaments that break away from a rising parcel mix with drier air. Thin them out by
+// their distance from the resolved, uneroded mass. Leave room for the buds that swell out
+// of it. A limit at its surface lets detail dig pits but never form a bud.
 fn mixing_fraction(shape: f32, kind: f32) -> f32 {
-    return select(1.0, 0.026 + 0.974 * smoothstep(-0.006, 0.14, shape), kind > 0.5);
+    return select(1.0, 0.026 + 0.974 * smoothstep(-0.14, -0.06, shape), kind > 0.5);
 }
 
 // The column shape already accounts for cover. Scale peak extinction
@@ -230,9 +237,10 @@ fn cyclone_air(offset: vec2<f32>, x: f32, h: f32, height: f32) -> CycloneAir {
     // through it with the faster core winds. Rotating the pattern by
     // the local angular velocity would wind it ever tighter with time.
     // Bound the lateral displacement of an outer tower. A fixed angular
-    // shear stretches distant cores into long concentric arcs.
+    // shear stretches distant cores into long concentric arcs, and a strong
+    // one lays the towers of a band over until they look smeared.
     let wall_turn = h * (0.20 + 0.22 * h * h);
-    let band_turn = 0.22 + (0.625 / max(1.98, x)) * h * (2.0 - h);
+    let band_turn = 0.30 + (0.16 / max(1.98, x)) * h * h;
     let tilt = mix(wall_turn, band_turn, smoothstep(1.20, 2.50, x));
     let angle = pattern_spin * u_atmo.observer_and_time.z + storm.z * tilt;
     let q = vec3<f32>(undo_rotation(offset, angle), height * 0.63);
@@ -321,8 +329,11 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec3<f32> {
     let boundary = 0.65 * (1.0 - smoothstep(rim - 0.17, rim, x))
         + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, local_h)
         + 0.26 * (1.0 - bands) * (1.0 - wall);
-    let shape = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
+    let depth = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
         - 0.62 * (1.0 - smoothstep(CLEAR_EYE, 0.62, x));
+    // The towers of an outer band are as thick inside as those of the wall. Fill them
+    // within a short way of their edge, or the whole band stays a thin gauze.
+    let shape = max(depth, depth * mix(1.0, 3.2, smoothstep(2.0, 3.2, x)));
     if (h <= 0.5 || (h <= 0.61 && x >= 2.30)) { return vec3<f32>(shape, h, 0.0); }
     return cyclone_outflow(air, x, h, radius, activity, bend, texture_term, shape);
 }
@@ -354,13 +365,21 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let inflow_moisture = smoothstep(-0.12, 0.32, humid + 0.40 * sin(arm));
         let apron = (1.0 - smoothstep(0.423 + 0.291 * inflow_moisture, 1.01, radius)) * smoothstep(1.05, 1.56, x);
         let inner = 1.0 - smoothstep(1.44, 2.85, x - 0.31 * humid);
-        let wisps = 0.09 + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
-            + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear;
         // Compress radial distances in noise space as ice flows outwards.
         // The weak linear term keeps neighbouring filaments distinct.
         let flow = undo_rotation(q.xy, -storm.z * 1.31 * log(x)) * (0.156 + 1.31 / x);
         let outrush = cloud_noise(vec3<f32>(flow / 10600.0, h * 0.69) + 0.118 * humidity.gba);
-        let strands = 0.57 * outrush.g + 0.48 * outrush.b + 0.36 * outrush.a + 0.23 * humidity.r;
+        // Fine fibres along the same flow, so the shield overhead is not one smooth sheet.
+        // They lean and change with height. Upright ones would all point at the zenith.
+        let lean = vec2<f32>(5200.0, 2100.0) * (h - 0.75);
+        let fibre = cloud_noise(vec3<f32>((flow + lean) / 3400.0, h * 8.0) + 0.35 * outrush.gba);
+        let frayed = smoothstep(1.5, 2.6, x) * (0.42 * (fibre.g - 0.47) + 0.30 * (fibre.b - 0.47)
+            + 0.36 * (outrush.b - 0.47));
+        let wisps = 0.09 + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
+            + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear
+            + frayed;
+        let strands = 0.57 * outrush.g + 0.48 * outrush.b + 0.36 * outrush.a + 0.23 * humidity.r
+            + 0.26 * (fibre.g - 0.47) + 0.18 * (fibre.b - 0.47);
         let vapour = 0.108 * inner + 0.253 * sin(arm) - 0.142 * sin(theta - 0.54)
             + 0.346 * moisture + strands;
         let high_ice = smoothstep(0.62, 0.74, h) * (1.0 - smoothstep(level - 0.016, min(level + 0.076, 1.0), h));
@@ -458,6 +477,12 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     return vec2<f32>(max(base, anvil), h);
 }
 
+// Shape and height of a layer, whichever way its clouds are made.
+fn layer_shape(i: u32, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) -> vec2<f32> {
+    if (is_cumulus(i)) { return vec2<f32>(cumulus_shape(p, cloud_height(p) - layer.y, width).x, h); }
+    return deck_shape(deck_coordinate(p, layer, h), p, layer, h, width);
+}
+
 fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
     if (direction.z < 0.01 || u_atmo.field.up.w < 0.5) {
         return 1.0;
@@ -468,19 +493,22 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
     for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
         let layer = u_atmo.field.decks[i];
         if (h0 >= layer.z) { continue; }
-        for (var k = 0u; k < 3u; k++) {
-            let h = 0.18 + f32(k) * 0.24;
+        // Small cumulus fills only the foot of its layer, so look there more often.
+        let slabs = select(3u, 5u, is_cumulus(i));
+        for (var k = 0u; k < slabs; k++) {
+            let near = (f32(k) + 0.5) / 5.0;
+            let h = select(0.18 + f32(k) * 0.24, near * near, slabs == 5u);
+            let part = select(1.0 / 3.0, 0.4 * near, slabs == 5u);
             let range = (mix(layer.y, layer.z, h) - h0) / slope;
             if (range <= 0.0 || range > 90000.0) { continue; }
             let pos = p + direction * range;
-            let q = deck_coordinate(pos, layer, h);
-            let deck = deck_shape(q, pos, layer, h, 104.0);
+            let deck = layer_shape(i, pos, layer, h, 104.0);
             let band = density_band(104.0, layer.w > 0.5);
             let sigma = mixing_fraction(deck.x, layer.w)
                 * deck_extinction(u_atmo.field.extinction[i], h, deck, band);
             // A single column sample represents a broad slab. Bound its
             // contribution where it cannot resolve gaps in the shadow.
-            let depth = sigma * (layer.z - layer.y) / (3.0 * slope);
+            let depth = sigma * part * (layer.z - layer.y) / slope;
             optical += depth / (1.0 + 0.5 * depth);
         }
     }

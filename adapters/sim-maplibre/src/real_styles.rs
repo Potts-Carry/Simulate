@@ -16,6 +16,10 @@ pub const ESRI_WORLD_IMAGERY_URL_TEMPLATE: &str =
 /// OpenFreeMap planet OpenMapTiles-schema vector TileJSON.
 pub const OPENFREEMAP_PLANET_TILEJSON_URL: &str = "https://tiles.openfreemap.org/planet";
 
+/// Colour of land whose photo imagery has not arrived: the mean of temperate farmland, woods
+/// and towns in orthoimagery.
+const BARE_GROUND: &str = "#5d6349";
+
 /// Where scenery tiles come from: the internet, or an offline [`crate::CatalogTileLoader`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SceneryEndpoints {
@@ -73,13 +77,15 @@ impl SceneryEndpoints {
 }
 
 /// Physical scene for out-the-window, optical sensors, and virtual cameras. Uses photo
-/// imagery draped on real terrain, sunlit snow/ice across the Antarctic polar cap
-/// (`85°S..90°S`) where Web Mercator imagery ends, and nothing painted over airports.
+/// imagery draped on real terrain, sunlit snow/ice across both polar caps (beyond `85°`)
+/// where Web Mercator imagery ends, and nothing painted over airports.
 ///
 /// Leave sky pixels to the sky pass. The globe background layer has a depth
-/// floor of 1e-6 that occludes distant terrain with near cockpit clip planes.
+/// floor of 1e-6 that occludes distant terrain with near cockpit clip planes, so the one
+/// here is never drawn: it lies beyond every zoom, and only gives terrain whose imagery is
+/// still loading a land colour instead of `maplibre`'s near-white map paper.
 pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, MapAdapterError> {
-    parse(json!({
+    style_from_json(json!({
         "version": 8,
         "name": "Simulate physical scene",
         "projection": { "type": "vertical-perspective" },
@@ -87,8 +93,8 @@ pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, Map
             "dem": endpoints.dem_source(15),
             // Above 60 km MapLibre waits for vector geometry at each
             // drape's own zoom. A z0-only ice layer pins the entire globe
-            // to the root texture, even outside Antarctica.
-            "antarctic-ice": antarctic_polar_ice_source(12),
+            // to the root texture, even away from the poles.
+            "polar-ice": polar_ice_source(12, &[-85.0, 85.0]),
             "ortho": {
                 "type": "raster",
                 "tiles": [endpoints.ortho_tiles],
@@ -100,9 +106,15 @@ pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, Map
         "terrain": { "source": "dem", "exaggeration": 1.0 },
         "layers": [
             {
-                "id": "antarctic-ice-fill",
+                "id": "bare-ground",
+                "type": "background",
+                "minzoom": 24,
+                "paint": { "background-color": BARE_GROUND }
+            },
+            {
+                "id": "polar-ice-fill",
                 "type": "fill",
-                "source": "antarctic-ice",
+                "source": "polar-ice",
                 "paint": { "fill-color": "#dce6f0" }
             },
             {
@@ -118,7 +130,7 @@ pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, Map
 /// Synthetic-vision relief: DEM only, shaded by procedural relief, zero photo raster, under
 /// an avionics sky with no atmospheric scattering (blue above, earth tone below the horizon).
 pub fn belief_real_svs_style(endpoints: &SceneryEndpoints) -> Result<Style, MapAdapterError> {
-    parse(json!({
+    style_from_json(json!({
         "version": 8,
         "name": "Indicate SVS relief",
         "projection": { "type": "vertical-perspective" },
@@ -143,7 +155,7 @@ pub fn belief_aviation_chart_style(
 ) -> Result<Style, MapAdapterError> {
     let mut sources = json!({
         "dem": endpoints.dem_source(14),
-        "antarctic-ice": antarctic_polar_ice_source(0),
+        "antarctic-ice": polar_ice_source(0, &[-85.0]),
         "aerodrome": { "type": "geojson", "data": aerodrome_geojson, "maxzoom": 16, "buffer": 128 }
     });
     let mut layers = vec![
@@ -190,7 +202,7 @@ pub fn belief_aviation_chart_style(
             json!("https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"),
         );
     }
-    parse(style_json)
+    style_from_json(style_json)
 }
 
 fn relief_layer() -> Value {
@@ -215,35 +227,66 @@ fn relief_layer() -> Value {
     })
 }
 
-/// Inline GeoJSON covering `85°S..90°S` so `maplibre` derives polar cap
-/// ice albedo (`SOUTH_POLE_Y`) both online and offline without painting north of `85°S`.
-fn antarctic_polar_ice_source(maxzoom: u8) -> Value {
+/// Inline GeoJSON covering the cap beyond each latitude in `edges_deg`, so `maplibre` derives
+/// the ice albedo of the poles both online and offline without painting anything between them.
+fn polar_ice_source(maxzoom: u8, edges_deg: &[f64]) -> Value {
+    let cap = |&edge: &f64| {
+        let pole = 90.0_f64.copysign(edge);
+        json!({
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [-180.0, edge],
+                    [0.0, edge],
+                    [180.0, edge],
+                    [180.0, pole],
+                    [0.0, pole],
+                    [-180.0, pole],
+                    [-180.0, edge]
+                ]]
+            }
+        })
+    };
     json!({
         "type": "geojson",
         "maxzoom": maxzoom,
         "data": {
             "type": "FeatureCollection",
-            "features": [{
-                "type": "Feature",
-                "properties": {},
-                "geometry": {
-                    "type": "Polygon",
-                    "coordinates": [[
-                        [-180.0, -85.0],
-                        [0.0, -85.0],
-                        [180.0, -85.0],
-                        [180.0, -90.0],
-                        [0.0, -90.0],
-                        [-180.0, -90.0],
-                        [-180.0, -85.0]
-                    ]]
-                }
-            }]
+            "features": edges_deg.iter().map(cap).collect::<Vec<_>>()
         }
     })
 }
 
-fn parse(mut spec: Value) -> Result<Style, MapAdapterError> {
+/// Reads a MapLibre style document after laying the border and place-name policy of
+/// [`crate::apply_default_style_policy`] into it, so no style draws them another way.
+pub fn style_from_json(mut spec: Value) -> Result<Style, MapAdapterError> {
     crate::style_policy::apply_default_style_policy(&mut spec);
     serde_json::from_value(spec).map_err(|source| MapAdapterError::StyleParse { source })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Terrain waiting for its imagery takes the background's colour, but the background
+    /// itself must stay undrawn: its depth floor would hide distant terrain.
+    #[test]
+    fn terrain_without_imagery_is_ground_coloured_by_a_background_never_drawn() {
+        let style = truth_real_world_style(&SceneryEndpoints::catalog(0, 0)).expect("style");
+        let backgrounds: Vec<_> = style
+            .layers
+            .iter()
+            .filter(|layer| layer.type_ == "background")
+            .collect();
+        assert_eq!(backgrounds.len(), 1);
+        let layer = backgrounds.first().expect("background");
+        assert!(!layer.is_hidden());
+        assert!((0..=22).all(|zoom| !layer.is_visible_at(f64::from(zoom))));
+        let paint = layer.paint.as_ref().expect("paint");
+        let colour = paint.get_color().expect("colour").color;
+        let brightest = colour.r.max(colour.g).max(colour.b);
+        assert!((0.2..0.5).contains(&brightest), "{colour:?}");
+    }
 }

@@ -1,16 +1,20 @@
 //! Shared cockpit state for visible frames and occluded simulation pulses.
 
-use sim_core::SensorExposureEvent;
+use sim_core::analog::Panel;
+use sim_core::{SensorExposureEvent, VehicleState};
 use sim_geo::BodyEllipsoid;
 use sim_maplibre::ViewSlotMask;
+use sim_navaids::RunwayInUse;
 use sim_render::Camera;
 use sim_scenario::OperatorViewportMode;
+use sim_scenery::LandingRunwayGeometry;
 use tracing::warn;
 
 use super::{CockpitRig, PFD_SVS_MAP, layout, page_map};
 use crate::avionics::AvionicsFrameInput;
 use crate::error::AppSimError;
 use crate::flight::Flight;
+use crate::host_guidance::StandInPilotageHost;
 use crate::sky_rig::SkyFrame;
 
 impl CockpitRig {
@@ -34,14 +38,16 @@ impl CockpitRig {
         sky: &SkyFrame<'_>,
         sensor_exposures: &[SensorExposureEvent],
     ) -> Result<bool, AppSimError> {
-        self.advance_cockpit(
+        let globe = self.advance_cockpit(
             Some(queue),
             surface_size,
             flight,
             camera,
             sky,
             sensor_exposures,
-        )
+        )?;
+        self.draw_installed(queue, flight);
+        Ok(globe)
     }
 
     /// Advances the receivers, guidance, lighting and alerts without a render queue.
@@ -89,25 +95,22 @@ impl CockpitRig {
         };
         self.sources = layout::FlightSources::of(flight);
         let show_hud = queue.is_some() && self.should_show_hud(viewport_mode);
-        let traffic = if show_hud {
-            self.supervisor.belief_entities(ViewSlotMask::ALL)
-        } else {
-            Vec::new()
-        };
+        let traffic = show_hud.then(|| self.supervisor.belief_entities(ViewSlotMask::ALL));
         let runway = if map_sphere_active {
             earth_runway
         } else {
             self.active_landing_runway(earth, profile)
         };
+        self.hear_without_maps(earth, flight, &truth_vehicle, runway.as_ref());
         let dock_panel_px = self.dock_panel_px(earth, viewport_mode);
-        let hud = show_hud.then(|| {
+        let hud = traffic.as_deref().map(|traffic| {
             layout::hud_view(
                 self.surface_size,
                 body,
                 map_sphere_active,
                 camera,
                 &truth_vehicle,
-                &traffic,
+                traffic,
                 self.supervisor.vertical_datum(),
             )
         });
@@ -141,10 +144,25 @@ impl CockpitRig {
         Ok(!full_map_covered)
     }
 
+    /// Without a drawn world no panel hangs in the window, but the HSI still shows what the
+    /// receivers hear.
+    fn hear_without_maps(
+        &mut self,
+        earth: bool,
+        flight: &Flight,
+        state: &VehicleState,
+        runway: Option<&LandingRunwayGeometry>,
+    ) {
+        if earth && self.maps.is_none() {
+            let mut panel = flight.display_articulation().instrument_needles.analog;
+            hear_radios(&mut self.host, flight, state, &mut panel, runway);
+        }
+    }
+
     fn sync_supervisor(
         &mut self,
         flight: &Flight,
-        truth_vehicle: &sim_core::VehicleState,
+        truth_vehicle: &VehicleState,
         profile: Option<sim_scenario::ScenarioProfile>,
     ) -> Result<(), AppSimError> {
         let now = flight.now();
@@ -152,8 +170,20 @@ impl CockpitRig {
         let npc_transponders = flight.evaluate_npcs(self.supervisor.active_anchor_msl(profile));
         self.supervisor
             .ingest_npc_transponders(&npc_transponders, now);
-        self.supervisor
-            .sync(truth_vehicle.position_ecef, now, start_utc, profile);
+        self.supervisor.advance_traffic(now, profile);
+        let supervisor = &mut self.supervisor;
+        let heard = if flight.world().body() == BodyEllipsoid::WGS84 {
+            flight.hear(truth_vehicle, None, |ether| {
+                supervisor.receive_traffic(now, start_utc, Some(ether))
+            })
+        } else {
+            supervisor
+                .receive_traffic(now, start_utc, None)
+                .map_err(AppSimError::from)
+        };
+        if let Err(error) = heard {
+            warn!(%error, "no traffic comes in for this frame");
+        }
         Ok(())
     }
 
@@ -168,11 +198,11 @@ impl CockpitRig {
         bool,
         bool,
         Option<sim_maplibre::TerrainPatchSnapshot>,
-        Option<sim_scenery::LandingRunwayGeometry>,
+        Option<LandingRunwayGeometry>,
     ) {
         let surface_size = self.surface_size;
         let expanded_px = self.efb_expanded_px(surface_size);
-        let preview_idle = self.preview_is_idle(flight);
+        let (idle, covered) = (self.preview_is_idle(flight), self.dock_covered());
         let Some(maps) = self.maps.as_mut() else {
             return (false, false, None, None);
         };
@@ -188,6 +218,7 @@ impl CockpitRig {
                 sensor_exposures,
                 self.show_cockpit_interior,
             );
+            input.dock_covered = covered;
             #[cfg(test)]
             if let Some(pose) = self.photo_pose {
                 input.articulation = pose;
@@ -199,19 +230,17 @@ impl CockpitRig {
                     self.airport_lighting
                         .evaluate(input.timestamp, record, runway.as_ref(), sky),
                 );
-            self.host.observe_flight(flight);
-            let position = input.vehicle.position_ecef;
-            let geo = sim_geo::ecef_to_geodetic(position);
-            self.host.sample_radios(
-                &mut input.articulation.instrument_needles.analog,
-                position,
-                self.surface.geoid_undulation_m(geo.lat_rad, geo.lon_rad),
+            let panel = &mut input.articulation.instrument_needles.analog;
+            hear_radios(
+                &mut self.host,
+                flight,
+                &input.vehicle,
+                panel,
                 runway.as_ref(),
             );
             if render {
                 let (exposure, interval) =
-                    self.presentation
-                        .schedule(&mut input, flight, preview_idle, maps);
+                    self.presentation.schedule(&mut input, flight, idle, maps);
                 input.sensor_exposures = exposure.as_slice();
                 let frame = maps.render_earth_frame(&input, runway.as_ref())?;
                 self.presentation.submitted(interval, frame);
@@ -241,11 +270,42 @@ impl CockpitRig {
         &self,
         earth: bool,
         profile: Option<sim_scenario::ScenarioProfile>,
-    ) -> Option<sim_scenery::LandingRunwayGeometry> {
+    ) -> Option<LandingRunwayGeometry> {
         let datum = self.supervisor.vertical_datum();
         earth
             .then(|| self.supervisor.active_landing_runway(profile))
             .flatten()
             .map(|rwy| self.surface.runway_datum().touchdown_plane(&rwy, datum))
+    }
+
+    /// The runway end that the tower lands aircraft on where `flight` is.
+    pub(crate) fn runway_in_use(&self, flight: &Flight) -> Option<RunwayInUse> {
+        let earth = flight.world().body() == BodyEllipsoid::WGS84;
+        let end = self.active_landing_runway(earth, flight.profile())?;
+        Some(in_use(&end))
+    }
+}
+
+fn in_use(end: &LandingRunwayGeometry) -> RunwayInUse {
+    RunwayInUse {
+        threshold: end.threshold.into(),
+        true_course_rad: end.true_bearing_rad,
+    }
+}
+
+/// Puts what the navigation receivers of the aircraft at `state` hear on `panel`. Radios
+/// that fail leave their flags up. They must not take the picture down too.
+fn hear_radios(
+    host: &mut StandInPilotageHost,
+    flight: &Flight,
+    state: &VehicleState,
+    panel: &mut Panel,
+    runway: Option<&LandingRunwayGeometry>,
+) {
+    host.observe_flight(flight);
+    if let Err(error) = flight.hear(state, runway.map(in_use), |ether| {
+        host.sample_radios(panel, ether, runway)
+    }) {
+        warn!(%error, "the navigation radios are silent for this frame");
     }
 }

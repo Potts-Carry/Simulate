@@ -1,21 +1,22 @@
 //! The hand-flown Cessna 172 with its autopilot installed: the JSBSim aeroplane under
 //! the Aviate flight controller and Pilotage's host core, the same chain that flies a
-//! mission. The servos stay released, so the pilot's controls fly the aeroplane; the
-//! flight controller runs on the aeroplane's simulated devices and the host waits for a
-//! plan.
+//! mission. The pilot's controls fly the aeroplane while the servos are released, which they
+//! are unless avionics installed in it ask for them; the flight controller runs on the
+//! aeroplane's simulated devices and the host waits for a plan.
 
 use std::fmt;
 use std::sync::Arc;
 
 use glam::DVec3;
+use sim_avionics_bay::{ServoDemand, ServoReport};
 use sim_core::{
     Block, ControlInputs, EngineStartMode, IcingEffects, JsbsimFdmBlock, SystemControls,
     TICKS_PER_SECOND, TickSpan, VehicleState,
 };
 use sim_flight_chain::{
-    C172_PLANNING_BANK_DEG, C172_RATE_HZ, C172Airframe, C172Chain, C172ChainSnapshot, ChainRoute,
-    HostChain, OwnshipFeed, SharedAir, TerminalHoldingPattern, VehicleClass, c172_board_on,
-    c172_pilotage_airframe, c172_sensor_suite,
+    AttitudeServos, C172_PLANNING_BANK_DEG, C172_RATE_HZ, C172Airframe, C172Chain,
+    C172ChainSnapshot, ChainRoute, HostChain, OwnshipFeed, ServoShares, SharedAir,
+    TerminalHoldingPattern, VehicleClass, c172_board_on, c172_pilotage_airframe, c172_sensor_suite,
 };
 use sim_geo::{Geodetic, UtcTime, ecef_to_geodetic};
 use sim_pack::LoadedSyspack;
@@ -47,12 +48,13 @@ fn cycle() -> TickSpan {
 /// A hand-flown C172 on its own control chain.
 pub struct AutopilotC172 {
     chain: C172Chain,
+    servos: AttitudeServos,
 }
 
 /// An [`AutopilotC172`] at one instant. Shared rather than copied: a rewind history holds
 /// many, and the chain it captures carries the host core and the flight controller whole.
 #[derive(Clone)]
-pub struct AutopilotC172Snapshot(Option<Arc<C172ChainSnapshot>>);
+pub struct AutopilotC172Snapshot(Option<Arc<(C172ChainSnapshot, AttitudeServos)>>);
 
 impl fmt::Debug for AutopilotC172Snapshot {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -110,7 +112,7 @@ impl AutopilotC172 {
             .clamp(WMM2025_FIRST_YEAR, WMM2025_LAST_YEAR);
         let air = SharedAir::new(weather.clone());
         let mut airframe = C172Airframe::around(fdm, ControlInputs::default(), air, utc)?;
-        airframe.set_servos_engaged(false);
+        airframe.set_servos(ServoShares::RELEASED);
         let suite = c172_sensor_suite(decimal_year, DEVICE_SEED);
         let board = c172_board_on(airframe, &suite, origin, decimal_year)?;
         let waiting = ChainRoute {
@@ -128,6 +130,7 @@ impl AutopilotC172 {
         };
         Ok(Self {
             chain: HostChain::new(board, &waiting)?,
+            servos: AttitudeServos::default(),
         })
     }
 
@@ -188,11 +191,22 @@ impl AutopilotC172 {
             .set_turbulence_and_icing(turb_ned_m_s, icing);
     }
 
+    /// Does as installed avionics have `asked` of the servos, for the next `dt_s` seconds.
+    pub fn drive_servos(&mut self, asked: &ServoDemand, dt_s: f64) {
+        self.servos.drive(self.chain.board_mut(), asked, dt_s);
+    }
+
+    /// What the servos tell the avionics that drive them.
+    #[must_use]
+    pub fn servo_report(&self) -> ServoReport {
+        self.servos.report(self.chain.board())
+    }
+
     /// The whole chain at this instant. A chain that refuses to be copied leaves a
     /// snapshot that [`Self::restore`] refuses in turn.
     pub(super) fn snapshot(&self) -> AutopilotC172Snapshot {
         match self.chain.snapshot() {
-            Ok(snapshot) => AutopilotC172Snapshot(Some(Arc::new(snapshot))),
+            Ok(snapshot) => AutopilotC172Snapshot(Some(Arc::new((snapshot, self.servos)))),
             Err(err) => {
                 error!(error = %err, "the C172's flight chain refused a snapshot");
                 AutopilotC172Snapshot(None)
@@ -208,7 +222,10 @@ impl AutopilotC172 {
             }
             .into());
         };
-        Ok(self.chain.restore(saved)?)
+        let (chain, servos) = saved.as_ref();
+        self.chain.restore(chain)?;
+        self.servos = *servos;
+        Ok(())
     }
 
     /// The chain, to inspect its host and flight controller.

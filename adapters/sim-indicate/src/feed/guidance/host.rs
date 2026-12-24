@@ -6,14 +6,14 @@
 //! and with nothing reported the HSI shows no deviation rather than a centred
 //! one (ADR-0031).
 
-use glam::DVec3;
 use indicate_instrument_feeder::RawStamp;
 use indicate_instrument_feeder::nav_display::{DeviationScaleProfile, nav_display_state};
 use indicate_instrument_feeder::nav_guidance::{Guidance, NavGuidanceTracker};
 use indicate_instrument_state::{IdentStr, NavData, Stamped};
 use sim_geo::BodyEllipsoid;
 
-use super::{GpsRouteNavGuidance, PilotSelections, RunwayNavGuidance, gps_route_nav, runway_nav};
+use super::receiver::receiver_nav;
+use super::{GpsRouteNavGuidance, PilotSelections, ReceiverNavGuidance, gps_route_nav};
 
 #[cfg(test)]
 mod tests;
@@ -49,8 +49,8 @@ pub enum HostNavGuidance {
         /// [`crate::StateFeed::reset_guidance_clock`].
         now_ms: f64,
     },
-    /// A localizer and glide slope receiver the host has tuned to a runway.
-    RunwayReceiver(RunwayNavGuidance),
+    /// A navigation receiver aboard, whatever it hears.
+    Receiver(ReceiverNavGuidance),
     /// Active GPS / RNAV flight-plan leg guidance presented in magenta (Garmin G5 `GPS` style).
     GpsRoute(GpsRouteNavGuidance),
 }
@@ -76,7 +76,6 @@ pub(in crate::feed) fn host_nav(
     nav: &HostNavGuidance,
     deviation_scale: &DeviationScaleProfile,
     body: &BodyEllipsoid,
-    position_fixed_m: DVec3,
 ) -> Stamped<NavData> {
     match nav {
         HostNavGuidance::None => Stamped::default(),
@@ -88,7 +87,7 @@ pub(in crate::feed) fn host_nav(
             let snapshot = tracker.observe(Some(&(*stamp, *guidance)), *now_ms);
             nav_display_state(snapshot.as_ref(), deviation_scale).unwrap_or_default()
         }
-        HostNavGuidance::RunwayReceiver(receiver) => runway_nav(receiver, body, position_fixed_m),
+        HostNavGuidance::Receiver(receiver) => receiver_nav(receiver),
         HostNavGuidance::GpsRoute(gps) => gps_route_nav(gps, body),
     }
 }

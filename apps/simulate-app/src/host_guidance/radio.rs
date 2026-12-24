@@ -1,44 +1,72 @@
-//! The physical NAV receivers. Each one retains its own tuned frequency
-//! and OBS. Neither receiver changes the GPS leg or commands the autopilot.
+//! The radio stack of the panel: two navigation receivers, a direction finder, a transponder,
+//! and a distance measuring set and marker lamps that need no tuning. Each receiver keeps its
+//! own frequency and OBS. None of them changes the GPS leg or commands the autopilot.
 
-use sim_core::analog::{Panel, Receiver, Sense, Tuning};
-use sim_geo::ecef_to_geodetic;
-use sim_scenery::{
-    LandingRunwayGeometry,
-    radio::{Field, Listener, Reception},
+use sim_core::analog::{DirectionFinder, Distance, MarkerLamps, Panel, Receiver, Sense, Tuning};
+use sim_geo::geodetic_to_ecef;
+use sim_indicate::ReceiverNavGuidance;
+use sim_indicate::analog::bearing_pointer;
+use sim_navaids::{
+    Field, GLIDE_FULL_SCALE_DDM, LOCALIZER_FULL_SCALE_DDM, Listener, MarkerSensitivity,
+    NavReceiver, NavaidError, Reception, direction, lamps, seek_ndb,
 };
+use sim_rf::RfScene;
+use sim_scenery::LandingRunwayGeometry;
+use sim_spacetime::SimInstant;
 
 use super::{StandInPilotageHost, runway_nav};
+use crate::error::AppSimError;
 
 #[cfg(test)]
 mod tests;
+mod transponder;
+
+/// Channels a coarse step of the tuning knob spans.
+const COARSE_STEPS: i16 = 20;
+/// Kilohertz the direction finder tunes: the range of a KR 87.
+const ADF_KHZ: core::ops::RangeInclusive<i32> = 200..=1_799;
 
 /// A knob or key action directed to the active receiver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Switch the controls between NAV1 and NAV2.
+    /// Switch the controls from NAV1 to NAV2, on to the ADF and the transponder, and back.
     Select,
-    /// Step by a signed number of 50 kHz channels.
+    /// Step by a signed number of 50 kHz channels, or 1 kHz on the ADF, where a coarse step
+    /// is 10 kHz. On the transponder a coarse step turns the first digit of the code and a
+    /// fine one the second.
     Tune(i16),
-    /// Step the OBS in degrees.
+    /// Step the OBS in degrees. On the transponder a step of 10 turns the third digit and a
+    /// step of 1 the fourth.
     Course(i16),
-    /// Tune the nearest received VOR once and select its inbound course.
+    /// Tune the nearest received VOR once and select its inbound course. On the ADF, tune
+    /// the strongest beacon. On the transponder, select the code for visual flight.
     Vor,
-    /// Tune the nearest received front-course localizer once.
+    /// Tune the nearest received front-course localizer once. On the transponder, turn the
+    /// function switch on.
     Loc,
-    /// Center on the present inbound course.
+    /// Center on the present inbound course. On the transponder, press the ident button.
     Direct,
     /// Explicitly follow the simulated landing runway.
     Training,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// What the antennas of the aircraft are in: the receivers learn no more than this lets
+/// them hear.
+#[derive(Clone, Copy)]
+pub(crate) struct Ether<'a> {
+    pub(crate) listener: Listener,
+    pub(crate) scene: RfScene<'a>,
+    /// Pressure altitude that the encoder aboard senses, metres.
+    pub(crate) pressure_altitude_m: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 struct Channel {
     tuning: Tuning,
     course: i16,
     seek: Option<bool>,
     direct: bool,
-    locked: Option<[u8; 4]>,
+    set: NavReceiver,
 }
 
 impl Channel {
@@ -47,8 +75,8 @@ impl Channel {
             tuning: Tuning::Vhf(if localizer { 110_100 } else { 113_000 }),
             course: 0,
             seek: Some(localizer),
-            direct: true,
-            locked: None,
+            direct: false,
+            set: NavReceiver::default(),
         }
     }
 
@@ -68,13 +96,9 @@ impl Channel {
                 let offset = (khz as i32 - 108_000 + 50 * i32::from(steps)).rem_euclid(10_000);
                 self.tuning = Tuning::Vhf(108_000 + offset as u32);
                 self.seek = None;
-                self.locked = None;
                 self.direct = false;
             }
-            Command::Vor | Command::Loc => {
-                self.seek = Some(command == Command::Loc);
-                self.direct = true;
-            }
+            Command::Vor | Command::Loc => self.seek = Some(command == Command::Loc),
             Command::Direct => self.direct = true,
             Command::Training => {
                 self.tuning = Tuning::Runway;
@@ -84,15 +108,18 @@ impl Channel {
         }
     }
 
-    fn read(&mut self, listener: Listener, training: Option<Receiver>, selected: bool) -> Receiver {
+    fn read(
+        &mut self,
+        ether: Ether<'_>,
+        training: Option<Receiver>,
+        selected: bool,
+    ) -> Result<Receiver, NavaidError> {
         if let Some(localizer) = self.seek.take() {
-            if let Some(heard) = listener.nearest(localizer) {
+            // The search is a momentary control. A miss disturbs neither a working receiver
+            // nor the pilot's OBS.
+            if let Some(heard) = self.set.seek(localizer, &ether.listener, ether.scene)? {
                 self.tuning = Tuning::Vhf(heard.khz);
-                self.locked = localizer.then_some(heard.ident);
-            } else {
-                // The search is a momentary control. Don't disturb a working
-                // receiver, its reciprocal beam or the pilot's OBS on a miss.
-                self.direct = false;
+                self.direct = true;
             }
         }
         let mut output = Receiver {
@@ -108,11 +135,8 @@ impl Channel {
                     }
                 }
             }
-            Tuning::Vhf(freq) => {
-                if let Some(signal) = listener.receive_locked(freq, self.locked) {
-                    if matches!(signal.field, Field::Localizer { .. }) {
-                        self.locked = Some(signal.ident);
-                    }
+            Tuning::Vhf(khz) => {
+                if let Some(signal) = self.set.listen(khz, &ether.listener, ether.scene)? {
                     if self.direct {
                         self.sync(signal.field.inbound_deg());
                     }
@@ -121,17 +145,31 @@ impl Channel {
             }
             Tuning::Off => {}
         }
-        self.direct = false;
+        // The runway's direction from the local north turns as the aircraft flies, by half a
+        // circle across a pole. The training approach follows it until the pilot turns the OBS.
+        self.direct &= self.tuning == Tuning::Runway;
         output.selected = selected;
         output.course_rad = f32::from(self.course).to_radians();
-        output
+        Ok(output)
+    }
+
+    /// What the distance measuring set finds on this receiver's channel.
+    fn distance(&mut self, ether: Ether<'_>) -> Result<Option<Distance>, NavaidError> {
+        let Tuning::Vhf(khz) = self.tuning else {
+            return Ok(None);
+        };
+        let found = self.set.range(khz, &ether.listener, ether.scene)?;
+        Ok(found.map(|dme| Distance {
+            slant_m: dme.slant_m as f32,
+            closing_m_s: dme.closing_m_s as f32,
+        }))
     }
 
     fn sync(&mut self, course_deg: f64) {
         self.course = (course_deg.round() as i16).rem_euclid(360);
     }
 
-    fn detect(self, receiver: &mut Receiver, signal: Reception) {
+    fn detect(&self, receiver: &mut Receiver, signal: Reception) {
         receiver.ident = signal.ident;
         match signal.field {
             Field::Vor { radial_deg } => {
@@ -148,30 +186,98 @@ impl Channel {
                     Sense::To
                 };
             }
-            Field::Localizer {
-                right_deg, up_deg, ..
-            } => {
+            Field::Localizer { ddm, glide_ddm, .. } => {
                 // The OBS rotates an HSI's course pointer only. It never
                 // redefines a localizer's beam or reverses the KI 209 bar.
                 receiver.sense = Sense::Localizer;
-                receiver.right = Some((right_deg / 2.5) as f32);
-                receiver.up = up_deg.map(|deg| (deg / 0.7) as f32);
+                receiver.right = Some((ddm / LOCALIZER_FULL_SCALE_DDM) as f32);
+                receiver.up = glide_ddm.map(|ddm| (ddm / GLIDE_FULL_SCALE_DDM) as f32);
             }
         }
     }
 }
 
+/// The automatic direction finder's tuning.
+#[derive(Debug, Clone, PartialEq)]
+struct Finder {
+    khz: u32,
+    seek: bool,
+    /// The bearing pointer when it last had a bearing to follow.
+    pointer: Option<(SimInstant, f32)>,
+}
+
+impl Finder {
+    fn command(&mut self, command: Command) {
+        match command {
+            Command::Tune(steps) => {
+                let steps = if steps.abs() < COARSE_STEPS {
+                    steps
+                } else {
+                    steps / 2
+                };
+                let span = ADF_KHZ.end() - ADF_KHZ.start() + 1;
+                let offset = self.khz as i32 - ADF_KHZ.start() + i32::from(steps);
+                self.khz = (ADF_KHZ.start() + offset.rem_euclid(span)) as u32;
+                self.seek = false;
+            }
+            Command::Vor => self.seek = true,
+            _ => {}
+        }
+    }
+
+    fn read(&mut self, listener: &Listener, selected: bool) -> DirectionFinder {
+        if std::mem::take(&mut self.seek) {
+            self.khz = seek_ndb(listener).unwrap_or(self.khz);
+        }
+        let heard = direction(self.khz, listener);
+        let was = self.pointer.filter(|(then, _)| *then <= listener.at);
+        let dt_s = was.map_or(0.0, |(then, _)| {
+            listener.at.duration_since(then).as_seconds()
+        });
+        let bearing_rad = bearing_pointer(
+            heard.map(|adf| adf.relative_bearing_rad as f32),
+            was.map(|(_, at)| at),
+            dt_s,
+        );
+        self.pointer = bearing_rad.map(|at| (listener.at, at));
+        DirectionFinder {
+            khz: self.khz,
+            selected,
+            ident: heard.map(|adf| adf.ident).unwrap_or_default(),
+            bearing_rad,
+        }
+    }
+}
+
+/// The set that the tuning controls act on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Active {
+    #[default]
+    First,
+    Second,
+    Finder,
+    Transponder,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Stack {
     channels: [Channel; 2],
-    second: bool,
+    finder: Finder,
+    transponder: transponder::Head,
+    active: Active,
 }
 
 impl Default for Stack {
     fn default() -> Self {
         Self {
             channels: [Channel::new(true), Channel::new(false)],
-            second: false,
+            finder: Finder {
+                khz: 344,
+                seek: true,
+                pointer: None,
+            },
+            transponder: transponder::Head::default(),
+            active: Active::default(),
         }
     }
 }
@@ -179,19 +285,49 @@ impl Default for Stack {
 impl Stack {
     fn command(&mut self, command: Command) {
         let [first, second] = &mut self.channels;
-        match command {
-            Command::Select => self.second = !self.second,
-            _ if self.second => second.command(command),
-            _ => first.command(command),
+        if command == Command::Select {
+            self.active = match self.active {
+                Active::First => Active::Second,
+                Active::Second => Active::Finder,
+                Active::Finder => Active::Transponder,
+                Active::Transponder => Active::First,
+            };
+            return;
+        }
+        match self.active {
+            Active::First => first.command(command),
+            Active::Second => second.command(command),
+            Active::Finder => self.finder.command(command),
+            Active::Transponder => self.transponder.command(command),
         }
     }
 
-    fn indications(&mut self, listener: Listener, training: Option<Receiver>) -> [Receiver; 2] {
+    /// Reads every set into `panel`. The distance measuring set follows NAV1, as a KN 64 does
+    /// with its switch at RMT.
+    fn read(
+        &mut self,
+        panel: &mut Panel,
+        ether: Ether<'_>,
+        training: Option<Receiver>,
+    ) -> Result<(), AppSimError> {
+        let active = self.active;
         let [first, second] = &mut self.channels;
-        [
-            first.read(listener, training, !self.second),
-            second.read(listener, training, self.second),
-        ]
+        panel.receivers = [
+            first.read(ether, training, active == Active::First)?,
+            second.read(ether, training, active == Active::Second)?,
+        ];
+        panel.dme = first.distance(ether)?;
+        panel.adf = self.finder.read(&ether.listener, active == Active::Finder);
+        let lit = lamps(&ether.listener, MarkerSensitivity::Low);
+        panel.markers = MarkerLamps {
+            outer: lit.outer,
+            middle: lit.middle,
+            inner: lit.inner,
+        };
+        panel.transponder = self
+            .transponder
+            .read(&ether, active == Active::Transponder)?;
+        Ok(())
     }
 }
 
@@ -201,21 +337,15 @@ impl StandInPilotageHost {
         self.radios.command(command);
     }
 
-    /// Sense the two radio fields at the antenna. Use the panel's magnetic
-    /// model for the bug and training approach and the stations' own north
-    /// references for real radials and beams.
+    /// Reads the radios aboard. The bug and the training approach use the panel's magnetic
+    /// model; real radials and beams use the stations' own north references.
     pub(crate) fn sample_radios(
         &mut self,
         panel: &mut Panel,
-        position: glam::DVec3,
-        geoid_m: f64,
+        ether: Ether<'_>,
         runway: Option<&LandingRunwayGeometry>,
-    ) {
-        let geo = ecef_to_geodetic(position);
-        let mut listener = Listener::new(geo, geoid_m);
-        if let Some(rwy) = runway {
-            listener = listener.approach(rwy.true_bearing_rad.to_degrees());
-        }
+    ) -> Result<(), AppSimError> {
+        let geo = ether.listener.position;
         let variation = panel.variation_rad.unwrap_or_default();
         let training = self
             .radios
@@ -224,7 +354,8 @@ impl StandInPilotageHost {
             .any(|c| c.tuning == Tuning::Runway)
             .then(|| {
                 let runway = runway?;
-                let mut head = runway_nav(runway).training_head(position, variation)?;
+                let mut head =
+                    runway_nav(runway).training_head(geodetic_to_ecef(&geo), variation)?;
                 for (dst, src) in head
                     .ident
                     .iter_mut()
@@ -235,12 +366,20 @@ impl StandInPilotageHost {
                 Some(head)
             })
             .flatten();
-        panel.receivers = self.radios.indications(listener, training);
+        self.nav1 = None;
+        self.radios.read(panel, ether, training)?;
+        let [receiver, _] = panel.receivers;
+        self.nav1 = Some(ReceiverNavGuidance {
+            receiver,
+            distance: panel.dme,
+            magnetic: panel.variation_rad.is_some(),
+        });
         panel.bug_rad = self
             .dials
             .heading_bug_deg
             .map(f64::to_radians)
             .or_else(|| runway.map(|r| super::local_runway_course_rad(&geo, r)))
             .map(|h| h as f32 - variation);
+        Ok(())
     }
 }

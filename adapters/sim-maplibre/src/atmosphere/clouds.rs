@@ -26,6 +26,8 @@ const CLOUDS_RAYMARCH_SHADER: &str = concat!(
     include_str!("clouds_raymarch.wgsl"),
     include_str!("lightning.wgsl"),
     include_str!("cloud_field.wgsl"),
+    include_str!("cumulus.wgsl"),
+    include_str!("cumulus_detail.wgsl"),
     include_str!("surface.wgsl")
 );
 const CLOUDS_TEMPORAL_SHADER: &str = concat!(
@@ -282,10 +284,13 @@ fn create_march_bg(
     gpu: &AtmosphereGpu,
     target: &SlotAtmosphereTargets,
 ) -> wgpu::BindGroup {
+    let [cumulus, places] = target.cumulus.map.entries(13);
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo clouds march bg"),
         layout,
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
@@ -374,6 +379,10 @@ fn create_temporal_bg(
                 resource: wgpu::BindingResource::TextureView(&target.cloud_depth_flash_view),
             },
             wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&target.scene_depth_view),
+            },
+            wgpu::BindGroupEntry {
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
             },
@@ -411,9 +420,12 @@ fn march_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         ty: wgpu::BindingType::Sampler(ty),
         count: None,
     };
+    let [cumulus, places] = super::cumulus::layout(13, wgpu::ShaderStages::FRAGMENT);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo clouds march"),
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::FRAGMENT,
@@ -456,6 +468,7 @@ fn temporal_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_2d(1, true),
             tex_2d(2, true),
             tex_2d(3, false),
+            tex_2d(4, false),
             wgpu::BindGroupLayoutEntry {
                 binding: 5,
                 visibility: wgpu::ShaderStages::FRAGMENT,

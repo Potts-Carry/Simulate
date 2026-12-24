@@ -343,10 +343,11 @@ impl TruthSceneMap {
         }
     }
 
-    /// Configures or disables the OTW-only Google Photorealistic 3D Tiles overlay.
+    /// Configures or disables the OTW-only Google Photorealistic 3D Tiles overlay. It stays
+    /// disabled on an engine [for open tiles](crate::SharedMapRuntime::for_open_tiles).
     pub fn set_google_3dtiles(&mut self, config: Option<crate::GoogleTilesConfig>) {
         if let Ok(mut mgr) = self.tiles3d_manager.try_borrow_mut() {
-            mgr.set_config(config);
+            mgr.set_config(config.filter(|_| !self.runtime.open_tiles_only));
         }
     }
 

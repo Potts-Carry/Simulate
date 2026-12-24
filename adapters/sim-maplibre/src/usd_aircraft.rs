@@ -89,6 +89,12 @@ pub enum PartSurface {
         /// Where the picture sits in the atlas.
         uv_rect: [f32; 4],
     },
+    /// A wire of `radius_m`. Where it is thinner than a line of the picture it is drawn a
+    /// line wide and as faint as the share of that line it covers, so it never breaks up.
+    Strand {
+        /// Radius of the wire, metres.
+        radius_m: f32,
+    },
     /// Painted all over in luminous paint glowing `glow_rgb` under the cockpit's lamps.
     Luminous {
         /// Linear colour of the glow.
@@ -109,7 +115,8 @@ pub struct UsdMeshVertex {
     pub occlusion: f32,
     /// Prim-local unit tangent along increasing `u`, `w` bitangent handedness (`±1`).
     pub tangent: [f32; 4],
-    /// Baked daylight through the windows of an enclosed cabin.
+    /// Baked daylight through the windows of an enclosed cabin; outdoors, the sky hidden by
+    /// the airframe itself.
     pub window: WindowLight,
 }
 

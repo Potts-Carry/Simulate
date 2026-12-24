@@ -39,8 +39,8 @@ pub struct MapFrameInput<'a> {
     pub sensor_exposures: &'a [SensorExposureEvent],
     /// Additional views submitted this frame. An unused registered slot is idle.
     pub extra_camera_slots: &'a [(sim_maplibre::ViewSlotId, sim_maplibre::ConformalFrameStamp)],
-    /// The ownship's weather radar, shown on its scopes.
-    pub weather_radar: Option<&'a sim_radar::WeatherRadar>,
+    /// The ownship's storm radars, shown on its screens.
+    pub storm_radars: Option<&'a crate::flight::StormRadars>,
     /// Ownship control surfaces, propeller, gear, and lights.
     pub articulation: AirframeArticulation,
     /// Active window camera in `sim-render` convention.
@@ -53,6 +53,8 @@ pub struct MapFrameInput<'a> {
     pub show_cockpit_interior: bool,
     /// Optional explicit per-tail OpenUSD ownship livery override (`(aircraft_id, livery_id, gen)`).
     pub ownship_livery_override: Option<crate::livery_session::OwnshipLiveryRef<'a>>,
+    /// Something else is drawn where the instrument dock's maps would be seen.
+    pub dock_covered: bool,
     /// Evaluated non-player ground and flying aircraft for `TruthSceneMap`.
     pub npcs: Vec<crate::npc_fleet::EvaluatedNpc>,
     /// Pre-evaluated per-group runway lighting levels (`None` falls back to automatic gating).

@@ -121,27 +121,58 @@ impl MeshBuilder {
         }
     }
 
-    /// Sweeps a continuous round conduit along `points` using parallel-transport frames.
+    /// Sweeps a continuous round conduit along `points` using parallel-transport frames. One
+    /// that ends where it began is a closed ring without a joint.
     pub(crate) fn conduit(&mut self, points: &[Vec3], r: f32, sides: u32) {
-        let mut rings = Vec::with_capacity(points.len());
-        let mut side = Vec3::ZERO;
+        let count = points.len();
+        let closed = count > 3
+            && points
+                .first()
+                .zip(points.last())
+                .is_some_and(|(a, b)| a.distance(*b) < 1e-5);
+        let mut frames: Vec<(Vec3, Vec3)> = Vec::with_capacity(count);
         for (i, &p) in points.iter().enumerate() {
-            let a = points.get(i.saturating_sub(1)).copied().unwrap_or(p);
-            let b = points.get(i.wrapping_add(1)).copied().unwrap_or(p);
+            let (before, after) = match i {
+                _ if closed && (i == 0 || i.wrapping_add(1) == count) => (count - 2, 1),
+                _ => (i.saturating_sub(1), i.wrapping_add(1)),
+            };
+            let a = points.get(before).copied().unwrap_or(p);
+            let b = points.get(after).copied().unwrap_or(p);
             let axis = (b - a).normalize_or(Vec3::Y);
-            side = (side - axis * axis.dot(side)).normalize_or(axis.any_orthonormal_vector());
-            let v = axis.cross(side);
-            rings.push(
+            // Turned with the axis: projecting it instead loses it round a square corner.
+            let side = frames.last().map_or_else(
+                || axis.any_orthonormal_vector(),
+                |&(was, side)| glam::Quat::from_rotation_arc(was, axis) * side,
+            );
+            frames.push((axis, side));
+        }
+        // Carried round a bent ring the frame comes back turned: spread that over the ring.
+        let twist = match (frames.first(), frames.last()) {
+            (Some(&(axis, from)), Some(&(_, to))) if closed => {
+                axis.dot(to.cross(from)).atan2(to.dot(from))
+            }
+            _ => 0.0,
+        };
+        let rings: Vec<Vec<Vec3>> = points
+            .iter()
+            .zip(&frames)
+            .enumerate()
+            .map(|(i, (&p, &(axis, side)))| {
+                let turned = twist * i as f32 / count.saturating_sub(1).max(1) as f32;
+                let v = axis.cross(side);
                 (0..sides)
                     .map(|j| {
-                        let (s, c) = (2.0 * PI * j as f32 / sides as f32).sin_cos();
+                        let (s, c) = (2.0 * PI * j as f32 / sides as f32 + turned).sin_cos();
                         p + (side * c + v * s) * r
                     })
-                    .collect(),
-            );
-        }
+                    .collect()
+            })
+            .collect();
+        let start = self.vertex_count();
         self.loft(&rings, false, Inside::Axis);
-        if let ([start, next, ..], [.., prev, end], Some(first), Some(last)) =
+        if closed {
+            self.weld_ends(start, sides as usize + 1);
+        } else if let ([start, next, ..], [.., prev, end], Some(first), Some(last)) =
             (points, points, rings.first(), rings.last())
         {
             self.polygon(first, *start - *next);
@@ -227,4 +258,33 @@ pub(crate) fn fair_curve(points: &[Vec3], subdivisions: usize) -> Vec<Vec3> {
     }
     out.extend(points.last().copied());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A ring bent out of its plane, as a window frame on a round hull is.
+    #[test]
+    fn a_closed_conduit_meets_itself_without_a_step() {
+        const SIDES: u32 = 9;
+        let ring: Vec<Vec3> = (0..=40_u32)
+            .map(|i| {
+                let a = 2.0 * PI * (i % 40) as f32 / 40.0;
+                let bend = 0.07 * (2.0 * a + 0.4).sin() + 0.03 * (3.0 * a).cos();
+                Vec3::new(bend, 0.2 * a.cos(), 0.3 * a.sin())
+            })
+            .collect();
+        let mut mesh = MeshBuilder::new();
+        mesh.conduit(&ring, 0.01, SIDES);
+        let columns = SIDES as usize + 1;
+        assert_eq!(mesh.vertices.len(), ring.len() * columns, "no end caps");
+        let first = mesh.vertices.iter().take(columns);
+        let last = mesh.vertices.iter().skip(40 * columns);
+        for (a, b) in first.zip(last) {
+            let apart = Vec3::from_array(a.position).distance(Vec3::from_array(b.position));
+            assert!(apart < 2e-5, "{apart} m");
+            assert_eq!(a.normal, b.normal);
+        }
+    }
 }

@@ -320,9 +320,9 @@ def dial_cases(assembly, part, pack, equipment):
 
 
 def nav_bays(assembly, part, receivers):
-    """Fit NAV1 VOR/ILS, NAV2 VOR/LOC, and unpowered vintage ADF indicator."""
+    """Fit the declared radio indicators. Only a course indicator has an OBS knob."""
     glass = assembly.group(FASCIA + "/Glass", "cabin_glass")
-    for i, case in enumerate([*receivers, {"offset_m": (0.19, -0.135)}]):
+    for i, case in enumerate(receivers):
         x, z = case["offset_m"]
         center = DIAL_ORIGIN + x * X + 0.003 * Y + z * Z
         part("Charcoal").box(center, (0.084, 0.012, 0.084), 0.012, 3, bevel=0.002)
@@ -341,9 +341,10 @@ def nav_bays(assembly, part, receivers):
             True,
         )
         glass("CoverGlass").dial(center - 0.0135 * Y, 0.0338)
-        if "profile" in case:
-            path = f"{FASCIA}/Instruments/{case['slot']}/indicator"
-            mount_instrument(assembly, path, center - 0.0075 * Y, 0.034, case)
+        path = f"{FASCIA}/Instruments/{case['slot']}/indicator"
+        mount_instrument(assembly, path, center - 0.0075 * Y, 0.034, case)
+        corners = [(1, -1), (1, 1), (-1, 1)]
+        if "receiver" in case:
             knob(
                 part,
                 center - 0.0325 * (X + Z) - 0.007 * Y,
@@ -351,27 +352,9 @@ def nav_bays(assembly, part, receivers):
                 0.021,
                 (assembly, f"{FASCIA}/Placards/Obs{i}", "OBS"),
             )
-            for u, v in ((1, -1), (1, 1), (-1, 1)):
-                retaining_screw(part, center + 0.034 * (u * X + v * Z) - 0.007 * Y)
-            continue
-
-        part("DisplayOff").bar(center, center - 0.007 * Y, 0.0347, 36)
-        for k in range(36):
-            angle = np.pi * k / 18
-            radial = X * np.sin(angle) + Z * np.cos(angle)
-            tip = center + 0.033 * radial - 0.007 * Y
-            part("Fasteners").bar(
-                tip, tip - radial * (0.005 if k % 3 == 0 else 0.0025), 0.0007, 4
-            )
-        knob(part, center - 0.032 * (X + Z) - 0.007 * Y, 0.0072, 0.019)
-        part("Red").box(center + 0.008 * Z - 0.0075 * Y, (0.032, 0.0015, 0.011), 0.002)
-        assembly.display(
-            FASCIA + f"/Placards/Nav{i}", center - 0.009 * Z - 0.009 * Y, 0.030, 0.010, "ADF"
-        )
-        assembly.display(
-            FASCIA + f"/Placards/Off{i}", center + 0.008 * Z - 0.009 * Y, 0.021, 0.009, "OFF"
-        )
-        for u, v in ((1, -1), (1, 1), (-1, 1)):
+        else:
+            corners.append((-1, -1))
+        for u, v in corners:
             retaining_screw(part, center + 0.034 * (u * X + v * Z) - 0.007 * Y)
 
 
@@ -389,18 +372,26 @@ def radio_stack(assembly, part, radios):
         ("xpdr", 0.052),
         ("dme", 0.048),
     )
+    powered = dict(zip(("nav1", "nav2", "adf", "xpdr", "dme"), radios, strict=True))
     for kind, h in rows:
         z -= h / 2
+        receiver = powered.get(kind)
+        if receiver:
+            screen = FASCIA + f"/Radios/{receiver.capitalize()}"
+            if kind == "xpdr":
+                assembly.display(screen, (x - 0.006, 0.581, z + 0.010), 0.094, 0.0125)
+            else:
+                assembly.display(screen, (x - 0.004, 0.581, z + h * 0.165), 0.118, 0.015)
+            assembly.instruments[screen] = {"profile": "nav-radio", "receiver": receiver}
         part("Radio").box((x, 0.594, z), (0.165, 0.017, h - 0.0022), 0.003, bevel=0.0014)
         # Subtle brushed faceplate divider rail between vintage Silver Crown / ARC trays.
         part("Brushed").box((x, 0.5855, z + h / 2 - 0.0014), (0.161, 0.0012, 0.0012))
 
         if kind == "audio":
-            # Marker-beacon indicator jewels (Outer blue, Middle amber, Inner white).
-            for idx, jewel in enumerate(("JewelBlue", "JewelAmber", "JewelWhite")):
-                jx = x - 0.068 + idx * 0.013
-                part("Brushed").bar((jx, 0.588, z), (jx, 0.583, z), 0.0050, 12)
-                part(jewel).bar((jx, 0.584, z), (jx, 0.581, z), 0.0038, 12)
+            # Marker beacon lamps: outer blue, middle amber, inner white.
+            lamps = FASCIA + "/Radios/MarkerLamps"
+            assembly.display(lamps, (x - 0.062, 0.5850, z), 0.028, 0.028)
+            assembly.instruments[lamps] = {"profile": "marker-lamps"}
             # Audio selector toggle/push switches in upper and lower rows.
             for i in range(7):
                 sx = x - 0.028 + 0.0125 * i
@@ -411,14 +402,9 @@ def radio_stack(assembly, part, radios):
             concentric_radio_knob(part, np.array([x + 0.068, 0.586, z]), 0.0075, 0.0046)
 
         elif kind in ("nav1", "nav2"):
-            idx = 0 if kind == "nav1" else 1
-            receiver = radios[idx]
-            screen = FASCIA + f"/Radios/Head{idx + 1}"
             part("DisplayOff").box((x - 0.004, 0.5845, z + h * 0.165), (0.124, 0.005, h * 0.42), 0.002)
-            assembly.display(screen, (x - 0.004, 0.581, z + h * 0.165), 0.118, 0.015)
-            assembly.instruments[screen] = {"profile": "nav-radio", "receiver": receiver}
             assembly.display(
-                FASCIA + f"/Placards/Receiver{idx + 1}",
+                FASCIA + f"/Placards/Receiver{kind[-1]}",
                 (x + 0.044, 0.584, z - h * 0.25),
                 0.022,
                 0.009,
@@ -435,9 +421,6 @@ def radio_stack(assembly, part, radios):
         elif kind == "xpdr":
             # Vintage KT-76A / RT-359A transponder with 4 mechanical squawk knobs & reply jewel.
             part("DisplayOff").box((x - 0.006, 0.5845, z + 0.010), (0.098, 0.005, 0.015), 0.002)
-            assembly.display(
-                FASCIA + "/Placards/RadioXpdr", (x - 0.006, 0.581, z + 0.010), 0.070, 0.009, "XPDR"
-            )
             # Four mechanical octal squawk tuning knobs along the bottom.
             for i in range(4):
                 kx = x - 0.036 + i * 0.020
@@ -453,15 +436,7 @@ def radio_stack(assembly, part, radios):
             part("JewelAmber").bar((x + 0.058, 0.582, z + 0.010), (x + 0.058, 0.579, z + 0.010), 0.0036, 12)
 
         else:
-            label = "ADF" if kind == "adf" else "DME"
             part("DisplayOff").box((x - 0.005, 0.5845, z + h * 0.16), (0.120, 0.005, h * 0.42), 0.002)
-            assembly.display(
-                FASCIA + f"/Placards/Radio{label}",
-                (x - 0.005, 0.581, z + h * 0.16),
-                0.072,
-                0.009,
-                label,
-            )
             for i in range(5):
                 bx = x - 0.036 + i * 0.016
                 part("Yoke").box((bx, 0.582, z - h * 0.25), (0.011, 0.007, 0.007), 0.001)

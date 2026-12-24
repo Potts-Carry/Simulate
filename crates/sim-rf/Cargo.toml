@@ -1,0 +1,19 @@
+[package]
+name = "sim-rf"
+description = "Radio physics shared by the simulator's radars, radios and navigation aids: antennas, paths, echoes and receiver noise"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam = { workspace = true }
+libm = { workspace = true }
+sim-atmosphere = { workspace = true }
+sim-geo = { workspace = true }
+sim-scenery = { workspace = true }
+thiserror = { workspace = true }
+world-propagation = { workspace = true }

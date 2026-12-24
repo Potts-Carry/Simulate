@@ -46,8 +46,13 @@ fn phase_lobe(mu: f32, g: f32) -> f32 {
 // absorb nothing. A real cloud also loses light through its sides, so the two slow terms
 // sink faster than they do in a slab. That loss is what models its turrets.
 fn scattered_sun(tau: f32, light: Illumination) -> f32 {
-    return light.beam * exp(-3.0 * tau) + light.glow * exp(-0.34 * tau)
-        + light.back * exp(-0.95 * tau) + 0.13 / (1.0 + 0.30 * tau);
+    // Each diffuse lobe falls quickly at first, which rounds the buds on a lit face, and
+    // then slowly, which leaves the holes between them grey instead of black. The slow part
+    // must still die out in the depths. Shade that sunlight leaks into is flat and pale,
+    // and real shade takes its blue and its shape from the sky.
+    let glow = 1.14 * light.glow * (0.6 * exp(-0.42 * tau) + 0.4 * exp(-0.26 * tau));
+    let back = 1.14 * light.back * (0.6 * exp(-0.75 * tau) + 0.4 * exp(-0.42 * tau));
+    return light.beam * exp(-3.0 * tau) + glow + back + 0.16 / (1.0 + 0.45 * tau);
 }
 
 // How far the eye itself is inside dense cloud, where every beam has lost its colour.
@@ -119,8 +124,8 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     // Sea and land return a tenth or so of the daylight that reaches them.
     let ground = vec3<f32>(0.085, 0.10, 0.11) * (direct * max(sun.z, 0.0) * 0.81 + bounce);
     let mist = mist_weight();
-    let far_air = airlight(rd, sun, 1.0);
-    let air = far_air;
+    let far_air = far_airlight(rd, sun);
+    let air = airlight(rd, sun, 1.0);
     let phase = 0.5 + 0.30 * phase_lobe(mu, 0.61) + 0.19 * phase_lobe(mu, -0.32)
         + 0.065 * min(40.0, phase_lobe(mu, 0.90));
     let beam = 0.82 * min(28.0, phase_lobe(mu, 0.86));
@@ -186,7 +191,7 @@ fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: v
 fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) -> f32 {
     // Ambient light penetrates more deeply than the direct beam. Thick
     // pockets are lit mostly by the sky above them.
-    let top_light = 0.303 + 0.163 * local + 0.107 * storm;
+    let top_light = 0.420 + 0.080 * local + 0.020 * storm;
     var sky_access = mix(top_light, 1.0, exp(-tau * 0.28));
     // Two distances distinguish small occluders from a deep recess.
     // The cyclone already models the longer path to the sky aperture.
@@ -194,20 +199,27 @@ fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) ->
     let occlusion = smoothstep(0.58, 2.32, tau) * (1.0 - 0.55 * local)
         * (1.0 - smoothstep(5000.0, 11900.0, distance / falloff));
     if (u_atmo.cam_vel_and_quality.w > 0.5 && occlusion > 0.0) {
-        let near = volume_sample(p + vec3<f32>(0.0, 0.0, 31.0 * falloff), max(11.0, distance * 0.002), 1.0).x;
+        // The side of a tower takes its light from the open air beside it, not from above.
+        // Look out towards the eye, which must be on the open side, and no further than the
+        // smallest billow that shows at this distance.
+        let reach = mix(clamp(0.03 * distance, 6.0, 31.0), 31.0 * falloff, storm);
+        let open_side = normalize(vec3<f32>(0.0, 0.0, 1.0) - (1.0 - storm) * 0.9 * normalize(p));
+        let near = volume_sample(p + open_side * reach, max(6.0, distance * 0.002), 1.0).x;
         var far = near * 0.50;
         if (SINGLE_DECK || u_atmo.field.vortex.x <= 0.0) {
             far = volume_sample(p + vec3<f32>(0.0, 0.0, 135.0 * falloff), max(53.0, distance * 0.0035), 0.0).x;
         }
-        let a = exp(-64.0 * falloff * near);
+        let a = exp(-2.06 * max(reach, 16.0) * near);
         let b = 1.0 / (1.0 + 141.0 * falloff * far);
-        let open = mix(0.37, 0.63, storm) + mix(1.28, 1.01, storm) * a + 0.43 * b;
+        let open = mix(0.58, 0.63, storm) + mix(0.66, 1.01, storm) * a + 0.43 * b;
         sky_access *= mix(1.0, open, occlusion);
     }
     return sky_access;
 }
 
-fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, distance: f32) -> vec4<f32> {
+fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>) -> vec4<f32> {
+    let m = seen.material;
+    let distance = seen.distance_m;
     let h = m.y;
     let storm = m.w * (1.0 - smoothstep(0.38, 0.94, h));
     let altitude = cloud_height(p);
@@ -226,14 +238,16 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     let beam = mix(light.direct, light.mixed, max(smoothstep(1.5, 9.0, tau), storm * inside_storm()));
     let direct = beam * scattered_sun(tau, light) * mix(0.30 + 0.70 * powder, 1.0, rim);
     let sky_access = diffuse_sky(p, m.w, distance, tau, local);
-    let up = (0.20 + 0.80 * h) * sky_access;
+    let up = (0.30 + 0.62 * h) * sky_access;
     var ambient = light.bounce * up + light.ground * (1.0 - h) * (0.45 + 0.55 * local);
+    // A bud that swells out of the shaded side sees more of the sky than the crease beside it.
+    ambient *= clamp(1.0 + 6.0 * seen.relief * smoothstep(0.6, 4.0, tau), 0.55, 1.45);
     // Light wanders far through a tower and leaves by its shaded side, so that side stays
     // brighter and greyer than the sky behind it.
     if (u_atmo.field.vortex.x <= 0.0) {
         ambient += m.w * light.daylight * (0.35 * ambient + 0.055 * light.mixed * (0.45 + 0.55 * h));
     }
-    let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(70.0, 425.0, distance));
+    let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(40.0, 200.0, distance));
     if (inside > 0.0) {
         // The bulk extinction saturates inside dense cores. Resolve the last
         // few tens of metres of diffuse light through wind-advected wisps.
@@ -278,7 +292,7 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
         (1.0 - 0.12 * storm * clear * (1.0 - inner));
     // Fade the local tint over the last few optical depths so the far
     // edge of a high deck blends into the sky along this same ray.
-    let air = mix(light.far_air, near_air, smoothstep(0.016, 0.24, fade));
+    let air = mix(light.far_air, near_air, smoothstep(0.03, 0.62, fade));
     return vec4<f32>(mix(air, source, clarity), flash * fade);
 }
 

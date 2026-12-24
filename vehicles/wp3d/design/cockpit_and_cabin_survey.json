@@ -206,51 +206,51 @@
         170.1
       ],
       "landing_gear_indicator_bl_wl_in": [
-        17.2,
-        172.7
+        17.3,
+        173.9
       ],
       "dials": [
         {
-          "slot": "gyro_horizon",
-          "live": true,
-          "bl_in": -25.2,
-          "wl_in": 170.6
-        },
-        {
-          "slot": "directional_gyro",
-          "live": true,
-          "bl_in": -25.2,
-          "wl_in": 165.8
-        },
-        {
           "slot": "flight_airspeed",
           "live": true,
-          "bl_in": -29.7,
-          "wl_in": 170.9
-        },
-        {
-          "slot": "flight_altimeter",
-          "live": true,
-          "bl_in": -20.7,
-          "wl_in": 170.9
-        },
-        {
-          "slot": "turn_and_bank",
-          "live": true,
-          "bl_in": -29.7,
-          "wl_in": 166.9
-        },
-        {
-          "slot": "flight_vertical_speed",
-          "live": true,
-          "bl_in": -20.7,
-          "wl_in": 166.9
+          "bl_in": -34.3,
+          "wl_in": 167.8
         },
         {
           "slot": "clock",
           "live": true,
-          "bl_in": -33.2,
-          "wl_in": 171.4
+          "bl_in": -22.9,
+          "wl_in": 173.6
+        },
+        {
+          "slot": "captain_angle_of_attack",
+          "live": true,
+          "bl_in": -19.7,
+          "wl_in": 174.15
+        },
+        {
+          "slot": "standby_attitude",
+          "live": true,
+          "bl_in": -16.9,
+          "wl_in": 173.9
+        },
+        {
+          "slot": "flight_vertical_speed",
+          "live": true,
+          "bl_in": -19.6,
+          "wl_in": 171.2
+        },
+        {
+          "slot": "flight_altimeter",
+          "live": true,
+          "bl_in": -19.6,
+          "wl_in": 167.85
+        },
+        {
+          "slot": "captain_radar_altimeter",
+          "live": true,
+          "bl_in": -19.6,
+          "wl_in": 164.5
         },
         {
           "slot": "fuel_qty_left",
@@ -265,124 +265,88 @@
           "wl_in": 163.4
         },
         {
-          "slot": "pilot_rmi",
-          "live": false,
-          "bl_in": -29.7,
-          "wl_in": 162.9
+          "slot": "flap_position",
+          "live": true,
+          "bl_in": 15.3,
+          "wl_in": 170.75
         },
         {
-          "slot": "pilot_radalt",
-          "live": false,
-          "bl_in": -20.7,
-          "wl_in": 162.9
+          "slot": "copilot_angle_of_attack",
+          "live": true,
+          "bl_in": 18.7,
+          "wl_in": 170.9
         },
         {
-          "slot": "pilot_aoa",
-          "live": false,
-          "bl_in": -33.2,
-          "wl_in": 168.6
+          "slot": "copilot_radar_altimeter",
+          "live": true,
+          "bl_in": 15.3,
+          "wl_in": 167.5
         },
         {
-          "slot": "standby_adi",
-          "live": false,
-          "bl_in": -17.8,
-          "wl_in": 172.3
+          "slot": "copilot_airspeed",
+          "live": true,
+          "bl_in": 18.75,
+          "wl_in": 167.9
         },
         {
-          "slot": "standby_asi",
-          "live": false,
-          "bl_in": -17.8,
-          "wl_in": 169.6
+          "slot": "copilot_altimeter",
+          "live": true,
+          "bl_in": 18.75,
+          "wl_in": 164.5
         },
         {
-          "slot": "standby_alt",
-          "live": false,
-          "bl_in": -17.8,
-          "wl_in": 166.9
+          "slot": "air_temperature",
+          "live": true,
+          "bl_in": 18.75,
+          "wl_in": 161.6
         },
         {
-          "slot": "hyd_brake_press",
+          "slot": "copilot_vertical_speed",
+          "live": true,
+          "bl_in": 21.4,
+          "wl_in": 173.9
+        },
+        {
+          "slot": "copilot_clock",
+          "live": true,
+          "bl_in": 24.1,
+          "wl_in": 173.5
+        },
+        {
+          "slot": "copilot_climb_repeater",
+          "live": true,
+          "bl_in": 33.8,
+          "wl_in": 168.2
+        },
+        {
+          "slot": "brake_pressure",
           "live": false,
           "bl_in": 11.8,
           "wl_in": 163.6
         },
         {
-          "slot": "flap_position",
-          "live": false,
-          "bl_in": 15.8,
+          "slot": "directional_gyro",
+          "live": true,
+          "bl_in": -29.7,
           "wl_in": 169.4
         },
         {
-          "slot": "cabin_alt_diff",
-          "live": false,
-          "bl_in": 18.7,
-          "wl_in": 168.4
+          "slot": "gyro_horizon",
+          "live": true,
+          "bl_in": -23.9,
+          "wl_in": 169.4
         },
         {
-          "slot": "copilot_adi",
-          "live": false,
-          "bl_in": 26.6,
-          "wl_in": 170.6
+          "slot": "copilot_situation",
+          "live": true,
+          "bl_in": 23.3,
+          "wl_in": 169.4
         },
         {
-          "slot": "copilot_hsi",
-          "live": false,
-          "bl_in": 26.6,
-          "wl_in": 165.8
-        },
-        {
-          "slot": "copilot_asi",
-          "live": false,
-          "bl_in": 22.1,
-          "wl_in": 170.9
-        },
-        {
-          "slot": "copilot_altimeter",
-          "live": false,
-          "bl_in": 31.1,
-          "wl_in": 170.9
-        },
-        {
-          "slot": "copilot_rmi",
-          "live": false,
-          "bl_in": 22.1,
-          "wl_in": 166.9
-        },
-        {
-          "slot": "copilot_vsi",
-          "live": false,
-          "bl_in": 31.1,
-          "wl_in": 166.9
-        },
-        {
-          "slot": "copilot_turn_slip",
-          "live": false,
-          "bl_in": 31.1,
-          "wl_in": 162.9
-        },
-        {
-          "slot": "copilot_radalt",
-          "live": false,
-          "bl_in": 22.1,
-          "wl_in": 162.9
-        },
-        {
-          "slot": "copilot_clock",
-          "live": false,
-          "bl_in": 34.6,
-          "wl_in": 171.4
-        },
-        {
-          "slot": "fe_oil_monitor",
-          "live": false,
-          "bl_in": 34.6,
-          "wl_in": 168.6
-        },
-        {
-          "slot": "fe_elec_monitor",
-          "live": false,
-          "bl_in": 34.6,
-          "wl_in": 165.8
+          "slot": "copilot_attitude",
+          "live": true,
+          "bl_in": 29.1,
+          "wl_in": 169.4
         }
       ],
       "provenance": "measured: cockpit_01 scaled by its 3.6 in engine column pitch, which follows from the 3-1/8 in cases in cockpit_04",
@@ -491,7 +455,7 @@
         },
         {
           "id": "starboard_overhead",
-          "contents": "4x4 Oil Pressure / Oil Temp / Hydraulic / Gearbox mini-gauge cluster (visible cockpit_02), pressurization & cabin ECS, lighting dimmers"
+          "contents": "Round flush gauges, four across in at least four rows, behind a staggered group of larger pale-rimmed gauges (visible cockpit_01; replaced by a five-row screen in cockpit_02). Assumed engine oil temperature, pressures, quantity and cooler flaps; row of switches aft (cockpit_03)"
         }
       ],
       "overhead_ditching_escape_hatch_fs_in": [

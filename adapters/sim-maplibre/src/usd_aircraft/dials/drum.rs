@@ -309,28 +309,22 @@ pub(super) fn flag_part(
     Some(part)
 }
 
-pub(super) fn bake_strips(
-    faces: &[(usize, &SlotDial)],
+/// The strip behind `dial`'s window, if it has one: a pressure card or a digit
+/// strip, or a heading tape with the rows it needs to unwrap round its drum.
+pub(super) fn bake_strip(
+    dial: &SlotDial,
     lettering: &FaceTable<'_>,
-) -> Vec<Option<(FaceBake, Option<u32>)>> {
-    // A pressure card or digit strip occupies one atlas cell. A
-    // heading tape also needs its row count to unwrap the drum.
-    faces
-        .iter()
-        .map(|(_, slot)| {
-            let drum = if slot.dial.pressure_sector().is_some() {
-                slot.dial.bake_pressure_card(FACE_PX, lettering)
-            } else {
-                bake_drum_strip(&slot.dial, FACE_PX, lettering)
-            }
-            .ok()
-            .flatten();
-            drum.map(|bake| (bake, None)).or_else(|| {
-                let tape = bake_tape_strip(&slot.dial, FACE_PX, lettering)
-                    .ok()
-                    .flatten()?;
-                Some((tape.image, Some(tape.rows)))
-            })
-        })
-        .collect()
+) -> Option<(FaceBake, Option<u32>)> {
+    let drum = if dial.dial.pressure_sector().is_some() {
+        dial.dial.bake_pressure_card(FACE_PX, lettering)
+    } else {
+        bake_drum_strip(&dial.dial, FACE_PX, lettering)
+    };
+    if let Some(bake) = drum.ok().flatten() {
+        return Some((bake, None));
+    }
+    let tape = bake_tape_strip(&dial.dial, FACE_PX, lettering)
+        .ok()
+        .flatten()?;
+    Some((tape.image, Some(tape.rows)))
 }

@@ -1,7 +1,10 @@
 //! Round instrument mounting, failed input and direction conventions.
 
 use super::*;
-use sim_core::analog::{Panel, Receiver, Sense};
+use sim_core::analog::{
+    DirectionFinder, Distance, MarkerLamps, Panel, Receiver, Sense, TransponderHead,
+    TransponderMode, Tuning,
+};
 
 fn motion(drive: Drive, panel: &Panel) -> Option<Pose> {
     Link::new(drive, Input::Nav1, 0.034).pose(panel)
@@ -27,6 +30,10 @@ fn catalogue_bakes_each_painted_layer() -> Result<(), Box<dyn std::error::Error>
     assert!(profile("vor-ils", Input::None).is_none());
     assert!(profile("turn-coordinator", Input::Nav1).is_none());
     assert!(profile("vor-ils", Input::Nav2).is_some());
+    for input in [Input::Adf, Input::Dme, Input::Transponder] {
+        assert!(profile("vor-ils", input).is_none());
+        assert!(profile("adf", input).is_none());
+    }
     Ok(())
 }
 
@@ -121,4 +128,80 @@ fn horizon_tube_and_two_minute_turn_are_independent() {
     );
     assert!(motion(Drive::Ball, &panel).is_some_and(|p| p.right_m < 0. && p.down_m < 0.));
     assert!(motion(Drive::Horizon, &panel).is_some_and(|p| p.rotation_rad < 0. && p.down_m > 0.));
+}
+
+#[test]
+fn each_window_shows_its_own_radio() {
+    let mut panel = Panel {
+        receivers: [
+            Receiver {
+                selected: true,
+                tuning: Tuning::Vhf(108_700),
+                ident: *b"ILSQ",
+                course_rad: 219_f32.to_radians(),
+                ..Receiver::default()
+            },
+            Receiver {
+                tuning: Tuning::Vhf(111_450),
+                ..Receiver::default()
+            },
+        ],
+        adf: DirectionFinder {
+            khz: 344,
+            ident: *b"JA\0\0",
+            ..DirectionFinder::default()
+        },
+        dme: Some(Distance {
+            slant_m: 12.0 * 1_852.0,
+            closing_m_s: -61.733_334,
+        }),
+        ..Panel::default()
+    };
+    assert_eq!(Input::Nav1.readout(&panel), *b">108.70 ILSQ 219");
+    assert_eq!(Input::Nav2.readout(&panel), *b" 111.45 ---- 000");
+    assert_eq!(Input::Adf.readout(&panel), *b"  344   JA   ADF");
+    assert_eq!(Input::Dme.readout(&panel), *b"12.0NM 120KT  6M");
+    assert_eq!(Input::Transponder.readout(&panel), [b' '; 16]);
+    panel.dme = None;
+    assert_eq!(Input::Dme.readout(&panel), *b"--.-NM ---KT --M");
+    panel.transponder = TransponderHead {
+        mode: TransponderMode::Altitude,
+        selected: true,
+        code: [1, 2, 0, 0],
+        flight_level: Some(35),
+        replying: true,
+        identifying: false,
+    };
+    assert_eq!(Input::Transponder.readout(&panel), *b">ALT 035 R  1200");
+    assert_eq!(Input::None.readout(&panel), [b' '; 16]);
+}
+
+#[test]
+fn the_adf_pointer_parks_and_the_lamps_go_dark() -> Result<(), &'static str> {
+    let mut panel = Panel::default();
+    let pointer = |panel: &Panel| motion(Drive::Bearing, panel).map(|p| p.rotation_rad);
+    let lamps = [Drive::OuterMarker, Drive::MiddleMarker, Drive::InnerMarker];
+    assert_eq!(pointer(&panel).ok_or("parked")?.to_degrees(), 90.);
+    assert!(lamps.iter().all(|lamp| motion(*lamp, &panel).is_none()));
+    panel.adf.bearing_rad = Some(5.);
+    panel.markers = MarkerLamps {
+        middle: true,
+        ..MarkerLamps::default()
+    };
+    assert_eq!(pointer(&panel).ok_or("bearing")?, 5.);
+    let lit = lamps.map(|lamp| motion(lamp, &panel).is_some());
+    assert_eq!(lit, [false, true, false]);
+    Ok(())
+}
+
+#[test]
+fn a_bearing_pointer_follows_the_short_way_round() -> Result<(), &'static str> {
+    let at = |deg: f32| Some(deg.to_radians());
+    let turned = |now, prev, dt| bearing_pointer(at(now), prev, dt).map(f32::to_degrees);
+    let through_north = turned(10., at(350.), 0.5).ok_or("pointer")?;
+    assert!((through_north - 2.64).abs() < 0.01, "{through_north}");
+    assert!((turned(10., None, 0.5).ok_or("found")? - 10.).abs() < 1e-4);
+    assert!((turned(10., at(200.), 0.).ok_or("jump")? - 10.).abs() < 1e-4);
+    assert_eq!(bearing_pointer(None, at(10.), 0.5), None);
+    Ok(())
 }

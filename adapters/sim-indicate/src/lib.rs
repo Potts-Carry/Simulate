@@ -31,15 +31,15 @@ pub use air_data::{AirDataReading, AirDataSample, indicated_altitude_m, pressure
 pub use clock::{age_ms, instant_ms};
 pub use dials::{
     ArtworkError, DialError, DialSource, EngineGauges, FaceBake, FixedFace, GaugeIndications,
-    GaugeState, Inclinometer, Lane, OFF_FLAG_TEXT, PanelArtwork, PanelDials, PanelLettering,
-    PointerValues, SlotDial, TapeBake, bake_drum_strip, bake_face, bake_off_flag, bake_placard,
-    bake_placard_with_colors, bake_radio_alphabet, bake_tape_strip,
+    GaugeState, Inclinometer, Lane, LayeredCase, OFF_FLAG_TEXT, PanelArtwork, PanelDials,
+    PanelLettering, PointerValues, SlotDial, TapeBake, bake_drum_strip, bake_face, bake_off_flag,
+    bake_placard, bake_placard_with_colors, bake_radio_alphabet, bake_tape_strip,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{
     AltitudeSource, AutopilotModeSummary, FeedConfig, FlightSample, GpsRouteNavGuidance,
-    HeadingMode, HostFlightGuidance, HostNavGuidance, PilotSelections, RunwayNavGuidance,
-    StateFeed, decode_frame, encode_frame,
+    HeadingMode, HostFlightGuidance, HostNavGuidance, PilotSelections, ReceiverNavGuidance,
+    RunwayNavGuidance, StateFeed, decode_frame, encode_frame,
 };
 pub use frames::{DisplayAxes, LocalLevel};
 pub use indicate_instrument_analog::{
@@ -76,8 +76,9 @@ pub use panel::{
     render_pfd,
 };
 pub use vector_scene::{
-    VECTOR_HUD_DESIGN_HEIGHT, VectorFlightPanels, VectorHudPanel, VectorSceneError,
-    tessellate_scene_cmds, tessellate_scene_cmds_into,
+    GlyphCache, PlacedScene, VECTOR_HUD_DESIGN_HEIGHT, VectorFlightPanels, VectorHudPanel,
+    VectorSceneError, tessellate_placed_scenes_into, tessellate_scene_cmds,
+    tessellate_scene_cmds_into,
 };
 pub use volume::{
     VOLUME_SCENE_BYTES, VolumeInstrument, VolumeRender, apply_volume_gesture, emit_volume_scene,

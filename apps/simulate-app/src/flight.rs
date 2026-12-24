@@ -18,6 +18,7 @@ use crate::weather_rig::WeatherRig;
 use crate::world_surface::WorldSurfaceHandle;
 
 mod airport_spawn;
+mod avionics_bay;
 mod display;
 mod estimate;
 mod free_world;
@@ -37,6 +38,7 @@ mod panel_gauges;
 mod plant_block;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod presentation_tests;
+mod radio_sets;
 mod readouts;
 mod rewind;
 #[cfg(test)]
@@ -62,10 +64,12 @@ use mode::{FreeSpawn, Mode};
 pub use pacing::{PacingMonitor, PacingSession, PacingStats};
 use panel_gauges::PanelGauges;
 pub use plant_block::X500Command;
+use radio_sets::RadioSets;
 pub use readouts::ChainReadout;
 use rewind::{RewindHistory, seconds};
 use sensors::ScenarioSensorClock;
 pub use space_ux::{SpaceHudChrome, SpaceLinkStatus, SpaceReferenceFrame};
+pub use weather_radar::{StormRadarControls, StormRadars};
 
 /// Longest wall-clock gap simulated after a stall (`500 ms`), long enough that a transient
 /// tile-compile frame loses no simulated time, short enough that a backgrounded tab does not
@@ -108,10 +112,12 @@ pub struct Flight {
     liveries: LiverySession,
     npc_fleet: crate::npc_fleet::NpcFleet,
     weather: WeatherRig,
-    /// The aircraft's own weather radar, on types that carry one.
-    radar: Option<sim_radar::WeatherRadar>,
+    /// The sets aboard that hear the world by radio.
+    radio: RadioSets,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
+    /// The avionics installed in the aircraft, and who may install them.
+    bay: avionics_bay::AvionicsBay,
     /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
     gimbal_articulation: [f64; 4],
 }
@@ -182,8 +188,9 @@ impl Flight {
             liveries,
             npc_fleet,
             weather,
-            radar: None,
+            radio: RadioSets::default(),
             page: None,
+            bay: avionics_bay::AvionicsBay::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
@@ -262,7 +269,8 @@ impl Flight {
         self.sync_scenario_npcs(self.profile())?;
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
         self.gauges = PanelGauges::for_flight(self)?;
-        self.fit_weather_radar()?;
+        self.fit_radio_sets()?;
+        self.power_up_avionics();
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = self.capture_checkpoint()

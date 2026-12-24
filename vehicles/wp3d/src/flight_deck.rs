@@ -1,7 +1,7 @@
 //! Three-crew Lockheed WP-3D Orion flight deck (Captain, Co-Pilot, Flight Engineer):
 //! structural cockpit shell, glareshield with four engine fire E-handles, punched main
-//! instrument panel with 26 live Indicate dials, dual 4+4 ganged center pedestal quadrant,
-//! overhead systems and 4x4 oil/hydraulic gauge cluster, dual Lockheed W-yokes and rudder
+//! instrument panel with live dials and displays, dual 4+4 ganged center pedestal quadrant,
+//! overhead systems and engine oil gauges, dual Lockheed W-yokes and rudder
 //! pedals, three crew seats with Captain pilot figure, and engraved placards.
 
 mod controls;
@@ -9,11 +9,14 @@ mod fittings;
 mod glareshield;
 mod levers;
 mod overhead;
+mod overhead_gauges;
 mod panel;
 mod panel_bezels;
+mod panel_displays;
 mod panel_layout;
 mod pedestal;
 mod placards;
+mod seat_rear;
 mod seats;
 mod shell;
 #[cfg(test)]
@@ -88,17 +91,13 @@ pub(crate) fn flight_deck_prims() -> Vec<Wp3dMeshPrim> {
 // --- Shared flight-deck linear PBR material palette ---
 
 /// Matte dark charcoal instrument board (`FS 36118` / classic NOAA finish).
-pub(super) const BOARD_CHARCOAL: Wp3dMaterial = mat([0.042, 0.046, 0.050], 0.14, 0.62);
+pub(super) const BOARD_CHARCOAL: Wp3dMaterial = mat([0.036, 0.042, 0.039], 0.14, 0.62);
 /// Anodized satin black instrument bezel metal.
 pub(super) const BEZEL_BLACK: Wp3dMaterial = mat([0.022, 0.023, 0.026], 0.36, 0.38);
-/// Distinctive Lockheed P-3 orange-red anodized TIT limit bezel ring.
-pub(super) const BEZEL_TIT_ORANGE: Wp3dMaterial = mat([0.52, 0.095, 0.024], 0.28, 0.36);
 /// Matte black dial blank backing (visible only when a display atlas is absent).
 pub(super) const DIAL_BLANK: Wp3dMaterial = mat([0.018, 0.019, 0.022], 0.0, 0.90);
 /// Recessed anti-reflective instrument crystal cover glass.
 pub(super) const COVER_GLASS: Wp3dMaterial = glass([0.82, 0.88, 0.92], 0.05, 0.11);
-/// Tinted translucent acrylic sun visor.
-pub(super) const SUN_VISOR_GLASS: Wp3dMaterial = glass([0.08, 0.18, 0.12], 0.08, 0.42);
 /// Padded vinyl matte-black glareshield coaming and yoke grips.
 pub(super) const COAMING_VINYL: Wp3dMaterial = mat([0.024, 0.024, 0.024], 0.0, 0.93);
 /// Pale cloth laid over the glareshield. Both `cockpit_01` and `cockpit_02` show it far
@@ -116,10 +115,11 @@ pub(super) const MACHINED_ALU: Wp3dMaterial = mat([0.66, 0.68, 0.70], 0.86, 0.24
 pub(super) const CADMIUM: Wp3dMaterial = mat([0.42, 0.41, 0.37], 0.82, 0.34);
 /// Cream enamel of the large elevator trim wheels (`cockpit_05`).
 pub(super) const TRIM_WHEEL_CREAM: Wp3dMaterial = mat([0.48, 0.45, 0.36], 0.0, 0.48);
-/// Worn blue-grey paint of the overhead switch panels (`cockpit_03`).
-pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.050, 0.058, 0.066], 0.05, 0.50);
-/// Yellow-green lit gauge markings (`cockpit_02`).
-pub(super) const GAUGE_LIT: Wp3dMaterial = glowing([0.55, 0.60, 0.22], [0.26, 0.30, 0.07]);
+/// Semi-gloss blue-grey paint of the overhead switch panels. Beside the seats and posts of
+/// `cockpit_01` and `cockpit_02` it is dark; in `cockpit_03` it shines with the sky ahead.
+pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.086, 0.097, 0.101], 0.03, 0.42);
+/// Yellowed clear plastic of the large switch covers (`cockpit_03`).
+pub(super) const SWITCH_COVER: Wp3dMaterial = mat([0.46, 0.38, 0.24], 0.0, 0.30);
 /// Dark coated face of an electronic display.
 pub(super) const PLACARD_BLUE_GLASS: Wp3dMaterial = mat([0.010, 0.013, 0.018], 0.0, 0.16);
 /// Tan/beige phenolic power lever grips (verified on NOAA `N42RF` `cockpit_01`).
@@ -143,9 +143,9 @@ pub(super) const POINTER_WHITE: Wp3dMaterial = mat([0.86, 0.86, 0.82], 0.0, 0.42
 /// Cream sheepskin pilot seat bottom cushion (`cockpit_01`).
 pub(super) const SHEEPSKIN_CREAM: Wp3dMaterial = mat([0.50, 0.48, 0.44], 0.0, 0.94);
 /// Tan-brown padded Hardman seat headrest (`cockpit_01`).
-pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.350, 0.170, 0.058], 0.0, 0.92);
+pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.350, 0.190, 0.085], 0.0, 0.92);
 /// Mahogany-brown hinged crew seat armrests (`cockpit_01`).
-pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.19, 0.065, 0.035], 0.0, 0.62);
+pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.085, 0.027, 0.021], 0.0, 0.50);
 /// Slate-blue woven 5-point seat harness webbing (`cockpit_01`).
 pub(super) const HARNESS_SLATE: Wp3dMaterial = mat([0.115, 0.165, 0.175], 0.0, 0.86);
 /// Olive-drab seatback survival pouch and acoustic curtain folds.
@@ -155,7 +155,7 @@ pub(super) const DECK_WORN: Wp3dMaterial = mat([0.120, 0.094, 0.066], 0.04, 0.70
 /// Dark quilted sidewall pads below the side windows.
 pub(super) const SIDEWALL_PAD: Wp3dMaterial = mat([0.085, 0.090, 0.092], 0.0, 0.74);
 /// Grey quilted headliner vinyl (`cockpit_03`).
-pub(super) const HEADLINER_VINYL: Wp3dMaterial = mat([0.17, 0.17, 0.155], 0.0, 0.58);
+pub(super) const HEADLINER_VINYL: Wp3dMaterial = mat([0.100, 0.100, 0.092], 0.0, 0.58);
 /// Dark grey privacy curtain fabric at `FS 295` cockpit doorway.
 pub(super) const CURTAIN_GREY: Wp3dMaterial = mat([0.09, 0.095, 0.10], 0.0, 0.92);
 /// NOAA Corps royal-navy flight suit fabric (`cockpit_02`).

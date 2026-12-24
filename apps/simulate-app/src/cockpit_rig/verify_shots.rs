@@ -323,7 +323,7 @@ impl VerifyHarness {
                 show_hud: self.rig.shows_conformal_hud(),
                 show_cockpit_interior: self.rig.shows_cockpit_interior(),
                 glance: true,
-                weather_radar: self.flight.radar_controls(),
+                storm_radars: self.flight.radar_controls(),
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,

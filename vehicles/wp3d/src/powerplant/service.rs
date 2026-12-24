@@ -115,7 +115,10 @@ fn add_overwing_exhaust(
     let pipe_rings: Vec<Vec<Vec3>> = [
         (0.22_f32, r_out * 1.02, 0.00_f32),
         (0.08, r_out, 0.04),
+        // Doubled rings keep the cut end of the pipe crisp.
         (0.00, r_out * 0.98, 0.075),
+        (0.00, r_out * 0.98, 0.075),
+        (-0.01, r_in, 0.075),
         (-0.01, r_in, 0.075),
         (0.18, r_in * 0.96, 0.02),
     ]

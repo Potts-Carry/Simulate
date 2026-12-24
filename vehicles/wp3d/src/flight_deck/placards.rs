@@ -5,11 +5,34 @@
 
 use glam::{DVec3, Vec3};
 
+use super::controls::checklist_sheet;
 use super::panel::{BOARD_FACE_OFFSET_M, panel_frame};
 use super::{COAMING_VINYL, GUARD_RED, LAMP_AMBER, Wp3dPlacard};
 use crate::cabin_contract::{COCKPIT_AFT_BULKHEAD_FS_IN, MAIN_PANEL_WL_IN};
 use crate::drawing::{INCH_M, bl_to_x, station_to_m, wl_to_z};
-use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed};
+use crate::mesh::{
+    MeshBuilder, Wp3dControlJoint, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed, mat,
+};
+
+/// Printed paper clipped to both yokes.
+const CHECKLIST_PAPER: Wp3dMaterial = mat([0.60, 0.58, 0.52], 0.0, 0.86);
+/// The two sheets by the pilot they face. Both photographed flight decks carry paper there,
+/// but no legible one; the wording is representative, not a crew's checklist.
+const CHECKLISTS: [(&str, &str); 2] = [
+    (
+        "CaptainChecklist",
+        "BEFORE PENETRATION\n\nCREW BRIEF - COMPLETE\nLOOSE GEAR - STOWED\nHARNESS - LOCKED\n\
+         LF RADAR - ON  TILT SET\nENG ANTI-ICE - AS REQD\nCONT IGNITION - ON\n\
+         AIRSPEED - 210-220 KIAS\nAUTOPILOT - ATT ONLY\nRADAR ALT - SET\n\
+         WIPERS - AS REQD\nCABIN - SECURE",
+    ),
+    (
+        "CoPilotChecklist",
+        "MISSION CARD\n\nPATTERN - FIGURE 4\nALTITUDE - 10000 FT\nLEG - 105 NM\n\
+         INBOUND - NW TO SE\nTURN - LEFT AT LEG END\nDROPS - END MID RMW EYE\n\
+         FIX - CENTER EACH PASS\nALTERNATE - MACDILL\nBINGO FUEL - 14.0",
+    ),
+];
 
 /// Optional sRGB ink override for high-visibility or illuminated WP-3D placards.
 pub(super) const fn stencil_ink_srgb(name: &str) -> Option<[u8; 3]> {
@@ -25,7 +48,29 @@ pub(super) fn all_placards() -> Vec<Wp3dPlacard> {
     let mut out = Vec::with_capacity(12);
     out.extend(panel_and_glareshield_placards());
     out.extend(pedestal_console_and_bulkhead_placards());
+    out.extend(
+        CHECKLISTS
+            .into_iter()
+            .enumerate()
+            .filter_map(|(crew, (name, text))| {
+                let ([centre, right, up], _) = checklist_sheet(crew)?;
+                Some(Wp3dPlacard {
+                    name,
+                    text,
+                    centre_m: centre.to_array(),
+                    right_m: right.to_array(),
+                    up_m: up.to_array(),
+                })
+            }),
+    );
     out
+}
+
+/// What the sheet called `name` rides on: the yoke of its pilot, or nothing.
+fn joints_of(name: &str) -> Vec<Wp3dControlJoint> {
+    let crew = CHECKLISTS.iter().position(|(sheet, _)| *sheet == name);
+    crew.and_then(checklist_sheet)
+        .map_or_else(Vec::new, |(_, joints)| joints.to_vec())
 }
 
 /// Builds a placard lying flush on the 8°-tilted main instrument board at `(bl_in, wl_in)`.
@@ -72,8 +117,8 @@ fn panel_and_glareshield_placards() -> [Wp3dPlacard; 6] {
         on_main_panel(
             "EngineT56Limits",
             "ALLISON T56-A-14 LIMITS\nMAX T/O 4600 SHP / 1077 C TIT\nMAX CONT 4190 SHP / 1010 C TIT\n100 PCT RPM 13820  PROP 1021 RPM",
-            -37.6,
-            164.5,
+            -30.0,
+            165.2,
             3.6,
             1.3,
         ),
@@ -166,6 +211,7 @@ fn placard_backing(name: &str) -> Wp3dMaterial {
     match name {
         "FireEHandleChecklist" | "EmergencyExitDitching" => GUARD_RED,
         "FastenSeatBelt" => LAMP_AMBER,
+        "CaptainChecklist" | "CoPilotChecklist" => CHECKLIST_PAPER,
         _ => COAMING_VINYL,
     }
 }
@@ -181,12 +227,14 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
                 Vec3::from_array(p.right_m),
                 Vec3::from_array(p.up_m),
             );
-            fixed(
+            let mut prim = fixed(
                 &format!("/Wp3d/FlightDeck/Placards/{}", p.name),
                 Wp3dPartRole::DisplaySurface,
                 placard_backing(p.name),
                 mesh,
-            )
+            );
+            prim.control_joints = joints_of(p.name);
+            prim
         })
         .collect()
 }

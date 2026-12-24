@@ -7,12 +7,12 @@ use std::f32::consts::PI;
 use glam::Vec3;
 
 use crate::drawing::bl_to_x;
-use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed, glowing};
+use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, blend_joints, fixed, glowing};
 use crate::stations::{
     ANTIGLARE_MATTE_BLACK, BARE_ALUMINUM, DEICE_BOOT_GREY, NOAA_GULL_GREY, wing_surface_point,
 };
 
-/// Chordwise cosine samples along the wing panels.
+/// Chordwise cosine samples along the wing root fillets.
 pub(crate) const WING_CHORD_STEPS: usize = 30;
 
 const FLAP_INBD_BL: (f32, f32) = (68.0, 162.0);
@@ -41,15 +41,35 @@ pub(crate) fn cosine_us(steps: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Chord fractions common to all wing panels. One cut short for a flap or an aileron stops at
+/// that hinge line, so neighbouring panels meet point to point and no light shows between them.
+fn wing_chord_us() -> Vec<f32> {
+    let mut us = vec![0.0];
+    for (from, to, steps) in [
+        (0.0, AILERON_HINGE_U, 26),
+        (AILERON_HINGE_U, FLAP_HINGE_U, 2),
+        (FLAP_HINGE_U, 1.0, 8),
+    ] {
+        us.extend(
+            cosine_us(steps)
+                .iter()
+                .skip(1)
+                .map(|t| from + (to - from) * t),
+        );
+    }
+    us
+}
+
 fn build_main_wing(prims: &mut Vec<Wp3dMeshPrim>) {
-    let us = cosine_us(WING_CHORD_STEPS);
+    let us = wing_chord_us();
     let mut upper = MeshBuilder::new();
     let mut lower = MeshBuilder::new();
     let mut coves = MeshBuilder::new();
 
     let centre_xs = [bl_to_x(-65.0), 0.0, bl_to_x(65.0)];
-    loft_wing_band(&mut upper, &centre_xs, &us, 1.0, true);
-    loft_wing_band(&mut lower, &centre_xs, &us, 1.0, false);
+    loft_wing_band(&mut upper, &centre_xs, &us, true);
+    loft_wing_band(&mut lower, &centre_xs, &us, false);
+    close_trailing_edge(&mut lower, &centre_xs, wing_surface_point);
 
     let bands: &[(&[f32], Option<f32>)] = &[
         (&[65.0, FLAP_INBD_BL.0], None),
@@ -70,14 +90,19 @@ fn build_main_wing(prims: &mut Vec<Wp3dMeshPrim>) {
         for &(bls, cut_u) in bands {
             let xs: Vec<f32> = bls.iter().map(|&bl| side * bl_to_x(bl)).collect();
             let u_end = cut_u.unwrap_or(1.0);
-            loft_wing_band(&mut upper, &xs, &us, u_end, true);
-            loft_wing_band(&mut lower, &xs, &us, u_end, false);
+            let fixed_us: Vec<f32> = us.iter().copied().filter(|&u| u < u_end + 1e-4).collect();
+            loft_wing_band(&mut upper, &xs, &fixed_us, true);
+            loft_wing_band(&mut lower, &xs, &fixed_us, false);
             if let Some(hinge_u) = cut_u {
                 add_wing_cove(&mut coves, &xs, &us, hinge_u, side);
+            } else {
+                close_trailing_edge(&mut lower, &xs, wing_surface_point);
             }
         }
         cap_wing_tip(&mut upper, side * bl_to_x(598.0), &us, side);
     }
+    blend_joints(&mut [&mut upper]);
+    blend_joints(&mut [&mut lower]);
 
     prims.push(fixed(
         "/Wp3d/Wing/UpperSkin",
@@ -99,12 +124,37 @@ fn build_main_wing(prims: &mut Vec<Wp3dMeshPrim>) {
     ));
 }
 
-fn loft_wing_band(mesh: &mut MeshBuilder, xs: &[f32], us: &[f32], u_end: f32, upper: bool) {
+/// Closes a flat section, given as pairs of points on its two sides, facing `outward`.
+pub(super) fn close_rib(
+    mesh: &mut MeshBuilder,
+    pairs: impl Iterator<Item = [Vec3; 2]>,
+    outward: Vec3,
+) {
+    let rows: Vec<Vec<Vec3>> = pairs.map(Vec::from).collect();
+    if let Some(&point) = rows.first().and_then(|row| row.first()) {
+        mesh.loft_open(&rows, Inside::Point(point - outward));
+    }
+}
+
+/// Closes the blunt trailing edge between the upper and the lower skin along `xs`.
+pub(super) fn close_trailing_edge(
+    mesh: &mut MeshBuilder,
+    xs: &[f32],
+    surface: fn(f32, f32, bool) -> Vec3,
+) {
+    let rows: Vec<Vec<Vec3>> = xs
+        .iter()
+        .map(|&x| vec![surface(x, 1.0, true), surface(x, 1.0, false)])
+        .collect();
+    mesh.loft_open(&rows, Inside::Point(Vec3::new(0.0, 20.0, 0.0)));
+}
+
+fn loft_wing_band(mesh: &mut MeshBuilder, xs: &[f32], us: &[f32], upper: bool) {
     let rows: Vec<Vec<Vec3>> = xs
         .iter()
         .map(|&x| {
             us.iter()
-                .map(|&u| wing_surface_point(x, u * u_end, upper))
+                .map(|&u| wing_surface_point(x, u, upper))
                 .collect()
         })
         .collect();
@@ -126,17 +176,11 @@ fn add_wing_cove(mesh: &mut MeshBuilder, xs: &[f32], us: &[f32], hinge_u: f32, s
 
     for (edge_x, out_sign) in [(xs.first(), side), (xs.last(), -side)] {
         if let Some(&x) = edge_x {
-            let mut rib: Vec<Vec3> = us
+            let rib = us
                 .iter()
-                .map(|&u| wing_surface_point(x, hinge_u + (1.0 - hinge_u) * u, true))
-                .collect();
-            rib.extend(
-                us.iter()
-                    .rev()
-                    .skip(1)
-                    .map(|&u| wing_surface_point(x, hinge_u + (1.0 - hinge_u) * u, false)),
-            );
-            mesh.polygon(&rib, Vec3::X * out_sign);
+                .filter(|&&u| u > hinge_u - 1e-4)
+                .map(|&u| [true, false].map(|upper| wing_surface_point(x, u, upper)));
+            close_rib(mesh, rib, Vec3::X * out_sign);
         }
     }
 }
@@ -148,7 +192,6 @@ fn cap_wing_tip(upper: &mut MeshBuilder, tip_x: f32, us: &[f32], side: f32) {
         .chain(
             us.iter()
                 .rev()
-                .skip(1)
                 .map(|&u| wing_surface_point(tip_x, u, false)),
         )
         .collect();

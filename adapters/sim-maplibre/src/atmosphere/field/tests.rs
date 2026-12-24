@@ -39,6 +39,36 @@ fn peak_extinction_has_finite_limits() {
 }
 
 #[test]
+fn tall_cumulus_is_denser_than_a_shallow_one_or_a_flat_layer() -> Result<(), crate::MapAdapterError>
+{
+    let mut frame = test_frame()?;
+    frame.flight.cloud_count = 1;
+    let mut peak = |kind, depth_m: f32| {
+        frame.flight.clouds = [sim_render::CloudLayerRender {
+            base_m: 1_000.0,
+            top_m: 1_000.0 + depth_m,
+            coverage: 0.4,
+            extinction_per_m: 0.04,
+            kind,
+            ..Default::default()
+        }; 4];
+        let mut field = CloudFieldGpu::default();
+        field.pack_layers(&frame);
+        let [first, ..] = field.extinction;
+        first
+    };
+    let shallow = peak(1, 300.0);
+    let (humble, congestus) = (peak(1, 700.0), peak(1, 2_900.0));
+    // A thin one keeps what the weather gives it.
+    assert!((shallow - 0.043).abs() < 0.002, "{shallow}");
+    assert!(humble > 1.5 * shallow, "{humble}");
+    // Half the light is gone within seven metres of the face of a congestus.
+    assert_eq!(congestus, 0.10);
+    assert_eq!(peak(0, 2_900.0), 0.04);
+    Ok(())
+}
+
+#[test]
 fn packed_extinction_follows_valid_liquid_layers() -> Result<(), crate::MapAdapterError> {
     let mut frame = test_frame()?;
     let mut field = CloudFieldGpu::default();
@@ -264,4 +294,21 @@ fn changing_quality_restarts_accumulation_even_when_cloud_dimensions_match() {
     assert!(high.compatible(&high));
     assert!(!compact.compatible(&high));
     assert!(!high.compatible(&compact));
+}
+
+#[test]
+fn the_accumulated_picture_is_as_fine_as_the_view_up_to_full_hd() {
+    let high = AtmosphereQuality::High;
+    assert_eq!(history_resolution([1280, 720], high), [1280, 720]);
+    assert_eq!(history_resolution([1920, 1080], high), [1920, 1080]);
+    assert_eq!(history_resolution([2560, 1440], high), [1920, 1080]);
+    // Views that trace this many rays already gain nothing from a history of their own.
+    let huge = [5120, 2880];
+    assert_eq!(history_resolution(huge, high), cloud_resolution(huge, high));
+    let compact = AtmosphereQuality::Compact;
+    let size = [1280, 720];
+    assert_eq!(
+        history_resolution(size, compact),
+        cloud_resolution(size, compact)
+    );
 }

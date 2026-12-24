@@ -85,8 +85,9 @@ impl Flight {
             liveries: crate::livery_session::LiverySession::new()?,
             npc_fleet: crate::npc_fleet::NpcFleet::default(),
             weather,
-            radar: None,
+            radio: super::radio_sets::RadioSets::default(),
             page: Some(feed),
+            bay: super::avionics_bay::AvionicsBay::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;

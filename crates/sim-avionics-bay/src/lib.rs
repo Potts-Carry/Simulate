@@ -1,0 +1,31 @@
+//! Where avionics are installed in a simulated aircraft.
+//!
+//! An [`AvionicsMaker`] equips certain aircraft and switches a set of its avionics on in
+//! them. The simulator steps the set at its own period on the flight's clock and gives it
+//! [`Readings`]: what the aircraft's sensors and receivers have at that moment. The set
+//! answers with a [`ServoDemand`], which the aircraft's flight controller flies. Its route,
+//! the keys that stand for its knobs and its faults pass through [`InstalledAvionics`] too.
+//!
+//! The radio aboard is the maker's: a set receives what [`Readings::antenna`] picks up in the
+//! world [`Readings::around`] it, as the aircraft's own receivers do.
+//!
+//! Everything here is a plain type or a trait, so a maker needs none of the simulator's
+//! drawing or flight model.
+
+mod avionics;
+mod fault;
+mod key;
+mod maker;
+mod readings;
+mod route;
+mod servo;
+mod traffic;
+
+pub use avionics::InstalledAvionics;
+pub use fault::Fault;
+pub use key::PanelKey;
+pub use maker::{AvionicsMaker, Ground, PowerOn, Tail};
+pub use readings::{AirData, Readings, StandbyReadings};
+pub use route::RoutePoint;
+pub use servo::{AxisDemand, ServoDemand, ServoReport, TrimSwitch, YokeButtons};
+pub use traffic::HeardTraffic;

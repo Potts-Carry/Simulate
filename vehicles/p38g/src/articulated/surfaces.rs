@@ -2,6 +2,7 @@
 //! terminate on their own hinge line, in the parent surface frame.
 pub(crate) mod fowler;
 mod hardware;
+mod wing_skin;
 use crate::drawing::{INCH_M, y_to_fs};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, part};
 use crate::stations::{
@@ -9,6 +10,7 @@ use crate::stations::{
     RUDDER_HINGE_Y, TAILPLANE_SECTIONS_BL, tailplane_planform_fs, wing_station, wing_surface_point,
 };
 use glam::{DMat4, Vec3};
+pub(crate) use wing_skin::{chord_us, wing_panel};
 
 // AN 01-75F-2 wing stations. Clearances are modelling allowances.
 const INNER: (f32, f32) = (0.50, 69.25 * INCH_M);
@@ -31,70 +33,6 @@ fn hinge(x: f32, aileron: bool) -> f32 {
         0.70
     } else {
         1.0 - FLAP / (le - te)
-    }
-}
-
-pub(crate) fn wing_panel(
-    mesh: &mut MeshBuilder,
-    upper: bool,
-    side: f32,
-    us: &[f32],
-    inside: Inside,
-) {
-    use crate::airframe::WING_GONDOLA_X;
-    use crate::stations::SEMI_SPAN;
-    let bands: &[(&[f32], Option<bool>)] = &[
-        (&[WING_GONDOLA_X, INNER.0], None),
-        (&[INNER.0, 1.35, INNER.1], Some(false)),
-        (&[INNER.1, BOOM_X, OUTER.0], None),
-        (&[OUTER.0, 3.55, OUTER.1], Some(false)),
-        (&[OUTER.1, AILERON.0], None),
-        (&[AILERON.0, 4.80, 6.20, AILERON.1], Some(true)),
-        (
-            &[AILERON.1, 7.50, 7.62, 7.72, 7.80, 7.86, 7.90, SEMI_SPAN],
-            None,
-        ),
-    ];
-    for &(xs, cut) in bands {
-        let rows: Vec<Vec<Vec3>> = xs
-            .iter()
-            .map(|x| {
-                let x = x * side;
-                let end = cut.map_or(1.0, |a| hinge(x, a));
-                us.iter()
-                    .map(|u| wing_surface_point(x, u * end, upper))
-                    .collect()
-            })
-            .collect();
-        mesh.loft_open(&rows, inside);
-        if upper && let Some(a) = cut {
-            let rear: Vec<_> = xs
-                .iter()
-                .map(|x| {
-                    let x = x * side;
-                    let u = hinge(x, a);
-                    vec![
-                        wing_surface_point(x, u, true),
-                        wing_surface_point(x, u, false),
-                    ]
-                })
-                .collect();
-            mesh.loft_open(&rear, Inside::Point(Vec3::Y * 10.0));
-            for (x, sign) in [(xs.first(), side), (xs.last(), -side)] {
-                if let Some(x) = x {
-                    let x = x * side;
-                    let edge = |u: f32, top| {
-                        wing_surface_point(x, hinge(x, a) + (1.0 - hinge(x, a)) * u, top)
-                    };
-                    let rib: Vec<_> = us
-                        .iter()
-                        .map(|&u| edge(u, true))
-                        .chain(us.iter().rev().skip(1).map(|&u| edge(u, false)))
-                        .collect();
-                    mesh.polygon(&rib, Vec3::X * sign);
-                }
-            }
-        }
     }
 }
 

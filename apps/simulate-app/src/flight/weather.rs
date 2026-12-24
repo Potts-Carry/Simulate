@@ -339,6 +339,12 @@ impl Flight {
             .unwrap_or_else(|_| UtcTime::from_unix_seconds(1_780_000_000.0))
     }
 
+    /// The weather's air at `at` now.
+    pub(super) fn air_at(&self, at: &sim_geo::Geodetic) -> AtmosphereSample {
+        let utc = self.weather.effective_utc(self.current_utc_or_epoch());
+        self.sample_weather_at(at, utc)
+    }
+
     fn sample_weather_at(&self, pos: &sim_geo::Geodetic, utc: UtcTime) -> AtmosphereSample {
         self.weather
             .shared()

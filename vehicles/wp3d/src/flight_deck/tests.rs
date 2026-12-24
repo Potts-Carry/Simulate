@@ -8,7 +8,7 @@ use crate::mesh::Wp3dPartRole;
 use crate::tests::assert_inside_skin;
 
 #[test]
-fn flight_deck_covers_all_26_live_indicate_slots_and_4_fixed_displays() {
+fn every_pack_dial_repeater_and_layered_instrument_has_a_face() {
     let prims = flight_deck_prims();
     assert_eq!(wp3d_instrument_pack(), "wp3d-orion");
 
@@ -18,7 +18,6 @@ fn flight_deck_covers_all_26_live_indicate_slots_and_4_fixed_displays() {
         ("flight_vertical_speed", "vertical_speed"),
         ("gyro_horizon", "gyro_horizon"),
         ("directional_gyro", "directional_gyro"),
-        ("turn_and_bank", "turn_and_bank"),
         ("magnetic_compass", "magnetic_compass"),
         ("clock", "clock"),
         ("engine_torque_0", "torque_0"),
@@ -39,6 +38,22 @@ fn flight_deck_covers_all_26_live_indicate_slots_and_4_fixed_displays() {
         ("engine_ff_3", "fuel_flow_3"),
         ("fuel_qty_left", "fuel_qty_left"),
         ("fuel_qty_right", "fuel_qty_right"),
+        ("copilot_airspeed", "airspeed"),
+        ("copilot_altimeter", "altimeter"),
+        ("copilot_vertical_speed", "vertical_speed"),
+        ("copilot_climb_repeater", "vertical_speed"),
+        ("copilot_clock", "clock"),
+        ("copilot_situation", "display"),
+        ("copilot_attitude", "display"),
+        ("standby_attitude", "gauge"),
+        ("captain_radar_altimeter", "gauge"),
+        ("copilot_radar_altimeter", "gauge"),
+        ("captain_angle_of_attack", "gauge"),
+        ("copilot_angle_of_attack", "gauge"),
+        ("flap_position", "gauge"),
+        ("air_temperature", "gauge"),
+        ("brake_pressure", "gauge"),
+        ("gear_position", "gauge"),
     ];
     for (slot, inst) in expected_live {
         let path = format!("/Wp3d/FlightDeck/InstrumentPanel/{slot}/{inst}");
@@ -54,7 +69,6 @@ fn flight_deck_covers_all_26_live_indicate_slots_and_4_fixed_displays() {
     for fixed_key in [
         "weather_radar_ppi",
         "master_caution_annunciator",
-        "gear_and_flap_indicator",
         "afcs_autopilot_panel",
     ] {
         let suffix = format!("/{fixed_key}/empty");

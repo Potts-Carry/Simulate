@@ -49,7 +49,7 @@ pub(crate) use pixel_ratio::pixel_ratio_update;
 pub(crate) use readback::read_texture_rgba_blocking;
 pub(crate) use svs_dem::sample_point_msl;
 pub(crate) use tile_json::resolve_or_strip_tile_json;
-pub use tile_json::{cache_tile_json, prefetch_tile_json};
+pub use tile_json::{cache_tile_json, is_tile_json_cached, prefetch_tile_json};
 pub use truth::{
     AircraftInstance, CelestialDisc, CelestialEarthShadow, CelestialSkyInput, CelestialStar,
     CelestialTwilight, TruthSceneConfig, TruthSceneFrame, TruthSceneMap, TruthSlotMask,
@@ -63,6 +63,7 @@ pub struct SharedMapRuntime {
     shared_assets: SharedMapAssets,
     tier: CockpitDeviceTier,
     color_format: wgpu::TextureFormat,
+    open_tiles_only: bool,
     #[cfg(not(target_arch = "wasm32"))]
     tokio_runtime: Arc<tokio::runtime::Runtime>,
 }
@@ -97,9 +98,21 @@ impl SharedMapRuntime {
             shared_assets,
             tier,
             color_format,
+            open_tiles_only: false,
             #[cfg(not(target_arch = "wasm32"))]
             tokio_runtime,
         })
+    }
+
+    /// The same engine for whoever is to draw maps of its own but never imagery that may
+    /// only be looked at: no scene built on it, or on a copy of it, takes a configuration of
+    /// Google Photorealistic 3D Tiles, and it has no way back to this engine.
+    #[must_use]
+    pub fn for_open_tiles(&self) -> Self {
+        Self {
+            open_tiles_only: true,
+            ..self.clone()
+        }
     }
 
     /// Host `wgpu` handles shared by all map worlds.
@@ -232,6 +245,7 @@ pub(crate) fn validate_size(width: u32, height: u32) -> Result<PhysicalSize, Map
 pub(super) fn instrument_plugins_for(
     mode: InstrumentMapMode,
     tier: CockpitDeviceTier,
+    draped: bool,
 ) -> Vec<Box<dyn Plugin<HeadlessEnvironment>>> {
     use maplibre::{
         background::BackgroundPlugin,
@@ -239,27 +253,33 @@ pub(super) fn instrument_plugins_for(
         map::{RenderPlugin, TerrainPlugin},
         overlay::OverlayPlugin,
         raster::{DefaultRasterTransferables, RasterPlugin},
+        sdf::SdfPlugin,
         terrain::transferables::DefaultDemTransferables,
         vector::{DefaultVectorTransferables, VectorPlugin},
     };
-    match mode {
-        InstrumentMapMode::Conformal3d { .. } => vec![
-            Box::new(RenderPlugin),
-            Box::new(BackgroundPlugin),
-            Box::new(TerrainPlugin::<DefaultDemTransferables>::default()),
-            Box::new(PolarElevationsPlugin(EARTH_POLAR_ELEVATIONS)),
-            Box::new(OverlayPlugin),
-        ],
-        InstrumentMapMode::Chart2d { .. } => vec![
-            Box::new(RenderPlugin),
-            Box::new(BackgroundPlugin),
-            Box::new(RasterPlugin::<DefaultRasterTransferables>::default()),
-            Box::new(VectorPlugin::<DefaultVectorTransferables>::default()),
-            Box::new(HillshadePlugin),
-            Box::new(TerrainPlugin::<DefaultDemTransferables>::default()),
-            Box::new(DrapeBudgetPlugin(tier.otw_drape_budget())),
-            Box::new(PolarElevationsPlugin(EARTH_POLAR_ELEVATIONS)),
-            Box::new(OverlayPlugin),
-        ],
+    let (flat_layers, labels) = match mode {
+        InstrumentMapMode::Conformal3d { .. } => (draped, false),
+        InstrumentMapMode::Chart2d { labels, .. } => (true, labels),
+    };
+    let mut plugins: Vec<Box<dyn Plugin<HeadlessEnvironment>>> =
+        vec![Box::new(RenderPlugin), Box::new(BackgroundPlugin)];
+    if flat_layers {
+        plugins.push(Box::new(
+            RasterPlugin::<DefaultRasterTransferables>::default(),
+        ));
+        plugins.push(Box::new(
+            VectorPlugin::<DefaultVectorTransferables>::default(),
+        ));
+        plugins.push(Box::new(HillshadePlugin));
     }
+    if labels {
+        plugins.push(Box::new(SdfPlugin::<DefaultVectorTransferables>::default()));
+    }
+    plugins.push(Box::new(TerrainPlugin::<DefaultDemTransferables>::default()));
+    if flat_layers {
+        plugins.push(Box::new(DrapeBudgetPlugin(tier.otw_drape_budget())));
+    }
+    plugins.push(Box::new(PolarElevationsPlugin(EARTH_POLAR_ELEVATIONS)));
+    plugins.push(Box::new(OverlayPlugin));
+    plugins
 }

@@ -298,10 +298,13 @@ fn create_combine_bg(
 ) -> wgpu::BindGroup {
     let scene_depth = &target.scene_depth_view;
     let [_, cloud_view] = target.cloud_history();
+    let [cumulus, places] = target.cumulus.map.entries(13);
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo combine bg"),
         layout,
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {

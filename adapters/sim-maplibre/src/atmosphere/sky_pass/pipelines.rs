@@ -4,6 +4,8 @@ use std::num::NonZeroU64;
 
 use super::super::gpu::UNIFORM_BYTES;
 
+/// Depth of the nearest surface in a pixel and the share of the pixel that it covers.
+pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
 const DEPTH_RESOLVE_MS_SHADER: &str = include_str!("../depth_resolve_ms.wgsl");
 const DEPTH_RESOLVE_1X_SHADER: &str = include_str!("../depth_resolve_1x.wgsl");
 const SKY_TERRAIN_SHADER: &str = concat!(
@@ -15,7 +17,8 @@ const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../terrain_material.wgsl"),
     include_str!("../sky_terrain.wgsl"),
     include_str!("../lightning.wgsl"),
-    include_str!("../cloud_field.wgsl")
+    include_str!("../cloud_field.wgsl"),
+    include_str!("../cumulus.wgsl")
 );
 const BLIT_SRGB_SHADER: &str = include_str!("../blit_srgb.wgsl");
 
@@ -177,7 +180,7 @@ fn build_depth_resolve(
         "atmo depth resolve",
         &pipe_layout,
         &module,
-        wgpu::TextureFormat::R32Float,
+        DEPTH_FORMAT,
         1,
     );
     (layout, pipe)
@@ -211,9 +214,12 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         count: None,
     };
     let [depth, compare] = super::super::sunlight::layout(11, wgpu::ShaderStages::FRAGMENT);
+    let [cumulus, places] = super::super::cumulus::layout(15, wgpu::ShaderStages::FRAGMENT);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo sky terrain"),
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::FRAGMENT,

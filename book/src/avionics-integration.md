@@ -94,7 +94,7 @@ The host owns tuning and OBS selections. Each frame, the two receivers
 publish lateral error, glide error and their validity separately. The HSI
 rotates its deviation bar into the course frame. The independent VOR/ILS
 indicator keeps its needles in the case frame. Both can read the same
-receiver. See [pilot controls](flying.md#flying-the-mechanical-172s-panel).
+receiver. See [pilot controls](flying.md#flying-the-mechanical-172-panels).
 
 ### Options for later discussion
 

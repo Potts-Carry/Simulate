@@ -293,7 +293,7 @@ impl Default for MenuStatus {
                 show_hud: true,
                 show_cockpit_interior: true,
                 glance: true,
-                weather_radar: None,
+                storm_radars: None,
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
@@ -323,6 +323,6 @@ pub struct CockpitStatus {
     pub show_cockpit_interior: bool,
     /// Whether a touch glance returns to the nose automatically.
     pub glance: bool,
-    /// The weather radar's panel, on a type that carries one.
-    pub weather_radar: Option<sim_radar::RadarControls>,
+    /// The storm radars' panels, on a type that carries them.
+    pub storm_radars: Option<crate::flight::StormRadarControls>,
 }

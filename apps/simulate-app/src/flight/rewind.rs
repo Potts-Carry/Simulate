@@ -10,15 +10,16 @@ use std::collections::VecDeque;
 
 use sim_apollo::CockpitInstrumentPanel;
 use sim_core::{ControlInputs, SimInstant, TimelineCheckpoint};
-use sim_radar::WeatherRadar;
 use sim_scenario::{ScenarioError, ScenarioSnapshot};
 use sim_universe::UniverseCheckpoint;
 
 use tracing::info;
 
 use super::Flight;
+use super::avionics_bay::{AvionicsBay, Fitted};
 use super::mode::Mode;
 use super::plant_block::PlantBlockSnapshot;
+use super::radio_sets::RadioSets;
 use crate::error::AppSimError;
 use crate::sensor_bus::OnboardSensorBus;
 
@@ -56,17 +57,19 @@ pub(super) struct FlightCheckpoint {
     at: SimInstant,
     state: CheckpointState,
     sensors: OnboardSensorBus,
-    /// Shares its painted radials with the live set and the other checkpoints.
-    radar: Option<WeatherRadar>,
+    /// Share their painted rays with the live sets and the other checkpoints.
+    radio: RadioSets,
+    avionics: Option<Fitted>,
 }
 
 impl FlightCheckpoint {
-    /// Captures `mode`, its onboard `sensors` and `radar` at the mode's current
-    /// instant, or `None` while the free-flight ownship has no session to checkpoint.
+    /// Captures `mode`, its onboard `sensors`, `radio` sets and avionics `bay` at the mode's
+    /// current instant, or `None` while the free-flight ownship has no session to checkpoint.
     fn capture(
         mode: &Mode,
         sensors: &OnboardSensorBus,
-        radar: Option<&WeatherRadar>,
+        radio: &RadioSets,
+        bay: &AvionicsBay,
     ) -> Option<Self> {
         match mode {
             Mode::Free { world, panel, .. } => {
@@ -80,7 +83,8 @@ impl FlightCheckpoint {
                         panel: panel.clone(),
                     },
                     sensors: *sensors,
-                    radar: radar.cloned(),
+                    radio: radio.clone(),
+                    avionics: bay.saved(),
                 })
             }
             Mode::Scenario(run) => Some(Self {
@@ -90,7 +94,8 @@ impl FlightCheckpoint {
                     universe: Box::new(run.checkpoint_universe()),
                 },
                 sensors: *sensors,
-                radar: radar.cloned(),
+                radio: radio.clone(),
+                avionics: bay.saved(),
             }),
             // A spaceflight keeps no rewind history.
             Mode::Space(_) => None,
@@ -300,7 +305,15 @@ impl Flight {
         }
         let now_s = seconds(self.now());
         let shown = self.history.scrub_by_seconds(delta_s, now_s);
-        let moved = restore((&mut self.mode, &mut self.sensors, &mut self.radar), shown)?;
+        let moved = restore(
+            (
+                &mut self.mode,
+                &mut self.sensors,
+                &mut self.radio,
+                &mut self.bay,
+            ),
+            shown,
+        )?;
         self.after_restore(moved)
     }
 
@@ -309,7 +322,15 @@ impl Flight {
     pub fn scrub_to_fraction(&mut self, fraction: f64) -> Result<bool, AppSimError> {
         self.pin_live_head();
         let shown = self.history.scrub_to_fraction(fraction);
-        let moved = restore((&mut self.mode, &mut self.sensors, &mut self.radar), shown)?;
+        let moved = restore(
+            (
+                &mut self.mode,
+                &mut self.sensors,
+                &mut self.radio,
+                &mut self.bay,
+            ),
+            shown,
+        )?;
         self.after_restore(moved)
     }
 
@@ -317,7 +338,15 @@ impl Flight {
     /// returns whether it moved.
     pub fn scrub_to_live(&mut self) -> Result<bool, AppSimError> {
         let shown = self.history.scrub_to_live();
-        let moved = restore((&mut self.mode, &mut self.sensors, &mut self.radar), shown)?;
+        let moved = restore(
+            (
+                &mut self.mode,
+                &mut self.sensors,
+                &mut self.radio,
+                &mut self.bay,
+            ),
+            shown,
+        )?;
         self.after_restore(moved)
     }
 
@@ -346,7 +375,7 @@ impl Flight {
 
     /// The flight as it is now, if it keeps a rewind history.
     pub(super) fn capture_checkpoint(&self) -> Option<FlightCheckpoint> {
-        FlightCheckpoint::capture(&self.mode, &self.sensors, self.radar.as_ref())
+        FlightCheckpoint::capture(&self.mode, &self.sensors, &self.radio, &self.bay)
     }
 
     fn pin_live_head(&mut self) {
@@ -367,7 +396,12 @@ impl Flight {
 
 /// Puts the flight's parts back to `checkpoint`; returns whether there was one.
 fn restore(
-    (mode, sensors, radar): (&mut Mode, &mut OnboardSensorBus, &mut Option<WeatherRadar>),
+    (mode, sensors, radio, bay): (
+        &mut Mode,
+        &mut OnboardSensorBus,
+        &mut RadioSets,
+        &mut AvionicsBay,
+    ),
     checkpoint: Option<&FlightCheckpoint>,
 ) -> Result<bool, AppSimError> {
     let Some(checkpoint) = checkpoint else {
@@ -375,6 +409,7 @@ fn restore(
     };
     checkpoint.restore_into(mode)?;
     *sensors = checkpoint.sensors;
-    radar.clone_from(&checkpoint.radar);
+    radio.clone_from(&checkpoint.radio);
+    bay.restore(checkpoint.avionics.as_ref());
     Ok(true)
 }

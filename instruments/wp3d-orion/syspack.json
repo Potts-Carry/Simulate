@@ -6,16 +6,16 @@
   "kind": "InstrumentPack",
   "assets": {
     "PROVENANCE.md": {
-      "sha256": "1e4081e752a14b04cbd00638da88ef2a0522665caac18a026f9a0f6837de0e0f",
-      "size_bytes": 12113
+      "sha256": "3a1aac835d361ee308f1e92c738dd592dde815fc4f2cefe9ac64601cb4c70db7",
+      "size_bytes": 15073
     },
     "artwork.json": {
-      "sha256": "d36585e83af2699b1a13ca166413d46eb268b4b11270dd1ee443e7f96fe4e0e8",
-      "size_bytes": 65988
+      "sha256": "7e2d00e18e7ebcae67b5b990d15e10d009bdc3a48802d5be2f976cb82445a927",
+      "size_bytes": 152214
     },
     "instruments.json": {
-      "sha256": "758dfedbbfeca5b1b00448c8ab8e8f432d817f00bc1a35e188c40b05ecfd4da8",
-      "size_bytes": 78175
+      "sha256": "c5c7150d8623ee477d1d342c6730b287f59b69d1d182a234a81b87557e4b243b",
+      "size_bytes": 83561
     }
   },
   "components": [

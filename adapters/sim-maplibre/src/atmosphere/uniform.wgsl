@@ -17,9 +17,12 @@ struct CloudField {
     vortex: vec4<f32>,  // top (0 when inactive), intensity, spin, base
     cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
     cells: array<Cell, 2>,
-    sampling: vec4<u32>, // history dimensions, valid frame count, interleaved rays
+    sampling: vec4<u32>, // ray dimensions, valid frame count, interleaved rays
     extinction: vec4<f32>, // peak liquid-equivalent extinction per deck (1/m)
     eye_cloud: vec4<f32>, // central cover, base, top, peak extinction (1/m)
+    cumulus: vec4<f32>, // index of the deck in the cumulus table, or -1
+    cumulus_east: vec4<f32>, // EN and up to metres east of the corner of the table
+    cumulus_north: vec4<f32>,
 };
 
 struct AtmosphereUniform {
@@ -104,6 +107,18 @@ fn screen_column(packed: i32, row: CloudRow) -> i32 {
 
 fn packed_column(x: i32, row: CloudRow) -> i32 {
     return x / 2 + select(0, row.split, (x & 1) != row.parity);
+}
+
+// Even steps over the unit square that never repeat.
+fn ray_shift(turn: u32) -> vec2<f32> {
+    return fract(vec2<f32>(0.75487767, 0.56984029) * f32(turn)) - 0.5;
+}
+
+// Shift the rays inside their texel from frame to frame, so the history gathers detail
+// between them. Both columns of the interleaved pattern visit every offset.
+fn ray_offset() -> vec2<f32> {
+    if (u_atmo.field.sampling.w == 0u || u_atmo.cam_vel_and_quality.w < 0.5) { return vec2<f32>(0.0); }
+    return ray_shift(u32(u_atmo.field.origin.w) >> 1u);
 }
 
 // Both reconstruction passes should ignore a terrain silhouette behind

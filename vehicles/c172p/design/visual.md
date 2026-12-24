@@ -47,7 +47,7 @@ cockpit rather than a later fuel-injected 172S:
   matching the O-320-D2J). The [172P installation](analog_panel.json) adds
   layered Indicate plates (`pictorial-attitude` with 0.73 aperture,
   `slaved-hsi` on `NAV1`, `turn-coordinator`, plus `vor-ils` on `NAV1` and
-  `vor-loc` on `NAV2`) for 14 live 3D dials and 2 live NAV radio readouts.
+  `vor-loc` on `NAV2`) for 15 live 3D dials and 4 live radio readouts.
 - **1980s C172P powerplant and flap hardware**:
   - **Carburetor heat (`CARB HEAT`)** push-pull knob immediately left of the
     throttle (absent on the fuel-injected 172S).
@@ -58,11 +58,12 @@ cockpit rather than a later fuel-injected 172S:
   - **Split-flap preselector (`FLAPS 0 / 10 / 20 / 30`)**: white airfoil-shaped
     preselector lever in a four-detent notched quadrant reflecting the 172P's
     30° flap limit (`flap_selector`).
-  - **Vintage 1980s avionics stack**: top audio panel with O/M/I marker-beacon
-    jewels and toggle selectors, twin live NAV/COM heads (`NAV1` / `NAV2`) with
-    dual-concentric knurled MHz/kHz tuning knobs and transfer buttons, vintage
-    ADF receiver, KT-76A / RT-359A transponder with four mechanical squawk
-    selector knobs and reply lamp, and lower DME tray.
+  - **Vintage 1980s avionics stack**: top audio panel with live O/M/I marker
+    lamps and toggle selectors, twin live NAV/COM heads (`NAV1` / `NAV2`) with
+    dual-concentric knurled MHz/kHz tuning knobs and transfer buttons, live ADF
+    receiver, KT-76A / RT-359A transponder with a live window, four mechanical
+    squawk selector knobs and reply jewel, and live DME below. The ADF drives the
+    bearing pointer under the two course indicators.
   - **Center pedestal and floor**: sculpted trim pedestal with knurled elevator
     trim wheel and `ELEV TRIM` takeoff-band indicator (`trim_elevator`), floor
     rotary fuel selector (`LEFT / BOTH / RIGHT`), and handheld mic hanger.

@@ -164,11 +164,24 @@ fn level_ground_points_straight_up_and_a_slope_tilts_away_from_the_rise() {
 }
 
 #[test]
+fn heights_alone_are_those_of_the_full_sample() {
+    let datum = CatalogVerticalDatum::OrthometricMslEgm96;
+    let world = AuthoritativeWorldSurface::earth_with_catalog(flat_catalog(37.5, datum));
+    let point = tile_centre();
+    let full = world.sample_surface(&point).unwrap().unwrap();
+    assert_eq!(
+        world.surface_heights(&point),
+        Ok(Some((full.ellipsoidal_height_m, full.orthometric_msl_m)))
+    );
+}
+
+#[test]
 fn uncovered_ground_is_unknown_until_a_fallback_is_given() {
     let empty = AuthoritativeWorldSurface::earth(CatalogVerticalDatum::OrthometricMslEgm96);
     let point = Geodetic::from_degrees(10.0, 10.0, 500.0);
     assert_eq!(empty.sample_surface(&point), Ok(None));
     assert_eq!(empty.agl_clearance_m(&point), Ok(None));
+    assert_eq!(empty.surface_heights(&point), Ok(None));
 
     let fallback = empty.with_fallback_elevation_m(100.0);
     let sample = fallback.sample_surface(&point).unwrap().unwrap();

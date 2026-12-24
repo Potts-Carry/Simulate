@@ -36,6 +36,15 @@ pub enum AppSimError {
     /// The aircraft's weather radar could not sweep.
     #[error("the weather radar failed")]
     WeatherRadar(#[from] sim_radar::RadarError),
+    /// The radio navigation receivers could not listen.
+    #[error("the navigation radios failed")]
+    NavigationRadio(#[from] sim_navaids::NavaidError),
+    /// The drone's radio link could not be worked out.
+    #[error("the X500's radio link failed")]
+    Datalink(#[from] sim_rf::RfError),
+    /// The transponder or the traffic receiver could not listen.
+    #[error("the transponder band failed")]
+    Transponder(#[from] sim_transponder::TransponderError),
     /// The flight's start time is outside the time-scale record.
     #[error("the flight clock could not name a time")]
     Time(#[from] TimeError),

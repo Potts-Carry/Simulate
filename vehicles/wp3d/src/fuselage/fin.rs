@@ -7,12 +7,12 @@
 
 use glam::Vec3;
 
-use super::wing_empennage::cosine_us;
+use super::wing_empennage::{close_rib, cosine_us};
 use crate::drawing::{
     RUDDER_HINGE_FS_IN, VTAIL_CAP_WL_IN, VTAIL_ROOT_WL_IN, VTAIL_TIP_THEO_WL_IN, fs_to_y, wl_to_z,
     y_to_fs,
 };
-use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
+use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, blend_joints, fixed};
 use crate::stations::{
     DEICE_BOOT_GREY, NOAA_GULL_GREY, NOAA_WHITE, dorsal_curve, fin_leading_edge_fs, vtail_station,
     vtail_surface_point,
@@ -39,10 +39,14 @@ pub(super) fn vertical_fin_prims() -> Vec<Wp3dMeshPrim> {
         fairing.iter_mut().for_each(|row| row.reverse());
         dorsal.loft_open(&fairing, inside);
         fin.loft_open(&skin_rows(&low_wls, &us, side, FAIRING_END_U, 1.0), inside);
-        fin.loft_open(&skin_rows(&high_wls, &us, side, 0.0, 1.0), inside);
+        // Divided as below, so that the two halves of the fin meet point to point.
+        for (u0, u1) in [(0.0, FAIRING_END_U), (FAIRING_END_U, 1.0)] {
+            fin.loft_open(&skin_rows(&high_wls, &us, side, u0, u1), inside);
+        }
     }
     build_rudder_cove(&mut coves);
-    build_tip_cap(&mut fin, &us);
+    build_tip_cap(&mut fin, &cap_chord_us(&us));
+    blend_joints(&mut [&mut fin, &mut dorsal]);
     vec![
         exterior("/Wp3d/Empennage/VerticalTail", NOAA_WHITE, fin),
         exterior(
@@ -74,6 +78,21 @@ fn fairing_waterlines() -> Vec<f32> {
     wls
 }
 
+/// The nose half of a cosine row keeps its fine spacing at the leading edge.
+fn nose_spacing(t: f32) -> f32 {
+    t * t * (2.0 - t)
+}
+
+/// Chord fractions of the tip cap: those of the fin below it, and on over the rudder.
+fn cap_chord_us(us: &[f32]) -> Vec<f32> {
+    let hinge_u = fin_hinge_u(wl_to_z(VTAIL_TIP_THEO_WL_IN));
+    let from = |start: f32, end: f32| move |t: f32| start + (end - start) * t;
+    let nose = us.iter().map(|&t| FAIRING_END_U * nose_spacing(t));
+    let fin_box = us.iter().copied().map(from(FAIRING_END_U, hinge_u));
+    let rudder = cosine_us(8).into_iter().map(from(hinge_u, 1.0));
+    nose.chain(fin_box.skip(1)).chain(rudder.skip(1)).collect()
+}
+
 /// Skin rows between chord fractions `u0..u1` of the fixed fin, where `1.0` is the hinge line.
 fn skin_rows(wls: &[f32], us: &[f32], side: f32, u0: f32, u1: f32) -> Vec<Vec<Vec3>> {
     wls.iter()
@@ -82,8 +101,7 @@ fn skin_rows(wls: &[f32], us: &[f32], side: f32, u0: f32, u1: f32) -> Vec<Vec<Ve
             let end = if u1 >= 1.0 { hinge_u } else { u1 };
             us.iter()
                 .map(|&t| {
-                    // The nose half of a cosine row keeps its fine spacing at the leading edge.
-                    let t = if u0 <= 0.0 { t * t * (2.0 - t) } else { t };
+                    let t = if u0 <= 0.0 { nose_spacing(t) } else { t };
                     fin_skin_point(wl, u0 + (end - u0) * t, side)
                 })
                 .collect()
@@ -155,20 +173,28 @@ fn build_tip_cap(fin: &mut MeshBuilder, us: &[f32]) {
         let t = ((wl - 414.0) / (VTAIL_CAP_WL_IN - 414.0)).clamp(0.0, 1.0);
         (1.0 - t * t).max(0.0).sqrt().max(0.04)
     };
+    let point = |wl: f32, u: f32, side: f32| {
+        let p = vtail_surface_point(wl_to_z(wl), u, side);
+        p.with_x(p.x * crown(wl))
+    };
     for side in [-1.0_f32, 1.0] {
         let rows: Vec<Vec<Vec3>> = cap_wls
             .iter()
-            .map(|&wl| {
-                us.iter()
-                    .map(|&u| {
-                        let p = vtail_surface_point(wl_to_z(wl), u, side);
-                        p.with_x(p.x * crown(wl))
-                    })
-                    .collect()
-            })
+            .map(|&wl| us.iter().map(|&u| point(wl, u, side)).collect())
             .collect();
         fin.loft_open(&rows, Inside::Point(Vec3::new(-side * 8.0, -16.0, 6.0)));
     }
+    // Both halves end a little short of each other along the top and the blunt trailing edge.
+    let across = |wl: f32, u: f32| vec![point(wl, u, -1.0), point(wl, u, 1.0)];
+    let top: Vec<Vec<Vec3>> = us.iter().map(|&u| across(VTAIL_CAP_WL_IN, u)).collect();
+    fin.loft_open(&top, Inside::Point(Vec3::new(0.0, -16.0, 0.0)));
+    // And a rib closes them underneath, where the rudder moves past.
+    let hinge_u = fin_hinge_u(wl_to_z(VTAIL_TIP_THEO_WL_IN));
+    let aft = || us.iter().filter(|&&u| u > hinge_u - 1e-4);
+    let rib = aft().map(|&u| [-1.0, 1.0].map(|side| point(VTAIL_TIP_THEO_WL_IN, u, side)));
+    close_rib(fin, rib, Vec3::NEG_Z);
+    let trailing: Vec<Vec<Vec3>> = cap_wls.iter().map(|&wl| across(wl, 1.0)).collect();
+    fin.loft_open(&trailing, Inside::Point(Vec3::new(0.0, 10.0, 4.0)));
 }
 
 /// Black-grey rubber boot wrapping the leading edge from the dorsal bend to the tip.

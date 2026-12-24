@@ -10,8 +10,8 @@
       "size_bytes": 2316
     },
     "fdm/wp3d.xml": {
-      "sha256": "d43b87e8d27fde2b89066dfb8c01d29eaf18586841ef232caf8506ea508a2104",
-      "size_bytes": 109551
+      "sha256": "2b9c520b3518011cc7f640d428de57bd67eb116c980a061a06af7cc73320e7cc",
+      "size_bytes": 110938
     },
     "performance/airspeed_envelope.json": {
       "sha256": "ac8f54c53330f1c7ef3107431ab5f19a3e683a1095d27eb74bfa08f99de15a4f",
@@ -355,6 +355,6 @@
   "instrument_pack": {
     "id": "wp3d-orion",
     "version": "1.0.0",
-    "manifest_sha256": "61e376997f876e65f741762ff04328b3ed8d51e7b39ecbf87c2552d92e4920d8"
+    "manifest_sha256": "ec18dd5f1a2cc882ba3f7236ea805f953958f1c2bc1b3744598cdf6d653020ff"
   }
 }

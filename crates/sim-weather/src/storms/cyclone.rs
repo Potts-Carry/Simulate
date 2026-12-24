@@ -15,6 +15,17 @@ use crate::thermo::radar_dbz_from_precip;
 const EYEWALL_RAIN_MM_H: f64 = 42.0;
 /// Heaviest rain in a spiral band, mm/h.
 const BAND_RAIN_MM_H: f64 = 17.0;
+/// Height the falling ice melts at in the tropics, metres MSL.
+const MELTING_LEVEL_M: f64 = 5_000.0;
+/// Fall of the echo above it, dB per kilometre: a hurricane's updrafts are too weak to carry
+/// large drops and ice far up, so its echo drops away steeply there (Cecil et al. 2002). The
+/// rate itself is assumed.
+const ECHO_FALL_DB_KM: f64 = 6.0;
+/// Growth of the echo with the rain rate in hurricanes, `Z = 300 R^1.35` (Jorgensen and
+/// Willis 1982).
+const ECHO_PER_RAIN: f64 = 1.35;
+/// How far past the outer radius the circulation dies away, as a share of that radius.
+const CIRCULATION_SKIRT: f64 = 0.35;
 /// Eddy dissipation rate at the radius of maximum wind, m^(2/3)/s.
 const EYEWALL_EDR: f64 = 0.65;
 /// Eddy dissipation rate in the core of a spiral band, m^(2/3)/s.
@@ -39,8 +50,9 @@ pub(super) fn cyclone_cloud_layers(
         sample.layer.coverage *= (1.0 - wall_fraction) as f32;
         (sample.layer.coverage > 0.0).then_some(sample)
     });
-    let outer_fade = (1.0 - r / tc.outer_radius_m).clamp(0.0, 1.0);
-    let cov = (wall_fraction * outer_fade * 0.96) as f32;
+    let elapsed_s = utc.unix_seconds() - tc.reference_utc_s;
+    let deep = tc.deep_cover(dn, de, pos.height_m, elapsed_s);
+    let cov = (wall_fraction * deep * 0.96) as f32;
     let wall = (cov > 0.05).then_some(CloudLayerSample {
         layer: CloudSample {
             coverage: cov,
@@ -123,7 +135,7 @@ impl TropicalCyclone {
         }
         let depth = f64::from(Self::TOP_M - Self::BASE_M);
         let h = ((height_m - f64::from(Self::BASE_M)) / depth).clamp(0.0, 1.0);
-        let turn = 0.22 + 0.625 / x.max(1.98) * h * (2.0 - h);
+        let turn = 0.30 + 0.16 / x.max(1.98) * h * h;
         let turned = 0.18 * self.peak_wind_m_s / rmw * elapsed_s + turn;
         let sense = if self.northern_hemisphere { 1.0 } else { -1.0 };
         let theta = libm::atan2(north_m, east_m) * sense - turned;
@@ -132,6 +144,17 @@ impl TropicalCyclone {
         let primary = smoothstep(-0.23, 0.96, libm::sin(phase));
         let secondary = smoothstep(0.08, 0.93, -libm::sin(phase + 0.72 * libm::sin(spiral)));
         outer * primary.max(0.77 * secondary)
+    }
+
+    /// Share of the sky (0 to 1) the deep cloud closes outside the eye: all of it under the
+    /// eyewall and in a band, and in the gaps the high shield, thinning to the storm's edge.
+    fn deep_cover(&self, north_m: f64, east_m: f64, height_m: f64, elapsed_s: f64) -> f64 {
+        let r = libm::hypot(north_m, east_m);
+        let x = r / self.radius_max_wind_m.max(1_000.0);
+        let shield = (1.0 - r / self.outer_radius_m).clamp(0.0, 1.0);
+        let wall = 1.0 - smoothstep(1.8, 2.6, x);
+        let band = self.band_strength(north_m, east_m, height_m, elapsed_s);
+        shield.max(wall).max(smoothstep(0.10, 0.60, band))
     }
 
     /// Vertical air speed (positive upwards) from the eyewall's convective cells and the
@@ -144,6 +167,13 @@ impl TropicalCyclone {
     }
 }
 
+/// Share of the surface rain that falls at `height_m`: all of it up to the melting level,
+/// then ever less.
+fn rain_aloft(height_m: f64) -> f64 {
+    let above_km = (height_m - MELTING_LEVEL_M).max(0.0) * 1.0e-3;
+    libm::pow(10.0, -0.1 * ECHO_FALL_DB_KM * above_km / ECHO_PER_RAIN)
+}
+
 /// Holland gradient wind and pressure, and the mass field aloft.
 pub(super) fn apply_cyclone(
     tc: &TropicalCyclone,
@@ -153,17 +183,22 @@ pub(super) fn apply_cyclone(
 ) {
     let (dn, de) = tc.offset_ne_m(pos, utc);
     let r = libm::hypot(dn, de);
-    if r > tc.outer_radius_m || pos.height_m > 18_000.0 {
+    // The circulation has no edge of its own: past the storm's radius it blends into the
+    // air around it.
+    let edge = tc.outer_radius_m;
+    let within = 1.0 - smoothstep(edge, edge * (1.0 + CIRCULATION_SKIRT), r);
+    if within <= 0.0 || pos.height_m > 18_000.0 {
         return;
     }
     let rmw = tc.radius_max_wind_m.max(1_000.0);
     let ratio = (rmw / r.max(100.0)).powf(tc.holland_b);
     let exp_term = libm::exp(-ratio);
-    let dp = -tc.pressure_drop_pa * (1.0 - exp_term);
+    let dp = -tc.pressure_drop_pa * (1.0 - exp_term) * within;
     let alt_decay = (1.0 - pos.height_m / 18_000.0).clamp(0.0, 1.0);
     let v_tan = tc.peak_wind_m_s
         * libm::sqrt((ratio * exp_term * std::f64::consts::E).clamp(0.0, 1.5))
-        * (0.75 + 0.25 * alt_decay);
+        * (0.75 + 0.25 * alt_decay)
+        * within;
     let dir_sign = if tc.northern_hemisphere { 1.0 } else { -1.0 };
     let (ur, er) = if r > 1.0 {
         (dn / r, de / r)
@@ -180,8 +215,10 @@ pub(super) fn apply_cyclone(
         0.0,
     );
     out.pressure_delta_pa += dp * alt_decay;
-    out.temp_delta_k += 6.0 * (1.0 - exp_term) * alt_decay;
-    apply_convection(tc, pos, (dn, de), utc, out);
+    out.temp_delta_k += 6.0 * (1.0 - exp_term) * alt_decay * within;
+    if r <= edge {
+        apply_convection(tc, pos, (dn, de), utc, out);
+    }
 }
 
 /// Rain, turbulence, vertical motion and radar return of the eyewall and spiral bands.
@@ -215,8 +252,9 @@ fn apply_convection(
     // Showers fall from the core of a band and thin to drizzle at its edges.
     // The eyewall leans outwards, so its rain stops where the wall's foot meets the eye.
     let foot = smoothstep(0.58, 0.74, r / rmw);
-    let rain =
-        (EYEWALL_RAIN_MM_H * eyewall * foot).max(BAND_RAIN_MM_H * smoothstep(0.35, 1.0, band));
+    let rain = (EYEWALL_RAIN_MM_H * eyewall * foot)
+        .max(BAND_RAIN_MM_H * smoothstep(0.35, 1.0, band))
+        * rain_aloft(pos.height_m);
     if rain > out.precip_rate_mm_h {
         out.precip_rate_mm_h = rain;
         out.precip_kind = PrecipitationKind::Rain;

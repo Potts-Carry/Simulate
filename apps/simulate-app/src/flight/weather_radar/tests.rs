@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
 use sim_core::ControlInputs;
-use sim_geo::Geodetic;
-use sim_radar::Radial;
+use sim_geo::{Geodetic, ecef_to_geodetic};
+use sim_radar::{Radial, TailBeam};
 use sim_scenario::SimTimeScale;
 use sim_scenery::{LiveDemBridge, TerrariumTile, project_to_tile};
 
 use super::*;
+use crate::vehicles::FreeFlightVehicle;
 use crate::weather_rig::{StartupSpawnOverride, StartupVehicle, WeatherShowcaseCase};
+use crate::world_surface::WorldSurfaceHandle;
 
 const START_UTC_S: f64 = 1_780_000_000.0;
 
@@ -51,8 +53,12 @@ fn fly(flight: &mut Flight, seconds: f64, frames_per_s: f64) {
     }
 }
 
+fn radars(flight: &Flight) -> &StormRadars {
+    flight.storm_radars().expect("the Orion carries radars")
+}
+
 fn radar(flight: &Flight) -> &WeatherRadar {
-    flight.weather_radar().expect("the Orion carries a radar")
+    &radars(flight).lower_fuselage
 }
 
 fn by_bearing(flight: &Flight) -> BTreeMap<i64, Radial> {
@@ -103,17 +109,48 @@ fn frames_of_any_length_paint_the_same_radials() {
     assert!(shared.iter().all(|(a, b)| a == b));
 }
 
+/// Rays of the tail radar's beams, by direction about the fuselage.
+fn tail_rays(flight: &Flight) -> Vec<sim_radar::TailRay> {
+    let tail = &radars(flight).tail;
+    [TailBeam::Fore, TailBeam::Aft]
+        .into_iter()
+        .flat_map(|beam| (0..360).map(move |turn| (beam, f64::from(turn) + 0.5)))
+        .filter_map(|(beam, turn)| tail.ray_toward(beam, turn).cloned())
+        .collect()
+}
+
+#[test]
+fn the_tail_radar_reads_the_storm_the_same_however_frames_fall() {
+    let [mut smooth, mut stuttering] = [orion(), orion()];
+    fly(&mut smooth, 7.0, 60.0);
+    fly(&mut stuttering, 7.0, 7.0);
+    let smooth = tail_rays(&smooth);
+    assert!(smooth.len() > 400, "{} rays", smooth.len());
+    let speeds =
+        |ray: &sim_radar::TailRay| ray.gates.iter().filter(|g| g.speed_m_s().is_some()).count();
+    assert!(smooth.iter().map(speeds).sum::<usize>() > 1_000);
+    let stuttering = tail_rays(&stuttering);
+    let twins = |ray: &sim_radar::TailRay| smooth.iter().find(|other| other.at == ray.at).cloned();
+    let pairs: Vec<_> = stuttering
+        .iter()
+        .filter_map(|ray| Some((ray, twins(ray)?)))
+        .collect();
+    assert!(pairs.len() > 400, "{} pairs", pairs.len());
+    assert!(pairs.iter().all(|(ray, twin)| *ray == twin));
+}
+
 #[test]
 fn rewinding_unpaints_the_scope_and_coming_back_repaints_it() {
     let mut flight = orion();
     fly(&mut flight, 4.0, 30.0);
-    let live = radar(&flight).clone();
+    let live = radars(&flight).clone();
     assert!(flight.scrub_by_seconds(-2.0).expect("scrub"));
     let now = flight.now();
-    assert!(radar(&flight).radials().count() < live.radials().count());
+    assert!(radar(&flight).radials().count() < live.lower_fuselage.radials().count());
     assert!(radar(&flight).radials().all(|radial| radial.at <= now));
+    assert!(radars(&flight).tail.rays().all(|ray| ray.at <= now));
     assert!(flight.scrub_to_live().expect("return"));
-    assert_eq!(radar(&flight), &live);
+    assert!(radars(&flight) == &live);
 }
 
 #[test]
@@ -121,32 +158,41 @@ fn a_new_flight_keeps_the_knobs_and_clears_the_scope() {
     let mut flight = orion();
     flight.turn_radar_knob(RadarKnob::Range, Step::Next);
     flight.turn_radar_knob(RadarKnob::Tilt, Step::Prev);
+    flight.turn_radar_knob(RadarKnob::TailRange, Step::Prev);
     fly(&mut flight, 0.5, 30.0);
     assert!(radar(&flight).radials().count() > 0);
     flight.restart().expect("restart");
     let controls = radar(&flight).controls();
     assert_eq!((controls.range_nm, controls.tilt_deg), (160.0, -1.0));
+    assert_eq!(radars(&flight).tail.controls().range_km, 20.0);
     assert_eq!(radar(&flight).radials().count(), 0);
+    assert_eq!(radars(&flight).tail.rays().count(), 0);
     flight
         .select_vehicle(FreeFlightVehicle::JsbsimC172)
         .expect("vehicle");
-    assert!(flight.weather_radar().is_none());
+    assert!(flight.storm_radars().is_none());
 }
 
 #[test]
 fn knobs_click_between_their_stops() {
-    let turn = |mut controls: RadarControls, knob, step, clicks| {
-        for _ in 0..clicks {
-            controls = turned(controls, knob, step);
-        }
-        controls
+    let turn = |knob, step, clicks| {
+        let start = StormRadarControls::default();
+        (0..clicks).fold(start, |controls, _| turned(controls, knob, step))
     };
-    let start = RadarControls::default();
-    assert_eq!(turn(start, RadarKnob::Range, Step::Prev, 9).range_nm, 10.0);
-    assert_eq!(turn(start, RadarKnob::Range, Step::Next, 9).range_nm, 160.0);
-    assert_eq!(turn(start, RadarKnob::Gain, Step::Next, 2).gain_db, 10.0);
-    assert!(!turn(start, RadarKnob::Transmit, Step::Next, 1).transmitting);
-    assert!(turn(start, RadarKnob::Transmit, Step::Next, 2).transmitting);
+    let scope = |knob, step, clicks| turn(knob, step, clicks).lower_fuselage;
+    assert_eq!(scope(RadarKnob::Range, Step::Prev, 9).range_nm, 10.0);
+    assert_eq!(scope(RadarKnob::Range, Step::Next, 9).range_nm, 160.0);
+    assert_eq!(scope(RadarKnob::Gain, Step::Next, 2).gain_db, 10.0);
+    assert!(!scope(RadarKnob::Transmit, Step::Next, 1).transmitting);
+    assert!(scope(RadarKnob::Transmit, Step::Next, 2).transmitting);
+    let tail = |knob, step, clicks| turn(knob, step, clicks).tail;
+    assert_eq!(tail(RadarKnob::TailRange, Step::Prev, 9).range_km, 10.0);
+    assert_eq!(tail(RadarKnob::TailRange, Step::Next, 9).range_km, 75.0);
+    assert_eq!(
+        tail(RadarKnob::TailWindHeight, Step::Prev, 1).wind_height_km,
+        2.5
+    );
+    assert!(!tail(RadarKnob::TailTransmit, Step::Next, 1).transmitting);
 }
 
 /// Range along `bearing_deg` at which `flight` would hit rising ground.

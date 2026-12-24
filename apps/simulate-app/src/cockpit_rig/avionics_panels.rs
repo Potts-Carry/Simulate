@@ -1,0 +1,79 @@
+//! The panel of installed avionics among the other views of the cockpit.
+
+use sim_avionics_bay::InstalledAvionics;
+use sim_render::OverlayQuad;
+
+use super::CockpitRig;
+use crate::avionics_panel::{AvionicsPanel, InstalledPanels, PanelFrame};
+use crate::flight::Flight;
+
+impl CockpitRig {
+    /// Takes the `panels` of the makers that equip the flight.
+    pub(crate) fn install_panels(&mut self, panels: InstalledPanels) {
+        self.installed = panels;
+    }
+
+    /// The panels, to go on with whether or not one is shown.
+    pub(crate) const fn installed_panels(&mut self) -> &mut InstalledPanels {
+        &mut self.installed
+    }
+
+    /// Whether the instruments are where a panel can take their place.
+    fn shows_panels(&self) -> bool {
+        self.shows_instruments() && self.panels_apart.is_none()
+    }
+
+    fn shown_panel(&self) -> Option<&dyn AvionicsPanel> {
+        self.installed.drawn().filter(|_| self.shows_panels())
+    }
+
+    /// The panel shown in place of the docked instruments, from the bottom up; nothing when
+    /// they are shown themselves.
+    pub(super) fn installed_quads(&self) -> Vec<OverlayQuad<'_>> {
+        self.shown_panel()
+            .map(AvionicsPanel::quads)
+            .unwrap_or_default()
+    }
+
+    /// Whether a panel is shown in place of the docked instruments.
+    #[must_use]
+    pub(crate) fn dock_covered(&self) -> bool {
+        !self.installed_quads().is_empty()
+    }
+
+    /// Whether such a panel leaves nothing else of the window to see.
+    pub(super) fn window_covered(&self) -> bool {
+        self.dock_covered() && self.shown_panel().is_some_and(AvionicsPanel::fills_window)
+    }
+
+    /// Whether another device shows a panel now.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn panel_shown_elsewhere(&self) -> bool {
+        self.installed.shown_elsewhere()
+    }
+
+    /// Lets a `hand` work the panel shown and the avionics of the aircraft `flight` flies.
+    /// Returns what it returns, or `false` without a panel to work.
+    pub(crate) fn work_panel(
+        &mut self,
+        flight: &mut Flight,
+        hand: impl FnOnce(&mut dyn AvionicsPanel, &mut dyn InstalledAvionics) -> bool,
+    ) -> bool {
+        self.dock_covered() && self.installed.work(flight, hand)
+    }
+
+    /// Draws the panel of the aircraft `flight` flies, if it has one and it is shown.
+    pub(super) fn draw_installed(&mut self, queue: &wgpu::Queue, flight: &Flight) {
+        if flight.avionics().is_some() && !self.shows_panels() {
+            return;
+        }
+        let frame = PanelFrame {
+            device: &self.device,
+            queue,
+            window_px: self.surface_size,
+            insets: self.safe_area,
+            maps: self.maps.as_ref(),
+        };
+        self.installed.draw(flight, &frame);
+    }
+}

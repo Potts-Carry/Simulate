@@ -68,6 +68,8 @@ const KIND_SCREEN: f32 = 4.25;
 pub(crate) const KIND_SKIN: f32 = 5.0;
 /// Draw kind of an infinity-collimated reflector gunsight combiner glass.
 const KIND_GUNSIGHT: f32 = 7.0;
+/// Shader draw kind of a wire kept at least a line of the picture wide.
+const KIND_STRAND: f32 = 8.0;
 /// Radiance of luminous paint under the cockpit's ultraviolet flood lamp at
 /// full night, at the lamp's reference distance: enough to read a dial by,
 /// far below a sunlit face.
@@ -314,7 +316,10 @@ fn pack_instance(
         let own_cockpit = instance.ownship && role == SlotCameraRole::CockpitInterior;
         let wiper_on_glass =
             view.wipers_on_glass && own_cockpit && part.prim_path.contains("/Wipers/");
-        if wiper_on_glass || (hide_controls && part.role == PartRole::CockpitControl) {
+        // A checklist clipped to the yoke goes with it.
+        let on_a_control = part.role == PartRole::CockpitControl
+            || (part.role == PartRole::DisplaySurface && !part.control_joints.is_empty());
+        if wiper_on_glass || (hide_controls && on_a_control) {
             continue;
         }
         let interior_shell = own_cockpit && is_shell_seen_from_inside(part);
@@ -355,6 +360,8 @@ fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio
         } else {
             2.0
         }
+    } else if matches!(part.surface, PartSurface::Strand { .. }) {
+        KIND_STRAND
     } else if translucent {
         if part.prim_path.ends_with("/GunsightReflector") {
             KIND_GUNSIGHT
@@ -385,7 +392,9 @@ fn pack_part(
     let enu_from_part = xforms.enu_from_part;
     let clip_from_enu = xforms.clip_from_enu;
     let uv_lamp_enu = xforms.uv_lamp_enu;
-    let translucent = part_draw.is_prop_disc || part_draw.opacity < 0.999;
+    let translucent = part_draw.is_prop_disc
+        || part_draw.opacity < 0.999
+        || matches!(part.surface, PartSurface::Strand { .. });
     let kind = material_kind(
         part,
         part_draw.is_prop_disc,
@@ -398,6 +407,7 @@ fn pack_part(
         PartSurface::Display { uv_rect, glow_rgb } => (glow_rgb, uv_rect),
         PartSurface::Screen { uv_rect } => ([0.0; 3], uv_rect),
         PartSurface::Luminous { glow_rgb } => (glow_rgb, [0.0; 4]),
+        PartSurface::Strand { radius_m } => ([0.0; 3], [radius_m, 0.0, 0.0, 0.0]),
     };
     let (glow, lamp) = uv_flood(glow, uv_lamp_enu, view.daylight);
     let opacity = if part.role == PartRole::CabinGlass {

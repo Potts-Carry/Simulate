@@ -4,6 +4,7 @@ use sim_scenario::OperatorViewportMode;
 use tracing::warn;
 
 use crate::avionics::AvionicsRig;
+use crate::avionics_panel::InstalledPanels;
 use crate::error::AppSimError;
 use crate::host_guidance::StandInPilotageHost;
 use crate::map_rig::{
@@ -12,6 +13,7 @@ use crate::map_rig::{
 use crate::supervisor_rig::SupervisorRig;
 use crate::world_surface::WorldSurfaceHandle;
 
+mod avionics_panels;
 mod direct_avionics;
 pub mod efb_chrome;
 mod frame_state;
@@ -33,7 +35,6 @@ mod verify_shots;
 pub use direct_avionics::CockpitViewMode;
 use layout::InstrumentDockStyle;
 pub(crate) use presentation::{Performance, PresentationSettings};
-#[cfg(any(target_arch = "wasm32", test))]
 pub use safe_area::SafeAreaInsets;
 pub(crate) use sensor_demand::SensorRenderPolicy;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -77,6 +78,8 @@ pub struct CockpitRig {
     handheld: bool,
     allow_efb_solo: bool,
     google_tiles: Option<sim_maplibre::GoogleTilesConfig>,
+    /// The panels of installed avionics, one of which can take the place of the dock.
+    installed: InstalledPanels,
     pub(crate) airport_lighting: crate::airport_lighting_rig::AirportLightingRig,
 }
 
@@ -194,6 +197,7 @@ impl CockpitRig {
             handheld: handheld && !page_view,
             allow_efb_solo: false,
             google_tiles: None,
+            installed: InstalledPanels::default(),
             airport_lighting: crate::airport_lighting_rig::AirportLightingRig::new(),
         })
     }
@@ -252,6 +256,7 @@ impl CockpitRig {
         let efb_airport = self.maps.as_ref().and_then(MapLibreRig::efb_airport);
         self.presentation.invalidate_window();
         self.maps = None;
+        self.installed.drop_maps();
         let page_view = self.panels_apart.is_some();
         self.maps = source.and_then(|source| {
             layout::try_build_maps(

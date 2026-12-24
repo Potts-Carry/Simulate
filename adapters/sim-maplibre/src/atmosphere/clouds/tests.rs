@@ -36,6 +36,69 @@ fn resolved_detail_stops_at_the_first_light_or_transmittance_bound()
     )
 }
 
+// Each frame sharpens the picture of the last one, so what sharpening lets through builds
+// up. Dither from one pixel to the next must not pass. Real detail a few pixels wide must.
+#[test]
+fn sharpening_a_fine_history_ignores_dither_between_pixels()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = CLOUDS_TEMPORAL_SHADER.replace(
+        "textureSampleLevel(clouds_prev, clamp_sampler, ",
+        "striped(",
+    ) + r"
+        var<private> period: f32;
+        fn stripe(texel: f32) -> f32 {
+            return 0.5 + 0.25 * cos(6.2831853 * texel / period);
+        }
+        // Filter between the centres of texels as the sampler does.
+        fn striped(uv: vec2<f32>, level: f32) -> vec4<f32> {
+            let at = uv.x * 64.0 - 0.5;
+            return vec4<f32>(mix(stripe(floor(at)), stripe(floor(at) + 1.0), fract(at)));
+        }
+        fn passed(width: f32, fine: bool) -> f32 {
+            period = width;
+            let uv = vec2<f32>(20.5 / 64.0, 0.5);
+            return abs(history_detail(striped(uv, 0.0), uv, vec2<f32>(64.0), fine).r) / 0.25;
+        }
+    ";
+    check(
+        &source,
+        r"
+        if (passed(2.0, true) > 0.01) { return 1u; }
+        if (passed(5.0, true) < 0.40) { return 2u; }
+        // Broad shading is not detail.
+        if (passed(40.0, true) > 0.05) { return 3u; }
+        // The same dither passes the sharpening of a history no finer than its rays, which
+        // averages neighbouring rays first.
+        if (passed(2.0, false) < 0.5) { return 4u; }
+        ",
+    )
+}
+
+// A finer history learns most from rays that land in the middle of a pixel, and the rays
+// have to reach every part of a texel in turn for that.
+#[test]
+fn shifted_rays_cover_their_texel_and_the_closest_speaks_loudest()
+-> Result<(), Box<dyn std::error::Error>> {
+    check(
+        CLOUDS_TEMPORAL_SHADER,
+        r"
+        if (ray_nearness(vec2<f32>(0.0)) != 1.0) { return 1u; }
+        if (ray_nearness(vec2<f32>(0.5)) > 0.35) { return 2u; }
+        var seen = 0u;
+        var sum = vec2<f32>(0.0);
+        for (var i = 0u; i < 32u; i++) {
+            let at = ray_shift(i);
+            if (any(abs(at) > vec2<f32>(0.5))) { return 3u; }
+            let cell = vec2<u32>(floor((at + 0.5) * 3.999));
+            seen |= 1u << (cell.x + 4u * cell.y);
+            sum += at;
+        }
+        if (seen != 0xffffu) { return 4u; }
+        if (any(abs(sum / 32.0) > vec2<f32>(0.06))) { return 5u; }
+        ",
+    )
+}
+
 // The compute probes do not compile the fragment entry point. A backend
 // can accept those probes but fail to specialize the actual draw.
 #[cfg(not(target_arch = "wasm32"))]
@@ -48,6 +111,22 @@ fn all_march_pipelines_compile_for_the_render_backend() -> Result<(), Box<dyn st
         return Err(error.into());
     }
     Ok(())
+}
+
+#[test]
+fn cloud_history_never_crosses_the_outline_of_the_aircraft()
+-> Result<(), Box<dyn std::error::Error>> {
+    check(
+        CLOUDS_TEMPORAL_SHADER,
+        r"
+        // Open sky the tail has just left, and the nose moving onto open sky.
+        if (!outline_crossed(NEAR_OBJECT_M, 45.0, NEAR_OBJECT_M)) { return 1u; }
+        if (!outline_crossed(45.0, 45.0, NEAR_OBJECT_M)) { return 2u; }
+        // Along the fuselage, and across open sky.
+        if (outline_crossed(45.0, 38.0, 60.0)) { return 3u; }
+        if (outline_crossed(NEAR_OBJECT_M, NEAR_OBJECT_M, NEAR_OBJECT_M)) { return 4u; }
+        ",
+    )
 }
 
 #[test]
@@ -66,11 +145,13 @@ fn forward_flight_releases_nearby_fog_even_at_zero_screen_motion()
         if (abs(column_overlap(column_advance(28.0, 1.0, 40.0)) - partial) > 1e-6) { return 4u; }
         // A turn keeps its history. An opaque bank revealed behind
         // passing mist must shed it even at very small parallax.
-        if (translation_limit(0.0) != 1.0) { return 5u; }
-        let cruise = translation_limit(2.0);
+        if (translation_limit(0.0, 300.0) != 1.0) { return 5u; }
+        let cruise = translation_limit(2.0, 300.0);
         if (abs(2.0 * cruise / (1.0 - cruise) - 32.0) > 1e-4) { return 6u; }
-        if (translation_limit(5.0) >= cruise) { return 7u; }
-        if (translation_limit(100.0) != 0.84) { return 8u; }
+        if (translation_limit(5.0, 300.0) >= cruise) { return 7u; }
+        if (translation_limit(100.0, 300.0) != 0.84) { return 8u; }
+        let far = translation_limit(2.0, 4000.0);
+        if (abs(2.0 * far / (1.0 - far) - 64.0) > 1e-3) { return 9u; }
         ",
     )
 }

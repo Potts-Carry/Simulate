@@ -1,6 +1,6 @@
 //! Finish, part conversion, and display-atlas baking for the Lockheed WP-3D Orion
-//! (`sim-wp3d`): exterior stressed skin baked via [`Wp3dSkin`], 26 live flight-deck
-//! dials + 7 fixed mission/flight-deck artwork displays + 12 engraved placards baked
+//! (`sim-wp3d`): exterior stressed skin baked via [`Wp3dSkin`], live flight-deck
+//! dials + fixed mission/flight-deck artwork displays, engraved placards and checklists baked
 //! into [`DisplayAtlas`], and micro-grain procedural detail on unskinned interior/gear parts.
 
 use sim_wp3d::{SkinQuery, Wp3dMeshPrim, Wp3dSkin};
@@ -68,7 +68,13 @@ pub(super) fn skinned(part: &UsdMeshPart) -> bool {
 pub(super) fn wp3d_part(prim: Wp3dMeshPrim) -> UsdMeshPart {
     UsdMeshPart {
         detail: detail(&prim.prim_path),
-        surface: PartSurface::Material,
+        surface: if prim.prim_path == "/Wp3d/Hardware/DorsalHfWires" {
+            PartSurface::Strand {
+                radius_m: sim_wp3d::HF_WIRE_RADIUS_M,
+            }
+        } else {
+            PartSurface::Material
+        },
         prim_path: prim.prim_path,
         role: PartRole::from_token(prim.role.as_token()),
         material: PbrMaterial {
@@ -99,9 +105,9 @@ pub(super) fn wp3d_part(prim: Wp3dMeshPrim) -> UsdMeshPart {
     }
 }
 
-/// Resolves the WP-3D's pinned `wp3d-orion` instrument pack and bakes all 26 live
+/// Resolves the WP-3D's pinned `wp3d-orion` instrument pack and bakes all live
 /// flight-deck dials, all flight-deck `.../empty` & mission-cabin `.../print` fixed
-/// artwork screens, and all 12 flight-deck placards into a shared [`dials::DisplayAtlas`].
+/// artwork screens, and all flight-deck placards into a shared [`dials::DisplayAtlas`].
 pub(super) fn wp3d_dials(
     parts: &mut Vec<UsdMeshPart>,
 ) -> Result<dials::DisplayAtlas, MapAdapterError> {
@@ -181,14 +187,15 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
 }
 
 /// Relief, pitch in metres and weathering of a cabin part. The weaves are those of the crew
-/// seats and deck in `cockpit_01`; pitches are scaled from the seat widths there, except the
+/// seats and deck in `cockpit_01`; the headrests' and backrests' pitches come from the spectra
+/// of the same patches there and in our picture of it, the others from the seat widths, and the
 /// smudges of handled paint and the creases, which are assumed.
 fn cabin_relief(path: &str) -> (Relief, f32, f32) {
     let ends = |names: &[&str]| names.iter().any(|name| path.ends_with(name));
     if ends(&["Headrest"]) {
-        (Relief::Ribbed, 0.0042, 0.05)
+        (Relief::Ribbed, 0.0021, 0.05)
     } else if ends(&["Upholstery"]) {
-        (Relief::Waffle, 0.0075, 0.08)
+        (Relief::Cellular, 0.0033, 0.08)
     } else if ends(&["Sheepskin"]) {
         (Relief::Fleece, 0.0090, 0.0)
     } else if ends(&["Harness", "Webbing"]) {

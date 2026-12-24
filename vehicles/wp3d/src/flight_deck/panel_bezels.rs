@@ -1,15 +1,10 @@
 //! High-detail P-38G-grade 72-segment revolved stepped instrument bezels, corner mounting
-//! screws, recessed `CoverGlass` crystals, live Indicate `DisplaySurface` faces, sculpted
-//! analog Co-Pilot/Standby dial internals, and the glareshield standby magnetic compass.
-
-use std::f32::consts::TAU;
+//! screws, recessed `CoverGlass` crystals, `DisplaySurface` dial faces, and the glareshield
+//! standby magnetic compass.
 
 use glam::{DMat4, DVec3, Vec3};
 
-use super::{
-    BEZEL_BLACK, BRUSHED_STEEL, CADMIUM, COVER_GLASS, DECK_GREY, DIAL_BLANK, GUARD_RED,
-    POINTER_WHITE,
-};
+use super::{BEZEL_BLACK, BRUSHED_STEEL, CADMIUM, COVER_GLASS, DECK_GREY, DIAL_BLANK, GUARD_RED};
 use crate::drawing::station_to_m;
 use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dMeshVertex, Wp3dPartRole, part};
 
@@ -27,26 +22,21 @@ pub(super) const GLASS_RECESS_M: f32 = 0.0025;
 const CRYSTAL_M: f32 = 0.0013;
 /// Bezel outer flange overlap around the punched hole.
 const FLANGE_M: f32 = 0.0014;
-/// Default visible dial-to-case diameter ratio when not specified in `instruments.json`.
-pub(super) const DIAL_FRACTION: f32 = 0.86;
 
 /// One circular instrument opening on the main panel board.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct DialSpec {
-    /// Indicate layout slot (or descriptive id for sculpted non-Indicate dials).
+    /// Place on the board: an instrument-pack layout slot, or a name the pack's layered
+    /// instruments list.
     pub(super) slot: &'static str,
-    /// Indicate instrument id (`None` for sculpted Co-Pilot/Standby analog dials).
-    pub(super) instrument: Option<&'static str>,
+    /// Pack instrument the face shows, or `gauge` for a layered one.
+    pub(super) instrument: &'static str,
     /// Panel-local `[right_m, up_m]` centre on the board.
     pub(super) centre: [f32; 2],
     /// Outer case/hole diameter, metres.
     pub(super) case_diameter_m: f32,
     /// Visible dial face diameter, metres.
     pub(super) dial_diameter_m: f32,
-    /// Whether to use Lockheed P-3 orange-red anodized TIT bezel finish.
-    pub(super) orange_bezel: bool,
-    /// Sculpted static pointer angle (radians, clockwise from 12 o'clock) for non-Indicate dials.
-    pub(super) sculpted_angle_rad: f32,
 }
 
 impl DialSpec {
@@ -131,9 +121,9 @@ pub(super) fn add_cover_glass(glass: &mut MeshBuilder, d: DialSpec) {
     glass.tube(base, base - Vec3::Y * CRYSTAL_M, radius, radius, 72);
 }
 
-/// Builds a live Indicate [`Wp3dPartRole::DisplaySurface`] dial quad at
+/// Builds a [`Wp3dPartRole::DisplaySurface`] dial quad at
 /// `/Wp3d/FlightDeck/InstrumentPanel/<slot>/<instrument>`.
-pub(super) fn live_dial_face(frame: DMat4, d: DialSpec, instrument: &str) -> Wp3dMeshPrim {
+pub(super) fn dial_face(frame: DMat4, d: DialSpec) -> Wp3dMeshPrim {
     let r = d.dial_radius();
     let c = d.at(BEZEL_PROUD_M - FACE_RECESS_M);
     let corner = |x: f32, z: f32, u: f32, v: f32| Wp3dMeshVertex {
@@ -142,7 +132,10 @@ pub(super) fn live_dial_face(frame: DMat4, d: DialSpec, instrument: &str) -> Wp3
         uv: [u, v],
     };
     let mut prim = part(
-        &format!("/Wp3d/FlightDeck/InstrumentPanel/{}/{instrument}", d.slot),
+        &format!(
+            "/Wp3d/FlightDeck/InstrumentPanel/{}/{}",
+            d.slot, d.instrument
+        ),
         Wp3dPartRole::DisplaySurface,
         DIAL_BLANK,
         frame,
@@ -159,60 +152,16 @@ pub(super) fn live_dial_face(frame: DMat4, d: DialSpec, instrument: &str) -> Wp3
     prim
 }
 
-/// Builds sculpted dark face, 3D white needle/ticks, and blackened hub cap for Co-Pilot
-/// and standby analog gauges that are not backed by Indicate channels.
-pub(super) fn add_sculpted_dial(
-    faces: &mut MeshBuilder,
-    hands: &mut MeshBuilder,
-    hubs: &mut MeshBuilder,
-    d: DialSpec,
-) {
-    let r = d.dial_radius();
-    let face_c = d.at(BEZEL_PROUD_M - FACE_RECESS_M);
-    let rim: Vec<Vec3> = (0..36)
-        .map(|i| {
-            let (s, c) = (TAU * i as f32 / 36.0).sin_cos();
-            face_c + Vec3::new(s * r, 0.0, c * r)
-        })
-        .collect();
-    faces.polygon(&rim, Vec3::NEG_Y);
-
-    // 12 radial graduation ticks around outer dial rim.
-    let needle_y = face_c - Vec3::Y * 0.0012;
-    for t in 0..12_u32 {
-        let (s, c) = (TAU * t as f32 / 12.0).sin_cos();
-        let dir = Vec3::new(s, 0.0, c);
-        let side = Vec3::new(c, 0.0, -s);
-        let len = if t % 3 == 0 { 0.14 * r } else { 0.09 * r };
-        hands.slab(
-            face_c - Vec3::Y * 0.0005 + dir * (r * 0.88 - 0.5 * len),
-            dir * (0.5 * len),
-            side * (0.018 * r),
-            Vec3::Y * 0.0003,
-        );
-    }
-
-    // Sculpted lance pointer + centre brass hub cap.
-    let (sn, cs) = d.sculpted_angle_rad.sin_cos();
-    let p_dir = Vec3::new(sn, 0.0, cs);
-    let p_side = Vec3::new(cs, 0.0, -sn);
-    hands.slab(
-        needle_y + p_dir * (r * 0.30),
-        p_dir * (r * 0.44),
-        p_side * (r * 0.036),
-        Vec3::Y * 0.0004,
-    );
-    hubs.tube(face_c, face_c - Vec3::Y * 0.0024, r * 0.11, r * 0.09, 16);
-}
-
 /// Builds panel-mounted adjustment knobs (baro setting, ADI pitch trim, HSI course/heading,
 /// clock winding stem) on the lower corners of primary flight instruments.
 pub(super) fn add_instrument_knobs(knobs: &mut MeshBuilder, stems: &mut MeshBuilder, d: DialSpec) {
     let corner_sign = match d.slot {
-        "flight_altimeter" | "copilot_altimeter" | "standby_altimeter" | "clock"
-        | "copilot_clock" => Some((-1.0_f32, -1.0_f32)),
-        "gyro_horizon" | "copilot_adi" => Some((0.0_f32, -1.0_f32)),
-        "directional_gyro" | "copilot_hsi" => Some((1.0_f32, -1.0_f32)),
+        "flight_altimeter" | "copilot_altimeter" | "clock" | "copilot_clock" => {
+            Some((-1.0_f32, -1.0_f32))
+        }
+        "standby_attitude" | "captain_radar_altimeter" | "copilot_radar_altimeter" => {
+            Some((1.0_f32, -1.0_f32))
+        }
         _ => None,
     };
     let Some((sx, sz)) = corner_sign else { return };
@@ -234,12 +183,10 @@ pub(super) fn magnetic_compass_prims() -> Vec<Wp3dMeshPrim> {
     let case_dia = 0.0762_f32;
     let spec = DialSpec {
         slot: "magnetic_compass",
-        instrument: Some("magnetic_compass"),
+        instrument: "magnetic_compass",
         centre: [0.0, 0.0],
         case_diameter_m: case_dia,
-        dial_diameter_m: case_dia * DIAL_FRACTION,
-        orange_bezel: false,
-        sculpted_angle_rad: 0.0,
+        dial_diameter_m: case_dia * 0.86,
     };
     let (housing, screws, red_lubber, glass_m) = build_compass_meshes(spec);
     let mut glass_prim = part(
@@ -256,7 +203,7 @@ pub(super) fn magnetic_compass_prims() -> Vec<Wp3dMeshPrim> {
 
     let mk = |path: &str, mat, mesh| part(path, Wp3dPartRole::CabinInterior, mat, frame, mesh);
     vec![
-        live_dial_face(frame, spec, "magnetic_compass"),
+        dial_face(frame, spec),
         mk(
             "/Wp3d/FlightDeck/InstrumentPanel/Compass/Housing",
             BEZEL_BLACK,
@@ -389,4 +336,3 @@ pub(super) fn rectangular_display_prim(
 pub(super) const PANEL_KNOB_METAL: Wp3dMaterial = BRUSHED_STEEL;
 pub(super) const PANEL_SCREW_METAL: Wp3dMaterial = CADMIUM;
 pub(super) const PANEL_SUBFRAME_GREY: Wp3dMaterial = DECK_GREY;
-pub(super) const PANEL_HAND_WHITE: Wp3dMaterial = POINTER_WHITE;

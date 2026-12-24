@@ -110,7 +110,9 @@ fn render_declared_views(
         .set_viewport_mode(OperatorViewportMode::SensorAperture);
     for (i, spec) in cameras.iter().enumerate() {
         let name = format!("{prefix}_{:02}_{}", i.saturating_add(1), spec.id);
-        if !wanted(&name) {
+        // A sensor aboard takes its next picture when the flight moves on. This one stands
+        // still, so the slot would show whatever camera was drawn last.
+        if !wanted(&name) || !spec.airframe.is_operator_eye() {
             continue;
         }
         h.rig

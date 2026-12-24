@@ -11,7 +11,8 @@ const POST_COMBINE_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../post_combine.wgsl"),
     include_str!("../lightning.wgsl"),
-    include_str!("../cloud_field.wgsl")
+    include_str!("../cloud_field.wgsl"),
+    include_str!("../cumulus.wgsl")
 );
 const BLOOM_SHADER: &str = include_str!("../bloom.wgsl");
 const TONEMAP_SHADER: &str = concat!(
@@ -217,9 +218,12 @@ pub(super) fn texture_layout(binding: u32, filterable: bool) -> wgpu::BindGroupL
 
 fn combine_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let tex_2d = texture_layout;
+    let [cumulus, places] = super::super::cumulus::layout(13, wgpu::ShaderStages::FRAGMENT);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo combine"),
         entries: &[
+            cumulus,
+            places,
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::FRAGMENT,
@@ -360,6 +364,29 @@ fn hidden_horizon_cannot_split_opaque_clouds() -> Result<(), Box<dyn std::error:
         add_cloud_tap(&mist, sunlit, 0.5, 0.0);
         add_cloud_tap(&mist, vec4<f32>(shadow.rgb, 0.09), 0.5, 1.0);
         if (abs(resolve_cloud_taps(mist).r - 0.65) > 1e-5) { return 3u; }
+        ",
+    )
+}
+
+#[test]
+fn an_outline_pixel_gives_back_the_colour_of_the_wing() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        POST_COMBINE_SHADER,
+        r"
+        let wing = vec3<f32>(0.9, 0.8, 0.1);
+        let sea = vec3<f32>(0.1, 0.2, 0.4);
+        for (var hits = 1; hits < 4; hits++) {
+            let share = f32(hits) / 4.0;
+            let found = unmix(mix(sea, wing, share), sea, share);
+            if (any(abs(found.near - wing) > vec3<f32>(1e-4))) { return 1u; }
+            if (any(abs(found.rest - sea) > vec3<f32>(1e-4))) { return 2u; }
+        }
+        // A rotor disc darkens the pixel by more than a quarter of it can. None of that
+        // may get lost, or the rotor would vanish wherever an arm crosses it.
+        let tinted = vec3<f32>(0.4);
+        let found = unmix(tinted, vec3<f32>(0.9), 0.25);
+        if (any(found.near < vec3<f32>(0.0))) { return 3u; }
+        if (any(abs(mix(found.rest, found.near, 0.25) - tinted) > vec3<f32>(1e-4))) { return 4u; }
         ",
     )
 }

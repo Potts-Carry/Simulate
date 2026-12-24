@@ -140,7 +140,7 @@ def verify_stage(path):
             disc = points
     check(disc is not None, "missing propeller disc")
     verify_stations(path.parents[1], tires, np.vstack(wing), disc)
-    check(len(panels) == 14, f"{path} wrong count of instrument surfaces")
+    check(len(panels) == 15, f"{path} wrong count of instrument surfaces")
     triangles = np.vstack(triangles)
     dial_triangles = np.vstack(dial_triangles)
     check(
@@ -155,7 +155,7 @@ def verify_stage(path):
         check(visible, f"{hit} masks {target}")
     print(
         f"{path.name}: {len(triangles):,} mesh triangles, 3 axle and contact checks, "
-        f"14 dial centres and forward ray clear"
+        f"15 dial centres and forward ray clear"
     )
 
 

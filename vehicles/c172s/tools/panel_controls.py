@@ -64,10 +64,11 @@ def bezel_window(part, center, width, height):
 
 
 def radio_stack(assembly, part, fascia, radios):
-    """Two powered KX 155A NAV/COM heads and detailed Bendix/King avionics trays."""
+    """Powered NAV/COM heads, ADF, DME and marker lamps among Bendix/King avionics trays."""
     x = 0.088
     part("HardRubber").box((x, 0.606, 0.179), (0.172, 0.016, 0.336), 0.005, 3)
     z = 0.342
+    powered = dict(zip((2, 3, 4, 5, 6), radios, strict=True))
     for row, h in enumerate((0.034, 0.058, 0.052, 0.052, 0.035, 0.040, 0.041)):
         z -= h / 2
         part("Radio").box((x, 0.594, z), (0.165, 0.017, h - 0.0022), 0.003, 3, bevel=0.0014)
@@ -79,11 +80,15 @@ def radio_stack(assembly, part, fascia, radios):
                 0.0018,
                 8,
             )
-        if row in (2, 3):
-            receiver = radios[row - 2]
-            screen = fascia + f"/Radios/Head{row - 1}"
-            assembly.display(screen, (x - 0.005, 0.581, z + h * 0.163), 0.117, 0.014)
+        receiver = powered.get(row)
+        if receiver:
+            screen = fascia + f"/Radios/{receiver.capitalize()}"
+            # The transponder's window shares its tray with the reply jewel and the IDT key.
+            width = 0.099 if row == 5 else 0.117
+            shift = 0.002 if row == 5 else 0.005
+            assembly.display(screen, (x - shift, 0.581, z + h * 0.163), width, width * 0.12)
             assembly.instruments[screen] = {"profile": "nav-radio", "receiver": receiver}
+        if row in (2, 3):
             assembly.display(
                 fascia + f"/Placards/Receiver{row - 1}",
                 (x + 0.044, 0.584, z - h * 0.25),
@@ -91,8 +96,8 @@ def radio_stack(assembly, part, fascia, radios):
                 0.009,
                 receiver,
             )
-        elif row:
-            label = ("", "GPS   NAV   COM", "", "", "ADF", "XPDR", "DME")[row]
+        elif row == 1:
+            label = "GPS   NAV   COM"
             assembly.display(
                 fascia + f"/Placards/Radio{row}",
                 (x - 0.005, 0.581, z + h * 0.160),
@@ -102,16 +107,10 @@ def radio_stack(assembly, part, fascia, radios):
             )
 
         if row == 0:
-            # KMA 26 audio panel: O/M/I marker jewels, audio buttons, ICS & rotary selector.
-            for idx, jewel in enumerate(("BlueJewel", "AmberJewel", "WhiteJewel")):
-                p = np.array([x - 0.068, 0.585, z + 0.008 - idx * 0.008])
-                part("AnodizedBlack").bar(p + 0.002 * Y, p - 0.0015 * Y, 0.0034, 14)
-                part(jewel).revolve(
-                    p - 0.0012 * Y,
-                    -Y,
-                    [(0, 0.0026), (0.0010, 0.0023), (0.0018, 0.0011)],
-                    14,
-                )
+            # KMA 26 audio panel: O/M/I marker lamps, audio buttons, ICS & rotary selector.
+            lamps = fascia + "/Radios/MarkerLamps"
+            assembly.display(lamps, (x - 0.068, 0.5850, z), 0.023, 0.023)
+            assembly.instruments[lamps] = {"profile": "marker-lamps"}
             for i in range(8):
                 bx = x - 0.046 + 0.0112 * i
                 for hz in (-0.0065, 0.0065):

@@ -64,6 +64,7 @@ fn cruise() -> GaugeInputs {
         fuel_tanks_m3,
         flight: None,
         clock_time_of_day_s: None,
+        airframe: Default::default(),
     }
 }
 

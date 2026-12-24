@@ -14,6 +14,8 @@
 @group(0) @binding(10) var base_3d: texture_3d<f32>;
 @group(0) @binding(11) var repeat_sampler: sampler;
 @group(0) @binding(12) var cloud_depth_flash: texture_2d<f32>;
+@group(0) @binding(13) var cumulus_volume: texture_3d<f32>;
+@group(0) @binding(14) var cumulus_table: texture_2d_array<u32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -68,7 +70,8 @@ fn lit_cloud_texel(coord: vec2<i32>, dims: vec2<i32>) -> vec4<f32> {
     if (clouds.a > 1.0) { return clouds; }
     let local = max(u_atmo.field.cells[0].radii.w, u_atmo.field.cells[1].radii.w);
     if (max(local, u_atmo.wind_and_post.z) <= 0.0) { return clouds; }
-    let flash = textureLoad(cloud_depth_flash, c, 0).g;
+    let at = (vec2<f32>(c) + 0.5) / vec2<f32>(dims);
+    let flash = textureSampleLevel(cloud_depth_flash, clamp_sampler, at, 0.0).g;
     return clouds + flash * vec4<f32>(0.74, 0.78, 1.0, 0.0);
 }
 
@@ -299,20 +302,13 @@ fn storm_bolt(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     return bolt_light(rd, pixel, limit) * vec3<f32>(0.78, 0.84, 1.0);
 }
 
-fn combine(in: FullscreenOut) -> vec4<f32> {
-    let c_px = exact_coord(in.clip.xy, textureDimensions(scene_color_tex));
-    let raw = textureLoad(scene_color_tex, c_px, 0).rgb;
+// Light from the surface at one pixel and from the cloud in front of it.
+fn surface_light(at: vec2<f32>, raw: vec3<f32>, dt: f32, ds: f32) -> vec3<f32> {
+    let uv = at / u_atmo.viewport_and_flags.xy;
     let linear = srgb_to_linear(raw);
-    if (u_atmo.viewport_and_flags.w < 0.5) {
-        return vec4<f32>(linear, 1.0);
-    }
-    let pw_px = exact_coord(in.clip.xy, textureDimensions(scene_pre_water));
+    let pw_px = exact_coord(at, textureDimensions(scene_pre_water));
     let pre_water = max(textureLoad(scene_pre_water, pw_px, 0).rgb, vec3<f32>(0.0));
     let pre_blit = pre_water / (vec3<f32>(1.0) + max(pre_water - vec3<f32>(0.85), vec3<f32>(0.0)) * 0.45);
-    let dt_px = exact_coord(in.clip.xy, textureDimensions(terrain_depth_tex));
-    let dt = textureLoad(terrain_depth_tex, dt_px, 0).r;
-    let ds_px = exact_coord(in.clip.xy, textureDimensions(scene_depth_tex));
-    let ds = textureLoad(scene_depth_tex, ds_px, 0).r;
     let has_clouds = u_atmo.field.up.w > 0.5;
     // Only restore unclipped highlights where the blit is still visible and no
     // closer foreground geometry (cockpit, aircraft, 3D tiles) wrote depth.
@@ -333,13 +329,94 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     let d_full = max(dt, ds);
 
     if (has_clouds && ds > 1.2 * dt) {
-        color = foreground_shadow(color, world_from_uv_depth(in.uv, ds));
+        color = foreground_shadow(color, world_from_uv_depth(uv, ds));
     }
-    let near_foreground = d_full > 0.0 && length(world_from_uv_depth(in.uv, d_full)) < 6.0;
-    if (has_clouds && !near_foreground) {
-        let clouds = bilateral_clouds(in.uv, d_full);
-        color = (color + storm_bolt(in.uv, d_full)) * clouds.a + clouds.rgb;
+    if (has_clouds && !is_near(uv, d_full)) {
+        let clouds = bilateral_clouds(uv, d_full);
+        color = (color + storm_bolt(uv, d_full)) * clouds.a + clouds.rgb;
     }
+    return color;
+}
+
+// The cockpit around the eye, which no cloud gets in front of.
+fn is_near(uv: vec2<f32>, depth: f32) -> bool {
+    return depth > 0.0 && length(world_from_uv_depth(uv, depth)) < 6.0;
+}
+
+// Depth of the terrain and of the whole scene at a pixel. y is the share of the pixel that
+// the nearest surface covers.
+struct PixelDepth {
+    terrain: vec2<f32>,
+    scene: vec2<f32>,
+};
+
+const SIDES: array<vec2<f32>, 4> = array<vec2<f32>, 4>(
+    vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0),
+);
+
+fn pixel_depth(at: vec2<f32>) -> PixelDepth {
+    let dt = textureLoad(terrain_depth_tex, exact_coord(at, textureDimensions(terrain_depth_tex)), 0).rg;
+    let ds = textureLoad(scene_depth_tex, exact_coord(at, textureDimensions(scene_depth_tex)), 0).rg;
+    return PixelDepth(dt, ds);
+}
+
+// Colours of the near surface and of the rest in a pixel that also shows `behind`.
+struct Unmixed {
+    near: vec3<f32>,
+    rest: vec3<f32>,
+};
+
+// A turning rotor or a pane tints a pixel without adding to `share`. What the near surface
+// cannot account for stays with the background, so that the two always add up to `mixed`.
+fn unmix(mixed: vec3<f32>, behind: vec3<f32>, share: f32) -> Unmixed {
+    let near = clamp((mixed - (1.0 - share) * behind) / share, vec3<f32>(0.0), vec3<f32>(1.0));
+    let rest = clamp((mixed - share * near) / (1.0 - share), vec3<f32>(0.0), vec3<f32>(1.0));
+    return Unmixed(near, rest);
+}
+
+// The outline of a wing or a ridge crosses its pixels. Such a pixel holds the depth of the
+// near surface only, so the cloud behind it would be missing from the rest of the pixel and
+// leave a dark, stepped rim. Take that rest from the neighbour that sees the background.
+fn outlined_light(at: vec2<f32>, raw: vec3<f32>, depth: PixelDepth) -> vec3<f32> {
+    let dt = depth.terrain.x;
+    let ds = depth.scene.x;
+    let nearest = max(dt, ds);
+    let share = select(depth.terrain.y, depth.scene.y, ds >= dt);
+    if (nearest <= 0.0 || share <= 0.0 || share > 0.99) { return surface_light(at, raw, dt, ds); }
+    var behind = at;
+    var farthest = 0.7 * nearest;
+    var found = false;
+    for (var i = 0; i < 4; i++) {
+        let next = clamp(at + SIDES[i], vec2<f32>(0.5), u_atmo.viewport_and_flags.xy - 0.5);
+        let d = pixel_depth(next);
+        let reach = max(d.terrain.x, d.scene.x);
+        if (reach < farthest) {
+            farthest = reach;
+            behind = next;
+            found = true;
+        }
+    }
+    if (!found) { return surface_light(at, raw, dt, ds); }
+    let far = pixel_depth(behind);
+    let far_raw = textureLoad(scene_color_tex, exact_coord(behind, textureDimensions(scene_color_tex)), 0).rgb;
+    // The terrain pass shaded a ridge as if it filled the pixel. The colour of an aircraft
+    // pixel is already a mixture, and its parts must come out again.
+    var parts = Unmixed(raw, far_raw);
+    if (ds > 1.2 * dt) { parts = unmix(raw, far_raw, share); }
+    let background = surface_light(behind, parts.rest, far.terrain.x, far.scene.x);
+    return mix(background, surface_light(at, parts.near, dt, ds), share);
+}
+
+fn combine(in: FullscreenOut) -> vec4<f32> {
+    let c_px = exact_coord(in.clip.xy, textureDimensions(scene_color_tex));
+    let raw = textureLoad(scene_color_tex, c_px, 0).rgb;
+    if (u_atmo.viewport_and_flags.w < 0.5) {
+        return vec4<f32>(srgb_to_linear(raw), 1.0);
+    }
+    let depth = pixel_depth(in.clip.xy);
+    let ds = depth.scene.x;
+    var color = outlined_light(in.clip.xy, raw, depth);
+    let inside = select(0.0, depth.scene.y, is_near(in.uv, max(depth.terrain.x, ds)));
 
     if (u_atmo.viewport_and_flags.w > 0.5) {
         let rd = normalize(world_from_uv_depth(in.uv, 0.0));
@@ -352,5 +429,5 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     }
 
     // The eye adapts to the world outside, not to the cockpit around it.
-    return vec4<f32>(max(color, vec3<f32>(0.0)), select(1.0, 0.0, near_foreground));
+    return vec4<f32>(max(color, vec3<f32>(0.0)), 1.0 - inside);
 }

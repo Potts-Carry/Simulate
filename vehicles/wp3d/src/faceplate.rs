@@ -4,7 +4,7 @@
 
 use std::f32::consts::TAU;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::drawing::INCH_M;
 use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed, glowing, mat};
@@ -17,7 +17,8 @@ pub(crate) const FACEPLATE_BLACK: Wp3dMaterial = mat([0.022, 0.023, 0.025], 0.06
 const FITTING_METAL: Wp3dMaterial = mat([0.46, 0.45, 0.42], 0.80, 0.32);
 const KNOB_BLACK: Wp3dMaterial = mat([0.014, 0.014, 0.016], 0.02, 0.44);
 const LEGEND_WHITE: Wp3dMaterial = mat([0.62, 0.62, 0.58], 0.0, 0.70);
-const COVER_RED: Wp3dMaterial = mat([0.42, 0.030, 0.022], 0.04, 0.40);
+const LEGEND_BLACK: Wp3dMaterial = mat([0.016, 0.016, 0.017], 0.0, 0.66);
+const COVER_RED: Wp3dMaterial = mat([0.19, 0.024, 0.020], 0.04, 0.44);
 const LENS_AMBER: Wp3dMaterial = glowing([0.42, 0.20, 0.03], [0.34, 0.15, 0.015]);
 const LENS_GREEN: Wp3dMaterial = glowing([0.05, 0.30, 0.10], [0.03, 0.24, 0.07]);
 const DIAL_FACE: Wp3dMaterial = mat([0.012, 0.012, 0.014], 0.0, 0.85);
@@ -59,8 +60,32 @@ impl Face {
     }
 
     /// Point on the front of a faceplate mounted at `[x, y]` inches.
-    fn on_plate(self, xy: [f32; 2]) -> Vec3 {
+    pub(crate) fn on_plate(self, xy: [f32; 2]) -> Vec3 {
         self.at(xy) + self.normal() * PLATE_M
+    }
+}
+
+/// Solid with straight edges between `corners`, inches, from `low` to `high` metres above `f`.
+pub(crate) fn outline_block(
+    mesh: &mut MeshBuilder,
+    f: Face,
+    corners: &[[f32; 2]],
+    [low, high]: [f32; 2],
+) {
+    let n = f.normal();
+    let ring =
+        |height: f32| -> Vec<Vec3> { corners.iter().map(|&c| f.at(c) + n * height).collect() };
+    let (bottom, top) = (ring(low), ring(high));
+    let centre = top.iter().copied().sum::<Vec3>() / top.len() as f32;
+    mesh.polygon(&top, n);
+    mesh.polygon(&bottom, -n);
+    let next = |ring: &[Vec3]| -> Vec<Vec3> {
+        let after = ring.iter().copied().cycle().skip(1);
+        after.take(ring.len()).collect()
+    };
+    let (next_top, next_bottom) = (next(&top), next(&bottom));
+    for ((&a, b), (&c, d)) in top.iter().zip(next_top).zip(bottom.iter().zip(next_bottom)) {
+        mesh.polygon(&[a, b, d, c], (a + b) * 0.5 - centre);
     }
 }
 
@@ -101,6 +126,8 @@ pub(crate) struct PanelKit {
     metal: MeshBuilder,
     black: MeshBuilder,
     white: MeshBuilder,
+    /// Lettering and detent ticks on the plates themselves.
+    ink: MeshBuilder,
     red: MeshBuilder,
     amber: MeshBuilder,
     green: MeshBuilder,
@@ -149,14 +176,26 @@ impl PanelKit {
         }
     }
 
-    /// Engraved legend `width` inches long: one white block per character, unreadable by design.
+    /// Faceplate with straight edges between `corners`, inches, screwed down near each one.
+    pub(crate) fn plate_outline(&mut self, f: Face, corners: &[[f32; 2]]) {
+        outline_block(&mut self.plates, f, corners, [0.0, PLATE_M]);
+        let middle = corners.iter().map(|&c| Vec2::from(c)).sum::<Vec2>() / corners.len() as f32;
+        for (turn, &corner) in (0_u8..).zip(corners) {
+            let inward = (middle - Vec2::from(corner)).normalize_or_zero() * 0.32;
+            let stud = f.on_plate((Vec2::from(corner) + inward).to_array());
+            let turn = 0.4 + 0.9 * f32::from(turn);
+            self.metal.screw(stud, f.normal(), 0.0026, turn);
+        }
+    }
+
+    /// Engraved legend `width` inches long: one block per character, unreadable by design.
     pub(crate) fn legend(&mut self, f: Face, [x, y]: [f32; 2], width: f32) {
         const CELL: f32 = 0.085;
         if self.coarse {
             let n = f.normal();
             let c = f.on_plate([x, y]) + n * 0.0002;
             let (u, v) = (f.right * (0.44 * width * INCH_M), f.up * (0.026 * INCH_M));
-            self.white
+            self.ink
                 .polygon(&[c - u - v, c + u - v, c + u + v, c - u + v], n);
             return;
         }
@@ -171,7 +210,7 @@ impl PanelKit {
             let half_w = if kind == 1 { 0.010 } else { 0.026 };
             let c = f.on_plate([cx, y]) + n * 0.0002;
             let (u, v) = (f.right * half_w * INCH_M, f.up * 0.036 * INCH_M);
-            self.white
+            self.ink
                 .polygon(&[c - u - v, c + u - v, c + u + v, c - u + v], n);
         }
     }
@@ -221,7 +260,7 @@ impl PanelKit {
         for k in 0..5_u32 {
             let t = -2.0 + k as f32;
             let d = f.up * t.cos() + f.right * t.sin();
-            self.white.slab(
+            self.ink.slab(
                 base + d * (1.45 * radius),
                 d * (0.16 * radius),
                 n.cross(d) * 0.0004,
@@ -244,14 +283,12 @@ impl PanelKit {
         lens.ellipsoid(base + n * 0.0022, Vec3::splat(0.0036), 8, 4);
     }
 
-    /// Round meter of radius `r` inches with graduations and a pointer at `angle` radians.
-    pub(crate) fn meter(&mut self, f: Face, xy: [f32; 2], r: f32, angle: f32) {
-        let n = f.normal();
-        let base = f.on_plate(xy);
+    /// Raised black case of radius `r` inches round a meter or a printed dial.
+    pub(crate) fn gauge_case(&mut self, f: Face, xy: [f32; 2], r: f32) {
         let radius = r * INCH_M;
         self.black.revolve(
-            base,
-            n,
+            f.on_plate(xy),
+            f.normal(),
             &[
                 [0.0, radius],
                 [0.0035, radius],
@@ -262,6 +299,30 @@ impl PanelKit {
             ],
             28,
         );
+    }
+
+    /// White pointer at `angle` radians on a dial of radius `r` inches, over a black hub.
+    pub(crate) fn hand(&mut self, f: Face, xy: [f32; 2], r: f32, angle: f32) {
+        let n = f.normal();
+        let base = f.on_plate(xy);
+        let radius = r * INCH_M;
+        let d = f.up * angle.cos() + f.right * angle.sin();
+        self.white.slab(
+            base + n * 0.0026 + d * (0.24 * radius),
+            d * (0.42 * radius),
+            n.cross(d) * (0.035 * radius),
+            n * 0.0002,
+        );
+        self.black
+            .tube(base, base + n * 0.0032, 0.12 * radius, 0.10 * radius, 12);
+    }
+
+    /// Round meter of radius `r` inches with graduations and a pointer at `angle` radians.
+    pub(crate) fn meter(&mut self, f: Face, xy: [f32; 2], r: f32, angle: f32) {
+        let n = f.normal();
+        let base = f.on_plate(xy);
+        let radius = r * INCH_M;
+        self.gauge_case(f, xy, r);
         let clock = |a: f32| f.up * a.cos() + f.right * a.sin();
         let rim: Vec<Vec3> = (0..28)
             .map(|i| base + n * 0.0014 + clock(TAU * i as f32 / 28.0) * (0.85 * radius))
@@ -277,15 +338,7 @@ impl PanelKit {
                 n * 0.0001,
             );
         }
-        let d = clock(angle);
-        self.white.slab(
-            base + n * 0.0026 + d * (0.24 * radius),
-            d * (0.42 * radius),
-            n.cross(d) * (0.035 * radius),
-            n * 0.0002,
-        );
-        self.black
-            .tube(base, base + n * 0.0032, 0.12 * radius, 0.10 * radius, 12);
+        self.hand(f, xy, r, angle);
     }
 
     /// Dark digital window `size` inches with a lit row of segments.
@@ -387,13 +440,21 @@ impl PanelKit {
         }
     }
 
-    /// One prim per finish under `prefix`, with the plates themselves in `finish`.
+    /// One prim per finish under `prefix`, with the plates themselves in `finish`. Pale plates
+    /// are lettered in black.
     pub(crate) fn into_prims(self, prefix: &str, finish: Wp3dMaterial) -> Vec<Wp3dMeshPrim> {
+        let [r, g, b] = finish.diffuse_rgb;
+        let ink = if r + g + b > 0.36 {
+            LEGEND_BLACK
+        } else {
+            LEGEND_WHITE
+        };
         [
             ("Plates", finish, self.plates),
             ("Fittings", FITTING_METAL, self.metal),
             ("Knobs", KNOB_BLACK, self.black),
-            ("Legends", LEGEND_WHITE, self.white),
+            ("Marks", LEGEND_WHITE, self.white),
+            ("Legends", ink, self.ink),
             ("Guards", COVER_RED, self.red),
             ("AmberLenses", LENS_AMBER, self.amber),
             ("GreenLenses", LENS_GREEN, self.green),

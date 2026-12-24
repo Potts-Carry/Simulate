@@ -58,6 +58,21 @@ pub struct PanelArtwork {
     pub fixed: BTreeMap<String, FixedFace>,
     #[serde(default)]
     profiles: Vec<Profile>,
+    /// Cases built of moving plates rather than from the pack's own dials.
+    #[serde(default)]
+    pub layered: Vec<LayeredCase>,
+}
+
+/// Places of a panel that take one layered instrument.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayeredCase {
+    /// Name of the instrument among [`crate::analog::profile`]'s.
+    pub profile: String,
+    /// Places on the model's panel, whether or not the layout lists them.
+    pub slots: Vec<String>,
+    /// Receiver of a radio instrument, `NAV1` or `NAV2`.
+    pub receiver: Option<String>,
 }
 
 /// Why a set of markings cannot be used on the specified instruments.

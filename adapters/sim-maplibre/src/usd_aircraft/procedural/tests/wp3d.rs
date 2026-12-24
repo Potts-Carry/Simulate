@@ -1,5 +1,5 @@
 //! Integration tests for the Lockheed WP-3D Orion (`sim-wp3d`) inside `sim-maplibre`:
-//! 4096×4096 classic NOAA skin bake, 26 live dials + 7 fixed artworks + 12 placards in
+//! 4096×4096 classic NOAA skin bake, live dials + fixed artworks + 12 placards in
 //! `DisplayAtlas`, 4-engine 4-blade propeller & feathering kinematics, `Wp3dGearPose`
 //! door/leg retraction, 4-segment Fowler flaps, livery loader, and structural datum fit.
 
@@ -93,7 +93,9 @@ fn assert_wp3d_displays_printed(asset: &UsdAircraftAsset) {
         "/Wp3d/FlightDeck/InstrumentPanel/fuel_qty_left/fuel_qty_left",
         "/Wp3d/FlightDeck/InstrumentPanel/weather_radar_ppi/empty",
         "/Wp3d/FlightDeck/InstrumentPanel/master_caution_annunciator/empty",
-        "/Wp3d/FlightDeck/InstrumentPanel/gear_and_flap_indicator/empty",
+        "/Wp3d/FlightDeck/InstrumentPanel/gear_position/gauge",
+        "/Wp3d/FlightDeck/InstrumentPanel/copilot_airspeed/airspeed",
+        "/Wp3d/FlightDeck/InstrumentPanel/copilot_attitude/display",
         "/Wp3d/FlightDeck/CenterPedestal/afcs_autopilot_panel/empty",
         "/Wp3d/FlightDeck/Placards/VmoMmoLimits",
         "/Wp3d/FlightDeck/Placards/EngineT56Limits",

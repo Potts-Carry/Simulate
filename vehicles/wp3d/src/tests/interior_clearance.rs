@@ -1,4 +1,4 @@
-//! Three-crew flight-deck eyepoint sightlines, 26 live Indicate dial visibility, mission
+//! Three-crew flight-deck eyepoint sightlines, dial visibility, mission
 //! cabin center-aisle & headroom clearance, observer bubble-dome sightlines, mission
 //! artwork bindings, and outer-fuselage mould-line containment verification.
 
@@ -96,13 +96,12 @@ fn seen_past(p: &Wp3dMeshPrim) -> bool {
             | Wp3dPartRole::PropellerDisc
             | Wp3dPartRole::PropellerBlades
     ) || p.prim_path.contains("Wiper")
-        || p.prim_path.contains("SunVisor")
         || p.prim_path.contains("/Compass/")
         || p.prim_path.contains("magnetic_compass")
 }
 
 #[test]
-fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials() {
+fn three_crew_eyepoints_see_out_windscreens_and_read_every_dial() {
     let prims = wp3d_mesh_prims();
     let contract = wp3d_cockpit_contract();
 
@@ -124,7 +123,7 @@ fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials(
         );
     }
 
-    // All 26 live Indicate dials exist, sit ahead of Captain/FE eyes, and face the crew.
+    // Every dial and display sits ahead of its reader's eyes and faces them.
     let live_dials: Vec<&Wp3dMeshPrim> = prims
         .iter()
         .filter(|p| {
@@ -135,18 +134,21 @@ fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials(
         .collect();
     assert_eq!(
         live_dials.len(),
-        26,
-        "expected 26 live Indicate dials, got {}",
+        41,
+        "expected 41 dials and displays, got {}",
         live_dials.len()
     );
 
     let captain_eye = Vec3::from(contract.crew_stations[0].design_eyepoint_m);
+    let copilot_eye = Vec3::from(contract.crew_stations[1].design_eyepoint_m);
     let fe_eye = Vec3::from(contract.crew_stations[2].design_eyepoint_m);
     for dial in live_dials {
         let pts = world_verts(dial);
         let center = pts.iter().copied().sum::<Vec3>() / pts.len().max(1) as f32;
         let viewer = if dial.prim_path.contains("engine_") || dial.prim_path.contains("fuel_qty") {
             fe_eye
+        } else if center.x > 0.3 {
+            copilot_eye
         } else {
             captain_eye
         };
@@ -177,14 +179,13 @@ fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials(
 #[test]
 fn mission_cabin_aisle_headroom_bubble_sightlines_and_artwork_bindings_hold() {
     let prims = wp3d_mesh_prims();
-    // All 4 scientific mission artwork keys + 4 flight-deck artwork keys bound on DisplaySurface.
+    // All 4 scientific mission artwork keys + 3 flight-deck artwork keys bound on DisplaySurface.
     for key in [
         "flight_director_profile",
         "weather_radar_ppi",
         "doppler_tdr_console",
         "avaps_dropsonde_display",
         "master_caution_annunciator",
-        "gear_and_flap_indicator",
         "afcs_autopilot_panel",
     ] {
         assert!(
@@ -261,4 +262,50 @@ fn zero_interior_vertices_protrude_outside_outer_fuselage_mould_line() {
         interior.len()
     );
     assert_inside_skin(&interior);
+}
+
+#[test]
+fn loose_prints_lie_clear_of_the_lid_or_board_behind_them() {
+    let prims = wp3d_mesh_prims();
+    for drawing in ["/laptop_chart/print", "/flight_level_log/print"] {
+        let prints: Vec<_> = prims
+            .iter()
+            .filter(|p| p.prim_path.ends_with(drawing))
+            .collect();
+        assert!(!prints.is_empty(), "no {drawing} in the cabin");
+        for print in prints {
+            let itself = |p: &Wp3dMeshPrim| p.prim_path == print.prim_path;
+            let corners = world_verts(print);
+            for quad in corners.as_chunks::<4>().0 {
+                let [a, b, _, d] = *quad;
+                let out = (d - a).cross(b - a).normalize();
+                let centre = quad.iter().sum::<Vec3>() / 4.0;
+                for corner in *quad {
+                    let at = corner.lerp(centre, 0.1);
+                    let covered = first_opaque_hit(&prims, at, out, 1.0e-4, 0.01, itself);
+                    assert!(covered.is_none(), "{drawing} is covered by {covered:?}");
+                    // The lid reaches a little past its picture. A corner sunk behind the
+                    // lining has the lining between it and the aisle.
+                    let rim = corner.lerp(centre, -0.15);
+                    let aisle = Vec3::new(-rim.x.signum(), 0.0, 0.0);
+                    let sunk = first_opaque_hit(&prims, rim, aisle, 0.0, rim.x.abs(), |p| {
+                        !p.prim_path.contains("/Liner/")
+                    });
+                    assert!(
+                        sunk.is_none(),
+                        "{} at FS={:.1} BL={:.1} WL={:.1} is behind {sunk:?}",
+                        print.prim_path,
+                        y_to_fs(rim.y),
+                        x_to_bl(rim.x),
+                        z_to_wl(rim.z)
+                    );
+                    let behind = first_opaque_hit(&prims, at, -out, 0.0, 0.01, itself);
+                    assert!(
+                        behind.as_ref().is_some_and(|(_, gap)| *gap > 4.0e-4),
+                        "{drawing} floats, or flickers through its backing: {behind:?}"
+                    );
+                }
+            }
+        }
+    }
 }

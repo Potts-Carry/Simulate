@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use glam::DVec3;
 use sim_geo::{Geodetic, UtcTime};
 use sim_radar::{
-    OpenSea, PpiScreen, PpiStyle, RadarControls, RadarError, RadarPlatform, RadarScene, RadarSpec,
-    ScopeUp, WeatherRadar,
+    PpiScreen, PpiStyle, RadarControls, RadarError, RadarPlatform, RadarSpec, ScopeUp, WeatherRadar,
 };
+use sim_rf::{OpenSea, RfScene};
 use sim_spacetime::{SimInstant, TICKS_PER_SECOND};
 use sim_weather::{WeatherPreset, WeatherWorld};
 
@@ -109,7 +109,7 @@ fn main() -> Result<(), ScopeError> {
                 pitch_rad: 0.0,
                 roll_rad: 0.0,
             };
-            let scene = RadarScene {
+            let scene = RfScene {
                 air: &air,
                 surface: &OpenSea,
                 utc: utc.advanced_by(f64::from(second)),

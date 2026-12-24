@@ -58,7 +58,7 @@ impl WeatherParamId {
     }
 }
 
-/// A control on the weather radar's panel.
+/// A control on the storm radars' panels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RadarKnob {
     /// Transmitter switch.
@@ -69,6 +69,12 @@ pub enum RadarKnob {
     Range,
     /// Gain.
     Gain,
+    /// Transmitter switch of the tail radar.
+    TailTransmit,
+    /// Range to either side on the tail radar's console.
+    TailRange,
+    /// Height of the wind the tail radar's console maps.
+    TailWindHeight,
 }
 
 /// What the app must do in response to the hub.
@@ -184,7 +190,7 @@ pub enum MenuCommand {
     ToggleRainRepellent,
     /// Step a live custom weather parameter up or down.
     StepWeatherParam(WeatherParamId, Step),
-    /// Turn a control on the weather radar's panel one click.
+    /// Turn a control on the storm radars' panels one click.
     TurnRadarKnob(RadarKnob, Step),
     /// Step the ATC tower / instructor runway lighting override (`Auto`/`Off`/`Step 1..=5`).
     TowerLighting(Step),
@@ -336,7 +342,7 @@ pub enum WidgetId {
     WeatherRepellent,
     /// Step a custom weather parameter row.
     WeatherParam(WeatherParamId, Step),
-    /// A weather radar control's buttons.
+    /// A storm radar control's buttons.
     Radar(RadarKnob, Step),
     /// Tower / instructor runway lighting intensity override arrows.
     TowerLighting(Step),

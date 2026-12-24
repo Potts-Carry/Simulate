@@ -20,7 +20,7 @@ use super::{
 };
 
 mod pipelines;
-pub(crate) use pipelines::{SkyPassPipelines, build_fullscreen_pipe};
+pub(crate) use pipelines::{DEPTH_FORMAT, SkyPassPipelines, build_fullscreen_pipe};
 pub(super) use pipelines::{build_fullscreen_targets, fullscreen_entry};
 
 #[derive(Default)]
@@ -171,6 +171,7 @@ fn create_sky_bind_group(
     land: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     let [depth, compare] = gpu.sunlight(target).entries(11);
+    let [cumulus, places] = target.cumulus.map.entries(15);
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo sky terrain bg"),
         layout,
@@ -221,6 +222,8 @@ fn create_sky_bind_group(
             },
             depth,
             compare,
+            cumulus,
+            places,
             wgpu::BindGroupEntry {
                 binding: 14,
                 resource: wgpu::BindingResource::TextureView(land),

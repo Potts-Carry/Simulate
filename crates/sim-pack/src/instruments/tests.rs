@@ -129,7 +129,7 @@ fn wp3d_pins_its_dedicated_orion_instrument_pack_with_complete_provenance() {
     let pack = wp3d
         .instrument_pack()
         .expect("WP-3D pins the wp3d-orion instrument pack");
-    assert_eq!(pack.instruments.len(), 26);
+    assert_eq!(pack.instruments.len(), 25);
     assert!(pack.instrument("torque_3").is_some());
     assert!(pack.instrument("tit_3").is_some());
     assert!(pack.instrument("rpm_3").is_some());
@@ -148,6 +148,9 @@ fn wp3d_pins_its_dedicated_orion_instrument_pack_with_complete_provenance() {
     }
     for key in fixed.keys() {
         assert!(expected.insert(key.as_str()), "ambiguous {key}");
+    }
+    for case in art.get("layered").unwrap().as_array().unwrap() {
+        expected.insert(case.get("profile").unwrap().as_str().unwrap());
     }
 
     let notes = std::str::from_utf8(resolved.asset("PROVENANCE.md").unwrap()).unwrap();
@@ -208,7 +211,7 @@ fn wp3d_airspeed_indicator_reproduces_pitot_static_pec_calibration() {
 fn wp3d_orion_dials_resolve_valid_source_bindings_against_wp3d_devices_and_engines() {
     let wp3d = builtin_wp3d_package().unwrap();
     let pack = wp3d.instrument_pack().expect("wp3d-orion pack");
-    assert_eq!(pack.instruments.len(), 26);
+    assert_eq!(pack.instruments.len(), 25);
 
     let (mut pitot_count, mut engine_count, mut system_count) = (0usize, 0usize, 0usize);
     for item in &pack.instruments {
@@ -243,11 +246,10 @@ fn wp3d_orion_dials_resolve_valid_source_bindings_against_wp3d_devices_and_engin
                         path.as_str(),
                         "attitude"
                             | "heading"
-                            | "turn"
                             | "magnetic_heading"
                             | "clock"
-                            | "fuel.front_left"
-                            | "fuel.front_right"
+                            | "fuel.tank_1"
+                            | "fuel.tank_4"
                     ),
                     "unexpected system binding {path} for {}",
                     item.id
@@ -256,5 +258,5 @@ fn wp3d_orion_dials_resolve_valid_source_bindings_against_wp3d_devices_and_engin
             }
         }
     }
-    assert_eq!((pitot_count, engine_count, system_count), (3, 16, 7));
+    assert_eq!((pitot_count, engine_count, system_count), (3, 16, 6));
 }

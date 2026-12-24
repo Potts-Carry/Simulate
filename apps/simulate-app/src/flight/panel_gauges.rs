@@ -175,6 +175,8 @@ impl PanelGauges {
         let mut needles = InstrumentNeedles::default();
         needles.analog =
             sim_indicate::analog::gyros(&state, inputs.flight.as_ref(), self.needles.analog, dt_s);
+        needles.analog.airframe =
+            sim_indicate::analog::airframe(inputs.airframe, self.needles.analog.airframe, dt_s);
         for (slot, _, pose) in self.dials.poses(&state, direct) {
             let dial = self.dials.slot(slot).map(|d| &d.dial);
             pose_slot(&mut needles, slot, &pose, dial);
@@ -246,11 +248,13 @@ impl super::Flight {
     /// airframe's articulation and the flight state the gyros and compass read.
     pub(super) fn gauge_inputs(&self) -> GaugeInputs {
         let air = self.onboard_sensors().air_data.map(|reading| reading.value);
-        GaugeInputs::sense(air.as_ref(), &self.articulation()).with_flight(
+        let mut inputs = GaugeInputs::sense(air.as_ref(), &self.articulation()).with_flight(
             self.now(),
             self.vehicle_state(),
             self.specific_force_frd_m_s2(),
             self.world(),
-        )
+        );
+        inputs.airframe = self.sense_outside(inputs.airframe);
+        inputs
     }
 }

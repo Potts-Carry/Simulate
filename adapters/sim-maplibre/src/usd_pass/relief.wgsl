@@ -9,6 +9,7 @@ const RELIEF_WEBBING: i32 = 4;
 const RELIEF_TREAD: i32 = 5;
 const RELIEF_HANDLED: i32 = 6;
 const RELIEF_WRINKLED: i32 = 7;
+const RELIEF_CELLULAR: i32 = 8;
 
 // The two coordinates along a surface that faces mostly along one local axis.
 fn relief_plane(p: vec3<f32>, facing: vec3<f32>) -> vec2<f32> {
@@ -25,11 +26,6 @@ fn relief_plane(p: vec3<f32>, facing: vec3<f32>) -> vec2<f32> {
 // Height of the pattern in 0..1 at `p`.
 fn relief_height(kind: i32, p: vec3<f32>, facing: vec3<f32>) -> f32 {
     let uv = relief_plane(p, facing);
-    if (kind == RELIEF_RIBBED) {
-        // Ribs run round the roll, so they are counted along the span.
-        let along = select(p.x, uv.x, abs(facing.x) > 0.8);
-        return sqrt(abs(sin(PI * (along + 0.3 * value_noise(p * 0.21)))));
-    }
     if (kind == RELIEF_WAFFLE) {
         // Holes at the corners and centres of a square net.
         let net = cos(2.0 * PI * uv.x) * cos(2.0 * PI * uv.y);
@@ -59,6 +55,18 @@ fn relief_height(kind: i32, p: vec3<f32>, facing: vec3<f32>) -> f32 {
     return 0.5;
 }
 
+// Height of a cloth laid by the surface's own coordinates, at `q` in pitches along and round it.
+fn cloth_height(kind: i32, q: vec2<f32>) -> f32 {
+    if (kind == RELIEF_RIBBED) {
+        // Worn wool: the ribs wander a little and their nap breaks them up.
+        let wander = 0.5 * value_noise(vec3<f32>(q.x * 0.05, q.y * 0.3, 0.0));
+        let nap = value_noise(vec3<f32>(q.x * 0.7, q.y * 1.9, 3.0));
+        return sqrt(abs(sin(PI * (q.y + wander)))) * (0.70 + 0.45 * nap);
+    }
+    let net = (0.5 + 0.5 * cos(2.0 * PI * q.x)) * (0.5 + 0.5 * cos(2.0 * PI * q.y));
+    return 1.0 - smoothstep(0.25, 0.85, net);
+}
+
 // x slope of the relief, y how much darker its gaps are than its crowns
 fn relief_strength(kind: i32) -> vec2<f32> {
     switch kind {
@@ -68,12 +76,52 @@ fn relief_strength(kind: i32) -> vec2<f32> {
         case RELIEF_WEBBING: { return vec2<f32>(0.07, 0.30); }
         case RELIEF_TREAD: { return vec2<f32>(0.10, 0.40); }
         case RELIEF_WRINKLED: { return vec2<f32>(0.10, 0.12); }
+        case RELIEF_CELLULAR: { return vec2<f32>(0.14, 0.75); }
         default: { return vec2<f32>(0.0, 0.0); }
     }
 }
 
+// Wears `finish` with a cloth laid by the surface's own coordinates `uv`, metres. The slope
+// follows from how height and place change from pixel to pixel, as the coordinates carry no
+// frame of their own.
+fn clothed(finish: Finish, kind: i32, pitch: f32, local: vec3<f32>, local_normal: vec3<f32>, uv: vec2<f32>) -> Finish {
+    var out = finish;
+    let q = uv / max(pitch, 1e-4);
+    let qx = dpdx(q);
+    let qy = dpdy(q);
+    let px = dpdx(local) / max(pitch, 1e-4);
+    let py = dpdy(local) / max(pitch, 1e-4);
+    let pixel = max(length(qx), length(qy));
+    let near = 1.0 - smoothstep(0.22, 0.75, pixel);
+    // The flat ends of a cushion carry no coordinates, and so no cloth to draw.
+    if (near <= 0.0 || pixel <= 0.0) {
+        return out;
+    }
+    let strength = relief_strength(kind);
+    let step = 0.06;
+    let h = cloth_height(kind, q);
+    let rise = vec2<f32>(
+        cloth_height(kind, q + vec2<f32>(step, 0.0)) - h,
+        cloth_height(kind, q + vec2<f32>(0.0, step)) - h,
+    ) / step;
+    let n = normalize(local_normal);
+    let across_y = cross(py, n);
+    let across_x = cross(n, px);
+    let area = dot(px, across_y);
+    let slope = (dot(rise, qx) * across_y + dot(rise, qy) * across_x) * sign(area) / max(abs(area), 1e-6);
+    let bend = (draw.enu_from_part * vec4<f32>(slope, 0.0)).xyz * strength.x * near;
+    out.normal = normalize(out.normal - (bend - out.normal * dot(out.normal, bend)));
+    let shade = 1.0 + strength.y * (h - 0.6) * near;
+    out.albedo *= shade;
+    out.occlusion *= min(shade, 1.0);
+    return out;
+}
+
 // Wears `finish` with relief `kind` at `pitch` metres.
-fn relieved(finish: Finish, kind: i32, pitch: f32, local: vec3<f32>, local_normal: vec3<f32>) -> Finish {
+fn relieved(finish: Finish, kind: i32, pitch: f32, local: vec3<f32>, local_normal: vec3<f32>, uv: vec2<f32>) -> Finish {
+    if (kind == RELIEF_RIBBED || kind == RELIEF_CELLULAR) {
+        return clothed(finish, kind, pitch, local, local_normal, uv);
+    }
     var out = finish;
     let p = local / max(pitch, 1e-4);
     let pixel = max(length(dpdx(p)), length(dpdy(p)));

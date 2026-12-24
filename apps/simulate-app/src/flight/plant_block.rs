@@ -5,12 +5,14 @@ use std::cell::{Cell, RefCell};
 
 use glam::{DQuat, DVec3};
 use sim_atmosphere::{AtmosphereField, AtmosphereSample, GeoidStandardAtmosphere};
+use sim_avionics_bay::ServoDemand;
 use sim_core::{
     Block, BlockError, ControlInputs, IcingBlock, IcingConfig, IcingEffects, IcingInput, IcingSeed,
     IcingSnapshot, RateAdapter, SystemControls, TickSpan, TurbulenceBlock, TurbulenceConfig,
     TurbulenceInput, TurbulenceSnapshot, VehicleState,
 };
 use sim_geo::{BodyEllipsoid, LocalFrame, UtcTime, ecef_to_geodetic};
+use sim_rf::{RfScene, SceneryTerrain};
 use tracing::error;
 
 use crate::error::AppSimError;
@@ -30,6 +32,8 @@ pub struct PlantBlockSnapshot {
     turbulence: Option<TurbulenceSnapshot>,
     icing: IcingSnapshot,
     utc: UtcTime,
+    /// What installed avionics have asked of the servos, not yet done.
+    servos: Option<(ServoDemand, TickSpan)>,
 }
 
 impl PlantBlockSnapshot {
@@ -43,9 +47,18 @@ impl PlantBlockSnapshot {
                 .map(|b| b.snapshot()),
             icing: IcingBlock::new(IcingConfig::default()).snapshot(),
             utc: UtcTime::from_unix_seconds(0.0),
+            servos: None,
         }
     }
 }
+
+/// Sticks that nobody touches.
+const HANDS_OFF: ControlInputs = ControlInputs {
+    pitch: 0.0,
+    roll: 0.0,
+    yaw: 0.0,
+    throttle: 0.5,
+};
 
 /// Queued flight-control command forwarded onto `AviateX500Rig` at the start of the next step.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,6 +102,7 @@ pub struct PlantBlock {
     pending_system: Cell<Option<SystemControls>>,
     pending_x500: RefCell<Vec<X500Command>>,
     pending_gimbal: Cell<Option<[f64; 4]>>,
+    pending_servos: Cell<Option<(ServoDemand, TickSpan)>>,
     page_target_cycle: Cell<Option<u64>>,
     fault: RefCell<Option<AppSimError>>,
 }
@@ -135,6 +149,7 @@ impl PlantBlock {
             pending_system: Cell::new(None),
             pending_x500: RefCell::new(Vec::new()),
             pending_gimbal: Cell::new(None),
+            pending_servos: Cell::new(None),
             page_target_cycle: Cell::new(None),
             fault: RefCell::new(None),
         }
@@ -198,6 +213,14 @@ impl PlantBlock {
         }
     }
 
+    /// Queues what installed avionics ask of the aircraft's servos from the start of the
+    /// next step on, for the `span` until they ask again.
+    pub fn queue_servos(&self, asked: ServoDemand, span: TickSpan) {
+        if self.plant.autopilot_c172().is_some() {
+            self.pending_servos.set(Some((asked, span)));
+        }
+    }
+
     /// Hands over the typed failure behind the last refused step or restore, if any.
     pub fn take_fault(&self) -> Option<AppSimError> {
         self.fault.try_borrow_mut().ok().and_then(|mut f| f.take())
@@ -211,6 +234,21 @@ impl PlantBlock {
             input: "step",
             detail,
         }
+    }
+
+    /// Carries the X500's radio link through one step, over the ground that lies between the
+    /// drone and its operator.
+    fn step_datalink(&mut self) -> Result<(), BlockError> {
+        let Some(rig) = self.plant.x500_mut() else {
+            return Ok(());
+        };
+        let air = self.weather.world();
+        let outcome = rig.step_datalink(RfScene {
+            air: air.as_ref(),
+            surface: &SceneryTerrain(&*self.surface.read()),
+            utc: self.utc,
+        });
+        outcome.map_err(|source| self.refuse(source.into()))
     }
 
     fn step_environment(&mut self, input: &ControlInputs) -> Result<(), BlockError> {
@@ -327,14 +365,22 @@ impl Block for PlantBlock {
         if let Some(system) = self.pending_system.take() {
             self.plant.set_system_controls(system);
         }
+        if let Some((asked, span)) = self.pending_servos.take()
+            && let Some(c172) = self.plant.autopilot_c172_mut()
+        {
+            c172.drive_servos(&asked, span.as_seconds());
+        }
         if let Some([pan, tilt, roll, zoom]) = self.pending_gimbal.take()
             && let Some(rig) = self.plant.x500_mut()
         {
             rig.set_gimbal_state(pan, tilt, roll, zoom);
         }
+        self.step_datalink()?;
         if let Some(rig) = self.plant.x500_mut() {
             let queued: Vec<X500Command> = self.pending_x500.borrow_mut().drain(..).collect();
-            for cmd in queued {
+            // What the operator sends over a lost link never arrives.
+            let hears = rig.hears_operator();
+            for cmd in queued.into_iter().filter(|_| hears) {
                 match cmd {
                     X500Command::ToggleArm => rig.set_armed(!rig.is_armed()),
                     X500Command::SetArmed(armed) => rig.set_armed(armed),
@@ -353,6 +399,8 @@ impl Block for PlantBlock {
             self.plant.set_page_target_cycle(cycle);
         }
         self.step_environment(input)?;
+        let deaf = self.plant.x500().is_some_and(|rig| !rig.hears_operator());
+        let input = if deaf { &HANDS_OFF } else { input };
         match self.plant.step(*input, &self.surface) {
             Ok(()) => {
                 self.utc = self.utc.advanced_by(self.plant.period().as_seconds());
@@ -373,6 +421,7 @@ impl Block for PlantBlock {
             turbulence: self.turbulence.as_ref().map(Block::snapshot),
             icing: self.icing.snapshot(),
             utc: self.utc,
+            servos: self.pending_servos.get(),
         }
     }
 
@@ -380,6 +429,7 @@ impl Block for PlantBlock {
         self.pending_system.set(None);
         self.pending_x500.get_mut().clear();
         self.pending_gimbal.set(None);
+        self.pending_servos.set(snapshot.servos);
         if let Err(err) = self.plant.restore(&snapshot.plant) {
             error!(error = %err, "free-flight plant refused a snapshot; it will not step");
             *self.fault.get_mut() = Some(err);

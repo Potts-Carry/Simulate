@@ -14,11 +14,16 @@ use crate::{
 };
 
 fn differing_pixels(a: &[u8], b: &[u8]) -> usize {
+    pixels_apart(a, b, 24)
+}
+
+/// Pixels with a channel more than `levels` apart.
+fn pixels_apart(a: &[u8], b: &[u8], levels: u8) -> usize {
     a.as_chunks::<4>()
         .0
         .iter()
         .zip(b.as_chunks::<4>().0)
-        .filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > 24))
+        .filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > levels))
         .count()
 }
 
@@ -191,7 +196,11 @@ fn ownship_draws_the_selected_airframe_and_nothing_when_hidden() {
         differing_pixels(&control, &c172) > 96 * 72 / 80,
         "C172 drawn"
     );
-    assert!(differing_pixels(&control, &quad) > 0, "quadrotor drawn");
+    // The quadrotor covers a quarter of two pixels here, which moves them by about 20 levels.
+    // Renders at 8 and 16 times the size, averaged down, block the same light to within
+    // 30 %. The scene without it must stay below the same bar.
+    assert!(pixels_apart(&control, &quad, 12) > 0, "quadrotor drawn");
+    assert_eq!(pixels_apart(&control, &hidden, 12), 0, "nothing drawn");
     assert!(
         differing_pixels(&c172, &quad) > 96 * 72 / 80,
         "the quadrotor is not a C172"

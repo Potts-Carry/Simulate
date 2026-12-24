@@ -48,6 +48,87 @@ pub struct Receiver {
     pub sense: Sense,
 }
 
+/// What an automatic direction finder has tuned and found.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DirectionFinder {
+    /// Frequency in kHz.
+    pub khz: u32,
+    /// Whether the tuning controls address this set.
+    pub selected: bool,
+    /// Identified beacon, zero-padded ASCII. Blank in a signal outage.
+    pub ident: [u8; 4],
+    /// Direction of the beacon clockwise from the nose in radians.
+    pub bearing_rad: Option<f32>,
+}
+
+/// What a distance measuring set has found.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Distance {
+    /// Slant range to the station, metres.
+    pub slant_m: f32,
+    /// Rate at which it shrinks, metres per second.
+    pub closing_m_s: f32,
+}
+
+/// The lamps of a marker beacon receiver, lit in time with the tone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MarkerLamps {
+    /// Blue: the outer marker.
+    pub outer: bool,
+    /// Amber: the middle marker.
+    pub middle: bool,
+    /// White: the inner marker.
+    pub inner: bool,
+}
+
+/// Position of a transponder's function switch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransponderMode {
+    /// Without power.
+    #[default]
+    Off,
+    /// Warm, and silent.
+    Standby,
+    /// Answers radars with its code.
+    On,
+    /// Answers them with its code and the pressure altitude.
+    Altitude,
+}
+
+/// What a transponder's head shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TransponderHead {
+    /// Position of the function switch.
+    pub mode: TransponderMode,
+    /// Whether the tuning controls address this set.
+    pub selected: bool,
+    /// The four digits it answers with, each from 0 to 7.
+    pub code: [u8; 4],
+    /// Pressure altitude it reports, in hundreds of feet.
+    pub flight_level: Option<i16>,
+    /// The lamp of a set that is just answering a radar.
+    pub replying: bool,
+    /// Whether the identification pulse goes along with the replies.
+    pub identifying: bool,
+}
+
+/// What an aircraft senses of itself and the air and ground around it, for the
+/// gauges that no gyro or radio drives. An absent reading shows as a parked
+/// hand or a flag.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Airframe {
+    /// Height over the ground or sea below that the radio altimeter tracks, metres.
+    pub radar_height_m: Option<f32>,
+    /// Angle between the air met and the aircraft's datum, radians, nose up.
+    pub incidence_rad: Option<f32>,
+    /// Temperature of the still air outside, degrees Celsius.
+    pub air_temperature_c: Option<f32>,
+    /// Trailing-edge flap deflection, degrees.
+    pub flap_deg: Option<f32>,
+    /// Landing gear extension from 0 (up) to 1 (down and locked).
+    pub gear_extension: Option<f32>,
+}
+
 /// Indications as sampled for an instrument panel, independent of the
 /// arrangement of its instruments or the graphics backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -66,4 +147,14 @@ pub struct Panel {
     pub bug_rad: Option<f32>,
     /// Independent NAV1 and NAV2 channels in that order.
     pub receivers: [Receiver; 2],
+    /// The direction finder.
+    pub adf: DirectionFinder,
+    /// Distance to the station that the measuring set follows.
+    pub dme: Option<Distance>,
+    /// Marker beacon lamps.
+    pub markers: MarkerLamps,
+    /// The transponder.
+    pub transponder: TransponderHead,
+    /// Readings of the airframe, the air and the ground.
+    pub airframe: Airframe,
 }

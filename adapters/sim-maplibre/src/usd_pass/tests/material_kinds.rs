@@ -59,9 +59,13 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
             let night = SCREEN_RADIANCE * SCREEN_NIGHT_SHARE;
             let metallic = orion.parts()[draw.part_index].material.metallic;
             assert_eq!(draw.uniform.emissive, [night, night, night, metallic]);
-            assert!(draw.uniform.display[2] > 0.0, "a screen without a picture");
             let path = &orion.parts()[draw.part_index].prim_path;
-            path.rsplit('/').nth(1).unwrap()
+            let [u, v, width, _] = draw.uniform.display;
+            // A plate raised on a screen is one flat colour: a point of the atlas.
+            let flat = path.contains("/Plate") && u > 0.0 && v > 0.0;
+            assert!(width > 0.0 || flat, "{path}: a screen without a picture");
+            let face = path.split("/Plate").next().unwrap();
+            face.rsplit('/').nth(1).unwrap()
         })
         .collect();
     screens.sort_unstable();
@@ -70,8 +74,13 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
         screens,
         [
             "avaps_dropsonde_display",
+            "copilot_attitude",
+            "copilot_situation",
+            "directional_gyro",
             "doppler_tdr_console",
             "flight_director_profile",
+            "gyro_horizon",
+            "laptop_chart",
             "weather_radar_ppi",
         ]
     );
@@ -79,10 +88,50 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
         let mut parts = orion.parts().iter();
         parts.find(|part| part.prim_path.ends_with(suffix)).unwrap()
     };
-    for print in ["/flight_airspeed/airspeed", "/Placards/VmoMmoLimits"] {
+    for print in [
+        "/flight_airspeed/airspeed",
+        "/standby_attitude/gauge",
+        "/Placards/VmoMmoLimits",
+        "/flight_level_log/print",
+    ] {
         assert_eq!(
             material_kind(find(print), false, false, false),
             KIND_DISPLAY
         );
     }
+}
+
+#[test]
+fn the_orions_antenna_wires_blend_over_the_sky_with_their_true_radius() {
+    let orion = UsdAircraftAsset::wp3d_shared().unwrap();
+    let target = Geodetic::from_degrees(38.4, -74.4, 3_000.0);
+    let stamp = stamp_looking_north_at(&target);
+    let view = AircraftSlotView {
+        stamp: &stamp,
+        sun_enu: DVec3::Z,
+        daylight: 1.0,
+        ownship_role: SlotCameraRole::External,
+        slot: slot(0),
+        shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
+        hide_cockpit_controls: false,
+        wipers_on_glass: false,
+    };
+    let lib = AircraftLibrary::new(orion.clone());
+    let draws = pack_slot_draws(&lib, &[aircraft_at(&target, true)], None, &view);
+    let wires: Vec<_> = draws
+        .iter()
+        .filter(|draw| draw.uniform.params[3] == KIND_STRAND)
+        .collect();
+    assert_eq!(wires.len(), 1);
+    let [wire] = wires[..] else { return };
+    assert_eq!(wire.uniform.display[0], sim_wp3d::HF_WIRE_RADIUS_M);
+    assert!(wire.translucent && wire.post_weather && !wire.casts_shadow);
+    // The mast they hang from stays solid.
+    let mast = |p: &crate::UsdMeshPart| p.prim_path.ends_with("/DorsalHfWiresHardware");
+    let index = orion.parts().iter().position(mast).unwrap();
+    assert!(
+        draws
+            .iter()
+            .any(|d| d.part_index == index && !d.translucent)
+    );
 }

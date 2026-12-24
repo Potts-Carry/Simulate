@@ -6,9 +6,13 @@ use bytemuck::Zeroable;
 use wgpu::util::{DeviceExt, DownloadBuffer, TextureDataOrder};
 
 use super::{CellGpu, CloudFieldGpu, MarchMode};
-use crate::atmosphere::{clouds::march_shader, gpu::AtmosphereUniformGpu};
+use crate::atmosphere::{
+    clouds::march_shader,
+    cumulus::{CumulusMap, CumulusTable, CumulusVolume, Lookout},
+    gpu::AtmosphereUniformGpu,
+};
 
-type Measurements = [[f32; 4]; 35];
+type Measurements = [[f32; 4]; 36];
 
 mod coverage;
 
@@ -44,6 +48,27 @@ fn column() -> AtmosphereUniformGpu {
         },
         ..AtmosphereUniformGpu::zeroed()
     }
+}
+
+// Repeatable clouds around a viewer at the axes of the test field.
+fn grown(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    field: &mut CloudFieldGpu,
+) -> (CumulusVolume, CumulusTable) {
+    let volume = CumulusVolume::new(device, queue);
+    let mut table = CumulusTable::new(device, &volume);
+    let axis = |[x, y, z, _]: [f32; 4]| glam::DVec3::new(x.into(), y.into(), z.into());
+    let basis = [field.east, field.north, field.up].map(axis);
+    let planet_m = 6_371_000.0;
+    let [_, _, up] = basis;
+    let lookout = Lookout {
+        centre: up * planet_m,
+        basis,
+        planet_m,
+    };
+    field.cumulus = table.follow(queue, &volume, &lookout, &field.decks);
+    (volume, table)
 }
 
 fn inputs(
@@ -89,6 +114,8 @@ fn inputs(
         (12, out.as_entire_binding()),
     ]
     .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource });
+    let none = CumulusMap::empty(device);
+    let entries: Vec<_> = entries.into_iter().chain(none.entries(13)).collect();
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("storm probe"),
         layout,
@@ -283,15 +310,25 @@ fn check_eyewall(light: [f32; 4], peaks: [f32; 4], dilution: [f32; 4], bounce: [
     // The low eye deck needs finer samples in flight. In orbit the
     // ordinary layer's peak still sets the lower bound on refinement.
     assert!(near > far && (far - 0.05).abs() < f32::EPSILON);
-    let [wisp, core, stratus, glow] = dilution;
+    // A wisp far from its cloud is thin. A bud on the face of it holds all of its water.
+    let [wisp, bud, stratus, glow] = dilution;
     assert!(wisp > 0.0 && wisp < 0.1);
-    assert_eq!((core, stratus), (1.0, 1.0));
+    assert_eq!((bud, stratus), (1.0, 1.0));
     // Looking down, a sunlit canopy has no extra ring of reflected light.
     assert_eq!((overhead, glow), (1.0, 0.0));
     // A change of solar azimuth exchanges the lit and shaded sides.
     let [left, right, flipped_left, flipped_right] = bounce;
     assert!(left > right && right > 0.0);
     assert!((left - flipped_right).abs() < 1e-5 && (right - flipped_left).abs() < 1e-5);
+}
+
+fn check_relief([bud, crease, lit_bud, near_edge]: [f32; 4]) {
+    // Shaded cloud keeps its shape, because its buds see more of the sky than its creases.
+    // Direct light already draws the sunlit side.
+    assert!(bud > 1.08 && crease < 0.92, "{bud} {crease}");
+    assert!((lit_bud - 1.0).abs() < 1e-4, "{lit_bud}");
+    // An evaporating edge spreads less close to the eye, where its vapour is resolved.
+    assert!((near_edge - 0.35).abs() < 1e-3, "{near_edge}");
 }
 
 fn check_measurements(measured: Measurements) {
@@ -331,7 +368,9 @@ fn check_measurements(measured: Measurements) {
         peaks,
         dilution,
         bounce,
+        relief,
     ] = measured;
+    check_relief(relief);
     check_eye_deck(eye_deck, edge_response, support);
     check_eyewall(light, peaks, dilution, bounce);
     assert_eq!(full_frame, [0.0, 0.25, 0.5, 0.75]);

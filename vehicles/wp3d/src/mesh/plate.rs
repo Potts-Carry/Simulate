@@ -126,6 +126,14 @@ pub(crate) fn pierced_sheet(
 }
 
 impl MeshBuilder {
+    /// Adds every face of `other`.
+    pub(crate) fn join(&mut self, other: Self) {
+        let base = u32::try_from(self.vertices.len()).unwrap_or(u32::MAX);
+        self.vertices.extend(other.vertices);
+        self.indices
+            .extend(other.indices.into_iter().map(|i| i.saturating_add(base)));
+    }
+
     /// Bakes a rigid mounting transform into the vertices of this builder.
     pub(crate) fn placed(mut self, centre: Vec3, rotation: glam::Quat) -> Self {
         for vertex in &mut self.vertices {

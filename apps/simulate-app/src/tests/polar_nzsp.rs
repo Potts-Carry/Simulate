@@ -18,6 +18,7 @@ use crate::esc_menu::{
     EscMenu, HubCatalog, HubTab, HubView, MenuInput, MenuStatus, SpawnMode, WidgetId,
 };
 use crate::flight::Flight;
+use crate::host_guidance::radio::Command;
 use crate::map_rig::{AvionicsPreset, GlobeSelection, ScenerySource};
 use crate::sky_rig::SkyFrame;
 use crate::vehicles::{C172_GEAR_HEIGHT_M, FreeFlightVehicle};
@@ -147,6 +148,8 @@ fn build_gpu_harness(
     rig.set_avionics_preset(AvionicsPreset::GlassCockpit)?;
     rig.set_show_conformal_hud(true);
     rig.supervisor_mut().set_free_airport(nzsp_idx, 0);
+    // No localizer is in reach of the pole, so the pilot selects the training approach.
+    rig.radio_command(Command::Training);
     flight.spawn_at_airport_record(nzsp_rec, 0, SpawnMode::ShortFinal)?;
     if let Some(maps) = rig.maps_mut() {
         let (kewr_idx, kewr_rec) = builtin_airport_database().by_code("KEWR").expect("KEWR");
@@ -195,14 +198,15 @@ fn verify_gpu_polar_cockpit(
         Some(HeadingReference::True),
         "polar approach must revert PFD/HSI to TRU"
     );
-    if let Some((hdg, Some(crs))) = rig.avionics().last_heading_and_course_rad() {
-        assert!(
-            angle_diff_rad(hdg, crs).to_degrees() < 6.0,
-            "HSI course ({:.1} deg) must align with TRU heading ({:.1} deg)",
-            crs.to_degrees(),
-            hdg.to_degrees()
-        );
-    }
+    let Some((hdg, Some(crs))) = rig.avionics().last_heading_and_course_rad() else {
+        panic!("the HSI shows neither a heading nor a course");
+    };
+    assert!(
+        angle_diff_rad(hdg, crs).to_degrees() < 6.0,
+        "HSI course ({:.1} deg) must align with TRU heading ({:.1} deg)",
+        crs.to_degrees(),
+        hdg.to_degrees()
+    );
     assert!(
         rig.avionics().hud_view().is_some(),
         "conformal HUD rendered"

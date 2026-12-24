@@ -14,6 +14,8 @@ pub(crate) use loft::aerofoil;
 pub(crate) mod plate;
 mod polygon;
 mod revolution;
+mod stitch;
+pub(crate) use stitch::{blend_joints, stitch};
 
 pub(crate) const MIN_NORMAL_SQUARED: f32 = 1e-14;
 

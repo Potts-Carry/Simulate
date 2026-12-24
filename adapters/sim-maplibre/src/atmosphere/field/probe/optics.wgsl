@@ -1,5 +1,5 @@
 // Compute probes appended to the in-flight ray marcher for GPU tests.
-@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 35>;
+@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 36>;
 
 fn probe_optics() {
     // The noise volume contains ones, so removing unresolved bands
@@ -29,7 +29,7 @@ fn probe_optics() {
     measured[21] = vec4<f32>(step_slope(x, curve), slope, step_slope(0.0, curve),
         92000.0 * step_fraction(12.0 / 96.0, curve));
     let zenith = vec3<f32>(0.0, 0.0, 1.0);
-    let filled = CloudProbe(centre, 1.0);
+    let filled = CloudProbe(centre, 1.0, 0.0);
     let front = optical_step(zenith, 120.0, 2830.0, 2620.0, 420.0, filled, 21.0);
     let clear = optical_step(zenith, 120.0, 3650.0, 3500.0, 300.0, filled, 15.0);
     let thin = optical_step(zenith, 10.0, 2850.0, 2840.0, 20.0, filled, 1.0);
@@ -44,7 +44,7 @@ fn probe_optics() {
     let boundary = density_band(4.0, true).x;
     for (var i = 0u; i < 3u; i++) {
         let support = refinement_support(boundary - 0.06 + 0.03 * f32(i), boundary, 0.06);
-        let missed = CloudProbe(vec4<f32>(0.0), support);
+        let missed = CloudProbe(vec4<f32>(0.0), support, 0.0);
         measured[29][i] = optical_step(zenith, 40.0, 2850.0, 2785.0, 130.0, missed, 6.5).opacity;
     }
     measured[29].w = refinement_support(boundary, boundary, 0.0);
@@ -87,7 +87,7 @@ fn probe_eyewall() {
     let low = vec3<f32>(0.0, 0.0, -4700.0);
     measured[32] = vec4<f32>(eyewall_extinction(0.2), eyewall_extinction(0.94),
         refinement_peak(low, 4.0, 0.0), refinement_peak(low, 120.0, 0.0));
-    measured[33] = vec4<f32>(mixing_fraction(-0.03, 1.0), mixing_fraction(0.14, 1.0),
+    measured[33] = vec4<f32>(mixing_fraction(-0.13, 1.0), mixing_fraction(-0.05, 1.0),
         mixing_fraction(-0.03, 0.0), top.scatter);
     let parcel = vec4<f32>(0.013, 0.75, 0.0, 0.0);
     let l = vec3<f32>(-9200.0, 0.0, -4900.0);
@@ -152,9 +152,20 @@ fn probe() {
         field_shadow(tower + sun * 15000.0, sun), field_shadow(wall + sun * 15000.0, sun));
     let light = Illumination(sun, sun, sun, vec3<f32>(0.2), vec3<f32>(0.05), sun, sun, sun,
         1.0, 0.8, 0.6, 0.9, 1.0, 0.00005);
-    let dark = cloud_radiance(light, 1.0, vec4<f32>(0.009, 0.34, 0.0, 1.0), tower, 5000.0);
-    let lit = cloud_radiance(light, 1.0, vec4<f32>(0.009, 0.34, 0.8, 1.0), tower, 5000.0);
+    let dark = cloud_radiance(light, 1.0, OpticalStep(vec4<f32>(0.009, 0.34, 0.0, 1.0), 5000.0, 1.0, 10.0, 0.0), tower);
+    let lit = cloud_radiance(light, 1.0, OpticalStep(vec4<f32>(0.009, 0.34, 0.8, 1.0), 5000.0, 1.0, 10.0, 0.0), tower);
     measured[3] = vec4<f32>(abs(lit.rgb - dark.rgb), lit.a - dark.a);
+    // The same cloud where detail swells out of its face, where it digs in, and in the sun.
+    var face = OpticalStep(vec4<f32>(0.06, 0.6, 0.0, 0.0), 5000.0, 1.0, 10.0, 0.0);
+    let flat_shade = cloud_radiance(light, 9.0, face, tower).g;
+    let flat_lit = cloud_radiance(light, 0.0, face, tower).g;
+    face.relief = 0.04;
+    let bud = cloud_radiance(light, 9.0, face, tower).g / flat_shade;
+    let lit_bud = cloud_radiance(light, 0.0, face, tower).g / flat_lit;
+    face.relief = -0.04;
+    let crease = cloud_radiance(light, 9.0, face, tower).g / flat_shade;
+    let stale = vec3<f32>(900.0, 700.0, 300.0);
+    measured[35] = vec4<f32>(bud, crease, lit_bud, fraying(stale, 0.0, 200.0) / fraying(stale, 0.0, 2000.0));
     let dir = vec2<f32>(1.0, 0.0);
     let offset = vec2<f32>(-3.0, 4.0);
     let vertical = cylinder_range(vec2<f32>(0.0), offset, 4.0);
@@ -167,7 +178,7 @@ fn probe() {
     var rain = light;
     rain.far_air = fog;
     rain.haze = u_atmo.weather_params.z;
-    let distant = cloud_radiance(rain, 1.0, vec4<f32>(0.009, 0.34, 0.0, 1.0), wall, 50000.0);
+    let distant = cloud_radiance(rain, 1.0, OpticalStep(vec4<f32>(0.009, 0.34, 0.0, 1.0), 50000.0, 1.0, 10.0, 0.0), wall);
     measured[5] = vec4<f32>(abs(ground - fog), length(distant.rgb - fog));
     // Compare the last Compact segment at close entry and at the horizon,
     // and check both ends of the physical deck.

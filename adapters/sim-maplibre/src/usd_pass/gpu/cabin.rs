@@ -25,7 +25,7 @@ pub(super) fn pipeline(
             module,
             entry_point: Some("fs_cabin"),
             targets: &[Some(wgpu::ColorTargetState {
-                format: wgpu::TextureFormat::R32Float,
+                format: crate::atmosphere::sky_pass::DEPTH_FORMAT,
                 blend: None,
                 write_mask: wgpu::ColorWrites::RED,
             })],

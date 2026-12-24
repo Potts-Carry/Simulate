@@ -101,6 +101,11 @@ fn clipboard(kit: &mut RackKit, wood: &mut MeshBuilder, fs: f32, bl: f32) {
         [bl - 3.1, bl + 3.1],
         [wl + 0.14, wl + 0.2],
     );
+    kit.logs.label_quad(
+        station_to_m(fs + 0.6, bl, wl + 0.23),
+        Vec3::X * inches(3.0),
+        Vec3::Y * inches(3.7),
+    );
     station_cuboid(
         &mut kit.steel,
         [fs - 4.5, fs - 3.4],
@@ -241,7 +246,7 @@ fn build_science_racks(kit: &mut RackKit) {
             ],
         ],
     });
-    kit.laptop(port, [-10.0, 46.5], 7.0, true);
+    kit.laptop(port, [-6.6, 46.5], 7.0, true);
     kit.laptop(port, [8.0, 46.5], 7.0, true);
 
     let port_aft = aft_face(604.0, -RACK_BL_IN);
@@ -269,8 +274,8 @@ fn build_science_racks(kit: &mut RackKit) {
             ],
         ],
     });
-    kit.laptop(port_aft, [-11.0, 46.5], 6.0, true);
-    kit.laptop(port_aft, [2.0, 46.5], 7.0, true);
+    kit.laptop(port_aft, [-7.6, 46.5], 6.0, true);
+    kit.laptop(port_aft, [6.8, 46.5], 7.0, true);
     build_starboard_science_rack(kit);
 }
 

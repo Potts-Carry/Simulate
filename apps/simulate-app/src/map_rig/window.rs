@@ -119,7 +119,7 @@ impl MapLibreRig {
         if !mask.otw && !mask.sensor && input.extra_camera_slots.is_empty() {
             return Ok(window);
         }
-        self.show_radar_scope(input)?;
+        self.show_radar_screens(input)?;
         let undulation_m = self.undulation_at(input.vehicle.position_ecef);
         let camera = (cam_body, &cam_spec);
         let stamps = self.slot_stamps(input, camera, exposure, mask, own_eye)?;

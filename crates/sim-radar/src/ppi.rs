@@ -2,16 +2,14 @@
 
 use std::ops::Range;
 
+use crate::lettering::{Anchor, Pen, blend};
 use crate::{RadarControls, RadarError, Radial, WeatherRadar};
 
-mod lettering;
 #[cfg(test)]
 mod tests;
 
-use lettering::{Anchor, Pen};
-
 /// Smallest and largest side of a scope picture, pixels.
-const SIDE_PX: (u32, u32) = (64, 4096);
+pub(crate) const SIDE_PX: (u32, u32) = (64, 4096);
 /// Radius of the scope in units of half the picture's side.
 const RIM: f64 = 0.77;
 /// Range rings, the rim included.
@@ -210,16 +208,6 @@ fn echo_colour(radial: Option<&Radial>, range_m: f64, gain_db: f64) -> [u8; 3] {
         .rev()
         .find(|(least, _)| shown >= *least)
         .map_or(BACKGROUND, |(_, colour)| *colour)
-}
-
-fn blend(under: [u8; 3], over: [u8; 3], cover: u8) -> [u8; 3] {
-    let cover = u32::from(cover);
-    let mut mixed = under;
-    for (channel, top) in mixed.iter_mut().zip(over) {
-        let sum = u32::from(*channel) * (255 - cover) + u32::from(top) * cover;
-        *channel = (sum / 255).min(255) as u8;
-    }
-    mixed
 }
 
 /// A distance to a hundredth of a mile, without idle zeros: a scope set to 25

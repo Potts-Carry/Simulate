@@ -72,6 +72,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `spice-kernels` | `crates/spice-kernels` | Standalone NAIF SPICE binary kernel writer, reader, and evaluator; depends on no other workspace crate |
 | `sim-geo` | `crates/sim-geo` | WGS84 and lunar geodesy, local frames, floating origin, pinhole intrinsics |
 | `sim-atmosphere` | `crates/sim-atmosphere` | Atmosphere and cloud fields |
+| `sim-avionics-bay` | `crates/sim-avionics-bay` | Where avionics are installed in an aircraft: what a set reads, what it asks of the servos and what it shares with the cockpit |
 | `sim-weather` | `crates/sim-weather` | 4D atmospheric weather world, offline AWC/NOTAM/NEXRAD/NWP schemas, storms, wind triangle, and planetary atmospheres |
 | `sim-bodies` | `crates/sim-bodies` | Body catalog and the gravity and magnetic truth fields every tier reads |
 | `sim-core` | `crates/sim-core` | Master clock, the `Block` contract, vehicle state, rigid-body and JSBSim dynamics, XIL bridges |
@@ -86,7 +87,10 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-scenario` | `crates/sim-scenario` | Deterministic scripted scenarios and the simulation supervisor |
 | `sim-airspace` | `crates/sim-airspace` | [Forkable multi-aircraft research testbed](book/src/airspace.md) with shared pads, policy rollouts and replay |
 | `sim-oms` | `crates/sim-oms` | [OMS Standard v2.5 state machines, UCI contracts, CAL bus, VCRM, and hardware-resource fabric](book/src/oms-and-hardware-fabric.md) |
-| `sim-radar` | `crates/sim-radar` | Scanning weather radar: rain, sea and terrain echoes painted one radial at a time, and the scope that shows them |
+| `sim-rf` | `crates/sim-rf` | Radio physics every set shares: antennas, paths over a bent Earth, rain, sea and land echoes, receiver noise |
+| `sim-radar` | `crates/sim-radar` | Airborne radars: rain, sea and terrain echoes painted one ray at a time, wind from a two-beam tail Doppler radar, the screens that show them, and a radio altimeter |
+| `sim-navaids` | `crates/sim-navaids` | Navigation receivers: VOR, localizer, glide slope, DME, direction finder and marker beacons, over real terrain and a fixed list of stations |
+| `sim-transponder` | `crates/sim-transponder` | Radars that interrogate, the transponder that answers them, and the receiver that hears the positions other aircraft broadcast |
 | `sim-emso` | `crates/sim-emso` | Sans-IO radar, ESM, jamming, SAIF aperture arbitration, and GNSS impairment hooks |
 | `sim-effects` | `crates/sim-effects` | Deterministic engagement kinematics, subsystem damage mapped to OMS state machines, and BDA reports |
 | `sim-logistics` | `crates/sim-logistics` | Sans-IO fuel, battery, ordnance, electrical power, and thermal-budget resource ledger |

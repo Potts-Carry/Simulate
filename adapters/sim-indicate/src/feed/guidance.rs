@@ -2,9 +2,8 @@
 //!
 //! Selections are expressed against the same references the feed declares for
 //! heading and altitude, because Indicate draws a bug only when its reference
-//! matches the displayed one. Approach guidance models a localizer and glide
-//! slope receiver over the selected runway, so the HSI deviation bar and
-//! glideslope diamond move with the vehicle's true geometry.
+//! matches the displayed one. The HSI deviation bar and glideslope diamond show
+//! what the navigation receiver aboard has measured.
 
 use glam::DVec3;
 use indicate_instrument_state::{
@@ -17,11 +16,13 @@ use world_core::DecimalYear;
 use world_geomag::wmm2025;
 
 mod host;
+mod receiver;
 #[cfg(test)]
 mod tests;
 
 pub(super) use host::host_nav;
 pub use host::{AutopilotModeSummary, HostFlightGuidance, HostNavGuidance};
+pub use receiver::ReceiverNavGuidance;
 
 /// Localizer antenna distance past the far runway end, metres.
 const LOCALIZER_BEYOND_STOP_END_M: f64 = 300.0;
@@ -105,8 +106,8 @@ pub struct PilotSelections {
     pub baro_setting_hpa: Option<f64>,
 }
 
-/// A runway approach a navigation receiver is tuned to: a localizer course on the
-/// runway centreline and a glide slope descending to the threshold.
+/// The approach that a receiver in training simulates: a localizer course on the
+/// runway centreline and a glide slope descending to the threshold, with no station there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RunwayNavGuidance {
     /// Landing threshold centre; height is above the feed body's ellipsoid.
@@ -122,8 +123,8 @@ pub struct RunwayNavGuidance {
 }
 
 impl RunwayNavGuidance {
-    /// Drive a training head from the very same approach geometry as the
-    /// glass display. A receiver has two full-scale dots on that display.
+    /// What a receiver in training puts out at `position_fixed_m`, with its course
+    /// from magnetic north.
     #[must_use]
     pub fn training_head(
         &self,
@@ -172,7 +173,7 @@ pub(super) fn indicate_selections(
 /// Localizer and glide slope deviations of `position_fixed_m` from `guidance`,
 /// with the selected inbound course projected into ownship's local NED frame so
 /// HSI course pointers stay aligned with ownship heading across `±90°`.
-pub(super) fn runway_nav(
+fn runway_nav(
     guidance: &RunwayNavGuidance,
     body: &BodyEllipsoid,
     position_fixed_m: DVec3,

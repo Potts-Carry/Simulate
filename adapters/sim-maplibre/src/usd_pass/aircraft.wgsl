@@ -15,7 +15,7 @@ struct Draw {
     // eye sits inside with it (0 outside, 1 seated), z grain pitch (m) or disc shutter blur (rad),
     // w kind (0 opaque, 1 glass, 2 two-blade disc, 3 three-blade disc, 3.8 four-blade disc,
     // 4 printed from the display atlas, 4.25 lit screen showing its square of the atlas,
-    // 5 baked skin, 6 radio readout, 7 gunsight combiner)
+    // 5 baked skin, 6 radio readout, 7 gunsight combiner, 8 wire)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
@@ -24,7 +24,8 @@ struct Draw {
     detail: vec4<f32>,
     // x soot source |x|, y start station, z fade length, w strength
     soot: vec4<f32>,
-    // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent
+    // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent; x the radius
+    // of a wire (m)
     display: vec4<f32>,
     // xyz the ultraviolet flood lamp in ENU, w its level; w < 0 for a part
     // whose emission it does not drive
@@ -51,7 +52,8 @@ struct VertexIn {
     @location(3) occlusion: f32,
     @location(4) tangent: vec4<f32>,
     // Daylight through the windows of an enclosed cabin (`cabin_light.rs`): x and y square
-    // roots of the open and the bounced share, z of the lamps' share, w 1 once traced
+    // roots of the open and the bounced share, z of the lamps' share, w 1 once traced.
+    // Outdoors, w 0: x square root of the share of the sky the airframe hides (`occlusion.rs`)
     @location(5) window: vec4<f32>,
     // xyz prim-local direction of the opening, w its concentration
     @location(6) toward: vec4<f32>,
@@ -66,18 +68,36 @@ struct VertexOut {
     @location(4) local: vec3<f32>,
     @location(5) local_normal: vec3<f32>,
     @location(6) tangent: vec4<f32>,
-    // x open share, y bounced share, z the lamps' share, w 1 once traced
+    // x open share, y bounced share, z the lamps' share, w 1 once traced; or x hidden sky, w 0
     @location(7) window: vec4<f32>,
     // xyz direction of the opening, w its concentration
     @location(8) toward: vec4<f32>,
 };
 
+// Lines down a picture whose spacing a wire always fills, and its half width there in lines.
+const STRAND_LINES: f32 = 1080.0;
+const STRAND_HALF_LINES: f32 = 0.65;
+
+// The radius a wire is drawn with `depth` metres ahead of the eye.
+fn strand_radius(depth: f32) -> f32 {
+    let m = draw.clip_from_part;
+    let focal = length(vec3<f32>(m[0].y, m[1].y, m[2].y));
+    return max(draw.display.x, STRAND_HALF_LINES * 2.0 * depth / (max(focal, 0.01) * STRAND_LINES));
+}
+
 fn aircraft_vertex(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     out.clip = draw.clip_from_part * vec4<f32>(in.position, 1.0);
-    out.world = (draw.enu_from_part * vec4<f32>(in.position, 1.0)).xyz;
-    out.normal = (draw.enu_from_part * vec4<f32>(in.normal, 0.0)).xyz;
+    var position = in.position;
     out.uv = in.uv;
+    if (draw.params.w > 7.5) {
+        let drawn = strand_radius(max(out.clip.w, 0.0));
+        position += in.normal * (drawn - draw.display.x);
+        out.clip = draw.clip_from_part * vec4<f32>(position, 1.0);
+        out.uv = vec2<f32>(draw.display.x / drawn, 0.0);
+    }
+    out.world = (draw.enu_from_part * vec4<f32>(position, 1.0)).xyz;
+    out.normal = (draw.enu_from_part * vec4<f32>(in.normal, 0.0)).xyz;
     out.occlusion = in.occlusion;
     out.local = in.position;
     out.local_normal = in.normal;
@@ -98,8 +118,8 @@ fn fs_occlude_dials() -> @location(0) vec4<f32> {
 }
 
 @fragment
-fn fs_cabin(@builtin(position) screen: vec4<f32>) -> @location(0) f32 {
-    return screen.w;
+fn fs_cabin(@builtin(position) screen: vec4<f32>) -> @location(0) vec2<f32> {
+    return vec2<f32>(screen.w, 1.0);
 }
 
 @vertex
@@ -137,6 +157,12 @@ const TRACED_CABIN_GAIN: f32 = 23.0;
 // Eyes and cameras compress a cabin's range: dim corners read lighter, and sills by a window
 // darker, than their share of daylight (assumed). The middle share keeps its level.
 const CABIN_RANGE: f32 = 0.66;
+// The same for what is brighter than the middle: a sill or a pale cloth under the glass may
+// come near the sky that lights it, never outshine it (assumed).
+const BRIGHT_RANGE: f32 = 0.35;
+// Under cloud the exposure opens for the lost beam, which never lit the cabin, and the sky
+// that does light it brightens; this share of the gain is left (assumed).
+const OVERCAST_CABIN: f32 = 0.12;
 // Exposed luminance of the light that keeps its level, and the dimmest that is still lifted.
 const MIDDLE_LIGHT: f32 = 0.035;
 const DIMMEST_LIFT: f32 = 0.03;
@@ -202,6 +228,9 @@ fn surface(in: VertexOut) -> Surface {
     return out;
 }
 
+// Reflectance of the airframe's undersides (assumed: weathered pale paint).
+const UNDERSIDE_ALBEDO: f32 = 0.45;
+
 fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f32> {
     if (draw.params.w > 5.5) {
         return printed.albedo + printed.emissive;
@@ -225,21 +254,28 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let f = fresnel(f0, dot(h, v));
     let spec = f * ggx(max(dot(n, h), 0.0), roughness) * 0.25 / max(n_dot_v * max(n_dot_l, 0.001), 0.05);
     let diffuse = (vec3<f32>(1.0) - f) * (1.0 - metallic) * albedo / PI;
-    let sun = sky.sun.rgb * sun_visibility(world, geometric, in.clip.xy);
+    let sun = beam_on(in.window.w) * sun_visibility(world, geometric, in.clip.xy);
     // The sky dome and the sunlit ground fill the shade; their balance against the beam
     // sets how dark a shaded side reads. Ground light comes mostly from sunlit ground;
     // under the airframe that ground lies in its own shadow, so wells and bellies see
     // less of it.
     let ground_lit = ground_bounce(world, in.clip.xy);
     let mirrored = reflect(-v, n);
-    var fill = sky_irradiance(n) + ground_irradiance(n, ground_lit);
+    // Where a wing or the hull stands before the sky, its underside shows instead, lit from
+    // the ground: warmer and dimmer than the blue it hides.
+    let hidden = in.window.x * (1.0 - step(0.5, in.window.w));
+    let underside = UNDERSIDE_ALBEDO * sky.ground.rgb * ground_lit;
+    let above = mix(sky_irradiance(n), underside * PI * (0.5 + 0.5 * n.z), hidden);
+    var fill = above + ground_irradiance(n, ground_lit);
     var reflected = sky_reflection(mirrored, l, roughness, ground_lit);
+    reflected = mix(reflected, underside, hidden * smoothstep(0.0, 0.4, mirrored.z));
     var shelter = finish.occlusion;
     var gain = mix(1.0, CABIN_FILL_GAIN, draw.sun.w);
     var glow = printed.emissive;
     if (in.window.w > 0.5) {
         let seated = draw.params.y;
         gain = mix(NIGHT_CABIN_GAIN, TRACED_CABIN_GAIN, smoothstep(ADAPTATION.x, ADAPTATION.y, l.z));
+        gain *= cabin_under_cloud();
         gain = mix(1.0, gain, seated);
         let cabin = window_light(in, n, mirrored, reflected, l, ground_lit, gain);
         fill = cabin.fill;
@@ -274,6 +310,18 @@ struct CabinLight {
     reflected: vec3<f32>,
 };
 
+// Share of a seated eye's gain that is left under the cloud overhead.
+fn cabin_under_cloud() -> f32 {
+    return mix(1.0, OVERCAST_CABIN, clamp(sky.horizon.w, 0.0, 1.0));
+}
+
+// The Sun's beam on a surface, `traced` 1 in a traced cabin. Under full cloud the sky's
+// `sun` is only what still gives an airframe outdoors its shape; none comes in by a window.
+fn beam_on(traced: f32) -> vec3<f32> {
+    let cloud = clamp(sky.horizon.w, 0.0, 1.0);
+    return sky.sun.rgb * mix(1.0, 1.0 - cloud * cloud, step(0.5, traced));
+}
+
 // Light on a traced cabin surface: the sky and ground its windows leave open, in the
 // direction they lie, and what the lining returns of all that comes in.
 fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3<f32>, l: vec3<f32>, ground_lit: f32, gain: f32) -> CabinLight {
@@ -281,7 +329,7 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     let seen = (sky_irradiance(toward) + ground_irradiance(toward, ground_lit)) / PI;
     let grey = vec3<f32>(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let through = mix(seen, grey, INDOOR_BALANCE);
-    let beam = sky.sun.rgb * BEAM_SCATTER * length(l.xy) / PI;
+    let beam = beam_on(in.window.w) * BEAM_SCATTER * length(l.xy) / PI;
     let lining = lining_irradiance(ground_lit) / PI + beam * LINING_TINT;
     // The trace took the vertex normal; a dented or grained one turns to or from the window.
     let turned = clamp(1.0 + dot(n - normalize(in.normal), toward), 0.4, 1.6);
@@ -292,7 +340,8 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     let light = through * in.window.x * turned + lining * (in.window.y + LEAST_SHARE) + lamps;
     // Compressed only for an eye that sits in the cabin and has adapted to it.
     let level = dot(light, vec3<f32>(0.2126, 0.7152, 0.0722)) * gain * sky.sun.w / (TRACED_CABIN_GAIN * MIDDLE_LIGHT);
-    let read = pow(max(level, DIMMEST_LIFT), (CABIN_RANGE - 1.0) * seated);
+    let range = select(CABIN_RANGE, BRIGHT_RANGE, level > 1.0);
+    let read = pow(max(level, DIMMEST_LIFT), (range - 1.0) * seated);
     out.fill = PI * light * read;
     // Von Mises-Fisher lobe of the opening, scaled to the open share it was traced from.
     let spread = clamp(in.toward.w, 0.05, 0.98);
@@ -304,7 +353,8 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     // What faces a surface by a lamp is mostly lining, not the lamp that lights the surface.
     let shade = (lining * (in.window.y + 2.0 * LEAST_SHARE) + LAMP_MIRRORED * lamps) * min(read, 1.0);
     let pane = mix(outdoors, vec3<f32>(dot(outdoors, vec3<f32>(0.2126, 0.7152, 0.0722))), INDOOR_BALANCE);
-    out.reflected = mix(shade, pane / mix(1.0, 0.17 * gain, seated), window);
+    let clouded = cabin_under_cloud();
+    out.reflected = mix(shade, pane * mix(1.0, clouded * clouded / (0.17 * gain), seated), window);
     return out;
 }
 
@@ -467,10 +517,10 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
     let tip_paint = select(draw.base_color.rgb, draw.emissive.rgb, length(draw.emissive.rgb) > 0.05);
     var paint = mix(draw.base_color.rgb, tip_paint, smoothstep(BLADE_TIP_PAINT - 0.005, BLADE_TIP_PAINT + 0.005, r));
     if blades == 4.0 {
-        // Wide-chord turboprop blur: smoky grey sweeps from the blades alone, black near the
+        // Wide-chord turboprop blur: grey sweeps from the blades alone, black near the
         // rubber-booted root, with the narrow tip bands averaged into one faint warm edge.
-        let edge_fade = smoothstep(BLADE_ROOT, BLADE_ROOT + 0.06, r) * smoothstep(1.0, 0.93, r);
-        alpha = clamp(alpha * 1.25, 0.0, 0.36) * edge_fade;
+        // A blade that stays over a point for the whole exposure hides what is behind it.
+        alpha *= smoothstep(BLADE_ROOT, BLADE_ROOT + 0.06, r) * smoothstep(1.0, 0.985, r);
         let boot = 1.0 - smoothstep(0.36, 0.46, r);
         let tip = smoothstep(0.86, 0.90, r);
         paint = mix(draw.base_color.rgb, vec3<f32>(0.03), boot * 0.85);
@@ -536,8 +586,23 @@ fn reflector_gunsight(in: VertexOut, front: bool) -> vec4<f32> {
     return vec4<f32>(pane_rgb + reticle, out_alpha);
 }
 
+// A matt wire; its texture coordinate carries the share of the drawn width it fills.
+fn strand(in: VertexOut, front: bool) -> vec4<f32> {
+    if (!front) {
+        discard;
+    }
+    let n = normalize(in.normal);
+    let l = normalize(draw.sun.xyz);
+    let light = sky_irradiance(n) + ground_irradiance(n, 1.0) + sky.sun.rgb * max(dot(n, l), 0.0);
+    let share = clamp(in.uv.x, 0.0, 1.0);
+    return vec4<f32>(display(draw.base_color.rgb * light / PI, EXPOSURE * sky.sun.w) * share, share);
+}
+
 @fragment
 fn fs_translucent(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if (draw.params.w > 7.5) {
+        return strand(in, front);
+    }
     if (draw.params.w > 6.5) {
         return reflector_gunsight(in, front);
     }

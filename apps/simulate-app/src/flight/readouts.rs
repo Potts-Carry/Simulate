@@ -313,6 +313,16 @@ impl Flight {
         }
     }
 
+    /// Whether the radio link between the X500 and its operator holds, on flights of one.
+    #[must_use]
+    pub fn drone_hears_operator(&self) -> Option<bool> {
+        let Mode::Free { world, .. } = &self.mode else {
+            return None;
+        };
+        let rig = world.session()?.block().plant().x500()?;
+        Some(rig.hears_operator())
+    }
+
     /// The flight controller's account and the estimate the displays hold, when the
     /// free vehicle flies the real control chain.
     #[must_use]

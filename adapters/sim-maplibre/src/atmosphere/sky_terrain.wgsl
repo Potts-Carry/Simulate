@@ -17,6 +17,8 @@
 @group(0) @binding(12) var sun_test: sampler_comparison;
 @group(0) @binding(13) var shore_map: texture_2d<f32>;
 @group(0) @binding(14) var land_map: texture_2d<f32>;
+@group(0) @binding(15) var cumulus_volume: texture_3d<f32>;
+@group(0) @binding(16) var cumulus_table: texture_2d_array<u32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -291,7 +293,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     if (depth <= 0.0) {
         let far_p = world_from_uv_depth(in.uv, 0.0);
         let rd = normalize(far_p);
-        return vec4<f32>(render_sky_pixel(rd, raw_linear, sun_dir, h_km, rg_km), 0.0);
+        return vec4<f32>(render_sky_pixel(above_horizon(rd), raw_linear, sun_dir, h_km, rg_km), 0.0);
     }
 
     let world_enu = world_from_uv_depth(in.uv, depth);
@@ -355,7 +357,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let scattered = ground_scattering(rd, sun_dir, mix(cloud_sh, 1.0, far_horizon), t_path);
     var final_hdr = lit_terrain * t_path + scattered;
     if (far_horizon > 0.0) {
-        let sky = render_sky_pixel(rd, vec3<f32>(0.0), sun_dir, h_km, rg_km);
+        let sky = render_sky_pixel(above_horizon(rd), vec3<f32>(0.0), sun_dir, h_km, rg_km);
         final_hdr = mix(final_hdr, sky, far_horizon);
     }
     let bed = photographic_bed(albedo_raw, slope.z, cloud_height(world_enu));

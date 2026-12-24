@@ -17,6 +17,7 @@ pub(crate) use wing_hardware::{
 };
 
 use crate::articulated::push_two_tone;
+use crate::articulated::surfaces::{chord_us, wing_panel};
 use crate::bays::{NOSE_BAY, main_bay, skin_with_bay};
 use crate::canopy::canopy_prims;
 use crate::cockpit_opening::upper_gondola_skin;
@@ -122,7 +123,10 @@ fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
     let (root_le, root_te, ..) = wing_station(0.0);
     let behind_seat =
         (y_to_fs(root_le) - SEAT_ARMOUR_FS_IN) / (y_to_fs(root_le) - y_to_fs(root_te));
-    let aft_us: Vec<f32> = us.iter().copied().filter(|&u| u >= behind_seat).collect();
+    let aft_us: Vec<f32> = chord_us(WING_GONDOLA_X, &us, false)
+        .into_iter()
+        .filter(|&u| u >= behind_seat)
+        .collect();
     let centre = [-WING_GONDOLA_X, 0.0, WING_GONDOLA_X];
 
     let mut upper = MeshBuilder::new();
@@ -130,7 +134,7 @@ fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
     for (mesh, is_upper, inside_z) in [(&mut upper, true, -4.0), (&mut lower, false, 4.0)] {
         let inside = Inside::Point(Vec3::new(0.0, -0.4, inside_z));
         for side in [-1.0, 1.0] {
-            crate::articulated::surfaces::wing_panel(mesh, is_upper, side, &us, inside);
+            wing_panel(mesh, is_upper, side, &us, inside);
         }
         mesh.loft_open(&rows(&centre, is_upper, &aft_us), inside);
     }

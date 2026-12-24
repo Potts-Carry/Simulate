@@ -1,10 +1,15 @@
 //! Motion in the plane of the face. A tilted rate gyro also responds to
 //! roll during entry into a turn. The slip ball responds to force alone.
 
-use super::Input;
+use core::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use super::{Input, law};
 use crate::{AircraftState, GaugeState, Sig};
 use serde::Deserialize;
-use sim_core::analog::{Panel, Receiver, Sense};
+use sim_core::analog::{Airframe, Panel, Receiver, Sense};
+
+/// Where the pointer of a direction finder rests without a bearing.
+const PARKED_RAD: f32 = FRAC_PI_2;
 
 /// Apply the physical gyro and tube response to resolved Indicate samples.
 /// A zero time step settles a new aircraft or a time jump immediately.
@@ -38,6 +43,34 @@ pub fn gyros(state: &GaugeState, flight: Option<&AircraftState>, prev: Panel, dt
     }
 }
 
+/// The needles of an airframe's own gauges follow their readings with a lag.
+/// Lamps and shutters do not.
+#[must_use]
+pub fn airframe(now: Airframe, prev: Airframe, dt_s: f64) -> Airframe {
+    Airframe {
+        radar_height_m: damp(prev.radar_height_m, now.radar_height_m, dt_s, 0.10),
+        incidence_rad: damp(prev.incidence_rad, now.incidence_rad, dt_s, 0.40),
+        air_temperature_c: damp(prev.air_temperature_c, now.air_temperature_c, dt_s, 5.0),
+        flap_deg: damp(prev.flap_deg, now.flap_deg, dt_s, 0.30),
+        ..now
+    }
+}
+
+/// The pointer of a direction finder after its servo has followed the received bearing for
+/// `dt_s`. It turns the short way, and starts from the bearing itself after a loss or a jump
+/// in time.
+#[must_use]
+pub fn bearing_pointer(now: Option<f32>, prev: Option<f32>, dt_s: f64) -> Option<f32> {
+    let to = now?;
+    let from = prev.map(|at| to + signed_angle(at - to));
+    damp(from, now, dt_s, 0.5).map(|at| at.rem_euclid(TAU))
+}
+
+/// `angle` as the turn of at most half a circle that it stands for, radians.
+fn signed_angle(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
+}
+
 fn damp(prev: Option<f32>, now: Option<f32>, dt: f64, time: f64) -> Option<f32> {
     match (prev, now) {
         (Some(a), Some(b)) if dt > 0.0 => Some(b + (a - b) * (-dt / time).exp() as f32),
@@ -69,6 +102,29 @@ pub(super) enum Drive {
     NavFlag,
     GlideFlag,
     HeadingFlag,
+    /// Pointer of a direction finder.
+    Bearing,
+    OuterMarker,
+    MiddleMarker,
+    InnerMarker,
+    /// A gauge of the airframe itself, which no exported plate has.
+    #[serde(skip)]
+    Gauge(Gauge),
+}
+
+/// What moves a gauge of the airframe itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Gauge {
+    /// Hand of a radar altimeter, out of sight above its scale.
+    RadarHeight,
+    /// Shutter over the OFF label of a radar altimeter that reads.
+    RadarShutter,
+    Incidence,
+    AirTemperature,
+    Flaps,
+    GearDown,
+    GearMoving,
+    GearUp,
 }
 
 /// A mechanical connection established when a plane is composed.
@@ -106,7 +162,7 @@ impl Link {
         let radio = match self.input {
             Input::Nav1 => one,
             Input::Nav2 => two,
-            Input::None => Receiver::default(),
+            Input::None | Input::Adf | Input::Dme | Input::Transponder => Receiver::default(),
         };
         let [turn, right, down] = self.drive.position(panel, radio)?;
         let radius = self.radius_um as f32 * 1e-6;
@@ -163,6 +219,38 @@ impl Drive {
             Self::HeadingFlag => panel.magnetic_rad.is_none().then_some(fixed),
             Self::AttitudeFlag => panel.attitude_rad.is_none().then_some(fixed),
             Self::TurnFlag => panel.coordinator_rad_s.is_none().then_some(fixed),
+            Self::Bearing => Some(angle(panel.adf.bearing_rad.unwrap_or(PARKED_RAD))),
+            Self::OuterMarker => panel.markers.outer.then_some(fixed),
+            Self::MiddleMarker => panel.markers.middle.then_some(fixed),
+            Self::InnerMarker => panel.markers.inner.then_some(fixed),
+            Self::Gauge(gauge) => gauge.position(&panel.airframe),
         }
     }
+}
+
+impl Gauge {
+    fn position(self, of: &Airframe) -> Option<[f32; 3]> {
+        let hand = |deg: f32| [deg.to_radians(), 0., 0.];
+        let gear =
+            |shown: fn(f32) -> bool| of.gear_extension.filter(|g| shown(*g)).map(|_| [0.; 3]);
+        match self {
+            Self::RadarHeight => radar_feet(of).map(|ft| hand(law::RADAR_FT.at(ft))),
+            Self::RadarShutter => radar_feet(of).map(|_| [0.; 3]),
+            Self::Incidence => Some(hand(law::INCIDENCE_DEG.at(of.incidence_rad?.to_degrees()))),
+            Self::AirTemperature => Some(hand(law::AIR_C.at(of.air_temperature_c?))),
+            Self::Flaps => {
+                let percent = law::FLAP_TRAVEL_PERCENT.at(of.flap_deg?);
+                Some(hand(law::FLAP_PERCENT.at(percent)))
+            }
+            Self::GearDown => gear(|g| g > 0.99),
+            Self::GearMoving => gear(|g| (0.01..=0.99).contains(&g)),
+            Self::GearUp => gear(|g| g < 0.01),
+        }
+    }
+}
+
+/// What a radar altimeter reads, feet, up to the end of its scale.
+fn radar_feet(of: &Airframe) -> Option<f32> {
+    let ft = of.radar_height_m? / 0.3048;
+    (ft <= law::RADAR_FT.end()).then_some(ft)
 }

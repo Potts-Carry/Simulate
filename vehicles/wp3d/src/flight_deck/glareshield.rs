@@ -2,17 +2,22 @@
 //! panel under its centre arch, and the master warning lamps at its outboard ends
 //! (`cockpit_01`, `cockpit_04`).
 
-use glam::Vec3;
+use glam::{FloatExt, Vec3};
 
+use super::shell::{inner_half_bl, post_inward};
 use super::{
     COAMING_VINYL, GUARD_RED, HAZARD_YELLOW, LAMP_RED, POINTER_WHITE, SHIELD_CLOTH, interior,
 };
 use crate::drawing::{INCH_M, station_to_m};
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
+use crate::fuselage::windshield_pillar_ends;
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim};
 
 /// Buttlines of the four fire handles, engine 1 to engine 4.
 const FIRE_HANDLE_BL_IN: [f32; 4] = [-5.55, -1.85, 1.85, 5.55];
+
+/// Half-width of the hood along its aft lip, inches.
+const HOOD_HALF_BL_IN: f32 = 44.0;
 
 fn ramp(x: f32, from: f32, to: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
@@ -31,10 +36,19 @@ pub(super) fn lip(bl: f32) -> (f32, f32) {
     (fs, wl)
 }
 
-/// Point just under the windshield sill at buttline `bl`: station and waterline, inches.
-fn sill(bl: f32) -> (f32, f32) {
-    let t = ((bl.abs() - 12.5) / 33.3).clamp(0.0, 1.0);
-    (184.6 + 16.6 * t, 179.8 - 7.2 * t)
+/// Point tucked under the windshield sill trim, `across` of the way from the centreline to the
+/// posts beside the side windows.
+fn sill(across: f32) -> Vec3 {
+    let [_, a, b, c, d, _] = windshield_pillar_ends().map(|(sill, _)| sill);
+    let line @ [first, .., last] =
+        [a, b, c, d].map(|p| p + post_inward(p) * 0.045 - Vec3::Z * 0.008);
+    let x = first.x.lerp(last.x, 0.5 * (across + 1.0));
+    line.windows(2)
+        .find_map(|pair| {
+            let &[p, q] = pair else { return None };
+            (x <= q.x).then(|| p.lerp(q, ((x - p.x) / (q.x - p.x)).clamp(0.0, 1.0)))
+        })
+        .unwrap_or(last)
 }
 
 /// Builds the glareshield, fire panel, and warning lamp prims.
@@ -42,6 +56,7 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut vinyl = MeshBuilder::new();
     let mut cloth = MeshBuilder::new();
     build_hood(&mut cloth, &mut vinyl);
+    build_backing(&mut vinyl);
     let mut hood = interior("Glareshield/Coaming", COAMING_VINYL, vinyl);
     hood.double_sided = true;
     let mut cover = interior("Glareshield/GlareshieldCover", SHIELD_CLOTH, cloth);
@@ -91,18 +106,17 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
 
 /// The cloth that covers the top and the black roll along its aft edge.
 fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
-    let bls: Vec<f32> = (-44..=44_i32).map(|i| i as f32).collect();
+    let bls: Vec<f32> = (-44..=44_i32)
+        .map(|i| i as f32 / 44.0 * HOOD_HALF_BL_IN)
+        .collect();
     let across = |blend: f32, rise: f32| -> Vec<Vec3> {
         bls.iter()
             .map(|&bl| {
-                let ((fs0, wl0), (fs1, wl1)) = (sill(bl), lip(bl));
+                let (fs, wl) = lip(bl);
                 // Hand-laid padding: a slow ripple along the span keeps the top from reading as sheet metal.
                 let ripple = 0.10 * (bl * 0.41).sin() + 0.06 * (bl * 0.93 + 1.0).sin();
-                station_to_m(
-                    fs0 + (fs1 - fs0) * blend,
-                    bl,
-                    wl0 + (wl1 - wl0) * blend + rise * (1.0 + ripple),
-                )
+                sill(bl / HOOD_HALF_BL_IN).lerp(station_to_m(fs, bl, wl), blend)
+                    + Vec3::Z * (rise * (1.0 + ripple) * INCH_M)
             })
             .collect()
     };
@@ -114,7 +128,6 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
             })
             .collect()
     };
-    let inside = Inside::Point(station_to_m(197.0, 0.0, 120.0));
     cloth.loft_open(
         &[
             across(0.0, 0.0),
@@ -123,7 +136,7 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
             across(0.65, 0.62),
             across(0.90, 0.42),
         ],
-        inside,
+        Inside::ReverseWinding,
     );
     vinyl.loft_open(
         &[
@@ -135,7 +148,33 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
             below(0.0, 0.85),
             below(-3.6, 1.05),
         ],
-        inside,
+        Inside::ReverseWinding,
+    );
+}
+
+/// Dark closure from the underside of the hood down behind the instrument board. It runs out to
+/// the lining on both sides, so that no daylight shows over the board (`cockpit_01`, `cockpit_04`).
+fn build_backing(vinyl: &mut MeshBuilder) {
+    let row = |aft: f32, drop: f32, lowest: f32| -> Vec<Vec3> {
+        (-26..=26_i32)
+            .map(|i| {
+                let bl = 2.0 * i as f32;
+                let (lip_fs, lip_wl) = lip(bl);
+                let fs = 201.0 + (lip_fs - 3.6 - 201.0) * aft;
+                let wl = (lip_wl - 1.05 - drop).max(lowest);
+                let half = inner_half_bl(fs, wl) - 0.4;
+                station_to_m(fs, bl.clamp(-half, half), wl)
+            })
+            .collect()
+    };
+    vinyl.loft_open(
+        &[
+            row(1.0, 0.0, 0.0),
+            row(0.0, 1.0, 0.0),
+            row(0.0, 6.0, 160.0),
+            row(0.0, 40.0, 156.0),
+        ],
+        Inside::ReverseWinding,
     );
 }
 

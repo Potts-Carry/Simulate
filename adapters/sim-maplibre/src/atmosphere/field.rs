@@ -5,7 +5,10 @@ use glam::{DVec3, Vec2};
 
 mod sampling;
 
-use super::{AtmosphereQuality, SlotAtmosphereFrame};
+use super::{
+    AtmosphereQuality, SlotAtmosphereFrame,
+    cumulus::{CumulusRows, CumulusTable, CumulusVolume, Lookout},
+};
 use crate::pose::sphere_enu_basis;
 
 // Use the extra budget on small High views to resolve billows. At full HD
@@ -18,6 +21,21 @@ pub(super) fn cloud_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u
     };
     size.map(|n| ((n as f32 * scale).round() as u32).max(1))
 }
+
+/// Frames of shifted rays build up a sharper picture than any one of them. Keep it at
+/// the resolution of the view, up to full HD. Compact views keep what they trace.
+pub(super) fn history_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u32; 2] {
+    let [w, h] = size;
+    let longest = w.max(h).max(1);
+    if quality == AtmosphereQuality::Compact || longest > 2 * HISTORY_EDGE_PX {
+        return cloud_resolution(size, quality);
+    }
+    let scale = (HISTORY_EDGE_PX as f32 / longest as f32).min(1.0);
+    size.map(|n| ((n as f32 * scale).round() as u32).max(1))
+}
+
+/// Longest edge of the accumulated cloud picture.
+const HISTORY_EDGE_PX: u32 = 1_920;
 
 /// All noise periods divide this distance. Wrap the absolute origin in f64 so a
 /// moving camera keeps sub-metre detail, including across the antimeridian.
@@ -47,6 +65,7 @@ pub(super) struct CloudFieldGpu {
     sampling: [u32; 4],
     extinction: [f32; 4],
     eye_cloud: [f32; 4],
+    cumulus: CumulusRows,
 }
 
 /// Shapes that can be compiled out of the general cloud march.
@@ -123,6 +142,15 @@ impl History {
         }
         true
     }
+}
+
+// The weather gives one water content for a whole layer. A parcel rising through it condenses
+// about 2 g/m³ for every kilometre and keeps some 40% of that once dry air has mixed in, so
+// deep cumulus is far denser at its tops than a flat layer. Kunkel (1984) turns water
+// content into extinction.
+fn updraft_extinction(depth_m: f32) -> f32 {
+    let water_g_m3 = 0.4 * 2.0 * 0.001 * depth_m.clamp(0.0, 3_000.0);
+    0.1447 * water_g_m3.powf(0.88)
 }
 
 // A deck with geometry only keeps nominal extinction. Bound the shortest
@@ -215,6 +243,29 @@ impl CloudFieldGpu {
         (data, prev.is_some())
     }
 
+    /// Finds the simulated clouds around the viewer in the air that the wind carries along.
+    pub(super) fn place_cumulus(
+        &mut self,
+        frame: &SlotAtmosphereFrame,
+        queue: &wgpu::Queue,
+        volume: &CumulusVolume,
+        table: &mut CumulusTable,
+    ) {
+        let anchor = &frame.stamp.anchor;
+        let basis = sphere_enu_basis(anchor.lat_deg, anchor.lon_deg);
+        let [east, north, up] = basis;
+        let planet_m = frame.stamp.render_body.radius_meters;
+        let w = frame.weather.sanitized();
+        let (sin, cos) = f64::from(w.wind_from_deg).to_radians().sin_cos();
+        let run_m = f64::from(w.wind_speed_m_s) * f64::from(frame.elapsed_s);
+        let lookout = Lookout {
+            centre: up * planet_m + (east * sin + north * cos) * run_m,
+            basis,
+            planet_m,
+        };
+        self.cumulus = table.follow(queue, volume, &lookout, &self.decks);
+    }
+
     // Cirrus has a separate integrator. Only specialize a cyclone when
     // its own eyewall and inversion are the sole remaining volumes.
     fn march_mode(&self, decks: u32, cells: u32, cyclone: bool) -> MarchMode {
@@ -249,7 +300,11 @@ impl CloudFieldGpu {
             if c.kind == 3 {
                 self.state = [0.0, 0.0, c.base_m, c.top_m];
             } else if let Some((dst, extinction)) = slots.next() {
-                *extinction = peak_extinction(c.extinction_per_m);
+                let depth_m = c.top_m - c.base_m;
+                *extinction = match c.kind {
+                    1 => peak_extinction(c.extinction_per_m.max(updraft_extinction(depth_m))),
+                    _ => peak_extinction(c.extinction_per_m),
+                };
                 *dst = [
                     c.coverage.clamp(0.0, 1.0),
                     c.base_m,
