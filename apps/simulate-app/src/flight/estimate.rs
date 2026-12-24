@@ -77,11 +77,13 @@ impl Flight {
         if apollo || self.world().body() != BodyEllipsoid::WGS84 {
             return None;
         }
-        Some(if display {
+        let quiet = if display {
             self.sensors.errors_at(self.display_phase())
         } else {
             self.sensors.current()
-        })
+        };
+        let position = self.radio.position.as_ref();
+        Some(position.map_or(quiet, |fix| fix.errors(quiet, self.now())))
     }
 
     /// Navigation solution at the latest physics step, never raw truth unless

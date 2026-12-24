@@ -6517,6 +6517,7 @@ dependencies = [
  "sim-atmosphere",
  "sim-core",
  "sim-geo",
+ "sim-gnss",
  "sim-navaids",
  "sim-rf",
 ]
@@ -7319,6 +7320,7 @@ dependencies = [
  "sim-flight-chain",
  "sim-flock",
  "sim-geo",
+ "sim-gnss",
  "sim-indicate",
  "sim-input",
  "sim-link",

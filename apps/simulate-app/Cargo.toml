@@ -57,6 +57,7 @@ sim-orbital = { workspace = true }
 sim-pack = { workspace = true }
 sim-pilotage = { workspace = true }
 sim-raketa = { workspace = true }
+sim-gnss = { workspace = true }
 sim-navaids = { workspace = true }
 sim-radar = { workspace = true }
 sim-render = { workspace = true }

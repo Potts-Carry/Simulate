@@ -34,9 +34,13 @@ const VOUCHED_UP: f64 = 5.33;
 /// From one standard deviation to 95 %, equations B-9 and B-10 of the performance standard.
 const NINETY_FIVE_ACROSS: f64 = 1.73;
 const NINETY_FIVE_UP: f64 = 1.96;
-/// Fewest satellites that give a position, and that still betray a wrong one among them.
-const FEWEST: usize = 4;
+/// Fewest satellites that give a position across the ground with the last height held, that
+/// give the height as well, and that still betray a wrong one among them.
+const FEWEST: usize = 3;
+const FEWEST_WITH_HEIGHT: usize = 4;
 const FEWEST_VOUCHED: usize = 5;
+/// Standard deviation of a height that is held for want of a satellite, metres. Assumed.
+const HELD_M: f64 = 50.0;
 /// A position no better than this is none, metres: 0.3 NM. Assumed.
 const WORST_M: f64 = 555.6;
 
@@ -59,6 +63,9 @@ pub struct Solution {
     pub protection: Option<Bounds>,
     /// Whether the corrections of a satellite service are in use.
     pub corrected: bool,
+    /// Whether the height is the last one known, since there is a satellite too few to
+    /// measure it.
+    pub height_held: bool,
     /// How many times worse the position is for what interference does to the satellites: 1
     /// when it does nothing.
     pub strain: f64,
@@ -83,6 +90,9 @@ fn spread(sights: &[Sight], range_m: f64) -> Option<Bounds> {
         return None;
     }
     let mut normal = DMat4::ZERO;
+    if sights.len() < FEWEST_WITH_HEIGHT {
+        normal.z_axis.z = 1.0 / (HELD_M * HELD_M);
+    }
     for &(toward, cn0_db_hz) in sights {
         let variance = range_m * range_m + noise_m(cn0_db_hz).powi(2);
         let row = DVec4::new(toward.x, toward.y, toward.z, 1.0);
@@ -127,6 +137,7 @@ pub(crate) fn solve(sights: &[Sight], quiet: &[Sight], corrected: bool) -> Optio
             vertical_m: VOUCHED_UP * limit.vertical_m,
         }),
         corrected,
+        height_held: sights.len() < FEWEST_WITH_HEIGHT,
         strain,
     })
 }

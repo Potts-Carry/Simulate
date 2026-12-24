@@ -296,7 +296,7 @@ fn flown_at_a_wall(top_m: f64) -> Vec<(f64, f64, f64, bool)> {
             emitters: &[],
             utc: UtcTime::from_unix_seconds(0.0),
         };
-        rig.step_datalink(scene).expect("a link over flat land");
+        rig.step_radios(scene).expect("a link over flat land");
         let hears = rig.hears_operator();
         let controls = ControlInputs {
             pitch: if hears && track.len() < 40 { -0.7 } else { 0.0 },

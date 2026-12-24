@@ -214,6 +214,7 @@ impl FlightApp {
                     .is_none_or(crate::cockpit_rig::CockpitRig::shows_cockpit_interior),
                 glance: self.touch.automatic_return(),
                 storm_radars: self.flight.radar_controls(),
+                jammer: self.flight.jammer(),
             },
             scenery: self.hub.scenery,
             auto_rotate: self.hangar.as_ref().is_none_or(|h| h.auto_rotate()),
@@ -289,7 +290,7 @@ impl FlightApp {
             .ad_hoc
             .pick_mode
             .banner_prompt()
-            .or_else(|| self.drone_hint())
+            .or_else(|| self.radio_hint())
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();
