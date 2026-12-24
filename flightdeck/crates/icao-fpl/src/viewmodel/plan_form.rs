@@ -13,9 +13,11 @@ use crate::icao::{AerodromeLocation, DurationHm, FlightRules, Item7AircraftId};
 use crate::identity::AuthSessionGate;
 use crate::lifecycle::FilingState;
 use crate::plan::FlightPlanRecord;
-use crate::policy::{FaaFssPolicy, FilingPolicy};
+use crate::policy::{DcFrzRoute, FaaFssPolicy, FilingPolicy};
 use crate::vehicle::AircraftTypeDesignator;
+use crate::viewmodel::dc_frz::{DcFrzFilingView, dc_frz_view};
 use crate::viewmodel::plan_form_caps::compute_capabilities;
+use crate::viewmodel::plan_form_caps::refuse_online;
 
 pub use actions::FlightPlanFormAction;
 
@@ -29,6 +31,9 @@ pub struct ActionCapability {
     pub label: String,
     /// True when the action is allowed in the current state & auth context.
     pub enabled: bool,
+    /// True when Flight Service must not get this plan, so that neither signing in nor another entry
+    /// in the form helps.
+    pub refused: bool,
     /// Explanation shown when disabled (C-03, H-03).
     pub disabled_reason: Option<String>,
 }
@@ -93,12 +98,27 @@ pub struct FlightPlanFormState {
     /// Concise diff summary between the last synced filed snapshot and the active plan.
     #[serde(default)]
     pub filed_diff_summary: Vec<String>,
+    /// Filing by phone, when the plan enters the DC FRZ.
+    #[serde(default)]
+    pub dc_frz: Option<DcFrzFilingView>,
 }
 
 impl FlightPlanFormState {
-    /// Initializes a form view state from `record`, `auth_gate`, and `now_unix`.
+    /// Initializes a form view state from `record`, `auth_gate`, and `now_unix`, for a caller that
+    /// does not know where the points of the route are.
     #[must_use]
     pub fn new(record: FlightPlanRecord, auth_gate: AuthSessionGate, now_unix: i64) -> Self {
+        Self::for_route(record, auth_gate, DcFrzRoute::default(), now_unix)
+    }
+
+    /// Initializes a form view state for a `record` whose route was measured against the DC FRZ.
+    #[must_use]
+    pub fn for_route(
+        record: FlightPlanRecord,
+        auth_gate: AuthSessionGate,
+        dc_frz: DcFrzRoute,
+        now_unix: i64,
+    ) -> Self {
         let record = crate::lifecycle::apply_clock_tick(&record, now_unix);
         let mut state = Self {
             record,
@@ -127,20 +147,24 @@ impl FlightPlanFormState {
             standby_diff_summary: Vec::new(),
             has_unfiled_local_changes: false,
             filed_diff_summary: Vec::new(),
+            dc_frz: None,
         };
-        state.recompute(now_unix);
+        state.recompute(dc_frz, now_unix);
         state
     }
 
     /// Applies `action` deterministically and recomputes all derived capabilities and validation.
+    ///
+    /// The result may have another route, which nobody has measured yet. [`Self::for_route`] does
+    /// that with the new record.
     #[must_use]
     pub fn reduce(mut self, action: FlightPlanFormAction, now_unix: i64) -> Self {
         actions::apply_form_action(&mut self.record, &mut self.auth_gate, action, now_unix);
-        self.recompute(now_unix);
+        self.recompute(DcFrzRoute::default(), now_unix);
         self
     }
 
-    fn recompute(&mut self, now_unix: i64) {
+    fn recompute(&mut self, dc_frz: DcFrzRoute, now_unix: i64) {
         let plan = &self.record.plan;
         let f18 = plan.effective_field18(now_unix);
         self.auth_blocked_reason = self
@@ -185,7 +209,8 @@ impl FlightPlanFormState {
             .departure_schedule
             .local_mmddyyyy_hhmm()
             .map(|(d, t)| format!("{d} {t} {}", plan.departure_schedule.tz_label));
-        self.issues = FaaFssPolicy::default().validate(plan, now_unix);
+        let policy = FaaFssPolicy { dc_frz };
+        self.issues = policy.validate(plan, now_unix);
         if let Some(warning) = fuel_reserve_warning(plan) {
             self.issues.push(warning);
         }
@@ -199,12 +224,16 @@ impl FlightPlanFormState {
         self.standby_diff_summary = self.record.standby_diff_summary();
         self.has_unfiled_local_changes = self.record.has_unfiled_local_changes();
         self.filed_diff_summary = self.record.filed_diff_summary();
+        self.dc_frz = dc_frz_view(&self.record, dc_frz, &self.issues);
         self.capabilities = compute_capabilities(
             &self.record,
             &self.auth_blocked_reason,
             &self.issues,
             now_unix,
         );
+        if let Some(refusal) = policy.online_refusal(&self.record.plan) {
+            refuse_online(&mut self.capabilities, &self.record, &refusal);
+        }
     }
 }
 

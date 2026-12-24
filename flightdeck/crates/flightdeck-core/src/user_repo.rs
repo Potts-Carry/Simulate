@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use flightdeck_store::{StoreError, UserStore, UserWriteBatch};
 use icao_fpl::{
-    AircraftStore, AlternateRoutePlan, FilingState, FlightPlanRecord, FlightPlanStore,
+    AircraftStore, AlternateRoutePlan, DcFrzCall, FilingState, FlightPlanRecord, FlightPlanStore,
     IcaoFlightPlan, JsonDirStore, PilotProfile, PilotProfileStore, PlanId, PlanNavExtensions,
     StandbyPlanSlot, StoreError as FplStoreError, UserId, UserVehicle, VehicleId,
 };
@@ -19,6 +19,9 @@ use serde::{Deserialize, Serialize};
 
 const NS_FPL_DRAFTS: &str = "fpl_drafts";
 const NS_ATC_FILING: &str = "atc_filing_status";
+/// The pilot's own notes on calls to Washington Center. They stay on this device, because another
+/// one would show them as a state of the plan.
+const NS_DC_FRZ_CALL: &str = "dc_frz_call";
 const NS_MIGRATION: &str = "migration";
 #[cfg(not(target_arch = "wasm32"))]
 const USER_STORE_FILENAME: &str = "flightdeck-user.redb";
@@ -42,6 +45,12 @@ pub(super) struct FlightPlanDraftRecord {
     updated_at_unix: i64,
 }
 
+/// What this device knows about a plan and never syncs.
+struct LocalPlanState {
+    filing: FilingState,
+    dc_frz_call: Option<DcFrzCall>,
+}
+
 impl FlightPlanDraftRecord {
     fn from_record(record: &FlightPlanRecord) -> Self {
         Self {
@@ -59,7 +68,7 @@ impl FlightPlanDraftRecord {
         }
     }
 
-    fn into_record(self, filing: FilingState) -> FlightPlanRecord {
+    fn into_record(self, local: LocalPlanState) -> FlightPlanRecord {
         FlightPlanRecord {
             id: self.id,
             owner_user_id: self.owner_user_id,
@@ -70,7 +79,8 @@ impl FlightPlanDraftRecord {
             alternate_1_route: self.alternate_1_route,
             alternate_2_route: self.alternate_2_route,
             nav_extensions: self.nav_extensions,
-            filing,
+            dc_frz_call: local.dc_frz_call,
+            filing: local.filing,
             created_at_unix: self.created_at_unix,
             updated_at_unix: self.updated_at_unix,
         }
@@ -184,20 +194,27 @@ impl UserStoreFplRepo {
         }
     }
 
-    fn load_filing_state(
+    fn load_local_state(
         &self,
         user_id: &UserId,
         plan_id: &PlanId,
-    ) -> Result<FilingState, FplStoreError> {
-        let key = atc_filing_key(user_id, plan_id);
-        match self
-            .store
-            .get_local_state(NS_ATC_FILING, &key)
-            .map_err(map_store_err)?
-        {
-            Some(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            None => Ok(FilingState::Draft),
-        }
+    ) -> Result<LocalPlanState, FplStoreError> {
+        let key = plan_state_key(user_id, plan_id);
+        let read = |namespace| {
+            self.store
+                .get_local_state(namespace, &key)
+                .map_err(map_store_err)
+        };
+        Ok(LocalPlanState {
+            filing: match read(NS_ATC_FILING)? {
+                Some(bytes) => serde_json::from_slice(&bytes)?,
+                None => FilingState::Draft,
+            },
+            dc_frz_call: match read(NS_DC_FRZ_CALL)? {
+                Some(bytes) => Some(serde_json::from_slice(&bytes)?),
+                None => None,
+            },
+        })
     }
 }
 
@@ -311,8 +328,8 @@ impl FlightPlanStore for UserStoreFplRepo {
         let drafts = self.load_draft_plans(user_id)?;
         let mut out = Vec::with_capacity(drafts.len());
         for draft in drafts {
-            let filing = self.load_filing_state(user_id, &draft.id)?;
-            out.push(draft.into_record(filing));
+            let local = self.load_local_state(user_id, &draft.id)?;
+            out.push(draft.into_record(local));
         }
         out.sort_by_key(|a| std::cmp::Reverse(a.updated_at_unix));
         Ok(out)
@@ -327,8 +344,8 @@ impl FlightPlanStore for UserStoreFplRepo {
         let Some(draft) = drafts.into_iter().find(|p| &p.id == plan_id) else {
             return Ok(None);
         };
-        let filing = self.load_filing_state(user_id, &draft.id)?;
-        Ok(Some(draft.into_record(filing)))
+        let local = self.load_local_state(user_id, &draft.id)?;
+        Ok(Some(draft.into_record(local)))
     }
 
     fn upsert_plan(&self, record: FlightPlanRecord) -> Result<(), Self::Error> {
@@ -347,13 +364,7 @@ impl FlightPlanStore for UserStoreFplRepo {
             &plans_key(&record.owner_user_id),
             drafts_bytes,
         );
-        let filing_bytes = serde_json::to_vec(&record.filing)?;
-        UserStore::stage_local_state(
-            &mut batch,
-            NS_ATC_FILING,
-            &atc_filing_key(&record.owner_user_id, &record.id),
-            filing_bytes,
-        );
+        stage_plan_state(&mut batch, &record.owner_user_id, &record)?;
         self.store.apply_batch(&batch).map_err(map_store_err)?;
         #[cfg(not(target_arch = "wasm32"))]
         crdt_sync::record_plan_draft(&self.store, &record);
@@ -370,11 +381,13 @@ impl FlightPlanStore for UserStoreFplRepo {
         let mut batch = UserWriteBatch::default();
         let drafts_bytes = serde_json::to_vec(&drafts)?;
         UserStore::stage_local_state(&mut batch, NS_FPL_DRAFTS, &plans_key(user_id), drafts_bytes);
-        UserStore::stage_local_state_delete(
-            &mut batch,
-            NS_ATC_FILING,
-            &atc_filing_key(user_id, plan_id),
-        );
+        for namespace in [NS_ATC_FILING, NS_DC_FRZ_CALL] {
+            UserStore::stage_local_state_delete(
+                &mut batch,
+                namespace,
+                &plan_state_key(user_id, plan_id),
+            );
+        }
         self.store.apply_batch(&batch).map_err(map_store_err)?;
         #[cfg(not(target_arch = "wasm32"))]
         crdt_sync::record_plan_delete(&self.store, user_id, plan_id.as_str());
@@ -390,16 +403,28 @@ fn stage_all_plans_and_filing(
     let mut drafts = Vec::with_capacity(plans.len());
     for record in plans {
         drafts.push(FlightPlanDraftRecord::from_record(record));
-        let filing_bytes = serde_json::to_vec(&record.filing)?;
-        UserStore::stage_local_state(
-            batch,
-            NS_ATC_FILING,
-            &atc_filing_key(user_id, &record.id),
-            filing_bytes,
-        );
+        stage_plan_state(batch, user_id, record)?;
     }
     let drafts_bytes = serde_json::to_vec(&drafts)?;
     UserStore::stage_local_state(batch, NS_FPL_DRAFTS, &plans_key(user_id), drafts_bytes);
+    Ok(())
+}
+
+fn stage_plan_state(
+    batch: &mut UserWriteBatch,
+    user_id: &UserId,
+    record: &FlightPlanRecord,
+) -> Result<(), FplStoreError> {
+    let key = plan_state_key(user_id, &record.id);
+    let filing = serde_json::to_vec(&record.filing)?;
+    UserStore::stage_local_state(batch, NS_ATC_FILING, &key, filing);
+    match &record.dc_frz_call {
+        Some(call) => {
+            let bytes = serde_json::to_vec(call)?;
+            UserStore::stage_local_state(batch, NS_DC_FRZ_CALL, &key, bytes);
+        }
+        None => UserStore::stage_local_state_delete(batch, NS_DC_FRZ_CALL, &key),
+    }
     Ok(())
 }
 
@@ -434,7 +459,7 @@ pub(super) fn plans_key(user_id: &UserId) -> String {
     format!("{}:plans", user_id.storage_slug())
 }
 
-fn atc_filing_key(user_id: &UserId, plan_id: &PlanId) -> String {
+fn plan_state_key(user_id: &UserId, plan_id: &PlanId) -> String {
     format!("{}:{}", user_id.storage_slug(), plan_id.as_str())
 }
 

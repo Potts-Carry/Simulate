@@ -180,6 +180,7 @@ impl SyncFilingProvider for MockFilingService {
             alternate_1_route: None,
             alternate_2_route: None,
             nav_extensions: crate::plan::PlanNavExtensions::default(),
+            dc_frz_call: None,
             filing: FilingState::Draft,
             created_at_unix: now_unix,
             updated_at_unix: now_unix,

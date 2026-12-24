@@ -76,6 +76,21 @@ pub enum FilingCommand {
     },
 }
 
+impl FilingCommand {
+    /// The plan that the command is about: the new one for an amendment.
+    #[must_use]
+    pub fn plan(&self) -> &IcaoFlightPlan {
+        match self {
+            Self::Amend { proposed_plan, .. } => proposed_plan,
+            Self::File { record }
+            | Self::Activate { record, .. }
+            | Self::Cancel { record }
+            | Self::Close { record, .. }
+            | Self::Fetch { record } => &record.plan,
+        }
+    }
+}
+
 /// Transport-agnostic wire request ready to dispatch over `URLSession`, `reqwest`, or Web `fetch`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

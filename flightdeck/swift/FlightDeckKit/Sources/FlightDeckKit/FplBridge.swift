@@ -381,17 +381,25 @@ public enum FplBridge {
 
     // MARK: - Sans-I/O Wire Protocol
 
+    /// `geometry` belongs to the plan that is sent. Rust files, amends and activates nothing without it.
     public static func prepareWireRequest(
         command: FilingCommand,
         authGate: AuthSessionGate,
+        geometry: FplRouteGeometry?,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> WireRequest {
         let cmdJson = try encodeString(command)
         let gateJson = try encodeString(authGate)
+        let geometryJson = try geometry.map { try encodeString($0) }
         let data = try readBuffer {
             cmdJson.withCString { cp in
                 gateJson.withCString { gp in
-                    flightdeck_fpl_prepare_wire_request_json(cp, gp, nowUnix)
+                    guard let geometryJson else {
+                        return flightdeck_fpl_prepare_wire_request_json(cp, gp, nil, nowUnix)
+                    }
+                    return geometryJson.withCString {
+                        flightdeck_fpl_prepare_wire_request_json(cp, gp, $0, nowUnix)
+                    }
                 }
             }
         }
@@ -507,14 +515,18 @@ public enum FplBridge {
     private struct PlanFormInitPayload: Encodable {
         var record: FlightPlanRecord
         var authGate: AuthSessionGate
+        var routeGeometry: FplRouteGeometry?
     }
 
+    /// Without `geometry` only the names in the plan are checked against the DC FRZ. A page that
+    /// offers to file uses ``FlightDeckController/planForm(of:nowUnix:)``.
     public static func planFormInit(
         record: FlightPlanRecord,
         authGate: AuthSessionGate,
+        geometry: FplRouteGeometry? = nil,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> FlightPlanFormState {
-        let payload = try encodeString(PlanFormInitPayload(record: record, authGate: authGate))
+        let payload = try encodeString(PlanFormInitPayload(record: record, authGate: authGate, routeGeometry: geometry))
         let data = try readBuffer { payload.withCString { flightdeck_fpl_plan_form_reduce_json($0, nil, nowUnix) } }
         return try decodeJSON(FlightPlanFormState.self, from: data)
     }

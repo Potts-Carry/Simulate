@@ -21,14 +21,18 @@ enum PadTransmissionPreviewSource {
     static func preview(
         of command: FilingCommand,
         authGate: AuthSessionGate,
+        geometry: FplRouteGeometry,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> TransmissionPreview {
         let encoder = JSONEncoder()
         let commandJson = String(decoding: try encoder.encode(command), as: UTF8.self)
         let gateJson = String(decoding: try encoder.encode(authGate), as: UTF8.self)
+        let geometryJson = String(decoding: try encoder.encode(geometry), as: UTF8.self)
         let buffer = commandJson.withCString { command in
             gateJson.withCString { gate in
-                flightdeck_fpl_transmission_preview_json(command, gate, nowUnix)
+                geometryJson.withCString { geometry in
+                    flightdeck_fpl_transmission_preview_json(command, gate, geometry, nowUnix)
+                }
             }
         }
         defer { flightdeck_byte_buffer_free(buffer) }

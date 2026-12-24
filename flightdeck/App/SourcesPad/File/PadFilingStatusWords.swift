@@ -16,8 +16,8 @@ struct PadFilingStatusWords {
         var over = false
         switch state.record.filing {
         case .draft:
-            title = "Not filed"
-            detail = Self.trip(plan)
+            title = state.dcFrz?.headline?.title ?? "Not filed"
+            detail = state.dcFrz?.headline?.detail ?? Self.trip(plan)
             symbol = "doc.text"
             tint = PadTheme.label
         case let .filed(meta):

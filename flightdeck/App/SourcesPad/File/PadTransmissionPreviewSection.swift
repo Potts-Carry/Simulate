@@ -72,8 +72,9 @@ struct PadTransmissionPreviewSection: View {
         guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
         let command = Self.command(for: subject)
         let gate = subject.state.authGate
+        let geometry = model.controller.routeGeometry(of: subject.state.record)
         let computed = await Task.detached(priority: .userInitiated) {
-            Result { try PadTransmissionPreviewSource.preview(of: command, authGate: gate) }
+            Result { try PadTransmissionPreviewSource.preview(of: command, authGate: gate, geometry: geometry) }
                 .mapError { PadTransmissionPreviewFailure(message: $0.localizedDescription) }
         }.value
         guard !Task.isCancelled else { return }

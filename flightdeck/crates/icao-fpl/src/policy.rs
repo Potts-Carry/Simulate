@@ -1,11 +1,13 @@
 //! Filing policy trait and FAA/FS21 policy implementation (A–H compliance).
 
+pub mod dc_frz;
 pub mod faa;
 
 use crate::error::{FplError, ValidationIssue, ValidationSeverity};
 use crate::lifecycle::ArtccCutoffGroup;
 use crate::plan::IcaoFlightPlan;
 
+pub use dc_frz::{DcFrzRoute, DcFrzUse};
 pub use faa::FaaFssPolicy;
 
 /// Jurisdiction-specific flight-plan validation and operational policy.
@@ -28,6 +30,22 @@ pub trait FilingPolicy: Send + Sync {
         } else {
             Ok(())
         }
+    }
+
+    /// Why `plan` may not go through Flight Service online at all, however complete it is. `None`
+    /// when it may.
+    fn online_refusal(&self, _plan: &IcaoFlightPlan) -> Option<String> {
+        None
+    }
+
+    /// Returns `Ok(())` when `plan` may be filed, amended or activated online.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FplError::TransitionRefused`] with the reason of [`Self::online_refusal`].
+    fn ensure_online(&self, plan: &IcaoFlightPlan) -> Result<(), FplError> {
+        self.online_refusal(plan)
+            .map_or(Ok(()), |reason| Err(FplError::TransitionRefused(reason)))
     }
 
     /// Whether Item 19 Aircraft Color & Markings is mandatory to file (H-04).

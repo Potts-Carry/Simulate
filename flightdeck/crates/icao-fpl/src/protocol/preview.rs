@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{FilingCommand, HttpMethod, WireRequest, admit_command, encode_wire_request};
 use crate::error::{FplError, ValidationIssue};
 use crate::identity::AuthSessionGate;
-use crate::plan::{AtsFlightPlanMessage, IcaoFlightPlan};
+use crate::plan::AtsFlightPlanMessage;
 use crate::policy::FilingPolicy;
 
 /// Everything a filing command would put on the wire, and whether it could be sent now.
@@ -112,7 +112,7 @@ pub fn preview_transmission(
         Ok(admitted) => admitted,
         Err(refusal) => {
             blocks.push(refusal.into());
-            plan_as_entered(cmd).clone()
+            cmd.plan().clone()
         }
     };
     TransmissionPreview {
@@ -128,17 +128,6 @@ pub fn preview_transmission(
             FilingCommand::File { .. } | FilingCommand::Amend { .. }
         )
         .then(|| plan.to_ats_message(now_unix)),
-    }
-}
-
-fn plan_as_entered(cmd: &FilingCommand) -> &IcaoFlightPlan {
-    match cmd {
-        FilingCommand::Amend { proposed_plan, .. } => proposed_plan,
-        FilingCommand::File { record }
-        | FilingCommand::Activate { record, .. }
-        | FilingCommand::Cancel { record }
-        | FilingCommand::Close { record, .. }
-        | FilingCommand::Fetch { record } => &record.plan,
     }
 }
 

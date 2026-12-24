@@ -138,6 +138,44 @@ fn user_store_fpl_migrates_legacy_json_dir_and_isolates_atc_filing_status() -> R
 }
 
 #[test]
+fn a_call_to_washington_center_is_kept_apart_from_the_draft_and_goes_with_the_plan() -> R {
+    let dir = TempDir::new()?;
+    let uid = UserId::new("pilot-frz")?;
+    let pilot = PilotProfile::new(uid.clone());
+    let vehicle = sample_vehicle(&uid)?;
+    let repo = UserStoreFplRepo::open_in_dir(dir.path())?;
+    let mut plan = sample_active_plan(&uid, &vehicle, &pilot)?;
+    plan.filing = FilingState::Draft;
+    plan.plan.destination = Some(AerodromeLocation::parse("KCGS")?);
+    plan.confirm_dc_frz_call(T0 + 60);
+    let call = plan.dc_frz_call.clone();
+    assert!(call.is_some());
+
+    repo.upsert_plan(plan.clone())?;
+    let stored = repo.get_plan(&uid, &plan.id)?.ok_or("missing plan")?;
+    assert_eq!(stored.dc_frz_call, call);
+    assert_eq!(repo.list_plans(&uid)?.first(), Some(&stored));
+    let drafts = repo
+        .store()
+        .get_local_state("fpl_drafts", &format!("{}:plans", uid.storage_slug()))?
+        .ok_or("missing fpl_drafts plans")?;
+    assert!(!String::from_utf8(drafts)?.contains("confirmed_at_unix"));
+
+    plan.dc_frz_call = None;
+    repo.upsert_plan(plan.clone())?;
+    let cleared = repo.get_plan(&uid, &plan.id)?.ok_or("missing plan")?;
+    assert_eq!(cleared.dc_frz_call, None);
+
+    // A plan that comes back under the same name must not come back as called in.
+    plan.confirm_dc_frz_call(T0 + 120);
+    repo.upsert_plan(plan.clone())?;
+    assert!(repo.delete_plan_raw(&uid, &plan.id)?);
+    let key = format!("{}:flt-active", uid.storage_slug());
+    assert_eq!(repo.store().get_local_state("dc_frz_call", &key)?, None);
+    Ok(())
+}
+
+#[test]
 fn flight_store_and_local_state_persist_across_session_restart() -> R {
     let dir = TempDir::new()?;
     let db_path = dir.path().join("flightdeck-user.redb");

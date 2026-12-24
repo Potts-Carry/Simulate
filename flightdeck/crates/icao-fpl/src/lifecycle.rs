@@ -177,7 +177,7 @@ pub fn apply_lifecycle_action(
             handle_amend(record, *proposed_plan, policy, now_unix)
         }
         FilingAction::Activate { departure_utc_unix } => {
-            handle_activate(record, departure_utc_unix, now_unix)
+            handle_activate(record, departure_utc_unix, policy, now_unix)
         }
         FilingAction::Cancel => handle_cancel(record, now_unix),
         FilingAction::Close { arrival_location } => {
@@ -206,6 +206,7 @@ fn handle_file(
             "Only a draft flight plan can be filed; use Amend to update an existing filed plan.",
         );
     }
+    policy.ensure_online(&record.plan)?;
     policy.ensure_valid(&record.plan, now_unix)?;
     Ok(install_filed(
         record,
@@ -313,6 +314,7 @@ fn handle_amend(
         )));
     }
 
+    policy.ensure_online(&proposed)?;
     policy.ensure_valid(&proposed, now_unix)?;
     let mut next = record.clone();
     let mut next_meta = meta.clone();
@@ -327,6 +329,7 @@ fn handle_amend(
 fn handle_activate(
     record: &FlightPlanRecord,
     departure_utc_unix: i64,
+    policy: &dyn FilingPolicy,
     now_unix: i64,
 ) -> Result<FlightPlanRecord, FplError> {
     let FilingState::Filed(meta) = &record.filing else {
@@ -341,6 +344,7 @@ fn handle_activate(
             status_label(meta.status)
         ));
     }
+    policy.ensure_online(&record.plan)?;
     if departure_utc_unix < now_unix.saturating_sub(30 * 60) {
         return refused(
             "VFR activation departure time cannot be more than 30 minutes in the past.",

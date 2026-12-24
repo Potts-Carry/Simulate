@@ -348,7 +348,7 @@ extension FlightDeckController {
     ) -> FlightPlanFormState? {
         let record = ensureOrBuildAuthoritativeRecord(nowUnix: nowUnix)
         guard let state = try? FplBridge.planFormInit(record: record, authGate: authSessionGate, nowUnix: nowUnix),
-              let reduced = try? FplBridge.planFormReduce(state, action: action, nowUnix: nowUnix) else {
+              let reduced = try? planForm(state, after: action, nowUnix: nowUnix) else {
             return nil
         }
         commitAuthoritativePlan(reduced.record, recordUndo: true, preserveRuntimeActiveId: true)

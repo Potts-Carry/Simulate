@@ -7,7 +7,7 @@ use icao_fpl::icao::{
 use icao_fpl::identity::{AuthSessionGate, PilotContact, PilotProfile, UserId};
 use icao_fpl::lifecycle::{ArtccCutoffGroup, FilingAction, apply_lifecycle_action};
 use icao_fpl::plan::{DepartureSchedule, FlightPlanRecord, PlanId};
-use icao_fpl::policy::{FaaFssPolicy, FilingPolicy};
+use icao_fpl::policy::{DcFrzRoute, FaaFssPolicy, FilingPolicy};
 use icao_fpl::vehicle::{
     AircraftTypeDesignator, AvionicsEquipment, Field18Defaults, SurvivalAndAppearance, UserVehicle,
     VehicleId, VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,
@@ -288,34 +288,22 @@ fn extended_form_actions_set_sar_eta_and_artcc() {
 fn faa_policy_dc_frz_blocks_locations_routes_and_geometry() {
     let policy = FaaFssPolicy::default();
     let (_uid, _v, _p, mut rec) = make_fixture().unwrap();
+    assert_eq!(policy.online_refusal(&rec.plan), None);
 
     rec.plan.alternate_1 = Some(AerodromeLocation::parse("KDCA").unwrap());
-    assert!(
-        policy
-            .validate(&rec.plan, T0)
-            .iter()
-            .any(|i| i.code == "dc_frz_restricted")
-    );
+    assert!(policy.online_refusal(&rec.plan).is_some());
     rec.plan.alternate_1 = None;
     rec.plan.route_raw = "SBJ KDCA DCT".to_owned();
-    assert!(
-        policy
-            .validate(&rec.plan, T0)
-            .iter()
-            .any(|i| i.code == "dc_frz_restricted")
-    );
+    assert!(policy.online_refusal(&rec.plan).is_some());
     rec.plan.route_raw = "DCT".to_owned();
 
-    let geo_policy = FaaFssPolicy {
-        enforce_dc_frz_block: true,
-        route_intersects_dc_frz: true,
+    let measured = FaaFssPolicy {
+        dc_frz: DcFrzRoute {
+            crossing_nm_from_end: Some(20),
+            ..DcFrzRoute::default()
+        },
     };
-    assert!(
-        geo_policy
-            .validate(&rec.plan, T0)
-            .iter()
-            .any(|i| i.code == "dc_frz_restricted")
-    );
+    assert!(measured.online_refusal(&rec.plan).is_some());
 }
 
 #[test]
