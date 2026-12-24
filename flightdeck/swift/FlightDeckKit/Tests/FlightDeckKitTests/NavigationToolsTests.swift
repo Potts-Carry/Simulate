@@ -275,6 +275,32 @@ struct NavigationToolsTests {
         #expect(ctrl.timeOnTarget.guidance == nil)
     }
 
+    @Test("The only point of a route is crossed once too")
+    func crossingTheOnlyPoint() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let start = 1_798_000_000.0
+        ctrl.applyFlightPlanAction(.setWaypoints(
+            [FlightPlanWaypoint(ident: "AAAAA", kind: .fix, name: "", latitudeDeg: 40, longitudeDeg: -74)],
+            preferredActiveIndex: 0
+        ))
+        ctrl.setTimeOnTarget(waypointId: try #require(ctrl.flightPlanWaypoints.first).id, utcS: Int64(start))
+
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: ownship(39.9, -74, speedKt: 120), nowUtcS: start - 180)
+        #expect(ctrl.totCrossing == nil)
+        let over = ownship(40, -74, speedKt: 120)
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: over, nowUtcS: start + 1)
+        #expect(ctrl.totCrossing?.ident == "AAAAA")
+        #expect(ctrl.totCrossing?.crossedUtcS == start + 1)
+        #expect(ctrl.activeWaypointIndex == 0)
+        ctrl.refreshTimeOnTarget(ownship: over, nowUtcS: start + 2, isForced: true)
+        #expect(ctrl.timeOnTarget.guidance?.phase == .fixCrossed)
+
+        // Still beside the point a second later, which is no second crossing.
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: over, nowUtcS: start + 2)
+        #expect(ctrl.totCrossing?.crossedUtcS == start + 1)
+    }
+
     @Test("A recorded track gives no guidance, because it replays another time")
     func replayGivesNoGuidance() throws {
         let (controller, dir) = try makeController()
