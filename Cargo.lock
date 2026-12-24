@@ -7303,6 +7303,7 @@ dependencies = [
  "sim-avionics-bay",
  "sim-bodies",
  "sim-chain-trial",
+ "sim-cockpit-page",
  "sim-core",
  "sim-flight-chain",
  "sim-flock",
