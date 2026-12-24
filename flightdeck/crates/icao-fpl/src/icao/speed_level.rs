@@ -218,6 +218,19 @@ impl CruisingLevel {
         }
     }
 
+    /// The same altitude flown VFR on an IFR plan, `VFR/055` for `A055`, or the way back.
+    #[must_use]
+    pub fn other_vfr_form(&self) -> Option<Self> {
+        match self {
+            Self::AltitudeHundredsFt(val) => Some(Self::VfrAltitudeHundredsFt(*val)),
+            Self::VfrAltitudeHundredsFt(val) => Some(Self::AltitudeHundredsFt(*val)),
+            Self::FlightLevel(_)
+            | Self::MetricTens(_)
+            | Self::StandardMetricTens(_)
+            | Self::Vfr => None,
+        }
+    }
+
     /// Approximate altitude in feet MSL (for briefing drafts and display).
     #[must_use]
     pub fn approx_feet(&self) -> i32 {

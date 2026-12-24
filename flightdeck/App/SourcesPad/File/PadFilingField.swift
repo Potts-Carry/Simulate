@@ -91,8 +91,8 @@ enum PadFilingField: Hashable {
     /// The plan stores nothing for a value it cannot use, so the field compares what comes back.
     var isReadBack: Bool {
         switch kind {
-        case .aerodrome, .speed, .level, .duration: true
-        case .people, .phone, .code, .words: false
+        case .departure, .aerodrome, .speed, .level, .levelOrVfrAltitude, .duration: true
+        case .people, .code, .words: false
         }
     }
 
