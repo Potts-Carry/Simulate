@@ -84,6 +84,7 @@ impl Pass {
         let scene = RfScene {
             air: &self.air,
             surface: &OpenSea,
+            emitters: &[],
             utc: utc(seconds),
         };
         self.radar.advance(&platform, &own, scene).unwrap();

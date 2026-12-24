@@ -24,7 +24,7 @@ mod tests;
 
 pub use guidance::{
     AutopilotModeSummary, GpsRouteNavGuidance, HeadingMode, HostFlightGuidance, HostNavGuidance,
-    PilotSelections, ReceiverNavGuidance, RunwayNavGuidance,
+    PilotSelections, ReceiverNavGuidance, RunwayNavGuidance, magnetic_variation_rad,
 };
 
 /// Largest spread between the stamps of one frame's groups that still reads as

@@ -34,6 +34,7 @@ pub(super) fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
         scene: RfScene {
             air: &StandardAtmosphere,
             surface: &Lowland,
+            emitters: &[],
             utc: UtcTime::from_unix_seconds(1_780_000_000.0),
         },
         pressure_altitude_m: Some(msl),

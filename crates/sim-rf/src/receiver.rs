@@ -47,6 +47,12 @@ impl GateNoise {
         libm::sqrt(-2.0 * libm::log(unit(first))) * libm::cos(TAU * unit(second))
     }
 
+    /// One draw on `[0, 1)`, every value as likely as another.
+    #[must_use]
+    pub fn uniform(self, gate: u32) -> f64 {
+        1.0 - unit(mix(self.radial_key ^ u64::from(gate)))
+    }
+
     /// Mean of `looks` independent echo powers whose true mean is one.
     ///
     /// Echo from countless drops or waves has exponentially distributed power,

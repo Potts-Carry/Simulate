@@ -7,6 +7,7 @@ use aviate_hal_io::SystemCommand;
 
 #[cfg(test)]
 use super::datalink::Datalink;
+use super::guidance::Estimate;
 
 /// Height over the place of launch at which the drone goes home by itself, metres, unless it
 /// is higher already. Assumed; it clears trees and houses.
@@ -130,12 +131,12 @@ pub(super) fn position_command(pos_ned: [f32; 3], heading_rad: f32, seq: u32) ->
 
 pub(super) fn remote_guidance_cmd(
     rig: &mut super::AviateX500Rig,
-    current_pos_ned: [f32; 3],
-    vel_ned: glam::DVec3,
+    estimate: &Estimate,
     tick: u32,
-    seq: u32,
     dt: f32,
 ) -> Option<SystemCommand> {
+    let seq = rig.seq;
+    let (current_pos_ned, vel_ned) = (estimate.position_ned_m, estimate.velocity_ned_m_s);
     match rig.remote {
         RemoteMode::VelocityNed {
             vel_ned_m_s: [vn_des, ve_des, vd_des],
@@ -165,39 +166,14 @@ pub(super) fn remote_guidance_cmd(
                 .then(|| position_command(pos_ned_m, rig.yaw_rad, seq))
         }
         RemoteMode::Takeoff { alt_agl_m } => {
-            let ground_d = (rig.origin.height_m - rig.body.ground_elevation_m()) as f32;
             let [hold_n, hold_e, _] = rig.hold_ned_m;
-            let target = [hold_n, hold_e, ground_d - alt_agl_m];
+            let target = [hold_n, hold_e, rig.ground_down_m() - alt_agl_m];
             rig.hold_ned_m = target;
             rig.holding_position = true;
             tick.is_multiple_of(8)
                 .then(|| position_command(target, rig.yaw_rad, seq))
         }
-        RemoteMode::Land => {
-            if !rig.runner.is_armed() {
-                rig.remote = RemoteMode::None;
-                rig.hold_ned_m = current_pos_ned;
-                rig.holding_position = true;
-                None
-            } else {
-                let geo = sim_geo::BodyEllipsoid::WGS84
-                    .fixed_to_geodetic(rig.body.output().position_ecef);
-                let agl = geo.height_m - rig.body.ground_elevation_m();
-                if rig.body.in_ground_contact() || agl <= super::X500_SKID_BELOW_CG_M + 0.04 {
-                    rig.holding_position = false;
-                    if tick.is_multiple_of(40) {
-                        rig.runner.send_command(SystemCommand::Disarm);
-                    }
-                    tick.is_multiple_of(2)
-                        .then(|| idle_on_ground_command(rig.yaw_rad, seq))
-                } else {
-                    rig.holding_position = false;
-                    tick.is_multiple_of(2).then(|| {
-                        velocity_command([0.0, 0.0, super::X500_LAND_SPEED_M_S], rig.yaw_rad, seq)
-                    })
-                }
-            }
-        }
+        RemoteMode::Land => land_command(rig, current_pos_ned, vel_ned.z, tick, seq),
         RemoteMode::Return { down_m } => {
             rig.holding_position = false;
             rig.hold_ned_m = current_pos_ned;
@@ -206,6 +182,39 @@ pub(super) fn remote_guidance_cmd(
                 .then(|| velocity_command(velocity, rig.yaw_rad, seq))
         }
         RemoteMode::None => None,
+    }
+}
+
+fn land_command(
+    rig: &mut super::AviateX500Rig,
+    current_pos_ned: [f32; 3],
+    vel_down_m_s: f64,
+    tick: u32,
+    seq: u32,
+) -> Option<SystemCommand> {
+    if !rig.runner.is_armed() {
+        rig.remote = RemoteMode::None;
+        rig.hold_ned_m = current_pos_ned;
+        rig.holding_position = true;
+        return None;
+    }
+    rig.holding_position = false;
+    if rig.on_ground() {
+        if tick.is_multiple_of(40) {
+            // Without valid velocity, aviate-core's landed debounce cannot clear
+            // Airborne, so cut outputs via EmergencyTerminate once at rest.
+            let command = if !rig.knows_place() && vel_down_m_s.abs() < 0.2 {
+                SystemCommand::EmergencyTerminate
+            } else {
+                SystemCommand::Disarm
+            };
+            rig.runner.send_command(command);
+        }
+        tick.is_multiple_of(2)
+            .then(|| idle_on_ground_command(rig.yaw_rad, seq))
+    } else {
+        tick.is_multiple_of(2)
+            .then(|| velocity_command([0.0, 0.0, super::X500_LAND_SPEED_M_S], rig.yaw_rad, seq))
     }
 }
 
@@ -243,15 +252,20 @@ impl super::AviateX500Rig {
         self.datalink = Datalink::new(place);
     }
 
-    /// Lets a step go by for the radio link. A drone that has just lost it goes home by
+    /// Lets a step go by for the drone's radios. One that has just lost its link goes home by
     /// itself, unless it is landing already or stands on the ground. One that has it back
     /// waits where it is for orders.
-    pub(crate) fn step_datalink(
+    pub(crate) fn step_radios(
         &mut self,
         scene: sim_rf::RfScene<'_>,
     ) -> Result<(), sim_rf::RfError> {
+        let state = self.body.output();
+        let drone = sim_geo::ecef_to_geodetic(state.position_ecef);
+        let up = state.attitude * glam::DVec3::NEG_Z;
+        if let Some(fixed) = self.satellites.step(&drone, up, scene)? {
+            self.runner.hear_satellites(fixed);
+        }
         let had = self.datalink.up();
-        let drone = sim_geo::ecef_to_geodetic(self.body.output().position_ecef);
         self.datalink.step(&drone, scene)?;
         match (had, self.datalink.up()) {
             (true, false)
@@ -259,10 +273,9 @@ impl super::AviateX500Rig {
                     && self.is_armed()
                     && !self.body.in_ground_contact() =>
             {
-                let down = self
-                    .origin_frame
-                    .ecef_to_ned_vector(self.body.output().position_ecef - self.origin_ecef)
-                    .z as f32;
+                let [_, _, down] = self
+                    .estimate()
+                    .map_or(self.hold_ned_m, |estimate| estimate.position_ned_m);
                 self.remote = RemoteMode::Return {
                     down_m: down.min(-RETURN_HEIGHT_M),
                 };
@@ -274,6 +287,18 @@ impl super::AviateX500Rig {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Whether the skids rest on or just above the ground plane.
+    pub(super) fn on_ground(&self) -> bool {
+        let geo = sim_geo::BodyEllipsoid::WGS84.fixed_to_geodetic(self.body.output().position_ecef);
+        let agl = geo.height_m - self.body.ground_elevation_m();
+        self.body.in_ground_contact() || agl <= super::X500_SKID_BELOW_CG_M + 0.04
+    }
+
+    /// The ground below, down from the place of launch, metres.
+    pub(super) fn ground_down_m(&self) -> f32 {
+        (self.origin.height_m - self.body.ground_elevation_m()) as f32
     }
 
     /// Arms the Aviate X500 flight controller.
@@ -333,14 +358,9 @@ impl super::AviateX500Rig {
 
     /// Latches the current estimated position and holds hover via Aviate's `PositionHold`.
     pub fn command_position_hold(&mut self) {
-        let est = self
-            .runner
-            .estimated_state()
-            .unwrap_or_else(|| self.body.output());
-        let pos_ned = self
-            .origin_frame
-            .ecef_to_ned_vector(est.position_ecef - self.origin_ecef);
-        let cur = [pos_ned.x as f32, pos_ned.y as f32, pos_ned.z as f32];
+        let cur = self
+            .estimate()
+            .map_or(self.hold_ned_m, |estimate| estimate.position_ned_m);
         self.hold_ned_m = cur;
         self.holding_position = true;
         self.remote = RemoteMode::PositionNed {
@@ -351,14 +371,9 @@ impl super::AviateX500Rig {
 
     /// Arms and climbs to `alt_agl_m` above the active landing-skid ground plane.
     pub fn command_takeoff(&mut self, alt_agl_m: f32) {
-        let est = self
-            .runner
-            .estimated_state()
-            .unwrap_or_else(|| self.body.output());
-        let pos_ned = self
-            .origin_frame
-            .ecef_to_ned_vector(est.position_ecef - self.origin_ecef);
-        self.hold_ned_m = [pos_ned.x as f32, pos_ned.y as f32, pos_ned.z as f32];
+        if let Some(estimate) = self.estimate() {
+            self.hold_ned_m = estimate.position_ned_m;
+        }
         self.holding_position = true;
         self.remote = RemoteMode::Takeoff {
             alt_agl_m: alt_agl_m.max(1.0),

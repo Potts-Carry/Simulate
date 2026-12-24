@@ -78,6 +78,7 @@ fn main() -> Result<(), ConsoleError> {
         let scene = RfScene {
             air: &air,
             surface: &OpenSea,
+            emitters: &[],
             utc: now,
         };
         let started = std::time::Instant::now();

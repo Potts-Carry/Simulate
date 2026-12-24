@@ -39,7 +39,7 @@ pub use error::{FeedError, PanelError};
 pub use feed::{
     AltitudeSource, AutopilotModeSummary, FeedConfig, FlightSample, GpsRouteNavGuidance,
     HeadingMode, HostFlightGuidance, HostNavGuidance, PilotSelections, ReceiverNavGuidance,
-    RunwayNavGuidance, StateFeed, decode_frame, encode_frame,
+    RunwayNavGuidance, StateFeed, decode_frame, encode_frame, magnetic_variation_rad,
 };
 pub use frames::{DisplayAxes, LocalLevel};
 pub use indicate_instrument_analog::{

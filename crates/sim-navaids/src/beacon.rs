@@ -88,7 +88,7 @@ impl Dme {
 }
 
 /// Frequency of the replies on the channel paired with `khz`, hertz.
-fn reply_hz(khz: u32) -> f64 {
+pub(crate) fn reply_hz(khz: u32) -> f64 {
     let tenths = khz / 100;
     let number = if tenths < 1_123 {
         tenths.saturating_sub(1_080) + 17

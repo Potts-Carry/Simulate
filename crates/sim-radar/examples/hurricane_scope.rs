@@ -112,6 +112,7 @@ fn main() -> Result<(), ScopeError> {
             let scene = RfScene {
                 air: &air,
                 surface: &OpenSea,
+                emitters: &[],
                 utc: utc.advanced_by(f64::from(second)),
             };
             painted = painted.wrapping_add(radar.advance(&platform, scene)?);
