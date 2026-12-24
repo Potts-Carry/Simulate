@@ -54,10 +54,11 @@ fn agx_tonemap(hdr: vec3<f32>) -> vec3<f32> {
 const BASE_EXPOSURE: f32 = 1.35;
 
 // Linear up to a knee, then an exponential approach to white with a continuous slope.
-fn film_shoulder(x: vec3<f32>) -> vec3<f32> {
+// A larger `snap` gets to white sooner. Too much of it flattens the lit side of a cloud.
+fn film_shoulder(x: vec3<f32>, snap: f32) -> vec3<f32> {
     let knee = 0.30;
     let over = max(x - vec3<f32>(knee), vec3<f32>(0.0)) / (1.0 - knee);
-    return min(x, vec3<f32>(knee)) + (1.0 - knee) * (vec3<f32>(1.0) - exp(-over));
+    return min(x, vec3<f32>(knee)) + (1.0 - knee) * (vec3<f32>(1.0) - exp(-over * (1.0 + snap * over)));
 }
 
 fn encode_srgb(linear_rgb: vec3<f32>) -> vec3<f32> {
@@ -142,12 +143,17 @@ fn tonemap(in: FullscreenOut) -> vec4<f32> {
     // Use one exposure curve across clear gaps and weather transitions.
     // Retain the local colour contrast of the orthophotography in the toe.
     let exposed = combined * exposure;
-    var mapped = mix(film_shoulder(exposed), agx_tonemap(exposed), 0.28);
+    // By day a camera gives scenery a steeper curve than this: sunlit cloud comes close to
+    // white and shade is deeper. Dials, the cabin and the night keep the gentle one.
+    let outside = clamp(texel.a, 0.0, 1.0);
+    let camera = outside * daylight;
+    var mapped = mix(film_shoulder(exposed, 0.45 * camera), agx_tonemap(exposed), 0.28);
+    let depth = dot(mapped, vec3<f32>(0.2126, 0.7152, 0.0722));
+    mapped *= mix(1.0, mix(0.66, 1.0, smoothstep(0.0, 0.36, depth)), camera);
 
     let luma = dot(mapped, vec3<f32>(0.2126, 0.7152, 0.0722));
     // In the dark the eye loses colour before it loses shape. Lamps and dials keep theirs.
     let brightest = max(mapped.r, max(mapped.g, mapped.b));
-    let outside = clamp(texel.a, 0.0, 1.0);
     let dark = outside * (1.0 - daylight) * (1.0 - smoothstep(0.03, 0.20, brightest));
     let colour = mix(vec3<f32>(luma) * vec3<f32>(0.90, 0.99, 1.18), mapped, 1.04 - 0.62 * dark);
     mapped = clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0));
