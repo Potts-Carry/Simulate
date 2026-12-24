@@ -93,6 +93,15 @@ if [[ -n "$brands" ]]; then
     failures=$((failures + 1))
 fi
 
+# A path in someone's home folder works on one computer only.
+homes="$(grep -rnE '"/(Users|home)/' "$root/flightdeck" \
+    --include='*.swift' --include='*.rs' --include='*.py' \
+    --exclude-dir=.build --exclude-dir=target || true)"
+if [[ -n "$homes" ]]; then
+    echo "check-swift-style: path in a home folder:"$'\n'"${homes//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
 if ((failures > 0)); then
     echo "check-swift-style: $failures failure(s); see flightdeck/App/STYLE.md" >&2
     exit 1

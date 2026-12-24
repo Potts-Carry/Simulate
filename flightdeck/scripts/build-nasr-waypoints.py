@@ -420,11 +420,9 @@ def build_pack(nasr_zip_path: str, output_path: str) -> None:
 
 
 if __name__ == "__main__":
-    src = (
-        sys.argv[1]
-        if len(sys.argv) > 1
-        else "/Users/fangluo/Flightbag/data/cache/2026-10-29/28DaySubscription_Effective_2026-10-29.zip"
-    )
+    if len(sys.argv) not in (2, 3):
+        sys.exit(f"usage: {sys.argv[0]} <28DaySubscription.zip> [output.bin]")
+    src = sys.argv[1]
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     dst = (
         sys.argv[2]

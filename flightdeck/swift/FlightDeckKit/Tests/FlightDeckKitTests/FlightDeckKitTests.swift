@@ -403,22 +403,26 @@ struct FlightDeckKitTests {
         #expect(controller.isCifpUsable)
         #expect(!controller.searchNavigationPoints("KMEM").isEmpty)
 
-        // Verify `Flightbag` `dist/manifest.json` (`RollingManifest`) dual-schema compatibility.
-        let flightbagManifestUrl = URL(fileURLWithPath: "/Users/fangluo/Flightbag/dist/manifest.json")
-        if FileManager.default.fileExists(atPath: flightbagManifestUrl.path) {
-            let manifestBytes = try Data(contentsOf: flightbagManifestUrl)
-            let remoteEntries = AeroDataPackStore.parseRemoteManifestEntries(manifestBytes)
-            #expect(remoteEntries.count >= 6)
-            let mappedAuthorities = Set(remoteEntries.compactMap {
-                AeroDataAuthority.fromManifestSlug($0.authority, fileName: $0.file ?? $0.url)
-            })
-            #expect(mappedAuthorities.contains(.faaCifp))
-            #expect(mappedAuthorities.contains(.faaNasrAirspace))
-            #expect(mappedAuthorities.contains(.faaVfrSectional))
-            #expect(mappedAuthorities.contains(.faaVfrTerminal))
-            #expect(mappedAuthorities.contains(.faaIfrLow))
-            #expect(mappedAuthorities.contains(.faaIfrHigh))
+        // The cycle manifest names each pack by its authority and its file.
+        let published = [
+            ("faa_cifp", "cifp_procedures.bin"), ("faa_nasr", "airspace.pmtiles"),
+            ("faa_vfr_sectional", "vfr_sectional.pmtiles"), ("faa_vfr_terminal", "vfr_terminal.pmtiles"),
+            ("faa_ifr_low", "ifr_low.pmtiles"), ("faa_ifr_high", "ifr_high.pmtiles"),
+        ]
+        let manifestEntries = published.map { authority, file in
+            """
+            {"authority":"\(authority)","file":"\(file)","effective_date":"2026-10-29",\
+            "expires_date":"2026-11-26","airac_code":"2611","effective_from_utc":"2026-10-29T09:01:00Z",\
+            "effective_until_utc":"2026-11-26T09:01:00Z","size_bytes":1024,\
+            "url":"https://example.com/airac-{cycle}","sha256_hex":"\(String(repeating: "a", count: 64))",\
+            "min_zoom":0,"max_zoom":9,"bounds":[-180.0,16.6,-63.2,72.0]}
+            """
         }
+        let manifest = "{\"schema_version\":1,\"entries\":[\(manifestEntries.joined(separator: ","))]}"
+        let mapped = AeroDataPackStore.parseRemoteManifestEntries(Data(manifest.utf8)).map {
+            AeroDataAuthority.fromManifestSlug($0.authority, fileName: $0.file ?? $0.url)
+        }
+        #expect(mapped == [.faaCifp, .faaNasrAirspace, .faaVfrSectional, .faaVfrTerminal, .faaIfrLow, .faaIfrHigh])
 
         // Only the separately prefetched airspace edition can remain valid beyond the waypoint cycle.
         let successor = store.prefetchedUpcomingPack(for: .faaNasrAirspace)
@@ -2357,7 +2361,8 @@ struct FlightDeckKitTests {
         let proxy = AeroChartTileProxy(cacheRootDirectory: tmpDir, enableUpstreamFetch: false)
         proxy.setNetworkReachableOverrideForTesting(false)
 
-        let fontsDir = URL(fileURLWithPath: "/Users/fangluo/FSgame-wt-flightdeck/target/ipad-bundle-resources/fonts", isDirectory: true)
+        let fontsDir = AeroDataPackStore.repoStagedResourcesDirectory
+            .appendingPathComponent("fonts", isDirectory: true)
         let fontSampleUrl = fontsDir
             .appendingPathComponent("Noto Sans Regular", isDirectory: true)
             .appendingPathComponent("0-255.pbf")
@@ -2370,7 +2375,8 @@ struct FlightDeckKitTests {
             proxy.configureBundledFontsDirectory(tmpDir.appendingPathComponent("bundled-fonts", isDirectory: true))
         }
 
-        let basemapPath = "/Users/fangluo/FSgame-wt-flightdeck/target/ipad-bundle-resources/world_basemap.pmtiles"
+        let basemapPath = AeroDataPackStore.repoStagedResourcesDirectory
+            .appendingPathComponent("world_basemap.pmtiles").path
         if FileManager.default.fileExists(atPath: basemapPath) {
             proxy.configureBasemapArchive(filePath: basemapPath)
             #expect(proxy.maxAvailableOfflineBasemapZoom() == 5)
