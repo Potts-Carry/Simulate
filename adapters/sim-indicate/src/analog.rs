@@ -73,6 +73,8 @@ pub enum Input {
     Adf,
     /// The distance measuring set, which has a window only.
     Dme,
+    /// The transponder, which has a window only.
+    Transponder,
 }
 
 impl Plate {
@@ -159,7 +161,7 @@ pub fn profile(name: &str, input: Input) -> Option<&'static [Plate]> {
     let fits = match input {
         Input::Nav1 | Input::Nav2 => course,
         Input::None => !course,
-        Input::Adf | Input::Dme => false,
+        Input::Adf | Input::Dme | Input::Transponder => false,
     };
     fits.then_some(plates)
 }

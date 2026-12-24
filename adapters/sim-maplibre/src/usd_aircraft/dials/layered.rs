@@ -29,6 +29,7 @@ impl Mount {
             Some("NAV2") => Ok(Input::Nav2),
             Some("ADF") => Ok(Input::Adf),
             Some("DME") => Ok(Input::Dme),
+            Some("XPDR") => Ok(Input::Transponder),
             _ => Err(MapAdapterError::OpenUsd {
                 detail: format!("invalid radio receiver {receiver:?}"),
             }),

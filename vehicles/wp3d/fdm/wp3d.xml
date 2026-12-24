@@ -953,6 +953,7 @@
         <property value="0.0"> fcs/feather-right-norm </property>
         <property value="0.0"> fcs/feather-engine-2-norm </property>
         <property value="0.0"> fcs/feather-engine-3-norm </property>
+        <property value="0.0"> fcs/yaw-damper-cmd-norm </property>
 
         <channel name="Propulsion">
             <!-- Hamilton Standard 54H60-77 constant-speed governor + feather actuator, Engine 0 -->
@@ -1566,9 +1567,35 @@
         </channel>
 
         <channel name="Yaw">
+            <!-- Yaw channel of the PB-20N automatic flight control system, which holds the
+                 aircraft to 1 deg in yaw as in pitch and roll (NASA 548-HDBK-0001 Sec 3.5.1).
+                 Fitted: no source gives its gain, its authority or its washout. The washout
+                 forgets a steady turn or a dead engine's rudder, and the authority of 5 deg
+                 leaves the rest of the rudder to the pilot. It lets go on the wheels. -->
+            <washout_filter name="fcs/yaw-rate-washed">
+                <input>velocities/r-rad_sec</input>
+                <c1> 0.25 </c1>
+            </washout_filter>
+            <pure_gain name="fcs/yaw-damper-demand">
+                <input>fcs/yaw-rate-washed</input>
+                <gain> 1.25 </gain>
+                <clipto>
+                    <min> -0.1786 </min>
+                    <max>  0.1786 </max>
+                </clipto>
+            </pure_gain>
+            <switch name="fcs/yaw-damper-output">
+                <default value="0.0"/>
+                <test logic="AND" value="fcs/yaw-damper-demand">
+                    fcs/yaw-damper-cmd-norm gt 0.5
+                    gear/unit[1]/WOW eq 0
+                    gear/unit[2]/WOW eq 0
+                </test>
+            </switch>
             <summer name="fcs/yaw-sum">
                 <input>fcs/rudder-cmd-norm</input>
                 <input>fcs/yaw-trim-cmd-norm</input>
+                <input>fcs/yaw-damper-output</input>
                 <clipto>
                     <min> -1.0 </min>
                     <max>  1.0 </max>

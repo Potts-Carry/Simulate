@@ -17,7 +17,7 @@ directly:
 | C172S Skyhawk SP | JSBSim, `vehicles/c172s` (`N642SP` default, `N172SP` selectable) | Control surfaces and throttle directly |
 | C172P Skyhawk II | JSBSim, `vehicles/c172p` (`D-ECJB` default, `N53295` selectable) | Control surfaces and throttle directly |
 | Lockheed P-38G Lightning | JSBSim, `vehicles/p38g` | Control surfaces and throttle directly; opens on its period panel with the HUD and glass dock hidden |
-| X500 quadrotor | Rigid body flown by Aviate's multirotor controller in-process | Velocity: stick for horizontal speed, throttle above or below centre to climb or descend, rudder for yaw rate |
+| X500 quadrotor | Rigid body flown by Aviate's multirotor controller in-process | Velocity: stick for horizontal speed, throttle above or below centre to climb or descend, rudder for yaw rate. Your commands reach it by radio: when terrain or distance cuts the link, it climbs to 60 m and flies home until it hears you again |
 | Fixed-wing fly-by-wire | JSBSim C172 flown by Aviate's fixed-wing controller in-process | Bank and pitch attitude, throttle, rudder for heading |
 | C172 on a Pilotage mission | The same JSBSim C172 and Aviate controller, commanded in MAVLink by Pilotage's host core, with Navigate's navigation sets beside it on the same sensors | Nothing: it starts in the air near Zaragoza on the first shareable link's route, Pilotage arms and flies it, and the window title shows the mission phase and each navigation set's error. Restart flies it again; it cannot be rewound |
 | Kinematic | Kinematic 6-DoF model | Direct |
@@ -73,7 +73,7 @@ Cockpit keys act once per press:
 | `O` | Landing light |
 | `M` | In a scenario or a spaceflight, take manual control. In free flight, cycle the magnetos: both, left, right, off |
 | `R` / `T` | Mixture richer / leaner |
-| `Q` | P-38G flap hold valve |
+| `Q` | WP-3D yaw damper, P-38G flap hold valve |
 | `I` | P-38G coolant and oil cooler flaps |
 | `Z` / `X` | P-38G feather left / right propeller |
 | `Cmd+Q` / `Super+Q` | Quit |
@@ -95,7 +95,7 @@ show the selected magnetic course.
 
 | Keys | Function |
 |---|---|
-| `F9` | Select NAV1, NAV2 or the ADF |
+| `F9` | Select NAV1, NAV2, the ADF or the transponder |
 | `F1` / `F2` | Decrease or increase frequency by 1 MHz, on the ADF by 10 kHz |
 | `Page Down` / `Page Up` | Decrease or increase frequency by 50 kHz, on the ADF by 1 kHz |
 | `F3` / `F4` | Turn the course selector (OBS) left or right by 10° |
@@ -103,14 +103,16 @@ show the selected magnetic course.
 | `F10` | Seek a received VOR and set the inbound course once. On the ADF, tune the strongest beacon |
 | `F11` | Seek a received front-course localizer and set its course once |
 | `F12` | Set the inbound course for the current signal |
-| `F5` | Use geometric runway guidance, identified as `SIM RW` |
+| `F5` | Use geometric runway guidance, identified as `SIM RW`. Its course follows the runway until you turn the OBS |
 | `,` / `.` / `/` | Move the heading bug left or right by 5°, or sync it to heading |
 
 The frequency and course steps repeat when held. Seek leaves the current
 setting intact if no station is available. A manual frequency change or
-successful seek leaves `SIM RW` mode. The HSI overlay and the physical
-HSI have separate navigation sources. Radio tuning does not change the
-flight plan or steer the autopilot.
+successful seek leaves `SIM RW` mode. The HSI overlay and the HUD follow
+the flight plan while one is active, and NAV1 otherwise. Without a signal
+they keep the selected course and drop the deviation bar. Many runways
+have no localizer, and there `F5` guides you instead. Radio tuning does
+not change the flight plan or steer the autopilot.
 
 For a simulator check, put an airborne 172S northeast of Newark on
 the front course of runway 22L. Select NAV1, tune 108.70 MHz and press
@@ -131,6 +133,28 @@ beacon. The pointer rests at the 3 o'clock position without a signal, dips
 towards the low wing in a turn and wavers more with distance. The three
 lamps on the audio panel flash as you cross marker beacons: blue for the
 outer, amber for the middle and white for the inner marker.
+
+The transponder (XPDR) answers the approach radars of the airports
+around you. With it selected, the same keys do other work:
+
+| Keys | Function of the transponder |
+|---|---|
+| `F1` / `F2` | First digit of the code |
+| `Page Down` / `Page Up` | Second digit |
+| `F3` / `F4` | Third digit |
+| `Home` / `End` | Fourth digit |
+| `F10` | Set 1200, the code for visual flight in the United States |
+| `F11` | Turn the function switch: off, `SBY`, `ON`, `ALT` |
+| `F12` | Send the identification pulse for 18 seconds |
+
+Its window shows the function, in `ALT` the pressure altitude in hundreds
+of feet, and the code. `R` flashes with every answer: once in about five
+seconds for each radar that reaches you. It stays dark where hills or the
+horizon hide you from all of them.
+
+Traffic appears on the displays only after your receiver has heard it.
+Aircraft report their position by radio, so one behind a mountain or far
+below the horizon stays unseen until its signal arrives.
 
 What you receive depends on the radio path. Terrain, distance and the
 horizon hide a station from a low aircraft. A localizer whose opposite

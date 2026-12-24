@@ -376,6 +376,18 @@ fn earth_magnetic_mode_resolves_newark_rwy_22l_in_magnetic_degrees() {
         ..config(AltitudeSource::OriginRelative)
     });
     let vehicle = VehicleState::level_flight(&threshold, course_rad, 50.0);
+    let approach = RunwayNavGuidance {
+        threshold,
+        course_rad,
+        length_m: 3_353.0,
+        glide_path_rad: 3.0_f64.to_radians(),
+        ident: IdentStr::new("22L").unwrap(),
+    };
+    let without = mag_feed.state(&FlightSample::truth(AT, vehicle)).unwrap();
+    let variation_rad = without.variation.data.unwrap().east_positive_rad;
+    let receiver = approach
+        .training_head(vehicle.position_ecef, variation_rad)
+        .unwrap();
     let sample = FlightSample {
         guidance: Some(HostFlightGuidance {
             selections: PilotSelections {
@@ -383,12 +395,10 @@ fn earth_magnetic_mode_resolves_newark_rwy_22l_in_magnetic_degrees() {
                 altitude_m: None,
                 baro_setting_hpa: None,
             },
-            nav: HostNavGuidance::RunwayReceiver(RunwayNavGuidance {
-                threshold,
-                course_rad,
-                length_m: 3_353.0,
-                glide_path_rad: 3.0_f64.to_radians(),
-                ident: IdentStr::new("22L").unwrap(),
+            nav: HostNavGuidance::Receiver(ReceiverNavGuidance {
+                receiver,
+                distance: None,
+                magnetic: true,
             }),
             autopilot: AutopilotModeSummary::default(),
             source_epoch: 0,

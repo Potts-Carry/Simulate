@@ -1,7 +1,6 @@
-//! Truth traffic around the active airport and the radio-filtered belief the avionics
-//! see, as scene entities.
+//! Truth traffic around the active airport and what the receiver aboard hears of it, as scene
+//! entities.
 
-use glam::DVec3;
 use sim_core::SimInstant;
 use sim_geo::{Geodetic, UtcTime, egm96_undulation_m};
 use sim_maplibre::{
@@ -9,10 +8,11 @@ use sim_maplibre::{
 };
 use sim_scenario::ScenarioProfile;
 use sim_scenery::{AirportSceneryExt, CatalogVerticalDatum};
+use sim_transponder::{Broadcast, TransponderError};
 use world::surveillance::{
     AddressNamespace, AirGroundState, Band, Callsign, DeliveryPath, EmitterCategory,
     ObservationOrigin, ObservationTime, PositionObservation, SourceRef, SurveillanceEngine,
-    TimeBasis, TrackKey, TrafficObservation, VelocityObservation, Wgs84Position,
+    TimeBasis, TrackKey, TrackSnapshot, TrafficObservation, VelocityObservation, Wgs84Position,
 };
 use world::{GeodeticPosition, LocalTangentPlane, Ned};
 
@@ -20,27 +20,48 @@ use super::{
     DELAWARE_RUNWAY_BEARING_RAD, DELAWARE_RUNWAY_HEIGHT_M, DELAWARE_RUNWAY_LAT_DEG,
     DELAWARE_RUNWAY_LON_DEG, SupervisorRig,
 };
+use crate::host_guidance::radio::Ether;
 
 const METRES_PER_FOOT: f64 = 0.3048;
 const KNOTS_TO_MPS: f64 = 1_852.0 / 3_600.0;
 const FPM_TO_MPS: f64 = METRES_PER_FOOT / 60.0;
 
 impl SupervisorRig {
-    /// Updates omniscient truth traffic kinematics at `now` and projects radio-visible tracks
-    /// into [`sim_scenario::SimSupervisor::operator_view`]'s `belief_world`, on a flight
-    /// that began at `start_utc`.
-    pub fn sync(
-        &mut self,
-        ownship_ecef: DVec3,
-        now: SimInstant,
-        start_utc: UtcTime,
-        profile: Option<ScenarioProfile>,
-    ) {
+    /// Moves the truth traffic about the active airport to where it is at `now`.
+    pub fn advance_traffic(&mut self, now: SimInstant, profile: Option<ScenarioProfile>) {
         let t_s = now.duration_since(SimInstant::START).as_seconds().max(0.0);
         let now_us = (t_s * 1_000_000.0) as u64;
         let anchor = self.traffic_anchor(profile);
         self.ingest_truth_traffic(anchor, t_s, now_us);
-        self.supervisor.sync_belief(ownship_ecef, now, start_utc);
+    }
+
+    /// Brings [`sim_scenario::SimSupervisor::operator_view`]'s `belief_world` up to `now` on a
+    /// flight that began at `start_utc`, with what the receiver aboard hears in `ether`.
+    /// Without one it hears nobody.
+    pub(crate) fn receive_traffic(
+        &mut self,
+        now: SimInstant,
+        start_utc: UtcTime,
+        ether: Option<Ether<'_>>,
+    ) -> Result<(), TransponderError> {
+        let receiver = &mut self.traffic_receiver;
+        let mut outcome = Ok(());
+        self.supervisor.sync_belief(now, start_utc, |track, there| {
+            let Some(Ether {
+                listener, scene, ..
+            }) = ether
+            else {
+                return false;
+            };
+            let ends = [there, &listener.position];
+            receiver
+                .hears(track.key.address, broadcast_of(track), ends, now, scene)
+                .unwrap_or_else(|error| {
+                    outcome = Err(error);
+                    false
+                })
+        });
+        outcome
     }
 
     /// Current revision of the operator's `belief_world` surveillance store.
@@ -239,6 +260,18 @@ impl SupervisorRig {
                     .reference_point
             },
         )
+    }
+}
+
+/// How the aircraft of `track` tells its position.
+fn broadcast_of(track: &TrackSnapshot) -> Broadcast {
+    match track.emitter_category.map(|category| category.value) {
+        Some(EmitterCategory::UncrewedAircraft) => Broadcast::DroneIdentification,
+        _ if track.key.namespace == AddressNamespace::SelfAssigned => {
+            Broadcast::DroneIdentification
+        }
+        Some(EmitterCategory::LightAircraft) => Broadcast::SquitterLight,
+        _ => Broadcast::SquitterLarge,
     }
 }
 

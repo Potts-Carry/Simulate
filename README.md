@@ -90,6 +90,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-rf` | `crates/sim-rf` | Radio physics every set shares: antennas, paths over a bent Earth, rain, sea and land echoes, receiver noise |
 | `sim-radar` | `crates/sim-radar` | Airborne radars: rain, sea and terrain echoes painted one ray at a time, wind from a two-beam tail Doppler radar, the screens that show them, and a radio altimeter |
 | `sim-navaids` | `crates/sim-navaids` | Navigation receivers: VOR, localizer, glide slope, DME, direction finder and marker beacons, over real terrain and a fixed list of stations |
+| `sim-transponder` | `crates/sim-transponder` | Radars that interrogate, the transponder that answers them, and the receiver that hears the positions other aircraft broadcast |
 | `sim-emso` | `crates/sim-emso` | Sans-IO radar, ESM, jamming, SAIF aperture arbitration, and GNSS impairment hooks |
 | `sim-effects` | `crates/sim-effects` | Deterministic engagement kinematics, subsystem damage mapped to OMS state machines, and BDA reports |
 | `sim-logistics` | `crates/sim-logistics` | Sans-IO fuel, battery, ordnance, electrical power, and thermal-budget resource ledger |

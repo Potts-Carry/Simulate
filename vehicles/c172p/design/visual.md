@@ -61,8 +61,8 @@ cockpit rather than a later fuel-injected 172S:
   - **Vintage 1980s avionics stack**: top audio panel with live O/M/I marker
     lamps and toggle selectors, twin live NAV/COM heads (`NAV1` / `NAV2`) with
     dual-concentric knurled MHz/kHz tuning knobs and transfer buttons, live ADF
-    receiver, KT-76A / RT-359A transponder with four mechanical squawk
-    selector knobs and reply lamp, and live DME below. The ADF drives the
+    receiver, KT-76A / RT-359A transponder with a live window, four mechanical
+    squawk selector knobs and reply jewel, and live DME below. The ADF drives the
     bearing pointer under the two course indicators.
   - **Center pedestal and floor**: sculpted trim pedestal with knurled elevator
     trim wheel and `ELEV TRIM` takeoff-band indicator (`trim_elevator`), floor

@@ -29,12 +29,13 @@ The N172SP demonstrator shares the trainer cabin as an approximation.
   The horizon moves in an opening of 73% of the printed face radius.
   The fixed annulus carries the bank marks. Each removable panel cutout
   leaves room for the dial mechanism, including the pressure drums.
-- The physical panel has fifteen live instruments and four radio readouts.
+- The physical panel has fifteen live instruments and five radio readouts.
   The fuel gauge uses gross US gallons per tank, with a long left hand
   and a short right hand. Its 28-gallon range, the clock and oil scales
   are representative. NAV1 drives the HSI and the upper VOR/ILS indicator.
   NAV2 drives the lower VOR/LOC indicator. The ADF drives the bearing
-  pointer below them, and the audio panel carries the marker lamps. See
+  pointer below them, and the audio panel carries the marker lamps. The
+  transponder has a window of its own. See
   [radio controls](../../../book/src/flying.md#flying-the-mechanical-172-panels)
   and [coverage](../../../crates/sim-navaids/data/README.md). The remaining
   radio trays, audio controls, breakers and
@@ -157,6 +158,7 @@ control motion and actual banked flight. Check `comm`, `vor` and
 the registration and the rim around each instrument. Compare
 `approach_radios`, `approach_obs` and `approach_loss`. The first captures
 Newark ILSQ and TEB. The next adds 5° of NAV2 OBS. The third detunes NAV1.
+In `approach_transponder` the transponder identifies with code 4200.
 Preserve the test binary, model
 and shot hashes with the review. The candidate gate only covers the model.
 

@@ -157,7 +157,7 @@ impl FlightApp {
             | CockpitAction::CycleMagnetos
             | CockpitAction::MixtureRich
             | CockpitAction::MixtureLean
-            | CockpitAction::ToggleFlapHoldValve
+            | CockpitAction::ToggleTypeSwitch
             | CockpitAction::CycleCoolingFlaps
             | CockpitAction::ToggleFeatherLeft
             | CockpitAction::ToggleFeatherRight => {

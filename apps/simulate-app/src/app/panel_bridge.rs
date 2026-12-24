@@ -14,7 +14,6 @@ use glam::DVec3;
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame, ecef_to_geodetic};
 use sim_indicate::pressure_altitude_m;
 use tracing::{info, warn};
-use world::surveillance::{AddressNamespace, EmitterCategory};
 
 use crate::cockpit_rig::CockpitRig;
 use crate::efb_plan::EfbWorkspace;
@@ -266,10 +265,10 @@ impl AppPanelBridge {
             .is_none_or(|t| now_ms.saturating_sub(t) >= 100)
         {
             self.last_traffic_build_ms = Some(now_ms);
-            self.traffic_cache = cockpit_rig.map_or_else(
-                || build_npc_traffic(flight, geo),
-                |rig| participant_reports_from_surveillance(rig.supervisor().belief_surveillance()),
-            );
+            // The traffic receiver sits in the cockpit; without one nobody is heard.
+            self.traffic_cache = cockpit_rig.map_or_else(Vec::new, |rig| {
+                participant_reports_from_surveillance(rig.supervisor().belief_surveillance())
+            });
         }
 
         PanelTelemetryFrame {
@@ -338,34 +337,4 @@ fn attitude_and_track(
         .to_degrees();
     let hdg_mag_deg = (hdg_true_deg - mag_var_east_deg).rem_euclid(360.0);
     (track_deg, hdg_mag_deg, pitch_deg, roll_deg)
-}
-
-fn build_npc_traffic(flight: &Flight, ownship_geo: Geodetic) -> Vec<Gdl90ParticipantReport> {
-    flight
-        .evaluate_npcs(ownship_geo)
-        .into_iter()
-        .enumerate()
-        .filter(|(_, npc)| npc.transponder)
-        .map(|(idx, npc)| {
-            let [vn, ve, vd] = npc.velocity_ned_mps;
-            Gdl90ParticipantReport {
-                namespace: AddressNamespace::Icao,
-                address: 0x00FE_0000_u32.wrapping_add(idx as u32),
-                latitude_deg: npc.placement.position.latitude,
-                longitude_deg: npc.placement.position.longitude,
-                pressure_altitude_ft: Some(
-                    (npc.placement.altitude_meters * FEET_PER_M).round() as i32
-                ),
-                track_or_heading_deg: Some(npc.heading_rad.to_degrees().rem_euclid(360.0)),
-                horizontal_speed_kt: Some(vn.hypot(ve) * KNOTS_PER_M_S),
-                vertical_speed_fpm: Some(-vd * FPM_PER_M_S),
-                airborne: npc.ground_height_msl_m.is_none(),
-                nic: 9,
-                nac_p: 9,
-                emitter_category: Some(EmitterCategory::LightAircraft),
-                callsign: (!npc.callsign.trim().is_empty()).then(|| npc.callsign.trim().to_owned()),
-                traffic_alert: false,
-            }
-        })
-        .collect()
 }

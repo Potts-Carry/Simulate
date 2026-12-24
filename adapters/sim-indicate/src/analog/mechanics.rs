@@ -162,7 +162,7 @@ impl Link {
         let radio = match self.input {
             Input::Nav1 => one,
             Input::Nav2 => two,
-            Input::None | Input::Adf | Input::Dme => Receiver::default(),
+            Input::None | Input::Adf | Input::Dme | Input::Transponder => Receiver::default(),
         };
         let [turn, right, down] = self.drive.position(panel, radio)?;
         let radius = self.radius_um as f32 * 1e-6;

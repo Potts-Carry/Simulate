@@ -1,7 +1,10 @@
 //! Round instrument mounting, failed input and direction conventions.
 
 use super::*;
-use sim_core::analog::{DirectionFinder, Distance, MarkerLamps, Panel, Receiver, Sense, Tuning};
+use sim_core::analog::{
+    DirectionFinder, Distance, MarkerLamps, Panel, Receiver, Sense, TransponderHead,
+    TransponderMode, Tuning,
+};
 
 fn motion(drive: Drive, panel: &Panel) -> Option<Pose> {
     Link::new(drive, Input::Nav1, 0.034).pose(panel)
@@ -27,7 +30,7 @@ fn catalogue_bakes_each_painted_layer() -> Result<(), Box<dyn std::error::Error>
     assert!(profile("vor-ils", Input::None).is_none());
     assert!(profile("turn-coordinator", Input::Nav1).is_none());
     assert!(profile("vor-ils", Input::Nav2).is_some());
-    for input in [Input::Adf, Input::Dme] {
+    for input in [Input::Adf, Input::Dme, Input::Transponder] {
         assert!(profile("vor-ils", input).is_none());
         assert!(profile("adf", input).is_none());
     }
@@ -158,8 +161,18 @@ fn each_window_shows_its_own_radio() {
     assert_eq!(Input::Nav2.readout(&panel), *b" 111.45 ---- 000");
     assert_eq!(Input::Adf.readout(&panel), *b"  344   JA   ADF");
     assert_eq!(Input::Dme.readout(&panel), *b"12.0NM 120KT  6M");
+    assert_eq!(Input::Transponder.readout(&panel), [b' '; 16]);
     panel.dme = None;
     assert_eq!(Input::Dme.readout(&panel), *b"--.-NM ---KT --M");
+    panel.transponder = TransponderHead {
+        mode: TransponderMode::Altitude,
+        selected: true,
+        code: [1, 2, 0, 0],
+        flight_level: Some(35),
+        replying: true,
+        identifying: false,
+    };
+    assert_eq!(Input::Transponder.readout(&panel), *b">ALT 035 R  1200");
     assert_eq!(Input::None.readout(&panel), [b' '; 16]);
 }
 

@@ -37,7 +37,7 @@ fn guidance() -> RunwayNavGuidance {
 }
 
 /// A vehicle `back_m` short of the threshold, `right_m` right of the centreline, `up_m` high.
-fn on_approach(back_m: f64, right_m: f64, up_m: f64) -> VehicleState {
+pub(super) fn on_approach(back_m: f64, right_m: f64, up_m: f64) -> VehicleState {
     let local = LocalFrame::at(&threshold());
     let fixed = BodyEllipsoid::WGS84.geodetic_to_fixed(&threshold())
         + local.north() * -back_m
@@ -47,20 +47,34 @@ fn on_approach(back_m: f64, right_m: f64, up_m: f64) -> VehicleState {
     VehicleState::level_flight(&geodetic, 0.0, 40.0)
 }
 
-fn panel(vehicle: VehicleState, with_selections: bool) -> PanelData {
-    let sample = FlightSample {
-        guidance: with_selections.then_some(HostFlightGuidance {
-            selections: PilotSelections {
-                heading_rad: 0.4,
-                altitude_m: Some(600.0),
-                baro_setting_hpa: Some(1_013.25),
-            },
-            nav: HostNavGuidance::RunwayReceiver(guidance()),
+/// A receiver in training on `approach`, as the vehicle hears it.
+fn training(approach: &RunwayNavGuidance, vehicle: &VehicleState) -> HostNavGuidance {
+    HostNavGuidance::Receiver(ReceiverNavGuidance {
+        receiver: approach
+            .training_head(vehicle.position_ecef, 0.0)
+            .expect("the approach has a course"),
+        distance: None,
+        magnetic: false,
+    })
+}
+
+pub(super) fn panel_with(
+    vehicle: VehicleState,
+    selections: PilotSelections,
+    nav: HostNavGuidance,
+) -> PanelData {
+    resolved(FlightSample {
+        guidance: Some(HostFlightGuidance {
+            selections,
+            nav,
             autopilot: AutopilotModeSummary::default(),
             source_epoch: 0,
         }),
         ..FlightSample::truth(AT, vehicle)
-    };
+    })
+}
+
+fn resolved(sample: FlightSample) -> PanelData {
     let state = feed().state(&sample).unwrap();
     resolve_stateful(
         &state,
@@ -70,20 +84,31 @@ fn panel(vehicle: VehicleState, with_selections: bool) -> PanelData {
     )
 }
 
+fn panel(vehicle: VehicleState) -> PanelData {
+    let selections = PilotSelections {
+        heading_rad: 0.4,
+        altitude_m: Some(600.0),
+        baro_setting_hpa: Some(1_013.25),
+    };
+    let nav = training(&guidance(), &vehicle);
+    panel_with(vehicle, selections, nav)
+}
+
 #[test]
 fn selections_give_the_heading_bug_a_reference_the_rose_can_show() {
-    let without = panel(on_approach(3_000.0, 0.0, 173.0), false);
+    let vehicle = on_approach(3_000.0, 0.0, 173.0);
+    let without = resolved(FlightSample::truth(AT, vehicle));
     assert!(!without.heading_bug_rose_rad.status.shows_value());
     assert!(!without.nav.status.shows_value());
-    let with = panel(on_approach(3_000.0, 0.0, 173.0), true);
+    let with = panel(vehicle);
     assert_eq!(with.heading_bug_rose_rad.status, SignalStatus::Valid);
     assert!((with.heading_bug_rose_rad.value - 0.4).abs() < 1e-4);
 }
 
 #[test]
 fn the_deviation_bar_points_back_to_the_centreline() {
-    let left = panel(on_approach(3_000.0, -60.0, 173.0), true);
-    let right = panel(on_approach(3_000.0, 60.0, 173.0), true);
+    let left = panel(on_approach(3_000.0, -60.0, 173.0));
+    let right = panel(on_approach(3_000.0, 60.0, 173.0));
     assert!(left.nav.status.shows_value());
     assert!(left.nav.data.cdi_dots > 0.3, "{}", left.nav.data.cdi_dots);
     assert!(
@@ -97,13 +122,11 @@ fn the_deviation_bar_points_back_to_the_centreline() {
 #[test]
 fn the_glideslope_diamond_sits_below_centre_when_high() {
     // 3 deg from a 300 m intercept at 3.3 km from the intercept is 173 m.
-    let on_path = panel(on_approach(3_000.0, 0.0, 173.0), true);
-    let high = panel(on_approach(3_000.0, 0.0, 260.0), true);
+    let on_path = panel(on_approach(3_000.0, 0.0, 173.0));
+    let high = panel(on_approach(3_000.0, 0.0, 260.0));
     let on_dots = on_path.nav.data.vdev_dots.unwrap();
     assert!(on_dots.abs() < 0.2, "{on_dots}");
     assert!(high.nav.data.vdev_dots.unwrap() > 1.0);
-    let dist = on_path.nav.data.dist_nm.unwrap();
-    assert!((dist - 3_004.0 / 1_852.0).abs() < 0.01, "{dist}");
 }
 
 fn nzsp_guidance() -> RunwayNavGuidance {
@@ -153,7 +176,7 @@ fn nzsp_panel(vehicle: VehicleState, heading_mode: HeadingMode) -> PanelData {
                 altitude_m: Some(3_000.0),
                 baro_setting_hpa: Some(1_013.25),
             },
-            nav: HostNavGuidance::RunwayReceiver(g),
+            nav: training(&g, &vehicle),
             autopilot: AutopilotModeSummary::default(),
             source_epoch: 0,
         }),

@@ -19,7 +19,7 @@ impl RadarSurface for Lowland {
 }
 
 /// An aircraft heading north with its wings level in still air.
-fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
+pub(super) fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
     Ether {
         listener: Listener {
             at: SimInstant::default(),
@@ -36,11 +36,12 @@ fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
             surface: &Lowland,
             utc: UtcTime::from_unix_seconds(1_780_000_000.0),
         },
+        pressure_altitude_m: Some(msl),
     }
 }
 
 /// `ether` a while later, by which the aircraft has turned left through `turn_deg`.
-fn turned(mut ether: Ether<'static>, after_s: f64, turn_deg: f64) -> Ether<'static> {
+pub(super) fn turned(mut ether: Ether<'static>, after_s: f64, turn_deg: f64) -> Ether<'static> {
     let wait = TickSpan::from_ticks((after_s * TICKS_PER_SECOND as f64) as u64);
     ether.listener.at = ether.listener.at.advanced(wait);
     ether.listener.heading_rad -= turn_deg.to_radians();
@@ -154,6 +155,34 @@ fn tuning_wraps_and_trainer_never_appears_as_a_station() {
     assert!(observed.right.is_none());
 }
 
+/// The runway's course number changes where meridians meet, by 180 degrees across a pole.
+#[test]
+fn the_training_course_follows_the_runway_until_the_pilot_turns_it() {
+    let mut channel = Channel::new(false);
+    let place = at(0., 0., 400.);
+    let course_deg = |channel: &mut Channel, runway_deg: f32| {
+        let head = Receiver {
+            tuning: Tuning::Runway,
+            course_rad: runway_deg.to_radians(),
+            ..Receiver::default()
+        };
+        let read = channel.read(place, Some(head), true).unwrap();
+        read.course_rad.to_degrees().round()
+    };
+    channel.command(Command::Training);
+    assert_eq!(course_deg(&mut channel, 179.), 179.);
+    assert_eq!(course_deg(&mut channel, 359.), 359.);
+    // A search that finds nothing here changes nothing.
+    channel.command(Command::Vor);
+    assert_eq!(course_deg(&mut channel, 1.), 1.);
+    assert_eq!(course_deg(&mut channel, 359.), 359.);
+    channel.command(Command::Course(5));
+    assert_eq!(course_deg(&mut channel, 359.), 4.);
+    assert_eq!(course_deg(&mut channel, 90.), 4.);
+    channel.command(Command::Direct);
+    assert_eq!(course_deg(&mut channel, 90.), 90.);
+}
+
 #[test]
 fn failed_seek_keeps_tuning_and_pilots_course() {
     let mut channel = Channel::new(true);
@@ -177,8 +206,9 @@ fn the_distance_follows_nav1_and_no_other_set() {
     stack.command(Command::Select);
     stack.command(Command::Tune(3));
     assert_eq!(indications(&mut stack, eno).dme, Some(near));
-    stack.command(Command::Select);
-    stack.command(Command::Select);
+    for _ in 0..3 {
+        stack.command(Command::Select);
+    }
     stack.command(Command::Tune(3));
     assert_ne!(indications(&mut stack, eno).dme, Some(near));
 }
@@ -223,4 +253,42 @@ fn the_bearing_pointer_takes_time_to_swing() {
     assert!((20.0..50.0).contains(&part), "{part:.1} deg after 0.4 s");
     let settled = swung(pointer(turned(start, 6.0, 60.0)));
     assert!((settled - 60.0).abs() < 6.0, "{settled:.1} deg after 6 s");
+}
+
+/// What the glass HSI of a flight at `[latitude, longitude, height]` is told to show.
+fn glass([lat, lon, height_m]: [f64; 3], host: &mut StandInPilotageHost) -> ReceiverNavGuidance {
+    let mut flight = crate::flight::Flight::new().unwrap();
+    flight.spawn_airborne_at(lat, lon, height_m, 205.8).unwrap();
+    let in_use = final_22l(height_m).listener.runway;
+    let state = flight.display_vehicle_state();
+    host.observe_flight(&flight);
+    let mut panel = Panel::default();
+    flight
+        .hear(&state, in_use, |ether| {
+            host.sample_radios(&mut panel, ether, None)
+        })
+        .unwrap();
+    let sim_indicate::HostNavGuidance::Receiver(shown) = host.publish(&flight, None, 0.0).nav
+    else {
+        panic!("the HSI follows NAV1");
+    };
+    assert_eq!(shown.receiver, panel.receivers[0]);
+    shown
+}
+
+#[test]
+fn the_glass_hsi_shows_what_nav1_hears_and_no_more() {
+    let near = glass([40.770, -74.115, 455.0], &mut StandInPilotageHost::new());
+    assert_eq!(near.receiver.ident, *b"ILSQ");
+    assert!(near.receiver.right.is_some() && near.distance.is_some());
+    let far = glass([39.0, -60.0, 900.0], &mut StandInPilotageHost::new());
+    assert_eq!((far.receiver.right, far.receiver.up), (None, None));
+    assert_eq!(far.distance, None);
+}
+
+#[test]
+fn before_the_radios_listen_the_glass_hsi_shows_no_course() {
+    let flight = crate::flight::Flight::new().unwrap();
+    let nav = StandInPilotageHost::new().publish(&flight, None, 0.0).nav;
+    assert_eq!(nav, sim_indicate::HostNavGuidance::None);
 }

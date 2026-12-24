@@ -289,6 +289,7 @@ impl FlightApp {
             .ad_hoc
             .pick_mode
             .banner_prompt()
+            .or_else(|| self.drone_hint())
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use sim_geo::Geodetic;
-use sim_rf::{RfScene, free_space_loss_db, terrain_loss_db};
+use sim_rf::{Antenna, RfScene, free_space_loss_db, terrain_loss_db};
 use sim_spacetime::TICKS_PER_SECOND;
 
 use crate::station::Site;
@@ -124,17 +124,20 @@ impl Paths {
         if let Some((_, loss_db)) = self.kept.get(&key).filter(|(kept, _)| *kept == cell) {
             return Ok(*loss_db);
         }
-        let to = middle(&from.site, cell);
-        let foot = from.site.mast(0.0, listener.geoid_m);
-        let loss_db = terrain_loss_db(scene, &foot, from.mast_m, &to, from.frequency_hz).map_err(
-            |source| NavaidError::Path {
+        let mast = Antenna::Mast {
+            foot: from.site.mast(0.0, listener.geoid_m),
+            height_m: from.mast_m,
+        };
+        let to = Antenna::Aloft(middle(&from.site, cell));
+        let loss_db = terrain_loss_db(scene, &mast, &to, from.frequency_hz).map_err(|source| {
+            NavaidError::Path {
                 ident: String::from_utf8_lossy(&from.ident)
                     .trim_end_matches('\0')
                     .to_owned(),
                 khz: from.khz,
                 source,
-            },
-        )?;
+            }
+        })?;
         if self.kept.len() >= MOST_KEPT {
             self.kept.clear();
         }

@@ -246,3 +246,96 @@ fn x500_ground_spawn_rests_flush_on_skids_without_floating() {
         "expected ground-spawned X500 to stay near runway skid height, got {settled_agl:.3} m"
     );
 }
+
+/// Flat land at the ellipsoid with a wall of `top_m` between 100 and 130 m from `about`.
+struct Walled {
+    about: Geodetic,
+    top_m: f64,
+}
+
+impl sim_rf::RadarSurface for Walled {
+    fn patch(
+        &self,
+        position: &Geodetic,
+    ) -> Result<Option<sim_rf::SurfacePatch>, sim_scenery::SceneryError> {
+        let low = |place: &Geodetic| {
+            BodyEllipsoid::WGS84.geodetic_to_fixed(&Geodetic {
+                height_m: 0.0,
+                ..*place
+            })
+        };
+        let away = low(&self.about).distance(low(position));
+        Ok(Some(sim_rf::SurfacePatch {
+            height_m: if (100.0..130.0).contains(&away) {
+                self.top_m
+            } else {
+                0.0
+            },
+            kind: sim_rf::SurfaceKind::Land,
+        }))
+    }
+}
+
+/// Seconds after take-off, distance from home, height over home and whether the link holds,
+/// for a drone whose pilot pushes the stick forward at a wall that only radio meets.
+fn flown_at_a_wall(top_m: f64) -> Vec<(f64, f64, f64, bool)> {
+    let origin = Geodetic::from_degrees(40.69, -74.17, 12.0);
+    let wx = SharedWeatherField::default();
+    let mut rig = build_aviate_x500(origin, 0.0, &wx).expect("x500");
+    let wall = Walled {
+        about: origin,
+        top_m,
+    };
+    let frame = LocalFrame::at(&origin);
+    let home = BodyEllipsoid::WGS84.geodetic_to_fixed(&origin);
+    let mut track = Vec::new();
+    for step in 0..120 * 400_u32 {
+        let scene = sim_rf::RfScene {
+            air: &sim_atmosphere::StandardAtmosphere,
+            surface: &wall,
+            utc: UtcTime::from_unix_seconds(0.0),
+        };
+        rig.step_datalink(scene).expect("a link over flat land");
+        let hears = rig.hears_operator();
+        let controls = ControlInputs {
+            pitch: if hears && track.len() < 40 { -0.7 } else { 0.0 },
+            throttle: 0.5,
+            ..ControlInputs::default()
+        };
+        step_aviate_x500(&mut rig, controls).expect("a step");
+        if step.is_multiple_of(400) {
+            let ned = frame.ecef_to_ned_vector(rig.body.output().position_ecef - home);
+            track.push((f64::from(step) / 400.0, ned.x.hypot(ned.y), -ned.z, hears));
+        }
+    }
+    track
+}
+
+/// Free space takes 73 dB at 120 m, and bending over the hill 36 dB more. The radio can lose
+/// 129 dB.
+#[test]
+fn a_hill_close_by_does_not_cut_the_link() {
+    let track = flown_at_a_wall(40.0);
+    assert!(track.iter().all(|(.., hears)| *hears));
+    let farthest = track.iter().map(|point| point.1).fold(0.0, f64::max);
+    assert!(farthest > 200.0, "{farthest:.0} m");
+}
+
+#[test]
+fn a_drone_that_nobody_hears_climbs_and_comes_home() {
+    let track = flown_at_a_wall(3_000.0);
+    let lost = track.iter().position(|(.., hears)| !hears).expect("shadow");
+    let (_, lost_m, low_m, _) = track[lost];
+    assert!(
+        (110.0..220.0).contains(&lost_m) && low_m < 20.0,
+        "{lost_m} m out, {low_m} m high"
+    );
+    let across = track[lost..]
+        .iter()
+        .find(|point| point.1 < lost_m - 10.0)
+        .expect("a way back");
+    assert!(across.2 > 50.0, "sets off {:.0} m high", across.2);
+    let (_, away_m, _, hears) = *track.last().expect("track");
+    assert!(hears, "in front of the wall its operator has it back");
+    assert!(away_m > 50.0, "and it waits there, {away_m:.0} m out");
+}

@@ -70,12 +70,11 @@ fn free_flight_vehicles_cycle_step_and_accept_system_controls() -> Result<(), Ap
 fn supervisor_isolates_truth_traffic_from_operator_belief() -> Result<(), AppSimError> {
     let mut sup = SupervisorRig::new()?;
     let flight = Flight::new()?;
-    sup.sync(
-        flight.vehicle_state().position_ecef,
-        flight.now(),
-        flight.sim_epoch().start_utc()?,
-        flight.profile(),
-    );
+    sup.advance_traffic(flight.now(), flight.profile());
+    let start_utc = flight.sim_epoch().start_utc()?;
+    flight.hear(&flight.vehicle_state(), None, |ether| {
+        sup.receive_traffic(flight.now(), start_utc, Some(ether))
+    })?;
 
     let truth = sup.truth_entities(ViewSlotMask::ALL);
     let belief = sup.belief_entities(ViewSlotMask::ALL);

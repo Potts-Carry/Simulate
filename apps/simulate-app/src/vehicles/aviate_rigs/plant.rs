@@ -5,6 +5,15 @@ use aviate_core::math::Quaternion;
 use aviate_core::types::{Meters, MetersPerSecond, NormalizedThrust, Radians};
 use aviate_hal_io::SystemCommand;
 
+#[cfg(test)]
+use super::datalink::Datalink;
+
+/// Height over the place of launch at which the drone goes home by itself, metres, unless it
+/// is higher already. Assumed; it clears trees and houses.
+const RETURN_HEIGHT_M: f32 = 60.0;
+/// Shortfall of that height with which it sets off across, metres.
+const RETURN_SLACK_M: f32 = 3.0;
+
 /// Active remote-control override layered on top of local stick inputs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum RemoteMode {
@@ -24,6 +33,9 @@ pub(super) enum RemoteMode {
     Takeoff { alt_agl_m: f32 },
     /// Autonomous vertical descent until skid ground contact, then disarm.
     Land,
+    /// The way home that the drone takes by itself while it hears nothing from its operator:
+    /// straight up to `down_m` over the place of launch, then across.
+    Return { down_m: f32 },
 }
 
 /// Gimbal pose and optical zoom magnification persisted alongside the X500 rig.
@@ -186,11 +198,84 @@ pub(super) fn remote_guidance_cmd(
                 }
             }
         }
+        RemoteMode::Return { down_m } => {
+            rig.holding_position = false;
+            rig.hold_ned_m = current_pos_ned;
+            let velocity = homeward(current_pos_ned, vel_ned, down_m);
+            tick.is_multiple_of(2)
+                .then(|| velocity_command(velocity, rig.yaw_rad, seq))
+        }
         RemoteMode::None => None,
     }
 }
 
+/// Velocity to command to a drone that flies at `vel_ned`, so that it comes home at `down_m`:
+/// north, east and down.
+fn homeward([north, east, down]: [f32; 3], vel_ned: glam::DVec3, down_m: f32) -> [f32; 3] {
+    let climb =
+        (0.5 * (down_m - down)).clamp(-super::X500_CLIMB_SPEED_M_S, super::X500_LAND_SPEED_M_S);
+    let away = north.hypot(east);
+    let speed = if down > down_m + RETURN_SLACK_M {
+        0.0
+    } else {
+        (0.5 * away).min(super::X500_XY_SPEED_M_S)
+    };
+    let (vn, ve) = clamp_vel_lead(
+        vel_ned.x as f32,
+        vel_ned.y as f32,
+        -north / away.max(0.1) * speed,
+        -east / away.max(0.1) * speed,
+        super::X500_MAX_VEL_LEAD_M_S,
+    );
+    [vn, ve, climb]
+}
+
 impl super::AviateX500Rig {
+    /// Whether the radio link to the operator holds.
+    #[must_use]
+    pub const fn hears_operator(&self) -> bool {
+        self.datalink.up()
+    }
+
+    /// Puts the operator somewhere else than at the place of launch.
+    #[cfg(test)]
+    pub(crate) fn operate_from(&mut self, place: sim_geo::Geodetic) {
+        self.datalink = Datalink::new(place);
+    }
+
+    /// Lets a step go by for the radio link. A drone that has just lost it goes home by
+    /// itself, unless it is landing already or stands on the ground. One that has it back
+    /// waits where it is for orders.
+    pub(crate) fn step_datalink(
+        &mut self,
+        scene: sim_rf::RfScene<'_>,
+    ) -> Result<(), sim_rf::RfError> {
+        let had = self.datalink.up();
+        let drone = sim_geo::ecef_to_geodetic(self.body.output().position_ecef);
+        self.datalink.step(&drone, scene)?;
+        match (had, self.datalink.up()) {
+            (true, false)
+                if self.remote != RemoteMode::Land
+                    && self.is_armed()
+                    && !self.body.in_ground_contact() =>
+            {
+                let down = self
+                    .origin_frame
+                    .ecef_to_ned_vector(self.body.output().position_ecef - self.origin_ecef)
+                    .z as f32;
+                self.remote = RemoteMode::Return {
+                    down_m: down.min(-RETURN_HEIGHT_M),
+                };
+            }
+            (false, true) if matches!(self.remote, RemoteMode::Return { .. }) => {
+                self.command_position_hold();
+                self.remote = RemoteMode::None;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Arms the Aviate X500 flight controller.
     pub fn arm(&mut self) {
         self.runner.send_command(SystemCommand::Arm);

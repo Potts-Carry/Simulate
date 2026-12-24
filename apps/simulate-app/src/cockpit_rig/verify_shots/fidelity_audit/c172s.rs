@@ -337,8 +337,14 @@ fn radio_approach(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> 
     h.rig.radio_command(Command::Select);
     h.rig.radio_command(Command::Course(5));
     draw(h, &panel("approach_obs"), dir)?;
-    // On past the direction finder to NAV1.
+    // On past the direction finder to the transponder, squawking 4200 and identifying.
     h.rig.radio_command(Command::Select);
+    h.rig.radio_command(Command::Select);
+    for _ in 0..3 {
+        h.rig.radio_command(Command::Tune(20));
+    }
+    h.rig.radio_command(Command::Direct);
+    draw(h, &panel("approach_transponder"), dir)?;
     h.rig.radio_command(Command::Select);
     // No station on 108.65 MHz is in reach.
     h.rig.radio_command(Command::Tune(-1));
@@ -356,7 +362,7 @@ fn beacons(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         let state = h.flight.display_vehicle_state();
         let lamps = |ether: Ether<'_>| {
             let low = sim_navaids::MarkerSensitivity::Low;
-            Ok(sim_navaids::lamps(&ether.listener, low))
+            Ok::<_, AppSimError>(sim_navaids::lamps(&ether.listener, low))
         };
         if h.flight.hear(&state, None, lamps)?.outer {
             break;
