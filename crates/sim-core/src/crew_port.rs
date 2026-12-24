@@ -55,6 +55,31 @@ pub enum CrewAction {
         /// Throttle.
         throttle: f64,
     },
+    /// Works a control of a cockpit that has an inventory of its controls.
+    WorkControl {
+        /// Panel, counted from zero in the cockpit's inventory.
+        panel_id: u16,
+        /// Control on the panel, counted from zero.
+        control_id: u16,
+        /// What the hand does with it.
+        work: ControlWork,
+    },
+}
+
+/// What a hand does with a control of a cockpit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ControlWork {
+    /// Moves it to the detent of this number, counted from zero along its travel.
+    ToDetent(u8),
+    /// Moves it to this value of its range.
+    To(f64),
+    /// Opens or shuts its guard.
+    Guard {
+        /// Whether the guard is open afterwards.
+        open: bool,
+    },
+    /// Takes the hand off: a control held at a place that springs back returns to rest.
+    Release,
 }
 
 impl CrewAction {
@@ -71,6 +96,10 @@ impl CrewAction {
                 yaw,
                 throttle,
             } => [roll, pitch, yaw, throttle].iter().all(|v| v.is_finite()),
+            Self::WorkControl { work, .. } => match work {
+                ControlWork::To(value) => value.is_finite(),
+                ControlWork::ToDetent(_) | ControlWork::Guard { .. } | ControlWork::Release => true,
+            },
             Self::SetSwitch { .. } | Self::KeypadPress { .. } | Self::OpticalMark { .. } => true,
         }
     }
