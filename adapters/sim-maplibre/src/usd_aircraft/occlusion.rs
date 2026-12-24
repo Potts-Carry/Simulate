@@ -4,6 +4,10 @@
 //! the occlusion radius darken the vertex, nearer hits more. Only sky light (the hemisphere
 //! and environment terms) is attenuated in the shaders, so the bake darkens junctions,
 //! nacelle undersides and wheel wells without dimming direct sun.
+//!
+//! What lies beyond that radius hides sky without darkening: a wing a metre over a strut
+//! stands between it and the zenith, and is itself lit from the ground. The same rays count
+//! the share of the sky hidden so, which the shaders light like an underside.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -11,15 +15,18 @@ use std::io::Read;
 use flate2::read::ZlibDecoder;
 use glam::{Mat3, Vec3};
 
-use super::{PartRole, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex};
+use super::{PartRole, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex, WindowLight};
 
 mod bvh;
 
 pub(super) use bvh::Bvh;
 use bvh::Triangle;
 
-/// Magic prefix of compact zlib-compressed 16-bit occlusion tables.
-const COMPACT_MAGIC: &[u8; 4] = b"AOZ2";
+/// Magic prefix of compact zlib-compressed tables: 16-bit occlusion of every vertex, then
+/// 8-bit hidden sky.
+const COMPACT_MAGIC: &[u8; 4] = b"AOZ3";
+/// Bytes per vertex of a compact table.
+const COMPACT_BYTES: usize = 3;
 
 /// Rays per vertex: enough that the fixed pattern, rotated per vertex, reads as smooth
 /// gradients across the coarse airframe tessellation.
@@ -29,7 +36,16 @@ const RADIUS_FRACTION: f32 = 0.12;
 /// Origin lift along the normal, above the thin overlay skins (access panels, decals).
 const ORIGIN_LIFT_M: f32 = 0.01;
 
-/// Writes [`crate::UsdMeshVertex::occlusion`] for every vertex of `parts`.
+/// What the airframe keeps from one vertex.
+#[derive(Clone, Copy)]
+struct Shelter {
+    /// Share of the hemisphere left open nearby.
+    open: f32,
+    /// Share of the sky hidden from afar.
+    hidden: f32,
+}
+
+/// Writes [`crate::UsdMeshVertex::occlusion`] and the hidden sky for every vertex of `parts`.
 pub(super) fn bake(parts: &mut [UsdMeshPart]) {
     bake_across(parts, cores());
 }
@@ -39,12 +55,21 @@ fn bake_across(parts: &mut [UsdMeshPart], workers: usize) {
     let bvh = Bvh::new(occluders(parts));
     let reach = reach_m(parts);
     let probes: Vec<(Vec3, Vec3)> = probes(parts).collect();
-    let mut open = vec![1.0_f32; probes.len()];
-    sample_parallel(&bvh, &probes, &mut open, reach, workers);
-    let mut values = open.into_iter();
+    let bare = Shelter {
+        open: 1.0,
+        hidden: 0.0,
+    };
+    let mut shelters = vec![bare; probes.len()];
+    sample_parallel(&bvh, &probes, &mut shelters, reach, workers);
+    let mut values = shelters.into_iter();
     for part in parts.iter_mut().filter(|part| receives(part)) {
+        let outdoors = !part.role.is_cabin();
         for vertex in &mut part.vertices {
-            vertex.occlusion = values.next().unwrap_or(1.0);
+            let shelter = values.next().unwrap_or(bare);
+            vertex.occlusion = shelter.open;
+            if outdoors {
+                vertex.window = WindowLight::hidden_sky(shelter.hidden);
+            }
         }
     }
 }
@@ -91,14 +116,14 @@ pub(super) fn spot_check(parts: &[UsdMeshPart], every: usize) -> Vec<(f32, f32)>
         .enumerate()
         .step_by(every)
         .map(|(seed, ((position, normal), carried))| {
-            (carried, sky_visibility(&bvh, position, normal, reach, seed))
+            (carried, shelter(&bvh, position, normal, reach, seed).open)
         })
         .collect()
 }
 
 /// Writes the occlusion of a table baked ahead of time, supporting both the compact
-/// `AOZ2` format (4-byte magic, `u32` vertex count LE, zlib-compressed `u16` values) and
-/// legacy raw little-endian `f32` tables. Returns `false`, leaving `parts` untouched,
+/// `AOZ3` format (4-byte magic, `u32` vertex count LE, zlib-compressed values) and legacy raw
+/// little-endian `f32` tables, which know no hidden sky. Returns `false`, leaving `parts` untouched,
 /// when the table is corrupt or not this airframe's size.
 pub(super) fn apply_baked(parts: &mut [UsdMeshPart], table: &[u8]) -> bool {
     let receiving: usize = parts
@@ -130,20 +155,23 @@ fn apply_compact(parts: &mut [UsdMeshPart], receiving: usize, payload: &[u8]) ->
     if count != receiving {
         return false;
     }
-    let expected_bytes = count.saturating_mul(2);
+    let expected_bytes = count.saturating_mul(COMPACT_BYTES);
     let mut raw = Vec::with_capacity(expected_bytes);
     let mut decoder = ZlibDecoder::new(compressed);
     if decoder.read_to_end(&mut raw).is_err() || raw.len() != expected_bytes {
         return false;
     }
-    let (values, rest) = raw.as_chunks::<2>();
-    if !rest.is_empty() || values.len() != receiving {
+    let Some((open, hidden)) = raw.split_at_checked(count.saturating_mul(2)) else {
         return false;
-    }
-    let mut values = values.iter();
+    };
+    let mut values = open.as_chunks::<2>().0.iter().zip(hidden);
     for part in parts.iter_mut().filter(|part| receives(part)) {
-        for (vertex, value) in part.vertices.iter_mut().zip(values.by_ref()) {
-            vertex.occlusion = f32::from(u16::from_le_bytes(*value)) / 65_535.0;
+        let outdoors = !part.role.is_cabin();
+        for (vertex, (open, hidden)) in part.vertices.iter_mut().zip(values.by_ref()) {
+            vertex.occlusion = f32::from(u16::from_le_bytes(*open)) / 65_535.0;
+            if outdoors {
+                vertex.window = WindowLight::from_hidden_byte(*hidden);
+            }
         }
     }
     true
@@ -188,19 +216,25 @@ pub(super) fn baked_table(parts: &[UsdMeshPart]) -> Vec<u8> {
         .collect()
 }
 
-/// Compact `AOZ2` table (quantized `u16`, zlib-compressed) for [`apply_baked`].
+/// Compact `AOZ3` table for [`apply_baked`].
 #[cfg(test)]
 pub(super) fn baked_table_compact(parts: &[UsdMeshPart]) -> Vec<u8> {
     use std::io::Write;
-    let mut raw = Vec::new();
+    let (mut raw, mut hidden) = (Vec::new(), Vec::new());
     let mut count = 0_u32;
     for part in parts.iter().filter(|part| receives(part)) {
         for vertex in &part.vertices {
             let q = (vertex.occlusion.clamp(0.0, 1.0) * 65_535.0).round() as u16;
             raw.extend_from_slice(&q.to_le_bytes());
+            hidden.push(if part.role.is_cabin() {
+                0
+            } else {
+                vertex.window.to_bytes()[0]
+            });
             count = count.wrapping_add(1);
         }
     }
+    raw.append(&mut hidden);
     let mut out = Vec::from(*COMPACT_MAGIC);
     out.extend_from_slice(&count.to_le_bytes());
     let mut encoder = flate2::write::ZlibEncoder::new(&mut out, flate2::Compression::best());
@@ -290,13 +324,13 @@ fn cores() -> usize {
 fn sample_parallel(
     bvh: &Bvh,
     probes: &[(Vec3, Vec3)],
-    open: &mut [f32],
+    shelters: &mut [Shelter],
     reach: f32,
     workers: usize,
 ) {
     let chunk = probes.len().div_ceil(workers.max(1)).max(256);
     std::thread::scope(|scope| {
-        let shares = probes.chunks(chunk).zip(open.chunks_mut(chunk));
+        let shares = probes.chunks(chunk).zip(shelters.chunks_mut(chunk));
         for (share, (inputs, outputs)) in shares.enumerate() {
             let first = share * chunk;
             let spawned = std::thread::Builder::new()
@@ -316,29 +350,45 @@ fn sample_parallel(
 fn sample_parallel(
     bvh: &Bvh,
     probes: &[(Vec3, Vec3)],
-    open: &mut [f32],
+    shelters: &mut [Shelter],
     reach: f32,
     _workers: usize,
 ) {
-    sample_all(bvh, probes, open, reach, 0);
+    sample_all(bvh, probes, shelters, reach, 0);
 }
 
 /// Samples a share of the airframe's probes that starts at probe `first`. A probe's ray
 /// pattern is seeded by its place in the airframe, not in the share, so a bake is the
 /// same on any number of cores and matches a table baked elsewhere.
-fn sample_all(bvh: &Bvh, probes: &[(Vec3, Vec3)], open: &mut [f32], reach: f32, first: usize) {
-    for (index, ((position, normal), out)) in probes.iter().zip(open.iter_mut()).enumerate() {
-        *out = sky_visibility(bvh, *position, *normal, reach, first + index);
+fn sample_all(
+    bvh: &Bvh,
+    probes: &[(Vec3, Vec3)],
+    shelters: &mut [Shelter],
+    reach: f32,
+    first: usize,
+) {
+    for (index, ((position, normal), out)) in probes.iter().zip(shelters.iter_mut()).enumerate() {
+        *out = shelter(bvh, *position, *normal, reach, first + index);
     }
 }
 
-/// Cosine-weighted fraction of the hemisphere about `normal` left open within `reach`.
-fn sky_visibility(bvh: &Bvh, position: Vec3, normal: Vec3, reach: f32, seed: usize) -> f32 {
-    let blocked: f32 = hemisphere(position, normal, seed, RAYS)
-        .filter_map(|(origin, dir)| bvh.nearest_hit(origin, dir, reach))
-        .map(|t| 1.0 - t / reach)
-        .sum();
-    (1.0 - blocked / RAYS as f32).clamp(0.0, 1.0)
+/// What the airframe keeps from a point: of its cosine-weighted hemisphere within `reach`,
+/// nearer surfaces more, and of the sky above it what remains to surfaces farther off.
+fn shelter(bvh: &Bvh, position: Vec3, normal: Vec3, reach: f32, seed: usize) -> Shelter {
+    let (mut blocked, mut sky, mut hidden) = (0.0_f32, 0.0_f32, 0.0_f32);
+    for (origin, dir) in hemisphere(position, normal, seed, RAYS) {
+        let hit = bvh.nearest_hit(origin, dir, f32::MAX);
+        let near = hit.map_or(0.0, |t| (1.0 - t / reach).max(0.0));
+        blocked += near;
+        if dir.z > 0.0 {
+            sky += 1.0;
+            hidden += hit.map_or(0.0, |_| 1.0 - near);
+        }
+    }
+    Shelter {
+        open: (1.0 - blocked / RAYS as f32).clamp(0.0, 1.0),
+        hidden: hidden / sky.max(1.0),
+    }
 }
 
 /// `rays` cosine-weighted rays over the hemisphere about `normal`, as origin and direction.

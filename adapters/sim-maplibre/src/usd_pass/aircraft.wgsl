@@ -52,7 +52,8 @@ struct VertexIn {
     @location(3) occlusion: f32,
     @location(4) tangent: vec4<f32>,
     // Daylight through the windows of an enclosed cabin (`cabin_light.rs`): x and y square
-    // roots of the open and the bounced share, z of the lamps' share, w 1 once traced
+    // roots of the open and the bounced share, z of the lamps' share, w 1 once traced.
+    // Outdoors, w 0: x square root of the share of the sky the airframe hides (`occlusion.rs`)
     @location(5) window: vec4<f32>,
     // xyz prim-local direction of the opening, w its concentration
     @location(6) toward: vec4<f32>,
@@ -67,7 +68,7 @@ struct VertexOut {
     @location(4) local: vec3<f32>,
     @location(5) local_normal: vec3<f32>,
     @location(6) tangent: vec4<f32>,
-    // x open share, y bounced share, z the lamps' share, w 1 once traced
+    // x open share, y bounced share, z the lamps' share, w 1 once traced; or x hidden sky, w 0
     @location(7) window: vec4<f32>,
     // xyz direction of the opening, w its concentration
     @location(8) toward: vec4<f32>,
@@ -227,6 +228,9 @@ fn surface(in: VertexOut) -> Surface {
     return out;
 }
 
+// Reflectance of the airframe's undersides (assumed: weathered pale paint).
+const UNDERSIDE_ALBEDO: f32 = 0.45;
+
 fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f32> {
     if (draw.params.w > 5.5) {
         return printed.albedo + printed.emissive;
@@ -257,8 +261,14 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     // less of it.
     let ground_lit = ground_bounce(world, in.clip.xy);
     let mirrored = reflect(-v, n);
-    var fill = sky_irradiance(n) + ground_irradiance(n, ground_lit);
+    // Where a wing or the hull stands before the sky, its underside shows instead, lit from
+    // the ground: warmer and dimmer than the blue it hides.
+    let hidden = in.window.x * (1.0 - step(0.5, in.window.w));
+    let underside = UNDERSIDE_ALBEDO * sky.ground.rgb * ground_lit;
+    let above = mix(sky_irradiance(n), underside * PI * (0.5 + 0.5 * n.z), hidden);
+    var fill = above + ground_irradiance(n, ground_lit);
     var reflected = sky_reflection(mirrored, l, roughness, ground_lit);
+    reflected = mix(reflected, underside, hidden * smoothstep(0.0, 0.4, mirrored.z));
     var shelter = finish.occlusion;
     var gain = mix(1.0, CABIN_FILL_GAIN, draw.sun.w);
     var glow = printed.emissive;

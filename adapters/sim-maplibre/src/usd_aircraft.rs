@@ -115,7 +115,8 @@ pub struct UsdMeshVertex {
     pub occlusion: f32,
     /// Prim-local unit tangent along increasing `u`, `w` bitangent handedness (`±1`).
     pub tangent: [f32; 4],
-    /// Baked daylight through the windows of an enclosed cabin.
+    /// Baked daylight through the windows of an enclosed cabin; outdoors, the sky hidden by
+    /// the airframe itself.
     pub window: WindowLight,
 }
 

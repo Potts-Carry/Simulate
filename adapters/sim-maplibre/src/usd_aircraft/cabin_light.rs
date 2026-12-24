@@ -21,7 +21,8 @@ const MAGIC: &[u8; 4] = b"CLT1";
 /// Bytes per vertex.
 const PLANES: usize = 8;
 
-/// Daylight reaching one cabin vertex, packed as the shader reads it.
+/// Daylight reaching one cabin vertex, packed as the shader reads it. Outdoors only byte `0`
+/// counts: the square root of the share of the sky the airframe itself hides.
 ///
 /// Bytes `0..4` are unsigned: square roots of the open share, of the bounced share and of the
 /// share the cabin's own lamps give, then `255` once traced. Bytes `4..8` are signed: the prim-local
@@ -32,6 +33,16 @@ pub struct WindowLight([u8; PLANES]);
 impl WindowLight {
     /// A vertex no table covers; the shader falls back to an even cabin fill.
     pub const NONE: Self = Self([0; PLANES]);
+
+    /// Outdoors, where the airframe hides `share` of the sky.
+    pub(super) fn hidden_sky(share: f32) -> Self {
+        Self::from_hidden_byte((share.clamp(0.0, 1.0).sqrt() * 255.0).round() as u8)
+    }
+
+    /// [`Self::hidden_sky`] from its packed byte.
+    pub(super) const fn from_hidden_byte(byte: u8) -> Self {
+        Self([byte, 0, 0, 0, 0, 0, 0, 0])
+    }
 
     /// The packed bytes, in the order the vertex buffer holds them.
     #[must_use]

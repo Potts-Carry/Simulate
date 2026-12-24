@@ -1,6 +1,6 @@
 use glam::{DMat4, Vec3};
 
-use super::{bake, bake_across, baked_table, bounding_radius};
+use super::{apply_baked, bake, bake_across, baked_table, baked_table_compact, bounding_radius};
 use crate::{PartRole, PbrMaterial, UsdMeshPart, UsdMeshVertex};
 
 fn part_from(triangles: &[[Vec3; 3]], normal: Vec3) -> UsdMeshPart {
@@ -84,6 +84,54 @@ fn a_corner_is_darker_than_open_floor() {
     assert!(corner < 0.75, "corner {corner}");
     assert!(open > 0.97, "open {open}");
     assert!(corner < probes[2].occlusion && probes[2].occlusion <= open);
+}
+
+/// Two points under open sky at ground level, the first below a wing `height` metres up.
+fn under_a_wing(height: f32) -> Vec<UsdMeshPart> {
+    let corner = |x: f32, y: f32| Vec3::new(x, y, height);
+    let wing = part_from(
+        &[
+            [corner(-3.0, -3.0), corner(3.0, 3.0), corner(3.0, -3.0)],
+            [corner(-3.0, -3.0), corner(-3.0, 3.0), corner(3.0, 3.0)],
+        ],
+        Vec3::NEG_Z,
+    );
+    let points = [Vec3::ZERO, Vec3::X * 40.0, Vec3::Y * 40.0];
+    vec![wing, part_from(&[points], Vec3::Z)]
+}
+
+#[test]
+fn a_wing_far_overhead_hides_sky_without_darkening() {
+    let hidden = |v: &UsdMeshVertex| (f32::from(v.window.to_bytes()[0]) / 255.0).powi(2);
+    let mut parts = under_a_wing(3.0);
+    bake(&mut parts);
+    let [below, beside, _] = parts[1].vertices[..] else {
+        panic!("three points");
+    };
+    assert!(below.occlusion > 0.99, "{}", below.occlusion);
+    // A 6 m square 3 m up covers just over half of the cosine-weighted sky.
+    assert!((0.45..0.65).contains(&hidden(&below)), "{}", hidden(&below));
+    assert!(hidden(&beside) < 0.02, "{}", hidden(&beside));
+    // Close by, the same wing darkens instead of hiding.
+    let mut parts = under_a_wing(0.05);
+    bake(&mut parts);
+    let near = parts[1].vertices[0];
+    assert!(near.occlusion < 0.1, "{}", near.occlusion);
+    assert!(hidden(&near) < 0.15, "{}", hidden(&near));
+}
+
+#[test]
+fn a_compact_table_brings_back_both_values() {
+    let mut baked = under_a_wing(3.0);
+    bake(&mut baked);
+    let mut parts = under_a_wing(3.0);
+    assert!(apply_baked(&mut parts, &baked_table_compact(&baked)));
+    for (a, b) in baked.iter().zip(&parts) {
+        for (a, b) in a.vertices.iter().zip(&b.vertices) {
+            assert!((a.occlusion - b.occlusion).abs() < 1e-4);
+            assert_eq!(a.window, b.window);
+        }
+    }
 }
 
 #[test]
