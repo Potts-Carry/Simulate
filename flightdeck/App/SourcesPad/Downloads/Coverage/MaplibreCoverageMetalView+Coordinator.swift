@@ -93,6 +93,8 @@ extension MaplibreCoverageMetalView {
             if view.preferredFramesPerSecond < 60 {
                 view.preferredFramesPerSecond = 60
             }
+            // The first frame back in the foreground takes the size the canvas has by then.
+            guard PadMapGpuAccess.isAllowed else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             if let metalLayer = view.layer as? CAMetalLayer {

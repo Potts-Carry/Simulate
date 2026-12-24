@@ -2628,6 +2628,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastResizeMediaTime = nowMedia
             }
             noteInteractiveActivity()
+            // The first frame back in the foreground takes the size the canvas has by then.
+            guard PadMapGpuAccess.isAllowed else { return }
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -2668,6 +2670,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
+            guard PadMapGpuAccess.isAllowed else { return }
             let nowMedia = CACurrentMediaTime()
             // Coalesce `CADisplayLink` ticks with synchronous `layoutSubviews()` draws in the same
             // VSync so we never double-render or exhaust `CAMetalLayer`'s 3-drawable swapchain.
