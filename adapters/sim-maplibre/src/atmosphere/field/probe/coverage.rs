@@ -14,7 +14,8 @@ const DETAIL: &str = include_str!("detail.wgsl");
 /// The regional weather map, which the edge detail does not read.
 const REGION: u32 = 5;
 
-fn field(cover: f32, eye: bool) -> AtmosphereUniformGpu {
+/// A deck of cloud `kind`, or low cloud in a cyclone eye when there is none.
+fn field(cover: f32, kind: Option<f32>) -> AtmosphereUniformGpu {
     // Put the regional weather texture outside its active window so the
     // check only measures the transfer from deck cover to visible cloud.
     let mut field = CloudFieldGpu {
@@ -22,11 +23,16 @@ fn field(cover: f32, eye: bool) -> AtmosphereUniformGpu {
         east: [0.967, 0.255, 0.0, 1.0],
         north: [-0.161, 0.609, 0.777, 0.0],
         up: [0.198, -0.751, 0.630, 1.0],
-        decks: [[cover, 1_350.0, 2_450.0, 1.0], [0.0; 4], [0.0; 4], [0.0; 4]],
+        decks: [
+            [cover, 1_350.0, 2_450.0, kind.unwrap_or_default()],
+            [0.0; 4],
+            [0.0; 4],
+            [0.0; 4],
+        ],
         extinction: [0.0715, 0.0, 0.0, 0.0],
         ..CloudFieldGpu::default()
     };
-    if eye {
+    if kind.is_none() {
         field.east = [0.967, 0.255, 0.0, 0.0];
         field.cyclone = [0.0, 0.0, 22_000.0, 110_000.0];
         field.vortex = [14_500.0, 1.0, 1.0, 450.0];
@@ -85,7 +91,7 @@ fn inputs(
 }
 
 #[test]
-fn cumulus_sky_and_eye_column_cover_follow_weather() -> Result<(), Box<dyn Error>> {
+fn sky_and_eye_column_cover_follow_weather() -> Result<(), Box<dyn Error>> {
     let source = format!("{}\n{COVERAGE}", march_shader(MarchMode::General));
     crate::tests::validate_shader(&source)?;
     let Some(gpu) = crate::tests::gpu::try_host_gpu() else {
@@ -93,16 +99,12 @@ fn cumulus_sky_and_eye_column_cover_follow_weather() -> Result<(), Box<dyn Error
     };
     let (device, queue) = (&gpu.device, &gpu.queue);
     let noise = CloudNoiseTextures::new(device, queue);
-    for (eye, cover) in [
-        (false, 0.15),
-        (false, 0.35),
-        (false, 0.65),
-        (false, 0.85),
-        (true, 0.20),
-        (true, 0.58),
-        (true, 0.75),
-    ] {
-        let data = field(cover, eye);
+    let decks = [0.0, 1.0, 2.0]
+        .into_iter()
+        .flat_map(|kind| [0.15, 0.35, 0.65, 0.85].map(|cover| (Some(kind), cover)));
+    for (kind, cover) in decks.chain([0.20, 0.58, 0.75].map(|cover| (None, cover))) {
+        let eye = kind.is_none();
+        let data = field(cover, kind);
         let bytes = dispatch(
             device,
             queue,
@@ -126,11 +128,18 @@ fn cumulus_sky_and_eye_column_cover_follow_weather() -> Result<(), Box<dyn Error
         assert!(count >= 50_000);
         let mean = sum / f64::from(count);
         let view = if eye { "eye columns" } else { "sky dome" };
-        tracing::debug!(view, cover, opacity = mean, rays = count, "cloud coverage");
+        tracing::debug!(
+            view,
+            ?kind,
+            cover,
+            opacity = mean,
+            rays = count,
+            "cloud coverage"
+        );
         // Tolerate filtering and rounding differences across GPU backends.
         assert!(
             (mean - f64::from(cover)).abs() < 0.05,
-            "{view} {cover} vs {mean}"
+            "{view} {kind:?} {cover} vs {mean}"
         );
     }
     Ok(())
@@ -146,13 +155,11 @@ fn specialized_marches_preserve_deck_and_eye_opacity_per_ray() -> Result<(), Box
     let (device, queue) = (&gpu.device, &gpu.queue);
     let noise = CloudNoiseTextures::new(device, queue);
     for (kind, mode) in [
-        (0.0, MarchMode::Stratiform),
-        (1.0, MarchMode::Cumuliform),
-        (0.0, MarchMode::Cyclone),
+        (Some(0.0), MarchMode::Stratiform),
+        (Some(1.0), MarchMode::Cumuliform),
+        (None, MarchMode::Cyclone),
     ] {
-        let mut data = field(0.52, mode == MarchMode::Cyclone);
-        let [[_, _, _, layer_kind], ..] = &mut data.field.decks;
-        *layer_kind = kind;
+        let data = field(0.52, kind);
         let trace = |variant| {
             dispatch(
                 device,
@@ -189,7 +196,7 @@ fn a_cloud_keeps_its_ragged_edge_at_every_height_above_the_base() -> Result<(), 
     };
     let (device, queue) = (&gpu.device, &gpu.queue);
     let noise = CloudNoiseTextures::new(device, queue);
-    let data = field(0.35, false);
+    let data = field(0.35, Some(1.0));
     let bytes = dispatch(device, queue, source, 256 * 256 * 4, 32, |layout, out| {
         inputs(device, &noise, layout, out, &data, false)
     })?;

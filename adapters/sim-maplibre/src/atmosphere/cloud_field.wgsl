@@ -53,7 +53,7 @@ fn inversion_height(h: f32, sheet: f32, depth: f32, width: f32,
     return h + recess * smoothstep(0.60, 0.90, h);
 }
 
-// Fit the condensation threshold to sky opacity for cumulus and
+// Fit the condensation threshold to sky opacity for the decks and
 // to vertical column opacity below the inversion in a cyclone eye.
 fn coverage_bias(cover: f32, fit: vec4<f32>) -> f32 {
     let x = 2.0 * cover - 1.0;
@@ -82,9 +82,10 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let flat = layer.w < 0.5;
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
-    let deck_bias = (cover - 0.5) * 0.76 - 0.145 + 0.20 * smoothstep(0.61, 1.0, cover);
-    let cumulus = coverage_bias(cover, vec4<f32>(-0.186, 0.262, 0.046, 0.133));
-    let bias = select(deck_bias, cumulus, layer.w == 1.0);
+    var bias = coverage_bias(cover, select(vec4<f32>(-0.180, 0.262, 0.043, 0.138),
+        vec4<f32>(-0.128, 0.172, 0.079, 0.051), flat));
+    // Rain and layered decks reported as overcast have no gaps at all.
+    if (layer.w != 1.0) { bias += 0.26 * smoothstep(0.95, 1.0, cover); }
     if (flat) {
         // Stable layers grow laterally. Keep coherent openings in a broken
         // sheet and low relief on the inversion bounding a solid overcast.
@@ -102,7 +103,11 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let foot = 0.60 * (1.0 - smoothstep(0.013, 0.086, local_h + base));
     let stem = 0.022 * (1.0 - smoothstep(0.18, 0.60, local_h));
     let profile = cap + foot - stem + 0.24 * smoothstep(0.88, 1.02, local_h);
-    return vec2<f32>(group + growth + bias - profile, local_h);
+    // Small billows grow on a larger body. On their own they would float as loose crumbs.
+    let buds = vigour * dot(billow.ba - vec2<f32>(0.48), vec2<f32>(0.23, 0.13));
+    let body = group + growth - buds + bias - profile;
+    let grown = buds * select(1.0, smoothstep(-0.17, -0.02, body), buds > 0.0);
+    return vec2<f32>(body + grown, local_h);
 }
 
 // Growing cumulus condenses across a narrower boundary than a sheet.

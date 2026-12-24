@@ -174,6 +174,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
             let margin = enter * (1.0 - smoothstep(0.28, 0.41, shape));
             let strength = select(0.97, mix(0.90, 0.36, smoothstep(0.68, 0.97, layer.x)), layer.w < 0.5);
             swell = strength * margin * detail * erode(q, h, local_width);
+            if (layer.w > 0.5 && swell > 0.0) { swell *= smoothstep(-0.17, -0.05, shape); }
             shape += swell;
         }
         var band = density_band(width, layer.w > 0.5) + vec2<f32>(-0.025, 0.025) * immersion;
