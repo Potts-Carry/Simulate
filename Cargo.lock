@@ -2848,7 +2848,7 @@ dependencies = [
 [[package]]
 name = "indicate-alerts"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -2856,7 +2856,7 @@ dependencies = [
 [[package]]
 name = "indicate-frames"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -2865,7 +2865,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-analog"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-instrument-descriptor",
  "indicate-instrument-scene",
@@ -2878,7 +2878,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-descriptor"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-frames",
@@ -2893,7 +2893,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-feeder"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-instrument-state",
 ]
@@ -2901,7 +2901,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-glyphs"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-sha256",
  "libm",
@@ -2911,7 +2911,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-hmd"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-frames",
@@ -2926,7 +2926,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-hud"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-frames",
@@ -2940,7 +2940,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-panels"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-instrument-descriptor",
@@ -2954,7 +2954,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-raster"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-instrument-glyphs",
@@ -2968,7 +2968,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-registry"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-instrument-descriptor",
  "indicate-instrument-scene",
@@ -2982,7 +2982,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-scene"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-frames",
  "libm",
@@ -2992,7 +2992,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-state"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-frames",
@@ -3003,7 +3003,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-symbology"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-instrument-scene",
@@ -3015,7 +3015,7 @@ dependencies = [
 [[package]]
 name = "indicate-instrument-volumes"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-frames",
@@ -3031,7 +3031,7 @@ dependencies = [
 [[package]]
 name = "indicate-intent"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-alerts",
  "indicate-instrument-feeder",
@@ -3042,7 +3042,7 @@ dependencies = [
 [[package]]
 name = "indicate-interaction"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 dependencies = [
  "indicate-frames",
  "libm",
@@ -3052,7 +3052,7 @@ dependencies = [
 [[package]]
 name = "indicate-sha256"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Indicate?rev=d6f9a3947d4cf76f12f093ceafc63d8f434ab679#d6f9a3947d4cf76f12f093ceafc63d8f434ab679"
+source = "git+https://github.com/SokolySystems/Indicate?rev=b7916fd11870c957b9708da83c960398acaf520b#b7916fd11870c957b9708da83c960398acaf520b"
 
 [[package]]
 name = "inotify"
@@ -6804,6 +6804,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-navaids"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "glam 0.33.12",
+ "libm",
+ "sim-atmosphere",
+ "sim-geo",
+ "sim-rf",
+ "sim-scenery",
+ "sim-spacetime",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim-navdata"
 version = "0.1.0"
 dependencies = [
@@ -7068,7 +7083,6 @@ dependencies = [
 name = "sim-scenery"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "flightbag",
  "flightbag-airports",
  "glam 0.33.12",
@@ -7247,6 +7261,7 @@ dependencies = [
  "sim-link",
  "sim-link-host",
  "sim-maplibre",
+ "sim-navaids",
  "sim-navdata",
  "sim-navigate",
  "sim-orbital",

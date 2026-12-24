@@ -3,7 +3,8 @@
 //! A transmitter's power leaves through an antenna ([`two_way_response`],
 //! [`PulsedRadar`]), travels over a bent Earth ([`BentEarth`],
 //! [`GroundTrack`]), fades in and echoes from rain ([`Scatter`]), and echoes
-//! from sea and land ([`RadarSurface`]). A receiver sees what comes back
+//! from sea and land ([`RadarSurface`]). A signal that is only sent one way loses what
+//! distance and the ground in between take ([`free_space_loss_db`], [`terrain_loss_db`]). A receiver sees what comes back
 //! through its own noise ([`GateNoise`]).
 //!
 //! The crate reads the true world through an [`RfScene`] and hands out powers
@@ -14,6 +15,7 @@ mod decibel;
 mod error;
 #[cfg(test)]
 mod fixtures;
+mod link;
 mod path;
 mod precipitation;
 mod pulsed;
@@ -23,6 +25,7 @@ mod surface;
 
 pub use decibel::{from_db, to_db};
 pub use error::RfError;
+pub use link::{free_space_loss_db, receiver_noise_dbm, terrain_loss_db};
 pub use path::{BentEarth, GroundTrack, Sightline};
 pub use precipitation::{
     ICE_FALL_M_S, RainLoss, RainReflectivity, Scatter, fall_speed_m_s, rain_fall_m_s,

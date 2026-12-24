@@ -88,6 +88,23 @@ impl GroundTrack {
         }
     }
 
+    /// The track from `origin` through the point over `to`. It leaves northward when the two
+    /// lie on one vertical.
+    #[must_use]
+    pub fn toward(origin: &Geodetic, to: &Geodetic) -> Self {
+        let north = Self::from_bearing(origin, 0.0);
+        let there = LocalFrame::at(to).up();
+        let ahead = (there - north.up * there.dot(north.up)).normalize_or(north.ahead);
+        Self { ahead, ..north }
+    }
+
+    /// Metres along the track to the point nearest `to`.
+    #[must_use]
+    pub fn distance_to(&self, to: &Geodetic) -> f64 {
+        let there = LocalFrame::at(to).up();
+        self.radius_m * libm::atan2(there.dot(self.ahead), there.dot(self.up))
+    }
+
     /// The point `distance_m` along the track, at `height_m`.
     #[must_use]
     pub fn point(&self, distance_m: f64, height_m: f64) -> Geodetic {

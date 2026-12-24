@@ -75,21 +75,29 @@ impl RadarSurface for OpenSea {
     }
 }
 
-/// The elevation data that physics and the renderer stand on, as a radar
-/// target. Ground at sea level counts as water.
+/// The elevation data that physics stands on, as a radar target.
+///
+/// Those data follow the sea bed. Radio meets the water above it, so ground at or below sea
+/// level counts as water with its face at sea level.
 #[derive(Debug, Clone, Copy)]
 pub struct SceneryTerrain<'a, Q: ?Sized>(pub &'a Q);
 
 impl<Q: WorldSurfaceQuery + ?Sized> RadarSurface for SceneryTerrain<'_, Q> {
     fn patch(&self, position: &Geodetic) -> Result<Option<SurfacePatch>, SceneryError> {
-        let sample = self.0.sample_surface(position)?;
-        Ok(sample.map(|sample| SurfacePatch {
-            height_m: sample.ellipsoidal_height_m.0,
-            kind: if sample.orthometric_msl_m.0 <= WATER_LEVEL_M {
-                SurfaceKind::Water
+        let heights = self.0.surface_heights(position)?;
+        Ok(heights.map(|(ellipsoidal, orthometric)| {
+            let (ground_m, msl_m) = (ellipsoidal.0, orthometric.0);
+            if msl_m <= WATER_LEVEL_M {
+                SurfacePatch {
+                    height_m: ground_m - msl_m,
+                    kind: SurfaceKind::Water,
+                }
             } else {
-                SurfaceKind::Land
-            },
+                SurfacePatch {
+                    height_m: ground_m,
+                    kind: SurfaceKind::Land,
+                }
+            }
         }))
     }
 }

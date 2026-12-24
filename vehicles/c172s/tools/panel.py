@@ -381,16 +381,17 @@ def dial_cases(assembly, part, glass, pack, equipment):
 
 
 def nav_bays(assembly, part, glass, receivers):
-    """Fit the declared radio indicators and the separate unpowered ADF."""
-    for i, case in enumerate([*receivers, {"offset_m": (0.19, -0.135)}]):
+    """Fit the declared radio indicators. Only a course indicator has an OBS knob."""
+    for i, case in enumerate(receivers):
         x, z = case["offset_m"]
         center = DIAL_ORIGIN + x * X + 0.003 * Y + z * Z
         part("Charcoal").box(center, (0.084, 0.012, 0.084), 0.013, 4, bevel=0.0025)
         face_center = center - 0.0075 * Y
         turned_bezel(part, glass, face_center, 0.0395, 0.034, back_depth=0.0105)
-        if "profile" in case:
-            path = f"{FASCIA}/Instruments/{case['slot']}/indicator"
-            mount_instrument(assembly, part, path, face_center, 0.034, case)
+        path = f"{FASCIA}/Instruments/{case['slot']}/indicator"
+        mount_instrument(assembly, part, path, face_center, 0.034, case)
+        corners = [(1, -1), (1, 1), (-1, 1)]
+        if "receiver" in case:
             knob(
                 part,
                 center - 0.0325 * (X + Z) - 0.007 * Y,
@@ -398,32 +399,9 @@ def nav_bays(assembly, part, glass, receivers):
                 0.021,
                 (assembly, f"{FASCIA}/Placards/Obs{i}", "OBS"),
             )
-            for u, v in ((1, -1), (1, 1), (-1, 1)):
-                retaining_screw(part, center + 0.034 * (u * X + v * Z) - 0.007 * Y)
-            continue
-        # Unpowered ADF indicator with engraved rose ticks, lubber triangle, OFF flag & HDG knob.
-        part("DisplayOff").bar(center, face_center + 0.0002 * Y, 0.0344, 48)
-        for k in range(72):
-            angle = np.pi * k / 36
-            radial = X * np.sin(angle) + Z * np.cos(angle)
-            tip = face_center + 0.033 * radial - 0.0002 * Y
-            tick_len = 0.0052 if k % 6 == 0 else (0.0034 if k % 2 == 0 else 0.0018)
-            part("Selector" if k % 6 == 0 else "Fasteners").bar(
-                tip, tip - radial * tick_len, 0.00065 if k % 6 == 0 else 0.00045, 4
-            )
-        # Miniature center airplane reference symbol + top lubber index.
-        part("Selector").box(face_center + 0.031 * Z - 0.0004 * Y, (0.0028, 0.0008, 0.0045), 0.0004)
-        part("Selector").box(face_center - 0.0004 * Y, (0.012, 0.0006, 0.0012), 0.0003)
-        part("Selector").box(face_center - 0.0004 * Y, (0.0012, 0.0006, 0.013), 0.0003)
-        knob(part, center - 0.0325 * (X + Z) - 0.007 * Y, 0.0072, 0.020)
-        part("Red").box(face_center + 0.008 * Z - 0.0006 * Y, (0.032, 0.0014, 0.011), 0.0018)
-        assembly.display(
-            FASCIA + f"/Placards/Nav{i}", face_center - 0.009 * Z - 0.0016 * Y, 0.030, 0.010, "ADF"
-        )
-        assembly.display(
-            FASCIA + f"/Placards/Off{i}", face_center + 0.008 * Z - 0.0016 * Y, 0.021, 0.009, "OFF"
-        )
-        for u, v in ((1, -1), (1, 1), (-1, 1)):
+        else:
+            corners.append((-1, -1))
+        for u, v in corners:
             retaining_screw(part, center + 0.034 * (u * X + v * Z) - 0.007 * Y)
 
 

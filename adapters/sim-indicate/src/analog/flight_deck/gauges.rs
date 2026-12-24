@@ -5,20 +5,20 @@ use super::paint::*;
 
 pub(super) const RADAR_ALTIMETER: &[Sheet] = &[
     Sheet::face(radar_face),
-    Sheet::raised(Drive::RadarShutter, 0.4, radar_shutter),
-    Sheet::raised(Drive::RadarHeight, 1.2, long_hand),
+    Sheet::raised(Drive::Gauge(Gauge::RadarShutter), 0.4, radar_shutter),
+    Sheet::raised(Drive::Gauge(Gauge::RadarHeight), 1.2, long_hand),
 ];
 pub(super) const INCIDENCE: &[Sheet] = &[
     Sheet::face(incidence_face),
-    Sheet::raised(Drive::Incidence, 1.2, long_hand),
+    Sheet::raised(Drive::Gauge(Gauge::Incidence), 1.2, long_hand),
 ];
 pub(super) const FLAPS: &[Sheet] = &[
     Sheet::face(flap_face),
-    Sheet::raised(Drive::Flaps, 1.2, short_hand),
+    Sheet::raised(Drive::Gauge(Gauge::Flaps), 1.2, short_hand),
 ];
 pub(super) const AIR_TEMPERATURE: &[Sheet] = &[
     Sheet::face(air_face),
-    Sheet::raised(Drive::AirTemperature, 1.2, long_hand),
+    Sheet::raised(Drive::Gauge(Gauge::AirTemperature), 1.2, long_hand),
 ];
 /// The simulation has no brake accumulator: the hand is fixed at 3,000 psi.
 pub(super) const BRAKE_PRESSURE: &[Sheet] = &[
@@ -27,9 +27,9 @@ pub(super) const BRAKE_PRESSURE: &[Sheet] = &[
 ];
 pub(super) const GEAR: &[Sheet] = &[
     Sheet::face(gear_face),
-    Sheet::raised(Drive::GearDown, 0.4, wheels_down),
-    Sheet::raised(Drive::GearMoving, 0.4, wheels_moving),
-    Sheet::raised(Drive::GearUp, 0.4, wheels_up),
+    Sheet::raised(Drive::Gauge(Gauge::GearDown), 0.4, wheels_down),
+    Sheet::raised(Drive::Gauge(Gauge::GearMoving), 0.4, wheels_moving),
+    Sheet::raised(Drive::Gauge(Gauge::GearUp), 0.4, wheels_up),
 ];
 
 fn long_hand(p: &mut Brush<'_, '_>) -> Drawn {

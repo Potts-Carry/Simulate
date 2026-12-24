@@ -11,6 +11,7 @@ use sim_maplibre::{AtmosphereQuality, BuiltinAirframe, UsdAircraftAsset};
 use sim_pack::{DirectoryPackageSource, LoadedSyspack};
 use sim_render::{Camera, CameraPose};
 use sim_scenario::OperatorViewportMode;
+use sim_scenery::{AirportSceneryExt, builtin_airport_database};
 
 use super::super::{SHOT_SIZE, poll_gpu};
 use super::{
@@ -298,10 +299,29 @@ fn airborne(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
     )
 }
 
+/// Has aircraft land on Newark's `end`, which puts its localizer on the air.
+fn land_on(h: &mut VerifyHarness, end: &str) -> Result<(), AppSimError> {
+    let missing = || AppSimError::Screenshot {
+        detail: format!("Newark has no runway {end}"),
+    };
+    let (id, airport) = builtin_airport_database()
+        .by_code("KEWR")
+        .ok_or_else(missing)?;
+    let graph = airport.to_flightbag_graph(h.rig.supervisor().vertical_datum());
+    let index = graph
+        .runway_ends
+        .iter()
+        .position(|runway| runway.designator.as_str() == end)
+        .ok_or_else(missing)?;
+    h.rig.supervisor_mut().set_free_airport(id, index);
+    Ok(())
+}
+
 /// Exercise an actual front course north of Newark and a separate VOR.
 /// The three snapshots keep the aircraft still while the pilot operates OBS.
 fn radio_approach(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
     use crate::host_guidance::radio::Command;
+    land_on(h, "22L")?;
     h.flight.spawn_airborne_at(40.770, -74.115, 455., 205.83)?;
     h.rig
         .supervisor_mut()
@@ -317,9 +337,35 @@ fn radio_approach(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> 
     h.rig.radio_command(Command::Select);
     h.rig.radio_command(Command::Course(5));
     draw(h, &panel("approach_obs"), dir)?;
+    // On past the direction finder to NAV1.
     h.rig.radio_command(Command::Select);
-    h.rig.radio_command(Command::Tune(2));
+    h.rig.radio_command(Command::Select);
+    // No station on 108.65 MHz is in reach.
+    h.rig.radio_command(Command::Tune(-1));
     draw(h, &panel("approach_loss"), dir)
+}
+
+/// Wilmington's runway 01 over the outer marker, which shares its site with a beacon and
+/// has a VORTAC beyond. Then the middle of the ocean, where nothing is in reach.
+fn beacons(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    use crate::host_guidance::radio::{Command, Ether};
+    let stack = |name| shot(name, [0.030, 0.594, 0.180], [0.004, -0.450, 0.030], 42.);
+    h.flight.spawn_airborne_at(39.5795, -75.6145, 455., 5.)?;
+    settle(h, 4)?;
+    for _ in 0..30 {
+        let state = h.flight.display_vehicle_state();
+        let lamps = |ether: Ether<'_>| Ok(sim_navaids::lamps(&ether.listener));
+        if h.flight.hear(&state, None, lamps)?.outer {
+            break;
+        }
+        settle(h, 1)?;
+    }
+    draw(h, &stack("beacons_outer_marker"), dir)?;
+    h.rig.radio_command(Command::Vor);
+    draw(h, &stack("beacons_distance"), dir)?;
+    h.flight.spawn_airborne_at(39.0, -60.0, 900., 90.)?;
+    settle(h, 4)?;
+    draw(h, &stack("beacons_out_of_reach"), dir)
 }
 
 fn parked(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
@@ -427,6 +473,7 @@ fn render_c172_detail() -> Result<(), AppSimError> {
     airborne(&mut h, &dir)?;
     reference::draw(&mut h, &model, &dir)?;
     radio_approach(&mut h, &dir)?;
+    beacons(&mut h, &dir)?;
     parked(&mut h, &dir)?;
     assert!(
         h.rig

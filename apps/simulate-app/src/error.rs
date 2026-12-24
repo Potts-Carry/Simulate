@@ -36,6 +36,9 @@ pub enum AppSimError {
     /// The aircraft's weather radar could not sweep.
     #[error("the weather radar failed")]
     WeatherRadar(#[from] sim_radar::RadarError),
+    /// The radio navigation receivers could not listen.
+    #[error("the navigation radios failed")]
+    NavigationRadio(#[from] sim_navaids::NavaidError),
     /// The flight's start time is outside the time-scale record.
     #[error("the flight clock could not name a time")]
     Time(#[from] TimeError),

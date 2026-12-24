@@ -4,7 +4,7 @@
 use indicate_instrument_scene::{Anchor, FaceSlot, PaintMode::Fill, SceneError, SceneWriter};
 
 pub(super) use super::super::law;
-pub(super) use super::super::mechanics::Drive;
+pub(super) use super::super::mechanics::{Drive, Gauge};
 pub(super) use super::Sheet;
 pub(super) use indicate_instrument_scene::Rgba8 as Ink;
 

@@ -83,7 +83,7 @@ pub(super) fn load_aircraft_with_donor(
                     let source = prim.attribute("sim:receiver").get::<Token>().ok().flatten();
                     let input = source.as_ref().map(Token::as_str);
                     if profile.as_str() == "nav-radio" {
-                        part.role = PartRole::NavReadout(super::dials::Mount::radio_input(input)?);
+                        part.role = PartRole::NavReadout(super::dials::Mount::window(input)?);
                     } else {
                         mounts.push(super::dials::Mount::new(
                             parts.len(),

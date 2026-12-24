@@ -64,8 +64,7 @@ fn incidence_rad(vehicle: &VehicleState, air: &AtmosphereSample) -> Option<f32> 
 }
 
 impl Flight {
-    /// `airframe` with what its vane, thermometer and radar altimeter find outside. The
-    /// radar altimeter ranges the simulation's own ground and sea.
+    /// `airframe` with what its vane, thermometer and radio altimeter find outside.
     pub(super) fn sense_outside(&self, airframe: Airframe) -> Airframe {
         let vehicle = self.vehicle_state();
         if self.world().body() != BodyEllipsoid::WGS84 {
@@ -73,12 +72,8 @@ impl Flight {
         }
         let at = ecef_to_geodetic(vehicle.position_ecef);
         let air = self.air_at(&at);
-        let height_m = self
-            .surface
-            .ellipsoidal_ground_m(&at)
-            .map(|ground| (at.height_m - ground).max(0.0) as f32);
         Airframe {
-            radar_height_m: height_m,
+            radar_height_m: self.radio_height_m().map(|height| height as f32),
             incidence_rad: incidence_rad(&vehicle, &air),
             air_temperature_c: Some((air.temperature_k - 273.15) as f32),
             ..airframe

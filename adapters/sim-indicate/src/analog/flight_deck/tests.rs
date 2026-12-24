@@ -1,6 +1,7 @@
 //! Every drawing bakes, and every hand lies on the mark of its reading.
 
 use super::*;
+use crate::analog::mechanics::Gauge;
 use crate::analog::{Input, Link, Pose, law, profile};
 use crate::{Face, FaceTable};
 use sim_core::analog::{Airframe, Panel};
@@ -48,14 +49,14 @@ fn a_radar_altimeter_reads_to_5000_feet_and_then_shows_its_off_label() {
     };
     for (ft, deg) in [(0., 0.), (150., 60.5), (1_000., 258.), (4_999., 325.)] {
         assert!(
-            (turned(Drive::RadarHeight, at(ft)) - deg).abs() < 0.1,
+            (turned(Drive::Gauge(Gauge::RadarHeight), at(ft)) - deg).abs() < 0.1,
             "{ft} ft"
         );
-        assert!(shown(Drive::RadarShutter, at(ft)).is_some());
+        assert!(shown(Drive::Gauge(Gauge::RadarShutter), at(ft)).is_some());
     }
     for silent in [at(5_100.), Airframe::default()] {
-        assert!(shown(Drive::RadarHeight, silent).is_none());
-        assert!(shown(Drive::RadarShutter, silent).is_none());
+        assert!(shown(Drive::Gauge(Gauge::RadarHeight), silent).is_none());
+        assert!(shown(Drive::Gauge(Gauge::RadarShutter), silent).is_none());
     }
 }
 
@@ -66,7 +67,7 @@ fn flap_detents_stand_on_their_blocks_and_attack_rises_towards_the_red() {
             flap_deg: Some(deg),
             ..Airframe::default()
         };
-        turned(Drive::Flaps, set)
+        turned(Drive::Gauge(Gauge::Flaps), set)
     };
     for (deg, percent) in [(0., 0.), (10., 39.), (18., 78.), (40., 100.)] {
         assert!((flap(deg) - law::FLAP_PERCENT.at(percent)).abs() < 1e-3);
@@ -76,7 +77,7 @@ fn flap_detents_stand_on_their_blocks_and_attack_rises_towards_the_red() {
             incidence_rad: Some(deg.to_radians()),
             ..Airframe::default()
         };
-        turned(Drive::Incidence, met)
+        turned(Drive::Gauge(Gauge::Incidence), met)
     };
     assert!(attack(4.) > attack(12.) && attack(12.) > attack(17.));
     assert!((attack(20.) - 17.1).abs() < 0.2);
@@ -85,15 +86,19 @@ fn flap_detents_stand_on_their_blocks_and_attack_rises_towards_the_red() {
 #[test]
 fn one_gear_window_shows_at_a_time() {
     for (extension, expected) in [
-        (0., Drive::GearUp),
-        (0.5, Drive::GearMoving),
-        (1., Drive::GearDown),
+        (0., Drive::Gauge(Gauge::GearUp)),
+        (0.5, Drive::Gauge(Gauge::GearMoving)),
+        (1., Drive::Gauge(Gauge::GearDown)),
     ] {
         let set = Airframe {
             gear_extension: Some(extension),
             ..Airframe::default()
         };
-        for drive in [Drive::GearUp, Drive::GearMoving, Drive::GearDown] {
+        for drive in [
+            Drive::Gauge(Gauge::GearUp),
+            Drive::Gauge(Gauge::GearMoving),
+            Drive::Gauge(Gauge::GearDown),
+        ] {
             assert_eq!(shown(drive, set).is_some(), drive == expected);
         }
     }

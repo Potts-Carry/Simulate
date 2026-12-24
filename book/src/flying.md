@@ -83,23 +83,24 @@ Aircraft system keys only act on aircraft that have the system. The package's
 Contract](syspack-contract.md)). A piston engine needs leaning at altitude just
 as a real one does.
 
-### Flying the mechanical 172S panel
+### Flying the mechanical 172 panels
 
 Close the Flight Hub and look down at the instrument panel. The bottom
 centre instrument is a horizontal situation indicator (HSI). It shares
 NAV1 with the upper VOR/ILS indicator. The lower VOR/LOC indicator reads
-NAV2. Each receiver holds its own frequency and course. A `>` on the
-radio stack identifies the receiver you control. The three digits at the
-right of each line show the selected magnetic course.
+NAV2. Each receiver holds its own frequency and course. The dial below
+them is the direction finder (ADF). A `>` on the radio stack identifies
+the receiver you control. The three digits at the right of a NAV line
+show the selected magnetic course.
 
 | Keys | Function |
 |---|---|
-| `F9` | Select NAV1 or NAV2 |
-| `F1` / `F2` | Decrease or increase frequency by 1 MHz |
-| `Page Down` / `Page Up` | Decrease or increase frequency by 50 kHz |
+| `F9` | Select NAV1, NAV2 or the ADF |
+| `F1` / `F2` | Decrease or increase frequency by 1 MHz, on the ADF by 10 kHz |
+| `Page Down` / `Page Up` | Decrease or increase frequency by 50 kHz, on the ADF by 1 kHz |
 | `F3` / `F4` | Turn the course selector (OBS) left or right by 10° |
 | `Home` / `End` | Turn the OBS left or right by 1° |
-| `F10` | Seek a received VOR and set the inbound course once |
+| `F10` | Seek a received VOR and set the inbound course once. On the ADF, tune the strongest beacon |
 | `F11` | Seek a received front-course localizer and set its course once |
 | `F12` | Set the inbound course for the current signal |
 | `F5` | Use geometric runway guidance, identified as `SIM RW` |
@@ -121,9 +122,22 @@ indicators show TO regardless of the OBS setting. On NAV2 press `F10` and turn t
 the VOR needle. A reciprocal course changes TO to FROM. Loss of a
 station clears its identifier to `----` and hides the invalid guidance.
 
-The simulator uses a fixed navigation snapshot. US localizers can include
-glide slopes. The international supplement supplies VORs only. For the
-display architecture see [Avionics](avionics-integration.md).
+The bottom line of the stack is the distance measuring set (DME), which
+follows NAV1. It shows the straight-line distance, the rate at which that
+changes and the minutes to the station. Over a station it reads your
+height. Speed and minutes are right only on a direct track to the station.
+The head of the yellow ADF pointer shows the magnetic bearing to the
+beacon. The pointer rests at the 3 o'clock position without a signal, dips
+towards the low wing in a turn and wavers more with distance. The three
+lamps on the audio panel flash as you cross marker beacons: blue for the
+outer, amber for the middle and white for the inner marker.
+
+What you receive depends on the radio path. Terrain, distance and the
+horizon hide a station from a low aircraft. A localizer whose opposite
+direction is in use stays silent. The simulator uses a fixed snapshot of
+stations: VORs worldwide, and localizers, glide slopes, DMEs, beacons and
+markers in the United States only. For the display architecture see
+[Avionics](avionics-integration.md).
 
 ## Gamepads, joysticks, and yokes
 

@@ -29,13 +29,15 @@ The N172SP demonstrator shares the trainer cabin as an approximation.
   The horizon moves in an opening of 73% of the printed face radius.
   The fixed annulus carries the bank marks. Each removable panel cutout
   leaves room for the dial mechanism, including the pressure drums.
-- The physical panel has fourteen live instruments and two NAV readouts.
+- The physical panel has fifteen live instruments and four radio readouts.
   The fuel gauge uses gross US gallons per tank, with a long left hand
   and a short right hand. Its 28-gallon range, the clock and oil scales
   are representative. NAV1 drives the HSI and the upper VOR/ILS indicator.
-  NAV2 drives the lower VOR/LOC indicator. See [radio controls](../../../book/src/flying.md#flying-the-mechanical-172s-panel)
-  and [coverage](../../../crates/sim-scenery/data/README.md). The ADF stays
-  flagged off. The remaining radio trays, audio controls, breakers and
+  NAV2 drives the lower VOR/LOC indicator. The ADF drives the bearing
+  pointer below them, and the audio panel carries the marker lamps. See
+  [radio controls](../../../book/src/flying.md#flying-the-mechanical-172-panels)
+  and [coverage](../../../crates/sim-navaids/data/README.md). The remaining
+  radio trays, audio controls, breakers and
   switches are visual models. The yokes, pedals, push-pull controls, flap
   selector, trim wheel and pointer follow commands. The flap selector uses
   coarse detents. The estimated throws are named in `tools/panel.py`.

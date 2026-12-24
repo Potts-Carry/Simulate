@@ -40,6 +40,7 @@ members = [
     "crates/sim-link",
     "crates/sim-logistics",
     "crates/sim-mission",
+    "crates/sim-navaids",
     "crates/sim-oms",
     "crates/sim-orbital",
     "crates/sim-pack",
@@ -108,6 +109,7 @@ sim-link = { path = "crates/sim-link" }
 sim-link-host = { path = "adapters/sim-link-host" }
 sim-maplibre = { path = "adapters/sim-maplibre" }
 sim-navdata = { path = "adapters/sim-navdata" }
+sim-navaids = { path = "crates/sim-navaids" }
 sim-navigate = { path = "adapters/sim-navigate" }
 sim-oms = { path = "crates/sim-oms" }
 sim-orbital = { path = "crates/sim-orbital" }
@@ -146,21 +148,21 @@ world-potential = { git = "https://github.com/SokolySystems/world", rev = "b7f18
 world-propagation = { git = "https://github.com/SokolySystems/world", rev = "b7f18d2f09064624efe98d81517c636bdab50427" }
 world-thermosphere = { git = "https://github.com/SokolySystems/world", rev = "b7f18d2f09064624efe98d81517c636bdab50427", features = ["alloc"] }
 world-weather = { git = "https://github.com/SokolySystems/world", rev = "b7f18d2f09064624efe98d81517c636bdab50427" }
-indicate-alerts = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-frames = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-analog = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-descriptor = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-feeder = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-glyphs = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-hmd = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-hud = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-panels = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-raster = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-scene = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-state = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-symbology = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-instrument-volumes = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
-indicate-interaction = { git = "https://github.com/SokolySystems/Indicate", rev = "d6f9a3947d4cf76f12f093ceafc63d8f434ab679" }
+indicate-alerts = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-frames = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-analog = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-descriptor = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-feeder = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-glyphs = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-hmd = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-hud = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-panels = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-raster = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-scene = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-state = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-symbology = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-instrument-volumes = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
+indicate-interaction = { git = "https://github.com/SokolySystems/Indicate", rev = "b7916fd11870c957b9708da83c960398acaf520b" }
 mbd-aero = { git = "https://github.com/SokolySystems/mbd", rev = "1b90e113cbec0e6aa4ba8e436dcd860add59c4eb" }
 mbd-core = { git = "https://github.com/SokolySystems/mbd", rev = "1b90e113cbec0e6aa4ba8e436dcd860add59c4eb" }
 mbd-airdata = { git = "https://github.com/SokolySystems/mbd", rev = "1b90e113cbec0e6aa4ba8e436dcd860add59c4eb" }

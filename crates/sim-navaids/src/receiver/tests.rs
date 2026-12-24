@@ -1,0 +1,288 @@
+//! Flights about surveyed FAA stations, over ground simple enough to reason about.
+
+use super::*;
+use crate::RunwayInUse;
+use crate::stage::{Land, NM, Wind, at, plain, scene};
+
+const CALM: Wind = Wind(0.0, 0.0);
+
+fn find(khz: u32, ident: &[u8]) -> &'static Station {
+    let named = |station: &&Station| station.ident.starts_with(ident);
+    catalog::tuned(khz).iter().find(named).unwrap()
+}
+
+/// What a new receiver hears on the channel of `station`.
+fn hear(station: &Station, listener: &Listener, air: &Wind, land: &Land) -> Option<Reception> {
+    NavReceiver::default()
+        .listen(station.khz, listener, scene(air, land))
+        .unwrap()
+}
+
+/// Smyrna, Delaware: a VORTAC with a declination of 9 degrees west.
+fn smyrna() -> &'static Station {
+    find(111_400, b"ENO")
+}
+
+#[test]
+fn a_vor_gives_radials_from_its_own_magnetic_north() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let north = at(&eno.site, 0.0, [6_000.0, 0.0, 940.0]);
+    let heard = hear(eno, &north, &CALM, &land).unwrap();
+    assert_eq!(heard.ident, *b"ENO\0");
+    assert!((heard.field.inbound_deg() - 189.0).abs() < 0.1);
+    let found = NavReceiver::default()
+        .seek(false, &north, scene(&CALM, &land))
+        .unwrap();
+    assert_eq!(found, Some(heard));
+}
+
+#[test]
+fn over_the_station_the_flag_comes_up() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let overhead = at(&eno.site, 0.0, [200.0, 0.0, 1_500.0]);
+    assert_eq!(hear(eno, &overhead, &CALM, &land), None);
+    let past = at(&eno.site, 0.0, [1_500.0, 0.0, 1_500.0]);
+    assert!(hear(eno, &past, &CALM, &land).is_some());
+}
+
+/// From 940 m the horizon is 126 km off, or 68 nautical miles.
+#[test]
+fn the_horizon_ends_a_low_flight_s_reception_and_climbing_brings_it_back() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let away =
+        |nm: f64, up: f64| hear(eno, &at(&eno.site, 270.0, [nm * NM, 0.0, up]), &CALM, &land);
+    assert!(away(40.0, 940.0).is_some());
+    assert_eq!(away(120.0, 940.0), None);
+    assert!(away(120.0, 9_000.0).is_some());
+}
+
+#[test]
+fn a_ridge_hides_the_station_from_a_valley() {
+    let eno = smyrna();
+    let base = eno.site.elevation_m;
+    let ridge = Land {
+        height_m: base,
+        ridge: Some((eno.site.position, [38_000.0, 41_000.0], 1_800.0)),
+    };
+    let valley = at(&eno.site, 270.0, [46_000.0, 0.0, 350.0]);
+    let above = at(&eno.site, 270.0, [46_000.0, 0.0, 3_500.0]);
+    assert!(hear(eno, &valley, &CALM, &plain(base)).is_some());
+    assert_eq!(hear(eno, &valley, &CALM, &ridge), None);
+    assert!(hear(eno, &above, &CALM, &ridge).is_some());
+}
+
+#[test]
+fn two_stations_of_like_strength_raise_the_flag() {
+    assert_eq!(strongest(&[-70.0], COURSE_FLAG_DBM), Some(0));
+    assert_eq!(strongest(&[-90.0, -70.0], COURSE_FLAG_DBM), Some(1));
+    assert_eq!(strongest(&[-73.0, -70.0], COURSE_FLAG_DBM), None);
+    // Four of them 9 dB down add up to one 3 dB down.
+    let crowd = [-70.0, -79.0, -79.0, -79.0, -79.0];
+    assert_eq!(strongest(&crowd, COURSE_FLAG_DBM), None);
+    assert_eq!(strongest(&[-101.5], COURSE_FLAG_DBM), None);
+    assert_eq!(strongest(&[], COURSE_FLAG_DBM), None);
+}
+
+/// Newark runway 22L, whose localizer shares 108.7 MHz with that of 04R.
+fn newark() -> (&'static Station, crate::ils::Localizer) {
+    let station = find(108_700, b"ILSQ");
+    let Facility::Localizer(localizer) = station.facility else {
+        panic!("22L has a localizer");
+    };
+    (station, localizer)
+}
+
+/// On final to 22L, `across_m` right of the course at `elevation_deg` over the glide slope
+/// mast, `out_m` before it.
+fn on_final(out_m: f64, across_m: f64, elevation_deg: f64) -> Listener {
+    let (station, localizer) = newark();
+    let mast = localizer.glide.unwrap().site;
+    let course = localizer.true_course_rad;
+    let (ahead, _) = station.site.sight(&at(&mast, 0.0, [0.0; 3])).along(course);
+    let up = out_m * elevation_deg.to_radians().tan() + mast.elevation_m - station.site.elevation_m;
+    let place = [ahead - out_m, across_m, up];
+    let mut listener = at(&station.site, course.to_degrees(), place);
+    listener.runway = Some(RunwayInUse {
+        threshold: mast.position,
+        true_course_rad: course,
+    });
+    listener
+}
+
+#[test]
+fn on_final_both_needles_point_to_the_beam() {
+    let (station, localizer) = newark();
+    let land = plain(station.site.elevation_m);
+    for side in [-1.0, 1.0] {
+        let place = on_final(9_000.0, side * 100.0, 3.0 + side * 0.2);
+        let heard = hear(station, &place, &CALM, &land).unwrap();
+        assert_eq!(heard.ident, *b"ILSQ");
+        let Field::Localizer {
+            course_deg,
+            ddm,
+            glide_ddm: Some(glide),
+        } = heard.field
+        else {
+            panic!("{heard:?}");
+        };
+        assert!((course_deg - 218.83).abs() < 0.01);
+        // Right of the course and above the path the needles point left and down.
+        assert!(ddm * side < 0.0 && glide * side < 0.0, "{ddm} {glide}");
+        // 0.2 degrees is 0.067 of the path angle; 0.0875 belongs to 0.12 of it.
+        assert!(
+            (glide.abs() - 0.0875 * 0.0667 / 0.12).abs() < 0.004,
+            "{glide}"
+        );
+    }
+    // Half scale is 53 m off at the threshold, by Annex 10's 0.00145 a metre.
+    let half_deg = localizer.half_width_rad.to_degrees();
+    assert!((1.7..2.0).contains(&half_deg), "{half_deg}");
+}
+
+#[test]
+fn only_the_end_in_use_is_on_the_air() {
+    let (south, _) = newark();
+    let north = find(108_700, b"IEZA");
+    let land = plain(south.site.elevation_m);
+    let mut between = at(&south.site, 0.0, [-900.0, 900.0, 400.0]);
+    let on = |listener: &Listener, wind: &Wind| {
+        [north, south].map(|end| interlock::on_air(end, listener, scene(wind, &land)))
+    };
+    // A wind from the north-east lands aircraft that way.
+    assert_eq!(on(&between, &Wind(-6.0, -5.0)), [true, false]);
+    assert_eq!(on(&between, &Wind(6.0, 5.0)), [false, true]);
+    let [first, second] = on(&between, &CALM);
+    assert!(first != second);
+    // The runway the pilot is cleared for outranks the wind.
+    between.runway = on_final(9_000.0, 0.0, 3.0).runway;
+    assert_eq!(on(&between, &Wind(-6.0, -5.0)), [false, true]);
+}
+
+#[test]
+fn past_the_antenna_the_localizer_is_gone_until_another_airport_s_comes_in() {
+    let (station, localizer) = newark();
+    let land = plain(station.site.elevation_m);
+    let course = localizer.true_course_rad.to_degrees();
+    let mut past = at(&station.site, course, [3_000.0, 0.0, 300.0]);
+    past.runway = on_final(9_000.0, 0.0, 3.0).runway;
+    assert_ne!(
+        hear(station, &past, &CALM, &land).map(|heard| heard.ident),
+        Some(*b"ILSQ")
+    );
+    let augusta = find(108_700, b"IAUG");
+    let Facility::Localizer(there) = augusta.facility else {
+        panic!("Augusta has a localizer");
+    };
+    let in_maine = at(
+        &augusta.site,
+        there.true_course_rad.to_degrees(),
+        [-12_000.0, 0.0, 600.0],
+    );
+    let land = plain(augusta.site.elevation_m);
+    let heard = hear(augusta, &in_maine, &CALM, &land).unwrap();
+    assert_eq!(heard.ident, *b"IAUG");
+}
+
+#[test]
+fn seeking_a_localizer_finds_that_of_the_runway_in_use() {
+    let land = plain(5.0);
+    let place = on_final(12_000.0, 0.0, 3.0);
+    let found = NavReceiver::default()
+        .seek(true, &place, scene(&CALM, &land))
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.ident, *b"ILSQ");
+}
+
+#[test]
+fn a_dme_reads_the_slant_range_and_the_height_overhead() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let range = |place: [f64; 3]| {
+        NavReceiver::default()
+            .range(eno.khz, &at(&eno.site, 270.0, place), scene(&CALM, &land))
+            .unwrap()
+    };
+    let abeam = range([30_000.0, 0.0, 3_000.0]).unwrap();
+    assert_eq!(abeam.ident, *b"ENO\0");
+    let slant = 30_000.0_f64.hypot(3_000.0);
+    // The transponder stands a little way from the VOR and 10 m up.
+    assert!(
+        (abeam.slant_m - slant).abs() < 100.0,
+        "{:.0}",
+        abeam.slant_m
+    );
+    let overhead = range([0.0, 0.0, 3_000.0]).unwrap();
+    assert!(
+        (overhead.slant_m - 2_990.0).abs() < 30.0,
+        "{:.0}",
+        overhead.slant_m
+    );
+    assert_eq!(range([150.0 * NM, 0.0, 900.0]), None);
+}
+
+#[test]
+fn a_dme_gives_the_ground_speed_only_on_the_way_to_the_station() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let closing = |track_deg: f64| {
+        let mut west = at(&eno.site, 270.0, [30_000.0, 0.0, 1_000.0]);
+        let (sin, cos) = track_deg.to_radians().sin_cos();
+        west.velocity_ecef_m_s =
+            60.0 * (cos * eno.site.local.north() + sin * eno.site.local.east());
+        let reading = NavReceiver::default()
+            .range(eno.khz, &west, scene(&CALM, &land))
+            .unwrap();
+        reading.unwrap().closing_m_s
+    };
+    assert!((closing(90.0) - 60.0).abs() < 0.2);
+    assert!((closing(270.0) + 60.0).abs() < 0.2);
+    assert!(closing(0.0).abs() < 1.0);
+}
+
+#[test]
+fn what_it_hears_depends_on_the_place_and_not_on_the_way_there() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let place = |step: u32| {
+        at(
+            &eno.site,
+            200.0,
+            [52_000.0 + 40.0 * f64::from(step), 0.0, 620.0],
+        )
+    };
+    let mut flown = NavReceiver::default();
+    let mut levels = Vec::new();
+    for step in 0..40 {
+        flown
+            .course(eno, &place(step), scene(&CALM, &land))
+            .unwrap();
+        let there = place(step);
+        let along = flown.course(eno, &there, scene(&CALM, &land)).unwrap();
+        let fresh = NavReceiver::default()
+            .course(eno, &there, scene(&CALM, &land))
+            .unwrap();
+        assert_eq!(along, fresh);
+        levels.push(fresh.unwrap().level_dbm);
+    }
+    assert!(levels.first() > levels.last());
+}
+
+#[test]
+fn a_set_carried_off_the_earth_or_into_it_keeps_working() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    for up_m in [4.0e5, 3.6e7, 1.5e9, -6.3e6] {
+        let far = at(&eno.site, 270.0, [30_000.0, 0.0, up_m]);
+        let mut set = NavReceiver::default();
+        set.listen(eno.khz, &far, scene(&CALM, &land)).unwrap();
+        let ranged = set.range(eno.khz, &far, scene(&CALM, &land)).unwrap();
+        assert!(ranged.is_none(), "{up_m} m: {ranged:?}");
+        for localizer in [true, false] {
+            set.seek(localizer, &far, scene(&CALM, &land)).unwrap();
+        }
+    }
+}

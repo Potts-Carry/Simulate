@@ -20,14 +20,17 @@ pub(in crate::usd_aircraft) struct Mount {
 }
 
 impl Mount {
-    pub(in crate::usd_aircraft) fn radio_input(
+    /// The radio whose display window names it as its `receiver`.
+    pub(in crate::usd_aircraft) fn window(
         receiver: Option<&str>,
     ) -> Result<Input, MapAdapterError> {
         match receiver {
             Some("NAV1") => Ok(Input::Nav1),
             Some("NAV2") => Ok(Input::Nav2),
+            Some("ADF") => Ok(Input::Adf),
+            Some("DME") => Ok(Input::Dme),
             _ => Err(MapAdapterError::OpenUsd {
-                detail: format!("invalid NAV receiver {receiver:?}"),
+                detail: format!("invalid radio receiver {receiver:?}"),
             }),
         }
     }
@@ -40,7 +43,7 @@ impl Mount {
             detail: format!("invalid instrument profile {name} with receiver {receiver:?}"),
         };
         let input = if receiver.is_some() {
-            Self::radio_input(receiver)?
+            Self::window(receiver)?
         } else {
             Input::None
         };
@@ -385,6 +388,8 @@ mod tests {
             ("slaved-hsi", Input::Nav1),
             ("vor-ils", Input::Nav1),
             ("vor-loc", Input::Nav2),
+            ("adf", Input::None),
+            ("marker-lamps", Input::None),
             ("attitude-display", Input::None),
             ("situation-display", Input::Nav1),
             ("standby-attitude", Input::None),

@@ -18,7 +18,7 @@ The reference piston aircraft in `vehicles/c172s` is anchored to an actual certi
 | **Usable Fuel** | `53.0 US gal` (`318 lb` / `144.24 kg` `100LL`) |
 | **Avionics Suite** | Garmin G3X Touch `GDU 460` 10.6" PFD/MFD (`STC SA01899WI`) + `GSU 25D` ADAHRS + `GEA 24` EIS + Garmin `G5` standby + `GTN 650W` + `GFC 500` AP |
 
-This table describes the reference aircraft. The [simulated 3D cockpit](flying.md#flying-the-mechanical-172s-panel)
+This table describes the reference aircraft. The [simulated 3D cockpit](flying.md#flying-the-mechanical-172-panels)
 uses the conventional six instruments and two navigation radios for both
 172S liveries. See [panel configurations](avionics-integration.md#panel-configurations)
 for the G3X and flight-school design options.

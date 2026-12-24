@@ -5,12 +5,15 @@ use sim_geo::BodyEllipsoid;
 use sim_maplibre::ViewSlotMask;
 use sim_render::Camera;
 use sim_scenario::OperatorViewportMode;
+use sim_scenery::LandingRunwayGeometry;
 use tracing::warn;
 
 use super::{CockpitRig, PFD_SVS_MAP, layout, page_map};
 use crate::avionics::AvionicsFrameInput;
 use crate::error::AppSimError;
 use crate::flight::Flight;
+use crate::host_guidance::StandInPilotageHost;
+use crate::map_rig::MapFrameInput;
 use crate::sky_rig::SkyFrame;
 
 impl CockpitRig {
@@ -168,7 +171,7 @@ impl CockpitRig {
         bool,
         bool,
         Option<sim_maplibre::TerrainPatchSnapshot>,
-        Option<sim_scenery::LandingRunwayGeometry>,
+        Option<LandingRunwayGeometry>,
     ) {
         let surface_size = self.surface_size;
         let expanded_px = self.efb_expanded_px(surface_size);
@@ -200,14 +203,7 @@ impl CockpitRig {
                         .evaluate(input.timestamp, record, runway.as_ref(), sky),
                 );
             self.host.observe_flight(flight);
-            let position = input.vehicle.position_ecef;
-            let geo = sim_geo::ecef_to_geodetic(position);
-            self.host.sample_radios(
-                &mut input.articulation.instrument_needles.analog,
-                position,
-                self.surface.geoid_undulation_m(geo.lat_rad, geo.lon_rad),
-                runway.as_ref(),
-            );
+            hear_radios(&mut self.host, flight, &mut input, runway.as_ref());
             if render {
                 let (exposure, interval) =
                     self.presentation
@@ -241,11 +237,32 @@ impl CockpitRig {
         &self,
         earth: bool,
         profile: Option<sim_scenario::ScenarioProfile>,
-    ) -> Option<sim_scenery::LandingRunwayGeometry> {
+    ) -> Option<LandingRunwayGeometry> {
         let datum = self.supervisor.vertical_datum();
         earth
             .then(|| self.supervisor.active_landing_runway(profile))
             .flatten()
             .map(|rwy| self.surface.runway_datum().touchdown_plane(&rwy, datum))
+    }
+}
+
+/// Puts what the navigation receivers aboard hear on the panel of the frame. Radios that
+/// fail leave their flags up. They must not take the picture down too.
+fn hear_radios(
+    host: &mut StandInPilotageHost,
+    flight: &Flight,
+    input: &mut MapFrameInput<'_>,
+    runway: Option<&LandingRunwayGeometry>,
+) {
+    let in_use = runway.map(|end| sim_navaids::RunwayInUse {
+        threshold: end.threshold.into(),
+        true_course_rad: end.true_bearing_rad,
+    });
+    let state = input.vehicle;
+    let panel = &mut input.articulation.instrument_needles.analog;
+    if let Err(error) = flight.hear(&state, in_use, |ether| {
+        host.sample_radios(panel, ether, runway)
+    }) {
+        warn!(%error, "the navigation radios are silent for this frame");
     }
 }
