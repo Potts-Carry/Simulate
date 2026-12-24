@@ -16,11 +16,25 @@ const DAY_KEY_EV: f32 = -2.6;
 // The eye follows a change in light only part of the way, so a storm still looks
 // darker than a clear day and night never turns into day.
 const FOLLOW: f32 = 0.45;
+// Exposed luminance of the brightest tenth or so of the picture. Whatever is brighter
+// loses its shape near white, as it would on film.
+const HIGHLIGHT: f32 = 0.55;
+// A mean of high order follows the brightest parts and depends little on their size.
+const HIGHLIGHT_ORDER: f32 = 6.0;
 
 // An invalid sample must not stay in the eye. Test the bits, since a compiler may assume
 // that a comparison never sees one.
 fn is_finite(x: f32) -> bool {
     return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u;
+}
+
+// Exposure for a view of a mean log2 luminance `level` whose highlights reach `peak`.
+fn wanted_ev(level: f32, peak: f32, day: f32) -> f32 {
+    // Night stays night: the eye opens far less for it than for a dark sky by day.
+    let open = mix(0.45, 1.25, day);
+    let follow = clamp((DAY_KEY_EV - level) * FOLLOW, -0.85, open);
+    // Lamps may burn out at night. Sunlit cloud and snow may not by day.
+    return mix(follow, min(follow, log2(HIGHLIGHT / peak)), day);
 }
 
 @fragment
@@ -32,6 +46,7 @@ fn fs_hold() -> @location(0) vec4<f32> {
 fn fs_main() -> @location(0) vec4<f32> {
     let dims = vec2<i32>(textureDimensions(hdr_scene));
     var sum = vec2<f32>(0.0);
+    var bright = 0.0;
     for (var y = 0; y < TAPS.y; y++) {
         for (var x = 0; x < TAPS.x; x++) {
             let at = (vec2<f32>(f32(x), f32(y)) + 0.5) / vec2<f32>(TAPS);
@@ -41,14 +56,14 @@ fn fs_main() -> @location(0) vec4<f32> {
             let weight = clamp(texel.a, 0.0, 1.0) * (1.0 - 0.38 * min(dot(off, off), 1.6));
             // The sun's disc and its glitter must not close the eye.
             let luma = clamp(dot(texel.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0006, 1.6);
+            bright += pow(luma, HIGHLIGHT_ORDER) * weight;
             sum += vec2<f32>(log2(luma), 1.0) * weight;
         }
     }
     let seen = smoothstep(4.0, 40.0, sum.y);
     let level = sum.x / max(sum.y, 1.0);
-    // Night stays night: the eye opens far less for it than for a dark sky by day.
-    let open = mix(0.45, 1.25, clamp(u_atmo.observer_and_time.w, 0.0, 1.0));
-    let ev = clamp((DAY_KEY_EV - level) * FOLLOW, -0.85, open);
+    let peak = pow(max(bright, 1e-24) / max(sum.y, 1.0), 1.0 / HIGHLIGHT_ORDER);
+    let ev = wanted_ev(level, peak, clamp(u_atmo.observer_and_time.w, 0.0, 1.0));
     let last = textureLoad(held, vec2<i32>(0), 0).r;
     if (!is_finite(ev)) { return vec4<f32>(select(0.0, last, is_finite(last)), 0.0, 0.0, 1.0); }
     // After a cut there is nothing to adapt from. With no scenery in view, assume daylight.
