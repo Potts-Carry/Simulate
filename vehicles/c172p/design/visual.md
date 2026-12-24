@@ -215,6 +215,6 @@ done
 After visual review of both tails in neutral clay and lit PBR, copy the approved
 `c172p_detail.usdc` into `vehicles/c172p/usd/c172p_detail.usdc`, rehash with
 `python3 vehicles/tools/syspack_rehash.py vehicles/c172p`, verify
-`python3 vehicles/tools/syspack_rehash.py --check`, and rebake `d_ecjb.ao` via
-`cargo test -p sim-maplibre --lib regenerate_occlusion_tables -- --ignored` upon
+`python3 vehicles/tools/syspack_rehash.py --check`, and rebake `d_ecjb.ao` and `d_ecjb.light` via
+`cargo test -p sim-maplibre --lib regenerate_light_tables -- --ignored` upon
 landing on `main`.

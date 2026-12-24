@@ -1,13 +1,14 @@
 //! The airframes embedded in the binary: their OpenUSD layers, the ambient occlusion baked
 //! for them ahead of time, and the one composed copy of each that a process shares.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use openusd::ar::AssetBuffer;
 // The Cessna layers are the packages' own bytes, so the binary carries each once.
 use sim_pack::builtin_usd_layers as layer;
 
-use super::{EmbeddedUsdResolver, UsdAircraftAsset, loader};
+use super::{EmbeddedUsdResolver, UsdAircraftAsset, cabin_light, loader};
 use crate::MapAdapterError;
 
 #[cfg(test)]
@@ -23,6 +24,11 @@ const N642SP_OCCLUSION: &[u8] = include_bytes!("builtin/data/n642sp.ao");
 /// Ambient occlusion of [`BuiltinAirframe::DEcjb`], laid out like [`C172_OCCLUSION`].
 #[cfg(not(feature = "web-lazy-hangar"))]
 const D_ECJB_OCCLUSION: &[u8] = include_bytes!("builtin/data/d_ecjb.ao");
+/// Daylight through the cabin windows of [`BuiltinAirframe::N642sp`].
+const N642SP_CABIN_LIGHT: &[u8] = include_bytes!("builtin/data/n642sp.light");
+/// Daylight through the cabin windows of [`BuiltinAirframe::DEcjb`].
+#[cfg(not(feature = "web-lazy-hangar"))]
+const D_ECJB_CABIN_LIGHT: &[u8] = include_bytes!("builtin/data/d_ecjb.light");
 
 /// An airframe the app draws straight from the OpenUSD stage embedded in the binary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -135,6 +141,26 @@ impl BuiltinAirframe {
         }
     }
 
+    /// The daylight in the cabin, traced ahead of time. Only the airframes a pilot sits in
+    /// have it.
+    fn cabin_light(self) -> Result<Option<Cow<'static, [u8]>>, MapAdapterError> {
+        match self {
+            Self::N642sp => Ok(Some(N642SP_CABIN_LIGHT.into())),
+            Self::DEcjb => {
+                #[cfg(not(feature = "web-lazy-hangar"))]
+                {
+                    Ok(Some(D_ECJB_CABIN_LIGHT.into()))
+                }
+                #[cfg(feature = "web-lazy-hangar")]
+                {
+                    super::runtime_packs::runtime_ao_bytes("c172p", "ao/d_ecjb.light")
+                        .map(|table| Some(table.into()))
+                }
+            }
+            Self::C172 | Self::Raketa => Ok(None),
+        }
+    }
+
     /// Composes the stage, taking its occlusion from `baked` or, without one, baking it.
     fn compose(self, baked: Option<&[u8]>) -> Result<UsdAircraftAsset, MapAdapterError> {
         let (root, layers) = self.layers()?;
@@ -148,7 +174,13 @@ impl BuiltinAirframe {
             Self::C172 | Self::Raketa => None,
         };
         let instruments = package.and_then(sim_pack::LoadedSyspack::instrument_pack);
-        loader::load_aircraft(root, resolver, baked, instruments)
+        let mut asset = loader::load_aircraft(root, resolver, baked, instruments)?;
+        if let Some(table) = self.cabin_light()?
+            && !cabin_light::apply(&mut asset.parts, &table)
+        {
+            tracing::error!("the {root} cabin-light table does not fit; the cabin is lit evenly");
+        }
+        Ok(asset)
     }
 
     /// Times this process composed the airframe's stage for [`UsdAircraftAsset::builtin`].

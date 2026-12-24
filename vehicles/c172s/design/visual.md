@@ -165,13 +165,13 @@ and shot hashes with the review. The candidate gate only covers the model.
 After review, copy the approved detail layer into `vehicles/c172s/usd`.
 Include intentional assembly edits separately. Changes to the shared
 instrument definitions require rehashing the instrument package and
-both dependent vehicles. A geometry change also requires a fresh occlusion
-bake. Inspect the resulting diff, especially other fleet tables.
+both dependent vehicles. A geometry change also requires a fresh bake
+of the occlusion and cabin light. Inspect the resulting diff, especially other fleet tables.
 
 ```sh
 python3 vehicles/tools/syspack_rehash.py vehicles/c172s
 python3 vehicles/tools/syspack_rehash.py --check
-cargo test -p sim-maplibre --lib regenerate_occlusion_tables -- --ignored
+cargo test -p sim-maplibre --lib regenerate_light_tables -- --ignored
 cargo test -p sim-pack --lib --test c172p_and_variants
 cargo test -p sim-indicate --lib
 cargo test -p sim-maplibre --lib -- usd_aircraft usd_pass

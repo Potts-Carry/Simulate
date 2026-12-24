@@ -2,11 +2,54 @@
 //! [`P38Skin`]; the few painted parts outside it (wheel wells, coolant and
 //! oil flaps) keep the shader's procedural weathering.
 
+use std::borrow::Cow;
+
 use sim_p38g::{P38Skin, SkinQuery};
 
-use crate::UsdMeshPart;
+use super::assemble_with_occlusion;
 use crate::usd_aircraft::finish::SurfaceDetail;
 use crate::usd_aircraft::skin::{SkinLayout, SkinSample, SkinSource, SkinTexel};
+use crate::usd_aircraft::{UsdAircraftAsset, cabin_light};
+use crate::{MapAdapterError, UsdMeshPart};
+
+/// Compact ambient occlusion table baked ahead of time for the airframe.
+#[cfg(not(feature = "web-lazy-hangar"))]
+const P38G_OCCLUSION: &[u8] = include_bytes!("../builtin/data/p38g.ao");
+/// Daylight through the canopy, traced ahead of time for the same parts.
+#[cfg(not(feature = "web-lazy-hangar"))]
+const P38G_CABIN_LIGHT: &[u8] = include_bytes!("../builtin/data/p38g.light");
+
+/// The shipped occlusion table.
+pub(super) fn occlusion() -> Result<Cow<'static, [u8]>, MapAdapterError> {
+    #[cfg(not(feature = "web-lazy-hangar"))]
+    {
+        Ok(P38G_OCCLUSION.into())
+    }
+    #[cfg(feature = "web-lazy-hangar")]
+    {
+        crate::usd_aircraft::runtime_packs::runtime_ao_bytes("p38g", "ao/p38g.ao").map(Cow::from)
+    }
+}
+
+fn cockpit_light() -> Result<Cow<'static, [u8]>, MapAdapterError> {
+    #[cfg(not(feature = "web-lazy-hangar"))]
+    {
+        Ok(P38G_CABIN_LIGHT.into())
+    }
+    #[cfg(feature = "web-lazy-hangar")]
+    {
+        crate::usd_aircraft::runtime_packs::runtime_ao_bytes("p38g", "ao/p38g.light").map(Cow::from)
+    }
+}
+
+/// Assembles `parts`, lit from the shipped tables.
+pub(super) fn light(parts: Vec<UsdMeshPart>) -> Result<UsdAircraftAsset, MapAdapterError> {
+    let mut asset = assemble_with_occlusion("p38g", parts, Some(&occlusion()?))?;
+    if !cabin_light::apply(&mut asset.parts, &cockpit_light()?) {
+        tracing::error!("the P-38G cabin-light table does not fit; the cockpit is lit evenly");
+    }
+    Ok(asset)
+}
 
 /// The P-38G's bake: 4096 texels a side natively (~4 mm/texel) and 2048 on
 /// single-threaded `wasm32` (4x fewer texels and CPU/GPU bytes), with the

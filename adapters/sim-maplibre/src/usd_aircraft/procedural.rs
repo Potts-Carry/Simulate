@@ -34,20 +34,6 @@ use shapes::{Inside, MeshBuilder};
 /// Compact ambient occlusion table baked ahead of time for the Holybro X500 V2.
 #[cfg(not(feature = "web-lazy-hangar"))]
 const X500_OCCLUSION: &[u8] = include_bytes!("builtin/data/x500.ao");
-/// Compact ambient occlusion table baked ahead of time for the P-38G airframe.
-#[cfg(not(feature = "web-lazy-hangar"))]
-const P38G_OCCLUSION: &[u8] = include_bytes!("builtin/data/p38g.ao");
-
-fn p38g_occlusion() -> Result<Vec<u8>, MapAdapterError> {
-    #[cfg(not(feature = "web-lazy-hangar"))]
-    {
-        Ok(P38G_OCCLUSION.to_vec())
-    }
-    #[cfg(feature = "web-lazy-hangar")]
-    {
-        super::runtime_packs::runtime_ao_bytes("p38g", "ao/p38g.ao")
-    }
-}
 
 fn x500_occlusion() -> Result<Vec<u8>, MapAdapterError> {
     #[cfg(not(feature = "web-lazy-hangar"))]
@@ -142,8 +128,7 @@ impl UsdAircraftAsset {
             apply_p38_bare_metal_unskinned(&mut parts);
         }
         let atlas = p38_dials(&mut parts)?;
-        let baked = p38g_occlusion()?;
-        let mut asset = assemble_with_occlusion("p38g", parts, Some(&baked))?;
+        let mut asset = p38_finish::light(parts)?;
         asset.enclosed_cabin = true;
         asset.display_atlas = Some(Arc::new(atlas));
         asset.uv_flood_lamp_m =
@@ -340,7 +325,7 @@ pub(super) fn p38g_unskinned(use_baked: bool) -> Result<UsdAircraftAsset, MapAda
     let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
     let _ = p38_dials(&mut parts)?;
     let baked = if use_baked {
-        Some(p38g_occlusion()?)
+        Some(p38_finish::occlusion()?)
     } else {
         None
     };

@@ -92,8 +92,8 @@ def syspack_entries(pkg_dir: Path, extra_files: list[tuple[str, Path]]) -> tuple
 def default_specs(root: Path) -> list[tuple[str, str, str, Path, list[tuple[str, Path]]]]:
     ao_dir = root / "adapters/sim-maplibre/src/usd_aircraft/builtin/data"
     return [
-        ("c172p", "c172", "Cessna 172 Skyhawk", root / "vehicles/c172p", [("ao/d_ecjb.ao", ao_dir / "d_ecjb.ao")]),
-        ("p38g", "p38", "Lockheed P-38 Lightning", root / "vehicles/p38g", [("ao/p38g.ao", ao_dir / "p38g.ao")]),
+        ("c172p", "c172", "Cessna 172 Skyhawk", root / "vehicles/c172p", [("ao/d_ecjb.ao", ao_dir / "d_ecjb.ao"), ("ao/d_ecjb.light", ao_dir / "d_ecjb.light")]),
+        ("p38g", "p38", "Lockheed P-38 Lightning", root / "vehicles/p38g", [("ao/p38g.ao", ao_dir / "p38g.ao"), ("ao/p38g.light", ao_dir / "p38g.light")]),
         ("wp3d", "p3", "Lockheed P-3 / WP-3D Orion", root / "vehicles/wp3d", [("ao/wp3d.ao", ao_dir / "wp3d.ao"), ("ao/wp3d.light", ao_dir / "wp3d.light")]),
         ("x500", "x500", "Holybro X500 V2", root / "vehicles/x500", [("ao/x500.ao", ao_dir / "x500.ao")]),
         ("raketa", "raketa", "Raketa", root / "vehicles/raketa", []),

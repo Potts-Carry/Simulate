@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::BuiltinAirframe;
 use crate::usd_aircraft::{cabin_light, occlusion};
 use crate::usd_pass::AircraftLibrary;
-use crate::{OwnshipVisualKind, UsdAircraftAsset};
+use crate::{OwnshipVisualKind, UsdAircraftAsset, UsdMeshPart};
 
 /// The airframes that ship an occlusion table, with the table's file name.
 const BAKED: [(BuiltinAirframe, &str); 3] = [
@@ -141,11 +141,47 @@ fn the_shipped_wp3d_cabin_light_matches_a_fresh_trace() {
     let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
         .unwrap()
         .0;
-    let advice = "run regenerate_wp3d_light_tables if the mesh or the bake changed";
     let table = include_bytes!("data/wp3d.light");
-    assert!(cabin_light::apply(&mut parts, table), "{advice}");
-    let checked = cabin_light::bake::spot_check(&parts, 997);
-    assert!(checked.len() > 500, "{}", checked.len());
+    assert!(cabin_light::apply(&mut parts, table));
+    assert_cabin_light_matches("wp3d.light", &parts, 997);
+}
+
+#[test]
+fn the_shipped_light_of_the_smaller_cabins_matches_a_fresh_trace() {
+    for (airframe, file) in [
+        (BuiltinAirframe::N642sp, "n642sp.light"),
+        (BuiltinAirframe::DEcjb, "d_ecjb.light"),
+    ] {
+        let shipped = UsdAircraftAsset::builtin(airframe).unwrap();
+        assert_cabin_light_matches(file, shipped.parts(), 97);
+    }
+    let p38 = UsdAircraftAsset::p38g().unwrap();
+    assert_cabin_light_matches("p38g.light", p38.parts(), 997);
+}
+
+#[test]
+fn every_cessna_tail_carries_the_light_of_its_cabin() {
+    for asset in [
+        UsdAircraftAsset::embedded_n642sp().unwrap(),
+        UsdAircraftAsset::embedded_c172s_n172sp().unwrap(),
+        UsdAircraftAsset::embedded_c172p_d_ecjb().unwrap(),
+        UsdAircraftAsset::embedded_c172p_n53295().unwrap(),
+    ] {
+        let cabin = asset.parts().iter().filter(|part| part.role.is_cabin());
+        let (mut traced, mut all) = (0_usize, 0_usize);
+        for vertex in cabin.flat_map(|part| &part.vertices) {
+            all += 1;
+            traced += usize::from(vertex.window.to_bytes()[3] == 255);
+        }
+        // A tail's own placards have no counterpart to take their light from.
+        assert!(all > 10_000 && traced * 50 >= all * 49, "{traced} of {all}");
+    }
+}
+
+/// Compares the light `parts` carry with a fresh trace at one cabin vertex in `every`.
+fn assert_cabin_light_matches(file: &str, parts: &[UsdMeshPart], every: usize) {
+    let checked = cabin_light::bake::spot_check(parts, every);
+    assert!(checked.len() > 500, "{file}: {}", checked.len());
     // The table is smoothed along each surface, so single vertices differ a little: judge
     // that by how far apart the light at unrelated places of the cabin is.
     let mean = |pairs: &mut dyn Iterator<Item = (f32, f32)>| {
@@ -156,7 +192,8 @@ fn the_shipped_wp3d_cabin_light_matches_a_fresh_trace() {
     let unrelated = mean(&mut checked.iter().zip(elsewhere).map(|(a, b)| (a.0, b.1)));
     assert!(
         apart < 0.2 * unrelated,
-        "mean difference {apart} against {unrelated} between unrelated places; {advice}"
+        "{file}: mean difference {apart} against {unrelated} between unrelated places; \
+         regenerate the light tables if the mesh or the trace changed"
     );
 }
 
@@ -192,8 +229,8 @@ fn a_table_of_another_size_is_refused_and_the_airframe_baked() {
 }
 
 #[test]
-#[ignore = "rewrites compact builtin/data/*.ao (leaving legacy c172.ao untouched)"]
-fn regenerate_occlusion_tables() {
+#[ignore = "rewrites builtin/data/*.{ao,light} of the C172S, C172P and P-38G"]
+fn regenerate_light_tables() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/usd_aircraft/builtin/data");
     for (airframe, file) in [
         (BuiltinAirframe::N642sp, "n642sp.ao"),
@@ -202,8 +239,12 @@ fn regenerate_occlusion_tables() {
         let asset = airframe.compose(None).unwrap();
         let table = occlusion::baked_table_compact(asset.parts());
         std::fs::write(dir.join(file), table).unwrap();
+        let table = cabin_light::bake::table(asset.parts());
+        std::fs::write(dir.join(file).with_extension("light"), table).unwrap();
     }
     let p38 = crate::usd_aircraft::procedural::p38g_unskinned(false).unwrap();
     let table = occlusion::baked_table_compact(p38.parts());
     std::fs::write(dir.join("p38g.ao"), table).unwrap();
+    let table = cabin_light::bake::table(p38.parts());
+    std::fs::write(dir.join("p38g.light"), table).unwrap();
 }
