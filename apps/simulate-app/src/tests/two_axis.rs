@@ -214,7 +214,9 @@ impl TwoAxis {
                 .iter()
                 .map(|other| (other.ident.clone(), other.age_s))
                 .collect(),
-            servos_ready: readings.servos.ready,
+            servos_ready: [readings.servos.roll, readings.servos.pitch]
+                .iter()
+                .all(|servo| servo.is_some_and(|servo| servo.ready)),
             station,
             runway: readings.antenna.runway,
             surface_free,

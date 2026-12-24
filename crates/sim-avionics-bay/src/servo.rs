@@ -10,6 +10,9 @@ pub struct ServoDemand {
     pub pitch: Option<AxisDemand>,
     /// The trim motor takes the load off the pitch servo.
     pub auto_trim: bool,
+    /// The yaw damper is to work. The aircraft flies it, as it flies the attitudes; one
+    /// without a yaw servo leaves it.
+    pub yaw_damper: bool,
     /// The buttons the crew holds on the yoke.
     pub yoke: YokeButtons,
 }
@@ -47,13 +50,30 @@ pub enum TrimSwitch {
     NoseDown,
 }
 
-/// What the servos tell the avionics.
+/// What the servos tell the avionics, axis by axis: `None` where no such servo is fitted.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ServoReport {
-    /// They are fitted, powered and able to engage.
+    /// The roll servo.
+    pub roll: Option<ServoState>,
+    /// The pitch servo.
+    pub pitch: Option<ServoState>,
+    /// The servo of the yaw damper.
+    pub yaw: Option<ServoState>,
+    /// The motor of the pitch trim.
+    pub trim: Option<ServoState>,
+}
+
+/// How one servo is. The default is one without power.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ServoState {
+    /// It has power, has tested itself and can engage. Where the crew takes the power
+    /// away with a button of the aircraft's own, the signal of that button reads pressed
+    /// in every reading in which this is false for it: avionics tell a disconnection by
+    /// hand from a loss by that.
     pub ready: bool,
-    /// Steady effort of the pitch servo as a share of its limit, nose up positive.
-    pub pitch_effort: f64,
-    /// The pitch trim has failed.
-    pub trim_failed: bool,
+    /// It has failed.
+    pub failed: bool,
+    /// Steady effort as a share of the servo's limit, to the right or nose up positive.
+    /// `None` where nothing measures it.
+    pub effort: Option<f64>,
 }

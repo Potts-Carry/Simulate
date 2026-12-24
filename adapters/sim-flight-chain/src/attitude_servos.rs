@@ -6,7 +6,7 @@ use aviate_core::math::Quaternion;
 use aviate_core::types::NormalizedThrust;
 use aviate_hal_io::SystemCommand;
 use glam::{DQuat, EulerRot};
-use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, TrimSwitch};
+use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, ServoState, TrimSwitch};
 use sim_core::ControlInputs;
 
 use crate::{C172Board, ServoShares, servo_controls};
@@ -95,11 +95,20 @@ impl AttitudeServos {
     #[must_use]
     pub fn report(&self, board: &C172Board) -> ServoReport {
         let controller = board.controller();
-        ServoReport {
+        let servo = ServoState {
             ready: controller.is_ready() || controller.is_armed(),
-            pitch_effort: self.effort,
-            // Nothing in the simulated motor breaks.
-            trim_failed: false,
+            // Nothing in the simulated motors breaks.
+            failed: false,
+            effort: None,
+        };
+        ServoReport {
+            roll: Some(servo),
+            pitch: Some(ServoState {
+                effort: Some(self.effort),
+                ..servo
+            }),
+            yaw: None,
+            trim: Some(servo),
         }
     }
 }

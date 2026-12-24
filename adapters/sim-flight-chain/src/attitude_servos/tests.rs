@@ -50,8 +50,17 @@ impl Flown {
             hands,
         };
         flown.fly(10.0, &ServoDemand::default());
-        assert!(flown.servos.report(&flown.board).ready);
+        assert!(flown.can_engage());
         flown
+    }
+
+    /// Whether every servo the aircraft has is ready and none has failed.
+    fn can_engage(&self) -> bool {
+        let report = self.servos.report(&self.board);
+        let fitted = [report.roll, report.pitch, report.trim];
+        fitted
+            .iter()
+            .all(|servo| servo.is_some_and(|servo| servo.ready && !servo.failed))
     }
 
     fn fly(&mut self, seconds: f64, asked: &ServoDemand) {
@@ -97,7 +106,7 @@ fn both(bank_deg: f64, pitch_deg: f64) -> ServoDemand {
         roll: clutched_in(bank_deg),
         pitch: clutched_in(pitch_deg),
         auto_trim: true,
-        yoke: YokeButtons::default(),
+        ..ServoDemand::default()
     }
 }
 
@@ -108,6 +117,24 @@ fn the_aircraft_flies_the_attitude_asked_for() {
     let [bank, pitch] = flown.bank_pitch();
     assert!((bank - 15.0).abs() < 1.5, "{bank} degrees of bank");
     assert!((pitch - 4.0).abs() < 1.5, "{pitch} degrees nose up");
+}
+
+/// The aircraft has no yaw servo: it says so, and one asked for changes nothing.
+#[test]
+fn a_yaw_damper_asked_of_an_aircraft_without_one_is_left() {
+    let flown = |yaw_damper| {
+        let mut flown = Flown::new();
+        let turn = ServoDemand {
+            yaw_damper,
+            ..both(15.0, 4.0)
+        };
+        flown.fly(5.0, &turn);
+        let report = flown.servos.report(&flown.board);
+        assert_eq!(report.yaw, None);
+        assert!(flown.can_engage());
+        flown.bank_pitch().map(f64::to_bits)
+    };
+    assert_eq!(flown(true), flown(false));
 }
 
 /// Without power the aeroplane slows down, and the nose gets heavy.
@@ -122,7 +149,8 @@ fn the_trim_motor_takes_the_load_off_the_pitch_servo() {
         };
         flown.fly(60.0, &glide);
         let held = servo_controls(flown.board.last_command()).pitch;
-        (held, flown.servos.report(&flown.board).pitch_effort)
+        let pitch = flown.servos.report(&flown.board).pitch;
+        (held, pitch.and_then(|servo| servo.effort).unwrap())
     };
     let (untrimmed, _) = slowed_down(false);
     assert!(untrimmed > TRIM_FROM, "{untrimmed} of the servo's limit");
