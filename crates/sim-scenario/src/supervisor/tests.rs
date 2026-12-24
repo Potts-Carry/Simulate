@@ -43,14 +43,12 @@ fn sample_airport() -> AirportSurfaceGraph {
 }
 
 #[test]
-fn radio_belief_filters_out_of_range_traffic_while_preserving_truth() {
+fn belief_holds_only_the_traffic_that_was_heard() {
     let mut sup = SimSupervisor::new().unwrap();
     sup.set_time_scale(SimTimeScale::Warp(4.0));
     assert_eq!(sup.time_scale().factor(), 4.0);
     sup.set_viewport_mode(OperatorViewportMode::VolumetricScene);
     sup.set_radio_policy(RadioBeliefPolicy {
-        adsb_range_m: 50_000.0,
-        short_range_radio_m: 5_000.0,
         receive_weather: true,
         receive_notices: true,
     });
@@ -58,7 +56,7 @@ fn radio_belief_filters_out_of_range_traffic_while_preserving_truth() {
     let own = GeodeticPosition::wgs84(39.13, -75.47, 500.0);
     let plane = LocalTangentPlane::new(own).unwrap();
 
-    // Near drone at 2 km (within 5 km Remote ID range) and far drone at 12 km (beyond 5 km).
+    // One drone 2 km away that the receiver hears, and one at 12 km that it does not.
     let near_pos = plane.to_geodetic(Ned {
         north_m: 2_000.0,
         east_m: 0.0,
@@ -99,12 +97,12 @@ fn radio_belief_filters_out_of_range_traffic_while_preserving_truth() {
 
     let own_ecef = geodetic_to_ecef(&Geodetic::from_degrees(39.13, -75.47, 500.0));
     sup.sync_belief(
-        own_ecef,
         SimInstant::START,
         UtcTime::from_unix_seconds(1_780_000_000.0),
+        |_, there| geodetic_to_ecef(there).distance(own_ecef) < 5_000.0,
     );
 
-    // Truth sees both targets; single-copy operator belief sees only the in-range target.
+    // Truth sees both targets; single-copy operator belief sees only the one it heard.
     assert_eq!(sup.truth_world().surveillance.snapshots().count(), 2);
     let op = sup.operator_view();
     assert_eq!(op.viewport_mode, OperatorViewportMode::VolumetricScene);

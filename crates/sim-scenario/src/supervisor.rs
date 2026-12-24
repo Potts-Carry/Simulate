@@ -2,7 +2,7 @@
 //! and `simulator.sokoly.app`) and the simulator-only [`SimSupervisor`].
 //!
 //! Real flight and simulated flight read the exact same [`OperatorBeliefView`]:
-//! delayed/range-limited avionics belief ([`world::MovingWorld`]), published
+//! avionics belief that holds what the radios received ([`world::MovingWorld`]), published
 //! non-moving aeronautical baseline ([`flightbag::EditionManifest`]) and the
 //! active [`OperatorViewportMode`]. Simulator-only "god-mode" powers — time
 //! warp, omniscient physical truth weather/traffic/TFR injection, radio-link
@@ -11,18 +11,14 @@
 
 use crate::error::ScenarioError;
 use flightbag::{AirportSurfaceGraph, EditionManifest, RunwayDesignator};
-use glam::DVec3;
 use sim_core::{SimInstant, VehicleState};
-use sim_geo::{Geodetic, UtcTime, ecef_to_geodetic};
+use sim_geo::{Geodetic, UtcTime};
 use world::notices::{FacilityKey, RunwayKey};
 use world::surveillance::{
-    AddressNamespace, DeliveryPath, EmitterCategory, ObservationOrigin, ObservationTime,
-    PositionObservation, ProducerInstanceId, SourceRef, TimeBasis, TrackSnapshot,
-    TrafficObservation,
+    DeliveryPath, ObservationOrigin, ObservationTime, PositionObservation, ProducerInstanceId,
+    SourceRef, TimeBasis, TrackSnapshot, TrafficObservation,
 };
-use world::{
-    DecimalYear, GeodeticPosition, LocalTangentPlane, MovingWorld, MovingWorldConfig, WorldInstant,
-};
+use world::{DecimalYear, MovingWorld, MovingWorldConfig, WorldInstant};
 
 #[cfg(test)]
 mod tests;
@@ -87,13 +83,9 @@ pub struct OperatorBeliefView<'a> {
     pub viewport_mode: OperatorViewportMode,
 }
 
-/// Range and datalink reception policy projecting physical truth into avionics belief.
+/// Which broadcast products reach the avionics as they stand in the physical truth.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RadioBeliefPolicy {
-    /// Maximum horizontal reception range for ADS-B / UAT / TIS-B / radar tracks, meters.
-    pub adsb_range_m: f64,
-    /// Maximum horizontal reception range for short-range FLARM / Remote ID tracks, meters.
-    pub short_range_radio_m: f64,
     /// Whether FIS-B / network weather products replicate from truth to belief.
     pub receive_weather: bool,
     /// Whether TFR / closure / SUA operational notices replicate from truth to belief.
@@ -103,8 +95,6 @@ pub struct RadioBeliefPolicy {
 impl Default for RadioBeliefPolicy {
     fn default() -> Self {
         Self {
-            adsb_range_m: 150_000.0,
-            short_range_radio_m: 15_000.0,
             receive_weather: true,
             receive_notices: true,
         }
@@ -218,9 +208,17 @@ impl SimSupervisor {
         }
     }
 
-    /// Synchronizes `belief_world` from `truth_world` at `ownship_ecef` and `now`,
-    /// applying radio reception ranges and expiring stale tracks/notices.
-    pub fn sync_belief(&mut self, ownship_ecef: DVec3, now: SimInstant, start_utc: UtcTime) {
+    /// Synchronizes `belief_world` from `truth_world` at `now` and expires stale tracks and
+    /// notices.
+    ///
+    /// `hears` says whether the aircraft's own receiver has just picked up a report of the
+    /// track, which is at the given place. Tracks it does not hear of stay as they were.
+    pub fn sync_belief(
+        &mut self,
+        now: SimInstant,
+        start_utc: UtcTime,
+        hears: impl FnMut(&TrackSnapshot, &Geodetic) -> bool,
+    ) {
         let elapsed_s = now.duration_since(SimInstant::START).as_seconds().max(0.0);
         let raw_now_us = (elapsed_s * 1_000_000.0) as u64;
         let now_us = self
@@ -239,9 +237,7 @@ impl SimSupervisor {
             self.belief_world.notices = self.truth_world.notices.clone();
         }
 
-        let own_geo = ecef_to_geodetic(ownship_ecef);
-        let own_world = own_geo.to_world_position();
-        self.project_surveillance_belief(own_world, now_us);
+        self.project_surveillance_belief(now_us, hears);
         let mut delta_seen = false;
         let _belief_adv = self.belief_world.advance(world_now, |_| {
             delta_seen = true;
@@ -296,34 +292,27 @@ impl SimSupervisor {
         Ok(VehicleState::level_flight(&pos, spot.heading_rad, 0.0))
     }
 
-    fn project_surveillance_belief(&mut self, ownship: GeodeticPosition, now_us: u64) {
-        let Ok(plane) = LocalTangentPlane::new(ownship) else {
-            return;
-        };
+    fn project_surveillance_belief(
+        &mut self,
+        now_us: u64,
+        mut hears: impl FnMut(&TrackSnapshot, &Geodetic) -> bool,
+    ) {
         let mut changed = false;
         for handle in self.truth_world.surveillance.snapshots() {
             let track = handle.snapshot();
             let Some(pos_field) = track.position.as_ref() else {
                 continue;
             };
-            let max_range = if is_short_range_track(track) {
-                self.radio_policy.short_range_radio_m
-            } else {
-                self.radio_policy.adsb_range_m
-            };
             let alt_m = track
                 .geometric_altitude_ft
                 .or(track.pressure_altitude_ft)
                 .map_or(0.0, |a| f64::from(a.value) * METRES_PER_FOOT);
-            let track_geo = GeodeticPosition::wgs84(
+            let place = Geodetic::from_degrees(
                 pos_field.value.latitude_deg,
                 pos_field.value.longitude_deg,
                 alt_m,
             );
-            let Ok(ned) = plane.to_ned(track_geo) else {
-                continue;
-            };
-            if ned.north_m.hypot(ned.east_m) <= max_range {
+            if hears(track, &place) {
                 let obs = snapshot_to_observation(track, pos_field.provenance.origin, now_us);
                 let _res = self.belief_world.surveillance.ingest(obs, |_| {
                     changed = true;
@@ -334,15 +323,6 @@ impl SimSupervisor {
             self.belief_surveillance_revision = self.belief_surveillance_revision.wrapping_add(1);
         }
     }
-}
-
-fn is_short_range_track(track: &TrackSnapshot) -> bool {
-    matches!(
-        track.key.namespace,
-        AddressNamespace::SelfAssigned | AddressNamespace::AdsbNonIcao
-    ) || track
-        .emitter_category
-        .is_some_and(|cat| cat.value == EmitterCategory::UncrewedAircraft)
 }
 
 fn snapshot_to_observation(

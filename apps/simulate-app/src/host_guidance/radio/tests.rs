@@ -19,7 +19,7 @@ impl RadarSurface for Lowland {
 }
 
 /// An aircraft heading north with its wings level in still air.
-fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
+pub(super) fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
     Ether {
         listener: Listener {
             at: SimInstant::default(),
@@ -36,11 +36,12 @@ fn at(lat: f64, lon: f64, msl: f64) -> Ether<'static> {
             surface: &Lowland,
             utc: UtcTime::from_unix_seconds(1_780_000_000.0),
         },
+        pressure_altitude_m: Some(msl),
     }
 }
 
 /// `ether` a while later, by which the aircraft has turned left through `turn_deg`.
-fn turned(mut ether: Ether<'static>, after_s: f64, turn_deg: f64) -> Ether<'static> {
+pub(super) fn turned(mut ether: Ether<'static>, after_s: f64, turn_deg: f64) -> Ether<'static> {
     let wait = TickSpan::from_ticks((after_s * TICKS_PER_SECOND as f64) as u64);
     ether.listener.at = ether.listener.at.advanced(wait);
     ether.listener.heading_rad -= turn_deg.to_radians();
@@ -177,8 +178,9 @@ fn the_distance_follows_nav1_and_no_other_set() {
     stack.command(Command::Select);
     stack.command(Command::Tune(3));
     assert_eq!(indications(&mut stack, eno).dme, Some(near));
-    stack.command(Command::Select);
-    stack.command(Command::Select);
+    for _ in 0..3 {
+        stack.command(Command::Select);
+    }
     stack.command(Command::Tune(3));
     assert_ne!(indications(&mut stack, eno).dme, Some(near));
 }

@@ -27,7 +27,13 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
             .count(),
         15
     );
-    for input in [Input::Nav1, Input::Nav2, Input::Adf, Input::Dme] {
+    for input in [
+        Input::Nav1,
+        Input::Nav2,
+        Input::Adf,
+        Input::Dme,
+        Input::Transponder,
+    ] {
         assert!(
             asset
                 .parts()

@@ -372,13 +372,16 @@ def radio_stack(assembly, part, radios):
         ("xpdr", 0.052),
         ("dme", 0.048),
     )
-    powered = dict(zip(("nav1", "nav2", "adf", "dme"), radios, strict=True))
+    powered = dict(zip(("nav1", "nav2", "adf", "xpdr", "dme"), radios, strict=True))
     for kind, h in rows:
         z -= h / 2
         receiver = powered.get(kind)
         if receiver:
             screen = FASCIA + f"/Radios/{receiver.capitalize()}"
-            assembly.display(screen, (x - 0.004, 0.581, z + h * 0.165), 0.118, 0.015)
+            if kind == "xpdr":
+                assembly.display(screen, (x - 0.006, 0.581, z + 0.010), 0.094, 0.0125)
+            else:
+                assembly.display(screen, (x - 0.004, 0.581, z + h * 0.165), 0.118, 0.015)
             assembly.instruments[screen] = {"profile": "nav-radio", "receiver": receiver}
         part("Radio").box((x, 0.594, z), (0.165, 0.017, h - 0.0022), 0.003, bevel=0.0014)
         # Subtle brushed faceplate divider rail between vintage Silver Crown / ARC trays.
@@ -418,9 +421,6 @@ def radio_stack(assembly, part, radios):
         elif kind == "xpdr":
             # Vintage KT-76A / RT-359A transponder with 4 mechanical squawk knobs & reply jewel.
             part("DisplayOff").box((x - 0.006, 0.5845, z + 0.010), (0.098, 0.005, 0.015), 0.002)
-            assembly.display(
-                FASCIA + "/Placards/RadioXpdr", (x - 0.006, 0.581, z + 0.010), 0.070, 0.009, "XPDR"
-            )
             # Four mechanical octal squawk tuning knobs along the bottom.
             for i in range(4):
                 kx = x - 0.036 + i * 0.020

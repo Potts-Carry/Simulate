@@ -1,0 +1,22 @@
+[package]
+name = "sim-transponder"
+description = "Transponders, the ground radars that question them, and the position broadcasts of other aircraft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam = { workspace = true }
+libm = { workspace = true }
+sim-geo = { workspace = true }
+sim-rf = { workspace = true }
+sim-spacetime = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+sim-atmosphere = { workspace = true }
+sim-scenery = { workspace = true }

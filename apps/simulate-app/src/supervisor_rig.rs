@@ -9,6 +9,7 @@ use sim_scenery::{
     AerodromeId, AirportIdx, AirportRecord, CatalogVerticalDatum, LandingRunwayGeometry,
     OsmAerodromeDiagram,
 };
+use sim_transponder::BroadcastReceiver;
 use world::GeodeticPosition;
 
 use airport::{AirportGraphs, featured_idx};
@@ -49,11 +50,13 @@ pub struct SupervisorRig {
     vehicle_cameras: Vec<VirtualCameraSpec>,
     /// Surveillance track IDs originating from [`crate::npc_fleet::NpcFleet`] transponders.
     npc_track_ids: std::collections::HashSet<u64>,
+    /// The receiver aboard for what other aircraft broadcast.
+    traffic_receiver: BroadcastReceiver,
 }
 
 impl SupervisorRig {
     /// Creates a supervisor seeded with OpenStreetMap diagrams (`KDOV`, `47N`, `KEWR`)
-    /// and radio reception limits.
+    /// and a receiver that has heard nobody yet.
     ///
     /// # Errors
     ///
@@ -61,8 +64,6 @@ impl SupervisorRig {
     pub fn new() -> Result<Self, AppSimError> {
         let mut supervisor = SimSupervisor::new()?;
         supervisor.set_radio_policy(RadioBeliefPolicy {
-            adsb_range_m: 120_000.0,
-            short_range_radio_m: 15_000.0,
             receive_weather: true,
             receive_notices: true,
         });
@@ -86,6 +87,7 @@ impl SupervisorRig {
             camera_suite: None,
             vehicle_cameras: Vec::new(),
             npc_track_ids: std::collections::HashSet::new(),
+            traffic_receiver: BroadcastReceiver::default(),
         })
     }
 

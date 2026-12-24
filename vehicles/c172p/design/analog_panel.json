@@ -4,7 +4,7 @@
     "bottom_center": {"profile": "slaved-hsi", "receiver": "NAV1"},
     "bottom_left": {"profile": "turn-coordinator"}
   },
-  "radios": ["NAV1", "NAV2", "ADF", "DME"],
+  "radios": ["NAV1", "NAV2", "ADF", "XPDR", "DME"],
   "navigation": [
     {"slot": "nav_1", "profile": "vor-ils", "receiver": "NAV1", "offset_m": [0.19, 0.045]},
     {"slot": "nav_2", "profile": "vor-loc", "receiver": "NAV2", "offset_m": [0.19, -0.045]},

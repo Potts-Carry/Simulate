@@ -1,6 +1,6 @@
-//! The radio stack of the panel: two navigation receivers, a direction finder, and a
-//! distance measuring set and marker lamps that need no tuning. Each receiver keeps its own
-//! frequency and OBS. None of them changes the GPS leg or commands the autopilot.
+//! The radio stack of the panel: two navigation receivers, a direction finder, a transponder,
+//! and a distance measuring set and marker lamps that need no tuning. Each receiver keeps its
+//! own frequency and OBS. None of them changes the GPS leg or commands the autopilot.
 
 use sim_core::analog::{DirectionFinder, Distance, MarkerLamps, Panel, Receiver, Sense, Tuning};
 use sim_geo::geodetic_to_ecef;
@@ -15,9 +15,11 @@ use sim_scenery::LandingRunwayGeometry;
 use sim_spacetime::SimInstant;
 
 use super::{StandInPilotageHost, runway_nav};
+use crate::error::AppSimError;
 
 #[cfg(test)]
 mod tests;
+mod transponder;
 
 /// Channels a coarse step of the tuning knob spans.
 const COARSE_STEPS: i16 = 20;
@@ -27,19 +29,22 @@ const ADF_KHZ: core::ops::RangeInclusive<i32> = 200..=1_799;
 /// A knob or key action directed to the active receiver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Switch the controls from NAV1 to NAV2, on to the ADF, and back.
+    /// Switch the controls from NAV1 to NAV2, on to the ADF and the transponder, and back.
     Select,
     /// Step by a signed number of 50 kHz channels, or 1 kHz on the ADF, where a coarse step
-    /// is 10 kHz.
+    /// is 10 kHz. On the transponder a coarse step turns the first digit of the code and a
+    /// fine one the second.
     Tune(i16),
-    /// Step the OBS in degrees.
+    /// Step the OBS in degrees. On the transponder a step of 10 turns the third digit and a
+    /// step of 1 the fourth.
     Course(i16),
     /// Tune the nearest received VOR once and select its inbound course. On the ADF, tune
-    /// the strongest beacon.
+    /// the strongest beacon. On the transponder, select the code for visual flight.
     Vor,
-    /// Tune the nearest received front-course localizer once.
+    /// Tune the nearest received front-course localizer once. On the transponder, turn the
+    /// function switch on.
     Loc,
-    /// Center on the present inbound course.
+    /// Center on the present inbound course. On the transponder, press the ident button.
     Direct,
     /// Explicitly follow the simulated landing runway.
     Training,
@@ -51,6 +56,8 @@ pub enum Command {
 pub(crate) struct Ether<'a> {
     pub(crate) listener: Listener,
     pub(crate) scene: RfScene<'a>,
+    /// Pressure altitude that the encoder aboard senses, metres.
+    pub(crate) pressure_altitude_m: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -251,12 +258,14 @@ enum Active {
     First,
     Second,
     Finder,
+    Transponder,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Stack {
     channels: [Channel; 2],
     finder: Finder,
+    transponder: transponder::Head,
     active: Active,
 }
 
@@ -269,6 +278,7 @@ impl Default for Stack {
                 seek: true,
                 pointer: None,
             },
+            transponder: transponder::Head::default(),
             active: Active::default(),
         }
     }
@@ -281,7 +291,8 @@ impl Stack {
             self.active = match self.active {
                 Active::First => Active::Second,
                 Active::Second => Active::Finder,
-                Active::Finder => Active::First,
+                Active::Finder => Active::Transponder,
+                Active::Transponder => Active::First,
             };
             return;
         }
@@ -289,6 +300,7 @@ impl Stack {
             Active::First => first.command(command),
             Active::Second => second.command(command),
             Active::Finder => self.finder.command(command),
+            Active::Transponder => self.transponder.command(command),
         }
     }
 
@@ -299,7 +311,7 @@ impl Stack {
         panel: &mut Panel,
         ether: Ether<'_>,
         training: Option<Receiver>,
-    ) -> Result<(), NavaidError> {
+    ) -> Result<(), AppSimError> {
         let active = self.active;
         let [first, second] = &mut self.channels;
         panel.receivers = [
@@ -314,6 +326,9 @@ impl Stack {
             middle: lit.middle,
             inner: lit.inner,
         };
+        panel.transponder = self
+            .transponder
+            .read(&ether, active == Active::Transponder)?;
         Ok(())
     }
 }
@@ -331,7 +346,7 @@ impl StandInPilotageHost {
         panel: &mut Panel,
         ether: Ether<'_>,
         runway: Option<&LandingRunwayGeometry>,
-    ) -> Result<(), NavaidError> {
+    ) -> Result<(), AppSimError> {
         let geo = ether.listener.position;
         let variation = panel.variation_rad.unwrap_or_default();
         let training = self

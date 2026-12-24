@@ -68,7 +68,7 @@ def radio_stack(assembly, part, fascia, radios):
     x = 0.088
     part("HardRubber").box((x, 0.606, 0.179), (0.172, 0.016, 0.336), 0.005, 3)
     z = 0.342
-    powered = dict(zip((2, 3, 4, 6), radios, strict=True))
+    powered = dict(zip((2, 3, 4, 5, 6), radios, strict=True))
     for row, h in enumerate((0.034, 0.058, 0.052, 0.052, 0.035, 0.040, 0.041)):
         z -= h / 2
         part("Radio").box((x, 0.594, z), (0.165, 0.017, h - 0.0022), 0.003, 3, bevel=0.0014)
@@ -83,7 +83,10 @@ def radio_stack(assembly, part, fascia, radios):
         receiver = powered.get(row)
         if receiver:
             screen = fascia + f"/Radios/{receiver.capitalize()}"
-            assembly.display(screen, (x - 0.005, 0.581, z + h * 0.163), 0.117, 0.014)
+            # The transponder's window shares its tray with the reply jewel and the IDT key.
+            width = 0.099 if row == 5 else 0.117
+            shift = 0.002 if row == 5 else 0.005
+            assembly.display(screen, (x - shift, 0.581, z + h * 0.163), width, width * 0.12)
             assembly.instruments[screen] = {"profile": "nav-radio", "receiver": receiver}
         if row in (2, 3):
             assembly.display(
@@ -93,8 +96,8 @@ def radio_stack(assembly, part, fascia, radios):
                 0.009,
                 receiver,
             )
-        elif row in (1, 5):
-            label = "GPS   NAV   COM" if row == 1 else "XPDR"
+        elif row == 1:
+            label = "GPS   NAV   COM"
             assembly.display(
                 fascia + f"/Placards/Radio{row}",
                 (x - 0.005, 0.581, z + h * 0.160),

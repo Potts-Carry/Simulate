@@ -58,6 +58,7 @@ sim-navaids = { workspace = true }
 sim-radar = { workspace = true }
 sim-render = { workspace = true }
 sim-rf = { workspace = true }
+sim-transponder = { workspace = true }
 sim-scenario = { workspace = true, default-features = true }
 sim-scenery = { workspace = true }
 sim-weather = { workspace = true }

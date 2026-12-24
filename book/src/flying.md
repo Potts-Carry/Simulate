@@ -95,7 +95,7 @@ show the selected magnetic course.
 
 | Keys | Function |
 |---|---|
-| `F9` | Select NAV1, NAV2 or the ADF |
+| `F9` | Select NAV1, NAV2, the ADF or the transponder |
 | `F1` / `F2` | Decrease or increase frequency by 1 MHz, on the ADF by 10 kHz |
 | `Page Down` / `Page Up` | Decrease or increase frequency by 50 kHz, on the ADF by 1 kHz |
 | `F3` / `F4` | Turn the course selector (OBS) left or right by 10° |
@@ -132,6 +132,28 @@ beacon. The pointer rests at the 3 o'clock position without a signal, dips
 towards the low wing in a turn and wavers more with distance. The three
 lamps on the audio panel flash as you cross marker beacons: blue for the
 outer, amber for the middle and white for the inner marker.
+
+The transponder (XPDR) answers the approach radars of the airports
+around you. With it selected, the same keys do other work:
+
+| Keys | Function of the transponder |
+|---|---|
+| `F1` / `F2` | First digit of the code |
+| `Page Down` / `Page Up` | Second digit |
+| `F3` / `F4` | Third digit |
+| `Home` / `End` | Fourth digit |
+| `F10` | Set 1200, the code for visual flight in the United States |
+| `F11` | Turn the function switch: off, `SBY`, `ON`, `ALT` |
+| `F12` | Send the identification pulse for 18 seconds |
+
+Its window shows the function, in `ALT` the pressure altitude in hundreds
+of feet, and the code. `R` flashes with every answer: once in about five
+seconds for each radar that reaches you. It stays dark where hills or the
+horizon hide you from all of them.
+
+Traffic appears on the displays only after your receiver has heard it.
+Aircraft report their position by radio, so one behind a mountain or far
+below the horizon stays unseen until its signal arrives.
 
 What you receive depends on the radio path. Terrain, distance and the
 horizon hide a station from a low aircraft. A localizer whose opposite

@@ -81,6 +81,37 @@ pub struct MarkerLamps {
     pub inner: bool,
 }
 
+/// Position of a transponder's function switch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransponderMode {
+    /// Without power.
+    #[default]
+    Off,
+    /// Warm, and silent.
+    Standby,
+    /// Answers radars with its code.
+    On,
+    /// Answers them with its code and the pressure altitude.
+    Altitude,
+}
+
+/// What a transponder's head shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TransponderHead {
+    /// Position of the function switch.
+    pub mode: TransponderMode,
+    /// Whether the tuning controls address this set.
+    pub selected: bool,
+    /// The four digits it answers with, each from 0 to 7.
+    pub code: [u8; 4],
+    /// Pressure altitude it reports, in hundreds of feet.
+    pub flight_level: Option<i16>,
+    /// The lamp of a set that is just answering a radar.
+    pub replying: bool,
+    /// Whether the identification pulse goes along with the replies.
+    pub identifying: bool,
+}
+
 /// What an aircraft senses of itself and the air and ground around it, for the
 /// gauges that no gyro or radio drives. An absent reading shows as a parked
 /// hand or a flag.
@@ -122,6 +153,8 @@ pub struct Panel {
     pub dme: Option<Distance>,
     /// Marker beacon lamps.
     pub markers: MarkerLamps,
+    /// The transponder.
+    pub transponder: TransponderHead,
     /// Readings of the airframe, the air and the ground.
     pub airframe: Airframe,
 }

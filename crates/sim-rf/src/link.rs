@@ -1,4 +1,4 @@
-//! One-way links: a transmitter on the ground, a receiver in the air.
+//! One-way links, from one antenna to another.
 
 use sim_geo::{Geodetic, geodetic_to_ecef};
 use world_propagation::p526::{DEFAULT_EFFECTIVE_EARTH_RADIUS_M, DeltaBullington, ProfilePath};
@@ -18,10 +18,13 @@ const REFERENCE_TEMPERATURE_K: f64 = 290.0;
 /// Ground between neighbouring samples of a terrain profile, metres, on paths short
 /// enough for [`MOST_SAMPLES`] of them.
 const SAMPLE_SPACING_M: f64 = 400.0;
-/// Fewest and most stretches a path's terrain is cut into.
-const FEWEST_SAMPLES: f64 = 4.0;
+/// Fewest and most stretches a path's terrain is cut into. A drone's link of a kilometre gets
+/// a sample every 25 m, which finds the hill it flies behind.
+const FEWEST_SAMPLES: f64 = 40.0;
 /// See [`FEWEST_SAMPLES`]. At 300 km the samples stand 1 km apart.
 const MOST_SAMPLES: f64 = 300.0;
+/// Least height of an aircraft's antenna over the ground, metres: it stands on wheels.
+const ON_WHEELS_M: f64 = 1.0;
 /// Shortest path with a loss of its own, metres; an antenna this near is in plain sight.
 const NEAREST_M: f64 = 50.0;
 
@@ -38,29 +41,80 @@ pub fn receiver_noise_dbm(bandwidth_hz: f64, noise_figure_db: f64) -> f64 {
     to_db(BOLTZMANN_J_K * REFERENCE_TEMPERATURE_K * bandwidth_hz) + 30.0 + noise_figure_db
 }
 
-/// Loss that the ground adds to empty space between the top of a mast `mast_m` high at `foot`
-/// and `to`, dB: hills in the way, the bulge of the Earth, and ground close enough under a low
-/// antenna to spoil the wave.
+/// Where an antenna stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Antenna {
+    /// On a mast that stands on the scene's own ground, whatever height its foot gives.
+    /// Charts and terrain data disagree by metres.
+    Mast {
+        /// Foot of the mast.
+        foot: Geodetic,
+        /// Height of the antenna over the ground, metres.
+        height_m: f64,
+    },
+    /// On an aircraft at this height, or on its wheels if the scene's ground is higher.
+    Aloft(Geodetic),
+}
+
+impl Antenna {
+    /// Its place; that of a mast is its foot.
+    fn place(&self) -> &Geodetic {
+        match self {
+            Self::Mast { foot, .. } => foot,
+            Self::Aloft(position) => position,
+        }
+    }
+
+    /// The antenna itself, as far as the chart knows.
+    fn position(&self) -> Geodetic {
+        match *self {
+            Self::Mast { foot, height_m } => Geodetic {
+                height_m: foot.height_m + height_m,
+                ..foot
+            },
+            Self::Aloft(position) => position,
+        }
+    }
+
+    /// Height over ground that lies at `ground_m`, metres.
+    fn over(&self, ground_m: f64) -> f64 {
+        match self {
+            Self::Mast { height_m, .. } => *height_m,
+            Self::Aloft(position) => (position.height_m - ground_m).max(ON_WHEELS_M),
+        }
+    }
+
+    /// Straight-line distance to `other`, metres.
+    #[must_use]
+    pub fn distance_m(&self, other: &Self) -> f64 {
+        geodetic_to_ecef(&self.position()).distance(geodetic_to_ecef(&other.position()))
+    }
+}
+
+/// Loss that the ground adds to empty space between two antennas, dB: hills in the way, the
+/// bulge of the Earth, and ground close enough under a low antenna to spoil the wave.
 ///
 /// It is the delta-Bullington method of Recommendation ITU-R P.526 over the scene's own
 /// terrain, for vertically polarised waves over land; the ground's kind matters little to
-/// waves of a few metres and shorter. The mast stands on the scene's ground, whatever height
-/// `foot` gives; ground with no data counts as lying at that height, so only the Earth hides
-/// what is behind it. The far antenna is at its geodetic height, or on the ground if that is
-/// higher.
+/// waves of a few metres and shorter. Ground with no data counts as lying as high as the foot
+/// of the mast at the nearer end, or at the ellipsoid between two aircraft, so only the Earth
+/// hides what is behind it.
 pub fn terrain_loss_db(
     scene: RfScene<'_>,
-    foot: &Geodetic,
-    mast_m: f64,
-    to: &Geodetic,
+    from: &Antenna,
+    to: &Antenna,
     frequency_hz: f64,
 ) -> Result<f64, RfError> {
-    let (start, end) = (geodetic_to_ecef(foot), geodetic_to_ecef(to));
-    let track = GroundTrack::toward(foot, to);
-    let length_m = track.distance_to(to);
-    if length_m < NEAREST_M || start.distance(end) < NEAREST_M {
+    let (start, end) = (from.place(), to.place());
+    let track = GroundTrack::toward(start, end);
+    let length_m = track.distance_to(end);
+    if length_m < NEAREST_M || from.distance_m(to) < NEAREST_M {
         return Ok(0.0);
     }
+    let unknown_m = match (from, to) {
+        (Antenna::Mast { foot, .. }, _) | (_, Antenna::Mast { foot, .. }) => foot.height_m,
+        _ => 0.0,
+    };
     let steps = (length_m / SAMPLE_SPACING_M).clamp(FEWEST_SAMPLES, MOST_SAMPLES) as u32;
     let mut profile = Vec::with_capacity(steps as usize + 1);
     for step in 0..=steps {
@@ -68,13 +122,13 @@ pub fn terrain_loss_db(
         let ground = scene.ground_at(distance_m, &track.point(distance_m, 0.0))?;
         profile.push(ProfilePoint {
             distance_m,
-            height_m: ground.map_or(foot.height_m, |ground| ground.height_m),
+            height_m: ground.map_or(unknown_m, |ground| ground.height_m),
         });
     }
-    let last = profile.last().map_or(foot.height_m, |point| point.height_m);
+    let ground_m = |point: Option<&ProfilePoint>| point.map_or(unknown_m, |point| point.height_m);
     let path = ProfilePath {
-        tx_antenna_height_m: mast_m,
-        rx_antenna_height_m: (to.height_m - last).max(0.0),
+        tx_antenna_height_m: from.over(ground_m(profile.first())),
+        rx_antenna_height_m: to.over(ground_m(profile.last())),
         profile: profile.as_slice(),
     };
     let loss = |path| {
@@ -89,4 +143,37 @@ pub fn terrain_loss_db(
         .map_err(|source| RfError::Path { length_m, source })?
         .loss_db()
         .max(0.0))
+}
+
+/// What a transmitter and a receiver bring to a link, whatever lies between them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinkBudget {
+    /// Carrier frequency, hertz.
+    pub frequency_hz: f64,
+    /// Power radiated toward the receiver, as an isotropic antenna would have to be fed, dBm.
+    pub radiated_dbm: f64,
+    /// Weakest signal the receiver makes use of, at an isotropic antenna, dBm.
+    pub weakest_dbm: f64,
+}
+
+impl LinkBudget {
+    /// Power to spare at the receiver, dB. It is negative where nothing gets through.
+    ///
+    /// The terrain is left out of a link that empty space already takes `hopeless_db` or more
+    /// too much from, since looking at it could only make that worse.
+    pub fn margin_db(
+        &self,
+        scene: RfScene<'_>,
+        from: &Antenna,
+        to: &Antenna,
+        hopeless_db: f64,
+    ) -> Result<f64, RfError> {
+        let empty_db = self.radiated_dbm
+            - self.weakest_dbm
+            - free_space_loss_db(from.distance_m(to), self.frequency_hz);
+        if empty_db <= -hopeless_db {
+            return Ok(empty_db);
+        }
+        Ok(empty_db - terrain_loss_db(scene, from, to, self.frequency_hz)?)
+    }
 }

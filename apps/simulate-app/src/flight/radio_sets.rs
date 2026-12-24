@@ -9,7 +9,7 @@ use std::sync::Arc;
 use glam::DVec3;
 use sim_core::{SensorExposureEvent, SimInstant, VehicleState};
 use sim_geo::{LocalFrame, ecef_to_geodetic};
-use sim_navaids::{Listener, NavaidError, RunwayInUse};
+use sim_navaids::{Listener, RunwayInUse};
 use sim_radar::{AltimeterSpec, OwnMotion, RadarError, RadarPlatform, RadioAltimeter};
 use sim_rf::{RfScene, SceneryTerrain};
 use sim_spacetime::SimEpoch;
@@ -136,14 +136,17 @@ impl Flight {
         self.radio.altimeter.as_ref()?.height_m()
     }
 
-    /// Lets the navigation receivers listen from the aircraft as it stands at `state`.
-    /// `runway` is the end the tower is landing aircraft on.
-    pub(crate) fn hear<T>(
+    /// Lets receivers listen from the aircraft as it stands at `state`. `runway` is the end
+    /// the tower is landing aircraft on.
+    pub(crate) fn hear<T, E>(
         &self,
         state: &VehicleState,
         runway: Option<RunwayInUse>,
-        hear: impl FnOnce(Ether<'_>) -> Result<T, NavaidError>,
-    ) -> Result<T, AppSimError> {
+        hear: impl FnOnce(Ether<'_>) -> Result<T, E>,
+    ) -> Result<T, AppSimError>
+    where
+        AppSimError: From<E>,
+    {
         let here = platform(self.now(), state);
         let (lat, lon) = (here.position.lat_rad, here.position.lon_rad);
         let listener = Listener {
@@ -156,8 +159,15 @@ impl Flight {
             roll_rad: here.roll_rad,
             runway,
         };
+        let sensed = self.onboard_sensors();
+        let pressure_pa = (sensed.air_data.as_ref()).and_then(|air| air.value.static_pressure_pa);
+        let pressure_altitude_m = pressure_pa.and_then(sim_indicate::pressure_altitude_m);
         Around::new(&self.weather, self.world_surface()).seen(here.at, self.sim_epoch(), |scene| {
-            hear(Ether { listener, scene })
+            hear(Ether {
+                listener,
+                scene,
+                pressure_altitude_m,
+            })
         })
     }
 

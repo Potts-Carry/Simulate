@@ -92,28 +92,15 @@ impl CockpitRig {
         };
         self.sources = layout::FlightSources::of(flight);
         let show_hud = queue.is_some() && self.should_show_hud(viewport_mode);
-        let traffic = if show_hud {
-            self.supervisor.belief_entities(ViewSlotMask::ALL)
-        } else {
-            Vec::new()
-        };
+        let traffic = show_hud
+            .then(|| self.supervisor.belief_entities(ViewSlotMask::ALL))
+            .unwrap_or_default();
         let runway = if map_sphere_active {
             earth_runway
         } else {
             self.active_landing_runway(earth, profile)
         };
-        if earth && self.maps.is_none() {
-            // Without a drawn world no panel hangs in the window, but the HSI still shows
-            // what the receivers hear.
-            let mut panel = flight.display_articulation().instrument_needles.analog;
-            hear_radios(
-                &mut self.host,
-                flight,
-                &truth_vehicle,
-                &mut panel,
-                runway.as_ref(),
-            );
-        }
+        self.hear_without_maps(earth, flight, &truth_vehicle, runway.as_ref());
         let dock_panel_px = self.dock_panel_px(earth, viewport_mode);
         let hud = show_hud.then(|| {
             layout::hud_view(
@@ -156,6 +143,21 @@ impl CockpitRig {
         Ok(!full_map_covered)
     }
 
+    /// Without a drawn world no panel hangs in the window, but the HSI still shows what the
+    /// receivers hear.
+    fn hear_without_maps(
+        &mut self,
+        earth: bool,
+        flight: &Flight,
+        state: &VehicleState,
+        runway: Option<&LandingRunwayGeometry>,
+    ) {
+        if earth && self.maps.is_none() {
+            let mut panel = flight.display_articulation().instrument_needles.analog;
+            hear_radios(&mut self.host, flight, state, &mut panel, runway);
+        }
+    }
+
     fn sync_supervisor(
         &mut self,
         flight: &Flight,
@@ -167,8 +169,20 @@ impl CockpitRig {
         let npc_transponders = flight.evaluate_npcs(self.supervisor.active_anchor_msl(profile));
         self.supervisor
             .ingest_npc_transponders(&npc_transponders, now);
-        self.supervisor
-            .sync(truth_vehicle.position_ecef, now, start_utc, profile);
+        self.supervisor.advance_traffic(now, profile);
+        let supervisor = &mut self.supervisor;
+        let heard = if flight.world().body() == BodyEllipsoid::WGS84 {
+            flight.hear(truth_vehicle, None, |ether| {
+                supervisor.receive_traffic(now, start_utc, Some(ether))
+            })
+        } else {
+            supervisor
+                .receive_traffic(now, start_utc, None)
+                .map_err(AppSimError::from)
+        };
+        if let Err(error) = heard {
+            warn!(%error, "no traffic comes in for this frame");
+        }
         Ok(())
     }
 
