@@ -242,6 +242,61 @@ fn an_approach_at_an_angle_to_its_runway_has_a_localizer() {
     assert_eq!(glide_ddm, None);
 }
 
+/// Brownsville 13, whose back course leads to runway 31, 300 m right of the front course and
+/// 12 km from the antenna on either side of it.
+#[test]
+fn a_back_course_is_flown_in_on_with_the_needle_reversed_and_no_glide_slope() {
+    let station = find(110_300, b"IBRO");
+    let land = plain(station.site.elevation_m);
+    let heard = [-12_000.0, 12_000.0].map(|along| {
+        let place = at(&station.site, 135.4, [along, 300.0, 700.0]);
+        let heard = hear(station, &place, &CALM, &land).unwrap();
+        assert_eq!(heard.ident, *b"IBRO");
+        let Field::Localizer {
+            course_deg,
+            ddm,
+            glide_ddm,
+        } = heard.field
+        else {
+            panic!("{heard:?}");
+        };
+        assert!((course_deg - 132.4).abs() < 0.01, "always the front course");
+        (ddm, glide_ddm.is_some())
+    });
+    let [(before, slope_before), (behind, slope_behind)] = heard;
+    // Right of the front course is left of the way in to runway 31: the needle points left
+    // there too, away from the course.
+    assert!(before < -0.05 && (before - behind).abs() < 1.0e-4);
+    assert!(slope_before && !slope_behind);
+}
+
+#[test]
+fn seeking_a_localizer_passes_over_a_back_course() {
+    let station = find(110_300, b"IBRO");
+    let land = plain(station.site.elevation_m);
+    let found = [-12_000.0, 12_000.0].map(|along| {
+        let place = at(&station.site, 135.4, [along, 0.0, 700.0]);
+        let found = NavReceiver::default().seek(true, &place, scene(&CALM, &land));
+        found.unwrap().is_some_and(|heard| heard.ident == *b"IBRO")
+    });
+    assert_eq!(found, [true, false]);
+}
+
+/// Aspen's I-PKN leads away from the airport, so its back course is flown outbound and the
+/// needle points the right way.
+#[test]
+fn the_missed_approach_at_aspen_has_its_course() {
+    let station = find(108_500, b"IPKN");
+    let land = plain(station.site.elevation_m);
+    let outbound = at(&station.site, 312.0, [15_000.0, -400.0, 1_500.0]);
+    let heard = hear(station, &outbound, &CALM, &land).unwrap();
+    let Field::Localizer { ddm, .. } = heard.field else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(heard.ident, *b"IPKN");
+    assert!(ddm > 0.05, "left of the way out it points right: {ddm}");
+}
+
 #[test]
 fn seeking_a_localizer_finds_that_of_the_runway_in_use() {
     let land = plain(5.0);

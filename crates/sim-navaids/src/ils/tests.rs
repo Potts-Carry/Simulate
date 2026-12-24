@@ -51,14 +51,40 @@ fn the_glide_beam_covers_eight_degrees_either_side_and_nothing_behind() {
     assert_eq!(glide.beam(&past, 0.0), None);
 }
 
-#[test]
-fn the_localizer_needle_leaves_the_course_evenly_and_then_stays_out() {
-    let localizer = Localizer {
+fn localizer(back_course: bool) -> Localizer {
+    Localizer {
         magnetic_course_deg: 0.0,
         true_course_rad: 0.0,
         half_width_rad: 2.0_f64.to_radians(),
+        back_course,
         glide: None,
+    }
+}
+
+#[test]
+fn behind_the_antenna_the_needle_keeps_to_the_sides_of_the_front_course() {
+    let site = Site::new(40.0, -75.0, 10.0);
+    let seen = |back_course, along: f64, across: f64| {
+        let sight = site.sight(&at(&site, 0.0, [along, across, 700.0]));
+        localizer(back_course).beam(&sight)
     };
+    for across in [-300.0, 300.0] {
+        let (before, behind) = (seen(true, -20_000.0, across), seen(true, 20_000.0, across));
+        let (before, behind) = (before.unwrap(), behind.unwrap());
+        assert!(
+            before.ddm * across < 0.0,
+            "right of the course it points left"
+        );
+        assert!((before.ddm - behind.ddm).abs() < 1.0e-6);
+        assert!((before.pattern_db - behind.pattern_db).abs() < 1.0e-6);
+        assert_eq!(seen(false, -20_000.0, across), Some(before));
+        assert_eq!(seen(false, 20_000.0, across), None);
+    }
+}
+
+#[test]
+fn the_localizer_needle_leaves_the_course_evenly_and_then_stays_out() {
+    let localizer = localizer(false);
     let site = Site::new(40.0, -75.0, 10.0);
     let seen = |off_deg: f64| {
         let (sin, cos) = off_deg.to_radians().sin_cos();

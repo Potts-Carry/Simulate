@@ -48,6 +48,8 @@ pub(crate) struct Localizer {
     pub(crate) true_course_rad: f64,
     /// Angle off course that fills the scale.
     pub(crate) half_width_rad: f64,
+    /// Whether the antenna shines backward too, along the course's extension.
+    pub(crate) back_course: bool,
     pub(crate) glide: Option<Glide>,
 }
 
@@ -68,15 +70,24 @@ pub(crate) struct Beam {
 }
 
 impl Localizer {
-    /// The beam at an aircraft in `sight` of the localizer, or `None` behind the antenna,
-    /// where front-firing arrays put out next to nothing.
+    /// Whether the aircraft in `sight` is on the front course's side of the antenna.
+    pub(crate) fn faces(&self, sight: &Sight) -> bool {
+        sight.along(self.true_course_rad + PI).0 > 0.0
+    }
+
+    /// The beam at an aircraft in `sight` of the localizer, or `None` behind an antenna that
+    /// has no back course: today's arrays put out next to nothing there.
+    ///
+    /// Behind the antenna each tone stays on its side of the line. An aircraft that flies in
+    /// there has turned round, so to its crew the needle points the wrong way. The back course
+    /// is assumed to be as strong and as wide as the front one.
     pub(crate) fn beam(&self, sight: &Sight) -> Option<Beam> {
         let (ahead, right) = sight.along(self.true_course_rad + PI);
-        if ahead <= 0.0 {
+        if !self.back_course && !self.faces(sight) {
             return None;
         }
         // Facing the aircraft, its left is the course's right.
-        let off_rad = libm::atan2(right, ahead);
+        let off_rad = libm::atan2(right, ahead.abs());
         let ddm = off_rad / self.half_width_rad * LOCALIZER_FULL_SCALE_DDM;
         let level = (sight.ground_m() / sight.slant_m().max(1.0)).max(1.0e-3);
         Some(Beam {

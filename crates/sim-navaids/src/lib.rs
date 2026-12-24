@@ -11,8 +11,8 @@
 //! - [`direction`] turns to an NDB: [`AdfReading`]. [`seek_ndb`] tries every channel.
 //! - [`lamps`] lights over a marker beacon: [`MarkerLamps`].
 //!
-//! Voice, Morse audio, back courses, notices to airmen and the scalloping that buildings
-//! put on a beam lie outside the model.
+//! Voice, Morse audio, notices to airmen and the scalloping that buildings put on a beam lie
+//! outside the model.
 
 mod beacon;
 mod catalog;

@@ -11,8 +11,11 @@ simulated receivers only.
   marker beacons and the course widths of the 1,552 localizers. Outside the
   United States there are none of these.
 
-The receivers hear no back courses. `I-PKN` at Aspen guides missed approaches
-and departures on its back course, so there it is silent.
+219 of the localizers have a back course that the FAA lists as usable. The
+receivers hear it with the needle as the antenna sends it, reversed for an
+aircraft that flies in. Its limits in angle, distance and height, which the
+FAA gives for some, are left out, and it is assumed to be as strong and as wide
+as the front course.
 
 ## Sources
 
@@ -41,7 +44,7 @@ cargo test --locked -p sim-navaids
 ```
 
 `radios.bin` hashes to
-`0f6033e7eab88e13b30391bbb230514660b9e0bc4627485a21c3c7a39d4c1a57` and
+`0f5e4183f3ddd2150014abc6f6db16cc39360ce6348403c57ed46e3ab3399faa` and
 `beacons.bin` to
 `eb6fbcf697613a4fbe7a7967d9b2f4f0467c652ab701e78c7a3a320a05c00f31`. For a new
 cycle, update the sources, counts and tests together, from one cycle for both.
@@ -56,9 +59,9 @@ a float32 elevation in metres above mean sea level.
 50 kHz channel above 108 MHz, the service class, the position, float32
 variation (east positive) and magnetic inbound course in degrees, then the
 position and float32 angle of the glide slope, zero when there is none. Class
-`I` means a localizer, `V` and `W` encode VL and VH, and `T`, `L` and `H` keep
-the FAA codes. A foreign VOR gets class `L` and its reported variation, or
-zero.
+`I` means a localizer, `B` one with a usable back course, `V` and `W` encode VL
+and VH, and `T`, `L` and `H` keep the FAA codes. A foreign VOR gets class `L`
+and its reported variation, or zero.
 
 `beacons.bin` has 29 bytes a record, sorted by kind and frequency: the kind,
 the identifier, an unsigned 32-bit frequency in hertz, the position and two

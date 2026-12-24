@@ -63,6 +63,11 @@ fn every_localizer_and_glide_slope_in_service_is_counted() {
         });
     let (with, without): (Vec<_>, Vec<_>) = localizers.partition(|found| found.glide.is_some());
     assert_eq!([with.len(), without.len()], [1_380, 172]);
+    let back = with
+        .iter()
+        .chain(&without)
+        .filter(|found| found.back_course);
+    assert_eq!(back.count(), 219);
 }
 
 /// The beam is 350 feet wide to either side at the threshold. Its antenna stands farthest
