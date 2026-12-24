@@ -36,29 +36,36 @@ fn briefing_advisories_reach_the_map_under_their_own_names() {
         advisory("A1", "AIRMET Icing A1", "icing", -78.0),
         advisory("C1", "Center Weather Advisory C1", "cwa", -81.0),
         advisory("F1", "Flow control F1", "flowControl", -84.0),
+        advisory("S1", "Severe weather S1", "sevwx", -87.0),
     ])
     .to_string();
     let taken = unsafe {
         flightdeck_airmass_ingest_briefing_json(session, items.as_ptr(), items.len(), NOW_S, 1)
     };
-    assert_eq!(taken, 3);
+    assert_eq!(taken, 4);
     let map: Value = serde_json::from_str(&text(unsafe {
         flightdeck_airmass_advisories_geojson(session, NOW_S, 6.0, false, true, false)
     }))
     .unwrap();
-    let mut kinds: Vec<(String, String)> = map["features"]
+    let mut drawn: Vec<[&str; 3]> = map["features"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|feature| &feature["properties"])
         .map(|area| {
-            let of = |key: &str| area[key].as_str().unwrap_or_default().to_owned();
-            (of("id"), of("advisory_type"))
+            ["id", "advisory_type", "severity"]
+                .map(|key| area["properties"][key].as_str().unwrap_or_default())
         })
         .collect();
-    kinds.sort();
-    let kinds: Vec<(&str, &str)> = kinds.iter().map(|(a, b)| (&**a, &**b)).collect();
-    assert_eq!(kinds, [("A1", "airmet"), ("C1", "cwa"), ("G1", "g_airmet")]);
+    drawn.sort_unstable();
+    assert_eq!(
+        drawn,
+        [
+            ["A1", "airmet", "caution"],
+            ["C1", "cwa", "caution"],
+            ["G1", "g_airmet", "caution"],
+            ["S1", "warning", "warning"],
+        ]
+    );
     unsafe { flightdeck_session_free(session) };
 }
 
