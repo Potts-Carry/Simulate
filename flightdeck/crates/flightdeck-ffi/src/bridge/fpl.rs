@@ -3,6 +3,7 @@
 
 pub mod clearance;
 pub mod form_text;
+mod frz;
 pub mod phase2;
 #[cfg(feature = "staging-env")]
 pub mod preview;
@@ -28,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::FlightDeckByteBuffer;
+use frz::RouteGeometry;
 
 pub use clearance::{
     flightdeck_fpl_clearance_desk_open_json, flightdeck_fpl_clearance_desk_reduce_json,
@@ -83,6 +85,22 @@ pub(crate) unsafe fn read_json<T: DeserializeOwned>(
         ));
     };
     serde_json::from_str(raw).map_err(|err| json_err("InvalidJson", format_args!("{name}: {err}")))
+}
+
+/// Like [`read_json`], with `None` for a null argument.
+///
+/// # Safety
+///
+/// `ptr` must be null or a valid NUL-terminated C string.
+pub(crate) unsafe fn read_optional_json<T: DeserializeOwned>(
+    ptr: *const c_char,
+    name: &str,
+) -> Result<Option<T>, FlightDeckByteBuffer> {
+    if ptr.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: Same contract as this function.
+    unsafe { read_json(ptr, name) }.map(Some)
 }
 
 pub(crate) fn json_ok<T: Serialize>(value: &T) -> FlightDeckByteBuffer {
@@ -311,9 +329,22 @@ pub unsafe extern "C" fn flightdeck_fpl_vehicle_editor_reduce_json(
 struct PlanFormInitPayload {
     record: FlightPlanRecord,
     auth_gate: AuthSessionGate,
+    route_geometry: Option<RouteGeometry>,
 }
 
-/// Reduces a [`FlightPlanFormState`] (or initializes from `{record, authGate}` if `action_json` is null).
+impl PlanFormInitPayload {
+    fn form(self, now_unix: i64) -> FlightPlanFormState {
+        let route = self
+            .route_geometry
+            .and_then(|geometry| geometry.measure(&self.record.plan))
+            .unwrap_or_default();
+        FlightPlanFormState::for_route(self.record, self.auth_gate, route, now_unix)
+    }
+}
+
+/// Reduces a [`FlightPlanFormState`] (or initializes from `{record, authGate, routeGeometry}` if
+/// `action_json` is null). An action can change the route, so the caller resolves the new record and
+/// initializes again.
 ///
 /// # Safety
 ///
@@ -330,7 +361,7 @@ pub unsafe extern "C" fn flightdeck_fpl_plan_form_reduce_json(
     let state: FlightPlanFormState = match serde_json::from_str::<FlightPlanFormState>(state_s) {
         Ok(s) => s,
         Err(_) => match serde_json::from_str::<PlanFormInitPayload>(state_s) {
-            Ok(init) => FlightPlanFormState::new(init.record, init.auth_gate, now_unix),
+            Ok(init) => init.form(now_unix),
             Err(err) => return json_err("InvalidJson", err),
         },
     };
@@ -342,11 +373,7 @@ pub unsafe extern "C" fn flightdeck_fpl_plan_form_reduce_json(
             };
             json_ok(&state.reduce(act, now_unix))
         }
-        _ => json_ok(&FlightPlanFormState::new(
-            state.record,
-            state.auth_gate,
-            now_unix,
-        )),
+        _ => json_ok(&state),
     }
 }
 

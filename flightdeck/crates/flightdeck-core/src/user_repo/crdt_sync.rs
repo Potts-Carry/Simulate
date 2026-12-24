@@ -1,8 +1,8 @@
 //! Loro CRDT mutation recording, initial local seeding, and convergence projection for `icao-fpl`.
 //!
-//! Safety hard red line: `plans` syncs ONLY `FlightPlanDraftRecord` (zero `filing` field).
-//! [`project_loro_to_fpl_cache`] writes strictly to `NS_FPL_DRAFTS` and never touches
-//! `NS_ATC_FILING` (`atc_filing_status`).
+//! Safety hard red line: `plans` syncs ONLY `FlightPlanDraftRecord` (zero `filing` and
+//! `dc_frz_call` fields). [`project_loro_to_fpl_cache`] writes strictly to `NS_FPL_DRAFTS` and
+//! never touches `NS_ATC_FILING` (`atc_filing_status`) or `NS_DC_FRZ_CALL` (`dc_frz_call`).
 
 use std::collections::BTreeMap;
 

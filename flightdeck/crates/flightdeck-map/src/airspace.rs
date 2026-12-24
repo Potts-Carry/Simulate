@@ -5,6 +5,7 @@ pub mod barrier;
 pub mod catalog;
 mod extrude;
 mod fir_adiz;
+pub mod frz_route;
 mod height;
 pub mod nms_mirror;
 pub mod pmtiles;

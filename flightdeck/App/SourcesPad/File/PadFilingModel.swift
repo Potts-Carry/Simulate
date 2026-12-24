@@ -97,7 +97,7 @@ final class PadFilingModel {
     /// Shows `record` and recomputes everything that depends on it.
     func show(_ record: FlightPlanRecord) {
         do {
-            adopt(try FplBridge.planFormInit(record: record, authGate: controller.authSessionGate))
+            adopt(try controller.planForm(of: record))
         } catch {
             failure = "The flight plan could not be opened: \(error.localizedDescription)"
         }
@@ -158,7 +158,7 @@ final class PadFilingModel {
             return
         }
         do {
-            adopt(try FplBridge.planFormReduce(state, action: action))
+            adopt(try controller.planForm(state, after: action))
         } catch {
             failure = "The change was not saved: \(error.localizedDescription)"
         }

@@ -8,10 +8,14 @@ use icao_fpl::{
 };
 use serde_json::Value;
 
-use super::{json_err, json_ok, read_str};
+use super::frz::policy_for;
+use super::{json_err, json_ok, read_optional_json, read_str};
 use crate::bridge::FlightDeckByteBuffer;
 
 /// Validates auth (`H-03`), ICAO fields, and lifecycle rules via `icao-fpl`, returning a transport-ready `WireRequest` JSON payload.
+///
+/// `route_geometry_json` holds the points of the plan that is sent. Without them no plan is filed,
+/// amended or activated.
 ///
 /// # Safety
 ///
@@ -20,6 +24,7 @@ use crate::bridge::FlightDeckByteBuffer;
 pub unsafe extern "C" fn flightdeck_fpl_prepare_wire_request_json(
     command_json: *const c_char,
     auth_gate_json: *const c_char,
+    route_geometry_json: *const c_char,
     now_unix: i64,
 ) -> FlightDeckByteBuffer {
     let (Some(cmd_s), Some(gate_s)) = (unsafe { read_str(command_json) }, unsafe {
@@ -38,7 +43,14 @@ pub unsafe extern "C" fn flightdeck_fpl_prepare_wire_request_json(
         Ok(g) => g,
         Err(err) => return json_err("InvalidJson", err),
     };
-    match prepare_wire_request(&cmd, &auth_gate, &FaaFssPolicy::default(), now_unix) {
+    // SAFETY: Guaranteed by the caller.
+    let geometry = match unsafe { read_optional_json(route_geometry_json, "route_geometry_json") } {
+        Ok(geometry) => geometry,
+        Err(reply) => return reply,
+    };
+    let request = policy_for(&cmd, geometry.as_ref())
+        .and_then(|policy| prepare_wire_request(&cmd, &auth_gate, &policy, now_unix));
+    match request {
         Ok(req) => json_ok(&req),
         Err(FplError::Auth(auth_err)) => json_err("AuthError", auth_err),
         Err(err) => json_err("ProtocolError", err),
@@ -181,9 +193,19 @@ mod tests {
         let cmd_c = CString::new(serde_json::to_string(&file_cmd).unwrap()).unwrap();
         let signed_out_c =
             CString::new(serde_json::to_string(&AuthSessionGate::SignedOut).unwrap()).unwrap();
+        let geometry = json!({
+            "departure": "N51", "routeRaw": "DCT", "destination": "KDOV",
+            "points": [], "alternates": [], "unresolved": []
+        });
+        let geometry_c = CString::new(geometry.to_string()).unwrap();
         // SAFETY: Valid C strings.
         let blocked = take_json(unsafe {
-            flightdeck_fpl_prepare_wire_request_json(cmd_c.as_ptr(), signed_out_c.as_ptr(), T0)
+            flightdeck_fpl_prepare_wire_request_json(
+                cmd_c.as_ptr(),
+                signed_out_c.as_ptr(),
+                geometry_c.as_ptr(),
+                T0,
+            )
         });
         assert_eq!(blocked["error"]["code"], "AuthError");
 
@@ -194,7 +216,12 @@ mod tests {
         let gate_c = CString::new(serde_json::to_string(&gate).unwrap()).unwrap();
         // SAFETY: Valid C strings.
         let wire_req = take_json(unsafe {
-            flightdeck_fpl_prepare_wire_request_json(cmd_c.as_ptr(), gate_c.as_ptr(), T0)
+            flightdeck_fpl_prepare_wire_request_json(
+                cmd_c.as_ptr(),
+                gate_c.as_ptr(),
+                geometry_c.as_ptr(),
+                T0,
+            )
         });
         assert_eq!(wire_req["method"], "POST");
         assert_eq!(wire_req["path"], "v1/fpl/file");

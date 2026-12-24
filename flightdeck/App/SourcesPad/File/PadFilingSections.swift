@@ -13,6 +13,7 @@ struct PadFilingSections: View {
         PadStagingEnvironmentBanner(subtitle: "Filings go to a test service, not to ATC")
         #endif
         PadFilingStatusSection(model: model, state: state, focus: focus)
+        if let filing = state.dcFrz { PadFilingFrzSection(model: model, filing: filing) }
         if model.filedMeta != nil {
             if state.hasUnfiledLocalChanges { PadFilingChangesSection(model: model, state: state) }
             PadClearanceSection(model: clearance, form: model)

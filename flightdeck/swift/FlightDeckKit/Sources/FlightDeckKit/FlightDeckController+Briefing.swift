@@ -475,11 +475,14 @@ extension FlightDeckController {
             )
         }
 
+        var sent = record
+        if case let .amend(proposedPlan) = action { sent.plan = proposedPlan }
         let client = LeidosBriefingClient()
         let updated = try await client.transitionFlightPlan(
             record: record,
             action: action,
             authGate: gate,
+            geometry: routeGeometry(of: sent),
             settings: briefingSettings,
             authorizer: authorizer,
             nowUnix: nowUnix

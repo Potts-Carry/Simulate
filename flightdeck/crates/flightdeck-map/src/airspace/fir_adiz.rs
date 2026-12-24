@@ -107,6 +107,14 @@ fn volumes() -> &'static [FirAdizVolume] {
     VOLUMES.get_or_init(build_all_volumes).as_slice()
 }
 
+/// Outline of the Washington, DC Flight Restricted Zone.
+pub(super) fn frz_polygons() -> &'static [AirspacePolygon] {
+    volumes()
+        .iter()
+        .find(|volume| volume.class_code == "FRZ")
+        .map_or(&[], |volume| volume.polygons.as_slice())
+}
+
 /// Returns all ARTCC, FIR, ADIZ, and DC SFRA/FRZ airspaces containing `(lat_deg, lon_deg)`.
 pub(super) fn query_fir_uir_adiz(
     lat_deg: f64,

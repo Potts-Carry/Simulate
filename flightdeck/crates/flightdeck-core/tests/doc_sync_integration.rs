@@ -156,6 +156,7 @@ fn sample_active_plan(
         active_alerts: Vec::new(),
         last_coded_messages: Vec::new(),
     });
+    rec.confirm_dc_frz_call(T0);
     Ok(rec)
 }
 
@@ -272,6 +273,7 @@ fn verify_mac_sync_and_atc_isolation(
         .next()
         .ok_or("missing mac plan")?;
     assert_eq!(mac_plan.filing, FilingState::Draft);
+    assert_eq!(mac_plan.dc_frz_call, None);
 
     mac_plan.plan.departure = Some(AerodromeLocation::parse("KTEB")?);
     mac_repo.upsert_plan(mac_plan)?;
@@ -298,6 +300,8 @@ fn verify_mac_sync_and_atc_isolation(
         FilingState::Draft => None,
     };
     assert_eq!(provider_id, Some("FS21-ACTIVE-77"));
+    let call = ipad_plan.dc_frz_call.as_ref().ok_or("the call was lost")?;
+    assert_ne!(call.message, ipad_plan.plan.dc_frz_message());
     Ok(())
 }
 

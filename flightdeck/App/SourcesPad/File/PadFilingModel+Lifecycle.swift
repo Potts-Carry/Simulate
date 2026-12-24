@@ -10,6 +10,7 @@ extension PadFilingModel {
     /// pilot can put right here is missing: then a tap leads to it.
     func blocker(of action: PadFilingAction) -> String? {
         guard let state, let capability = capability(of: action), !capability.enabled else { return nil }
+        if capability.refused { return capability.disabledReason }
         if state.authBlockedReason != nil || leadsToProblem(action, state) { return nil }
         return capability.disabledReason
     }
@@ -30,7 +31,7 @@ extension PadFilingModel {
     /// Does `action`, asks about it first, or leads to what prevents it.
     func perform(_ action: PadFilingAction) {
         finishAll()
-        guard work == nil, let state, let capability = capability(of: action) else { return }
+        guard work == nil, let state, let capability = capability(of: action), !capability.refused else { return }
         failure = nil
         if action == .brief {
             revealProblems()
