@@ -12,7 +12,7 @@ const CUMULUS_STAGES: array<vec4<f32>, 5> = array<vec4<f32>, 5>(
 const CUMULUS_WIDTH_M: f32 = 4160.0;
 const CUMULUS_SQUARE_M: f32 = 1000.0;
 const CUMULUS_SIDE: i32 = 192;
-const CUMULUS_LIST: i32 = 12;
+const CUMULUS_LIST: i32 = 16;
 // Edge of a texel in the simulation.
 const CUMULUS_TEXEL_M: f32 = 20.0;
 const CUMULUS_SMALLEST: f32 = 3.0;

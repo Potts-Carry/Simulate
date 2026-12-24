@@ -10,7 +10,7 @@ use super::{
 /// Squares along one side of the grid.
 pub(super) const SIDE: u32 = 192;
 /// Clouds listed for one square, the largest first.
-pub(super) const LAYERS: u32 = 12;
+pub(super) const LAYERS: u32 = 16;
 /// Edge of a square.
 pub(super) const SQUARE_M: f64 = 1_000.0;
 /// Resolution and offset of a packed position.

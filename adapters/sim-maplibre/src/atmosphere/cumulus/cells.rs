@@ -4,7 +4,7 @@
 //! group of clouds at a time, and its position, size and age come from a hash of the cell.
 //! Every viewer therefore finds the same clouds in the same places, with no seam and no pole.
 
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use glam::DVec3;
 
@@ -45,7 +45,11 @@ const GROUP_M: f64 = 3_900.0;
 /// Independent grids. A nearly closed sky needs more than one group in a cell.
 const SHEETS: u64 = 3;
 /// Share of the cover that single small heaps provide.
-const HEAP_SHARE: f64 = 0.26;
+const HEAP_SHARE: f64 = 0.21;
+/// Spacing of those heaps, relative to the groups.
+const HEAP_SPACING: f64 = 0.36;
+/// Clouds in the largest group.
+const MEMBERS: usize = 6;
 
 struct Site {
     place: DVec3,
@@ -154,10 +158,12 @@ fn visit_sites(region: &Region, spacing_m: f64, sheet: u64, mut visit: impl FnMu
     }
 }
 
-fn beside(place: DVec3, bearing: f64, distance_rad: f64) -> DVec3 {
+/// The place `along` and `across` a bearing from another, as angles at the centre.
+fn beside(place: DVec3, bearing: f64, [along, across]: [f64; 2]) -> DVec3 {
     let [east, north, _] = super::axes(place);
-    let (sin, cos) = (bearing * std::f64::consts::TAU).sin_cos();
-    (place + (east * cos + north * sin) * distance_rad).normalize()
+    let (sin, cos) = (bearing * TAU).sin_cos();
+    let (ahead, left) = (east * cos + north * sin, north * cos - east * sin);
+    (place + ahead * along + left * across).normalize()
 }
 
 /// The growth stages in this layer and their size.
@@ -195,43 +201,57 @@ impl Growth {
         (index, self.stages.get(index).copied().unwrap_or_default())
     }
 
-    // A tower and the younger heaps that build its shoulders. The shoulders are wide and most
-    // groups stay low: a crowd of narrow towers looks artificial.
-    fn group(&self, site: &Site, planet_m: f64, crowd: f64, grown: f64) -> [Cloud; 3] {
+    // Real groups differ far more in size than the clouds in them: some are a single heap and
+    // a few are chains kilometres long. Only the large ones carry a tall tower.
+    fn group(
+        &self,
+        site: &Site,
+        planet_m: f64,
+        crowd: f64,
+        grown: f64,
+    ) -> impl Iterator<Item = Cloud> {
         let [age, girth, height, turn] = draws(site.seed, 2);
-        let [bearing, gap, near, far] = draws(site.seed, 3);
-        let climb = age.powf(2.4) * mix(0.45, 1.25, crowd);
+        let [bearing, bend, extent, _] = draws(site.seed, 3);
+        let size = extent.powf(mix(2.8, 1.2, crowd));
+        let count = 1 + (size * MEMBERS as f64) as usize;
+        let climb = age.powf(2.4) * mix(0.35, 1.45, size);
         let (stage, shape) = self.stage((1.0 + self.oldest * climb).floor());
         let room = mix(0.55, 0.98, height) * self.depth_m / f64::from(shape.top_m).max(1.0);
-        let scale = mix(0.80, 1.35, girth).min(room) * grown;
-        let step = scale * mix(750.0, 1_150.0, gap) / planet_m;
-        let cloud = |place, stage, scale: f64, turn: f64| Cloud {
-            place,
-            stage,
-            scale: scale.min(1.9) as f32,
-            turn: turn as f32,
-        };
-        // A shoulder may widen until it reaches the top of the layer.
-        let shoulder = |stage: usize, widen: f64| {
-            let (_, shape) = self.stage(stage as f64);
-            (scale * widen).min(1.1 * self.depth_m / f64::from(shape.top_m).max(1.0))
-        };
-        let older = self.stage(1.0).0.min(stage);
-        [
-            cloud(site.place, stage, scale, turn),
-            cloud(
-                beside(site.place, bearing, step),
-                older,
-                shoulder(older, mix(1.05, 1.45, near)),
-                gap,
-            ),
-            cloud(
-                beside(site.place, bearing + 0.25, 0.9 * step),
-                0,
-                shoulder(0, mix(1.10, 1.55, far)),
-                girth,
-            ),
-        ]
+        let scale = mix(0.55, 1.60, 0.4 * girth + 0.6 * size).min(room);
+        let growth = *self;
+        let (place, seed) = (site.place, site.seed);
+        (0..count.min(MEMBERS)).map(move |k| {
+            if k == 0 {
+                return Cloud {
+                    place,
+                    stage,
+                    scale: (scale * grown) as f32,
+                    turn: turn as f32,
+                };
+            }
+            let [gap, aside, wide, turn] = draws(seed, 20 + k as u64);
+            // Members line up on both sides of the tower and shrink towards the ends.
+            let rank = k.div_ceil(2);
+            let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+            let older = usize::from(rank == 1 && gap > 0.35);
+            let (stage, shape) = growth.stage(older.min(stage) as f64);
+            // A shoulder may widen until it reaches the top of the layer.
+            let top = 1.1 * growth.depth_m / f64::from(shape.top_m).max(1.0);
+            let taper = 1.0 - 0.17 * (rank as f64 - 1.0);
+            let own = (scale * mix(0.50, 1.65, wide) * taper).min(top).min(1.9);
+            let along = side * scale * (rank as f64 * mix(480.0, 860.0, gap));
+            let across = scale * 2_000.0 * (aside - 0.5) + side * along * (bend - 0.5);
+            Cloud {
+                place: beside(
+                    place,
+                    bearing,
+                    [along, across].map(|m| m * grown / planet_m),
+                ),
+                stage,
+                scale: (own * grown) as f32,
+                turn: turn as f32,
+            }
+        })
     }
 
     fn heap(&self, site: &Site, grown: f64) -> Cloud {
@@ -241,7 +261,8 @@ impl Growth {
         Cloud {
             place: site.place,
             stage,
-            scale: (mix(0.22, 0.85, size * size).min(room) * grown) as f32,
+            // Small heaps far outnumber the large ones.
+            scale: ((0.22 * 4.4_f64.powf(size.powf(2.2))).min(room) * grown) as f32,
             turn: turn as f32,
         }
     }
@@ -251,10 +272,33 @@ impl Growth {
         f64::from(shape.area_m2 * cloud.scale * cloud.scale)
     }
 
-    // Share of a shoulder that the tower does not cover, taking both for discs.
-    fn outside(&self, tower: &Cloud, cloud: &Cloud, gap_m: f64) -> f64 {
-        let [wide, narrow] = [tower, cloud].map(|c| (self.footprint_m2(c) / PI).sqrt().max(1.0));
-        ((gap_m + narrow - wide) / (2.0 * narrow)).clamp(0.0, 1.0)
+    // Ground under any cloud of a group, taking each of them for a disc.
+    fn covered_m2(&self, group: &[Cloud], planet_m: f64) -> f64 {
+        const RINGS: u32 = 4;
+        const SPOKES: u32 = 12;
+        let discs: Vec<(DVec3, f64, f64)> = group
+            .iter()
+            .map(|cloud| {
+                let area = self.footprint_m2(cloud);
+                (cloud.place * planet_m, (area / PI).sqrt(), area)
+            })
+            .collect();
+        let [east, north, _] = super::axes(DVec3::X);
+        let mut total = 0.0;
+        for (at, radius, area) in &discs {
+            // Points of equal weight share their ground with every disc that holds them.
+            for k in 0..RINGS * SPOKES {
+                let out = ((f64::from(k / SPOKES) + 0.5) / f64::from(RINGS)).sqrt() * radius;
+                let (sin, cos) = (f64::from(k) / f64::from(SPOKES) * TAU).sin_cos();
+                let p = *at + (east * cos + north * sin) * out;
+                let holders = discs
+                    .iter()
+                    .filter(|(q, r, _)| p.distance(*q) <= *r)
+                    .count();
+                total += area / (f64::from(RINGS * SPOKES) * holders.max(1) as f64);
+            }
+        }
+        total
     }
 
     // Mean ground area under one group and under one heap.
@@ -270,13 +314,8 @@ impl Growth {
             };
             let crowd = draws(site.seed, 9).first().copied().unwrap_or(0.5);
             let [group, heap] = &mut sum;
-            let clouds = self.group(&site, PLANET_M, crowd, 1.0);
-            let [tower, shoulders @ ..] = &clouds;
-            *group += self.footprint_m2(tower);
-            for cloud in shoulders {
-                let gap = tower.place.distance(cloud.place) * PLANET_M;
-                *group += self.footprint_m2(cloud) * self.outside(tower, cloud, gap);
-            }
+            let clouds: Vec<Cloud> = self.group(&site, PLANET_M, crowd, 1.0).collect();
+            *group += self.covered_m2(&clouds, PLANET_M);
             *heap += self.footprint_m2(&self.heap(&site, 1.0));
         }
         sum.map(|total| (total / SAMPLES as f64).max(1.0))
@@ -299,14 +338,18 @@ pub(super) fn clouds(region: &Region, sky: Sky, stages: [super::Stage; STAGES]) 
             (1.0 - HEAP_SHARE) / group_m2,
             0_u64,
         ),
-        (0.49 * GROUP_M * growth.spacing, HEAP_SHARE / heap_m2, 64),
+        (
+            HEAP_SPACING * GROUP_M * growth.spacing,
+            HEAP_SHARE / heap_m2,
+            64,
+        ),
     ];
     for (spacing_m, per_m2, salt) in sorts {
         let load = wanted * per_m2 * spacing_m * spacing_m;
         for sheet in 0..SHEETS {
             visit_sites(region, spacing_m, sheet + salt, |site| {
                 let crowd = grouping(site.place * region.planet_m);
-                let share = load * site.area * mix(0.30, 1.70, crowd) - sheet as f64;
+                let share = load * site.area * mix(0.12, 1.88, crowd) - sheet as f64;
                 let [lot, ..] = draws(site.seed, 4);
                 // A cloud grows from nothing as the cover rises instead of popping in.
                 let grown = ease(0.0, 0.10, share - lot).sqrt();

@@ -48,12 +48,12 @@ fn shaded(centre: DVec3, sky: Sky) -> f64 {
 #[test]
 fn every_viewer_finds_the_same_clouds() {
     let here = DVec3::new(0.21, -0.72, 0.55).normalize();
-    let there = beside(here, 0.13, 9_000.0 / PLANET_M);
+    let there = beside(here, 0.13, [9_000.0 / PLANET_M, 0.0]);
     let far = found(there, 40_000.0, SKY);
     let near: Vec<_> = found(here, 20_000.0, SKY);
     assert!(near.len() > 50, "only {} clouds", near.len());
     for cloud in near {
-        // Shoulders stand up to two kilometres from the group that owns them.
+        // Members stand up to five kilometres from the tower of their group.
         assert!(far.contains(&cloud), "{cloud:?}");
     }
 }

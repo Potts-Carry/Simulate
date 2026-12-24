@@ -21,14 +21,14 @@ fn cumulus_buds(q: vec3<f32>, h: f32, width: f32) -> vec2<f32> {
     let rise = smoothstep(0.0, 0.07, h);
     let sink = -0.75 * (1.0 - rise);
     let wide = vec2<f32>(1.0) - smoothstep(vec2<f32>(27.0, 12.0), vec2<f32>(122.0, 64.0), vec2<f32>(width));
-    var shape = dot(wide * vec2<f32>(0.058, 0.054), rise * (a.gb - vec2<f32>(0.48)) + sink * (a.br - vec2<f32>(0.48)));
+    var shape = dot(wide * vec2<f32>(0.100, 0.060), rise * (a.gb - vec2<f32>(0.48)) + sink * (a.br - vec2<f32>(0.48)));
     if (width < 62.0) {
         let curl = (a.gba - vec3<f32>(0.47)) * 16.0;
         let b = textureSampleLevel(detail_3d, repeat_sampler, (q.zxy + curl) / 256.0, 0.0);
         let coarse = 1.0 - smoothstep(10.0, 62.0, width);
         let fine = 1.0 - smoothstep(5.0, 28.0, width);
         let buds = rise * (b.rga - vec3<f32>(0.48, 0.48, 0.5)) + sink * (b.gba - vec3<f32>(0.48, 0.48, 0.5));
-        shape += dot(buds, vec3<f32>(0.074 * coarse, 0.048 * fine, 0.019 * fine));
+        shape += dot(buds, vec3<f32>(0.050 * coarse, 0.042 * fine, 0.020 * fine));
         if (width < 20.0) {
             let c = textureSampleLevel(detail_3d, repeat_sampler, (q.yzx + b.gba * 9.0) / 128.0, 0.0);
             shape += (1.0 - smoothstep(3.7, 20.0, width)) * rise
@@ -72,9 +72,11 @@ fn cumulus_parcel(p: vec3<f32>, q: vec3<f32>, up_m: f32, h: f32, width: f32, det
     let vigour = cloud_noise((q.yzx + 97.0) / 3072.0).r + 0.30 * (h - 0.30);
     let rising = smoothstep(0.20, 0.52, vigour);
     let buds = cumulus_buds(q, h, width);
-    var swell = detail * mix(1.1, 2.4, rising) * buds.x * smoothstep(-0.10, -0.02, cloud.x);
+    var swell = detail * mix(0.77, 1.68, rising) * buds.x * smoothstep(-0.10, -0.02, cloud.x);
     // Buds bulge outwards and meet in shallow creases. A deep one would be a hole in the face.
     swell *= select(1.0, mix(1.0, 0.42, rising), swell < 0.0);
+    // The rim is ragged where the face behind it is smooth.
+    swell *= 1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.07, cloud.x));
     // Small clouds are shreds without a body for buds to grow from.
     swell *= mix(0.35, 1.0, smoothstep(0.35, 0.95, cloud.z));
     swell = min(swell, max(0.0, 1.2 * (cloud.x + BUD_REACH)));
@@ -84,7 +86,7 @@ fn cumulus_parcel(p: vec3<f32>, q: vec3<f32>, up_m: f32, h: f32, width: f32, det
     // Thin vapour fades out over tens of metres. With a sharp edge it would look like glass
     // from nearby. Only a firm top may end within a few metres.
     let firm = smoothstep(0.24, 0.50, vigour);
-    let fade = max((edge.y - edge.x) * mix(1.5, 0.45, firm), mix(0.085, 0.018, firm));
+    let fade = max((edge.y - edge.x) * mix(1.7, 0.60, firm), mix(0.095, 0.025, firm));
     let middle = 0.5 * (edge.x + edge.y);
     parcel.band = vec2<f32>(max(middle - 0.5 * fade, edge.x - 0.02), middle + 0.62 * fade);
     // A crease between two buds stays pale. Light that wanders through them fills it.
