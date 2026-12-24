@@ -3,6 +3,7 @@
 use sim_core::SensorExposureEvent;
 use sim_geo::BodyEllipsoid;
 use sim_maplibre::ViewSlotMask;
+use sim_navaids::RunwayInUse;
 use sim_render::Camera;
 use sim_scenario::OperatorViewportMode;
 use sim_scenery::LandingRunwayGeometry;
@@ -246,6 +247,20 @@ impl CockpitRig {
             .flatten()
             .map(|rwy| self.surface.runway_datum().touchdown_plane(&rwy, datum))
     }
+
+    /// The runway end that the tower lands aircraft on where `flight` is.
+    pub(crate) fn runway_in_use(&self, flight: &Flight) -> Option<RunwayInUse> {
+        let earth = flight.world().body() == BodyEllipsoid::WGS84;
+        let end = self.active_landing_runway(earth, flight.profile())?;
+        Some(in_use(&end))
+    }
+}
+
+fn in_use(end: &LandingRunwayGeometry) -> RunwayInUse {
+    RunwayInUse {
+        threshold: end.threshold.into(),
+        true_course_rad: end.true_bearing_rad,
+    }
 }
 
 /// Puts what the navigation receivers aboard hear on the panel of the frame. Radios that
@@ -256,13 +271,9 @@ fn hear_radios(
     input: &mut MapFrameInput<'_>,
     runway: Option<&LandingRunwayGeometry>,
 ) {
-    let in_use = runway.map(|end| sim_navaids::RunwayInUse {
-        threshold: end.threshold.into(),
-        true_course_rad: end.true_bearing_rad,
-    });
     let state = input.vehicle;
     let panel = &mut input.articulation.instrument_needles.analog;
-    if let Err(error) = flight.hear(&state, in_use, |ether| {
+    if let Err(error) = flight.hear(&state, runway.map(in_use), |ether| {
         host.sample_radios(panel, ether, runway)
     }) {
         warn!(%error, "the navigation radios are silent for this frame");

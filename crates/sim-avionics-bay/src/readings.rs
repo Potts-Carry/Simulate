@@ -3,13 +3,16 @@
 use glam::DVec3;
 use sim_atmosphere::AtmosphereField;
 use sim_core::{AirframeArticulation, VehicleState};
-use sim_geo::{Geodetic, UtcTime};
+use sim_geo::UtcTime;
+use sim_navaids::Listener;
+use sim_rf::RfScene;
 
 use crate::{HeardTraffic, ServoReport};
 
 /// What the aircraft's sensors and receivers have at one moment. Nothing in it is the
-/// simulation's truth but the place of the antenna and the motion of the standby
-/// instrument, whose own errors are the maker's to add.
+/// simulation's truth but the motion of the standby instrument, whose own errors are the
+/// maker's to add, and the world around the antennas, of which a set tells its crew no more
+/// than its receivers make of it.
 #[derive(Clone, Copy)]
 pub struct Readings<'a> {
     /// The time a satellite receiver gives.
@@ -25,8 +28,10 @@ pub struct Readings<'a> {
     pub standby: StandbyReadings,
     /// The engine, the tanks, the surfaces and the wheels.
     pub airframe: &'a AirframeArticulation,
-    /// Where the aircraft's radio antennas are.
-    pub antenna: Geodetic,
+    /// Where the aircraft's radio antennas are and how they lie, and the runway in use.
+    pub antenna: Listener,
+    /// The world the antennas are in, for receivers such as [`sim_navaids::NavReceiver`].
+    pub around: RfScene<'a>,
     /// The other aircraft its traffic receiver hears.
     pub traffic: &'a [HeardTraffic],
     /// The weather over the whole region, as stations on the ground observe it. It holds

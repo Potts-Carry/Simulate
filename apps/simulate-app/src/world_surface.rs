@@ -214,6 +214,12 @@ impl WorldSurfaceHandle {
         })
     }
 
+    /// Whether nobody holds the surface at this moment.
+    #[cfg(test)]
+    pub fn is_free(&self) -> bool {
+        self.shared.try_write().is_ok()
+    }
+
     /// How many live Terrarium tiles are resident.
     #[cfg(test)]
     pub fn live_dem_len(&self) -> usize {

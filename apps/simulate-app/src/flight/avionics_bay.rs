@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use sim_avionics_bay::{Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail};
 use sim_core::{SimInstant, TickSpan};
+use sim_navaids::RunwayInUse;
 use tracing::info;
 
 use super::Flight;
@@ -31,6 +32,8 @@ pub(super) struct AvionicsBay {
     makers: Makers,
     fitted: Option<Fitted>,
     heard: Heard,
+    /// The runway end the tower lands aircraft on.
+    runway: Option<RunwayInUse>,
     /// How many sets have been switched on.
     count: u32,
 }
@@ -135,6 +138,12 @@ impl Flight {
     pub(crate) fn hear_traffic(&mut self, traffic: Vec<HeardTraffic>) {
         let at = self.now();
         self.bay.heard = Heard { at, traffic };
+    }
+
+    /// Has the tower land aircraft on `runway` from now on, which decides the end of a
+    /// runway whose landing system the avionics hear; without one the wind decides.
+    pub(crate) fn land_on(&mut self, runway: Option<RunwayInUse>) {
+        self.bay.runway = runway;
     }
 
     /// Takes the power from the avionics for good, as the program ends.

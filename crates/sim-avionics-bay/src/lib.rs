@@ -6,8 +6,11 @@
 //! answers with a [`ServoDemand`], which the aircraft's flight controller flies. Its route,
 //! the keys that stand for its knobs and its faults pass through [`InstalledAvionics`] too.
 //!
+//! The radio aboard is the maker's: a set receives what [`Readings::antenna`] picks up in the
+//! world [`Readings::around`] it, as the aircraft's own receivers do.
+//!
 //! Everything here is a plain type or a trait, so a maker needs none of the simulator's
-//! drawing, scenery or flight model.
+//! drawing or flight model.
 
 mod avionics;
 mod fault;

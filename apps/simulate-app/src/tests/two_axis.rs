@@ -1,5 +1,5 @@
 //! Avionics made up for the tests: a two-axis autopilot that holds a heading or flies a
-//! route at one height, and remembers its route.
+//! route at one height, and remembers its route, with a navigation receiver on one channel.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod panel;
@@ -14,11 +14,16 @@ use sim_avionics_bay::{
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim_geo::{Geodetic, LocalFrame, ecef_to_geodetic};
+use sim_navaids::{NavReceiver, Reception, RunwayInUse};
+
+use crate::world_surface::WorldSurfaceHandle;
 
 /// Steps a second, which no other clock of the app shares.
 pub(crate) const STEP_HZ: u64 = 25;
 /// The turn of the selected heading by one key press, degrees.
 pub(crate) const KEY_TURN_DEG: f64 = 10.0;
+/// What the receiver is tuned to: the VOR at Smyrna, Delaware.
+pub(crate) const TUNED_KHZ: u32 = 111_400;
 /// The fault that takes the autopilot's gyro away.
 pub(crate) const GYRO: &str = "gyro";
 /// A point of the route is reached this close to it, metres.
@@ -36,6 +41,10 @@ pub(crate) struct Seen {
     pub(crate) above_ground_m: Option<f64>,
     pub(crate) traffic: Vec<(String, f64)>,
     pub(crate) servos_ready: bool,
+    pub(crate) station: Option<Reception>,
+    pub(crate) runway: Option<RunwayInUse>,
+    /// Nobody held the elevation surface while the set was reading.
+    pub(crate) surface_free: bool,
 }
 
 /// Everything the set knows, to compare two of them by.
@@ -64,6 +73,7 @@ pub(crate) struct State {
 pub(crate) struct TwoAxis {
     pub(crate) state: State,
     pub(crate) ground: Ground,
+    receiver: NavReceiver,
     shelf: Rc<Shelf>,
 }
 
@@ -72,6 +82,8 @@ pub(crate) struct TwoAxis {
 pub(crate) struct Shelf {
     route: RefCell<Vec<RoutePoint>>,
     log: RefCell<Vec<String>>,
+    /// The elevation surface, for a test to watch who holds it.
+    pub(crate) surface: RefCell<Option<WorldSurfaceHandle>>,
 }
 
 /// Equips the aircraft that wear one livery.
@@ -123,6 +135,7 @@ impl AvionicsMaker for TwoAxisMaker {
                 pitch_deg: 0.0,
             },
             ground: power.ground,
+            receiver: NavReceiver::default(),
             shelf: Rc::clone(&self.shelf),
         })
     }
@@ -173,6 +186,12 @@ impl TwoAxis {
         let velocity = frame.ecef_to_ned_vector(readings.solution.velocity_ecef);
         let altitude_m = place.height_m - sim_geo::egm96_undulation_m(place.lat_rad, place.lon_rad);
         let ground_m = self.ground.height_msl_m(&place);
+        let station = self
+            .receiver
+            .listen(TUNED_KHZ, &readings.antenna, readings.around)
+            .unwrap();
+        let surface = self.shelf.surface.borrow();
+        let surface_free = surface.as_ref().is_none_or(WorldSurfaceHandle::is_free);
         let state = &mut self.state;
         if state.follows_route
             && let Some(to) = state.route.get(state.active)
@@ -196,6 +215,9 @@ impl TwoAxis {
                 .map(|other| (other.ident.clone(), other.age_s))
                 .collect(),
             servos_ready: readings.servos.ready,
+            station,
+            runway: readings.antenna.runway,
+            surface_free,
         }
     }
 

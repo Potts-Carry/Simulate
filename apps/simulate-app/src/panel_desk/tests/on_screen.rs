@@ -31,6 +31,18 @@ fn finger(id: u64, phase: FingerPhase, at_px: [f64; 2]) -> Finger {
 }
 
 #[test]
+fn the_avionics_are_told_the_runway_the_tower_uses() {
+    let Some((mut bench, _)) = on_a_screen(WINDOW) else {
+        return;
+    };
+    bench.fly(0.2, FRAME_S, CRUISE).unwrap();
+    let rig = &bench.screen.as_ref().unwrap().rig;
+    let told = rig.runway_in_use(&bench.flight);
+    assert!(told.is_some());
+    assert_eq!(state(&bench).seen.unwrap().runway, told);
+}
+
+#[test]
 fn the_panel_takes_the_place_of_the_docked_instruments() {
     let Some((mut bench, seen)) = on_a_screen(WINDOW) else {
         return;

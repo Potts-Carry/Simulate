@@ -6497,6 +6497,8 @@ dependencies = [
  "sim-atmosphere",
  "sim-core",
  "sim-geo",
+ "sim-navaids",
+ "sim-rf",
 ]
 
 [[package]]

@@ -5,12 +5,15 @@ use sim_avionics_bay::{
     AirData, HeardTraffic, InstalledAvionics, Readings, ServoReport, StandbyReadings,
 };
 use sim_core::{SimInstant, TickSpan, VehicleState};
-use sim_geo::{Geodetic, UtcTime, ecef_to_geodetic};
+use sim_geo::{Geodetic, UtcTime};
+use sim_rf::{RadarSurface, RfScene, SceneryTerrain, SurfacePatch};
+use sim_scenery::SceneryError;
 use tracing::warn;
 
 use super::{Flight, Mode};
 use crate::sensor_bus::{SensorErrors, sensed_specific_force};
 use crate::weather_rig::SharedWeatherField;
+use crate::world_surface::WorldSurfaceHandle;
 
 /// Gas constant of dry air, J/(kg·K).
 const AIR_GAS_J_KG_K: f64 = 287.052_87;
@@ -24,6 +27,19 @@ struct Observed {
 impl AtmosphereField for Observed {
     fn sample(&self, at: &Geodetic, _utc: UtcTime) -> Result<AtmosphereSample, AtmosphereError> {
         self.field.sample(at, self.utc)
+    }
+}
+
+/// The ground that hides a transmitter from the antennas.
+///
+/// It reads the elevation surface anew for every sample. The avionics may look a height up
+/// themselves while they listen, and a thread that holds the surface already can wait
+/// forever when it asks for it again.
+struct Terrain<'a>(&'a WorldSurfaceHandle);
+
+impl RadarSurface for Terrain<'_> {
+    fn patch(&self, at: &Geodetic) -> Result<Option<SurfacePatch>, SceneryError> {
+        SceneryTerrain(&*self.0.read()).patch(at)
     }
 }
 
@@ -48,6 +64,8 @@ impl Flight {
             field: self.weather.shared(),
             utc: self.weather.effective_utc(utc),
         };
+        let air = weather.field.world();
+        let terrain = Terrain(self.world_surface());
         let traffic = self.bay.heard.aged(self.now());
         let asked = avionics.step(&Readings {
             utc,
@@ -60,7 +78,12 @@ impl Flight {
                 air: self.air(&truth, &own),
             },
             airframe: &self.articulation(),
-            antenna: ecef_to_geodetic(truth.position_ecef),
+            antenna: self.listener(&truth, self.bay.runway),
+            around: RfScene {
+                air: air.as_ref(),
+                surface: &terrain,
+                utc: weather.utc,
+            },
             traffic: &traffic,
             weather: &weather,
             servos: self.servo_report().unwrap_or_default(),

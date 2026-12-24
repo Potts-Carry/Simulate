@@ -1,6 +1,6 @@
 //! What installed avionics have in common with the rest of the simulator: one route and one
-//! autopilot with the tablet, the traffic on the air, and the keys that stand for their
-//! knobs.
+//! autopilot with the tablet, the traffic on the air, the runway in use, and the keys that
+//! stand for their knobs.
 
 mod route;
 #[cfg(test)]
@@ -60,6 +60,7 @@ impl PanelDesk {
             && flight.avionics().is_some()
         {
             traffic::hear(&mut self.heard, flight, rig.supervisor());
+            flight.land_on(rig.runway_in_use(flight));
         }
         self.panels(rig).attend(flight);
         changed

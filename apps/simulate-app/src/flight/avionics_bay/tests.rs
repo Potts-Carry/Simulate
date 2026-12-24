@@ -4,13 +4,16 @@ use sim_avionics_bay::RoutePoint;
 use sim_core::ControlInputs;
 use sim_flight_chain::ServoShares;
 use sim_geo::Geodetic;
+use sim_navaids::NavReceiver;
 use sim_scenario::SimTimeScale;
 
 use sim_avionics_bay::AvionicsMaker;
 
 use super::*;
 use crate::flight::SpawnMode;
-use crate::tests::two_axis::{GYRO, STEP_HZ, Shelf, State, TwoAxis, TwoAxisMaker, turn_deg};
+use crate::tests::two_axis::{
+    GYRO, STEP_HZ, Shelf, State, TUNED_KHZ, TwoAxis, TwoAxisMaker, turn_deg,
+};
 use crate::vehicles::FreeFlightVehicle;
 
 /// The Cessna 172 under `livery`, in the air, where one maker equips N642SP.
@@ -90,6 +93,26 @@ fn the_ground_of_the_avionics_is_the_elevation_surface() {
     let known: Vec<f64> = heights.iter().copied().flatten().collect();
     assert_eq!(known.len(), 3, "{heights:?}");
     assert!(known.windows(2).all(|pair| pair[0] != pair[1]), "{known:?}");
+}
+
+/// A receiver of the avionics and one of the aircraft itself hear the same station alike.
+#[test]
+fn the_avionics_hear_a_station_as_the_aircraft_s_own_receivers_do() {
+    let (mut flight, shelf) = cessna("n642sp");
+    *shelf.surface.borrow_mut() = Some(flight.world_surface().clone());
+    fly(&mut flight, 2.0, 0.25);
+    let seen = state(&flight).seen.unwrap();
+    let own = flight
+        .hear(&flight.vehicle_state(), None, |ether| {
+            NavReceiver::default().listen(TUNED_KHZ, &ether.listener, ether.scene)
+        })
+        .unwrap();
+    assert_eq!(own.unwrap().ident, *b"ENO\0");
+    assert_eq!(seen.station, own);
+    assert!(
+        seen.surface_free,
+        "they may look a height up as they listen"
+    );
 }
 
 #[test]
