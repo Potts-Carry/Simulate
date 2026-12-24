@@ -3,6 +3,7 @@ use indicate_instrument_state::{
     AirframeDisplayProfile, FreshnessPolicy, NavFromTo, NavScale, NavSequencing, NavSource,
     PanelData, PositionIntegrity, PositionSource, UnusualAttitudeState, resolve_stateful,
 };
+use sim_core::analog::{Receiver, Sense, Tuning};
 use sim_core::{SimInstant, VehicleState};
 use sim_geo::{Geodetic, LocalFrame};
 
@@ -156,7 +157,6 @@ fn lane_age_ms(tracker: &mut NavGuidanceTracker, nav: HostNavGuidance) -> Option
         &nav,
         &DeviationScaleProfile::GNSS_NAVIGATOR,
         &BodyEllipsoid::WGS84,
-        DVec3::ZERO,
     )
     .age_ms
 }
@@ -170,22 +170,25 @@ fn only_a_new_sample_restarts_the_guidance_age() {
 }
 
 #[test]
-fn a_runway_receiver_keeps_its_ils_scale() {
-    let receiver = RunwayNavGuidance {
-        threshold: origin(),
-        course_rad: 0.0,
-        length_m: 2_000.0,
-        glide_path_rad: 3.0_f64.to_radians(),
-        ident: IdentStr::new("RW01").unwrap_or_default(),
+fn a_localizer_receiver_keeps_its_ils_scale() {
+    let receiver = Receiver {
+        tuning: Tuning::Vhf(108_700),
+        right: Some(0.0),
+        sense: Sense::Localizer,
+        ..Receiver::default()
     };
     let panel = panel(
         &mut feed(),
-        host(HostNavGuidance::RunwayReceiver(receiver), 0),
+        host(
+            HostNavGuidance::Receiver(ReceiverNavGuidance {
+                receiver,
+                distance: None,
+                magnetic: false,
+            }),
+            0,
+        ),
     );
     assert!(panel.nav.status.shows_value());
     assert_eq!(panel.nav.data.source, NavSource::Nav1);
-    assert_eq!(
-        panel.nav.data.scale,
-        indicate_instrument_state::NavScale::Approach
-    );
+    assert_eq!(panel.nav.data.scale, NavScale::Approach);
 }

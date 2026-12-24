@@ -224,3 +224,41 @@ fn the_bearing_pointer_takes_time_to_swing() {
     let settled = swung(pointer(turned(start, 6.0, 60.0)));
     assert!((settled - 60.0).abs() < 6.0, "{settled:.1} deg after 6 s");
 }
+
+/// What the glass HSI of a flight at `[latitude, longitude, height]` is told to show.
+fn glass([lat, lon, height_m]: [f64; 3], host: &mut StandInPilotageHost) -> ReceiverNavGuidance {
+    let mut flight = crate::flight::Flight::new().unwrap();
+    flight.spawn_airborne_at(lat, lon, height_m, 205.8).unwrap();
+    let in_use = final_22l(height_m).listener.runway;
+    let state = flight.display_vehicle_state();
+    host.observe_flight(&flight);
+    let mut panel = Panel::default();
+    flight
+        .hear(&state, in_use, |ether| {
+            host.sample_radios(&mut panel, ether, None)
+        })
+        .unwrap();
+    let sim_indicate::HostNavGuidance::Receiver(shown) = host.publish(&flight, None, 0.0).nav
+    else {
+        panic!("the HSI follows NAV1");
+    };
+    assert_eq!(shown.receiver, panel.receivers[0]);
+    shown
+}
+
+#[test]
+fn the_glass_hsi_shows_what_nav1_hears_and_no_more() {
+    let near = glass([40.770, -74.115, 455.0], &mut StandInPilotageHost::new());
+    assert_eq!(near.receiver.ident, *b"ILSQ");
+    assert!(near.receiver.right.is_some() && near.distance.is_some());
+    let far = glass([39.0, -60.0, 900.0], &mut StandInPilotageHost::new());
+    assert_eq!((far.receiver.right, far.receiver.up), (None, None));
+    assert_eq!(far.distance, None);
+}
+
+#[test]
+fn before_the_radios_listen_the_glass_hsi_shows_no_course() {
+    let flight = crate::flight::Flight::new().unwrap();
+    let nav = StandInPilotageHost::new().publish(&flight, None, 0.0).nav;
+    assert_eq!(nav, sim_indicate::HostNavGuidance::None);
+}

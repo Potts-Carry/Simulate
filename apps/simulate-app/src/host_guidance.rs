@@ -4,12 +4,12 @@
 //! live in the `Pilotage` host; the avionics only display what it reports. When the app runs
 //! standalone, [`StandInPilotageHost`] plays that host locally from the flight's own state:
 //! the scripted pattern or corridor autopilot leg, the Aviate fly-by-wire mode, or manual
-//! free flight, plus the receiver tuned to the active runway.
+//! free flight, plus what the first navigation receiver aboard hears.
 
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame};
 use sim_indicate::{
     AutopilotModeSummary, GpsRouteNavGuidance, HostFlightGuidance, HostNavGuidance, IdentStr,
-    PilotSelections, RunwayNavGuidance,
+    PilotSelections, ReceiverNavGuidance, RunwayNavGuidance,
 };
 use sim_scenario::PatternLeg;
 use sim_scenery::LandingRunwayGeometry;
@@ -37,6 +37,8 @@ pub struct StandInPilotageHost {
     efb_nav: Option<GpsRouteNavGuidance>,
     dials: PilotDialedSelections,
     radios: radio::Stack,
+    /// What NAV1 and its distance measuring set last put out, once they have listened.
+    nav1: Option<ReceiverNavGuidance>,
 }
 
 impl StandInPilotageHost {
@@ -89,6 +91,7 @@ impl StandInPilotageHost {
         self.source_epoch = self.source_epoch.wrapping_add(1);
         self.sequence = 0;
         self.radios = radio::Stack::default();
+        self.nav1 = None;
     }
 
     /// Observe any rewind before sampling either the physical or the glass display.
@@ -149,9 +152,8 @@ impl StandInPilotageHost {
             {
                 HostNavGuidance::GpsRoute(gps)
             } else {
-                runway.map_or(HostNavGuidance::None, |rwy| {
-                    HostNavGuidance::RunwayReceiver(runway_nav(rwy))
-                })
+                self.nav1
+                    .map_or(HostNavGuidance::None, HostNavGuidance::Receiver)
             },
             autopilot: autopilot_summary(flight, self.efb_phase),
             source_epoch: self.source_epoch,
@@ -209,7 +211,7 @@ fn local_runway_course_rad(est_geo: &Geodetic, rwy: &LandingRunwayGeometry) -> f
     }
 }
 
-/// Localizer and glide slope on `runway`'s surveyed landing threshold and glidepath.
+/// The approach to `runway`'s surveyed landing threshold on its glidepath.
 fn runway_nav(runway: &LandingRunwayGeometry) -> RunwayNavGuidance {
     let ident = format!("RW{}", runway.designator);
     RunwayNavGuidance {

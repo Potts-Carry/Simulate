@@ -24,7 +24,7 @@ mod tests;
 
 pub use guidance::{
     AutopilotModeSummary, GpsRouteNavGuidance, HeadingMode, HostFlightGuidance, HostNavGuidance,
-    PilotSelections, RunwayNavGuidance,
+    PilotSelections, ReceiverNavGuidance, RunwayNavGuidance,
 };
 
 /// Largest spread between the stamps of one frame's groups that still reads as
@@ -268,7 +268,6 @@ impl StateFeed {
                 &host.nav,
                 &self.config.deviation_scale,
                 &self.config.body,
-                sample.vehicle.position_ecef,
             )
         });
         Ok(AircraftState {

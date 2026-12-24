@@ -4,6 +4,7 @@
 
 use sim_core::analog::{DirectionFinder, Distance, MarkerLamps, Panel, Receiver, Sense, Tuning};
 use sim_geo::geodetic_to_ecef;
+use sim_indicate::ReceiverNavGuidance;
 use sim_indicate::analog::bearing_pointer;
 use sim_navaids::{
     Field, GLIDE_FULL_SCALE_DDM, LOCALIZER_FULL_SCALE_DDM, Listener, NavReceiver, NavaidError,
@@ -352,7 +353,14 @@ impl StandInPilotageHost {
                 Some(head)
             })
             .flatten();
+        self.nav1 = None;
         self.radios.read(panel, ether, training)?;
+        let [receiver, _] = panel.receivers;
+        self.nav1 = Some(ReceiverNavGuidance {
+            receiver,
+            distance: panel.dme,
+            magnetic: panel.variation_rad.is_some(),
+        });
         panel.bug_rad = self
             .dials
             .heading_bug_deg
