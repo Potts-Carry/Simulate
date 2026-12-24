@@ -10,6 +10,8 @@
 //! - [`CockpitPage`] is the page as a person has it before them. It takes a [`CockpitView`]
 //!   of the cockpit as it is, gives a [`Drawing`] of plain shapes and texts, and turns a
 //!   [`PageFinger`] into the actions of the crew.
+//! - [`PageDesk`] is that page as a window has it: opened and closed, and begun anew with
+//!   every flight.
 //! - [`ChecklistRunner`] knows which list is open, which item is next and which are done.
 //! - [`AutomaticCrew`] works out, for each item of a list, what a hand has to do, asks for
 //!   it, waits for the condition and reports.
@@ -19,6 +21,7 @@
 //! simulation only, and the page says so wherever it is open.
 
 mod crew;
+mod desk;
 mod drawing;
 mod frame;
 mod hands;
@@ -34,9 +37,10 @@ mod scale;
 mod view;
 
 pub use crew::{AfterFailure, AutomaticCrew, ItemReport, NotDone, Outcome};
+pub use desk::{Flown, PageDesk};
 pub use drawing::{Align, Drawing, Rect, Rgba8, Shape, Sheet, Stroke, Text};
 pub use layout::PanelLayout;
-pub use page::{CockpitPage, PageAnswer, PageFinger, Phase};
+pub use page::{CockpitPage, PageAnswer, PageFinger, Phase, Surface};
 pub use runner::{ChecklistRunner, ItemState, is_said};
 pub use scale::{FINGER_MM, Scale};
 pub use view::{CockpitView, Thing};

@@ -58,12 +58,16 @@ pub struct PageAnswer {
     pub closes: bool,
 }
 
-/// The surface the page is drawn on.
+/// The surface a page is drawn on.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Surface {
-    size: [f32; 2],
-    scale: Scale,
-    insets: [f32; 4],
+pub struct Surface {
+    /// Width and height, pixels.
+    pub size: [f32; 2],
+    /// How large its pixels are.
+    pub scale: Scale,
+    /// What of it something else covers at the left, the top, the right and the bottom,
+    /// pixels.
+    pub insets: [f32; 4],
 }
 
 /// The flat page of one aircraft's cockpit.
