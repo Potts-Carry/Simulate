@@ -224,21 +224,17 @@ pub fn tokenize_icao_route_text(raw: &str) -> Vec<String> {
     cleaned
         .split_whitespace()
         .map(str::trim)
-        .filter(|tok| {
-            if tok.is_empty() || matches!(*tok, "DCT" | "DIRECT" | "TO") {
-                return false;
-            }
-            let lower = tok.to_ascii_lowercase();
-            !lower.ends_with("kts")
-                && !lower.ends_with("kt")
-                && !lower.ends_with("mph")
-                && !lower.ends_with("gph")
-                && !lower.ends_with("pph")
-                && !lower.ends_with("lph")
-                && !lower.ends_with("ft")
-        })
+        .filter(|tok| !matches!(*tok, "DCT" | "DIRECT" | "TO") && !is_quantity(tok))
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether `word` is a number with a unit, such as `115KTS`. Fixes such as `CRAFT` end like units.
+fn is_quantity(word: &str) -> bool {
+    ["KTS", "KT", "MPH", "GPH", "PPH", "LPH", "FT"]
+        .iter()
+        .filter_map(|unit| word.strip_suffix(unit))
+        .any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
 }
 
 fn extract_efb_url_query(raw: &str) -> Option<(&'static str, String)> {

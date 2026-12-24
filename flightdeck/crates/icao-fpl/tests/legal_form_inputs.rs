@@ -1,5 +1,6 @@
 //! Every form of text that Items 13, 15 and 16 allow is accepted and sent as it was written.
 
+use icao_fpl::exchange::parse_route_text_or_url;
 use icao_fpl::icao::{AerodromeLocation, CruisingLevel, CruisingSpeed, RouteField, RouteToken};
 
 /// Text and what is sent for it.
@@ -208,4 +209,14 @@ fn a_route_may_have_558_characters() {
     assert!(sent(&route).is_err());
     is_sent_as_written(route.strip_suffix('E').unwrap());
     is_sent_as_written("AL");
+}
+
+#[test]
+fn a_pasted_route_keeps_the_fixes_that_end_like_a_unit() {
+    let route = "KAAA CRAFT ROCKT DCT NYMPH INFFT KBBB 115kts 10.5gph 5500ft";
+    let pasted = parse_route_text_or_url(route).unwrap();
+    assert_eq!(
+        pasted.tokens,
+        ["KAAA", "CRAFT", "ROCKT", "NYMPH", "INFFT", "KBBB"]
+    );
 }
