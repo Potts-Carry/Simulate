@@ -1,10 +1,12 @@
 //! Cross-EFB flight-plan exchange codecs (`.fpl` v1 XML, `.gpx`, ForeFlight/Garmin URLs, and route text).
 
+mod ats_route;
 pub mod fpl_xml;
 pub mod gpx;
 
 use serde::{Deserialize, Serialize};
 
+pub use ats_route::ats_message_route;
 pub use fpl_xml::{export_garmin_fpl_xml, is_garmin_fpl_xml, parse_garmin_fpl_xml};
 pub use gpx::{is_gpx_flight_plan_route, parse_gpx_route};
 
@@ -80,7 +82,8 @@ pub struct CommentMetadata {
     pub turn_direction: Option<String>,
 }
 
-/// Parses `.fpl` XML, `.gpx` routes, ForeFlight/Garmin/Sokoly deep links, or space/dot-separated route strings.
+/// Parses `.fpl` XML, `.gpx` routes, ForeFlight/Garmin/Sokoly deep links, ICAO `FPL` messages, or
+/// space/dot-separated route strings.
 #[must_use]
 pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
     let trimmed = raw.trim();
@@ -120,12 +123,15 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
             });
         }
     }
-    let tokens = tokenize_icao_route_text(trimmed);
+    let (format_label, tokens) = match ats_message_route(trimmed) {
+        Some(tokens) => ("ICAO flight plan message", tokens),
+        None => ("ICAO / ForeFlight Route", tokenize_icao_route_text(trimmed)),
+    };
     if tokens.is_empty() {
         return None;
     }
     Some(ParsedExchangeRoute {
-        format_label: "ICAO / ForeFlight Route".to_owned(),
+        format_label: format_label.to_owned(),
         route_name: String::new(),
         tokens,
         explicit_waypoints: None,
