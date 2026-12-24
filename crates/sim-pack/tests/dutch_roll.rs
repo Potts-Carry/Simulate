@@ -116,9 +116,9 @@ fn sideways_motion(block: &mut JsbsimFdmBlock, trim: ControlInputs) -> Outcome<V
 /// spiral nor the drift back from the kick passes for damping.
 fn dutch_roll_damping(track: &[Sideways]) -> Outcome<f64> {
     let (mut now, mut next) = (SMatrix::<f64, 5, 5>::zeros(), SMatrix::<f64, 5, 5>::zeros());
-    for pair in track.windows(2) {
-        now += pair[0] * pair[0].transpose();
-        next += pair[1] * pair[0].transpose();
+    for (was, is) in track.iter().zip(track.iter().skip(1)) {
+        now += was * was.transpose();
+        next += is * was.transpose();
     }
     let step = next * now.try_inverse().ok_or("the motion shows too few modes")?;
     step.complex_eigenvalues()

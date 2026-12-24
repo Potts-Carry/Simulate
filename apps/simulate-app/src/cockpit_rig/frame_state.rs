@@ -92,9 +92,7 @@ impl CockpitRig {
         };
         self.sources = layout::FlightSources::of(flight);
         let show_hud = queue.is_some() && self.should_show_hud(viewport_mode);
-        let traffic = show_hud
-            .then(|| self.supervisor.belief_entities(ViewSlotMask::ALL))
-            .unwrap_or_default();
+        let traffic = show_hud.then(|| self.supervisor.belief_entities(ViewSlotMask::ALL));
         let runway = if map_sphere_active {
             earth_runway
         } else {
@@ -102,14 +100,14 @@ impl CockpitRig {
         };
         self.hear_without_maps(earth, flight, &truth_vehicle, runway.as_ref());
         let dock_panel_px = self.dock_panel_px(earth, viewport_mode);
-        let hud = show_hud.then(|| {
+        let hud = traffic.as_deref().map(|traffic| {
             layout::hud_view(
                 self.surface_size,
                 body,
                 map_sphere_active,
                 camera,
                 &truth_vehicle,
-                &traffic,
+                traffic,
                 self.supervisor.vertical_datum(),
             )
         });
