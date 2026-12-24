@@ -161,6 +161,38 @@ fn only_the_end_in_use_is_on_the_air() {
     assert_eq!(on(&between, &Wind(-6.0, -5.0)), [false, true]);
 }
 
+/// Fayetteville, Arkansas, and Salt Lake City: one end of a runway has an ILS, the other an LDA
+/// on the same frequency, each with a DME.
+#[test]
+fn an_lda_and_the_ils_of_the_other_end_take_turns() {
+    for (khz, ils, lda) in [(111_900, b"IFYV", b"ILFH"), (111_500, b"IBNT", b"IUTJ")] {
+        let ends = [ils, lda].map(|ident| find(khz, ident));
+        let land = plain(ends[0].site.elevation_m);
+        let mut abeam = at(&ends[0].site, 90.0, [6_000.0, 0.0, 900.0]);
+        let on = |listener: &Listener, wind: &Wind| {
+            let scene = scene(wind, &land);
+            let on_air = ends.map(|end| interlock::on_air(end, listener, scene));
+            let range = NavReceiver::default().range(khz, listener, scene).unwrap();
+            (on_air, range.map(|reading| reading.ident))
+        };
+        let (to_ils, to_lda) = (([true, false], Some(*ils)), ([false, true], Some(*lda)));
+        assert_eq!(on(&abeam, &Wind(6.0, 0.0)), to_ils);
+        assert_eq!(on(&abeam, &Wind(-6.0, 0.0)), to_lda);
+        // The runway in use outranks the wind.
+        for (end, expected) in ends.into_iter().zip([to_ils, to_lda]) {
+            let Facility::Localizer(localizer) = end.facility else {
+                panic!("{end:?}");
+            };
+            abeam.runway = Some(RunwayInUse {
+                threshold: end.site.position,
+                true_course_rad: localizer.true_course_rad,
+            });
+            assert_eq!(on(&abeam, &Wind(6.0, 0.0)), expected);
+            assert_eq!(on(&abeam, &Wind(-6.0, 0.0)), expected);
+        }
+    }
+}
+
 #[test]
 fn past_the_antenna_the_localizer_is_gone_until_another_airport_s_comes_in() {
     let (station, localizer) = newark();
@@ -184,6 +216,26 @@ fn past_the_antenna_the_localizer_is_gone_until_another_airport_s_comes_in() {
     let land = plain(augusta.site.elevation_m);
     let heard = hear(augusta, &in_maine, &CALM, &land).unwrap();
     assert_eq!(heard.ident, *b"IAUG");
+}
+
+/// Washington National: the course to runway 19 meets the runway at 40 degrees.
+#[test]
+fn an_approach_at_an_angle_to_its_runway_has_a_localizer() {
+    let station = find(111_350, b"IVWH");
+    let land = plain(station.site.elevation_m);
+    let mut inbound = at(&station.site, 135.5, [-12_000.0, 300.0, 700.0]);
+    inbound.runway = Some(RunwayInUse {
+        threshold: at(&station.site, 287.0, [2_085.0, 0.0, 0.0]).position,
+        true_course_rad: 175.0_f64.to_radians(),
+    });
+    let heard = hear(station, &inbound, &CALM, &land).unwrap();
+    assert_eq!(heard.ident, *b"IVWH");
+    let Field::Localizer { ddm, glide_ddm, .. } = heard.field else {
+        panic!("{heard:?}");
+    };
+    // 300 m to the right is 1.43 degrees, of the 3 that fill the scale.
+    assert!((ddm + 0.155 * 1.432 / 3.0).abs() < 0.001, "{ddm}");
+    assert_eq!(glide_ddm, None);
 }
 
 #[test]

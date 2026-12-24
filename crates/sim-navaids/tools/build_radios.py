@@ -37,9 +37,8 @@ def localizers(path):
         ils_key(row): row for row in read_rows(path, "ILS_GS.csv")
         if row["COMPONENT_STATUS"].startswith("OPERATIONAL") and row["G_S_ANGLE"]
     }
+    # Every system in this table is built around a localizer, an LDA or SDF too.
     for row in read_rows(path, "ILS_BASE.csv"):
-        if row["SYSTEM_TYPE_CODE"] not in {"LD", "LS", "LG", "LC", "LE"}:
-            continue
         if not row["COMPONENT_STATUS"].startswith("OPERATIONAL") or not row["APCH_BEAR"]:
             continue
         gs = glides.get(ils_key(row))

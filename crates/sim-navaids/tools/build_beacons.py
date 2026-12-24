@@ -22,6 +22,14 @@ LOCALIZER_SETBACK_M = 1000 * FOOT
 # Annex 10: full scale is this far off the centre line at the threshold, and at most 3 degrees.
 HALF_WIDTH_AT_THRESHOLD_M = 0.155 / 0.00145
 WIDEST_HALF_WIDTH_DEG = 3.0
+# LDA and SDF, with and without DME. Their antennas need not stand past the stop end, so the
+# runway's length says nothing about their beams.
+DIRECTIONAL_AIDS = {"LA", "DD", "SF", "SD"}
+# Assumed for those with no width listed: the most common one, and the widest allowed.
+USUAL_AID_WIDTH_DEG = 6.0
+# Assumed path of an approach that lists no glide slope. Over the outer markers of those that
+# list one, a path of 3 degrees to the threshold is 0.95 to 1.13 times as high as theirs.
+NOMINAL_PATH_DEG = 3.0
 
 
 def tables(path):
@@ -30,9 +38,20 @@ def tables(path):
         name = next(n for n in outer.namelist() if n.startswith("CSV_Data/") and n.endswith("_CSV.zip"))
         inner = zipfile.ZipFile(io.BytesIO(outer.read(name)))
     found = {}
-    for table in ("NAV_BASE", "ILS_BASE", "ILS_GS", "ILS_DME", "ILS_MKR"):
+    for table in ("NAV_BASE", "ILS_BASE", "ILS_GS", "ILS_DME", "ILS_MKR", "APT_RWY_END"):
         with inner.open(table + ".csv") as fh:
             found[table] = list(csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig")))
+    return found
+
+
+def listed_widths(path):
+    """Course widths in degrees, by identifier and frequency in hertz, from the FAA's coded
+    procedures: ARINC 424 localizer records, which are the subsection I of section P."""
+    found = {}
+    with zipfile.ZipFile(path) as archive, archive.open("FAACIFP18") as fh:
+        for line in io.TextIOWrapper(fh, encoding="ascii"):
+            if line.startswith("S") and line[4:6] == "P " and line[12] == "I" and line[83:87].strip():
+                found[line[13:17].strip(), int(line[22:27]) * 10_000] = int(line[83:87]) / 100
     return found
 
 
@@ -97,33 +116,47 @@ def separation_m(a, b):
     return math.hypot(north, east)
 
 
+def threshold(end):
+    """Where aircraft land on a runway end, which may be a displaced threshold."""
+    if end["LAT_DISPLACED_THR_DECIMAL"]:
+        return float(end["LAT_DISPLACED_THR_DECIMAL"]), float(end["LONG_DISPLACED_THR_DECIMAL"])
+    return float(end["LAT_DECIMAL"]), float(end["LONG_DECIMAL"])
+
+
 def markers(data):
     glides = {ils_key(row): row for row in data["ILS_GS"] if row["G_S_ANGLE"]}
     courses = {ils_key(row): row for row in data["ILS_BASE"] if row["APCH_BEAR"]}
+    ends = {ils_key(row): row for row in data["APT_RWY_END"]}
     for row in data["ILS_MKR"]:
         kind, glide, course = MARKERS.get(row["ILS_COMP_TYPE_CODE"]), glides.get(ils_key(row)), courses.get(ils_key(row))
-        if kind is None or glide is None or course is None or not working(row):
+        if kind is None or course is None or not working(row):
             continue
-        out = separation_m(site(row, "SITE_ELEVATION"), site(glide, "SITE_ELEVATION"))
-        height = out * math.tan(math.radians(float(glide["G_S_ANGLE"])))
+        if glide:
+            foot, angle = site(glide, "SITE_ELEVATION"), float(glide["G_S_ANGLE"])
+        else:
+            foot, angle = threshold(ends[ils_key(row)]), NOMINAL_PATH_DEG
+        height = separation_m(site(row, "SITE_ELEVATION"), foot) * math.tan(math.radians(angle))
         east = float(course["MAG_VAR"]) * (-1 if course["MAG_VAR_HEMIS"] == "W" else 1)
         yield (kind, row["ILS_LOC_ID"], 75_000_000, *site(row, "SITE_ELEVATION"),
                (float(course["APCH_BEAR"]) + east) % 360, height)
 
 
-def widths(data):
+def widths(data, listed):
     for row in data["ILS_BASE"]:
-        if row["SYSTEM_TYPE_CODE"] not in {"LD", "LS", "LG", "LC", "LE"} or not working(row):
+        if not working(row):
             continue
-        reach = float(row["RWY_LEN"]) * FOOT + LOCALIZER_SETBACK_M
-        half = math.degrees(math.atan(HALF_WIDTH_AT_THRESHOLD_M / reach))
-        yield ("W", "I" + row["ILS_LOC_ID"], round(1e6 * float(row["LOC_FREQ"])),
-               *site(row, "SITE_ELEVATION"), min(half, WIDEST_HALF_WIDTH_DEG), 0.0)
+        ident, hz = "I" + row["ILS_LOC_ID"], round(1e6 * float(row["LOC_FREQ"]))
+        if row["SYSTEM_TYPE_CODE"] in DIRECTIONAL_AIDS:
+            half = listed.get((ident, hz), USUAL_AID_WIDTH_DEG) / 2
+        else:
+            reach = float(row["RWY_LEN"]) * FOOT + LOCALIZER_SETBACK_M
+            half = math.degrees(math.atan(HALF_WIDTH_AT_THRESHOLD_M / reach))
+        yield ("W", ident, hz, *site(row, "SITE_ELEVATION"), min(half, WIDEST_HALF_WIDTH_DEG), 0.0)
 
 
-def catalog(path):
-    data = tables(path)
-    records = sorted({*dmes(data), *ndbs(data), *markers(data), *widths(data)},
+def catalog(subscription, procedures):
+    data, listed = tables(subscription), listed_widths(procedures)
+    records = sorted({*dmes(data), *ndbs(data), *markers(data), *widths(data, listed)},
                      key=lambda r: (r[0], r[2], r[1], r[3], r[4]))
     encoded = bytearray()
     for kind, ident, hz, lat, lon, elevation, first, second in records:
@@ -137,8 +170,9 @@ def catalog(path):
 
 
 if __name__ == "__main__":
-    source = Path(sys.argv[1])
-    print(hashlib.sha256(source.read_bytes()).hexdigest(), source.name)
-    built = catalog(source)
+    sources = [Path(name) for name in sys.argv[1:]]
+    for source in sources:
+        print(hashlib.sha256(source.read_bytes()).hexdigest(), source.name)
+    built = catalog(*sources)
     print(hashlib.sha256(built).hexdigest(), "beacons.bin", len(built), "bytes")
     (Path(__file__).resolve().parents[1] / "data" / "beacons.bin").write_bytes(built)
