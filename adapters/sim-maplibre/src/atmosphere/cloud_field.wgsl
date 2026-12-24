@@ -475,6 +475,17 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
     if (simulated && h < 0.5 && min(heart, h * depth) > STORM_SOLID_M + 400.0) {
         return vec2<f32>(0.5, h);
     }
+    let offset = core - shear * (extent * 0.57);
+    let along = dot(offset, shear);
+    let fan = length(offset * 1.15 - 0.19 * along * shear) / extent;
+    let flare = 1.0 - exp(-1.5 * max(r - 0.45, 0.0));
+    // No noise moves the ice farther than this, and the towers end inside the core. The
+    // clear air round the sheet needs no look at the textures.
+    if (simulated && h >= 0.5) {
+        let highest = 0.915 + 0.090 * (1.0 - smoothstep(0.0, 0.60, r));
+        let lowest = mix(0.56, 0.800, flare) - 0.085;
+        if (h > highest || (r > 2.1 && (h < lowest || fan > 1.62))) { return vec2<f32>(-0.6, h); }
+    }
     let moisture = cloud_noise(vec3<f32>(q, height * 0.24) / 24576.0);
     let warp = vec3<f32>(q, height * 1.02) + 1240.0 * (moisture.gba - vec3<f32>(0.48));
     var base = -0.6;
@@ -487,7 +498,9 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
         let bend = 0.10 * radius * (moisture.gb - vec2<f32>(0.48)) * smoothstep(0.0, 0.12, h);
         let solid = heart + 1500.0 * (moisture.r - 0.35);
         let at = vec2<f32>(dot(core, shear), dot(core, side)) + bend;
-        let inside = storm_towers(at, height - cell.position.z, solid, storm);
+        // The ice reaches far beyond the towers.
+        var inside = -600.0;
+        if (dot(core, core) < 4.4 * radius * radius) { inside = storm_towers(at, height - cell.position.z, solid, storm); }
         base = inside / 1000.0 + 0.045;
         // Wide samples, as in a shadow, cannot show the bumps.
         if (h < 0.5 && (width > 150.0 || inside > STORM_SOLID_M || inside < -260.0)) {
@@ -506,9 +519,6 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
 
     // An ice canopy spreads laterally beneath the stable tropopause. Its
     // underside slopes up from the core, its downwind tip thins to fibres.
-    let offset = core - shear * (extent * 0.57);
-    let along = dot(offset, shear);
-    let fan = length(offset * 1.15 - 0.19 * along * shear) / extent;
     let ice = cloud_noise(vec3<f32>(offset - 0.72 * along * shear, height * 2.0) / 8192.0);
     // Fibres drawn out along the outflow. They lean with height, or they would stand upright.
     let combed = offset - 0.86 * along * shear + side * (0.6 * height);
@@ -531,13 +541,14 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
         level += (1.0 - smoothstep(90.0, 260.0, width)) * dot(small, vec4<f32>(0.020, 0.018, 0.012, 0.008));
     }
     // The underside flares out of the updraft and climbs to meet the top at the far edge.
-    let flare = 1.0 - exp(-1.5 * max(r - 0.45, 0.0));
     let bottom = mix(0.56, 0.800, flare) + 0.045 * smoothstep(0.35, 1.0, edge)
         + 0.050 * (ice.g - 0.48) + 0.034 * (lobes.g - 0.47) + 0.050 * ragged;
     let veil = smoothstep(bottom - 0.015, bottom + 0.055, h) * (1.0 - smoothstep(level - 0.022, level - 0.004, h));
     let spread = 1.0 - smoothstep(0.30, 1.02, edge);
     let strands = 0.75 * ragged * smoothstep(0.8, 1.6, r) * (1.0 - smoothstep(0.85, 1.20, edge));
-    let anvil = veil * (0.62 * spread + strands) - 0.10;
+    // Metres of clear air to the ice. The march looks for a hidden edge only near one.
+    let gap = max(max(bottom - 0.015 - h, h - level + 0.004) * depth, (edge - 1.20) * extent);
+    let anvil = veil * (0.62 * spread + strands) - 0.10 - min(0.001 * max(gap, 0.0), 0.5);
     return vec2<f32>(max(base, anvil), h);
 }
 
