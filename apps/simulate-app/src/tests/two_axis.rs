@@ -63,7 +63,7 @@ pub(crate) struct State {
 #[derive(Clone)]
 pub(crate) struct TwoAxis {
     pub(crate) state: State,
-    ground: Ground,
+    pub(crate) ground: Ground,
     shelf: Rc<Shelf>,
 }
 

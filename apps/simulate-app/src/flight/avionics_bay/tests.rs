@@ -3,6 +3,7 @@
 use sim_avionics_bay::RoutePoint;
 use sim_core::ControlInputs;
 use sim_flight_chain::ServoShares;
+use sim_geo::Geodetic;
 use sim_scenario::SimTimeScale;
 
 use sim_avionics_bay::AvionicsMaker;
@@ -66,6 +67,29 @@ fn servos(flight: &Flight) -> ServoShares {
     let plant = world.session().unwrap().block().plant();
     let c172 = plant.autopilot_c172().unwrap();
     c172.chain().board().airframe().servos()
+}
+
+/// The heights the avionics look up are the elevation surface's to the bit, and unknown where
+/// it has none.
+#[test]
+fn the_ground_of_the_avionics_is_the_elevation_surface() {
+    let (mut flight, _) = cessna("n642sp");
+    let mut heights = Vec::new();
+    // Around Dover, on the hills to the north-west, and where no terrain is on the disk.
+    for (lat_deg, lon_deg) in [
+        (39.129_5, -75.466_0),
+        (39.25, -75.60),
+        (39.80, -75.75),
+        (0.0, -150.0),
+    ] {
+        let place = Geodetic::from_degrees(lat_deg, lon_deg, 0.0);
+        let surface = flight.surface.orthometric_ground_m(&place);
+        assert_eq!(set(&mut flight).ground.height_msl_m(&place), surface);
+        heights.push(surface);
+    }
+    let known: Vec<f64> = heights.iter().copied().flatten().collect();
+    assert_eq!(known.len(), 3, "{heights:?}");
+    assert!(known.windows(2).all(|pair| pair[0] != pair[1]), "{known:?}");
 }
 
 #[test]

@@ -133,9 +133,10 @@ impl PanelFrame<'_> {
     }
 }
 
-/// What a panel makes its own maps with. The maps it makes show open tiles alone: the engine
-/// takes no imagery that may only be looked at, whoever asks it to, and the outside view,
-/// which has such imagery, is in nothing a panel or its avionics are given.
+/// What a panel makes its own maps with. The engine takes open tiles alone and refuses
+/// imagery that may only be looked at. Nothing else a panel or its avionics are given has
+/// that imagery either, nor the key or the session it is fetched with: the outside view is
+/// the app's alone.
 #[derive(Clone)]
 pub struct PanelMaps {
     /// The map engine of the app, with its tile workers.

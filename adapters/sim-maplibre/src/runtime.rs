@@ -106,7 +106,7 @@ impl SharedMapRuntime {
 
     /// The same engine for whoever is to draw maps of its own but never imagery that may
     /// only be looked at: no scene built on it, or on a copy of it, takes a configuration of
-    /// Google Photorealistic 3D Tiles, and nothing turns it back into this one.
+    /// Google Photorealistic 3D Tiles, and it has no way back to this engine.
     #[must_use]
     pub fn for_open_tiles(&self) -> Self {
         Self {
