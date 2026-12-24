@@ -779,6 +779,20 @@ FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
 );
 FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
 
+/// Terrain and building colours in synthetic vision. An unknown ground elevation is NaN.
+double flightdeck_svs_quantized_altitude_m(double altitude_msl_m);
+bool flightdeck_svs_ground_inhibited(double altitude_msl_m, double ground_elevation_m);
+/// MapLibre colour expressions as JSON.
+FlightDeckByteBuffer flightdeck_svs_terrain_color_json(
+    bool is_relative,
+    double altitude_msl_m,
+    double ground_elevation_m
+);
+FlightDeckByteBuffer flightdeck_svs_building_color_json(
+    double altitude_msl_m,
+    double ground_elevation_m
+);
+
 /// Sunrise, sunset and civil twilight on the solar day that contains `at_unix`, as
 /// `{ civilDawnUnix, sunriseUnix, sunsetUnix, civilDuskUnix, isNight }`.
 FlightDeckByteBuffer flightdeck_daylight_json(double lat_deg, double lon_deg, int64_t at_unix);

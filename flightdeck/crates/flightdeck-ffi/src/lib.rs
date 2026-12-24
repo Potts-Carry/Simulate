@@ -16,6 +16,7 @@ pub use bridge::nav_tools::*;
 pub use bridge::notices::*;
 pub use bridge::planning::*;
 pub use bridge::ssi::*;
+pub use bridge::terrain::*;
 pub use bridge::user_store::*;
 pub use bridge::{
     FlightDeckBodyInfo, FlightDeckByteBuffer, FlightDeckKmlStatus, FlightDeckMapSymbologyScale,

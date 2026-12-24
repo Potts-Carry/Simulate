@@ -35,6 +35,8 @@ pub mod registry;
 pub mod sensors;
 /// Pure-Rust Floating 3D Spatial Situation Instrument (`SSI`) and `VR Planning` C-ABI entry points.
 pub mod ssi;
+/// Terrain and building colours in synthetic vision C-ABI entry points.
+pub mod terrain;
 pub mod tfr;
 /// `UserStore` (`Application Support/flightdeck-user.redb`) & non-CRDT `local_only_state` entry points.
 pub mod user_store;
