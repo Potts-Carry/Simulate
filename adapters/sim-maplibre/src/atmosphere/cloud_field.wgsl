@@ -562,6 +562,22 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
     return vec2<f32>(max(base, anvil), h);
 }
 
+// Beyond these distances a storm is scenery on the horizon and no longer part of the local sky.
+const STORM_SKIRT_M: f32 = 60000.0;
+const CELL_NEARBY_M: f32 = 95000.0;
+
+// Top of the highest storm around the viewer in metres MSL, sinking to zero with distance.
+fn storm_top_nearby() -> f32 {
+    let eye = u_atmo.field.cyclone;
+    let edge = eye.w + STORM_SKIRT_M;
+    var top = u_atmo.field.vortex.x * (1.0 - smoothstep(edge, edge + STORM_SKIRT_M, length(eye.xy)));
+    for (var i = 0u; i < min(2u, u32(u_atmo.field.north.w)); i++) {
+        let at = u_atmo.field.cells[i].position;
+        top = max(top, at.w * (1.0 - smoothstep(CELL_NEARBY_M, 1.5 * CELL_NEARBY_M, length(at.xy))));
+    }
+    return top;
+}
+
 // Shape and height of a layer, whichever way its clouds are made.
 fn layer_shape(i: u32, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) -> vec2<f32> {
     if (is_cumulus(i)) { return vec2<f32>(cumulus_shape(p, cloud_height(p) - layer.y, width).x, h); }

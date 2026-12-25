@@ -141,8 +141,8 @@ fn probe() {
     probe_optics();
     probe_eye();
     probe_eyewall();
-    let away = volume_range(vec3<f32>(1.0, 0.0, 0.0), 11000.0);
-    let up = volume_range(normalize(vec3<f32>(0.0, 0.0001, 1.0)), 20000.0);
+    let away = volume_range(vec3<f32>(1.0, 0.0, 0.0), 11000.0, 92000.0);
+    let up = volume_range(normalize(vec3<f32>(0.0, 0.0001, 1.0)), 20000.0, 92000.0);
     measured[0] = vec4<f32>(f32(away.count), away.ranges[0], f32(up.count));
     measured[1] = vec4<f32>(up.ranges[0], up.ranges[1]);
     let sun = vec3<f32>(0.0, 0.0, 1.0);
