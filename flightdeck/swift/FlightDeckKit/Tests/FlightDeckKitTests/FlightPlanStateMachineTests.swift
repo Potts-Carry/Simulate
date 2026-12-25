@@ -154,10 +154,13 @@ struct FlightPlanStateMachineTests {
         #expect(removedDest.activeDepartureProcedure == sid)
         #expect(removedDest.activeApproachProcedure == nil)
 
-        // Reversing clears all procedures and resets activeWaypointIndex to 1.
-        let reversed = FlightPlanReducer.reduce(base, action: .reverseRoute).state
+        // A departure and an arrival are flown one way only. A point that the route has in common with
+        // them stays.
+        var joined = base
+        joined.waypoints[2].joinsProcedure = true
+        let reversed = FlightPlanReducer.reduce(joined, action: .reverseRoute).state
         assertInvariants(reversed)
-        #expect(reversed.waypoints.map(\.ident) == ["KSFO", "CEDDA", "PORTT", "KEWR"])
+        #expect(reversed.waypoints.map(\.ident) == ["KSFO", "CEDDA", "KEWR"])
         #expect(reversed.activeDepartureProcedure == nil)
         #expect(reversed.activeArrivalProcedure == nil)
         #expect(reversed.activeApproachProcedure == nil)

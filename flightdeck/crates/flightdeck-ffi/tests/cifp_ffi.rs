@@ -4,12 +4,13 @@ use core::{ptr, slice};
 use std::ffi::CString;
 
 use flightdeck_ffi::{
-    FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_cifp_airways_geojson,
-    flightdeck_cifp_assemble_procedure_json, flightdeck_cifp_expand_airway_json,
-    flightdeck_cifp_follow_route_procedure_json, flightdeck_cifp_free,
-    flightdeck_cifp_lookup_airway_json, flightdeck_cifp_metadata_json, flightdeck_cifp_open_bytes,
-    flightdeck_cifp_open_file, flightdeck_cifp_procedures_json,
-    flightdeck_cifp_splice_procedure_json, flightdeck_cifp_transition_legs_json,
+    FlightDeckByteBuffer, FlightDeckCifpDb, flightdeck_byte_buffer_free,
+    flightdeck_cifp_airways_geojson, flightdeck_cifp_assemble_procedure_json,
+    flightdeck_cifp_expand_airway_json, flightdeck_cifp_free, flightdeck_cifp_lookup_airway_json,
+    flightdeck_cifp_metadata_json, flightdeck_cifp_open_bytes, flightdeck_cifp_open_file,
+    flightdeck_cifp_procedures_json, flightdeck_cifp_splice_procedure_json,
+    flightdeck_cifp_transition_legs_json, flightdeck_read_route_json, flightdeck_session_free,
+    flightdeck_session_new_on, flightdeck_unresolved_route_parts_json,
 };
 use serde_json::{Value, json};
 
@@ -210,7 +211,7 @@ fn cifp_ffi_procedures_assemble_and_splice_work() {
 }
 
 #[test]
-fn cifp_ffi_follows_an_arrival_in_route_text() {
+fn a_route_is_read_along_its_arrival() {
     let mut data = sample_fbcifp01();
     let approach = [&pad8("I22L")[..], &[2]].concat();
     let at = data
@@ -221,19 +222,41 @@ fn cifp_ffi_follows_an_arrival_in_route_text() {
     let db = unsafe { flightdeck_cifp_open_bytes(data.as_ptr(), data.len()) };
     assert!(!db.is_null());
 
-    let follow = |word: &str| -> Value {
-        let request =
-            cstr(&json!({ "waypoints": [], "word": word, "nextWords": ["KEWR"] }).to_string());
-        let reply = unsafe { flightdeck_cifp_follow_route_procedure_json(db, request.as_ptr()) };
+    let session = flightdeck_session_new_on(0);
+    let read = |procedures: *const FlightDeckCifpDb, route: &str| -> Value {
+        let request = json!({
+            "text": { "source": "flightPlan", "route": route, "destination": "KEWR" },
+            "pointIds": "00000000-0000-4000-8000-000000000000",
+            "canUseNavdata": true,
+            "nowUtcS": 0.0,
+        });
+        let request = cstr(&request.to_string());
+        let reply = unsafe { flightdeck_read_route_json(session, procedures, request.as_ptr()) };
         serde_json::from_str(&unsafe { take_utf8_and_free(reply) }).unwrap()
     };
-    let arrival = follow("ARDEN4");
-    assert_eq!(arrival["title"], "STAR ARDEN4");
-    assert_eq!(arrival["waypoints"].as_array().map(Vec::len), Some(2));
-    assert_eq!(arrival["wordsUsed"], 0);
-    assert_eq!(follow("ARDEN5"), Value::Null);
+    let arrival = read(db, "ARDEN4");
+    assert_eq!(arrival["note"], "Expanded STAR ARDEN4");
+    assert_eq!(arrival["waypoints"].as_array().map(Vec::len), Some(3));
+    assert_eq!(arrival["unresolved"], json!([]));
 
-    let no_db = unsafe { flightdeck_cifp_follow_route_procedure_json(ptr::null(), ptr::null()) };
-    assert!(unsafe { take_utf8_and_free(no_db) }.contains("NullHandle"));
+    let alone = read(ptr::null(), "ARDEN4");
+    assert_eq!(alone["waypoints"].as_array().map(Vec::len), Some(1));
+    let unread = json!({
+        "departure": null,
+        "words": [{ "text": "ARDEN4", "after": null }],
+        "destination": null,
+    });
+    assert_eq!(alone["unread"], unread);
+    let unread = cstr(&unread.to_string());
+    let parts = unsafe { flightdeck_unresolved_route_parts_json(unread.as_ptr()) };
+    let parts: Value = serde_json::from_str(&unsafe { take_utf8_and_free(parts) }).unwrap();
+    let part = json!({ "part": "word", "index": 0 });
+    assert_eq!(parts, json!([{ "text": "ARDEN4", "part": part }]));
+
+    let refused = unsafe { flightdeck_read_route_json(session, db, ptr::null()) };
+    assert!(unsafe { take_utf8_and_free(refused) }.contains("InvalidArgument"));
+    let refused = unsafe { flightdeck_read_route_json(ptr::null(), db, ptr::null()) };
+    assert!(unsafe { take_utf8_and_free(refused) }.contains("InvalidArgument"));
+    unsafe { flightdeck_session_free(session) };
     unsafe { flightdeck_cifp_free(db) };
 }

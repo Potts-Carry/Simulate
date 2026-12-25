@@ -119,6 +119,19 @@ pub fn read_route_words(raw: &[String], source: RouteTextSource) -> Vec<RouteWor
         .collect()
 }
 
+/// The word, with the airport that has it as its airline code. A flight plan names airports by their
+/// published designators only.
+fn with_likely_airport(word: &str) -> String {
+    flightbag_airports::builtin()
+        .by_code(word)
+        .map(|(_, airport)| airport.ids.primary.as_str())
+        .filter(|designator| !designator.eq_ignore_ascii_case(word))
+        .map_or_else(
+            || word.to_owned(),
+            |designator| format!("{word} (did you mean {designator}?)"),
+        )
+}
+
 /// Says which words of a route have no position, and what to do about grid references.
 ///
 /// Returns an empty text when there are none.
@@ -135,11 +148,12 @@ pub fn describe_unresolved_words(words: &[String]) -> String {
         missing.into_iter().partition(|word| is_airway_name(word));
     let mut sentences = Vec::new();
     if !missing.is_empty() {
+        let missing: Vec<String> = missing.into_iter().map(with_likely_airport).collect();
         sentences.push(format!("Not found: {}.", missing.join(", ")));
     }
     for name in airways {
         sentences.push(format!(
-            "{name} does not fit the route yet. An airway needs the point before it and the point after it."
+            "{name} does not fit the route yet. An airway needs the point before it and the point after it. Two airways that meet more than once need the point where the route changes over."
         ));
     }
     for name in procedures {

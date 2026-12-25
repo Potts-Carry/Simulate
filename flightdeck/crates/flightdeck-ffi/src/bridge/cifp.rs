@@ -6,16 +6,15 @@ use core::slice;
 use std::path::Path;
 
 use flightdeck_map::cifp::{
-    AssembleProcedureRequest, CifpDatabase, RouteProcedureRequest, SpliceProcedureRequest,
-    splice_procedure_waypoints,
+    AssembleProcedureRequest, CifpDatabase, SpliceProcedureRequest, splice_procedure_waypoints,
 };
 
 use super::FlightDeckByteBuffer;
-use super::fpl::{json_err, json_ok, read_json, read_str};
+use super::fpl::{json_err, json_ok, read_str};
 
 /// Opaque heap-owned [`CifpDatabase`] handle transferred across the C ABI.
 pub struct FlightDeckCifpDb {
-    db: CifpDatabase,
+    pub(super) db: CifpDatabase,
 }
 
 /// Opens and validates a `FBCIFP01` binary file from disk, returning `null` if missing or corrupt.
@@ -130,33 +129,6 @@ pub unsafe extern "C" fn flightdeck_cifp_expand_airway_json(
     json_ok(&inner.db.expand_airway(route, from, to, include_entry))
 }
 
-/// Finds a shared junction fix identifier between two CIFP airways, optionally closest to `(near_lat_deg, near_lon_deg)`.
-///
-/// # Safety
-///
-/// `handle` must be valid or `NULL`; string pointers must be null or NUL-terminated UTF-8.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_cifp_find_airway_junction_json(
-    handle: *const FlightDeckCifpDb,
-    airway_a: *const c_char,
-    airway_b: *const c_char,
-    has_near: bool,
-    near_lat_deg: f64,
-    near_lon_deg: f64,
-) -> FlightDeckByteBuffer {
-    let Some(inner) = (unsafe { handle.as_ref() }) else {
-        return json_ok(&serde_json::json!({ "junction": serde_json::Value::Null }));
-    };
-    let (Some(route_a), Some(route_b)) =
-        (unsafe { read_str(airway_a) }, unsafe { read_str(airway_b) })
-    else {
-        return json_ok(&serde_json::json!({ "junction": serde_json::Value::Null }));
-    };
-    let near = has_near.then_some((near_lat_deg, near_lon_deg));
-    let junction = inner.db.find_airway_junction(route_a, route_b, near);
-    json_ok(&serde_json::json!({ "junction": junction }))
-}
-
 /// Exports CIFP enroute airways overlapping the viewport bounding box as RFC 7946 GeoJSON.
 ///
 /// # Safety
@@ -248,28 +220,6 @@ pub unsafe extern "C" fn flightdeck_cifp_assemble_procedure_json(
         Err(err) => return json_err("ParseError", err),
     };
     json_ok(&inner.db.assemble_procedure(&req))
-}
-
-/// Follows the departure or the arrival that a word of route text names. The JSON is `null` when the
-/// word names neither at the airports of the flight.
-///
-/// # Safety
-///
-/// `handle` must be valid or `NULL`; `request_json` must be null or NUL-terminated UTF-8.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_cifp_follow_route_procedure_json(
-    handle: *const FlightDeckCifpDb,
-    request_json: *const c_char,
-) -> FlightDeckByteBuffer {
-    // SAFETY: Same contract as this function.
-    let Some(inner) = (unsafe { handle.as_ref() }) else {
-        return json_err("NullHandle", "CIFP handle is null");
-    };
-    // SAFETY: Same contract as this function.
-    match unsafe { read_json::<RouteProcedureRequest>(request_json, "request_json") } {
-        Ok(request) => json_ok(&inner.db.follow_route_procedure(&request)),
-        Err(reply) => reply,
-    }
 }
 
 /// Splices assembled SID/STAR/Approach legs into an existing route waypoint list.

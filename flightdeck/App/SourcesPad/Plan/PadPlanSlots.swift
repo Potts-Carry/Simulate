@@ -148,8 +148,8 @@ struct PadPlanStandbySection: View {
                 Text(line).font(.padBody).padRow()
                 PadDivider()
             }
-            ForEach(controller.standbyUnresolvedTokens, id: \.self) { token in
-                PadStatusLabel(status: .caution, text: "\(token) is not a known point").padRow()
+            if let unknown = controller.compiledRoute(for: .standby)?.unresolvedTokens, !unknown.isEmpty {
+                PadStatusLabel(status: .caution, text: FlightPlanRustBridge.describeUnresolved(unknown)).padRow()
                 PadDivider()
             }
             HStack(spacing: PadStyle.Space.medium) {

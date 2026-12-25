@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+@testable import FlightDeckKit
+
+@MainActor
+@Suite("Words of a route that no point stands for")
+struct UnreadRoutePartsTests {
+    private static let filed = "SBJ UL612 MXE V29 ENO"
+
+    private func makeController(route: String = filed, destination: AerodromeLocation = .airportIdentifier("KTEB")) throws
+        -> (FlightDeckController, URL) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unread-parts-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ctrl = FlightDeckController(body: .earthWgs84Egm96, fplStoreBaseDir: dir.path)
+        ctrl.filingAuthGateOverride = .authenticated(userId: "test-pilot", expiresAtUnix: 2_500_000_000)
+        var record = try ctrl.ensureActiveFlightPlanRecord()
+        record.plan.departure = .airportIdentifier("KEWR")
+        record.plan.destination = destination
+        record.plan.routeRaw = route
+        ctrl.commitAuthoritativePlan(record, preserveRuntimeActiveId: false)
+        return (ctrl, dir)
+    }
+
+    private func text(_ ctrl: FlightDeckController, _ slot: PlanSlotId) -> String? {
+        let record = ctrl.authoritativePlanRecord
+        switch slot {
+        case .active: return record?.plan.routeRaw
+        case .standby: return record?.standby?.plan.routeRaw
+        case .alternate1: return record?.alternate1Route?.routeRaw
+        case .alternate2: return record?.alternate2Route?.routeRaw
+        }
+    }
+
+    @Test("An edit leaves them in the text, in every route", arguments: [PlanSlotId.active, .standby])
+    func wordsStayInPlace(_ slot: PlanSlotId) throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.duplicateActiveToStandby()
+        #expect(ctrl.compiledRoute(for: slot)?.unresolvedTokens == ["UL612"])
+
+        ctrl.appendTokens(["CYN"], to: slot, at: ctrl.waypoints(for: slot).count - 1)
+        #expect(text(ctrl, slot) == Self.filed + " CYN")
+        ctrl.applyFlightPlanAction(.removeWaypointAtIndex(1), to: slot)
+        #expect(text(ctrl, slot) == "UL612 MXE V29 ENO CYN")
+        #expect(ctrl.compiledRoute(for: slot)?.unresolvedTokens == ["UL612"])
+        ctrl.applyFlightPlanAction(.reverseRoute, to: slot)
+        #expect(text(ctrl, slot) == "CYN ENO V29 MXE UL612")
+
+        let unread = try #require(ctrl.compiledRoute(for: slot)?.unread)
+        let part = try #require(unread.unresolved.first).part
+        #expect(unread.point(before: part, in: ctrl.waypoints(for: slot))?.ident == "MXE")
+        ctrl.applyFlightPlanAction(.removeUnreadPart(part), to: slot)
+        #expect(text(ctrl, slot) == "CYN ENO V29 MXE")
+        #expect(ctrl.compiledRoute(for: slot)?.unresolvedTokens == [])
+
+        #expect(ctrl.undoFlightPlanEdit())
+        #expect(text(ctrl, slot) == "CYN ENO V29 MXE UL612")
+        #expect(ctrl.compiledRoute(for: slot)?.unresolvedTokens == ["UL612"])
+    }
+
+    @Test("An aerodrome without a location indicator stays the end of the flight")
+    func aerodromeWithoutIndicator() throws {
+        let (ctrl, dir) = try makeController(route: "SBJ V3 MXE", destination: .zzzz)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(ctrl.compiledRoute(for: .active)?.unresolvedTokens == [])
+        ctrl.appendTokens(["CYN"], to: .active)
+        let plan = try #require(ctrl.authoritativePlanRecord?.plan)
+        #expect(plan.destination == .zzzz)
+        #expect(plan.routeRaw == "SBJ V3 MXE CYN")
+        #expect(ctrl.flightPlanWaypoints.last?.ident == "CYN")
+    }
+
+    @Test("A point taken out of an airway leaves a text that reads as the points that are left")
+    func airwayWithoutAPoint() throws {
+        let (ctrl, dir) = try makeController(route: "SBJ V3 MXE V29 ENO")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let filed = ctrl.flightPlanWaypoints.map(\.ident)
+        #expect(filed.count > 6)
+        for ident in filed.dropFirst().dropLast() {
+            let point = try #require(ctrl.flightPlanWaypoints.first { $0.ident == ident })
+            ctrl.removeFlightPlanWaypoint(id: point.id)
+            let left = ctrl.flightPlanWaypoints.map(\.ident)
+            #expect(left == filed.filter { $0 != ident })
+            let record = try #require(ctrl.authoritativePlanRecord)
+            #expect(ctrl.compileFlightPlan(record: record).active.waypoints.map(\.ident) == left)
+            #expect(ctrl.undoFlightPlanEdit())
+        }
+    }
+
+    @Test("A pasted route keeps the words that are not known")
+    func pastedRoute() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let result = ctrl.importExternalFlightPlan(textOrUrlString: "KEWR SBJ UL612 LHR KXXZ")
+        #expect(result.unresolvedTokens == ["UL612", "LHR", "KXXZ"])
+        #expect(result.message.contains("LHR (did you mean EGLL?)"))
+        let plan = try #require(ctrl.authoritativePlanRecord?.plan)
+        #expect(plan.routeRaw == "SBJ UL612 LHR")
+        #expect(plan.destination == .airportIdentifier("KXXZ"))
+        #expect(ctrl.routeGeometry(of: try #require(ctrl.authoritativePlanRecord)).unresolved == result.unresolvedTokens)
+    }
+}

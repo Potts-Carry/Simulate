@@ -289,6 +289,7 @@ public enum FlightPlanRustBridge {
         let waypoints: [WireWaypoint]
         let departureProcedure: WireProcedureSelection?
         let arrivalProcedure: WireProcedureSelection?
+        let unread: UnreadRouteText
     }
 
     private struct FormattedIcaoRouteDto: Decodable {
@@ -300,12 +301,14 @@ public enum FlightPlanRustBridge {
     public static func formatIcaoRoute(
         waypoints: [FlightPlanWaypoint],
         depProc: LoadedProcedureSelection? = nil,
-        arrProc: LoadedProcedureSelection? = nil
+        arrProc: LoadedProcedureSelection? = nil,
+        unread: UnreadRouteText = UnreadRouteText()
     ) -> (departure: String?, destination: String?, routeRaw: String) {
         let input = FormatIcaoRouteInputDto(
             waypoints: waypoints.map(WireWaypoint.init),
             departureProcedure: depProc.map(WireProcedureSelection.init),
-            arrivalProcedure: arrProc.map(WireProcedureSelection.init)
+            arrivalProcedure: arrProc.map(WireProcedureSelection.init),
+            unread: unread
         )
         guard let jsonStr = encodeUtf8(input) else {
             return (nil, nil, "DCT")
@@ -633,6 +636,7 @@ public enum FlightPlanRustBridge {
         let routeModifier: String?
         let totUtcS: Int64?
         let joinsProcedure: Bool
+        let airwayLeg: AirwayLeg?
 
         init(_ wp: FlightPlanWaypoint) {
             id = wp.id.uuidString
@@ -657,6 +661,7 @@ public enum FlightPlanRustBridge {
             routeModifier = wp.routeModifier
             totUtcS = wp.totUtcS
             joinsProcedure = wp.joinsProcedure
+            airwayLeg = wp.airwayLeg
         }
 
         func toSwift() -> FlightPlanWaypoint {
@@ -684,6 +689,7 @@ public enum FlightPlanRustBridge {
                 totUtcS: totUtcS
             )
             waypoint.joinsProcedure = joinsProcedure
+            waypoint.airwayLeg = airwayLeg
             return waypoint
         }
 
@@ -725,8 +731,10 @@ public enum FlightPlanRustBridge {
         let activeDepartureProcedure: WireProcedureSelection?
         let activeArrivalProcedure: WireProcedureSelection?
         let activeApproachProcedure: WireProcedureSelection?
+        let unread: UnreadRouteText
 
         init(_ s: FlightPlanUndoSnapshot) {
+            unread = s.unread
             waypoints = s.waypoints.map(WireWaypoint.init)
             activeWaypointIndex = s.activeWaypointIndex
             destinationRunway = s.destinationRunway
@@ -748,10 +756,12 @@ public enum FlightPlanRustBridge {
         let sequencingSuspended: Bool
         let activeHold: WireActiveHoldPattern?
         let parallelOffsetNm: Double
+        let unread: UnreadRouteText
         let routeRevision: UInt64
         let bodyRadiusMeters: Double
 
         init(_ s: FlightPlanState) {
+            unread = s.unread
             waypoints = s.waypoints.map(WireWaypoint.init)
             activeWaypointIndex = s.activeWaypointIndex
             destinationRunway = s.destinationRunway
@@ -780,6 +790,7 @@ public enum FlightPlanRustBridge {
             sequencingSuspended = try c.decodeIfPresent(Bool.self, forKey: .sequencingSuspended) ?? false
             activeHold = try c.decodeIfPresent(WireActiveHoldPattern.self, forKey: .activeHold)
             parallelOffsetNm = try c.decodeIfPresent(Double.self, forKey: .parallelOffsetNm) ?? 0.0
+            unread = try c.decode(UnreadRouteText.self, forKey: .unread)
             routeRevision = try c.decode(UInt64.self, forKey: .routeRevision)
             bodyRadiusMeters = try c.decode(Double.self, forKey: .bodyRadiusMeters)
         }
@@ -797,6 +808,7 @@ public enum FlightPlanRustBridge {
                 sequencingSuspended: sequencingSuspended,
                 activeHold: activeHold?.toSwift(),
                 parallelOffsetNm: parallelOffsetNm,
+                unread: unread,
                 routeRevision: routeRevision,
                 bodyRadiusMeters: bodyRadiusMeters
             )
@@ -825,18 +837,23 @@ public enum FlightPlanRustBridge {
             case snapshot
             case radiusMeters
             case totUtcS
+            case unread, part
         }
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             switch action {
-            case let .setWaypoints(wps, rwy, prefId, prefIdx, reset):
+            case let .setWaypoints(wps, rwy, prefId, prefIdx, reset, unread):
                 try c.encode("setWaypoints", forKey: .kind)
                 try c.encode(wps.map(WireWaypoint.init), forKey: .waypoints)
                 try c.encodeIfPresent(rwy, forKey: .destinationRunway)
                 try c.encodeIfPresent(prefId?.uuidString, forKey: .preferredActiveId)
                 try c.encodeIfPresent(prefIdx, forKey: .preferredActiveIndex)
                 try c.encode(reset, forKey: .resetProcedures)
+                try c.encodeIfPresent(unread, forKey: .unread)
+            case let .removeUnreadPart(part):
+                try c.encode("removeUnreadPart", forKey: .kind)
+                try c.encode(part, forKey: .part)
             case let .appendWaypoint(wp):
                 try c.encode("appendWaypoint", forKey: .kind)
                 try c.encode(WireWaypoint(wp), forKey: .waypoint)

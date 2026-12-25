@@ -1,21 +1,6 @@
 import Foundation
 import flightdeck_ffiFFI
 
-/// Where route text comes from, which decides how its words are read.
-public enum RouteTextSource: Sendable {
-    /// A pilot typed it into a route.
-    case typed
-    /// It is the route of a flight plan: pasted, imported, amended by ATC or filed.
-    case flightPlan
-}
-
-/// One word of a route.
-struct RouteWord: Decodable, Equatable {
-    let text: String
-    /// Whether the word must stay without a position, whatever else it could name.
-    let isRefused: Bool
-}
-
 /// What an edit of a route field leaves to do.
 public struct RouteFieldEdit: Decodable, Equatable, Sendable {
     /// The words the edit finished, which are read into the route now.
@@ -48,18 +33,12 @@ extension FlightPlanRustBridge {
         return (try? decoder.decode([String].self, from: data)) ?? []
     }
 
-    /// Splits route text into the words that are looked up.
-    static func readRouteWords(_ words: [String], from source: RouteTextSource) -> [RouteWord] {
-        guard let json = encodeUtf8(words) else { return [] }
-        let data = json.withCString {
-            takeBuffer(flightdeck_read_route_words_json($0, source == .flightPlan))
-        }
-        return (try? decoder.decode([RouteWord].self, from: data)) ?? []
-    }
-
     /// Whether the route of a flight plan cannot hold this word, because it is a grid reference.
     static func isRefusedInFlightPlan(_ word: String) -> Bool {
-        readRouteWords([word], from: .flightPlan).contains(where: \.isRefused)
+        struct Word: Decodable { let isRefused: Bool }
+        guard let json = encodeUtf8([word]) else { return false }
+        let data = json.withCString { takeBuffer(flightdeck_read_route_words_json($0, true)) }
+        return (try? decoder.decode([Word].self, from: data))?.contains(where: \.isRefused) ?? false
     }
 
     /// Says which words of a route have no position. Empty when there are none.

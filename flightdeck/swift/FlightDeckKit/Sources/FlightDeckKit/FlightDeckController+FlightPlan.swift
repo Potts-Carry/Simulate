@@ -308,7 +308,7 @@ extension FlightDeckController {
             return false
         case .setWaypoints, .appendWaypoint, .insertWaypoint, .insertWaypointAtIndex,
              .replaceWaypoint, .updateWaypointMetadata, .removeWaypoint, .removeWaypointAtIndex,
-             .crossPointAtBearing, .setTimeOnTarget, .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
+             .removeUnreadPart, .crossPointAtBearing, .setTimeOnTarget, .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
             return true
         }
     }
@@ -351,9 +351,12 @@ extension FlightDeckController {
         return applyFlightPlanAction(.restoreSnapshot(next), recordUndo: false)
     }
 
+    /// Replaces the points of the active route. `unread` belongs to a new route text. Without it the
+    /// words of the present text that have no point keep their place.
     public func replaceFlightPlanWaypoints(
         _ updated: [FlightPlanWaypoint],
-        destinationRunway: String? = nil
+        destinationRunway: String? = nil,
+        unread: UnreadRouteText? = nil
     ) {
         let previousActiveId: UUID? = (activeWaypointIndex >= 0 && activeWaypointIndex < flightPlanWaypoints.count)
             ? flightPlanWaypoints[activeWaypointIndex].id
@@ -364,7 +367,8 @@ extension FlightDeckController {
                 destinationRunway: destinationRunway,
                 preferredActiveId: previousActiveId,
                 preferredActiveIndex: nil,
-                resetProcedures: false
+                resetProcedures: false,
+                unread: unread
             )
         )
     }
@@ -372,144 +376,16 @@ extension FlightDeckController {
     /// Replaces the active flight plan with an ordered sequence of identifiers or airway tokens
     /// (`"KEWR"`, `"SBJ"`, `"V3"`, `"MXE"`, `"SBJ.V3.MXE"`, `"38.85N/77.04W"`, etc.).
     public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) {
-        let result = appendRouteTokensWithCifp(codes, onto: [])
+        let reading = readRoute(.typed(codes))
         _ = applyFlightPlanAction(
             .setWaypoints(
-                result.updated,
+                reading.waypoints,
                 destinationRunway: destinationRunway,
                 preferredActiveId: nil,
-                preferredActiveIndex: result.updated.count >= 2 ? 1 : 0,
+                preferredActiveIndex: reading.waypoints.count >= 2 ? 1 : 0,
                 resetProcedures: true
             )
         )
-    }
-
-    /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
-    /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
-    /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
-    public func appendRouteTokensWithCifp(
-        _ rawTokens: [String],
-        from source: RouteTextSource = .typed,
-        onto existing: [FlightPlanWaypoint]
-    ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        resolveRouteTokensInternal(
-            rawTokens,
-            from: source,
-            onto: existing,
-            departureHint: nil,
-            destinationHint: nil
-        )
-    }
-
-    /// Reads typed `tokens` into `route` at `place`. A departure or an arrival that is typed alone goes
-    /// to its own airport, wherever the cursor is.
-    public func insertRouteTokens(
-        _ tokens: [String],
-        into route: [FlightPlanWaypoint],
-        at place: Int,
-        departureHint: String? = nil
-    ) -> (route: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        if tokens.count == 1, place < route.count, let word = tokens.first,
-           let followed = activeCifpDatabase?.followRouteProcedure(
-               word, after: route, nextWords: [], departure: departureHint, destination: nil
-           ) {
-            return (followed.waypoints.map { $0.toSwift() }, [], "Expanded \(followed.title)")
-        }
-        let rest = route[place...]
-        let read = resolveRouteTokensInternal(
-            tokens,
-            from: .typed,
-            onto: Array(route[..<place]),
-            departureHint: departureHint,
-            destinationHint: rest.last { $0.kind == .airport }?.ident
-        )
-        return (read.updated + rest, read.unresolved, read.expandedNote)
-    }
-
-    /// Puts a point the pilot picked into `route` at `place`, together with the words typed before it,
-    /// which may lead to it. Words that do not are returned, and the point stands alone.
-    public func insertPickedPoint(
-        _ point: FlightPlanWaypoint,
-        after words: [String],
-        into route: [FlightPlanWaypoint],
-        at place: Int
-    ) -> (route: [FlightPlanWaypoint], unresolved: [String]) {
-        if !words.isEmpty {
-            // Other points can have the same name, and the picked one counts.
-            let isPicked = { (other: FlightPlanWaypoint) in
-                other.ident == point.ident && RouteLegMetrics.between(
-                    lat1Deg: point.latitudeDeg, lon1Deg: point.longitudeDeg,
-                    lat2Deg: other.latitudeDeg, lon2Deg: other.longitudeDeg,
-                    radiusMeters: self.bodyParameters.renderRadiusMeters
-                ).distanceNauticalMiles < 0.5
-            }
-            var read = insertRouteTokens(words + [point.ident], into: route, at: place)
-            if read.unresolved.isEmpty, read.route.filter(isPicked).count > route.filter(isPicked).count {
-                if !point.altitudeConstraintTag.isEmpty, let end = read.route.lastIndex(where: isPicked) {
-                    read.route[end].altitudeConstraint = point.altitudeConstraint
-                    read.route[end].altitudeConstraintTag = point.altitudeConstraintTag
-                }
-                return (read.route, [])
-            }
-        }
-        return (route[..<place] + [point] + route[place...], words)
-    }
-
-    internal func resolveSingleWaypointToken(
-        _ rawToken: String,
-        near reference: FlightPlanWaypoint?
-    ) -> FlightPlanWaypoint? {
-        let split = RouteAsciiInput.splitWaypointAndAltitude(rawToken)
-        let token = split.baseIdent
-        var resolvedWp: FlightPlanWaypoint?
-
-        if let pt = resolveNavigationIdentifier(token, near: reference)
-            ?? searchNavigationPoints(token, near: reference, limit: 1).first(where: { $0.identifier == token }) {
-            resolvedWp = FlightPlanWaypoint(point: pt)
-        } else if isEarthNavdataUsable, let apt = lookupAirport(token) {
-            resolvedWp = FlightPlanWaypoint(
-                pointKey: "apt:\(apt.code)",
-                ident: apt.code,
-                kind: .airport,
-                name: apt.municipality.isEmpty ? apt.name : "\(apt.name) · \(apt.municipality)",
-                region: "",
-                latitudeDeg: apt.latitudeDeg,
-                longitudeDeg: apt.longitudeDeg,
-                altitudeDatumM: apt.elevationDatumM,
-                runways: apt.runways
-            )
-        }
-        if var wp = resolvedWp, let alt = split.constraint {
-            wp.altitudeConstraint = alt
-            wp.altitudeConstraintTag = alt.conciseLabel
-            recordPanelWaypointMetadata(wp)
-            return wp
-        }
-        return resolvedWp
-    }
-
-    internal func enrichCifpWaypoint(_ wp: FlightPlanWaypoint) -> FlightPlanWaypoint {
-        guard isEarthNavdataUsable,
-              let resolved = resolveNavigationIdentifier(wp.ident, near: wp) else {
-            return wp
-        }
-        let distM = RouteLegMetrics.between(
-            lat1Deg: wp.latitudeDeg,
-            lon1Deg: wp.longitudeDeg,
-            lat2Deg: resolved.latitudeDeg,
-            lon2Deg: resolved.longitudeDeg,
-            radiusMeters: bodyParameters.renderRadiusMeters
-        ).distanceMeters
-        guard distM <= 5_000.0 else { return wp }
-        var enriched = wp
-        enriched.kind = resolved.kind
-        if wp.airwayOrProcedureTag.isEmpty || wp.name.hasPrefix("Airway ") {
-            enriched.name = resolved.name
-        }
-        if enriched.region.isEmpty {
-            enriched.region = resolved.region
-        }
-        return enriched
     }
 
     // MARK: - CIFP Terminal Procedures (`SID` / `STAR` / `Approach`)
@@ -555,12 +431,12 @@ extension FlightDeckController {
 
         var aptFallback: FlightPlanWaypoint?
         if procedure.kind == .sid && !flightPlanWaypoints.contains(where: { $0.kind == .airport }) {
-            aptFallback = resolveSingleWaypointToken(procedure.airportIdent, near: nil)
+            aptFallback = readRoute(.typed([procedure.airportIdent])).waypoints.first
         } else if procedure.kind == .approach
             && !flightPlanWaypoints.contains(where: {
                 $0.kind == .airport && ($0.ident == procedure.airportIdent || "K" + $0.ident == procedure.airportIdent)
             }) {
-            aptFallback = resolveSingleWaypointToken(procedure.airportIdent, near: flightPlanWaypoints.last)
+            aptFallback = readRoute(.typed([procedure.airportIdent])).waypoints.first
         }
 
         let spliced = CifpRustBridge.spliceProcedureWaypoints(

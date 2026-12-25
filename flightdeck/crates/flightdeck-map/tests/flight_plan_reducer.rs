@@ -2,7 +2,7 @@
 
 use flightdeck_map::flight_plan::{
     ActiveHoldPattern, CorridorGeoInput, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState,
-    FlightPlanWaypoint, LoadedProcedureSelection, VerticalProfileInput,
+    FlightPlanWaypoint, LoadedProcedureSelection, UnreadRouteText, VerticalProfileInput,
     VerticalProfileTerrainSample, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
     WaypointTurnType, along_track_sample_coordinates, approx_magnetic_variation_deg,
     build_flight_plan_geojson, build_vertical_profile_snapshot, compute_cross_track_nm,
@@ -24,6 +24,7 @@ fn empty_state() -> FlightPlanState {
         sequencing_suspended: false,
         active_hold: None,
         parallel_offset_nm: 0.0,
+        unread: UnreadRouteText::default(),
         route_revision: 0,
         body_radius_meters: 6_371_000.0,
     }
@@ -60,6 +61,7 @@ fn wp(
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: None,
     }
 }
 
@@ -142,6 +144,7 @@ fn f4_f6_remove_reverse_and_direct_to_ppos() {
             preferred_active_id: None,
             preferred_active_index: None,
             reset_procedures: true,
+            unread: None,
         },
     )
     .state;
@@ -384,6 +387,7 @@ fn set_route(waypoints: Vec<FlightPlanWaypoint>) -> FlightPlanState {
             preferred_active_id: None,
             preferred_active_index: None,
             reset_procedures: false,
+            unread: None,
         },
     )
     .state

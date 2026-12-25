@@ -114,7 +114,7 @@ struct FplRouteAndStandbySyncTests {
         let (ctrl, dir) = try makeController()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let frd = ctrl.resolveIcaoRouteToWaypoints(departure: "KJFK", routeRaw: "JFK180020", destination: "KDOV")
+        let frd = ctrl.readRoute(.flightPlan(departure: "KJFK", route: "JFK180020", destination: "KDOV"))
         #expect(frd.unresolved.isEmpty)
         let frdWp = try #require(frd.waypoints.first { $0.icaoDefinition == "JFK180020" })
         #expect(frdWp.ident == "JFK180020")
@@ -122,25 +122,25 @@ struct FplRouteAndStandbySyncTests {
         #expect(frdWp.latitudeDeg < 40.40 && frdWp.latitudeDeg > 40.20)
 
         // JFK180 (167T) and DPK230 (217T) genuinely intersect south of JFK / west of DPK.
-        let xSlash = ctrl.resolveIcaoRouteToWaypoints(departure: "KJFK", routeRaw: "JFK180/DPK230", destination: "KDOV")
+        let xSlash = ctrl.readRoute(.flightPlan(departure: "KJFK", route: "JFK180/DPK230", destination: "KDOV"))
         #expect(xSlash.unresolved.isEmpty)
         let xSlashWp = try #require(xSlash.waypoints.first { $0.icaoDefinition == "JFK180/DPK230" })
         #expect(xSlashWp.ident == "JFK180/DPK230")
         #expect(xSlashWp.region == "XRAD")
         #expect(xSlashWp.latitudeDeg < 40.63 && xSlashWp.latitudeDeg > 39.80)
 
-        let xStar = ctrl.resolveIcaoRouteToWaypoints(departure: "KJFK", routeRaw: "JFK180*DPK230", destination: "KDOV")
+        let xStar = ctrl.readRoute(.flightPlan(departure: "KJFK", route: "JFK180*DPK230", destination: "KDOV"))
         #expect(xStar.unresolved.isEmpty)
         let xStarWp = try #require(xStar.waypoints.first { $0.icaoDefinition == "JFK180*DPK230" })
         #expect(xStarWp.ident == "JFK180*DPK230")
         #expect(abs(xStarWp.latitudeDeg - xSlashWp.latitudeDeg) < 0.01)
 
         // Non-intersecting forward rays (JFK180 / DPK270 diverge north of JFK) must fail closed as unresolved.
-        let diverging = ctrl.resolveIcaoRouteToWaypoints(departure: "KJFK", routeRaw: "JFK180/DPK270", destination: "KDOV")
+        let diverging = ctrl.readRoute(.flightPlan(departure: "KJFK", route: "JFK180/DPK270", destination: "KDOV"))
         #expect(diverging.unresolved.contains("JFK180/DPK270"))
 
         for coord in ["40N074W", "4030N07415W", "403823N0734644W", "5030N"] {
-            let res = ctrl.resolveIcaoRouteToWaypoints(departure: nil, routeRaw: coord, destination: nil)
+            let res = ctrl.readRoute(.flightPlan(departure: nil, route: coord, destination: nil))
             #expect(res.unresolved.isEmpty, "Expected \(coord) to resolve")
             let wp = try #require(res.waypoints.first)
             #expect(wp.ident == coord)
@@ -168,11 +168,11 @@ struct FplRouteAndStandbySyncTests {
         // The rule about military routes belongs to the flight service that takes the plan.
         #expect(try FplBridge.parseIcaoRoute("JFK180020 DCT VR105 STAY1/0030").valid)
 
-        let resolved = ctrl.resolveIcaoRouteToWaypoints(
+        let resolved = ctrl.readRoute(.flightPlan(
             departure: "KJFK",
-            routeRaw: "DCT JFK180020/N0120A055 VFR STAY1/0030 JFK180/DPK230/N0120A070 IFR C/48N050W/M082F290F350",
+            route: "DCT JFK180020/N0120A055 VFR STAY1/0030 JFK180/DPK230/N0120A070 IFR C/48N050W/M082F290F350",
             destination: "KDOV"
-        )
+        ))
         #expect(resolved.unresolved.isEmpty)
 
         let frdWp = try #require(resolved.waypoints.first { $0.icaoDefinition == "JFK180020" })

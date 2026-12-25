@@ -313,28 +313,28 @@ extension FlightDeckController {
         if let explicit = parsed.explicitWaypoints {
             return applyExternalRawWaypoints(explicit, formatLabel: parsed.formatLabel, routeName: "")
         }
-        let appended = appendRouteTokensWithCifp(parsed.tokens, from: .flightPlan, onto: [])
-        guard !appended.updated.isEmpty else {
+        let reading = readRoute(.pasted(parsed.tokens))
+        guard !reading.waypoints.isEmpty else {
             return ExternalFlightPlanImportResult(
                 succeeded: false,
                 formatLabel: parsed.formatLabel,
                 routeName: "",
                 waypointCount: 0,
-                unresolvedTokens: appended.unresolved,
-                message: FlightPlanRustBridge.describeUnresolved(appended.unresolved)
+                unresolvedTokens: reading.unresolved,
+                message: FlightPlanRustBridge.describeUnresolved(reading.unresolved)
             )
         }
-        replaceFlightPlanWaypoints(appended.updated)
-        let warnSuffix = appended.unresolved.isEmpty
-            ? "" : ". \(FlightPlanRustBridge.describeUnresolved(appended.unresolved))"
-        let msg = "Imported \(appended.updated.count) wpts (\(flightPlanRouteSummary)) via \(parsed.formatLabel)\(warnSuffix)"
+        replaceFlightPlanWaypoints(reading.waypoints, unread: reading.unread)
+        let warnSuffix = reading.unresolved.isEmpty
+            ? "" : ". \(FlightPlanRustBridge.describeUnresolved(reading.unresolved))"
+        let msg = "Imported \(reading.waypoints.count) wpts (\(flightPlanRouteSummary)) via \(parsed.formatLabel)\(warnSuffix)"
         panelSyncNote = msg
         return ExternalFlightPlanImportResult(
             succeeded: true,
             formatLabel: parsed.formatLabel,
             routeName: flightPlanRouteSummary,
-            waypointCount: appended.updated.count,
-            unresolvedTokens: appended.unresolved,
+            waypointCount: reading.waypoints.count,
+            unresolvedTokens: reading.unresolved,
             message: msg
         )
     }
