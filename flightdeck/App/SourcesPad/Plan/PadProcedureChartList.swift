@@ -7,6 +7,7 @@ struct PadProcedureChartList: View {
     let charts: [ProcedurePlateDescriptor]
     /// No chart of any airport has been downloaded.
     let isLibraryEmpty: Bool
+    let isOnMap: (ProcedurePlateDescriptor) -> Bool
     let onOpen: (ProcedurePlateDescriptor) -> Void
     let onPin: (ProcedurePlateDescriptor) -> Void
 
@@ -33,9 +34,15 @@ struct PadProcedureChartList: View {
                     Text(Self.title(kind)).tag(kind)
                 }
             }
-            ForEach(charts.filter { $0.kind == kind }) { chart in
+            ForEach(charts.filter { $0.kind == kind }.groupedBySource()) { source in
                 PadDivider()
-                row(chart)
+                header(source)
+                ForEach(Array(source.charts.enumerated()), id: \.element.id) { index, chart in
+                    if index > 0 { PadDivider() }
+                    PadChartRow(
+                        chart: chart, isOnMap: isOnMap(chart), onOpen: { onOpen(chart) }, onShowOnMap: { onPin(chart) }
+                    )
+                }
             }
         } else {
             PadPlaceholder(
@@ -55,28 +62,13 @@ struct PadProcedureChartList: View {
         }
     }
 
-    private func row(_ chart: ProcedurePlateDescriptor) -> some View {
-        HStack(spacing: 0) {
-            Button { onOpen(chart) } label: {
-                Text(chart.title)
-                    .font(.padBody)
-                    .multilineTextAlignment(.leading)
-                    .padRow()
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens the chart")
-            if chart.supportsMapOverlay {
-                Button { onPin(chart) } label: {
-                    Image(systemName: "map")
-                        .font(.padBody)
-                        .foregroundStyle(PadTheme.accent)
-                        .frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, PadStyle.Space.small)
-                .accessibilityLabel("Show \(chart.title) on the map")
-            }
-        }
+    private func header(_ source: ChartSourceGroup) -> some View {
+        Text(source.name)
+            .font(.padNote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, PadStyle.Space.large)
+            .padding(.top, PadStyle.Space.medium)
+            .accessibilityLabel("Charts from \(source.name)")
+            .accessibilityAddTraits(.isHeader)
     }
 }

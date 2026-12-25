@@ -51,6 +51,19 @@ struct PlateSourcesTests {
         #expect(library.pdfData(for: Self.jepp.descriptor) == Data("jepp".utf8))
     }
 
+    @Test("Charts are grouped by provider, the preferred one first, whatever order they alternate in")
+    func groupedBySource() {
+        var registry = ChartProviderRegistry()
+        registry.selectPreferredProvider(ChartProviderRegistry.jeppesenId)
+        let library = PlateLibrary(sources: [Self.faa, Self.jepp], registry: registry)
+        let charts = library.plates(forAirport: "KDEN")
+        let groups = (charts + charts).groupedBySource()
+        #expect(groups.map(\.providerId) == [ChartProviderRegistry.jeppesenId, ChartProviderRegistry.faaAeroNavId])
+        #expect(groups.map(\.name) == groups.map(\.providerId))
+        #expect(groups.map(\.charts) == charts.map { [$0, $0] })
+        #expect([ProcedurePlateDescriptor]().groupedBySource().isEmpty)
+    }
+
     @Test("The FAA d-TPP source lists a plate held by two packs once")
     func faaPacksDeduplicated() throws {
         let fixture = try Self.writePack()

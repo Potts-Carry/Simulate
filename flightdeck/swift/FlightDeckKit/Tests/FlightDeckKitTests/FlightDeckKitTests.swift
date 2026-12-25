@@ -583,10 +583,15 @@ struct FlightDeckKitTests {
         let seLat = pinned.cornersLonLat[5]
         #expect(nwLat > 40.74 && seLat < 40.52)
         #expect(nwLon < -74.80 && neLon > -74.45)
+        #expect(controller.shownMapPlate(r22Plate) == pinned)
+        controller.pinnedPlateVisible = false
+        #expect(controller.shownMapPlate(r22Plate) == nil)
+        controller.pinnedPlateVisible = true
 
         // 3. Airport Diagram (`KEWR` `00285AD.PDF`) loads raw PDF bytes for `PDFKit` full-plate inspection.
         let kewrDiagrams = controller.availablePlates(forAirport: "KEWR", kind: .airportDiagram)
         let kewrAd = try #require(kewrDiagrams.first)
+        #expect(controller.shownMapPlate(kewrAd) == nil)
         let adPdf = try #require(controller.loadPlatePdfData(for: kewrAd))
         #expect(adPdf.count > 10_000)
 

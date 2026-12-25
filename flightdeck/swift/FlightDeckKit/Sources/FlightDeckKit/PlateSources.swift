@@ -81,3 +81,30 @@ public struct PlateLibrary: Sendable {
             .first
     }
 }
+
+/// The charts of one provider.
+public struct ChartSourceGroup: Equatable, Identifiable, Sendable {
+    public let providerId: String
+    /// Name of the provider as pilots know it.
+    public let name: String
+    public let charts: [ProcedurePlateDescriptor]
+
+    public var id: String { providerId }
+}
+
+extension Array where Element == ProcedurePlateDescriptor {
+    /// The charts by provider, providers and charts in the order they have here. Charts of a
+    /// ``PlateLibrary`` therefore begin with the preferred provider.
+    public func groupedBySource() -> [ChartSourceGroup] {
+        var order: [String] = []
+        var charts: [String: [ProcedurePlateDescriptor]] = [:]
+        for chart in self {
+            if charts[chart.providerId] == nil { order.append(chart.providerId) }
+            charts[chart.providerId, default: []].append(chart)
+        }
+        return order.map { id in
+            let own = charts[id] ?? []
+            return ChartSourceGroup(providerId: id, name: own.first?.providerBadge ?? id, charts: own)
+        }
+    }
+}
