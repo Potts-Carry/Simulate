@@ -40,13 +40,11 @@ sim-cockpit-page = { workspace = true }
 sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }
 sim-cockpit-3d = { workspace = true }
-flightdeck-link = { workspace = true }
 flightdeck-map = { workspace = true }
 flightdeck-ownship = { workspace = true }
 flightdeck-notam = { workspace = true }
 flightdeck-store = { workspace = true }
 sim-core = { workspace = true }
-sim-flock = { workspace = true }
 sim-geo = { workspace = true }
 sim-spacetime = { workspace = true }
 sim-universe = { workspace = true }
@@ -57,7 +55,6 @@ sim-navigate = { workspace = true }
 sim-p38g = { workspace = true }
 sim-orbital = { workspace = true }
 sim-pack = { workspace = true }
-sim-pilotage = { workspace = true }
 sim-raketa = { workspace = true }
 sim-gnss = { workspace = true }
 sim-navaids = { workspace = true }
@@ -82,9 +79,12 @@ world = { workspace = true }
 world-core = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flightdeck-link = { workspace = true }
 image = { workspace = true }
 pollster = { workspace = true }
 reqwest = { workspace = true, features = ["rustls-tls"] }
+sim-flock = { workspace = true }
+sim-pilotage = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
