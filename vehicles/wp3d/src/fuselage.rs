@@ -14,7 +14,7 @@ mod shell;
 #[cfg(test)]
 mod tests;
 mod window_frames;
-mod windshield_spec;
+pub(crate) mod windshield_spec;
 mod wing_empennage;
 
 #[cfg(test)]
