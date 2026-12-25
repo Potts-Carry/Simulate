@@ -3,24 +3,30 @@
 
 use jsbsim::{Fdm, LoadOptions};
 
+use crate::calibration::atmosphere::{
+    apply_atmosphere, energy_height_ft, ktas_from_kcas, schedule_accel_factor, schedule_kcas,
+    verify_atmosphere,
+};
 use crate::calibration::cruise::{
     apply_engine_overrides, capture_base_engine_tuning, configure_mass_and_overrides, fdm_err,
-    get_opt, restore_engine_tuning, set_if_exists, solve_cruise, solve_empirical, step_wings_level,
+    get_opt, restore_engine_tuning, set_if_exists, solve_cruise, step_wings_level_live,
 };
-use crate::calibration::engines::{ManifoldPressureHold, set_each_engine};
+use crate::calibration::descent::solve_descent;
+use crate::calibration::empirical::solve_empirical;
+use crate::calibration::engines::{ManifoldPressureHold, solve_static_runup};
+use crate::calibration::landing::solve_landing;
 use crate::calibration::loading::{cg_target, load_point};
 use crate::calibration::mixture::{MixtureProcedure, set_mixture};
 use crate::calibration::results::{ClimbResult, RawSuiteEvaluation, StallResult};
-use crate::calibration::schema::{
-    CalibrationSuite, ClimbBenchmark, StallBenchmark, StaticRunupBenchmark,
-};
+use crate::calibration::schema::{CalibrationSuite, ClimbBenchmark, StallBenchmark};
 use crate::calibration::takeoff::solve_takeoff;
+use crate::calibration::turbine::{N1Hold, is_turbine, prepare_engines, solve_static_thrust};
 use crate::{LoadedSyspack, PackError, PitotStaticCalibration};
 
 pub(super) const DT_S: f64 = 1.0 / 120.0;
 pub(super) const FPS_PER_KT: f64 = 1.687_809_857_1;
 pub(super) const POUNDS_PER_KG: f64 = 2.204_622_621_8;
-pub(super) const ISA_LAPSE_PER_FT: f64 = 6.875_585_6e-6;
+const FPM_PER_KT: f64 = 101.268_591_4;
 /// A climb point flies 60 s and measures the last 15 s: long enough for a heavy
 /// aircraft's speed to settle on the hold, so climb rate reflects excess power.
 const CLIMB_STEPS: u32 = 7_200;
@@ -53,6 +59,13 @@ pub(super) fn run_suite_with_overrides(
         }
         None => None,
     };
+    let static_thrust = match &suite.static_thrust {
+        Some(bench) => Some(solve_static_thrust(
+            &mut handbook_fdm(package, suite)?,
+            bench,
+        )?),
+        None => None,
+    };
 
     let mut stalls = Vec::with_capacity(suite.stalls.len());
     for s in &suite.stalls {
@@ -69,6 +82,7 @@ pub(super) fn run_suite_with_overrides(
     let powered = fly_powered_points(package, suite, base_non_payload_lbs, overrides)?;
     Ok(RawSuiteEvaluation {
         static_rpm,
+        static_thrust,
         stalls,
         ..powered
     })
@@ -107,16 +121,30 @@ fn fly_powered_points(
             solve_takeoff(&mut fresh()?, t, tol.takeoff_pct, base_lbs, overrides, cg)
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let landing_tol = tol.landing_pct.unwrap_or(10.0);
+    let landings = (suite.landing_points.iter())
+        .map(|l| {
+            let cg = cg_target(&l.label, l.cg_fs_in, suite.fuselage_station_origin_in)?;
+            solve_landing(&mut fresh()?, l, landing_tol, base_lbs, overrides, cg)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let descent_tol = tol.descent_fpm.unwrap_or(tol.climb_fpm);
+    let descents = (suite.descent_points.iter())
+        .map(|d| solve_descent(&mut fresh()?, d, descent_tol, base_lbs, overrides))
+        .collect::<Result<Vec<_>, _>>()?;
     // Recorded segments fly this tail as it is, not the handbook's airplane.
     let empirical = (suite.empirical_segments.iter())
         .map(|seg| solve_empirical(&mut build_fdm(package)?, seg, base_lbs, overrides))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(RawSuiteEvaluation {
         static_rpm: None,
+        static_thrust: None,
         stalls: Vec::new(),
         climbs,
         cruises,
         takeoffs,
+        landings,
+        descents,
         empirical,
     })
 }
@@ -140,49 +168,6 @@ pub(super) fn probe_non_payload_lbs(fdm: &mut Fdm) -> Result<f64, PackError> {
     Ok((total_lbs - pm_lbs).max(1.0))
 }
 
-fn solve_static_runup(
-    fdm: &mut Fdm,
-    runup: &StaticRunupBenchmark,
-    overrides: ParameterOverrides,
-) -> Result<f64, PackError> {
-    let base = capture_base_engine_tuning(fdm)?;
-    // The POH static run-up is a full-rich, full-throttle check.
-    let mix = 1.0;
-    for (prop, val) in [
-        ("ic/h-sl-ft", runup.pressure_alt_ft + 4.265),
-        ("ic/terrain-elevation-ft", runup.pressure_alt_ft),
-        ("ic/vt-fps", 0.0),
-        ("ic/alpha-deg", 0.0),
-        ("ic/theta-deg", 0.0),
-    ] {
-        fdm.set_property(prop, val).map_err(fdm_err)?;
-    }
-    set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
-    set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
-    set_if_exists(fdm, "fcs/mixture-cmd-norm", mix)?;
-    set_if_exists(fdm, "fcs/mixture-pos-norm", mix)?;
-    set_if_exists(fdm, "propulsion/magneto_cmd", 3.0)?;
-    set_if_exists(fdm, "propulsion/set-running", -1.0)?;
-    fdm.set_property("fcs/throttle-cmd-norm", 1.0)
-        .map_err(fdm_err)?;
-    fdm.run_ic().map_err(fdm_err)?;
-    apply_engine_overrides(fdm, base, overrides)?;
-    for _ in 0..480_u32 {
-        set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
-        set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
-        fdm.set_property("fcs/throttle-cmd-norm", 1.0)
-            .map_err(fdm_err)?;
-        if !fdm.run().map_err(fdm_err)? {
-            break;
-        }
-    }
-    set_if_exists(fdm, "fcs/left-brake-cmd-norm", 0.0)?;
-    set_if_exists(fdm, "fcs/right-brake-cmd-norm", 0.0)?;
-    let rpm = get_opt(fdm, "propulsion/engine[0]/propeller-rpm")?.unwrap_or(0.0);
-    restore_engine_tuning(fdm, base)?;
-    Ok(rpm)
-}
-
 fn solve_stall(
     fdm: &mut Fdm,
     bench: &StallBenchmark,
@@ -200,10 +185,17 @@ fn solve_stall(
         overrides,
         cg,
     )?;
-    let ref_kt = 55.0_f64;
+    // Turbine wings and gear-down landing configurations sweep a wider alpha range
+    // at a higher reference speed; existing piston/turboprop cards keep 0.18..=0.36
+    // rad at 55 kt unchanged.
+    let (ref_kt, range) = if is_turbine(fdm)? || bench.gear_down.is_some() {
+        (bench.target_kcas.clamp(55.0, 150.0), 14..=40_u32)
+    } else {
+        (55.0, 18..=36_u32)
+    };
     let mut max_lift_lbs = 0.0_f64;
     let mut weight_lbs = bench.gross_mass_kg * POUNDS_PER_KG;
-    for step in 18..=36_u32 {
+    for step in range {
         let alpha_rad = f64::from(step) * 0.01;
         for (prop, val) in [
             ("ic/h-sl-ft", 100.0),
@@ -218,6 +210,11 @@ fn solve_stall(
         }
         set_if_exists(fdm, "fcs/flap-cmd-norm", bench.flap_norm)?;
         set_if_exists(fdm, "fcs/flap-pos-norm", bench.flap_norm)?;
+        if let Some(down) = bench.gear_down {
+            let gear = if down { 1.0 } else { 0.0 };
+            set_if_exists(fdm, "gear/gear-cmd-norm", gear)?;
+            set_if_exists(fdm, "gear/gear-pos-norm", gear)?;
+        }
         fdm.run_ic().map_err(fdm_err)?;
         let lift = fdm.get_property("forces/fwz-aero-lbs").map_err(fdm_err)?;
         if lift > max_lift_lbs {
@@ -256,7 +253,17 @@ fn solve_climb(
     base_non_payload_lbs: f64,
     overrides: ParameterOverrides,
 ) -> Result<ClimbResult, PackError> {
-    let (sim_kcas, _sim_ktas, sim_fpm, sim_rpm) = fly_steady_climb_kcas(
+    let opts = ClimbOptions {
+        throttle: bench.throttle_norm.unwrap_or(1.0),
+        target_n1_pct: bench.target_n1_pct,
+        flap_norm: bench.flap_norm,
+        gear_down: bench.gear_down,
+        inoperative: bench.engines_inoperative,
+        isa_dev_c: bench.isa_dev_c,
+        map_hold_inhg: bench.target_map_inhg,
+        climb_mach: bench.climb_mach,
+    };
+    let (sim_kcas, sim_ktas, sim_fpm, sim_rpm) = fly_climb_with_options(
         fdm,
         bench.pressure_alt_ft,
         bench.gross_mass_kg,
@@ -264,9 +271,17 @@ fn solve_climb(
         bench.lean_best_power,
         base_non_payload_lbs,
         overrides,
-        bench.target_map_inhg,
+        opts,
     )?;
+    let sim_gradient_pct = 100.0 * sim_fpm / (sim_ktas.max(25.0) * FPM_PER_KT);
     let residual_fpm = sim_fpm - bench.target_fpm;
+    let passed = match bench.target_gradient_pct {
+        Some(target_grad) => {
+            let tol_grad = 100.0 * tol_fpm / (sim_ktas.max(25.0) * FPM_PER_KT);
+            (sim_gradient_pct - target_grad).abs() <= tol_grad
+        }
+        None => residual_fpm.abs() <= tol_fpm,
+    };
     Ok(ClimbResult {
         pressure_alt_ft: bench.pressure_alt_ft,
         sim_kcas,
@@ -274,8 +289,22 @@ fn solve_climb(
         sim_fpm,
         target_fpm: bench.target_fpm,
         residual_fpm,
-        passed: residual_fpm.abs() <= tol_fpm,
+        sim_gradient_pct,
+        target_gradient_pct: bench.target_gradient_pct,
+        passed,
     })
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ClimbOptions {
+    throttle: f64,
+    target_n1_pct: Option<f64>,
+    flap_norm: f64,
+    gear_down: bool,
+    inoperative: usize,
+    isa_dev_c: f64,
+    map_hold_inhg: Option<f64>,
+    climb_mach: Option<f64>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -289,12 +318,43 @@ pub(super) fn fly_steady_climb_kcas(
     overrides: ParameterOverrides,
     map_hold_inhg: Option<f64>,
 ) -> Result<(f64, f64, f64, f64), PackError> {
+    let opts = ClimbOptions {
+        throttle: 1.0,
+        target_n1_pct: None,
+        flap_norm: 0.0,
+        gear_down: false,
+        inoperative: 0,
+        isa_dev_c: 0.0,
+        map_hold_inhg,
+        climb_mach: None,
+    };
+    fly_climb_with_options(
+        fdm,
+        pressure_alt_ft,
+        gross_mass_kg,
+        climb_kcas,
+        lean_best_power,
+        base_non_payload_lbs,
+        overrides,
+        opts,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fly_climb_with_options(
+    fdm: &mut Fdm,
+    pressure_alt_ft: f64,
+    gross_mass_kg: f64,
+    climb_kcas: f64,
+    lean_best_power: bool,
+    base_non_payload_lbs: f64,
+    overrides: ParameterOverrides,
+    opts: ClimbOptions,
+) -> Result<(f64, f64, f64, f64), PackError> {
     let base = capture_base_engine_tuning(fdm)?;
     configure_mass_and_overrides(fdm, gross_mass_kg, base_non_payload_lbs, overrides)?;
-    let sigma = (1.0 - ISA_LAPSE_PER_FT * pressure_alt_ft)
-        .max(0.2)
-        .powf(4.255_879_7);
-    let init_ktas = climb_kcas / sigma.sqrt();
+    let start_kcas = schedule_kcas(climb_kcas, opts.climb_mach, pressure_alt_ft);
+    let init_ktas = ktas_from_kcas(start_kcas, pressure_alt_ft, opts.isa_dev_c);
     for (prop, val) in [
         ("ic/h-sl-ft", (pressure_alt_ft - 120.0).max(20.0)),
         ("ic/terrain-elevation-ft", -2_000.0),
@@ -305,33 +365,40 @@ pub(super) fn fly_steady_climb_kcas(
     ] {
         fdm.set_property(prop, val).map_err(fdm_err)?;
     }
-    set_each_engine(fdm, "fcs/throttle-cmd-norm", 1.0)?;
-    set_each_engine(fdm, "fcs/advance-cmd-norm", 1.0)?;
-    set_if_exists(fdm, "fcs/flap-cmd-norm", 0.0)?;
-    set_if_exists(fdm, "fcs/flap-pos-norm", 0.0)?;
-    set_if_exists(fdm, "gear/gear-cmd-norm", 0.0)?;
-    set_if_exists(fdm, "gear/gear-pos-norm", 0.0)?;
-    set_each_engine(fdm, "fcs/mixture-cmd-norm", 1.0)?;
-    set_each_engine(fdm, "fcs/mixture-pos-norm", 1.0)?;
-    set_if_exists(fdm, "propulsion/magneto_cmd", 3.0)?;
-    set_if_exists(fdm, "propulsion/set-running", -1.0)?;
+    let gear = if opts.gear_down { 1.0 } else { 0.0 };
+    set_if_exists(fdm, "fcs/flap-cmd-norm", opts.flap_norm)?;
+    set_if_exists(fdm, "fcs/flap-pos-norm", opts.flap_norm)?;
+    set_if_exists(fdm, "gear/gear-cmd-norm", gear)?;
+    set_if_exists(fdm, "gear/gear-pos-norm", gear)?;
+    let turbine = prepare_engines(fdm, opts.throttle, opts.inoperative)?;
+    apply_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
     fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
     apply_engine_overrides(fdm, base, overrides)?;
-    let procedure = MixtureProcedure::climb(pressure_alt_ft, lean_best_power);
-    let mix = set_mixture(fdm, procedure, 1.0)?;
-
-    let out = integrate_climb_hold(fdm, climb_kcas, mix, map_hold_inhg)?;
+    let mix = if turbine {
+        1.0
+    } else {
+        set_mixture(
+            fdm,
+            MixtureProcedure::climb(pressure_alt_ft, lean_best_power),
+            opts.throttle,
+        )?
+    };
+    let out = integrate_climb_hold(fdm, pressure_alt_ft, climb_kcas, mix, turbine, opts)?;
     restore_engine_tuning(fdm, base)?;
     Ok(out)
 }
 
 fn integrate_climb_hold(
     fdm: &mut Fdm,
+    pressure_alt_ft: f64,
     climb_kcas: f64,
     mixture: f64,
-    map_hold_inhg: Option<f64>,
+    turbine: bool,
+    opts: ClimbOptions,
 ) -> Result<(f64, f64, f64, f64), PackError> {
-    let mut map_hold = ManifoldPressureHold::new(1.0);
+    let mut map_hold = ManifoldPressureHold::new(opts.throttle);
+    let mut n1_hold = N1Hold::new(opts.throttle);
     let mut prev_vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
     let mut int_err = 0.0_f64;
     let mut h_start = 0.0_f64;
@@ -341,7 +408,15 @@ fn integrate_climb_hold(
         let vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
         let vdot = (vc - prev_vc) / DT_S;
         prev_vc = vc;
-        let err = vc - climb_kcas;
+        let target_kcas = if opts.climb_mach.is_some() {
+            let p_alt = fdm
+                .get_property("atmosphere/pressure-altitude")
+                .map_err(fdm_err)?;
+            schedule_kcas(climb_kcas, opts.climb_mach, p_alt)
+        } else {
+            climb_kcas
+        };
+        let err = vc - target_kcas;
         int_err = (int_err + err * DT_S).clamp(-250.0, 250.0);
         let theta = fdm.get_property("attitude/theta-rad").map_err(fdm_err)?;
         let q = fdm.get_property("velocities/q-rad_sec").map_err(fdm_err)?;
@@ -350,12 +425,13 @@ fn integrate_climb_hold(
         // eats the climb being measured.
         let wanted_theta = (0.14 + 0.006 * err + 0.002 * int_err + 0.004 * vdot).clamp(-0.15, 0.55);
         let nose_up = (wanted_theta - theta) * 2.0 - 1.2 * q;
-        set_if_exists(fdm, "fcs/flap-pos-norm", 0.0)?;
-        let throttle = match map_hold_inhg {
-            Some(target) => map_hold.step(fdm, target)?,
-            None => 1.0,
+        set_if_exists(fdm, "fcs/flap-pos-norm", opts.flap_norm)?;
+        let throttle = match (opts.map_hold_inhg, opts.target_n1_pct) {
+            (Some(target), _) => map_hold.step(fdm, target)?,
+            (None, Some(n1)) => n1_hold.step(fdm, n1, opts.inoperative)?,
+            (None, None) => opts.throttle,
         };
-        step_wings_level(fdm, nose_up, throttle, mixture)?;
+        step_wings_level_live(fdm, nose_up, throttle, mixture, opts.inoperative)?;
         if step == CLIMB_WINDOW_START {
             h_start = energy_height_ft(fdm)?;
         }
@@ -368,16 +444,24 @@ fn integrate_climb_hold(
     }
     let h_end = energy_height_ft(fdm)?;
     let n = f64::from(samples.max(1));
-    let fpm = ((h_end - h_start) / (n * DT_S)) * 60.0;
+    let energy_fpm = ((h_end - h_start) / (n * DT_S)) * 60.0;
+    let fpm = if turbine {
+        // Divide by 1 + (V/g)*dV/dh along the climb schedule to convert energy-height
+        // rate to true-height climb rate dh/dt. Left off for propeller aircraft whose
+        // existing cards were fitted to the energy-height rate, omitting +0.97% (~3 fpm
+        // of 334) on C172S at 10,000 ft, +0.94% (~2 fpm of 257) on C172P at 10,000 ft,
+        // +7.0% (~130 fpm of 1988) on P-38G at 30,000 ft, and +8.5% (~93 fpm of 1185)
+        // on WP-3D at 20,000 ft.
+        energy_fpm
+            / schedule_accel_factor(
+                climb_kcas,
+                opts.climb_mach,
+                pressure_alt_ft,
+                opts.isa_dev_c,
+                true,
+            )
+    } else {
+        energy_fpm
+    };
     Ok((vc_sum / n, (vt_sum / n) / FPS_PER_KT, fpm, rpm_sum / n))
-}
-
-/// Energy height `h + V²/2g` (ft). Its rate is the steady climb rate the excess
-/// power supports, so a speed-for-height exchange still decaying in the measuring
-/// window (a heavy aircraft's long phugoid) does not bias the result.
-fn energy_height_ft(fdm: &mut Fdm) -> Result<f64, PackError> {
-    const G_FPS2: f64 = 32.174_049;
-    let h = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
-    let v = fdm.get_property("velocities/vt-fps").map_err(fdm_err)?;
-    Ok(h + v * v / (2.0 * G_FPS2))
 }
