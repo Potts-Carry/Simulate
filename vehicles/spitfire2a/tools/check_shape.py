@@ -26,7 +26,7 @@ def main():
     parts = shape.build()
     for part in parts:
         gaps, volume = leaks(part)
-        bad = part.role != "cabin_glass" and (gaps > 0 or volume <= 0)
+        bad = part.role != "cabin_glass" and not getattr(part, "open", False) and (gaps > 0 or volume <= 0)
         failed |= bad
         print(f"{'FAIL' if bad else 'ok  '} {part.name:28s} {len(part.t):6d} triangles  open {gaps:4d}  volume {volume:9.5f} m3")
     size = lambda names, k: (lambda q: max(q) - min(q))([p[k] for part in parts if part.name.split("/")[0] in names for p in part.v])

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "aircraft_id": "spitfire2a",
+  "family": "spitfire",
+  "family_name": "Supermarine Spitfire",
+  "flightgear_set_file": "spitfire2a-set.xml",
+  "default_livery": "p7666",
+  "dlc_mount_point": "dlc/liveries/spitfire2a",
+  "liveries": [
+    {
+      "id": "p7666",
+      "name": "P7666 EB-Z Observer Corps, January 1941",
+      "variant": "Supermarine Spitfire Mk IIa",
+      "serial_number": "P7666",
+      "tail_code": "EB-Z",
+      "tactical_number": "Z",
+      "unit": "No. 41 Squadron RAF",
+      "pilot": "none",
+      "upper_surface_ana": "Dark Green and Dark Earth, approximate",
+      "lower_surface_ana": "Sky, port wing Night, approximate",
+      "flightgear_xml": "Models/Liveries/p7666.xml",
+      "upper_rgb": [
+        0.058,
+        0.07,
+        0.042
+      ],
+      "lower_rgb": [
+        0.3,
+        0.34,
+        0.235
+      ],
+      "accent_rgb": [
+        0.135,
+        0.088,
+        0.045
+      ],
+      "metallic": 0.0,
+      "roughness": 0.8,
+      "dlc_pack": null,
+      "usd_root_layer": "usd/spitfire2a_p7666.usda",
+      "usd_sublayers": [
+        "usd/spitfire2a_airframe.usda"
+      ],
+      "livery_spec_path": null
+    }
+  ]
+}

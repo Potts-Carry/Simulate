@@ -8,20 +8,24 @@ import math
 import os
 import sys
 
+import gear
 import shape
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usd", "spitfire2a_airframe.usda")
 CREASE = math.cos(math.radians(32))
+# Dark Green, Dark Earth and Sky: named British standards with approximate linear RGB, not measurements
+GREEN, EARTH, SKY = (0.058, 0.070, 0.042), (0.135, 0.088, 0.045), (0.300, 0.340, 0.235)
 # diffuse linear RGB, metallic, roughness, opacity, emissive
 MATERIALS = {
-    "Skin": ((0.055, 0.06, 0.035), 0.0, 0.62, 1, 0), "SkinLower": ((0.36, 0.42, 0.30), 0.0, 0.62, 1, 0),
-    "Cowl": ((0.18, 0.21, 0.24), 0.0, 0.55, 1, 0), "CowlLower": ((0.48, 0.49, 0.48), 0.0, 0.55, 1, 0), "Interior": ((0.05, 0.055, 0.05), 0.0, 0.8, 1, 0),
+    "Skin": (GREEN, 0.0, 0.8, 1, 0), "SkinBrown": (EARTH, 0.0, 0.8, 1, 0), "SkinLower": (SKY, 0.0, 0.75, 1, 0), "SkinPort": (SKY, 0.0, 0.75, 1, 0),
+    "Interior": ((0.05, 0.055, 0.05), 0.0, 0.8, 1, 0),
     "Spinner": ((0.012, 0.012, 0.013), 0.0, 0.35, 1, 0),
     "Blade": ((0.014, 0.014, 0.015), 0.0, 0.45, 1, 0), "Dark": ((0.012, 0.012, 0.013), 0.0, 0.7, 1, 0),
     "Metal": ((0.42, 0.43, 0.44), 0.8, 0.4, 1, 0), "Rubber": ((0.018, 0.018, 0.019), 0, 0.85, 1, 0),
     "Line": ((0.045, 0.05, 0.055), 0.0, 0.8, 1, 0), "Canvas": ((0.055, 0.055, 0.05), 0.0, 0.95, 1, 0),
     "Cockpit": ((0.13, 0.17, 0.06), 0.0, 0.6, 1, 0), "Red": ((0.45, 0.02, 0.02), 0.0, 0.4, 1, 0), "Leather": ((0.30, 0.11, 0.04), 0.0, 0.7, 1, 0), "Card": ((0.55, 0.38, 0.05), 0.0, 0.7, 1, 0),
-    "Engine": ((0.10, 0.10, 0.105), 0.5, 0.55, 1, 0), "Frame": ((0.055, 0.06, 0.035), 0.0, 0.6, 1, 0), "Exhaust": ((0.16, 0.11, 0.08), 0.6, 0.55, 1, 0), "NavRed": ((0.5, 0.01, 0.01), 0.0, 0.2, 1, 0), "NavGreen": ((0.01, 0.3, 0.08), 0.0, 0.2, 1, 0), "Glass": ((0.75, 0.80, 0.80), 0, 0.05, 0.16, 0),
+    "Well": (SKY, 0.0, 0.7, 1, 0),  # lining taken as the underside paint, ASSUMED
+    "Engine": ((0.10, 0.10, 0.105), 0.5, 0.55, 1, 0), "Frame": (GREEN, 0.0, 0.8, 1, 0), "Exhaust": ((0.16, 0.11, 0.08), 0.6, 0.55, 1, 0), "NavRed": ((0.5, 0.01, 0.01), 0.0, 0.2, 1, 0), "NavGreen": ((0.01, 0.3, 0.08), 0.0, 0.2, 1, 0), "Glass": ((0.75, 0.80, 0.80), 0, 0.05, 0.16, 0),
 }
 
 
@@ -210,7 +214,9 @@ def main():
     """Builds and writes the layer."""
     out = sys.argv[1] if len(sys.argv) > 1 else OUT  # another path gets the P7350 spinner, for photo comparison only
     count = [0]
-    parts = shape.build("spinner_wartime" if out == OUT else "spinner_p7350")
+    parts = shape.build("spinner_wartime" if out == OUT or "wartime" in sys.argv else "spinner_p7350")
+    if "stowed" in sys.argv:
+        parts = [gear.stow(p) for p in parts]
     body = write_tree(tree(p for p in split_paint(parts) if p.t), 1, count)
     text = f"""#usda 1.0
 (

@@ -372,7 +372,11 @@ def build(spinner="spinner_wartime", gear=True):
     import canopy
     import details
     import fillet
+    import paint
     import skin_lines
+    import wells
 
     skins = skin_lines.engrave([orient(p) for p in [fuselage()] + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin()])
-    return skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build(spinner, gear)
+    for panel, side in ((p, 1 if "Right" in p.name else -1) for p in skins if p.name.endswith("Panel")):
+        wells.cut(panel, side)
+    return paint.camouflage(skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build(spinner, gear))

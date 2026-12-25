@@ -1,5 +1,6 @@
 """Panel joints cut into the skins. Only joints seen in m11, m16, w01 or w02 are drawn; positions about 10 mm."""
 import inlay
+import wells
 from shape import BOTTOM, TOP, HINGE_TAIL, hull_side, hull_x, lerp, spread, wing_point, LEAD, TRAIL, world
 
 # Straight runs on the hull as (s, z) corner lists, both sides.
@@ -58,4 +59,7 @@ def engrave(parts):
     for s, first, last in HOOPS:
         bands += hoop(s, first, last)
     inlay.cut(hull, [scaled(b) for b in bands])
+    for part in parts:
+        if part.name.endswith("Panel"):
+            inlay.cut(part, wells.slots(1 if "Right" in part.name else -1))
     return parts

@@ -1,10 +1,10 @@
-"""Propeller, exhausts, coolers, intake, blisters, mast, pitot head and landing gear.
+"""Propeller, exhausts, coolers, intake, blisters, mast and pitot head.
 
 Positions are solved points or readings of m11, m16, w01 and w02 laid flat; ESTIMATE marks the rest.
 """
 import math
 
-from shape import HALF, TOP, Part, curve, hull_x, lerp, orient, spread, table, wing_point, LEAD, TRAIL, world
+from shape import TOP, Part, curve, hull_x, orient, spread, table, wing_point, LEAD, TRAIL, world
 
 
 def add(a, b, k=1.0):
@@ -33,6 +33,11 @@ def lathe(part, start, end, profile, count=32, zone=None):
         middle = add(start, axis, d)
         rows.append([add(add(middle, side, r * math.cos(2 * math.pi * (k % count) / count)), up, r * math.sin(2 * math.pi * (k % count) / count)) for k in range(count + 1)])
     part.solid(rows, True, zone)
+
+
+def orient_from(part, first):
+    """Turns the closed piece added since `first` outward."""
+    return orient(part, first)
 
 
 def tube(part, a, b, r, r2=None, count=16):
@@ -74,7 +79,22 @@ def propeller(kind):
         first = len(blades.t)
         blades.solid(rows)
         orient(blades, first)
-    return [orient(cone), blades]
+    return [orient(cone), blades, blur()]
+
+
+def blur():
+    """The disc on which the simulator draws a turning propeller, one blade along +u at rest.
+
+    It chooses the number of blades by the prim's path: two, or three for a path with `P38`. Hence the name;
+    the blades drawn in the blur are that aircraft's, not these.
+    """
+    disc, count = Part("Propeller/DiscAsP38ThreeBlade", "propeller_disc", "Blade"), 96
+    ring = [(math.sin(2 * math.pi * k / count), math.cos(2 * math.pi * k / count)) for k in range(count)]
+    disc.v = [world(RADIUS * a, HUB, RADIUS * b) for a, b in ring] + [world(0, HUB, 0)]
+    disc.uv = [(b, -a) for a, b in ring] + [(0.0, 0.0)]
+    disc.t = [(count, k, (k + 1) % count) for k in range(count)]
+    disc.open = True
+    return disc
 
 
 def loft(name, role, material, sections, flip=False, zone=None):
@@ -108,6 +128,9 @@ def exhausts():
     return out
 
 
+FLAP_TRAVEL = 34.0  # degrees between the closed and the open radiator flap, ESTIMATE
+
+
 def radiator():
     """Starboard coolant radiator duct with its hinged exit flap; corners RADO and RADI are solved."""
     def ring(s, bottom, x0=0.640, x1=1.222, inset=0.0, top=-0.60):
@@ -132,6 +155,8 @@ def radiator():
         lift = 0.016 if x > 1 else 0.0
         side = lambda e: [(x + e, 3.672, -0.884 + lift), (x + e, 3.965, -0.948 + lift), (x + e, 3.930, -0.86 + lift), (x + e, 3.690, -0.80 + lift)]
         cheeks.append(loft(f"Cooling/RadiatorCheek{'Outer' if x > 1 else 'Inner'}", "wing_hardware", "SkinLower", [side(-0.002), side(0.002)]))
+    for part in [flap] + cheeks:  # drawn as in the photographs, at the simulator's usual setting of 0.2
+        part.joints = [("door_1", world(0.93, 3.672, -0.876), (1, 0, 0), math.radians(FLAP_TRAVEL), 0.2, False)]
     return [dark, flap] + cheeks
 
 
@@ -225,75 +250,10 @@ def aerials():
     return out
 
 
-TYRE, TYRE_WIDTH = 0.285, 0.19  # m04, m07 and i08, about 10 mm; the NACA circle is 0.317
-HUB_X, HUB_S, HUB_Z = 0.889, 2.420, -1.598  # extended and unloaded, solved from m10; track 5 ft 10 in
-# Rounded part of the gear cover, metres forward of and down the leg axis, read on the cover plane in m10 and m11 (10 mm apart)
-COVER_AFT = ((0.0, -0.095), (0.4, -0.140), (0.7, -0.177), (1.0, -0.221))
-COVER_AFT_DOWN = ((0.0, 0.590), (0.4, 0.645), (0.7, 0.691), (1.0, 0.792))
-COVER_FORE = ((0.0, 0.095), (0.2, 0.180), (0.4, 0.275), (0.6, 0.355), (0.8, 0.378), (1.0, 0.364))
-COVER_FORE_DOWN = ((0.0, 0.560), (0.2, 0.585), (0.4, 0.645), (0.6, 0.760), (0.8, 0.860), (1.0, 0.961))
-COVER_OUT, COVER_DISH = -0.052, 0.026  # the strip lies inboard of the leg; the front rim is dished towards the wheel (m10 both sides, m11)
-PIVOT, FOOT = (0.754, 2.575, -0.700), (0.784, 2.425, -1.600)  # leg axis solved from m04, m07 and m10
-
-
-def torus(part, centre, axis, radius, half, count=40):
-    """Tyre with a rounded shoulder."""
-    shoulder = [(-half * 0.55, radius * 0.60), (-half * 0.92, radius * 0.70), (-half, radius * 0.82), (-half * 0.86, radius * 0.93), (-half * 0.5, radius * 0.99), (0, radius),
-                (half * 0.5, radius * 0.99), (half * 0.86, radius * 0.93), (half, radius * 0.82), (half * 0.92, radius * 0.70), (half * 0.55, radius * 0.60)]
-    lathe(part, add(centre, axis, -1), centre, [(1 + d, r) for d, r in shoulder], count)
-
-
-def main_gear(side):
-    """Leg, wheel and fairing of one side, extended and unloaded."""
-    word = "Right" if side > 0 else "Left"
-    hub, pivot, foot = world(side * HUB_X, HUB_S, HUB_Z), world(side * PIVOT[0], *PIVOT[1:]), world(side * FOOT[0], *FOOT[1:])
-    axle = unit((side, 0, 0.05))
-    leg = Part(f"Gear/{word}Leg", "cabin_exterior", "Metal")
-    direction = add(foot, pivot, -1)
-    for a, b, r in ((0.0, 0.62, 0.040), (0.60, 0.635, 0.047), (0.62, 1.0, 0.031)):
-        tube(leg, add(pivot, direction, a), add(pivot, direction, b), r, count=20)
-    tube(leg, add(foot, axle, -0.045), add(hub, axle, 0.06), 0.034)
-    tyre = Part(f"Gear/{word}Tyre", "cabin_exterior", "Rubber")
-    torus(tyre, hub, axle, TYRE, TYRE_WIDTH / 2)
-    wheel = Part(f"Gear/{word}Wheel", "cabin_exterior", "Metal")
-    lathe(wheel, add(hub, axle, -0.07), add(hub, axle, 0.07), [(0.0, 0.128), (0.012, 0.146), (0.128, 0.146), (0.13, 0.134), (0.105, 0.124), (0.10, 0.055), (0.13, 0.050), (0.135, 0.03)], 40)
-    # flat cover on the inboard side: a strip along the leg, then part of a disc cut off level with the hub
-    down = unit(direction)
-    fore = unit(cross(down, axle))
-    if fore[1] < 0:
-        fore = tuple(-c for c in fore)
-    size = math.sqrt(sum(c * c for c in direction))
-    face = add(pivot, axle, COVER_OUT)
-    edges = [((-0.095, d), (0.095, d)) for d in spread(0.03, 0.55, 0.13)]
-    edges += [((curve(COVER_AFT)(t), curve(COVER_AFT_DOWN)(t)), (curve(COVER_FORE)(t), curve(COVER_FORE_DOWN)(t))) for t in spread(0.02, 1.0, 0.07)]
-    ring = lambda aft, front, t: [add(add(add(face, down, d), fore, k), axle, e + COVER_DISH * min(1.0, max(0.0, (k - 0.095) / 0.26)) ** 2) for (k, d), e in ((aft, 0.0), (front, 0.0), (front, -t), (aft, -t))]
-    cover = Part(f"Gear/{word}Cover", "cabin_exterior", "SkinLower")
-    cover.solid([(lambda r: r + r[:1])(ring(aft, front, 0.010)) for aft, front in edges])
-    return [orient(p) for p in (leg, tyre, wheel, cover)]
-
-
-def tail_wheel():
-    """Fixed castoring tail wheel, read from m16."""
-    leg = Part("Gear/TailLeg", "cabin_exterior", "Metal")
-    tube(leg, world(0, 8.150, -0.110), world(0, 8.385, -0.300), 0.030, 0.026)
-    for side in (1, -1):
-        a = [(side * 0.052, 8.36, -0.30), (side * 0.052, 8.41, -0.40), (side * 0.052, 8.60, -0.38), (side * 0.052, 8.58, -0.32)]
-        first = len(leg.t)
-        ring = lambda k: [world(x + k, s, z) for x, s, z in a + a[:1]]
-        leg.solid([ring(-0.004), ring(0.004)])
-        orient(leg, first)
-    first = len(leg.t)
-    ring = lambda x: [world(x, s, z) for s, z in ((8.36, -0.285), (8.345, -0.34), (8.40, -0.405), (8.43, -0.33), (8.36, -0.285))]
-    leg.solid([ring(-0.055), ring(0.055)])
-    orient(leg, first)
-    tyre = Part("Gear/TailTyre", "cabin_exterior", "Rubber")
-    torus(tyre, world(0, 8.560, -0.351), (1, 0, 0), 0.122, 0.045, 32)
-    hub = Part("Gear/TailHub", "cabin_exterior", "Metal")
-    lathe(hub, world(-0.046, 8.560, -0.351), world(0.046, 8.560, -0.351), [(0.0, 0.02), (0.008, 0.074), (0.084, 0.074), (0.092, 0.02)], 24)
-    return [leg, orient(tyre), orient(hub)]
-
-
 def build(spinner, gear):
     """Every detail part."""
-    parts = propeller(spinner) + exhausts() + radiator() + oil_cooler() + intake() + nose_fittings() + aerials() + tail_wheel()
-    return parts + (main_gear(1) + main_gear(-1) if gear else [])
+    import gear as undercarriage
+    import wells
+
+    parts = propeller(spinner) + exhausts() + radiator() + oil_cooler() + intake() + nose_fittings() + aerials() + undercarriage.build(gear)
+    return parts + [p for side in (1, -1) for p in [wells.well(side)] + wells.ports(side)]

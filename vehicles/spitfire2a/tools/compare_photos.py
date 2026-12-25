@@ -4,7 +4,8 @@
 The cameras come from design/photo_solution.json and are not refitted to the mesh.
 Run: uv run --no-project --python 3.12 --with numpy --with scipy --with pillow --with numba --with usd-core
      python compare_photos.py PHOTOMATCH_DIR REFS P7350_MESH.usda OUT_DIR [photo ...]
-P7350_MESH is written by `airframe.py PATH` with that aircraft's spinner; wartime photographs use the package mesh.
+P7350_MESH is written by `airframe.py PATH` with that aircraft's spinner; wartime photographs use the package mesh. Beside it lie
+stowed_p7350.usda (`airframe.py PATH stowed`) and stowed_wartime.usda (`airframe.py PATH stowed wartime`) for flight with the wheels up.
 """
 import json
 import pathlib
@@ -30,6 +31,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     load = lambda path: {k: (v - [0, ORIGIN_S, 0], t) for k, (v, t) in photomatch.load_mesh(path).items()}
     today, wartime = load(mesh_path), load(DESIGN.parent / "usd" / "spitfire2a_airframe.usda")
+    raised = {n: load(pathlib.Path(mesh_path).with_name(f"stowed_{n}.usda")) for n in ("p7350", "wartime")}
     solved, report = json.loads((DESIGN / "photo_solution.json").read_text(encoding="utf-8"))["photos"], {}
     for name, shot in solved.items():
         if only and name not in only:
@@ -39,8 +41,8 @@ def main():
         image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
         cam = {"R": np.array(shot["world_to_camera"]), "eye": np.array(shot["eye_m"]), "k1": 0.0,
                "f": shot["focal_px"] * image.width / shot["size"][0], "c": np.array(image.size) / 2}
-        hidden = "Blades" + ("|/Gear/(Left|Right)" if name in FLYING else "")
-        seen = {k: m for k, m in (wartime if name.startswith("w") else today).items() if not re.search(hidden, k)}
+        hidden = "Blades|DiscAs"
+        seen = {k: m for k, m in (raised["wartime" if name.startswith("w") else "p7350"] if name in FLYING else wartime if name.startswith("w") else today).items() if not re.search(hidden, k)}
         if name not in AIRBORNE:
             for k in [k for k in seen if re.search("/Gear/(Left|Right)(Tyre|Wheel)", k)]:
                 side = 1 if "/Right" in k else -1
