@@ -10,7 +10,7 @@ extension FlightDeckController {
         let feet = min(max(feet, Self.cruiseAltitudes.lowerBound), Self.cruiseAltitudes.upperBound)
         guard feet != plannedCruiseAltitudeFt else { return }
         plannedCruiseAltitudeFt = feet
-        syncCruisePerformanceToActiveRecord()
+        syncCruisePerformanceToActiveRecord(isAltitudeChosen: true)
     }
 
     func setCruiseSpeed(_ knots: Double) {

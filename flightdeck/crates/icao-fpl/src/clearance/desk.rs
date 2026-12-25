@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::clearance::flight::same_ident;
 use crate::clearance::{
     ClearanceAvailability, ClearanceError, ClearanceFlight, ClearancePhase, DepartureClearance,
-    PlanChange, RequestWindow, RequestWindowPolicy,
+    GrantedRoute, PlanChange, RequestWindow, RequestWindowPolicy,
 };
-use crate::plan::FlightPlanRecord;
+use crate::plan::{AirwayPoints, FlightPlanRecord};
 
 /// What the desk knows about one flight's clearance. Belongs to one filing: refiling restarts the
 /// revision numbers, so it needs a new desk.
@@ -44,6 +44,9 @@ pub struct HeldClearance {
     pub clearance: DepartureClearance,
     /// The flight as it was when the clearance was requested, or when it arrived unasked.
     pub issued_for: ClearanceFlight,
+    /// The route it grants. Worked out once, so that a later change of navigation data does not
+    /// change what was accepted.
+    pub route: GrantedRoute,
     /// When the pilot accepted it (UTC UNIX seconds).
     pub acknowledged_at_unix: Option<i64>,
     /// The revision to compare it with: the last one the pilot accepted, else the last one shown.
@@ -58,6 +61,8 @@ pub struct PreviousClearance {
     pub clearance: DepartureClearance,
     /// The flight it was issued for, which is what its "as filed" meant.
     pub issued_for: ClearanceFlight,
+    /// The route it granted.
+    pub route: GrantedRoute,
     /// When the pilot had accepted it (UTC UNIX seconds).
     pub acknowledged_at_unix: Option<i64>,
 }
@@ -175,17 +180,22 @@ impl ClearanceDesk {
     /// Parts of the plan that no longer agree with the held clearance.
     #[must_use]
     pub fn plan_changes(&self) -> Vec<PlanChange> {
-        self.held.as_ref().map_or_else(Vec::new, |held| {
-            self.flight.changes_since(&held.issued_for, &held.clearance)
-        })
+        self.held
+            .as_ref()
+            .map_or_else(Vec::new, |held| self.flight.changes_since(held))
     }
 
-    /// Applies `event` at `now_unix`.
+    /// Applies `event` at `now_unix`. `airways` resolves the route of a clearance that arrives.
     ///
     /// # Errors
     ///
     /// Returns [`ClearanceError`] when the event is refused; the desk is then as it was.
-    pub fn apply(&self, event: ClearanceEvent, now_unix: i64) -> Result<Self, ClearanceError> {
+    pub fn apply(
+        &self,
+        event: ClearanceEvent,
+        now_unix: i64,
+        airways: &AirwayPoints<'_>,
+    ) -> Result<Self, ClearanceError> {
         let mut next = self.clone();
         match event {
             ClearanceEvent::Tick => {}
@@ -194,7 +204,7 @@ impl ClearanceDesk {
                 availability,
             } => next.set_availability(&departure, availability),
             ClearanceEvent::Requested => next.start_request(now_unix)?,
-            ClearanceEvent::ClearanceReceived { clearance } => next.receive(*clearance)?,
+            ClearanceEvent::ClearanceReceived { clearance } => next.receive(*clearance, airways)?,
             ClearanceEvent::RequestFailed { reason, retryable } => {
                 next.fail_request(RequestFailure { reason, retryable })?;
             }
@@ -244,7 +254,11 @@ impl ClearanceDesk {
         }
     }
 
-    fn receive(&mut self, clearance: DepartureClearance) -> Result<(), ClearanceError> {
+    fn receive(
+        &mut self,
+        clearance: DepartureClearance,
+        airways: &AirwayPoints<'_>,
+    ) -> Result<(), ClearanceError> {
         self.flight.check_addressed(&clearance)?;
         let held = self
             .held
@@ -285,6 +299,7 @@ impl ClearanceDesk {
         });
         self.request = None;
         self.held = Some(HeldClearance {
+            route: GrantedRoute::of(&clearance, &issued_for, airways),
             clearance,
             issued_for,
             acknowledged_at_unix: None,
@@ -339,6 +354,7 @@ impl HeldClearance {
             _ => PreviousClearance {
                 clearance: self.clearance.clone(),
                 issued_for: self.issued_for.clone(),
+                route: self.route.clone(),
                 acknowledged_at_unix: self.acknowledged_at_unix,
             },
         }

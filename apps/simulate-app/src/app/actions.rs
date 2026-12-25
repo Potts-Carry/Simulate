@@ -145,6 +145,7 @@ impl FlightApp {
                 info!(realism = realism.title(), "selected onboard sensor realism");
             }
             CockpitAction::ToggleEfb => self.efb_command(EfbCommand::ToggleExpanded),
+            CockpitAction::ToggleCockpitPage => self.toggle_cockpit_page(),
             CockpitAction::CycleMagnetos
                 if self.flight.profile().is_some() || self.flight.in_space() =>
             {
@@ -347,6 +348,17 @@ impl FlightApp {
         }
     }
 
+    /// Releases all held keyboard, touch, and cockpit controls when window focus is lost.
+    pub(super) fn release_on_focus_loss(&mut self) {
+        self.take_hands_off();
+        self.keyboard
+            .release_all(&mut self.mapper, &mut self.flight);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(cockpit) = &self.touch_cockpit {
+            cockpit.release_all(&mut self.mapper, &mut self.flight);
+        }
+    }
+
     pub(super) fn handle_menu_input(&mut self, event_loop: &ActiveEventLoop, input: MenuInput) {
         let view = self.hub_view();
         let outcome = self.esc_menu.handle(input, &view, &self.catalog);
@@ -361,6 +373,7 @@ impl FlightApp {
         match outcome {
             MenuOutcome::Idle => {}
             MenuOutcome::Opened => {
+                self.take_hands_off();
                 self.keyboard
                     .release_all(&mut self.mapper, &mut self.flight);
                 self.touch.cancel_active();

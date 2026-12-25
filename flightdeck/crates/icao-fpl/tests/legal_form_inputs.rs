@@ -3,7 +3,7 @@
 use icao_fpl::exchange::parse_route_text_or_url;
 use icao_fpl::icao::{AerodromeLocation, CruisingLevel, CruisingSpeed, RouteField, RouteToken};
 
-/// Text and what is sent for it.
+/// Text and what it is kept as.
 fn sent(route: &str) -> Result<String, String> {
     RouteField::parse(route)
         .map(|field| field.to_icao())
@@ -68,16 +68,41 @@ fn airways_and_training_routes_stay_between_their_points() {
     for route in ["V3", "V34", "V433", "J8", "J80", "J121", "Q75", "T216"] {
         is_sent_as_written(&format!("SBJ {route} MXE"));
     }
-    for route in ["IR80", "VR1055", "SR38", "AR206H"] {
+    for route in ["IR80", "VR1055", "SR38", "AR206H", "AR11"] {
         is_sent_as_written(&format!("SBJ {route} MXE"));
-        for open in [
-            route.to_owned(),
-            format!("SBJ {route}"),
-            format!("{route} SBJ"),
-        ] {
-            assert!(sent(&open).is_err(), "{open}");
+    }
+}
+
+/// Routes from the examples of Doc 4444, Appendices 2 and 3.
+#[test]
+fn a_route_starts_and_ends_where_doc_4444_lets_it() {
+    for route in [
+        "A4 CCV R11",
+        "R10 UB19 CGC UA25 DIN UR14 IBY UR1 MID",
+        "LEK2B LEK UA6 FNE UA6N XMM/M078F330 UA6N PON UR10N CHW UA5 NTS DCT 4611N00412W",
+        "DCT BCN1G BCN UG1 52N015W 52N035W/M082F350",
+        "C/48N050W/M082F290F350 DCT 50N060W",
+        "SBJ V3 MXE T",
+        "SBJ/N0150F085 VFR T",
+    ] {
+        if route.ends_with("VFR T") {
+            assert!(sent(route).is_err(), "{route}: T follows a point");
+        } else {
+            is_sent_as_written(route);
         }
     }
+    for misplaced in [
+        "T",
+        "T SBJ",
+        "SBJ T MXE",
+        "SBJ V3 T",
+        "SBJ DCT T",
+        "SBJ T T",
+    ] {
+        assert!(sent(misplaced).is_err(), "{misplaced}");
+    }
+    let cut_off = RouteField::parse("SBJ V3 MXE T").unwrap();
+    assert_eq!(cut_off.for_navlog_or_briefing(), "SBJ V3 MXE");
 }
 
 /// These start as a training route does.
@@ -119,7 +144,7 @@ fn a_change_takes_every_point_speed_and_level() {
         "JFK180/DPK230",
     ];
     let speeds = ["N0150", "M084", "K0450"];
-    let levels = ["A095", "F240", "M0230", "S1230", "VFR", "VFR/075"];
+    let levels = ["A095", "F085", "F240", "M0230", "S1230", "VFR", "VFR/075"];
     for point in points {
         for speed in speeds {
             for level in levels {
@@ -165,6 +190,10 @@ fn speeds_and_levels_may_leave_out_their_letter() {
         ("090", "A090"),
         ("90", "A090"),
         ("A179", "A179"),
+        ("A180", "A180"),
+        ("A999", "A999"),
+        ("F001", "F001"),
+        ("F085", "F085"),
         ("F180", "F180"),
         ("190", "F190"),
         ("M0230", "M0230"),
@@ -175,7 +204,7 @@ fn speeds_and_levels_may_leave_out_their_letter() {
         let level = CruisingLevel::parse(written).map(|l| l.to_icao());
         assert_eq!(level.as_deref().ok(), Some(icao), "{written}");
     }
-    for bad in ["A000", "000", "A180", "F179", "VFR/000", "M230"] {
+    for bad in ["A000", "000", "F000", "F85", "VFR/000", "M230"] {
         assert!(CruisingLevel::parse(bad).is_err(), "{bad}");
     }
 }

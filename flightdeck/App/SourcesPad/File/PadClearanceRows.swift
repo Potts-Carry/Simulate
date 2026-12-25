@@ -63,11 +63,22 @@ struct PadClearanceRows: View {
             } else {
                 Text("As filed").font(.padValue).foregroundStyle(.secondary)
             }
+            if let unread {
+                PadStatusLabel(status: .caution, text: unread)
+            }
         }
         .padRow()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Route")
-        .accessibilityValue(spokenRoute(isChanged ? comparison?.route : nil))
+        .accessibilityValue(
+            [spokenRoute(isChanged ? comparison?.route : nil), unread].compactMap { $0 }.joined(separator: ". ")
+        )
+    }
+
+    /// The words of the route that the desk could not read, for the pilot to read.
+    private var unread: String? {
+        guard let words = desk.filedComparison?.unread, !words.isEmpty else { return nil }
+        return "Not read: \(words.joined(separator: ", "))"
     }
 
     private func spokenRoute(_ changed: [ClearanceRouteElement]?) -> String {

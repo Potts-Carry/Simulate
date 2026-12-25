@@ -85,3 +85,15 @@ pub(crate) fn ifr_filed() -> FlightPlanRecord {
     assert!(matches!(filed.filing, FilingState::Filed(_)));
     filed
 }
+
+/// Airway data with one airway: V29 through ENO, BLARE, SMYRA, and DQO, flown either way.
+pub(crate) fn v29(airway: &str, from: &str, to: &str) -> Option<Vec<String>> {
+    let along = ["ENO", "BLARE", "SMYRA", "DQO"];
+    let at = |point| along.iter().position(|p| *p == point);
+    let (start, end) = (at(from)?, at(to)?);
+    let mut flown = along.get(start.min(end)..=start.max(end))?.to_vec();
+    if start > end {
+        flown.reverse();
+    }
+    (airway == "V29").then(|| flown.into_iter().map(str::to_owned).collect())
+}

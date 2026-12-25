@@ -15,8 +15,24 @@ pub(super) fn joints(prim: &Prim, role: PartRole) -> Result<Vec<ControlJoint>, M
         PartRole::CockpitControl
             | PartRole::CabinGlass
             | PartRole::CabinExterior
+            | PartRole::CabinInterior
+            | PartRole::WingHardware
             | PartRole::DisplaySurface
+            | PartRole::GearStruts
+            | PartRole::AileronLeft
+            | PartRole::AileronRight
             | PartRole::Elevator
+            | PartRole::Rudder
+            | PartRole::FlapLeft
+            | PartRole::FlapRight
+            | PartRole::SpringLeft
+            | PartRole::SpringRight
+            | PartRole::NoseWheel
+            | PartRole::NoseFork
+            | PartRole::WheelLeft
+            | PartRole::WheelRight
+            | PartRole::BrakeLeft
+            | PartRole::BrakeRight
     ) {
         return Ok(Vec::new());
     }

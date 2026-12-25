@@ -78,6 +78,10 @@ pub struct MapLibreRig {
     /// The storm radars' pictures, while the ownship carries them.
     radar_screens: Option<radar_screens::RadarScreens>,
     tier: TierChoice,
+    cockpit_3d_prim_paths: Vec<String>,
+    cockpit_3d_transforms: Vec<glam::DMat4>,
+    cockpit_3d_revision: u64,
+    cockpit_3d_drawn_revision: u64,
 }
 
 impl MapLibreRig {
@@ -170,6 +174,10 @@ impl MapLibreRig {
             globe: None,
             radar_screens: None,
             tier,
+            cockpit_3d_prim_paths: Vec::new(),
+            cockpit_3d_transforms: Vec::new(),
+            cockpit_3d_revision: 0,
+            cockpit_3d_drawn_revision: 0,
         };
         rig.set_preset(preset)?;
         rig.truth.set_ownship_visual(rig.ownship_visual)?;
@@ -233,6 +241,39 @@ impl MapLibreRig {
     #[must_use]
     pub fn offline_dem_zoom(&self) -> Option<u8> {
         self.catalog.as_ref().map(|_| self.endpoints.dem_maxzoom)
+    }
+
+    /// Stores per-prim ownship 3D cockpit delta transforms to apply on the next render.
+    pub fn set_ownship_cockpit_poses(
+        &mut self,
+        prim_paths: &[String],
+        transforms: &[glam::DMat4],
+        revision: u64,
+    ) {
+        if revision == self.cockpit_3d_revision {
+            return;
+        }
+        if self.cockpit_3d_prim_paths.as_slice() != prim_paths {
+            self.cockpit_3d_prim_paths.clear();
+            self.cockpit_3d_prim_paths.extend_from_slice(prim_paths);
+        }
+        self.cockpit_3d_transforms.clear();
+        self.cockpit_3d_transforms.extend_from_slice(transforms);
+        self.cockpit_3d_revision = revision;
+    }
+
+    /// Clears ownship 3D cockpit pose overrides.
+    pub fn clear_ownship_cockpit_poses(&mut self) {
+        if self.cockpit_3d_prim_paths.is_empty() && self.cockpit_3d_transforms.is_empty() {
+            return;
+        }
+        self.cockpit_3d_prim_paths.clear();
+        self.cockpit_3d_transforms.clear();
+        self.cockpit_3d_revision = self.cockpit_3d_revision.wrapping_add(1);
+    }
+
+    pub(super) fn has_cockpit_3d(&self) -> bool {
+        !self.cockpit_3d_prim_paths.is_empty()
     }
 
     /// The simulator's physical scene.

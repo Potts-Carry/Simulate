@@ -7,6 +7,7 @@
 //! draws it on the GPU at the swapchain's physical resolution.
 
 pub mod catalog;
+mod cockpit_page;
 mod flight_chrome;
 mod google_key;
 mod keymap;
@@ -19,7 +20,9 @@ pub mod view;
 
 use crate::vehicles::FreeFlightVehicle;
 pub use catalog::{AvionicsLayout, HubCatalog, RateChoice, SceneryMode, SpawnMode};
-pub use flight_chrome::{LoadingChrome, flight_chrome_design, hit_loading_action};
+pub use flight_chrome::{
+    LoadingChrome, attribution_bottom_px, flight_chrome_design, hit_loading_action,
+};
 pub use keymap::{menu_input_for_code, menu_input_for_key_in_text};
 pub use render::{MenuOverlay, OverlayContent};
 pub use scene::Highlights;
