@@ -9,6 +9,7 @@ use crate::{
     Cockpit3dError, CockpitScene, HitTarget, PointerEvent, PointerSession, PoseBuffer, Ray,
 };
 
+mod guards;
 mod hands;
 mod picking;
 
@@ -209,6 +210,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
     let mut session = PointerSession::default();
     let press = session.handle(
         PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.0, 1.0, 0.0),
         },
         &cockpit,
@@ -216,7 +218,13 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
         &pos,
         &poses,
     );
-    let release = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
+    let release = session.handle(
+        PointerEvent::Release { hand: 0 },
+        &cockpit,
+        &scene,
+        &pos,
+        &poses,
+    );
     apply_all(&cockpit, &mut pos, &press);
     apply_all(&cockpit, &mut pos, &release);
     assert!(pos.standing(sw_id).unwrap().guard_open);
@@ -228,6 +236,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
 
     let toggle_press = session.handle(
         PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.0, 1.0, 0.0),
         },
         &cockpit,
@@ -235,7 +244,13 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
         &pos,
         &poses,
     );
-    let toggle_rel = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
+    let toggle_rel = session.handle(
+        PointerEvent::Release { hand: 0 },
+        &cockpit,
+        &scene,
+        &pos,
+        &poses,
+    );
     apply_all(&cockpit, &mut pos, &toggle_press);
     apply_all(&cockpit, &mut pos, &toggle_rel);
     assert_eq!(pos.detent(sw_id), Some(1));
@@ -298,6 +313,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
     let cb = cockpit.find("cb.one").unwrap();
     let a = session.handle(
         PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.2, 1.0, 0.0),
         },
         &cockpit,
@@ -306,7 +322,13 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
         &poses,
     );
     apply_all(&cockpit, &mut pos, &a);
-    let a = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
+    let a = session.handle(
+        PointerEvent::Release { hand: 0 },
+        &cockpit,
+        &scene,
+        &pos,
+        &poses,
+    );
     apply_all(&cockpit, &mut pos, &a);
     assert_eq!(pos.detent(cb), Some(1));
 
@@ -314,6 +336,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
     let btn = cockpit.find("btn.test").unwrap();
     let a = session.handle(
         PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.4, 1.0, 0.0),
         },
         &cockpit,
@@ -323,7 +346,13 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
     );
     apply_all(&cockpit, &mut pos, &a);
     assert_eq!(pos.detent(btn), Some(1));
-    let a = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
+    let a = session.handle(
+        PointerEvent::Release { hand: 0 },
+        &cockpit,
+        &scene,
+        &pos,
+        &poses,
+    );
     apply_all(&cockpit, &mut pos, &a);
     assert_eq!(pos.detent(btn), Some(0));
 
@@ -351,64 +380,62 @@ fn range_knob_and_pull_handle_gestures_and_cancel() {
     let mut poses = PoseBuffer::default();
     let mut session = PointerSession::default();
     scene.evaluate(&pos, &mut poses);
+    let mut send = |ev, pos: &mut Positions| {
+        let a = session.handle(ev, &cockpit, &scene, pos, &poses);
+        apply_all(&cockpit, pos, &a);
+    };
 
-    // Range knob drags with mark catch and snaps via wheel.
+    // Range knob drags with mark catch.
     let knob = cockpit.find("knob.dim").unwrap();
-    let a = session.handle(
+    send(
         PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.8, 1.0, 0.0),
         },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
+        &mut pos,
     );
-    apply_all(&cockpit, &mut pos, &a);
-    let a = session.handle(
+    send(
         PointerEvent::Drag {
-            delta_px: [30.0, 0.0], // 18.75 -> snaps to mark 20.0
+            hand: 0,
+            delta_px: [30.0, 0.0],
         },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
+        &mut pos,
     );
-    apply_all(&cockpit, &mut pos, &a);
-    let a = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
-    apply_all(&cockpit, &mut pos, &a);
+    send(PointerEvent::Release { hand: 0 }, &mut pos);
     assert!((pos.value(knob).unwrap() - 20.0).abs() < 1e-9);
 
-    // Pull-and-turn handle opens guard on press, moves on release, springs guard shut.
+    // Pull-and-turn handle: open pull guard explicitly (one-mouse sticky mode), then work.
     let hdl = cockpit.find("hdl.gear").unwrap();
-    let a = session.handle(
-        PointerEvent::Press {
+    send(
+        PointerEvent::GuardPress {
+            hand: 0,
             ray: ray_to(1.0, 1.0, 0.0),
         },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
+        &mut pos,
     );
-    apply_all(&cockpit, &mut pos, &a);
+    send(PointerEvent::Release { hand: 0 }, &mut pos);
     assert!(pos.standing(hdl).unwrap().guard_open);
-    let a = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
-    apply_all(&cockpit, &mut pos, &a);
+    send(
+        PointerEvent::Press {
+            hand: 0,
+            ray: ray_to(1.0, 1.0, 0.0),
+        },
+        &mut pos,
+    );
+    send(PointerEvent::Release { hand: 0 }, &mut pos);
     assert_eq!(pos.detent(hdl), Some(0));
     assert!(!pos.standing(hdl).unwrap().guard_open);
     assert_eq!(pos.standing(hdl).unwrap().at, Place::Detent(0));
 
     // Cancelling a held momentary button releases it cleanly.
     let btn = cockpit.find("btn.test").unwrap();
-    let a = session.handle(
+    send(
         PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.4, 1.0, 0.0),
         },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
+        &mut pos,
     );
-    apply_all(&cockpit, &mut pos, &a);
     assert!(session.is_holding());
     assert_eq!(pos.detent(btn), Some(1));
     let cancelled = session.cancel();

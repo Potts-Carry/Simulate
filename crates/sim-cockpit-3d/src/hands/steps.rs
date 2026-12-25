@@ -1,7 +1,9 @@
 //! Pure step, detent-path, mark-catch, and hit-side calculations for pointer gestures.
 
 use glam::{DMat4, DVec3};
-use sim_aircraft_systems::{Control, ControlId, Travel};
+use sim_aircraft_systems::{
+    Control, ControlId, Keeps, Place, Positions, Refused, Standing, Travel,
+};
 use sim_core::{ControlWork, CrewAction};
 
 use crate::geometry::{CockpitScene, MotionAxis, TravelMap};
@@ -81,6 +83,90 @@ pub(super) fn catch_mark(ctrl: &Control, value: f64) -> f64 {
         .iter()
         .find(|m| (clamped - m.at).abs() <= m.catch)
         .map_or(clamped, |m| m.at)
+}
+
+/// The nearest a range control can move up to a shut guard that blocks crossing a line.
+pub(super) fn against_the_guard(control: &Control, standing: Standing) -> Option<f64> {
+    let Keeps::Crossing(line) = control.guard?.keeps else {
+        return None;
+    };
+    match (&control.travel, standing.at) {
+        (Travel::Range { least, most, .. }, Place::At(now)) => {
+            let stop = if now < line {
+                line - (most - least) * 1e-6
+            } else {
+                line
+            };
+            (*least <= stop && stop <= *most).then_some(stop)
+        }
+        _ => None,
+    }
+}
+
+/// Whether the control returns by itself when released (a spring guard or momentary detent).
+pub(super) fn has_a_spring(control: &Control) -> bool {
+    let guard = control.guard.is_some_and(|guard| guard.kind.springs_shut());
+    let places = match &control.travel {
+        Travel::Detents { places, .. } => places.iter().any(|place| place.springs_back),
+        Travel::Fixed | Travel::Range { .. } => false,
+    };
+    guard || places
+}
+
+/// Whether two [`Place`] values agree within floating-point tolerance for ranges.
+pub(super) fn places_match(expected: Place, actual: Place) -> bool {
+    match (expected, actual) {
+        (Place::Detent(a), Place::Detent(b)) => a == b,
+        (Place::At(a), Place::At(b)) => (a - b).abs() <= 1e-9,
+        (Place::Fixed, Place::Fixed) => true,
+        _ => false,
+    }
+}
+
+/// Applies `works` in order against a scratch copy `ahead`, emitting only accepted actions.
+/// A range lever refused by a shut crossing guard advances up to the guard stop.
+pub(super) fn work_all(
+    cockpit: &ControlId,
+    inv: &mut CockpitWork<'_>,
+    works: impl IntoIterator<Item = ControlWork>,
+    out: &mut Vec<CrewAction>,
+) -> bool {
+    let mut all_ok = true;
+    for work in works {
+        let mut ahead_copy = inv.ahead.clone();
+        match inv.cockpit.work(&mut ahead_copy, *cockpit, work) {
+            Ok(()) => {
+                *inv.ahead = ahead_copy;
+                out.push(work_action(*cockpit, work));
+            }
+            Err(Refused::GuardShut) if matches!(work, ControlWork::To(_)) => {
+                all_ok = false;
+                if let (Some(ctrl), Some(standing)) =
+                    (inv.cockpit.control(*cockpit), inv.ahead.standing(*cockpit))
+                    && let Some(stop) = against_the_guard(ctrl, standing)
+                    && !places_match(standing.at, Place::At(stop))
+                    && inv
+                        .cockpit
+                        .work(&mut ahead_copy, *cockpit, ControlWork::To(stop))
+                        .is_ok()
+                {
+                    *inv.ahead = ahead_copy;
+                    out.push(work_action(*cockpit, ControlWork::To(stop)));
+                }
+                break;
+            }
+            Err(_) => {
+                all_ok = false;
+                break;
+            }
+        }
+    }
+    all_ok
+}
+
+pub(super) struct CockpitWork<'a> {
+    pub(super) cockpit: &'a sim_aircraft_systems::Cockpit,
+    pub(super) ahead: &'a mut Positions,
 }
 
 /// Steps one detent up or down without wrapping at either end.

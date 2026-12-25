@@ -4,6 +4,46 @@ use sim_core::{ControlWork, CrewAction};
 use super::{apply_all, ctrl, det, detents_2, mark, range_of, ray_to};
 use crate::{CockpitScene, PointerEvent, PointerSession, PoseBuffer, Ray};
 
+struct Rig {
+    cockpit: Cockpit,
+    scene: CockpitScene,
+    pos: Positions,
+    poses: PoseBuffer,
+    session: PointerSession,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let cockpit = hands_cockpit();
+        let scene = CockpitScene::from_json(hands_manifest(), &cockpit).unwrap();
+        let pos = cockpit.at_rest();
+        let mut poses = PoseBuffer::default();
+        scene.evaluate(&pos, &mut poses);
+        Self {
+            cockpit,
+            scene,
+            pos,
+            poses,
+            session: PointerSession::default(),
+        }
+    }
+
+    fn send(&mut self, ev: PointerEvent) -> Vec<ControlWork> {
+        let actions = self
+            .session
+            .handle(ev, &self.cockpit, &self.scene, &self.pos, &self.poses);
+        apply_all(&self.cockpit, &mut self.pos, &actions);
+        self.scene.evaluate(&self.pos, &mut self.poses);
+        works(&actions)
+    }
+
+    fn click(&mut self, ray: Ray) -> Vec<ControlWork> {
+        let mut out = self.send(PointerEvent::Press { hand: 0, ray });
+        out.extend(self.send(PointerEvent::Release { hand: 0 }));
+        out
+    }
+}
+
 fn works(actions: &[CrewAction]) -> Vec<ControlWork> {
     actions
         .iter()
@@ -72,6 +112,13 @@ fn hands_cockpit() -> Cockpit {
                     detents_2("IN", "OUT", false, 0),
                     None,
                 ),
+                ctrl(
+                    "tog.2",
+                    ControlKind::Toggle,
+                    detents_2("OFF", "ON", false, 0),
+                    None,
+                ),
+                ctrl("open.0", ControlKind::Opening, Travel::Fixed, None),
             ],
             indicators: Vec::new(),
         }],
@@ -106,311 +153,193 @@ fn hands_manifest() -> &'static str {
        "motion":[{"type":"slide","origin":[1.4,1.0,0.0],"axis":[0,1,0],"travel":{"OFF":0.0,"LOW":0.004,"HIGH":0.008}}]},
       {"id":"cb.f","prims":{"moving":["/R/Cb"],"follow":[]},
        "touch":[{"prims":["/R/Cb"],"centre":[1.6,1.0,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.01,0.01,0.01]}],
-       "motion":[{"type":"slide","origin":[1.6,1.0,0.0],"axis":[0,-1,0],"travel":{"IN":0.0,"OUT":0.015}}]}
+       "motion":[{"type":"slide","origin":[1.6,1.0,0.0],"axis":[0,-1,0],"travel":{"IN":0.0,"OUT":0.015}}]},
+      {"id":"tog.2","prims":{"moving":["/R/Tog2"],"follow":[]},
+       "touch":[{"prims":["/R/Tog2"],"centre":[1.8,1.0,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.01,0.01,0.02]}],
+       "motion":[{"type":"slide","origin":[1.8,1.0,0.0],"axis":[0,0,1],"travel":{"OFF":0.0,"ON":0.02}}]},
+      {"id":"open.0","prims":{"moving":[],"follow":[]},
+       "touch":[{"prims":[],"centre":[2.0,1.0,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.02,0.02,0.02]}],
+       "motion":[]}
     ]}"#
 }
 
 #[test]
 fn clicking_range_controls_does_not_move_them_while_drag_and_wheel_do() {
-    let cockpit = hands_cockpit();
-    let scene = CockpitScene::from_json(hands_manifest(), &cockpit).unwrap();
-    let mut pos = cockpit.at_rest();
-    let mut poses = PoseBuffer::default();
-    let mut session = PointerSession::default();
-    scene.evaluate(&pos, &mut poses);
-
+    let mut rig = Rig::new();
     for (name, x) in [("lev.r", 0.0), ("knob.r", 0.2), ("wheel.r", 0.4)] {
-        let id = cockpit.find(name).unwrap();
-        let before = pos.value(id).unwrap();
-        let press = session.handle(
-            PointerEvent::Press {
-                ray: ray_to(x, 1.0, 0.0),
-            },
-            &cockpit,
-            &scene,
-            &pos,
-            &poses,
-        );
-        let rel = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
-        assert!(press.is_empty(), "{name} press should not move");
-        assert!(rel.is_empty(), "{name} click release should not move");
-        assert_eq!(pos.value(id), Some(before));
+        let id = rig.cockpit.find(name).unwrap();
+        let before = rig.pos.value(id).unwrap();
+        assert!(rig.click(ray_to(x, 1.0, 0.0)).is_empty(), "{name}");
+        assert_eq!(rig.pos.value(id), Some(before));
     }
 
-    // Wheel moves a range lever step-by-step (2 notches = 2 To actions).
-    let lev = cockpit.find("lev.r").unwrap();
-    let wheel_acts = session.handle(
-        PointerEvent::Wheel {
-            ray: ray_to(0.0, 1.0, 0.0),
-            steps: 2,
-        },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
-    );
-    assert_eq!(
-        works(&wheel_acts),
-        [ControlWork::To(5.0), ControlWork::To(10.0)]
-    );
-    apply_all(&cockpit, &mut pos, &wheel_acts);
-    assert_eq!(pos.value(lev), Some(10.0));
+    let lev = rig.cockpit.find("lev.r").unwrap();
+    let wheel_acts = rig.send(PointerEvent::Wheel {
+        ray: ray_to(0.0, 1.0, 0.0),
+        steps: 2,
+    });
+    assert_eq!(wheel_acts, [ControlWork::To(5.0), ControlWork::To(10.0)]);
+    assert_eq!(rig.pos.value(lev), Some(10.0));
 
-    // Wheel stops at an intermediate mark along the range.
-    cockpit.work(&mut pos, lev, ControlWork::To(47.0)).unwrap();
-    let mark_acts = session.handle(
-        PointerEvent::Wheel {
-            ray: ray_to(0.0, 1.0, 0.0),
-            steps: 2,
-        },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
-    );
-    assert_eq!(
-        works(&mark_acts),
-        [ControlWork::To(50.0), ControlWork::To(55.0)]
-    );
-}
-
-fn click_at(
-    session: &mut PointerSession,
-    cockpit: &Cockpit,
-    scene: &CockpitScene,
-    pos: &Positions,
-    poses: &PoseBuffer,
-    ray: Ray,
-) -> Vec<CrewAction> {
-    let _ = session.handle(PointerEvent::Press { ray }, cockpit, scene, pos, poses);
-    session.handle(PointerEvent::Release, cockpit, scene, pos, poses)
+    rig.cockpit
+        .work(&mut rig.pos, lev, ControlWork::To(47.0))
+        .unwrap();
+    let mark_acts = rig.send(PointerEvent::Wheel {
+        ray: ray_to(0.0, 1.0, 0.0),
+        steps: 2,
+    });
+    assert_eq!(mark_acts, [ControlWork::To(50.0), ControlWork::To(55.0)]);
 }
 
 #[test]
 fn detent_drag_and_wheel_emit_every_intermediate_place() {
-    let cockpit = hands_cockpit();
-    let scene = CockpitScene::from_json(hands_manifest(), &cockpit).unwrap();
-    let mut pos = cockpit.at_rest();
-    let mut poses = PoseBuffer::default();
-    let mut session = PointerSession::default();
-    scene.evaluate(&pos, &mut poses);
-
-    let rot = cockpit.find("rot.4").unwrap();
+    let mut rig = Rig::new();
+    let rot = rig.cockpit.find("rot.4").unwrap();
     let ray = ray_to(0.6, 1.0, 0.0);
-    let _ = session.handle(PointerEvent::Press { ray }, &cockpit, &scene, &pos, &poses);
-    let drag_up = session.handle(
-        PointerEvent::Drag {
-            delta_px: [84.0, 0.0],
-        },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
-    );
-    assert_eq!(
-        works(&drag_up),
-        [
-            ControlWork::ToDetent(1),
-            ControlWork::ToDetent(2),
-            ControlWork::ToDetent(3),
-        ]
-    );
-    apply_all(&cockpit, &mut pos, &drag_up);
 
-    let drag_down = session.handle(
-        PointerEvent::Drag {
-            delta_px: [-84.0, 0.0],
-        },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
-    );
+    rig.send(PointerEvent::Press { hand: 0, ray });
+    let drag_up = rig.send(PointerEvent::Drag {
+        hand: 0,
+        delta_px: [84.0, 0.0],
+    });
     assert_eq!(
-        works(&drag_down),
+        drag_up,
+        [
+            ControlWork::ToDetent(1),
+            ControlWork::ToDetent(2),
+            ControlWork::ToDetent(3)
+        ]
+    );
+    let drag_down = rig.send(PointerEvent::Drag {
+        hand: 0,
+        delta_px: [-84.0, 0.0],
+    });
+    assert_eq!(
+        drag_down,
         [
             ControlWork::ToDetent(2),
             ControlWork::ToDetent(1),
-            ControlWork::ToDetent(0),
+            ControlWork::ToDetent(0)
         ]
     );
-    apply_all(&cockpit, &mut pos, &drag_down);
-    let _ = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
+    rig.send(PointerEvent::Release { hand: 0 });
 
-    let wheel_up = session.handle(
-        PointerEvent::Wheel { ray, steps: 3 },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
-    );
+    let wheel_up = rig.send(PointerEvent::Wheel { ray, steps: 3 });
     assert_eq!(
-        works(&wheel_up),
+        wheel_up,
         [
             ControlWork::ToDetent(1),
             ControlWork::ToDetent(2),
-            ControlWork::ToDetent(3),
+            ControlWork::ToDetent(3)
         ]
     );
-    apply_all(&cockpit, &mut pos, &wheel_up);
-    assert_eq!(pos.detent(rot), Some(3));
+    assert_eq!(rig.pos.detent(rot), Some(3));
 }
 
 #[test]
 fn side_click_steps_one_place_and_stops_without_wrapping() {
-    let cockpit = hands_cockpit();
-    let scene = CockpitScene::from_json(hands_manifest(), &cockpit).unwrap();
-    let mut pos = cockpit.at_rest();
-    let mut poses = PoseBuffer::default();
-    let mut session = PointerSession::default();
-
-    let rot = cockpit.find("rot.4").unwrap();
-    scene.evaluate(&pos, &mut poses);
-    assert!(
-        click_at(
-            &mut session,
-            &cockpit,
-            &scene,
-            &pos,
-            &poses,
-            ray_to(0.59, 1.0, 0.0)
-        )
-        .is_empty()
-    );
+    let mut rig = Rig::new();
+    let rot = rig.cockpit.find("rot.4").unwrap();
+    assert!(rig.click(ray_to(0.59, 1.0, 0.0)).is_empty());
 
     for expected in [1_u8, 2, 3] {
-        scene.evaluate(&pos, &mut poses);
-        let rel = click_at(
-            &mut session,
-            &cockpit,
-            &scene,
-            &pos,
-            &poses,
-            ray_to(0.61, 1.0, 0.0),
+        assert_eq!(
+            rig.click(ray_to(0.61, 1.0, 0.0)),
+            [ControlWork::ToDetent(expected)]
         );
-        assert_eq!(works(&rel), [ControlWork::ToDetent(expected)]);
-        apply_all(&cockpit, &mut pos, &rel);
     }
+    assert!(rig.click(ray_to(0.61, 1.0, 0.0)).is_empty());
+    assert_eq!(rig.pos.detent(rot), Some(3));
 
-    scene.evaluate(&pos, &mut poses);
-    assert!(
-        click_at(
-            &mut session,
-            &cockpit,
-            &scene,
-            &pos,
-            &poses,
-            ray_to(0.61, 1.0, 0.0)
-        )
-        .is_empty()
+    let sld = rig.cockpit.find("sld.3").unwrap();
+    assert_eq!(
+        rig.click(ray_to(1.0, 1.0, 0.02)),
+        [ControlWork::ToDetent(1)]
     );
-    assert_eq!(pos.detent(rot), Some(3));
-
-    let sld = cockpit.find("sld.3").unwrap();
-    scene.evaluate(&pos, &mut poses);
-    let rel = click_at(
-        &mut session,
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
-        ray_to(1.0, 1.0, 0.02),
-    );
-    assert_eq!(works(&rel), [ControlWork::ToDetent(1)]);
-    apply_all(&cockpit, &mut pos, &rel);
-    assert_eq!(pos.detent(sld), Some(1));
+    assert_eq!(rig.pos.detent(sld), Some(1));
 }
 
 #[test]
 fn buttons_push_hold_and_release_matching_flat_page() {
-    let cockpit = hands_cockpit();
-    let scene = CockpitScene::from_json(hands_manifest(), &cockpit).unwrap();
-    let mut pos = cockpit.at_rest();
-    let mut poses = PoseBuffer::default();
-    let mut session = PointerSession::default();
-    scene.evaluate(&pos, &mut poses);
-
-    let bm = cockpit.find("btn.m").unwrap();
-    let p = session.handle(
-        PointerEvent::Press {
+    let mut rig = Rig::new();
+    let bm = rig.cockpit.find("btn.m").unwrap();
+    assert_eq!(
+        rig.send(PointerEvent::Press {
+            hand: 0,
             ray: ray_to(1.2, 1.0, 0.0),
-        },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
+        }),
+        [ControlWork::ToDetent(1)]
     );
-    assert_eq!(works(&p), [ControlWork::ToDetent(1)]);
-    apply_all(&cockpit, &mut pos, &p);
-    assert_eq!(pos.detent(bm), Some(1));
-    let r = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
-    assert_eq!(works(&r), [ControlWork::Release]);
-    apply_all(&cockpit, &mut pos, &r);
-    assert_eq!(pos.detent(bm), Some(0));
+    assert_eq!(rig.pos.detent(bm), Some(1));
+    assert_eq!(
+        rig.send(PointerEvent::Release { hand: 0 }),
+        [ControlWork::Release]
+    );
+    assert_eq!(rig.pos.detent(bm), Some(0));
 
-    let bl = cockpit.find("btn.l").unwrap();
+    let bl = rig.cockpit.find("btn.l").unwrap();
     for expected in [1_u8, 2, 0] {
-        let p = session.handle(
-            PointerEvent::Press {
+        assert_eq!(
+            rig.send(PointerEvent::Press {
+                hand: 0,
                 ray: ray_to(1.4, 1.0, 0.0),
-            },
-            &cockpit,
-            &scene,
-            &pos,
-            &poses,
+            }),
+            [ControlWork::ToDetent(expected)]
         );
-        assert_eq!(works(&p), [ControlWork::ToDetent(expected)]);
-        apply_all(&cockpit, &mut pos, &p);
-        assert!(
-            session
-                .handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses)
-                .is_empty()
-        );
-        assert_eq!(pos.detent(bl), Some(expected));
+        assert!(rig.send(PointerEvent::Release { hand: 0 }).is_empty());
+        assert_eq!(rig.pos.detent(bl), Some(expected));
     }
 }
 
 #[test]
 fn momentary_toggle_and_breaker_match_flat_page_rules() {
-    let cockpit = hands_cockpit();
-    let scene = CockpitScene::from_json(hands_manifest(), &cockpit).unwrap();
-    let mut pos = cockpit.at_rest();
-    let mut poses = PoseBuffer::default();
-    let mut session = PointerSession::default();
-    scene.evaluate(&pos, &mut poses);
-
-    // 3-place momentary toggle: upper side (UP = -0.4 about +X) holds UP and springs back.
-    let tog = cockpit.find("tog.mom").unwrap();
-    let p = session.handle(
-        PointerEvent::Press {
+    let mut rig = Rig::new();
+    let tog = rig.cockpit.find("tog.mom").unwrap();
+    assert_eq!(
+        rig.send(PointerEvent::Press {
+            hand: 0,
             ray: ray_to(0.8, 1.0, 0.015),
-        },
-        &cockpit,
-        &scene,
-        &pos,
-        &poses,
+        }),
+        [ControlWork::ToDetent(2)]
     );
-    assert_eq!(works(&p), [ControlWork::ToDetent(2)]);
-    apply_all(&cockpit, &mut pos, &p);
-    assert_eq!(pos.detent(tog), Some(2));
-    let r = session.handle(PointerEvent::Release, &cockpit, &scene, &pos, &poses);
-    assert_eq!(works(&r), [ControlWork::Release]);
-    apply_all(&cockpit, &mut pos, &r);
-    assert_eq!(pos.detent(tog), Some(1));
+    assert_eq!(rig.pos.detent(tog), Some(2));
+    assert_eq!(
+        rig.send(PointerEvent::Release { hand: 0 }),
+        [ControlWork::Release]
+    );
+    assert_eq!(rig.pos.detent(tog), Some(1));
 
-    // Breaker flips IN -> OUT -> IN regardless of hit side.
-    let cb = cockpit.find("cb.f").unwrap();
+    let cb = rig.cockpit.find("cb.f").unwrap();
     for (z, expected) in [(0.008, 1_u8), (-0.008, 0)] {
-        let r = click_at(
-            &mut session,
-            &cockpit,
-            &scene,
-            &pos,
-            &poses,
-            ray_to(1.6, 1.0, z),
+        assert_eq!(
+            rig.click(ray_to(1.6, 1.0, z)),
+            [ControlWork::ToDetent(expected)]
         );
-        assert_eq!(works(&r), [ControlWork::ToDetent(expected)]);
-        apply_all(&cockpit, &mut pos, &r);
-        assert_eq!(pos.detent(cb), Some(expected));
+        assert_eq!(rig.pos.detent(cb), Some(expected));
     }
+
+    // 2-place toggle upper side steps OFF -> ON, then stops at ON (now centred at z=0.02).
+    let tog2 = rig.cockpit.find("tog.2").unwrap();
+    assert_eq!(
+        rig.click(ray_to(1.8, 1.0, 0.015)),
+        [ControlWork::ToDetent(1)]
+    );
+    assert!(rig.click(ray_to(1.8, 1.0, 0.035)).is_empty());
+    assert_eq!(rig.pos.detent(tog2), Some(1));
+}
+
+#[test]
+fn opening_fixed_control_emits_nothing_for_all_events() {
+    let mut rig = Rig::new();
+    let ray = ray_to(2.0, 1.0, 0.0);
+    assert!(rig.send(PointerEvent::Press { hand: 0, ray }).is_empty());
+    assert!(
+        rig.send(PointerEvent::Drag {
+            hand: 0,
+            delta_px: [30.0, 0.0],
+        })
+        .is_empty()
+    );
+    assert!(rig.send(PointerEvent::Release { hand: 0 }).is_empty());
+    assert!(rig.send(PointerEvent::Wheel { ray, steps: 2 }).is_empty());
 }
