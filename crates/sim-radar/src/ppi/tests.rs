@@ -44,6 +44,7 @@ fn rain_to_the_east() -> WeatherRadar {
         let scene = RfScene {
             air: &air,
             surface: &Unmapped,
+            emitters: &[],
             utc: utc(),
         };
         radar.advance(&platform, scene).unwrap();

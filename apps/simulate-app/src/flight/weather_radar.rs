@@ -89,7 +89,8 @@ impl Flight {
     pub fn fill_radar_scope(&mut self) -> Result<(), AppSimError> {
         let platform = radio_sets::platform(self.now(), &self.vehicle_state());
         if let Some(radars) = self.radio.storm.as_mut() {
-            Around::new(&self.weather, &self.surface).seen(platform.at, &self.epoch, |scene| {
+            let around = Around::new(&self.weather, &self.surface, &self.transmitters);
+            around.seen(platform.at, &self.epoch, |scene| {
                 radars.lower_fuselage.fill_scope(&platform, scene)
             })?;
         }

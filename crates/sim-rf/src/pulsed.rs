@@ -2,10 +2,12 @@
 
 use core::f64::consts::LN_2;
 
+use glam::DVec3;
+use sim_geo::{Geodetic, LocalFrame};
 use world_propagation::SPEED_OF_LIGHT_M_S;
 
 use crate::precipitation::attenuation_band_hz;
-use crate::{RfError, from_db};
+use crate::{Antenna, Band, RfError, RfScene, from_db, to_db};
 
 #[cfg(test)]
 mod tests;
@@ -155,5 +157,54 @@ impl PulsedRadar {
     #[must_use]
     pub fn noise_power_w(&self) -> f64 {
         from_db(self.noise_power_dbm - 30.0)
+    }
+
+    /// The band its receiver is open to: as wide as its own pulse needs.
+    #[must_use]
+    pub fn band(&self) -> Band {
+        Band {
+            center_hz: self.frequency_hz,
+            width_hz: 1.0 / self.pulse_length_s,
+        }
+    }
+
+    /// Power that other transmitters put into the receiver, watts, with the antenna at
+    /// `position`. `axis` points down the beam and `across` along its horizontal width, both
+    /// unit vectors north-east-down. The side lobes let a strong transmitter in from
+    /// everywhere.
+    pub fn interference_w(
+        &self,
+        scene: RfScene<'_>,
+        position: &Geodetic,
+        axis: DVec3,
+        across: DVec3,
+    ) -> Result<f64, RfError> {
+        if scene.emitters.is_empty() {
+            return Ok(0.0);
+        }
+        let to_fixed = LocalFrame::at(position).ned_to_ecef();
+        let (axis, across) = (to_fixed * axis, to_fixed * across);
+        let peak_db = to_db(self.peak_gain());
+        let received_mw = scene.interference_mw(
+            &Antenna::Aloft(*position),
+            &self.band(),
+            self.noise_power_dbm,
+            peak_db,
+            |toward| peak_db + self.response_db(axis, across, toward),
+        )?;
+        Ok(1.0e-3 * received_mw)
+    }
+
+    /// One-way response toward `toward`, dB from the peak.
+    fn response_db(&self, axis: DVec3, across: DVec3, toward: DVec3) -> f64 {
+        let ahead = toward.dot(axis);
+        let widths = |along: DVec3, beamwidth_deg: f64| {
+            libm::atan2(toward.dot(along), ahead).to_degrees() / beamwidth_deg
+        };
+        let off = libm::hypot(
+            widths(across, self.horizontal_beamwidth_deg),
+            widths(axis.cross(across), self.vertical_beamwidth_deg),
+        );
+        0.5 * to_db(two_way_response(off, 1.0, from_db(self.sidelobe_db)))
     }
 }

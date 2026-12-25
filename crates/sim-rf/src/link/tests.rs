@@ -4,7 +4,7 @@ use sim_scenery::SceneryError;
 
 use super::*;
 use crate::fixtures::{from_home_m, home};
-use crate::{RadarSurface, SurfaceKind, SurfacePatch};
+use crate::{Emitter, RadarSurface, SurfaceKind, SurfacePatch};
 
 const VOR_HZ: f64 = 113.0e6;
 
@@ -26,6 +26,7 @@ fn over(land: &dyn RadarSurface) -> RfScene<'_> {
     RfScene {
         air: &StandardAtmosphere,
         surface: land,
+        emitters: &[],
         utc: UtcTime::from_unix_seconds(0.0),
     }
 }
@@ -148,6 +149,8 @@ fn a_link_has_to_spare_what_its_path_leaves_it() {
         frequency_hz: 1.0e9,
         radiated_dbm: 50.0,
         weakest_dbm: -80.0,
+        bandwidth_hz: 1.0e6,
+        lead_db: 10.0,
     };
     let plain = Land(|_| Some(0.0));
     let margin = |to: &Antenna, hopeless_db| {
@@ -161,4 +164,39 @@ fn a_link_has_to_spare_what_its_path_leaves_it() {
     let (blind, looked) = (margin(&below, 10.0), margin(&below, 30.0));
     assert!((blind + 12.0).abs() < 0.1, "{blind:.2} dB in empty space");
     assert!(looked < blind - 40.0, "{looked:.2} dB");
+}
+
+#[test]
+fn an_exchange_suffers_where_the_noise_is_worse() {
+    let budget = LinkBudget {
+        frequency_hz: 1.0e9,
+        radiated_dbm: 50.0,
+        weakest_dbm: -80.0,
+        bandwidth_hz: 1.0e6,
+        lead_db: 10.0,
+    };
+    let plain = Land(|_| Some(0.0));
+    let here = Antenna::Aloft(home(500.0));
+    let there = Antenna::Aloft(GroundTrack::from_bearing(&home(0.0), 0.0).point(20_000.0, 500.0));
+    let near_here = [Emitter {
+        antenna: Antenna::Mast {
+            foot: home(0.0),
+            height_m: 10.0,
+        },
+        band: Band {
+            center_hz: 1.0e9,
+            width_hz: 1.0e5,
+        },
+        radiated_dbm: 10.0,
+    }];
+    let scene = RfScene {
+        emitters: &near_here,
+        ..over(&plain)
+    };
+    let one_way = |from: &Antenna, to: &Antenna| budget.margin_db(scene, from, to, 99.0).unwrap();
+    let both = budget
+        .exchange_margin_db(scene, &there, &here, 99.0)
+        .unwrap();
+    assert!((both - one_way(&there, &here)).abs() < 1.0e-9);
+    assert!(both < one_way(&here, &there) - 10.0);
 }

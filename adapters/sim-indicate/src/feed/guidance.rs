@@ -56,6 +56,19 @@ pub enum HeadingMode {
     EarthMagnetic,
 }
 
+/// Angle by which magnetic north lies east of true north at `geodetic`, radians, or `None`
+/// over the Earth's poles, where aircraft fly by true north.
+#[must_use]
+pub fn magnetic_variation_rad(geodetic: Geodetic) -> Option<f64> {
+    let position = geodetic.to_world_position();
+    let latitudes = POLAR_SOUTH_MAG_LIMIT_DEG..=POLAR_NORTH_MAG_LIMIT_DEG;
+    if !latitudes.contains(&position.latitude_deg) {
+        return None;
+    }
+    let field = wmm2025(position, WMM2025_EPOCH).ok()?;
+    (field.horizontal_nt >= POLAR_HORIZONTAL_FLOOR_NT).then(|| field.declination_rad())
+}
+
 /// Resolves the primary heading sample and magnetic variation for `geodetic`.
 pub(super) fn heading_and_variation(
     mode: HeadingMode,
@@ -63,36 +76,27 @@ pub(super) fn heading_and_variation(
     geodetic: Geodetic,
     true_heading: Option<f64>,
 ) -> (Option<HeadingSample>, Option<MagneticVariation>) {
-    if mode == HeadingMode::EarthMagnetic && *body == BodyEllipsoid::WGS84 {
-        let position = geodetic.to_world_position();
-        let lat_deg = position.latitude_deg;
-        let in_mag_lat = (POLAR_SOUTH_MAG_LIMIT_DEG..=POLAR_NORTH_MAG_LIMIT_DEG).contains(&lat_deg);
-        if in_mag_lat
-            && let Ok(field) = wmm2025(position, WMM2025_EPOCH)
-            && field.horizontal_nt >= POLAR_HORIZONTAL_FLOOR_NT
-        {
-            let decl_rad = field.declination_rad();
-            let variation = MagneticVariation {
-                east_positive_rad: decl_rad as f32,
-                source: WMM2025_VARIATION_SOURCE,
-            };
-            let heading = true_heading.map(|tru| HeadingSample {
-                heading_rad: (tru - decl_rad).rem_euclid(std::f64::consts::TAU) as f32,
-                reference: HeadingReference::Magnetic,
-            });
-            return (heading, Some(variation));
-        }
-        let heading = true_heading.map(|tru| HeadingSample {
+    let by_true_north = |reference| {
+        true_heading.map(|tru| HeadingSample {
             heading_rad: tru as f32,
-            reference: HeadingReference::True,
-        });
-        return (heading, None);
+            reference,
+        })
+    };
+    if mode != HeadingMode::EarthMagnetic || *body != BodyEllipsoid::WGS84 {
+        return (by_true_north(HeadingReference::SimLocalTrue), None);
     }
-    let heading = true_heading.map(|tru| HeadingSample {
-        heading_rad: tru as f32,
-        reference: HeadingReference::SimLocalTrue,
+    let Some(east_rad) = magnetic_variation_rad(geodetic) else {
+        return (by_true_north(HeadingReference::True), None);
+    };
+    let magnetic = true_heading.map(|tru| HeadingSample {
+        heading_rad: (tru - east_rad).rem_euclid(std::f64::consts::TAU) as f32,
+        reference: HeadingReference::Magnetic,
     });
-    (heading, None)
+    let variation = MagneticVariation {
+        east_positive_rad: east_rad as f32,
+        source: WMM2025_VARIATION_SOURCE,
+    };
+    (magnetic, Some(variation))
 }
 
 /// What the pilot has set on the flight-guidance panel.

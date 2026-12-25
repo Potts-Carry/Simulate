@@ -755,7 +755,8 @@ public final class AeroDataPackStore {
     public init(
         storeDirectory: URL? = nil,
         resourceDirectoryOverride: URL? = nil,
-        subscriptionDefaults: UserDefaults = .standard
+        subscriptionDefaults: UserDefaults = .standard,
+        referenceUtcOverride: Date? = nil
     ) {
         let root: URL
         let cachesUrl: URL
@@ -795,6 +796,8 @@ public final class AeroDataPackStore {
             }
         }
         self.installedPacks = loaded
+        // Expired cycles are deleted right away, so the clock has to be known before that.
+        self.referenceUtcOverride = referenceUtcOverride
         _ = pruneExpiredCycles()
         seedSubscriptionsIfNeeded()
     }

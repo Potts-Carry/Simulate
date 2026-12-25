@@ -9,7 +9,7 @@ use sim_atmosphere::{
 use sim_geo::{Geodetic, UtcTime, geodetic_to_ecef};
 use sim_scenery::SceneryError;
 
-use sim_rf::{RadarSurface, SurfaceKind, SurfacePatch};
+use sim_rf::{Antenna, Band, Emitter, GroundTrack, RadarSurface, SurfaceKind, SurfacePatch};
 
 /// Metres over the ground from [`home`] to `position`: the straight line
 /// between the two points at height zero, a few metres short at 100 km.
@@ -93,5 +93,21 @@ impl RadarSurface for Broken {
         }
         self.reads.set(left - 1);
         Ok(None)
+    }
+}
+
+/// A transmitter on a mast 50 km east of [`home`] that fills 20 MHz about `frequency_hz`.
+pub(crate) fn in_the_east(frequency_hz: f64, radiated_dbm: f64) -> Emitter {
+    let track = GroundTrack::from_bearing(&home(0.0), core::f64::consts::FRAC_PI_2);
+    Emitter {
+        antenna: Antenna::Mast {
+            foot: track.point(50.0e3, 0.0),
+            height_m: 30.0,
+        },
+        band: Band {
+            center_hz: frequency_hz,
+            width_hz: 20.0e6,
+        },
+        radiated_dbm,
     }
 }
