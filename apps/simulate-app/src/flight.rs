@@ -36,7 +36,9 @@ mod outside_view_tests;
 mod pacing;
 mod page;
 mod panel_gauges;
+mod passive;
 mod plant_block;
+mod position_fix;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod presentation_tests;
 mod radio_sets;
@@ -54,6 +56,7 @@ mod spawn_tests;
 mod stepping;
 #[cfg(test)]
 mod tests;
+mod transmitters;
 mod views;
 mod weather;
 mod weather_radar;
@@ -65,11 +68,13 @@ use mode::{FreeSpawn, Mode};
 pub use pacing::{PacingMonitor, PacingSession, PacingStats};
 use panel_gauges::PanelGauges;
 pub use plant_block::{SystemsError, X500Command};
+pub use position_fix::PositionBasis;
 use radio_sets::RadioSets;
 pub use readouts::ChainReadout;
 use rewind::{RewindHistory, seconds};
 use sensors::ScenarioSensorClock;
 pub use space_ux::{SpaceHudChrome, SpaceLinkStatus, SpaceReferenceFrame};
+pub use transmitters::Jammer;
 pub use weather_radar::{StormRadarControls, StormRadars};
 
 /// Longest wall-clock gap simulated after a stall (`500 ms`), long enough that a transient
@@ -115,6 +120,7 @@ pub struct Flight {
     weather: WeatherRig,
     /// The sets aboard that hear the world by radio.
     radio: RadioSets,
+    transmitters: transmitters::Transmitters,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
     /// The avionics installed in the aircraft, and who may install them.
@@ -192,6 +198,7 @@ impl Flight {
             npc_fleet,
             weather,
             radio: RadioSets::default(),
+            transmitters: transmitters::Transmitters::default(),
             page: None,
             bay: avionics_bay::AvionicsBay::default(),
             systems: aircraft_systems::SystemsCrew::default(),

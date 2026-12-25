@@ -1,6 +1,6 @@
 //! The VHF navigation receiver and the distance measuring set beside it.
 
-use sim_rf::{RfScene, from_db, to_db};
+use sim_rf::{Antenna, Band, RfScene, from_db, to_db};
 
 use crate::beacon::{self, DmeReading};
 use crate::catalog::{self, Facility, Station};
@@ -23,6 +23,10 @@ const GLIDE_FLAG_DBM: f64 = -81.0;
 /// How far the wanted station must stand above all others on its channel, dB. Assumed: at
 /// this much the others still pull a bearing several degrees off.
 const LEAST_LEAD_DB: f64 = 6.0;
+/// Receiver bandwidths for course, glide slope, and DME reply channels, Hz.
+const COURSE_BANDWIDTH_HZ: f64 = 50.0e3;
+const GLIDE_BANDWIDTH_HZ: f64 = 150.0e3;
+const DME_BANDWIDTH_HZ: f64 = 1.0e6;
 /// Range a search covers, metres: the largest VOR service volume, 130 NM.
 const SEARCH_M: f64 = 240_760.0;
 /// Stations a search tries before it gives up.
@@ -108,46 +112,26 @@ impl NavReceiver {
             glides.extend(self.glide(station, listener, scene)?);
         }
         let levels: Vec<f64> = courses.iter().map(|(_, heard)| heard.level_dbm).collect();
+        let course_mw = interference_mw(
+            scene,
+            listener,
+            khz,
+            f64::from(khz) * 1.0e3,
+            COURSE_BANDWIDTH_HZ,
+            COURSE_FLAG_DBM,
+            -LINE_LOSS_DB,
+        )?;
         let Some((station, wanted)) =
-            strongest(&levels, COURSE_FLAG_DBM).and_then(|index| courses.get(index))
+            strongest(&levels, course_mw, COURSE_FLAG_DBM).and_then(|index| courses.get(index))
         else {
             return Ok(None);
         };
         let Some(seen) = wanted.reading else {
             return Ok(None);
         };
-        let share = |heard: &Heard<Seen>| garble(heard.level_dbm, wanted.level_dbm);
-        let field = match (seen, station.facility) {
-            (Seen::Radial(_), _) => {
-                let (mut sin, mut cos) = (0.0, 0.0);
-                for (_, heard) in &courses {
-                    if let Some(Seen::Radial(radial_deg)) = heard.reading {
-                        let radial = radial_deg.to_radians();
-                        sin += share(heard) * libm::sin(radial);
-                        cos += share(heard) * libm::cos(radial);
-                    }
-                }
-                Field::Vor {
-                    radial_deg: libm::atan2(sin, cos).to_degrees().rem_euclid(360.0),
-                }
-            }
-            (Seen::Ddm(_), Facility::Localizer(localizer)) => {
-                let (mut ddm, mut whole) = (0.0, 0.0);
-                for (_, heard) in &courses {
-                    if let Some(Seen::Ddm(one)) = heard.reading {
-                        ddm += share(heard) * one;
-                        whole += share(heard);
-                    }
-                }
-                let levels: Vec<f64> = glides.iter().map(|heard| heard.level_dbm).collect();
-                let glide = strongest(&levels, GLIDE_FLAG_DBM).and_then(|i| glides.get(i));
-                Field::Localizer {
-                    course_deg: localizer.magnetic_course_deg,
-                    ddm: ddm / whole,
-                    glide_ddm: glide.and_then(|heard| heard.reading),
-                }
-            }
-            (Seen::Ddm(_), Facility::Vor(_)) => return Ok(None),
+        let Some(field) = resolve_field(seen, station, wanted, &courses, &glides, listener, scene)?
+        else {
+            return Ok(None);
         };
         Ok(Some(Reception {
             khz,
@@ -210,9 +194,21 @@ impl NavReceiver {
         }
         let levels: Vec<f64> = heard.iter().map(|(level_dbm, _)| *level_dbm).collect();
         // Replies of other stations come at other times, so the loudest one wins outright.
+        let others_mw = interference_mw(
+            scene,
+            listener,
+            khz,
+            beacon::reply_hz(khz),
+            DME_BANDWIDTH_HZ,
+            beacon::DME_FLAG_DBM,
+            0.0,
+        )?;
         let loudest = loudest(&levels).and_then(|index| heard.get(index));
         Ok(loudest
-            .filter(|(level_dbm, _)| *level_dbm >= beacon::DME_FLAG_DBM)
+            .filter(|(level_dbm, _)| {
+                *level_dbm >= beacon::DME_FLAG_DBM
+                    && (others_mw <= 0.0 || *level_dbm - to_db(others_mw) >= LEAST_LEAD_DB)
+            })
             .map(|(_, dme)| dme.reading(listener)))
     }
 
@@ -313,12 +309,98 @@ fn loudest(levels_dbm: &[f64]) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
+/// Power from other transmitters entering the receiver channel, milliwatts.
+fn resolve_field(
+    seen: Seen,
+    station: &Station,
+    wanted: &Heard<Seen>,
+    courses: &[(&Station, Heard<Seen>)],
+    glides: &[Heard<f64>],
+    listener: &Listener,
+    scene: RfScene<'_>,
+) -> Result<Option<Field>, NavaidError> {
+    let share = |heard: &Heard<Seen>| garble(heard.level_dbm, wanted.level_dbm);
+    let field = match (seen, station.facility) {
+        (Seen::Radial(_), _) => {
+            let (mut sin, mut cos) = (0.0, 0.0);
+            for (_, heard) in courses {
+                if let Some(Seen::Radial(radial_deg)) = heard.reading {
+                    let radial = radial_deg.to_radians();
+                    sin += share(heard) * libm::sin(radial);
+                    cos += share(heard) * libm::cos(radial);
+                }
+            }
+            Field::Vor {
+                radial_deg: libm::atan2(sin, cos).to_degrees().rem_euclid(360.0),
+            }
+        }
+        (Seen::Ddm(_), Facility::Localizer(localizer)) => {
+            let (mut ddm, mut whole) = (0.0, 0.0);
+            for (_, heard) in courses {
+                if let Some(Seen::Ddm(one)) = heard.reading {
+                    ddm += share(heard) * one;
+                    whole += share(heard);
+                }
+            }
+            let levels: Vec<f64> = glides.iter().map(|heard| heard.level_dbm).collect();
+            let glide_mw = interference_mw(
+                scene,
+                listener,
+                station.khz,
+                ils::GLIDE_HZ,
+                GLIDE_BANDWIDTH_HZ,
+                GLIDE_FLAG_DBM,
+                -LINE_LOSS_DB,
+            )?;
+            let glide = strongest(&levels, glide_mw, GLIDE_FLAG_DBM).and_then(|i| glides.get(i));
+            Field::Localizer {
+                course_deg: localizer.magnetic_course_deg,
+                ddm: ddm / whole,
+                glide_ddm: glide.and_then(|heard| heard.reading),
+            }
+        }
+        (Seen::Ddm(_), Facility::Vor(_)) => return Ok(None),
+    };
+    Ok(Some(field))
+}
+
+fn interference_mw(
+    scene: RfScene<'_>,
+    listener: &Listener,
+    khz: u32,
+    frequency_hz: f64,
+    bandwidth_hz: f64,
+    flag_dbm: f64,
+    gain_db: f64,
+) -> Result<f64, NavaidError> {
+    if scene.emitters.is_empty() {
+        return Ok(0.0);
+    }
+    let band = Band {
+        center_hz: frequency_hz,
+        width_hz: bandwidth_hz,
+    };
+    scene
+        .interference_mw(
+            &Antenna::Aloft(listener.position),
+            &band,
+            flag_dbm - LEAST_LEAD_DB,
+            gain_db,
+            |_| gain_db,
+        )
+        .map_err(|source| NavaidError::Path {
+            ident: String::from("emitter"),
+            khz,
+            source,
+        })
+}
+
 /// The loudest signal, if it reaches `flag_dbm` and leads the rest together.
-fn strongest(levels_dbm: &[f64], flag_dbm: f64) -> Option<usize> {
+fn strongest(levels_dbm: &[f64], others_mw: f64, flag_dbm: f64) -> Option<usize> {
     let index = loudest(levels_dbm)?;
     let level_dbm = *levels_dbm.get(index)?;
     let all: f64 = levels_dbm.iter().map(|level| from_db(*level)).sum();
-    let rest = all - from_db(level_dbm);
+    let rest = (all - from_db(level_dbm)).max(0.0) + others_mw;
     let leads = rest <= 0.0 || level_dbm - to_db(rest) >= LEAST_LEAD_DB;
     (level_dbm >= flag_dbm && leads).then_some(index)
 }

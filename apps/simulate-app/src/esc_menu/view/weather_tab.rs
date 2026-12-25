@@ -16,6 +16,8 @@ const GAP: f32 = 8.0;
 /// Height of one tuning row and the distance to the next.
 const ROW_H: f32 = 30.0;
 const ROW_PITCH: f32 = 34.0;
+/// Where the jammer's row lies, below the ice protection.
+const JAMMER_Y: f32 = 532.0;
 
 const PRESETS: [(WeatherPreset, &str); 10] = [
     (WeatherPreset::ClearIsa, "CLEAR ISA"),
@@ -44,6 +46,10 @@ pub(super) fn build(view: &mut HubView, status: &MenuStatus, [x, y, w, _h]: [f32
     let rw = (w - LEFT_W - 20.0).max(260.0);
     build_briefing(view, wx, [rx, y, rw]);
     build_anti_ice(view, wx, [rx, y + 356.0, rw]);
+    if let Some(jammer) = status.cockpit.jammer {
+        let at = ([rx, y + JAMMER_Y], rw);
+        stepper(view, at, "JAMMER AHEAD", jammer.title(), WidgetId::Jammer);
+    }
 }
 
 fn build_presets_and_toggles(view: &mut HubView, wx: &WeatherStatus, [x, y]: [f32; 2]) {
@@ -385,6 +391,7 @@ mod tests {
         let mut status = MenuStatus::default();
         status.weather.preset = WeatherPreset::ThunderstormSquall;
         status.weather.wing_ice_mm = 3.2;
+        status.cockpit.jammer = Some(crate::flight::Jammer::DroneLink);
 
         let carried = Some(crate::flight::StormRadarControls {
             lower_fuselage: sim_radar::RadarControls {
@@ -409,6 +416,7 @@ mod tests {
                 let knob = view.find(WidgetId::Radar(knob, Step::Prev));
                 assert_eq!(knob.is_some(), storm_radars.is_some());
             }
+            assert!(view.find(WidgetId::Jammer(Step::Next)).is_some());
             let widgets = view.widgets();
             assert!(
                 widgets

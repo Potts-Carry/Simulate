@@ -2,7 +2,7 @@
 
 use core::f64::consts::PI;
 
-use sim_rf::{RfError, from_db};
+use sim_rf::{Band, RfError, from_db};
 use sim_spacetime::TickSpan;
 use world_propagation::SPEED_OF_LIGHT_M_S;
 
@@ -97,6 +97,15 @@ impl AltimeterSpec {
     /// Depth of range one pulse echoes from at once, metres.
     pub(super) fn pulse_reach_m(&self) -> f64 {
         0.5 * SPEED_OF_LIGHT_M_S * self.pulse_length_s
+    }
+
+    /// Band the receiver is open to: as wide as its pulse needs.
+    #[must_use]
+    pub fn band(&self) -> Band {
+        Band {
+            center_hz: self.frequency_hz,
+            width_hz: 1.0 / self.pulse_length_s,
+        }
     }
 
     /// Power at the receiver from one square metre of radar cross section at 1 metre, watts.

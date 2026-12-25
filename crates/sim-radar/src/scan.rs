@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use glam::DVec3;
 use sim_geo::Geodetic;
 use sim_rf::{GateNoise, RfScene, detection_ratio, to_db};
 use sim_spacetime::{SimInstant, TickSpan};
@@ -273,10 +274,14 @@ impl WeatherRadar {
             ..scene
         };
         let noise = GateNoise::of_radial(self.seed, number);
+        let jamming_w = self.jamming_w(scene, &pointing)?;
         let gates_dbz = trace(&self.spec, scene, &pointing, gates)?
             .iter()
             .zip(0u32..)
-            .map(|(echo, gate)| self.measure(echo.precipitation_w + echo.surface_w, gate, noise))
+            .map(|(echo, gate)| {
+                let heard_w = echo.precipitation_w + echo.surface_w + jamming_w;
+                self.measure(heard_w, gate, noise)
+            })
             .collect();
         Ok(Radial {
             azimuth_deg,
@@ -298,6 +303,18 @@ impl WeatherRadar {
         let relative = bearing_rad - platform.heading_rad;
         self.controls.tilt_deg + beyond(platform.pitch_rad) * libm::cos(relative)
             - beyond(platform.roll_rad) * libm::sin(relative)
+    }
+
+    /// Power from other transmitters down the beam, watts. The set cannot tell it from echo:
+    /// it fills every gate on the bearing, and correcting for range makes it a wedge that
+    /// brightens outward.
+    fn jamming_w(&self, scene: RfScene<'_>, pointing: &Pointing) -> Result<f64, RadarError> {
+        let (sin, cos) = libm::sincos(pointing.bearing_rad);
+        let (up, level) = libm::sincos(pointing.elevation_deg.to_radians());
+        let axis = DVec3::new(cos * level, sin * level, -up);
+        let across = DVec3::new(-sin, cos, 0.0);
+        let set = &self.spec.set;
+        Ok(set.interference_w(scene, &pointing.antenna, axis, across)?)
     }
 
     /// Reflectivity the set reads from `echo_w`, or `None` within the noise.

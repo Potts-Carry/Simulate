@@ -671,8 +671,10 @@ FlightDeckByteBuffer flightdeck_fpl_parse_atc_amendment_json(
 );
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
+/* route_geometry_json: the points of the plan that is sent. NULL refuses to file, amend or activate. */
 FlightDeckByteBuffer flightdeck_fpl_prepare_wire_request_json(const char *command_json,
                                                               const char *auth_gate_json,
+                                                              const char *route_geometry_json,
                                                               int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_apply_wire_response_json(const char *record_json,
                                                              const char *command_json,
@@ -699,6 +701,7 @@ FlightDeckByteBuffer flightdeck_fpl_clearance_load_standby_json(const char *stat
    #if FLIGHTDECK_STAGING, or production builds do not link. */
 FlightDeckByteBuffer flightdeck_fpl_transmission_preview_json(const char *command_json,
                                                               const char *auth_gate_json,
+                                                              const char *route_geometry_json,
                                                               int64_t now_unix);
 
 FlightDeckByteBuffer flightdeck_fpl_store_load_pilot_json(const char *base_dir,

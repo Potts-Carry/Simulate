@@ -65,11 +65,40 @@ struct RouteProcedureTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let star = try arrival(ctrl)
         let route = ctrl.appendRouteTokensWithCifp(["KBOS", star.entry, "KTEB"], onto: []).updated
-        let between = ctrl.appendRouteTokensWithCifp([star.name], onto: Array(route[..<2]), before: route[2...])
-        let after = ctrl.appendRouteTokensWithCifp([star.name], onto: route)
+        let between = ctrl.insertRouteTokens([star.name], into: route, at: 2)
+        let after = ctrl.insertRouteTokens([star.name], into: route, at: route.count)
         #expect(between.unresolved.isEmpty && after.unresolved.isEmpty)
-        #expect(between.updated.map(\.ident) + ["KTEB"] == after.updated.map(\.ident))
-        #expect(after.updated.count > 4)
+        #expect(between.route.map(\.ident) == after.route.map(\.ident))
+        #expect(after.route.count > 4)
+    }
+
+    @Test("A departure typed word by word flies the same points as a pasted one")
+    func typedDeparture() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sid = try #require(ctrl.availableCifpProcedures(forAirport: "KSFO", kind: .sid).first {
+            $0.enrouteOrFeederTransitions.count > 1 && $0.transitions.allSatisfy { $0.phase != 1 }
+        })
+        let exit = try #require(sid.enrouteOrFeederTransitions.first).ident
+        let words = ["KSFO", sid.procedureIdent, exit, "KORD"]
+        let pasted = ctrl.appendRouteTokensWithCifp(words, onto: []).updated
+        #expect(pasted.count > 3)
+
+        // The field reads every word at its space, and keeps one that is not read for the next word.
+        var route: [FlightPlanWaypoint] = []
+        var kept: [String] = []
+        for word in words {
+            let read = ctrl.insertRouteTokens(kept + [word], into: route, at: route.count)
+            (route, kept) = (read.route, read.unresolved)
+            #expect(kept == (word == sid.procedureIdent ? [word] : []))
+        }
+        #expect(route.map(\.ident) == pasted.map(\.ident))
+
+        let later = ctrl.appendRouteTokensWithCifp(["KSFO", exit, "KORD"], onto: []).updated
+        for place in 0 ... later.count {
+            let read = ctrl.insertRouteTokens([sid.procedureIdent], into: later, at: place)
+            #expect(read.route.map(\.ident) == pasted.map(\.ident))
+        }
     }
 
     @Test("A filed route keeps its changes at the ends of procedures")

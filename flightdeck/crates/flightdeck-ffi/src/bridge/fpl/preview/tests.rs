@@ -13,13 +13,27 @@ fn a_signed_out_preview_carries_the_real_request_body() {
     let signed_in = json_arg(&json!({
         "state": "authenticated", "user_id": "u-918", "expires_at_unix": T0 + 3600
     }));
+    let geometry = json_arg(&json!({
+        "departure": "KDOV", "routeRaw": "ENO V29 DQO", "destination": "KPNE",
+        "points": [], "alternates": [], "unresolved": []
+    }));
     // SAFETY: Valid C strings.
     let preview = take_json(unsafe {
-        flightdeck_fpl_transmission_preview_json(command.as_ptr(), signed_out.as_ptr(), T0)
+        flightdeck_fpl_transmission_preview_json(
+            command.as_ptr(),
+            signed_out.as_ptr(),
+            geometry.as_ptr(),
+            T0,
+        )
     });
     // SAFETY: Valid C strings.
     let real = take_json(unsafe {
-        flightdeck_fpl_prepare_wire_request_json(command.as_ptr(), signed_in.as_ptr(), T0)
+        flightdeck_fpl_prepare_wire_request_json(
+            command.as_ptr(),
+            signed_in.as_ptr(),
+            geometry.as_ptr(),
+            T0,
+        )
     });
     let shown: Value =
         serde_json::from_str(preview["request"]["bodyJson"].as_str().unwrap()).unwrap();

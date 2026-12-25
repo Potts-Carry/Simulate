@@ -176,6 +176,7 @@ fn capability(action: &str, label: &str, disabled_reason: Option<String>) -> Act
         action: action.to_owned(),
         label: label.to_owned(),
         enabled: disabled_reason.is_none(),
+        refused: false,
         disabled_reason,
     }
 }

@@ -24,6 +24,7 @@ fn paint(
     let scene = RfScene {
         air,
         surface,
+        emitters: &[],
         utc: utc(),
     };
     let pointing = Pointing {

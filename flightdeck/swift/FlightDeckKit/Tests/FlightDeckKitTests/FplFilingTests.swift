@@ -482,15 +482,18 @@ struct FplFilingTests {
         draft.plan.supplementary.personsOnBoard = "2"
 
         let fileCmd = FilingCommand.file(record: draft)
+        let route = FplRouteGeometry(
+            departure: "N51", routeRaw: "DCT", destination: "KDOV", points: [], alternates: [], unresolved: []
+        )
         do {
-            _ = try FplBridge.prepareWireRequest(command: fileCmd, authGate: .signedOut, nowUnix: now)
+            _ = try FplBridge.prepareWireRequest(command: fileCmd, authGate: .signedOut, geometry: route, nowUnix: now)
             Issue.record("Expected signed-out prepareWireRequest to throw AuthError")
         } catch let FplBridgeError.rust(code, _) {
             #expect(code == "AuthError")
         }
 
         let authGate = AuthSessionGate.authenticated(userId: "pilot-wire", expiresAtUnix: now + 3600)
-        let fileReq = try FplBridge.prepareWireRequest(command: fileCmd, authGate: authGate, nowUnix: now)
+        let fileReq = try FplBridge.prepareWireRequest(command: fileCmd, authGate: authGate, geometry: route, nowUnix: now)
         #expect(fileReq.method == .post)
         #expect(fileReq.path == "v1/fpl/file")
         let bodyData = try #require(fileReq.bodyData)
@@ -511,7 +514,7 @@ struct FplFilingTests {
         }
 
         let fetchCmd = FilingCommand.fetch(record: filed)
-        let fetchReq = try FplBridge.prepareWireRequest(command: fetchCmd, authGate: authGate, nowUnix: now + 60)
+        let fetchReq = try FplBridge.prepareWireRequest(command: fetchCmd, authGate: authGate, geometry: nil, nowUnix: now + 60)
         #expect(fetchReq.method == .get)
         #expect(fetchReq.path == "v1/fpl/plans/FS-888")
         #expect(fetchReq.bodyData == nil)

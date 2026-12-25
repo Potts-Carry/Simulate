@@ -54,6 +54,7 @@ extension FlightDeckController {
         guard var copy = activeFlightPlanRecord else { return nil }
         copy.id = UUID().uuidString
         copy.filing = .draft
+        copy.dcFrzCall = nil
         copy.standby = nil
         copy.plan.departureSchedule.departureUtcUnix = nil
         copy.plan.etaUtcUnix = nil

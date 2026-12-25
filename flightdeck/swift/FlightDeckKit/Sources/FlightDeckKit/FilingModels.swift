@@ -1434,6 +1434,8 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
     public var alternate1Route: AlternateRoutePlan?
     public var alternate2Route: AlternateRoutePlan?
     public var navExtensions: PlanNavExtensions
+    /// What the pilot has told Washington Center about a plan that enters the DC FRZ.
+    public var dcFrzCall: DcFrzCall?
     public var createdAtUnix: Int64
     public var updatedAtUnix: Int64
 
@@ -1448,6 +1450,7 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
         alternate1Route: AlternateRoutePlan? = nil,
         alternate2Route: AlternateRoutePlan? = nil,
         navExtensions: PlanNavExtensions = PlanNavExtensions(),
+        dcFrzCall: DcFrzCall? = nil,
         createdAtUnix: Int64,
         updatedAtUnix: Int64
     ) {
@@ -1461,6 +1464,7 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
         self.alternate1Route = alternate1Route
         self.alternate2Route = alternate2Route
         self.navExtensions = navExtensions
+        self.dcFrzCall = dcFrzCall
         self.createdAtUnix = createdAtUnix
         self.updatedAtUnix = updatedAtUnix
     }
@@ -1477,6 +1481,7 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
         self.alternate1Route = try c.decodeIfPresent(AlternateRoutePlan.self, forKey: .alternate1Route)
         self.alternate2Route = try c.decodeIfPresent(AlternateRoutePlan.self, forKey: .alternate2Route)
         self.navExtensions = try c.decodeIfPresent(PlanNavExtensions.self, forKey: .navExtensions) ?? PlanNavExtensions()
+        self.dcFrzCall = try c.decodeIfPresent(DcFrzCall.self, forKey: .dcFrzCall)
         self.createdAtUnix = try c.decode(Int64.self, forKey: .createdAtUnix)
         self.updatedAtUnix = try c.decode(Int64.self, forKey: .updatedAtUnix)
     }
@@ -1492,6 +1497,7 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
         case alternate1Route = "alternate_1_route"
         case alternate2Route = "alternate_2_route"
         case navExtensions = "nav_extensions"
+        case dcFrzCall = "dc_frz_call"
         case createdAtUnix = "created_at_unix"
         case updatedAtUnix = "updated_at_unix"
     }
@@ -1840,6 +1846,8 @@ public struct ActionCapability: Codable, Sendable, Equatable, Identifiable {
     public var action: String
     public var label: String
     public var enabled: Bool
+    /// Flight Service must not get this plan, so neither signing in nor another entry helps.
+    public var refused: Bool
     public var disabledReason: String?
 
     public var id: String { action }
@@ -1872,6 +1880,8 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
     public var standbyDiffSummary: [String]
     public var hasUnfiledLocalChanges: Bool
     public var filedDiffSummary: [String]
+    /// Filing by phone, when the plan enters the DC FRZ.
+    public var dcFrz: DcFrzFilingView?
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1900,6 +1910,7 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
         self.standbyDiffSummary = try c.decodeIfPresent([String].self, forKey: .standbyDiffSummary) ?? []
         self.hasUnfiledLocalChanges = try c.decodeIfPresent(Bool.self, forKey: .hasUnfiledLocalChanges) ?? false
         self.filedDiffSummary = try c.decodeIfPresent([String].self, forKey: .filedDiffSummary) ?? []
+        self.dcFrz = try c.decodeIfPresent(DcFrzFilingView.self, forKey: .dcFrz)
     }
 
     public func capability(for action: String) -> ActionCapability? {
@@ -1955,6 +1966,9 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setAlternate1Route(String)
     case setAlternate2Route(String)
     case divertToAlternate(PlanSlotId, fromPpos: String? = nil)
+    case markDcFrzTextSent
+    case confirmDcFrzCall
+    case clearDcFrzCall
 
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
@@ -2094,6 +2108,12 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("divertToAlternate", forKey: .action)
             try c.encode(slot, forKey: .slot)
             try c.encodeIfPresent(fromPpos, forKey: .fromPpos)
+        case .markDcFrzTextSent:
+            try c.encode("markDcFrzTextSent", forKey: .action)
+        case .confirmDcFrzCall:
+            try c.encode("confirmDcFrzCall", forKey: .action)
+        case .clearDcFrzCall:
+            try c.encode("clearDcFrzCall", forKey: .action)
         }
     }
 }
