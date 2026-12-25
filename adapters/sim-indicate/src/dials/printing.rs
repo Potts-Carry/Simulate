@@ -115,6 +115,8 @@ struct Profile {
     #[serde(default)]
     blades: Vec<Blade>,
     indices: Option<Indices>,
+    /// Dial units per turn of an altimeter with one hand and no pressure window.
+    single_hand: Option<f32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -161,6 +163,9 @@ impl Profile {
 
     fn apply(&self, dial: &mut DialSource) -> Option<()> {
         self.face(dial)?;
+        if let Some(per_turn) = self.single_hand {
+            keep_one_hand(dial, per_turn)?;
+        }
         if let Some(at @ [x, y]) = self.flag_at {
             let flag = dial.off_flag.as_mut()?;
             if dial.builtin.is_some()
@@ -260,6 +265,21 @@ impl Graduation {
         }
         Some(())
     }
+}
+
+/// Leaves an altimeter its longest hand, turning once per `per_turn` dial
+/// units, and takes away the pressure window.
+fn keep_one_hand(dial: &mut DialSource, per_turn: f32) -> Option<()> {
+    let turns = |law: &Law| matches!(law.kind, LawKind::Turns(_));
+    if !(per_turn.is_finite() && per_turn > 0.) || !dial.pointers.iter().all(|p| turns(&p.law)) {
+        return None;
+    }
+    let mut hand = dial.pointers.pop()?;
+    hand.law.kind = LawKind::Turns(per_turn);
+    dial.rings.first_mut()?.law = hand.law.clone();
+    dial.pointers = vec![hand];
+    dial.window = None;
+    Some(())
 }
 
 fn reverse_sweep(law: &mut Law) -> Option<()> {
