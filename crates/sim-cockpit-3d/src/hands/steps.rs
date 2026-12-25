@@ -12,6 +12,10 @@ use crate::pose::PoseBuffer;
 
 /// Fraction of a continuous range stepped per wheel notch.
 const WHEEL_RANGE_FRACTION: f64 = 1.0 / 20.0;
+/// Pixels of drag corresponding to a full range sweep or full detent span.
+const DRAG_FULL_SPAN_PX: f64 = 160.0;
+/// Pixels of drag per detent step on discrete controls.
+const DRAG_DETENT_PX: f64 = 28.0;
 
 pub(super) fn work_action(control: ControlId, work: ControlWork) -> CrewAction {
     CrewAction::WorkControl {
@@ -303,4 +307,67 @@ fn travel_direction_sign(values: &[f64], now_detent: u8) -> Option<f64> {
         values.last().zip(values.first()).map(|(a, b)| a - b)
     }?;
     (dt.abs() > 1e-12).then_some(dt.signum())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_drag(
+    start_detent: u8,
+    start_value: f64,
+    drag_px: f64,
+    id: ControlId,
+    ctrl: &Control,
+    at: Place,
+    inv: &mut CockpitWork<'_>,
+    out: &mut Vec<CrewAction>,
+) -> bool {
+    match (&ctrl.travel, at) {
+        (Travel::Range { least, most, .. }, Place::At(now_val)) => {
+            let raw = start_value + (drag_px / DRAG_FULL_SPAN_PX) * (most - least);
+            let snapped = catch_mark(ctrl, raw);
+            if (snapped - now_val).abs() > 1e-9 {
+                return work_all(&id, inv, [ControlWork::To(snapped)], out);
+            }
+        }
+        (Travel::Detents { places, .. }, Place::Detent(now_det)) => {
+            let steps = (drag_px / DRAG_DETENT_PX).round() as i32;
+            let max_idx = i32::try_from(places.len().saturating_sub(1)).unwrap_or(0);
+            let target = (i32::from(start_detent) + steps).clamp(0, max_idx);
+            if let Ok(det) = u8::try_from(target)
+                && det != now_det
+            {
+                return work_all(&id, inv, way(now_det, det), out);
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+pub(super) fn apply_wheel(
+    id: ControlId,
+    ctrl: &Control,
+    at: Place,
+    steps: i32,
+    inv: &mut CockpitWork<'_>,
+    out: &mut Vec<CrewAction>,
+) {
+    match (&ctrl.travel, at) {
+        (Travel::Detents { .. }, Place::Detent(now_det)) => {
+            let _ = work_all(&id, inv, wheel_detent_way(ctrl, now_det, steps), out);
+        }
+        (Travel::Range { .. }, Place::At(now_val)) => {
+            let mut cur_val = now_val;
+            let up = steps > 0;
+            let mut seq = Vec::new();
+            for _ in 0..steps.unsigned_abs() {
+                let Some(next) = step_range(ctrl, cur_val, up) else {
+                    break;
+                };
+                cur_val = next;
+                seq.push(ControlWork::To(cur_val));
+            }
+            let _ = work_all(&id, inv, seq, out);
+        }
+        _ => {}
+    }
 }

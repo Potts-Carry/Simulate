@@ -1,5 +1,5 @@
 use sim_aircraft_systems::{Cockpit, ControlKind, Panel, Positions, Travel};
-use sim_core::{ControlWork, CrewAction};
+use sim_core::{ControlWork, CrewAction, SimInstant};
 
 use super::{apply_all, ctrl, det, detents_2, mark, range_of, ray_to};
 use crate::{CockpitScene, PointerEvent, PointerSession, PoseBuffer, Ray};
@@ -29,9 +29,14 @@ impl Rig {
     }
 
     fn send(&mut self, ev: PointerEvent) -> Vec<ControlWork> {
-        let actions = self
-            .session
-            .handle(ev, &self.cockpit, &self.scene, &self.pos, &self.poses);
+        let actions = self.session.handle(
+            ev,
+            SimInstant::START,
+            &self.cockpit,
+            &self.scene,
+            &self.pos,
+            &self.poses,
+        );
         apply_all(&self.cockpit, &mut self.pos, &actions);
         self.scene.evaluate(&self.pos, &mut self.poses);
         works(&actions)
@@ -184,11 +189,21 @@ fn clicking_range_controls_does_not_move_them_while_drag_and_wheel_do() {
     rig.cockpit
         .work(&mut rig.pos, lev, ControlWork::To(47.0))
         .unwrap();
-    let mark_acts = rig.send(PointerEvent::Wheel {
-        ray: ray_to(0.0, 1.0, 0.0),
-        steps: 2,
-    });
-    assert_eq!(mark_acts, [ControlWork::To(50.0), ControlWork::To(55.0)]);
+    let mark_acts = rig.session.handle(
+        PointerEvent::Wheel {
+            ray: ray_to(0.0, 1.0, 0.0),
+            steps: 2,
+        },
+        SimInstant::START.advanced(sim_core::TickSpan::from_ticks(1)),
+        &rig.cockpit,
+        &rig.scene,
+        &rig.pos,
+        &rig.poses,
+    );
+    assert_eq!(
+        works(&mark_acts),
+        [ControlWork::To(50.0), ControlWork::To(55.0)]
+    );
 }
 
 #[test]

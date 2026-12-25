@@ -3,12 +3,13 @@ use sim_aircraft_systems::{
     Cockpit, Control, ControlKind, Detent, Guard, GuardKind, Keeps, Mark, Panel, Place, Positions,
     Travel,
 };
-use sim_core::{ControlWork, CrewAction};
+use sim_core::{ControlWork, CrewAction, SimInstant};
 
 use crate::{
     Cockpit3dError, CockpitScene, HitTarget, PointerEvent, PointerSession, PoseBuffer, Ray,
 };
 
+mod ahead;
 mod guards;
 mod hands;
 mod picking;
@@ -214,6 +215,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
             hand: 0,
             ray: ray_to(0.0, 1.0, 0.0),
         },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -221,6 +223,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
     );
     let release = session.handle(
         PointerEvent::Release { hand: 0 },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -240,6 +243,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
             hand: 0,
             ray: ray_to(0.0, 1.0, 0.0),
         },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -247,6 +251,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
     );
     let toggle_rel = session.handle(
         PointerEvent::Release { hand: 0 },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -317,6 +322,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
             hand: 0,
             ray: ray_to(0.2, 1.0, 0.0),
         },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -325,6 +331,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
     apply_all(&cockpit, &mut pos, &a);
     let a = session.handle(
         PointerEvent::Release { hand: 0 },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -340,6 +347,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
             hand: 0,
             ray: ray_to(0.4, 1.0, 0.0),
         },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -349,6 +357,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
     assert_eq!(pos.detent(btn), Some(1));
     let a = session.handle(
         PointerEvent::Release { hand: 0 },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -364,6 +373,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
             ray: ray_to(0.6, 1.0, 0.0),
             steps: 2,
         },
+        SimInstant::START,
         &cockpit,
         &scene,
         &pos,
@@ -382,7 +392,7 @@ fn range_knob_and_pull_handle_gestures_and_cancel() {
     let mut session = PointerSession::default();
     scene.evaluate(&pos, &mut poses);
     let mut send = |ev, pos: &mut Positions| {
-        let a = session.handle(ev, &cockpit, &scene, pos, &poses);
+        let a = session.handle(ev, SimInstant::START, &cockpit, &scene, pos, &poses);
         apply_all(&cockpit, pos, &a);
     };
 
@@ -439,7 +449,7 @@ fn range_knob_and_pull_handle_gestures_and_cancel() {
     );
     assert!(session.is_holding());
     assert_eq!(pos.detent(btn), Some(1));
-    let cancelled = session.cancel();
+    let cancelled = session.cancel(&cockpit);
     apply_all(&cockpit, &mut pos, &cancelled);
     assert!(!session.is_holding());
     assert_eq!(pos.detent(btn), Some(0));

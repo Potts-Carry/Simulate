@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sim_aircraft_systems::{Cockpit, Control, ControlId, Place, Positions, Travel};
-use sim_core::{ControlWork, CrewAction};
+use sim_aircraft_systems::{Cockpit, Control, ControlId, Place, Positions};
+use sim_core::{ControlWork, CrewAction, SimInstant};
 
 use crate::geometry::CockpitScene;
 use crate::pick::{HitTarget, PickDetail, Ray};
@@ -14,14 +14,8 @@ mod steps;
 
 use press::{anchor_of, apply_control_press, apply_guard_press, detent_click_target};
 use steps::{
-    CockpitWork, catch_mark, has_a_spring, places_match, step_range, way, wheel_detent_way,
-    work_action, work_all,
+    CockpitWork, apply_drag, apply_wheel, has_a_spring, places_match, way, work_action, work_all,
 };
-
-/// Pixels of drag corresponding to a full range sweep or full detent span.
-const DRAG_FULL_SPAN_PX: f64 = 160.0;
-/// Pixels of drag per detent step on discrete controls.
-const DRAG_DETENT_PX: f64 = 28.0;
 
 /// One pointer, guard, or wheel event delivered to a [`PointerSession`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -92,12 +86,14 @@ struct ActiveHold {
 /// Stateful gesture interpreter turning pointer events into [`CrewAction::WorkControl`].
 ///
 /// Deterministic and clock-free: identical event sequences over identical cockpit states
-/// produce identical action lists. Tracks multiple independent hands and spring-shut guards
-/// held open against their spring.
+/// produce identical action lists. Tracks multiple independent hands, spring-shut guards
+/// held open against their spring, and foreseen positions while a simulation instant has not
+/// yet advanced.
 #[derive(Debug, Clone, Default)]
 pub struct PointerSession {
     hands: BTreeMap<u64, ActiveHold>,
     held_open: BTreeSet<ControlId>,
+    ahead: Option<(SimInstant, Positions)>,
 }
 
 impl PointerSession {
@@ -113,9 +109,30 @@ impl PointerSession {
         !self.held_open.is_empty()
     }
 
+    /// Drops foreseen positions once `now` advances past the instant they were asked at.
+    pub fn update(&mut self, now: SimInstant) {
+        self.ahead = self.ahead.take().filter(|(asked, _)| *asked == now);
+    }
+
+    /// Positions to display at `now`: foreseen positions while the instant has not advanced
+    /// past the last emitted action, or `positions` otherwise.
+    #[must_use]
+    pub fn shown<'a>(&'a self, positions: &'a Positions, now: SimInstant) -> &'a Positions {
+        match &self.ahead {
+            Some((asked, ahead)) if *asked == now => ahead,
+            _ => positions,
+        }
+    }
+
+    fn commit_ahead(&mut self, now: SimInstant, ahead: Positions, emitted: bool) {
+        if emitted {
+            self.ahead = Some((now, ahead));
+        }
+    }
+
     /// Cancels every active hold and shuts every guard held open against its spring (for
     /// example on window blur or focus loss), emitting one `Release` per affected control.
-    pub fn cancel(&mut self) -> Vec<CrewAction> {
+    pub fn cancel(&mut self, cockpit: &Cockpit) -> Vec<CrewAction> {
         let mut loose = std::mem::take(&mut self.held_open);
         for hold in self.hands.values() {
             if hold.has_spring {
@@ -123,40 +140,49 @@ impl PointerSession {
             }
         }
         self.hands.clear();
+        self.ahead = self.ahead.take().and_then(|(asked, mut ahead)| {
+            let mut releases = loose
+                .iter()
+                .map(|id| cockpit.work(&mut ahead, *id, ControlWork::Release).is_ok());
+            releases.all(|ok| ok).then_some((asked, ahead))
+        });
         loose
             .into_iter()
             .map(|id| work_action(id, ControlWork::Release))
             .collect()
     }
 
-    /// Processes `event` against `cockpit` and the live `scene`/`poses`, returning only
-    /// actions accepted by `cockpit.work` for forwarding to [`sim_core::CrewStationPort`].
+    /// Processes `event` at `now` against `cockpit` and the live `scene`/`poses`, returning
+    /// only actions accepted by `cockpit.work` for forwarding to [`sim_core::CrewStationPort`].
+    #[allow(clippy::too_many_arguments)]
     pub fn handle(
         &mut self,
         event: PointerEvent,
+        now: SimInstant,
         cockpit: &Cockpit,
         scene: &CockpitScene,
         positions: &Positions,
         poses: &PoseBuffer,
     ) -> Vec<CrewAction> {
+        self.update(now);
         match event {
             PointerEvent::Press { hand, ray } => {
-                self.on_press(hand, ray, false, cockpit, scene, positions, poses)
+                self.on_press(hand, ray, false, now, cockpit, scene, positions, poses)
             }
             PointerEvent::GuardPress { hand, ray } => {
-                self.on_press(hand, ray, true, cockpit, scene, positions, poses)
+                self.on_press(hand, ray, true, now, cockpit, scene, positions, poses)
             }
             PointerEvent::Drag { hand, delta_px } => {
-                self.on_drag(hand, delta_px, cockpit, positions)
+                self.on_drag(hand, delta_px, now, cockpit, positions)
             }
             PointerEvent::Release { hand } => {
-                self.on_release(hand, true, cockpit, scene, positions, poses)
+                self.on_release(hand, true, now, cockpit, scene, positions, poses)
             }
             PointerEvent::Cancel { hand } => {
-                self.on_release(hand, false, cockpit, scene, positions, poses)
+                self.on_release(hand, false, now, cockpit, scene, positions, poses)
             }
             PointerEvent::Wheel { ray, steps } => {
-                self.on_wheel(ray, steps, cockpit, scene, positions, poses)
+                self.on_wheel(ray, steps, now, cockpit, scene, positions, poses)
             }
         }
     }
@@ -181,24 +207,27 @@ impl PointerSession {
         hand: u64,
         ray: Ray,
         force_guard: bool,
+        now: SimInstant,
         cockpit: &Cockpit,
         scene: &CockpitScene,
         positions: &Positions,
         poses: &PoseBuffer,
     ) -> Vec<CrewAction> {
-        let mut out = self.on_release(hand, false, cockpit, scene, positions, poses);
-        let Some(detail) = scene.pick_detail(ray, positions, poses) else {
+        let mut out = self.on_release(hand, false, now, cockpit, scene, positions, poses);
+        let cur = self.shown(positions, now);
+        let Some(detail) = scene.pick_detail(ray, cur, poses) else {
             return out;
         };
         let id = detail.hit.control;
-        let (Some(ctrl), Some(standing)) = (cockpit.control(id), positions.standing(id)) else {
+        let (Some(ctrl), Some(standing)) = (cockpit.control(id), cur.standing(id)) else {
             return out;
         };
-        let mut ahead = positions.clone();
+        let mut ahead = cur.clone();
         let mut inv = CockpitWork {
             cockpit,
             ahead: &mut ahead,
         };
+        let before_len = out.len();
         let is_guard = force_guard || detail.hit.target == HitTarget::Guard;
         let outcome = if is_guard {
             if ctrl.guard.is_none() {
@@ -215,6 +244,7 @@ impl PointerSession {
             self.held_open.insert(id);
         }
         let (start_detent, start_value) = anchor_of(after.at);
+        self.commit_ahead(now, ahead, out.len() > before_len);
         self.hands.insert(
             hand,
             ActiveHold {
@@ -240,9 +270,15 @@ impl PointerSession {
         &mut self,
         hand: u64,
         delta_px: [f64; 2],
+        now: SimInstant,
         cockpit: &Cockpit,
         positions: &Positions,
     ) -> Vec<CrewAction> {
+        let cur_standing = self
+            .hands
+            .get(&hand)
+            .and_then(|h| self.shown(positions, now).standing(h.detail.hit.control));
+        let mut ahead = self.shown(positions, now).clone();
         let Some(hold) = self.hands.get_mut(&hand) else {
             return Vec::new();
         };
@@ -250,15 +286,11 @@ impl PointerSession {
             return Vec::new();
         }
         let id = hold.detail.hit.control;
-        let (Some(ctrl), Some(standing)) = (cockpit.control(id), positions.standing(id)) else {
+        let (Some(ctrl), Some(standing)) = (cockpit.control(id), cur_standing) else {
             return Vec::new();
         };
         if !places_match(hold.expected_at, standing.at) {
-            let (det, val) = anchor_of(standing.at);
-            hold.start_detent = det;
-            hold.start_value = val;
-            hold.drag_px = 0.0;
-            hold.expected_at = standing.at;
+            reanchor(hold, standing.at);
         }
         let [dx, dy] = delta_px;
         let delta = dx - dy;
@@ -266,52 +298,38 @@ impl PointerSession {
             return Vec::new();
         }
         hold.drag_px += delta;
-        if hold.drag_px.abs() >= 4.0 {
-            hold.dragged = true;
-        }
-        let mut ahead = positions.clone();
+        hold.dragged |= hold.drag_px.abs() >= 4.0;
         let mut inv = CockpitWork {
             cockpit,
             ahead: &mut ahead,
         };
         let mut out = Vec::new();
-        let mut all_ok = true;
-        match (&ctrl.travel, standing.at) {
-            (Travel::Range { least, most, .. }, Place::At(now)) => {
-                let raw = hold.start_value + (hold.drag_px / DRAG_FULL_SPAN_PX) * (most - least);
-                let snapped = catch_mark(ctrl, raw);
-                if (snapped - now).abs() > 1e-9 {
-                    all_ok = work_all(&id, &mut inv, [ControlWork::To(snapped)], &mut out);
-                }
-            }
-            (Travel::Detents { places, .. }, Place::Detent(now)) => {
-                let steps = (hold.drag_px / DRAG_DETENT_PX).round() as i32;
-                let max_idx = i32::try_from(places.len().saturating_sub(1)).unwrap_or(0);
-                let target = (i32::from(hold.start_detent) + steps).clamp(0, max_idx);
-                if let Ok(det) = u8::try_from(target)
-                    && det != now
-                {
-                    all_ok = work_all(&id, &mut inv, way(now, det), &mut out);
-                }
-            }
-            _ => {}
-        }
+        let all_ok = apply_drag(
+            hold.start_detent,
+            hold.start_value,
+            hold.drag_px,
+            id,
+            ctrl,
+            standing.at,
+            &mut inv,
+            &mut out,
+        );
         if let Some(after) = ahead.standing(id) {
             hold.expected_at = after.at;
             if !all_ok {
-                let (det, val) = anchor_of(after.at);
-                hold.start_detent = det;
-                hold.start_value = val;
-                hold.drag_px = 0.0;
+                reanchor(hold, after.at);
             }
         }
+        self.commit_ahead(now, ahead, !out.is_empty());
         out
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn on_release(
         &mut self,
         hand: u64,
         meant: bool,
+        now: SimInstant,
         cockpit: &Cockpit,
         scene: &CockpitScene,
         positions: &Positions,
@@ -321,28 +339,32 @@ impl PointerSession {
             return Vec::new();
         };
         let id = hold.detail.hit.control;
-        let (Some(ctrl), Some(standing)) = (cockpit.control(id), positions.standing(id)) else {
+        let cur = self.shown(positions, now);
+        let (Some(ctrl), Some(standing)) = (cockpit.control(id), cur.standing(id)) else {
             return Vec::new();
         };
-        let mut ahead = positions.clone();
+        let mut ahead = cur.clone();
         let mut inv = CockpitWork {
             cockpit,
             ahead: &mut ahead,
         };
         let mut out = Vec::new();
         if hold.is_guard {
-            return self.finish_guard_release(hold, ctrl, meant, &mut inv, out);
+            self.finish_guard_release(hold, ctrl, meant, &mut inv, &mut out);
+            self.commit_ahead(now, ahead, !out.is_empty());
+            return out;
         }
         if meant
             && !hold.dragged
             && !hold.button_press
             && !hold.momentary_press
-            && let Place::Detent(now) = standing.at
-            && let Some(next) = detent_click_target(ctrl, scene, &hold.detail, now, poses)
+            && let Place::Detent(now_det) = standing.at
+            && let Some(next) = detent_click_target(ctrl, scene, &hold.detail, now_det, poses)
         {
-            let _ = work_all(&id, &mut inv, way(now, next), &mut out);
+            let _ = work_all(&id, &mut inv, way(now_det, next), &mut out);
         }
         self.finish_spring_release(id, ctrl, &mut inv, &mut out);
+        self.commit_ahead(now, ahead, !out.is_empty());
         out
     }
 
@@ -352,26 +374,25 @@ impl PointerSession {
         ctrl: &Control,
         meant: bool,
         inv: &mut CockpitWork<'_>,
-        mut out: Vec<CrewAction>,
-    ) -> Vec<CrewAction> {
+        out: &mut Vec<CrewAction>,
+    ) {
         let id = hold.detail.hit.control;
         let springs = ctrl.guard.is_some_and(|g| g.kind.springs_shut());
         if !springs {
             if meant && !hold.dragged {
                 let next_open = !hold.start_guard_open;
-                let _ = work_all(&id, inv, [ControlWork::Guard { open: next_open }], &mut out);
+                let _ = work_all(&id, inv, [ControlWork::Guard { open: next_open }], out);
             }
-            return out;
+            return;
         }
         if meant && !hold.used && !hold.dragged {
             if hold.start_guard_open && !hold.toggled_guard_open {
-                let _ = work_all(&id, inv, [ControlWork::Guard { open: false }], &mut out);
+                let _ = work_all(&id, inv, [ControlWork::Guard { open: false }], out);
                 self.held_open.remove(&id);
             }
-            return out;
+            return;
         }
-        self.finish_spring_release(id, ctrl, inv, &mut out);
-        out
+        self.finish_spring_release(id, ctrl, inv, out);
     }
 
     fn finish_spring_release(
@@ -398,10 +419,12 @@ impl PointerSession {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn on_wheel(
         &mut self,
         ray: Ray,
         steps: i32,
+        now: SimInstant,
         cockpit: &Cockpit,
         scene: &CockpitScene,
         positions: &Positions,
@@ -410,14 +433,15 @@ impl PointerSession {
         if steps == 0 {
             return Vec::new();
         }
-        let Some(hit) = scene.pick(ray, positions, poses) else {
+        let cur = self.shown(positions, now);
+        let Some(hit) = scene.pick(ray, cur, poses) else {
             return Vec::new();
         };
         let id = hit.control;
-        let (Some(ctrl), Some(standing)) = (cockpit.control(id), positions.standing(id)) else {
+        let (Some(ctrl), Some(standing)) = (cockpit.control(id), cur.standing(id)) else {
             return Vec::new();
         };
-        let mut ahead = positions.clone();
+        let mut ahead = cur.clone();
         let mut inv = CockpitWork {
             cockpit,
             ahead: &mut ahead,
@@ -428,31 +452,23 @@ impl PointerSession {
             if standing.guard_open != open {
                 let _ = work_all(&id, &mut inv, [ControlWork::Guard { open }], &mut out);
             }
+            self.commit_ahead(now, ahead, !out.is_empty());
             return out;
         }
-        match (&ctrl.travel, standing.at) {
-            (Travel::Detents { .. }, Place::Detent(now)) => {
-                let _ = work_all(&id, &mut inv, wheel_detent_way(ctrl, now, steps), &mut out);
-            }
-            (Travel::Range { .. }, Place::At(now)) => {
-                let mut cur = now;
-                let up = steps > 0;
-                let mut seq = Vec::new();
-                for _ in 0..steps.unsigned_abs() {
-                    let Some(next) = step_range(ctrl, cur, up) else {
-                        break;
-                    };
-                    cur = next;
-                    seq.push(ControlWork::To(cur));
-                }
-                let _ = work_all(&id, &mut inv, seq, &mut out);
-            }
-            _ => {}
-        }
+        apply_wheel(id, ctrl, standing.at, steps, &mut inv, &mut out);
         if !out.is_empty() && self.held_open.contains(&id) && !self.other_hand_on(id, true) {
             let _ = work_all(&id, &mut inv, [ControlWork::Release], &mut out);
             self.held_open.remove(&id);
         }
+        self.commit_ahead(now, ahead, !out.is_empty());
         out
     }
+}
+
+fn reanchor(hold: &mut ActiveHold, place: Place) {
+    let (det, val) = anchor_of(place);
+    hold.start_detent = det;
+    hold.start_value = val;
+    hold.drag_px = 0.0;
+    hold.expected_at = place;
 }

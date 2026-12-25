@@ -1,7 +1,7 @@
 use sim_aircraft_systems::{
     Cockpit, ControlKind, Guard, GuardKind, Keeps, Panel, Place, Positions, Travel,
 };
-use sim_core::{ControlWork, CrewAction};
+use sim_core::{ControlWork, CrewAction, SimInstant, TickSpan};
 
 use super::{apply_all, ctrl, det, detents_2, mark, range_of, ray_to};
 use crate::{CockpitScene, PointerEvent, PointerSession, PoseBuffer, Ray};
@@ -31,9 +31,14 @@ impl Rig {
     }
 
     fn send(&mut self, ev: PointerEvent) -> Vec<ControlWork> {
-        let actions = self
-            .session
-            .handle(ev, &self.cockpit, &self.scene, &self.pos, &self.poses);
+        let actions = self.session.handle(
+            ev,
+            SimInstant::START,
+            &self.cockpit,
+            &self.scene,
+            &self.pos,
+            &self.poses,
+        );
         apply_all(&self.cockpit, &mut self.pos, &actions);
         self.scene.evaluate(&self.pos, &mut self.poses);
         works(&actions)
@@ -248,7 +253,7 @@ fn one_mouse_guard_press_leaves_spring_guard_open_until_used_or_cancelled() {
     let lift = rig.cockpit.find("lev.lift").unwrap();
     rig.click(0, ray_to(0.6, 1.0, 0.0), true);
     assert!(rig.pos.standing(lift).unwrap().guard_open);
-    let cancelled = rig.session.cancel();
+    let cancelled = rig.session.cancel(&rig.cockpit);
     assert_eq!(cancelled.len(), 1);
     apply_all(&rig.cockpit, &mut rig.pos, &cancelled);
     assert!(!rig.pos.standing(lift).unwrap().guard_open);
@@ -302,6 +307,7 @@ fn refused_guard_moves_stop_and_external_refusal_reanchors_drag() {
             hand: 0,
             delta_px: [40.0, 0.0],
         },
+        SimInstant::START,
         &rig.cockpit,
         &rig.scene,
         &rig.pos,
@@ -309,13 +315,20 @@ fn refused_guard_moves_stop_and_external_refusal_reanchors_drag() {
     );
     assert_eq!(works(&first), [ControlWork::To(25.0)]);
     assert_eq!(rig.pos.value(ext), Some(0.0));
-    assert_eq!(
-        rig.send(PointerEvent::Drag {
+    let next = SimInstant::START.advanced(TickSpan::from_ticks(1));
+    let second = rig.session.handle(
+        PointerEvent::Drag {
             hand: 0,
-            delta_px: [16.0, 0.0]
-        }),
-        [ControlWork::To(10.0)]
+            delta_px: [16.0, 0.0],
+        },
+        next,
+        &rig.cockpit,
+        &rig.scene,
+        &rig.pos,
+        &rig.poses,
     );
+    assert_eq!(works(&second), [ControlWork::To(10.0)]);
+    apply_all(&rig.cockpit, &mut rig.pos, &second);
     assert_eq!(rig.pos.standing(ext).unwrap().at, Place::At(10.0));
 }
 
