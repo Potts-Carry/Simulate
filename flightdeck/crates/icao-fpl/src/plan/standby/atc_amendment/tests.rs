@@ -416,3 +416,43 @@ fn a_point_that_is_not_on_the_filed_route_is_announced() {
     assert_eq!(before.route_raw, "SBY V1 CYN ENO V29 DQO");
     assert_eq!(before.remarks, [remark("CYN")]);
 }
+
+#[test]
+fn a_runway_is_not_part_of_the_route() {
+    for (text, route, unread) in [
+        (
+            "CLEARED TO KPNE VIA PORTT4 DEPARTURE RWY22L THEN AS FILED",
+            "PORTT4 ENO V29 DQO",
+            "RWY22L",
+        ),
+        (
+            "CLEARED TO KPNE VIA PORTT4 DEPARTURE RWY 22L, THEN AS FILED",
+            "PORTT4 ENO V29 DQO",
+            "RWY 22L",
+        ),
+        (
+            "CLEARED TO KPNE VIA SBY V1 CYN ILS4R BLUEZ3 ARRIVAL",
+            "SBY V1 CYN BLUEZ3",
+            "ILS4R",
+        ),
+    ] {
+        let read = for_flight(text);
+        assert_eq!(read.route_raw, route, "{text}");
+        assert_eq!(read.unread, [unread], "{text}");
+    }
+}
+
+#[test]
+fn a_flight_number_is_not_taken_for_a_procedure() {
+    let read = for_flight("DAL12A THEN AS FILED");
+    assert_eq!(read.route_raw, "DAL12A ENO V29 DQO");
+    let remark = "DAL12A was not found on the filed route, so all of it follows";
+    assert_eq!(read.remarks, [remark]);
+
+    let read = for_flight("CLEARED TO KPNE VIA SBY V1 CYN JBU12 BLUEZ3 ARRIVAL");
+    assert_eq!(read.route_raw, "SBY V1 CYN JBU12 BLUEZ3");
+
+    let read = for_flight("CLEARED TO KPNE VIA LEK2B THEN AS FILED");
+    assert_eq!(read.route_raw, "LEK2B ENO V29 DQO");
+    assert!(read.remarks.is_empty());
+}
