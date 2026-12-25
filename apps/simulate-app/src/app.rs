@@ -33,6 +33,7 @@ mod actions;
 pub(crate) mod cadence;
 mod cockpit_3d;
 mod cockpit_page;
+mod cockpit_screens;
 mod efb_input;
 mod frame;
 mod hub;
