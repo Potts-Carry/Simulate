@@ -245,11 +245,12 @@ fn the_smallest_dock_keeps_its_body_and_marks_the_status_as_cut() {
 }
 
 #[test]
-fn the_corner_pill_ends_a_long_line_with_a_mark_inside_itself() {
+fn the_corner_pill_tells_the_distance_and_marks_a_longer_line_as_cut() {
     let mut tablet = tablet_with_route(3);
     let leg = laid_out([1280, 720], EfbDisplayMode::CompactCorner, &tablet).1;
     tablet.tokens.clear();
     let told_by_panel = laid_out([1280, 720], EfbDisplayMode::CompactCorner, &tablet).1;
+    assert!(leg.labels[0].text.contains(" 12.0NM"), "{:?}", leg.labels);
     for chrome in [leg, told_by_panel] {
         let ([pill], [line]) = (chrome.panels.as_slice(), chrome.labels.as_slice()) else {
             panic!(

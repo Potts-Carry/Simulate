@@ -3,7 +3,10 @@
 use super::super::{EfbChrome, EfbLabel, EfbPanel};
 use crate::efb_plan::EfbWorkspace;
 use crate::esc_menu::view::word_wrap::clip_words;
-use crate::esc_menu::view::{Palette, fit_chars, glyph_safe};
+use crate::esc_menu::view::{ADVANCE_PER_SIZE, Palette, fit_chars, glyph_safe};
+
+/// Text size of a line that fits, and of the longest one before it is cut, design units.
+const TEXT: [f32; 2] = [7.8, 6.6];
 
 /// Tells the active leg, or what became of a panel's route, as far as the map is wide.
 pub(super) fn attach_glance_pill(
@@ -22,7 +25,11 @@ pub(super) fn attach_glance_pill(
         return;
     };
     let [mx, my, mw, _] = chrome.map;
-    let (pill_h, pad, size) = (18.0, 5.0, 7.8);
+    let (pill_h, pad) = (18.0, 5.0);
+    let glance = glyph_safe(&glance, usize::MAX);
+    let [full, least] = TEXT;
+    let length = glance.chars().count().max(1) as f32;
+    let size = ((mw - 2.0 * pad) / (length * ADVANCE_PER_SIZE)).clamp(least, full);
     let max_chars = fit_chars(mw - 2.0 * pad, size);
     chrome.panels.push(EfbPanel {
         rect: [mx, my + 28.0, mw, pill_h],
@@ -33,7 +40,7 @@ pub(super) fn attach_glance_pill(
         at: [mx + pad, my + 28.0 + pill_h * 0.5],
         size,
         color: Palette::READOUT,
-        text: clip_words(&glyph_safe(&glance, usize::MAX), max_chars),
+        text: clip_words(&glance, max_chars),
         max_chars,
     });
 }
