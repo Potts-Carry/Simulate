@@ -108,8 +108,14 @@ fn draw(h: &mut VerifyHarness, s: &ModelShot, dir: &Path, tag: &str) -> Result<(
 /// Flies on until the gear is within a step of `position`.
 fn move_gear(h: &mut VerifyHarness, down: bool, position: f64) -> Result<(), AppSimError> {
     h.flight.update_system_controls(|sys| sys.gear_down = down);
+    // Doors may still be shutting over the last hundredths, so an end stop has to be reached.
+    let near = if (0.01..0.99).contains(&position) {
+        0.02
+    } else {
+        1e-4
+    };
     for _ in 0..GEAR_STEPS {
-        if (h.flight.display_articulation().gear_pos_norm - position).abs() < 0.02 {
+        if (h.flight.display_articulation().gear_pos_norm - position).abs() < near {
             return Ok(());
         }
         h.flight.advance_by(
