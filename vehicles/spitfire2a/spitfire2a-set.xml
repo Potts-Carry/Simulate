@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <description>Supermarine Spitfire Mk IIa, P7666 EB-Z</description>
+    <author>Simulate Reference Flight Dynamics</author>
+    <status>beta</status>
+    <flight-model>jsb</flight-model>
+    <aero>fdm/spitfire2a</aero>
+    <variant-of>spitfire2a</variant-of>
+    <model>
+      <livery>
+        <file type="string">p7666</file>
+      </livery>
+    </model>
+    <flaps>
+      <setting>0.000</setting>
+      <setting>1.000</setting>
+    </flaps>
+  </sim>
+</PropertyList>
