@@ -128,7 +128,7 @@ sim-navaids = { path = "crates/sim-navaids" }
 sim-navigate = { path = "adapters/sim-navigate" }
 sim-oms = { path = "crates/sim-oms" }
 sim-orbital = { path = "crates/sim-orbital" }
-sim-pack = { path = "crates/sim-pack" }
+sim-pack = { path = "crates/sim-pack", default-features = false }
 sim-pilotage = { path = "adapters/sim-pilotage" }
 sim-radar = { path = "crates/sim-radar" }
 sim-render = { path = "crates/sim-render" }

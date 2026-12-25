@@ -55,7 +55,7 @@ sim-maplibre = { workspace = true }
 sim-navigate = { workspace = true }
 sim-p38g = { workspace = true }
 sim-orbital = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, features = ["jsbsim"] }
 sim-raketa = { workspace = true }
 sim-gnss = { workspace = true }
 sim-navaids = { workspace = true }

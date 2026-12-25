@@ -27,7 +27,7 @@ sim-bodies = { workspace = true }
 sim-core = { workspace = true, features = ["jsbsim"] }
 sim-devices = { workspace = true }
 sim-geo = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, features = ["jsbsim"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 web-time = { workspace = true }
