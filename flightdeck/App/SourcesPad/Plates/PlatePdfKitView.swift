@@ -23,7 +23,6 @@ private final class SingleTapGestureDelegate: NSObject, UIGestureRecognizerDeleg
 }
 
 final class AutoFitPdfView: PDFView {
-    var loadedPlateKey: String = ""
     var onSingleTap: (() -> Void)?
     private var lastFittedSize: CGSize = .zero
     private var singleTapInstalled: Bool = false
@@ -38,11 +37,6 @@ final class AutoFitPdfView: PDFView {
         tap.cancelsTouchesInView = false
         tap.delegate = tapDelegate
         addGestureRecognizer(tap)
-    }
-
-    func resetScaleFit() {
-        lastFittedSize = .zero
-        setNeedsLayout()
     }
 
     override func layoutSubviews() {
@@ -68,9 +62,11 @@ final class AutoFitPdfView: PDFView {
 }
 
 /// Page of a plate, fitted to the screen, that can be zoomed and moved.
+///
+/// Give it the identity of its plate with `.id(_:)`. A `PDFView` that changes its document gives up
+/// the focus of the old page, and in an update SwiftUI answers that by reading itself without end.
 struct PlatePdfKitView: UIViewRepresentable {
     let pdfData: Data
-    let plateKey: String
     let onSingleTap: () -> Void
 
     func makeUIView(context: Context) -> AutoFitPdfView {
@@ -79,7 +75,6 @@ struct PlatePdfKitView: UIViewRepresentable {
         view.displayDirection = .vertical
         view.displaysPageBreaks = false
         view.backgroundColor = .clear
-        view.loadedPlateKey = plateKey
         view.onSingleTap = onSingleTap
         view.document = PDFDocument(data: pdfData)
         view.autoScales = true
@@ -89,10 +84,5 @@ struct PlatePdfKitView: UIViewRepresentable {
 
     func updateUIView(_ view: AutoFitPdfView, context: Context) {
         view.onSingleTap = onSingleTap
-        if view.document == nil || view.loadedPlateKey != plateKey {
-            view.loadedPlateKey = plateKey
-            view.document = PDFDocument(data: pdfData)
-            view.resetScaleFit()
-        }
     }
 }
