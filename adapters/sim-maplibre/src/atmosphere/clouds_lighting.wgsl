@@ -1,5 +1,13 @@
 // Solar attenuation, skylight and multiple scattering along the view ray.
 
+// How much of a cyclone's own lighting a point gets. A storm on the horizon must not change
+// the light on the clouds around the viewer.
+fn cyclone_share(p: vec3<f32>) -> f32 {
+    if (SINGLE_DECK || u_atmo.field.vortex.x <= 0.0) { return 0.0; }
+    let eye = u_atmo.field.cyclone;
+    return 1.0 - smoothstep(eye.w, eye.w + STORM_SKIRT_M, distance(p.xy, eye.xy));
+}
+
 fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: f32) -> f32 {
     var tau = 0.0;
     var t = 0.0;
@@ -11,7 +19,7 @@ fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: 
     // The last interval and extra near-field erosion vanish together.
     // Wider intervals cross the kilometre-scale eyewall in fewer probes.
     let detail = light_detail(near, distance);
-    let rotating = high && !SINGLE_DECK && u_atmo.field.vortex.x > 0.0;
+    let rotating = high && cyclone_share(p) > 0.5;
     var dt = mix(select(36.0, 52.0, rotating), select(16.0, 17.0, rotating), detail);
     let tail = select(6u, 4u, rotating);
     let count = select(4u, tail + select(0u, 1u, near), high);
@@ -22,7 +30,7 @@ fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: 
     // probe a wider part of the cloud there.
     let away = smoothstep(1500.0, 6000.0, distance);
     let shown = detail * select(mix(0.75, 0.0, away), 1.0, rotating);
-    let blur = select(60.0 * away, 0.0, rotating);
+    let blur = select(130.0 * away, 0.0, rotating);
     for (var i = 0u; i < count; i++) {
         if (i == tail) { dt *= detail; }
         let phase = sample_phase(jitter, i, 0.5698403);
@@ -51,18 +59,33 @@ fn phase_lobe(mu: f32, g: f32) -> f32 {
 // `tau` from its sunlit face. The lit face matches path-traced slabs of droplets that
 // absorb nothing. A real cloud also loses light through its sides, so the two slow terms
 // sink faster than they do in a slab. That loss is what models its turrets.
-fn scattered_sun(tau: f32, light: Illumination) -> f32 {
+fn scattered_sun(tau: f32, light: Illumination, cyclone: f32) -> f32 {
     // Each diffuse lobe falls quickly at first, which rounds the buds on a lit face, and
     // then slowly, which leaves the holes between them grey instead of black. The slow part
     // must still die out in the depths. Shade that sunlight leaks into is flat and pale,
     // and real shade takes its blue and its shape from the sky.
     // The eyewall of a cyclone has its own model of the light in its depths.
-    let rate = select(vec4<f32>(0.36, 0.17, 0.60, 0.25), vec4<f32>(0.42, 0.26, 0.75, 0.42), u_atmo.field.vortex.x > 0.0);
-    let slow = select(0.5, 0.4, u_atmo.field.vortex.x > 0.0);
+    let rate = mix(vec4<f32>(0.36, 0.17, 0.60, 0.25), vec4<f32>(0.42, 0.26, 0.75, 0.42), cyclone);
+    let slow = mix(0.5, 0.4, cyclone);
     let falls = exp(-rate * tau);
     let glow = 1.14 * light.glow * mix(falls.x, falls.y, slow);
     let back = 1.14 * light.back * mix(falls.z, falls.w, slow);
     return light.beam * exp(-3.0 * tau) + glow + back + 0.16 / (1.0 + 0.45 * tau);
+}
+
+// The shape of a whole cumulus as light sees it. Its crown stands clear of its neighbours, and
+// its foot sits between them and under its own shoulders, further than the solar march looks.
+fn crown_light(h: f32) -> f32 {
+    return mix(0.66, 1.0, smoothstep(0.0, 0.70, h));
+}
+
+// Sunlight that a field of clouds sends back into the air between them, as a share of the
+// beam. The sky table knows only the dark ground, and with that alone far clouds sink into
+// blue. Under a deck, in mist and in a cyclone the air has its own light. A closed deck
+// must melt into the sky at the horizon, so it gets none.
+fn cloud_glow(mist: f32) -> f32 {
+    let cover = u_atmo.cloud_params.x;
+    return 0.24 * smoothstep(0.02, 0.15, cover) * (1.0 - smoothstep(0.65, 0.95, cover)) * (1.0 - mist);
 }
 
 // How far the eye itself is inside dense cloud, where every beam has lost its colour.
@@ -79,7 +102,7 @@ fn sky_share(height: f32) -> vec3<f32> {
 
 // The sky table holds the sky over the eye. A cloud far below has more of it overhead.
 fn sky_over_clouds(eye: f32) -> vec3<f32> {
-    let storm = max(u_atmo.field.vortex.x, max(u_atmo.field.cells[0].position.w, u_atmo.field.cells[1].position.w));
+    let storm = storm_top_nearby();
     let cloud = max(1.4, 0.001 * max(u_atmo.cloud_params.z, 0.55 * storm));
     if (eye <= cloud) { return vec3<f32>(1.0); }
     return min(sky_share(cloud) / sky_share(min(eye, 60.0)), vec3<f32>(6.0));
@@ -105,6 +128,7 @@ struct Illumination {
     interior: vec3<f32>,
     air: vec3<f32>,
     far_air: vec3<f32>,
+    glow_air: vec3<f32>,
     phase: f32,
     beam: f32,
     glow: f32,
@@ -146,7 +170,7 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     // The sky-facing hemisphere still receives more light than the ground.
     let skylight = 0.70 + 0.52 * smoothstep(-0.85, 0.87, rd.z) + 0.18 * mu;
     let interior = (bounce * 0.62 + mixed * 0.125) * skylight;
-    return Illumination(sun, direct, mixed, bounce, ground, interior, air, far_air, phase, beam, glow, back, day, haze);
+    return Illumination(sun, direct, mixed, bounce, ground, interior, air, far_air, cloud_glow(mist) * mixed, phase, beam, glow, back, day, haze);
 }
 
 // Share of the haze at the ground that lies on the way to a cloud at `altitude`. Haze thins
@@ -222,7 +246,7 @@ fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) ->
         let open_side = normalize(vec3<f32>(0.0, 0.0, 1.0) - (1.0 - storm) * 0.9 * normalize(p));
         let near = volume_sample(p + open_side * reach, max(6.0, distance * 0.002), 1.0).x;
         var far = near * 0.50;
-        if (SINGLE_DECK || u_atmo.field.vortex.x <= 0.0) {
+        if (cyclone_share(p) < 0.5) {
             far = volume_sample(p + vec3<f32>(0.0, 0.0, 135.0 * falloff), max(53.0, distance * 0.0035), 0.0).x;
         }
         let a = exp(-2.06 * max(reach, 16.0) * near);
@@ -254,7 +278,9 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     // Ease towards diffuse illumination in the last few extinction lengths.
     let local = 1.0 - smoothstep(26.0, 155.0, distance);
     let beam = mix(light.direct, light.mixed, max(smoothstep(1.5, 9.0, tau), storm * inside_storm()));
-    let direct = beam * scattered_sun(tau, light) * mix(0.30 + 0.70 * powder, 1.0, rim);
+    let cyclone = cyclone_share(p);
+    let crown = mix(crown_light(h), 1.0, m.w);
+    let direct = beam * scattered_sun(tau, light, cyclone) * crown * mix(0.30 + 0.70 * powder, 1.0, rim);
     let sky_access = diffuse_sky(p, m.w, distance, tau, local);
     let up = (0.30 + 0.62 * h) * sky_access;
     var ambient = light.bounce * up + light.ground * (1.0 - h) * (0.45 + 0.55 * local);
@@ -262,7 +288,7 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     ambient *= clamp(1.0 + 6.0 * seen.relief * smoothstep(0.6, 4.0, tau), 0.55, 1.45);
     // Light wanders far through a tower and leaves by its shaded side, so that side stays
     // brighter and greyer than the sky behind it.
-    if (u_atmo.field.vortex.x <= 0.0) {
+    if (cyclone < 0.5) {
         ambient += m.w * light.daylight * (0.35 * ambient + 0.055 * light.mixed * (0.45 + 0.55 * h));
     }
     let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(40.0, 200.0, distance));
@@ -310,7 +336,13 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
         (1.0 - 0.12 * storm * clear * (1.0 - inner));
     // Fade the local tint over the last few optical depths so the far
     // edge of a high deck blends into the sky along this same ray.
-    let air = mix(light.far_air, near_air, smoothstep(0.03, 0.62, fade));
+    // Where the clouds end, their light in the air must end too, or a deck of fog would meet
+    // the sky in a hard line.
+    let lit_air = light.glow_air * (1.0 - cyclone) * (1.0 - smoothstep(30000.0, 80000.0, distance));
+    // A storm far beyond the decks stands behind more air than haze. Level sightlines that
+    // long end in the pale strip of sky at the horizon, and its foot must sink into it.
+    let beyond = smoothstep(90000.0, 180000.0, distance) * smoothstep(-0.22, -0.12, p.z / max(distance, 1.0));
+    let air = mix(light.far_air, near_air, smoothstep(0.03, 0.62, fade) * (1.0 - beyond)) + lit_air;
     return vec4<f32>(mix(air, source, clarity), flash * fade);
 }
 

@@ -156,6 +156,42 @@ fn storm_core_controls_water_cloud_cover_and_telemetry_locally() {
 }
 
 #[test]
+fn storms_stay_in_sight_far_beyond_the_decks_without_lighting_the_scene() {
+    use crate::weather_rig::phenomena::extract_visual_phenomena;
+
+    let utc = UtcTime::from_unix_seconds(1_780_000_000.0);
+    let anchor = Geodetic::from_degrees(39.13, -75.46, 9_000.0);
+    let world = |case: startup::WeatherShowcaseCase| {
+        let mut rig = WeatherRig::new();
+        rig.apply_startup(&case.config(), &anchor, utc);
+        rig.shared().world().clone()
+    };
+    let south = |deg: f64| Geodetic::from_degrees(39.13 - deg, -75.46, 9_000.0);
+
+    let squall = world(startup::WeatherShowcaseCase::DistantThunderstorm);
+    // About 220 km away, over two minutes with many flashes.
+    for second in 0..120 {
+        let at = UtcTime::from_unix_seconds(1_780_000_000.0 + f64::from(second));
+        let (storms, count, _) = extract_visual_phenomena(&squall, &south(2.0), at);
+        assert_eq!(count, 1);
+        assert!(storms.iter().all(|s| s.lightning_glow == 0.0));
+    }
+    assert_eq!(extract_visual_phenomena(&squall, &south(5.0), utc).1, 0);
+
+    let cyclone = world(startup::WeatherShowcaseCase::HurricaneEye);
+    assert!(
+        extract_visual_phenomena(&cyclone, &south(2.5), utc)
+            .2
+            .active
+    );
+    assert!(
+        !extract_visual_phenomena(&cyclone, &south(6.0), utc)
+            .2
+            .active
+    );
+}
+
+#[test]
 fn eye_cloud_is_local_to_the_column_and_clear_above_the_inversion() -> Result<(), &'static str> {
     let mut rig = WeatherRig::new();
     let pos = Geodetic::from_degrees(38.92, -75.20, 2_600.0);

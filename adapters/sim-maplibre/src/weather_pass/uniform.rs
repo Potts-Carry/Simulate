@@ -1,7 +1,7 @@
 //! Uniform packing for [`super::WeatherSlotFrame`] (`192` `f32` values = `768` bytes).
 
-use glam::Mat4;
-use sim_render::WeatherRenderFrame;
+use glam::{Mat4, Vec2};
+use sim_render::{StormCellVisual, WeatherRenderFrame};
 
 /// Bytes of the WGSL `WeatherUniform` block (`192` `f32` values, 16-byte aligned).
 pub(crate) const WEATHER_UNIFORM_BYTES: usize = 768;
@@ -47,6 +47,17 @@ fn pack_cloud_rows(w: &WeatherRenderFrame) -> [[f32; 4]; 8] {
         }
     }
     rows
+}
+
+// This pass draws on a flat Earth, where a storm beyond the horizon would hang in the sky.
+// The volumetric sky draws the farther ones.
+const CELL_REACH_M: f32 = 95_000.0;
+const CYCLONE_REACH_M: f32 = 60_000.0;
+
+fn storms_in_reach(w: &WeatherRenderFrame) -> usize {
+    let near = |st: &&StormCellVisual| Vec2::from(st.center_en_m).length() <= CELL_REACH_M;
+    let shown = w.storms.iter().take(w.storm_count.min(2) as usize);
+    shown.take_while(near).count()
 }
 
 fn pack_storm_rows(w: &WeatherRenderFrame) -> [[f32; 4]; 6] {
@@ -154,9 +165,11 @@ fn pack_scalars(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 
 fn pack_tail(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 4] {
     let hc = &w.hurricane;
     let rw = &w.runway_lights;
+    let cyclone =
+        hc.active && Vec2::from(hc.eye_en_m).length() <= hc.outer_radius_m + CYCLONE_REACH_M;
     [
         [
-            if hc.active { 1.0 } else { 0.0 },
+            f32::from(cyclone),
             hc.eye_en_m[0],
             hc.eye_en_m[1],
             hc.eyewall_radius_m,
@@ -170,7 +183,7 @@ fn pack_tail(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 4] 
         ],
         [
             if rw.is_active() { 1.0 } else { 0.0 },
-            w.storm_count.min(2) as f32,
+            storms_in_reach(w) as f32,
             slot.viewport_px[0],
             slot.viewport_px[1],
         ],
