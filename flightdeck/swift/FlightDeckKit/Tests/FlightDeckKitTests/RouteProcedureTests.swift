@@ -65,11 +65,91 @@ struct RouteProcedureTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let star = try arrival(ctrl)
         let route = ctrl.appendRouteTokensWithCifp(["KBOS", star.entry, "KTEB"], onto: []).updated
-        let between = ctrl.appendRouteTokensWithCifp([star.name], onto: Array(route[..<2]), before: route[2...])
-        let after = ctrl.appendRouteTokensWithCifp([star.name], onto: route)
+        let between = ctrl.insertRouteTokens([star.name], into: route, at: 2)
+        let after = ctrl.insertRouteTokens([star.name], into: route, at: route.count)
         #expect(between.unresolved.isEmpty && after.unresolved.isEmpty)
-        #expect(between.updated.map(\.ident) + ["KTEB"] == after.updated.map(\.ident))
-        #expect(after.updated.count > 4)
+        #expect(between.route.map(\.ident) == after.route.map(\.ident))
+        #expect(after.route.count > 4)
+    }
+
+    /// Types `text` into a route field letter by letter, as the field of the app reads it.
+    private func type(
+        _ text: String, into route: inout [FlightPlanWaypoint], _ ctrl: FlightDeckController
+    ) -> String {
+        var field = ""
+        for letter in text {
+            let edit = FlightPlanRustBridge.editRouteField(field + String(letter), inserted: String(letter))
+            field = edit.open
+            guard !edit.finished.isEmpty else { continue }
+            let read = ctrl.insertRouteTokens(edit.finished, into: route, at: route.count)
+            route = read.route
+            field = FlightPlanRustBridge.routeFieldText(unread: read.unresolved, open: edit.open)
+        }
+        return field
+    }
+
+    @Test("A route typed letter by letter is the pasted one", arguments: [
+        "KSFO TRUKN2 ORRCA KDCA", "KEWR SBJ V3 MXE N51", "KEWR SBJ DCT MXE KTEB",
+    ])
+    func typedByLetter(_ text: String) throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pasted = ctrl.appendRouteTokensWithCifp(RouteAsciiInput.words(from: text), onto: [])
+        #expect(pasted.unresolved.isEmpty)
+        var route: [FlightPlanWaypoint] = []
+        #expect(type(text + " ", into: &route, ctrl) == "")
+        #expect(route.map(\.ident) == pasted.updated.map(\.ident))
+    }
+
+    @Test("A point picked after a departure or an airway ends it", arguments: [
+        ("KSFO", "TRUKN2", "ORRCA"), ("KEWR SBJ", "V3", "MXE"),
+    ])
+    func pickedPoint(_ before: String, _ word: String, _ end: String) throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var route: [FlightPlanWaypoint] = []
+        #expect(type("\(before) \(word) ", into: &route, ctrl) == "\(word) ")
+        let pasted = ctrl.appendRouteTokensWithCifp([word, end], onto: route).updated
+        let point = try #require(pasted.last)
+        let picked = ctrl.insertPickedPoint(point, after: [word], into: route, at: route.count)
+        #expect(picked.unresolved.isEmpty)
+        #expect(picked.route.map(\.ident) == pasted.map(\.ident))
+        #expect(picked.route.count > route.count + 1)
+
+        // The word does not lead to another point, which is added alone.
+        let other = try #require(ctrl.appendRouteTokensWithCifp(["KORD"], onto: []).updated.first)
+        let apart = ctrl.insertPickedPoint(other, after: ["XYZZY"], into: route, at: route.count)
+        #expect(apart.unresolved == ["XYZZY"])
+        #expect(apart.route.map(\.ident) == route.map(\.ident) + ["KORD"])
+    }
+
+    @Test("A departure typed word by word flies the same points as a pasted one")
+    func typedDeparture() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sid = try #require(ctrl.availableCifpProcedures(forAirport: "KSFO", kind: .sid).first {
+            $0.enrouteOrFeederTransitions.count > 1 && $0.transitions.allSatisfy { $0.phase != 1 }
+        })
+        let exit = try #require(sid.enrouteOrFeederTransitions.first).ident
+        let words = ["KSFO", sid.procedureIdent, exit, "KORD"]
+        let pasted = ctrl.appendRouteTokensWithCifp(words, onto: []).updated
+        #expect(pasted.count > 3)
+
+        // The field reads every word at its space, and keeps one that is not read for the next word.
+        var route: [FlightPlanWaypoint] = []
+        var kept: [String] = []
+        for word in words {
+            let read = ctrl.insertRouteTokens(kept + [word], into: route, at: route.count)
+            (route, kept) = (read.route, read.unresolved)
+            #expect(kept == (word == sid.procedureIdent ? [word] : []))
+        }
+        #expect(route.map(\.ident) == pasted.map(\.ident))
+
+        let later = ctrl.appendRouteTokensWithCifp(["KSFO", exit, "KORD"], onto: []).updated
+        for place in 0 ... later.count {
+            let read = ctrl.insertRouteTokens([sid.procedureIdent], into: later, at: place)
+            #expect(read.route.map(\.ident) == pasted.map(\.ident))
+        }
     }
 
     @Test("A filed route keeps its changes at the ends of procedures")

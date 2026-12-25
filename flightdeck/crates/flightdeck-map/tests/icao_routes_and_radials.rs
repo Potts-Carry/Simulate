@@ -4,7 +4,6 @@
 use flightbag_core::waypoints::{
     KIND_AIRPORT, KIND_VOR, KIND_VORDME, KIND_VORTAC, SIMWPT02_MAGIC, SIMWPT02_VERSION, SimWptIndex,
 };
-use flightdeck_link::planet::PlanetaryReference;
 use flightdeck_map::cifp::{CifpDatabase, tokenize_route_tokens};
 use flightdeck_map::flight_plan::{
     FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState, FlightPlanWaypoint,
@@ -13,6 +12,7 @@ use flightdeck_map::flight_plan::{
     reduce,
 };
 use flightdeck_map::navdata::search::{parse_coordinate_or_pbd, search_nav_candidates};
+use flightdeck_ownship::planet::PlanetaryReference;
 use serde_json::Value;
 
 fn push_simwpt02_row(out: &mut Vec<u8>, row: &(&str, u8, f64, f64, Option<i16>)) {

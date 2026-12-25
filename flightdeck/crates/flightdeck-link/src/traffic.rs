@@ -10,11 +10,11 @@ mod smoothing;
 mod target;
 
 use crate::connext::nmea::ConnextTrafficTarget;
-use crate::error::FlightDeckError;
 use crate::gdl90::Gdl90ParticipantReport;
-use crate::planet::PlanetaryReference;
-use crate::telemetry::{FEET_TO_METRES, OwnshipIdentity, OwnshipState};
 use dedup::{SourceLedger, deduplicate_candidates};
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{FEET_TO_METRES, OwnshipIdentity, OwnshipState};
 use indicate_instrument_hud::TargetPicture;
 use ownship_icao::{build_participant_observation, tuned_engine_config, us_n_number_to_icao24};
 pub use phase::{

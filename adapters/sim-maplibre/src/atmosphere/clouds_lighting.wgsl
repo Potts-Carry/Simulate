@@ -18,14 +18,17 @@ fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: 
     let growth = select(2.85, select(2.19, 3.30, rotating), high);
     let spread = mix(0.03, 0.10, smoothstep(100.0, 700.0, distance));
     // Light wanders a hundred metres through a cloud before it leaves, so buds smaller than
-    // that hardly darken the creases between them. From afar their shadows look like pits.
-    let shown = detail * select(mix(0.75, 0.0, smoothstep(1500.0, 6000.0, distance)), 1.0, rotating);
+    // that hardly darken the creases between them. From afar their shadows look like pits, so
+    // probe a wider part of the cloud there.
+    let away = smoothstep(1500.0, 6000.0, distance);
+    let shown = detail * select(mix(0.75, 0.0, away), 1.0, rotating);
+    let blur = select(60.0 * away, 0.0, rotating);
     for (var i = 0u; i < count; i++) {
         if (i == tail) { dt *= detail; }
         let phase = sample_phase(jitter, i, 0.5698403);
         let along = t + dt * (0.485 + spread * (phase - 0.5));
         let s = along + select(0.0, gap.y, along >= gap.x);
-        let cone = max(width * 0.95, dt * 0.48);
+        let cone = max(max(width * 0.95, dt * 0.48), blur);
         let sample = volume_sample(p + sun * s, cone, select(0.0, shown, i < 4u));
         let depth = sample.x * dt;
         // Far shadow samples subtend a cone. A single dense hit in a
@@ -146,11 +149,16 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     return Illumination(sun, direct, mixed, bounce, ground, interior, air, far_air, phase, beam, glow, back, day, haze);
 }
 
-// Only the lower atmosphere contributes appreciable haze to the
-// sightline from a high-altitude observer.
-fn haze_column() -> f32 {
+// Share of the haze at the ground that lies on the way to a cloud at `altitude`. Haze thins
+// out with height, as `aerial_transmittance` has it for the land, so from high up far clouds
+// stay white. In mist and rain the whole lower air is thick.
+fn haze_column(altitude: f32) -> f32 {
     let alt = u_atmo.observer_and_time.x;
-    return min(1.0, 7600.0 / max(alt, 1.0)) * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt));
+    let mist = min(1.0, 7600.0 / max(alt, 1.0)) * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt));
+    let h = 0.001 * max(vec2<f32>(alt, altitude), vec2<f32>(0.0));
+    // `cloud_haze` already takes this mean for an eye below the clouds.
+    let clear = (0.44 * density_column(h.x, h.y, MIE_SCALE_KM) + 0.56 * density_column(h.x, h.y, 3.2)) / 0.52;
+    return mix(clear, mist, mist_weight());
 }
 
 struct EyeLight {
@@ -178,17 +186,18 @@ fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: v
         / (max(0.08, sun.z) * eye.z));
     let visible = 1.0 - smoothstep(0.75, 1.065, length(aperture));
     let shoulder = 0.30 + 0.99 * smoothstep(0.25, 0.73, h);
-    // The top of the canopy sees the sun even above a shaded recess.
+    // The top of the canopy sees the sun even above a shaded recess. The light of the wall
+    // stays in the eye, or the rim would glow.
     let overhead = smoothstep(0.3, 0.8, -p.z / max(distance, 1.0));
-    inner *= 1.0 - m.w * overhead * smoothstep(0.55, 0.87, h);
+    inner *= 1.0 - m.w * max(overhead * smoothstep(0.55, 0.87, h), smoothstep(0.70, 0.88, h));
     let shade = mix(0.18, 1.0, m.w);
     let open_sky = mix(1.0, shade * mix(0.025, 1.0, visible), inner);
     let projected = dot(spot, sun.xy);
     let facing = projected / max(x, 0.01);
     let sunlit = smoothstep(-0.02, 0.68, 0.55 * h * sun.z - facing);
-    let crown = smoothstep(0.81, 0.89, h) * smoothstep(0.0, 0.42, sun.z);
     let exposure = 0.353 + 1.52 * exp(-0.58 * tau);
-    let wall_light = m.w * inner * (shoulder * (0.032 + 1.95 * sunlit * exposure) + 1.34 * crown);
+    let below_top = 1.0 - smoothstep(0.68, 0.88, h);
+    let wall_light = m.w * inner * below_top * shoulder * (0.032 + 1.95 * sunlit * exposure);
     // The wall opposite the sun lights the adjacent low clouds. Use the
     // signed offset so the two sides meet smoothly at the eye centre.
     let bounce = 0.023 + 0.09 * smoothstep(-0.41, 0.54, -projected);
@@ -286,7 +295,7 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     let lower = 1.0 - smoothstep(2500.0, 9200.0, altitude);
     // Sinking air keeps the eye dry and clear above the spray near the sea.
     let spray = 1.0 - inner * mix(0.55, 0.12, lower);
-    let fade = exp(-light.haze * distance * haze_column() * spray);
+    let fade = exp(-light.haze * distance * haze_column(altitude) * spray);
     // Air scatters blue out of a long sightline first, so far clouds turn warm and pale.
     let molecules = RAYLEIGH_SCATTER_KM * distance * 0.001
         * density_column(max(u_atmo.observer_and_time.x * 0.001, 0.0), altitude * 0.001, RAYLEIGH_SCALE_KM);

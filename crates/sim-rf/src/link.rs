@@ -6,7 +6,7 @@ use world_propagation::{
     Frequency, Ground, Loss, PathLoss, Polarisation, ProfilePoint, SPEED_OF_LIGHT_M_S, Signal,
 };
 
-use crate::{GroundTrack, RfError, RfScene, to_db};
+use crate::{Band, GroundTrack, RfError, RfScene, from_db, to_db};
 
 #[cfg(test)]
 mod tests;
@@ -66,7 +66,7 @@ impl Antenna {
     }
 
     /// The antenna itself, as far as the chart knows.
-    fn position(&self) -> Geodetic {
+    pub(crate) fn position(&self) -> Geodetic {
         match *self {
             Self::Mast { foot, height_m } => Geodetic {
                 height_m: foot.height_m + height_m,
@@ -154,14 +154,52 @@ pub struct LinkBudget {
     pub radiated_dbm: f64,
     /// Weakest signal the receiver makes use of, at an isotropic antenna, dBm.
     pub weakest_dbm: f64,
+    /// Width of the band the receiver is open to around the carrier, hertz.
+    pub bandwidth_hz: f64,
+    /// How far the signal has to stand over everything else in that band, dB.
+    pub lead_db: f64,
 }
 
 impl LinkBudget {
     /// Power to spare at the receiver, dB. It is negative where nothing gets through.
     ///
-    /// The terrain is left out of a link that empty space already takes `hopeless_db` or more
-    /// too much from, since looking at it could only make that worse.
+    /// Other transmitters in the band raise the weakest signal of use: far below the
+    /// receiver's own floor they do nothing, far above it the signal must lead them by
+    /// [`lead_db`](Self::lead_db). The terrain and the others are left out of a link that lacks
+    /// `hopeless_db` or more without them, since they could only make that worse.
     pub fn margin_db(
+        &self,
+        scene: RfScene<'_>,
+        from: &Antenna,
+        to: &Antenna,
+        hopeless_db: f64,
+    ) -> Result<f64, RfError> {
+        let margin_db = self.quiet_margin_db(scene, from, to, hopeless_db)?;
+        if margin_db <= -hopeless_db {
+            return Ok(margin_db);
+        }
+        Ok(margin_db - self.jammed_db(scene, to)?)
+    }
+
+    /// Power to spare, dB, on the worse way of an exchange between two sets alike. The path is
+    /// the same there and back; what else each end hears is not.
+    pub fn exchange_margin_db(
+        &self,
+        scene: RfScene<'_>,
+        one: &Antenna,
+        other: &Antenna,
+        hopeless_db: f64,
+    ) -> Result<f64, RfError> {
+        let margin_db = self.quiet_margin_db(scene, one, other, hopeless_db)?;
+        if margin_db <= -hopeless_db {
+            return Ok(margin_db);
+        }
+        let jammed_db = self.jammed_db(scene, one)?;
+        Ok(margin_db - jammed_db.max(self.jammed_db(scene, other)?))
+    }
+
+    /// Power to spare, dB, with nobody else on the air.
+    fn quiet_margin_db(
         &self,
         scene: RfScene<'_>,
         from: &Antenna,
@@ -175,5 +213,17 @@ impl LinkBudget {
             return Ok(empty_db);
         }
         Ok(empty_db - terrain_loss_db(scene, from, to, self.frequency_hz)?)
+    }
+
+    /// By how much other transmitters raise the weakest signal the receiver at `to` can use,
+    /// dB.
+    fn jammed_db(&self, scene: RfScene<'_>, to: &Antenna) -> Result<f64, RfError> {
+        let band = Band {
+            center_hz: self.frequency_hz,
+            width_hz: self.bandwidth_hz,
+        };
+        let floor_dbm = self.weakest_dbm - self.lead_db;
+        let others_mw = scene.interference_mw(to, &band, floor_dbm, 0.0, |_| 0.0)?;
+        Ok(to_db(1.0 + others_mw / from_db(floor_dbm)))
     }
 }

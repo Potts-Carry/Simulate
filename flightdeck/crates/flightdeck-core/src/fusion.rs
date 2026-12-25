@@ -17,8 +17,8 @@ mod smoothing;
 
 use self::math::{MountMatrix, Quat64, Vec3};
 use self::smoothing::LiveKinematicSmoother;
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
 use world_core::DecimalYear;
 
 const GRAVITY_MPS2: f64 = 9.806_65;

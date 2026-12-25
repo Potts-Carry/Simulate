@@ -10,7 +10,7 @@ use crate::airspace::barrier::{
 use crate::airspace::catalog::circle_polygon;
 use crate::airspace::{AirspaceClassStyle, AirspaceRenderVolume};
 use flightbag_core::{AirspacePolygon, AirspaceVolume, AltitudeDatum};
-use flightdeck_link::telemetry::FEET_TO_METRES;
+use flightdeck_ownship::telemetry::FEET_TO_METRES;
 use seam::{ExtrudePart, TileSeamBounds, is_on_tile_seam, parse_mvt_sector_tag};
 use world_core::{DecimalYear, GeodeticPosition, LocalTangentPlane};
 use world_notices::{LateralShape, NoticeAltitude, TfrNotice};

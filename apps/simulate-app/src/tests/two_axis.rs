@@ -13,7 +13,7 @@ use sim_avionics_bay::{
     RoutePoint, ServoDemand, Tail,
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
-use sim_geo::{Geodetic, LocalFrame, ecef_to_geodetic};
+use sim_geo::Geodetic;
 use sim_navaids::{NavReceiver, Reception, RunwayInUse};
 
 use crate::world_surface::WorldSurfaceHandle;
@@ -45,6 +45,9 @@ pub(crate) struct Seen {
     pub(crate) runway: Option<RunwayInUse>,
     /// Nobody held the elevation surface while the set was reading.
     pub(crate) surface_free: bool,
+    pub(crate) fix_present: bool,
+    pub(crate) satellites_in_view: usize,
+    pub(crate) satellites_sought: usize,
 }
 
 /// Everything the set knows, to compare two of them by.
@@ -180,12 +183,42 @@ impl TwoAxis {
     }
 
     fn look(&mut self, readings: &Readings<'_>) -> Seen {
-        let place = ecef_to_geodetic(readings.solution.position_ecef);
-        let frame = LocalFrame::at(&place);
-        let nose = frame.ecef_to_ned_vector(readings.solution.attitude * DVec3::X);
-        let velocity = frame.ecef_to_ned_vector(readings.solution.velocity_ecef);
-        let altitude_m = place.height_m - sim_geo::egm96_undulation_m(place.lat_rad, place.lon_rad);
-        let ground_m = self.ground.height_msl_m(&place);
+        let receiver = readings.receivers.first();
+        let satellites = receiver.map_or(&[][..], |set| set.satellites);
+        let satellites_in_view = satellites.len();
+        let satellites_sought = satellites
+            .iter()
+            .filter(|sat| sat.cn0_db_hz.is_none())
+            .count();
+        let fix = receiver.and_then(|set| set.fix);
+        let last = self.state.seen.as_ref();
+        let nose = readings.attitude * DVec3::X;
+        let (altitude_m, climb_m_s, ground_m, place, heading_deg) = match fix {
+            Some(fix) => {
+                let place = fix.position;
+                let east_rad = sim_indicate::magnetic_variation_rad(place).unwrap_or(0.0);
+                let altitude_m =
+                    place.height_m - sim_geo::egm96_undulation_m(place.lat_rad, place.lon_rad);
+                let ground_m = self.ground.height_msl_m(&place);
+                let heading_deg = (nose.y.atan2(nose.x) + east_rad)
+                    .to_degrees()
+                    .rem_euclid(360.0);
+                (
+                    altitude_m,
+                    -fix.velocity_ned_m_s.z,
+                    ground_m,
+                    Some(place),
+                    heading_deg,
+                )
+            }
+            None => (
+                last.map_or(0.0, |s| s.altitude_m),
+                last.map_or(0.0, |s| s.climb_m_s),
+                None,
+                None,
+                nose.y.atan2(nose.x).to_degrees().rem_euclid(360.0),
+            ),
+        };
         let station = self
             .receiver
             .listen(TUNED_KHZ, &readings.antenna, readings.around)
@@ -194,18 +227,18 @@ impl TwoAxis {
         let surface_free = surface.as_ref().is_none_or(WorldSurfaceHandle::is_free);
         let state = &mut self.state;
         if state.follows_route
-            && let Some(to) = state.route.get(state.active)
+            && let (Some(place), Some(to)) = (place.as_ref(), state.route.get(state.active))
         {
-            let (bearing_deg, away_m) = toward(&place, to);
+            let (bearing_deg, away_m) = toward(place, to);
             state.selected_deg = bearing_deg;
             if away_m < REACHED_M && state.active + 1 < state.route.len() {
                 state.active += 1;
             }
         }
         Seen {
-            heading_deg: nose.y.atan2(nose.x).to_degrees().rem_euclid(360.0),
+            heading_deg,
             altitude_m,
-            climb_m_s: -velocity.z,
+            climb_m_s,
             airspeed_m_s: readings.air.map(|air| air.indicated_m_s),
             temperature_k: readings.air.and_then(|air| air.temperature_k),
             above_ground_m: ground_m.map(|ground_m| altitude_m - ground_m),
@@ -214,10 +247,15 @@ impl TwoAxis {
                 .iter()
                 .map(|other| (other.ident.clone(), other.age_s))
                 .collect(),
-            servos_ready: readings.servos.ready,
+            servos_ready: [readings.servos.roll, readings.servos.pitch]
+                .iter()
+                .all(|servo| servo.is_some_and(|servo| servo.ready)),
             station,
             runway: readings.antenna.runway,
             surface_free,
+            fix_present: fix.is_some(),
+            satellites_in_view,
+            satellites_sought,
         }
     }
 

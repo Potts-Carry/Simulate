@@ -42,6 +42,7 @@ pub(crate) mod page_panels;
 #[cfg(not(target_arch = "wasm32"))]
 mod panel_bridge;
 mod pointer;
+mod radio_hint;
 mod remote_x500;
 pub(crate) mod surface_scale;
 mod touch;
@@ -447,9 +448,7 @@ impl ApplicationHandler<AppEvent> for FlightApp {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => {
-                self.apply_window_resize(size.width, size.height);
-            }
+            WindowEvent::Resized(size) => self.apply_window_resize(size.width, size.height),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.sync_window_surface();
                 info!(scale_factor, "display scale factor changed");

@@ -3,8 +3,8 @@
 use sim_atmosphere::{AtmosphereField, AtmosphereSample};
 use sim_geo::{Geodetic, UtcTime};
 
-use crate::RfError;
 use crate::surface::{RadarSurface, SurfaceKind, SurfacePatch, sea_state_from_wind};
+use crate::{Emitter, RfError};
 
 /// Height the wind that raises the sea is read at, metres above the water.
 const SEA_WIND_HEIGHT_M: f64 = 10.0;
@@ -16,6 +16,8 @@ pub struct RfScene<'a> {
     pub air: &'a dyn AtmosphereField,
     /// The ground below.
     pub surface: &'a dyn RadarSurface,
+    /// The transmitters that a receiver may pick up without having asked for them.
+    pub emitters: &'a [Emitter],
     /// Time the air is read at.
     pub utc: UtcTime,
 }

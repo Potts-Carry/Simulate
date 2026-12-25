@@ -192,6 +192,8 @@ pub enum MenuCommand {
     StepWeatherParam(WeatherParamId, Step),
     /// Turn a control on the storm radars' panels one click.
     TurnRadarKnob(RadarKnob, Step),
+    /// Set up the next or the previous kind of jammer ahead of the aircraft.
+    StepJammer(Step),
     /// Step the ATC tower / instructor runway lighting override (`Auto`/`Off`/`Step 1..=5`).
     TowerLighting(Step),
     /// Press cockpit COM1 PTT once for FAA AIM 2-1-8 Pilot-Controlled Lighting.
@@ -344,6 +346,8 @@ pub enum WidgetId {
     WeatherParam(WeatherParamId, Step),
     /// A storm radar control's buttons.
     Radar(RadarKnob, Step),
+    /// The buttons that set up a jammer.
+    Jammer(Step),
     /// Tower / instructor runway lighting intensity override arrows.
     TowerLighting(Step),
     /// Key COM1 PTT click for Pilot-Controlled Lighting.
@@ -401,6 +405,7 @@ impl WidgetId {
             Self::WeatherRepellent => MenuCommand::ToggleRainRepellent,
             Self::WeatherParam(param, step) => MenuCommand::StepWeatherParam(param, step),
             Self::Radar(knob, step) => MenuCommand::TurnRadarKnob(knob, step),
+            Self::Jammer(step) => MenuCommand::StepJammer(step),
             Self::TowerLighting(step) => MenuCommand::TowerLighting(step),
             Self::KeyPclPtt => MenuCommand::KeyPclPtt,
             Self::TuneCom1Pcl => MenuCommand::TuneCom1Pcl,

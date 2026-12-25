@@ -1,10 +1,8 @@
-//! Explicit celestial body ellipsoid, vertical datum, gravity, local ENU geodesy, and sky
-//! ephemeris declarations for the flight deck.
+//! Explicit celestial body ellipsoid, vertical datum, gravity, local ENU geodesy and magnetic
+//! variation for the flight deck.
 
 mod geodesy;
-mod inertial;
-/// Ephemeris-driven Sun, Moon, atmosphere, and Johnson-V starfield evaluation per body.
-pub mod sky;
+mod geomagnetism;
 
 use flightbag::VerticalDatum;
 use glam::DVec3;
@@ -14,7 +12,7 @@ pub use geodesy::{
     BodyEllipsoid, Geodetic, LocalFrame, VerticalDatumKind, ecef_to_geodetic, geodetic_to_ecef,
     undulation_m as egm96_undulation_m,
 };
-pub use sky::{STAR_PACKED_STRIDE_F32, SkyEvaluator, SkySnapshot};
+pub use geomagnetism::earth_mag_var_east_deg;
 
 /// Canonical `maplibre` spherical globe radius for `WGS-84` Earth (`m`), matching `sim_maplibre`.
 pub const EARTH_RENDER_RADIUS_M: f64 = 6_371_008.8;

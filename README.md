@@ -89,10 +89,11 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-scenario` | `crates/sim-scenario` | Deterministic scripted scenarios and the simulation supervisor |
 | `sim-airspace` | `crates/sim-airspace` | [Forkable multi-aircraft research testbed](book/src/airspace.md) with shared pads, policy rollouts and replay |
 | `sim-oms` | `crates/sim-oms` | [OMS Standard v2.5 state machines, UCI contracts, CAL bus, VCRM, and hardware-resource fabric](book/src/oms-and-hardware-fabric.md) |
-| `sim-rf` | `crates/sim-rf` | Radio physics every set shares: antennas, paths over a bent Earth, rain, sea and land echoes, receiver noise |
+| `sim-rf` | `crates/sim-rf` | Radio physics every set shares: antennas, paths over a bent Earth, rain, sea and land echoes, receiver noise, interference emitters, and passive direction finding / triangulation |
 | `sim-radar` | `crates/sim-radar` | Airborne radars: rain, sea and terrain echoes painted one ray at a time, wind from a two-beam tail Doppler radar, the screens that show them, and a radio altimeter |
 | `sim-navaids` | `crates/sim-navaids` | Navigation receivers: VOR, localizer, glide slope, DME, direction finder and marker beacons, over real terrain and a fixed list of stations |
 | `sim-transponder` | `crates/sim-transponder` | Radars that interrogate, the transponder that answers them, and the receiver that hears the positions other aircraft broadcast |
+| `sim-gnss` | `crates/sim-gnss` | Satellite navigation receiver tracking the published 27 GPS slots under interference, with loss, reacquisition, accuracy and protection limits |
 | `sim-emso` | `crates/sim-emso` | Sans-IO radar, ESM, jamming, SAIF aperture arbitration, and GNSS impairment hooks |
 | `sim-effects` | `crates/sim-effects` | Deterministic engagement kinematics, subsystem damage mapped to OMS state machines, and BDA reports |
 | `sim-logistics` | `crates/sim-logistics` | Sans-IO fuel, battery, ordnance, electrical power, and thermal-budget resource ledger |
@@ -108,8 +109,9 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `flightdeck-briefing` | `flightdeck/crates/flightdeck-briefing` | Deterministic NGB weather briefing parser, §5.7 severity grader, runway/GeoJSON anchoring, and tour validation |
 | `aircraft-registry` | `flightdeck/crates/aircraft-registry` | Aircraft tail-number prefix classification (US N-numbers, German civil/Bundeswehr, ICAO Annex 7) and FAA registry parsing |
 | `icao-fpl` | `flightdeck/crates/icao-fpl` | Standalone AGPL-3.0-or-later ICAO flight plan model, user-bound pilot/vehicle store, lifecycle state machine, exchange codecs, and headless EFB ViewModels |
-| `flightdeck-link` | `flightdeck/crates/flightdeck-link` | Garmin Connext, GDL-90, ForeFlight UDP/TCP panel links, multi-body geodesy/sky, and world-surveillance traffic fusion |
+| `flightdeck-link` | `flightdeck/crates/flightdeck-link` | Garmin Connext, GDL-90, ForeFlight UDP/TCP panel links, the sky over a planetary body, and world-surveillance traffic fusion |
 | `flightdeck-map` | `flightdeck/crates/flightdeck-map` | EFB aeronautical navdata symbology, SDF sprites, runway GeoJSON/markings, 3D airspace extrusion, terrain overlays, and route editing |
+| `flightdeck-ownship` | `flightdeck/crates/flightdeck-ownship` | The planet under the aircraft, the state of the own ship over it, and the error type of the flight deck crates |
 | `flightdeck-notam` | `flightdeck/crates/flightdeck-notam` | Pure-Rust NOTAM/TFR/Briefing deduplication, multi-source fusion, tombstones, sync planner, and 2D/3D projections |
 | `flightdeck-pilotage` | `flightdeck/crates/flightdeck-pilotage` | Thin EFB-to-Pilotage GCS adapter for multi-vehicle monitoring and fenced single-vehicle control leases |
 | `flightdeck-planning` | `flightdeck/crates/flightdeck-planning` | Preflight planning: winds aloft from GRIB2, wind-corrected nav log and fuel, terminal forecasts and advisories at ETA, airspace and terrain checks, and weather requests |

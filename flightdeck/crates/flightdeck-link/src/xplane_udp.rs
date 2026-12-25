@@ -6,7 +6,7 @@
 //! SimBridge) emit `XGPS` / `XATT` / `XTRAFFIC` alongside or instead of GDL-90 (`:4000`).
 
 use crate::gdl90::Gdl90ParticipantReport;
-use crate::telemetry::{OwnshipState, TelemetryGroup};
+use flightdeck_ownship::telemetry::{OwnshipState, TelemetryGroup};
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 /// Standard X-Plane / ForeFlight LAN UDP listener port (`XGPS` / `XATT` / `XTRA`).

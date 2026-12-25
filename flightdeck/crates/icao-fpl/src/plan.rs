@@ -2,6 +2,7 @@
 
 pub mod ats_message;
 mod changes;
+pub mod dc_frz_call;
 pub mod extensions;
 pub mod merge;
 pub mod standby;
@@ -25,6 +26,7 @@ use crate::vehicle::{
 };
 
 pub use ats_message::AtsFlightPlanMessage;
+pub use dc_frz_call::DcFrzCall;
 pub use extensions::{
     AlternateRoutePlan, ExactPosition, PlanNavExtensions, PlanSlotId, ProcedureIntent,
     RouteSlotSpec, WaypointNavOverride,
@@ -325,6 +327,9 @@ pub struct FlightPlanRecord {
     /// Non-ICAO FMS/navigation metadata persisted alongside this record.
     #[serde(default)]
     pub nav_extensions: PlanNavExtensions,
+    /// What the pilot has told Washington Center about a plan that enters the DC FRZ.
+    #[serde(default)]
+    pub dc_frz_call: Option<DcFrzCall>,
     /// Filing lifecycle state (`Draft` or `Filed(FiledPlanMeta)`).
     pub filing: FilingState,
     /// Creation timestamp (UTC UNIX seconds).
@@ -353,6 +358,7 @@ impl FlightPlanRecord {
             alternate_1_route: None,
             alternate_2_route: None,
             nav_extensions: PlanNavExtensions::default(),
+            dc_frz_call: None,
             filing: FilingState::Draft,
             created_at_unix: now_unix,
             updated_at_unix: now_unix,

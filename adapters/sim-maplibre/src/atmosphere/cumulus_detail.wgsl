@@ -48,8 +48,8 @@ fn cumulus_bend(q: vec3<f32>) -> vec3<f32> {
 }
 
 // Share of a distant cloud that still stands out from the haze in front of it.
-fn cumulus_contrast(distance_m: f32) -> f32 {
-    let clear = exp(-cloud_haze(mist_weight()) * haze_column() * distance_m);
+fn cumulus_contrast(distance_m: f32, altitude: f32) -> f32 {
+    let clear = exp(-cloud_haze(mist_weight()) * haze_column(altitude) * distance_m);
     return smoothstep(0.008, 0.05, clear) * (1.0 - smoothstep(72000.0, 88000.0, distance_m));
 }
 
@@ -65,7 +65,7 @@ fn cumulus_parcel(p: vec3<f32>, q: vec3<f32>, up_m: f32, h: f32, width: f32, det
     }
     let cloud = cumulus_shape(p + vec3<f32>(bend.xy, 0.0), up_m + bend.z, width);
     parcel.shape = cloud.x;
-    parcel.water = mix(0.25, 1.0, cloud.y) * cumulus_contrast(length(p));
+    parcel.water = mix(0.25, 1.0, cloud.y) * cumulus_contrast(length(p), cloud_height(p));
     if (detail <= 0.0 || cloud.x <= -BUD_REACH || cloud.x >= BUD_DEPTH) { return parcel; }
     // Air rises in some places, mostly near the top, and gives the cloud a firm face with
     // strong buds. Elsewhere it mixes with dry air, and the edge is soft, thin and smooth.

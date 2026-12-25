@@ -191,6 +191,7 @@ targets:
       - package: FlightDeckKit
         product: FlightDeckKit
       - sdk: ExternalAccessory.framework
+      - sdk: MessageUI.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
       - sdk: PDFKit.framework

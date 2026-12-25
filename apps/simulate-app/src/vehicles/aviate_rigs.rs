@@ -22,13 +22,14 @@ use crate::{
     error::AppSimError, weather_rig::SharedWeatherField, world_surface::WorldSurfaceHandle,
 };
 use datalink::Datalink;
-use plant::{
-    GimbalState, RemoteMode, clamp_vel_lead, position_command, remote_guidance_cmd,
-    velocity_command,
-};
+use guidance::update_x500_guidance;
+use plant::{GimbalState, RemoteMode};
+use satellites::Satellites;
 
 mod datalink;
+mod guidance;
 mod plant;
+mod satellites;
 #[cfg(test)]
 mod tests;
 
@@ -61,9 +62,12 @@ pub struct AviateX500Rig {
     hold_ned_m: [f32; 3],
     holding_position: bool,
     yaw_rad: f32,
+    /// Thrust added so far to hold a climb rate by the barometer alone.
+    climb_trim: f32,
     remote: RemoteMode,
     gimbal: GimbalState,
     datalink: Datalink,
+    satellites: Satellites,
     last_rotor_speeds_rad_s: [f64; 4],
     seq: u32,
 }
@@ -144,9 +148,11 @@ pub(super) fn build_aviate_x500_with_ground(
         hold_ned_m: [0.0, 0.0, 0.0],
         holding_position: true,
         yaw_rad: wrap_pi_f32(heading_rad as f32),
+        climb_trim: 0.0,
         remote: RemoteMode::None,
         gimbal: GimbalState::default(),
         datalink: Datalink::new(origin),
+        satellites: Satellites::default(),
         last_rotor_speeds_rad_s: [0.0; 4],
         seq: 0,
     })
@@ -155,92 +161,6 @@ pub(super) fn build_aviate_x500_with_ground(
 fn wrap_pi_f32(angle_rad: f32) -> f32 {
     use std::f32::consts::{PI, TAU};
     (angle_rad + PI).rem_euclid(TAU) - PI
-}
-
-fn x500_stick_velocity_ned(
-    rig: &AviateX500Rig,
-    controls: ControlInputs,
-    cur_vel_ned: DVec3,
-) -> ([f32; 3], bool) {
-    let raw_fwd = (-controls.pitch as f32) * X500_XY_SPEED_M_S;
-    let raw_right = (controls.roll as f32) * X500_XY_SPEED_M_S;
-    let horiz = raw_fwd.hypot(raw_right);
-    let scale = if horiz > X500_XY_SPEED_M_S {
-        X500_XY_SPEED_M_S / horiz
-    } else {
-        1.0
-    };
-    let (fwd_cmd, right_cmd) = (raw_fwd * scale, raw_right * scale);
-    let nose_ned = rig
-        .origin_frame
-        .ecef_to_ned_vector(rig.body.output().attitude * DVec3::X);
-    let nose_horiz = nose_ned.x.hypot(nose_ned.y);
-    let (cos_h, sin_h) = if nose_horiz > 1e-3 {
-        (
-            (nose_ned.x / nose_horiz) as f32,
-            (nose_ned.y / nose_horiz) as f32,
-        )
-    } else {
-        let (s, c) = rig.yaw_rad.sin_cos();
-        (c, s)
-    };
-    let vn_des = fwd_cmd * cos_h - right_cmd * sin_h;
-    let ve_des = fwd_cmd * sin_h + right_cmd * cos_h;
-    let (vn, ve) = clamp_vel_lead(
-        cur_vel_ned.x as f32,
-        cur_vel_ned.y as f32,
-        vn_des,
-        ve_des,
-        X500_MAX_VEL_LEAD_M_S,
-    );
-    let vd = if (controls.throttle - 0.5).abs() < 0.04 {
-        0.0
-    } else {
-        ((0.5 - controls.throttle) * 2.0 * f64::from(X500_CLIMB_SPEED_M_S)) as f32
-    };
-    let stick_active = fwd_cmd.abs() > 0.05 || right_cmd.abs() > 0.05 || vd.abs() > 0.05;
-    ([vn, ve, vd], stick_active)
-}
-
-fn update_x500_guidance(rig: &mut AviateX500Rig, controls: ControlInputs) {
-    let dt = X500_PERIOD.as_seconds() as f32;
-    let est = rig
-        .runner
-        .estimated_state()
-        .unwrap_or_else(|| rig.body.output());
-    let pos_ned = rig
-        .origin_frame
-        .ecef_to_ned_vector(est.position_ecef - rig.origin_ecef);
-    let vel_ned = rig.origin_frame.ecef_to_ned_vector(est.velocity_ecef);
-    let current_pos_ned = [pos_ned.x as f32, pos_ned.y as f32, pos_ned.z as f32];
-    let tick = rig.seq;
-    rig.seq = rig.seq.wrapping_add(1);
-    let seq = rig.seq;
-
-    let cmd = if rig.remote != RemoteMode::None {
-        remote_guidance_cmd(rig, current_pos_ned, vel_ned, tick, seq, dt)
-    } else {
-        rig.yaw_rad = wrap_pi_f32(rig.yaw_rad + (controls.yaw as f32) * X500_YAW_RATE_RAD_S * dt);
-        let ([vn, ve, vd], stick_active) = x500_stick_velocity_ned(rig, controls, vel_ned);
-        if stick_active || (vel_ned.length() as f32) > X500_HOLD_SPEED_M_S {
-            let entered = rig.holding_position;
-            rig.holding_position = false;
-            rig.hold_ned_m = current_pos_ned;
-            (entered || tick.is_multiple_of(2))
-                .then(|| velocity_command([vn, ve, vd], rig.yaw_rad, seq))
-        } else {
-            let latched = !rig.holding_position;
-            if latched {
-                rig.hold_ned_m = current_pos_ned;
-                rig.holding_position = true;
-            }
-            (latched || tick.is_multiple_of(8))
-                .then(|| position_command(rig.hold_ned_m, rig.yaw_rad, seq))
-        }
-    };
-    if let Some(command) = cmd {
-        rig.runner.send_command(command);
-    }
 }
 
 pub(super) fn step_aviate_x500(
@@ -385,9 +305,11 @@ pub struct X500Snapshot {
     hold_ned_m: [f32; 3],
     holding_position: bool,
     yaw_rad: f32,
+    climb_trim: f32,
     remote: RemoteMode,
     gimbal: GimbalState,
     datalink: Datalink,
+    satellites: Satellites,
 }
 
 /// Rewindable state of an [`AviateFixedWingRig`]; the flight controller is rebuilt on restore.
@@ -413,9 +335,11 @@ impl AviateX500Rig {
             hold_ned_m: self.hold_ned_m,
             holding_position: self.holding_position,
             yaw_rad: self.yaw_rad,
+            climb_trim: self.climb_trim,
             remote: self.remote,
             gimbal: self.gimbal,
             datalink: self.datalink,
+            satellites: self.satellites.clone(),
         }
     }
 
@@ -437,6 +361,7 @@ impl AviateX500Rig {
             X500_PERIOD,
             X500_REWIND_WARM_STEPS,
         )?;
+        runner.hear_satellites(snap.satellites.fixed());
         self.runner = runner;
         self.origin = snap.origin;
         self.origin_ecef = BodyEllipsoid::WGS84.geodetic_to_fixed(&snap.origin);
@@ -444,9 +369,11 @@ impl AviateX500Rig {
         self.hold_ned_m = snap.hold_ned_m;
         self.holding_position = snap.holding_position;
         self.yaw_rad = snap.yaw_rad;
+        self.climb_trim = snap.climb_trim;
         self.remote = snap.remote;
         self.gimbal = snap.gimbal;
         self.datalink = snap.datalink;
+        self.satellites = snap.satellites.clone();
         self.seq = 0;
         Ok(())
     }

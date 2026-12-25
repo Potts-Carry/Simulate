@@ -28,7 +28,7 @@ use flightdeck_link::gdl90::{
 use flightdeck_link::panel_bridge::{
     PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, parse_discovery_beacon,
 };
-use flightdeck_link::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, RouteWaypoint, TelemetryGroup};
+use flightdeck_ownship::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, RouteWaypoint, TelemetryGroup};
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 fn sample_route() -> Vec<RouteWaypoint> {

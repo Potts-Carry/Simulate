@@ -3,7 +3,7 @@
 //! serialization for FAA Airport Diagram georeferencing.
 
 use flightbag::{AirportRecord, LandingRunwayGeometry, VerticalDatum};
-use flightdeck_link::planet::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
+use flightdeck_ownship::planet::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 
 /// Appends true-to-scale ground-draped IAC polygon features and EMAS/stopway overruns for
 /// `airport` into the `airport_runways` GeoJSON feature stream.

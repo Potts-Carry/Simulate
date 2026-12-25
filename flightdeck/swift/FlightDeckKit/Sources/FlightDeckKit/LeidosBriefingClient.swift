@@ -366,6 +366,7 @@ public struct LeidosBriefingClient: Sendable {
         _ command: FilingCommand,
         record: FlightPlanRecord,
         authGate: AuthSessionGate,
+        geometry: FplRouteGeometry?,
         settings: BriefingRelaySettings,
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
@@ -376,6 +377,7 @@ public struct LeidosBriefingClient: Sendable {
             wireReq = try FplBridge.prepareWireRequest(
                 command: command,
                 authGate: authGate,
+                geometry: geometry,
                 nowUnix: nowUnix
             )
         } catch let FplBridgeError.rust(code, message) where code == "AuthError" {
@@ -407,6 +409,7 @@ public struct LeidosBriefingClient: Sendable {
     public func fileFlightPlan(
         record: FlightPlanRecord,
         authGate: AuthSessionGate,
+        geometry: FplRouteGeometry?,
         settings: BriefingRelaySettings,
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
@@ -415,6 +418,7 @@ public struct LeidosBriefingClient: Sendable {
             .file(record: record),
             record: record,
             authGate: authGate,
+            geometry: geometry,
             settings: settings,
             authorizer: authorizer,
             nowUnix: nowUnix
@@ -426,6 +430,7 @@ public struct LeidosBriefingClient: Sendable {
         record: FlightPlanRecord,
         action: FilingAction,
         authGate: AuthSessionGate,
+        geometry: FplRouteGeometry?,
         settings: BriefingRelaySettings,
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
@@ -449,6 +454,7 @@ public struct LeidosBriefingClient: Sendable {
             cmd,
             record: record,
             authGate: authGate,
+            geometry: geometry,
             settings: settings,
             authorizer: authorizer,
             nowUnix: nowUnix
@@ -467,6 +473,7 @@ public struct LeidosBriefingClient: Sendable {
             .fetch(record: record),
             record: record,
             authGate: authGate,
+            geometry: nil,
             settings: settings,
             authorizer: authorizer,
             nowUnix: nowUnix

@@ -415,7 +415,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination,
     let count = u32(ceil(budget));
     let near = 1.0 - smoothstep(75.0, 750.0, span.x);
     let curve = step_curve(span.x, length_m, budget, near);
-    let haze = light.haze * haze_column();
+    let haze = light.haze * haze_column(cloud_height(rd * span.x));
     // Translate the lattice as a whole. Covering a full step removes the
     // striping on oblique rays without opening random gaps between samples.
     let offset = (jitter.y - 0.5) / budget;

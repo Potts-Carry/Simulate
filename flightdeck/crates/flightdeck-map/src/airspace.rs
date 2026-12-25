@@ -5,6 +5,7 @@ pub mod barrier;
 pub mod catalog;
 mod extrude;
 mod fir_adiz;
+pub mod frz_route;
 mod height;
 pub mod nms_mirror;
 pub mod pmtiles;
@@ -20,9 +21,9 @@ use crate::airspace::height::resolve_limit_msl_m;
 use flightbag_core::{
     AirspaceClassification, AirspaceVolume, AltitudeDatum, ControlledAirspaceClass,
 };
-use flightdeck_link::error::FlightDeckError;
-use flightdeck_link::planet::PlanetaryReference;
-use flightdeck_link::telemetry::OwnshipState;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_ownship::telemetry::OwnshipState;
 use world_core::{DecimalYear, GeodeticPosition, LocalTangentPlane};
 use world_notices::{AirspaceKey, NoticesStore};
 

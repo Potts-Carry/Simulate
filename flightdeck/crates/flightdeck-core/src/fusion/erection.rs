@@ -2,7 +2,7 @@
 
 use super::math::Vec3;
 use super::{GRAVITY_MPS2, OwnshipSensorFusion};
-use flightdeck_link::telemetry::{OwnshipState, TelemetryGroup};
+use flightdeck_ownship::telemetry::{OwnshipState, TelemetryGroup};
 
 impl OwnshipSensorFusion {
     pub(super) fn resolve_heading_seed(&self, ref_own: &OwnshipState) -> f64 {

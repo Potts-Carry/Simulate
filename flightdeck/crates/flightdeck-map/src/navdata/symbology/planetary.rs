@@ -2,7 +2,7 @@
 
 use super::{AeroChartStyle, ClassifiedNavFeature};
 use crate::navdata::simwpt::NavPointKind;
-use flightdeck_link::planet::{PlanetaryBodyId, PlanetaryReference};
+use flightdeck_ownship::planet::{PlanetaryBodyId, PlanetaryReference};
 
 /// Named landmarks for Moon and Mars when rendering non-Earth planetary globes.
 #[must_use]

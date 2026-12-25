@@ -1515,6 +1515,7 @@ dependencies = [
  "flightdeck-link",
  "flightdeck-map",
  "flightdeck-notam",
+ "flightdeck-ownship",
  "flightdeck-planning",
  "flightdeck-store",
  "glam 0.33.12",
@@ -1547,8 +1548,7 @@ dependencies = [
  "airmass-core",
  "airmass-geojson",
  "chacha20poly1305",
- "flightbag",
- "flightbag-core",
+ "flightdeck-ownship",
  "glam 0.33.12",
  "indicate-instrument-hud",
  "indicate-instrument-state",
@@ -1559,7 +1559,6 @@ dependencies = [
  "thiserror 2.0.21",
  "world",
  "world-core",
- "world-geomag",
  "zeroize",
 ]
 
@@ -1571,7 +1570,7 @@ dependencies = [
  "flightbag",
  "flightbag-airports",
  "flightbag-core",
- "flightdeck-link",
+ "flightdeck-ownship",
  "geoconvert",
  "glam 0.33.12",
  "i_overlay",
@@ -1583,7 +1582,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "time",
- "world",
  "world-core",
  "world-notices",
 ]
@@ -1604,6 +1602,19 @@ dependencies = [
  "time",
  "world-core",
  "world-notices",
+]
+
+[[package]]
+name = "flightdeck-ownship"
+version = "0.1.0"
+dependencies = [
+ "flightbag",
+ "flightbag-core",
+ "glam 0.33.12",
+ "libm",
+ "thiserror 2.0.21",
+ "world-core",
+ "world-geomag",
 ]
 
 [[package]]
@@ -6506,6 +6517,7 @@ dependencies = [
  "sim-atmosphere",
  "sim-core",
  "sim-geo",
+ "sim-gnss",
  "sim-navaids",
  "sim-rf",
 ]
@@ -6667,6 +6679,19 @@ version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
  "world-core",
+]
+
+[[package]]
+name = "sim-gnss"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "sim-atmosphere",
+ "sim-geo",
+ "sim-rf",
+ "sim-scenery",
+ "sim-spacetime",
 ]
 
 [[package]]
@@ -7278,6 +7303,7 @@ dependencies = [
  "flightdeck-link",
  "flightdeck-map",
  "flightdeck-notam",
+ "flightdeck-ownship",
  "flightdeck-store",
  "futures-util",
  "gilrs",
@@ -7308,6 +7334,7 @@ dependencies = [
  "sim-flight-chain",
  "sim-flock",
  "sim-geo",
+ "sim-gnss",
  "sim-indicate",
  "sim-input",
  "sim-link",

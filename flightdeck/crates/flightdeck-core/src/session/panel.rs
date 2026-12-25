@@ -5,10 +5,10 @@
 use super::FlightDeckSession;
 use flightdeck_link::connext::auth::ConnextAuthConfig;
 use flightdeck_link::connext::plan::{json_escape, parse_raw_fpn_body_json, parse_waypoints_json};
-use flightdeck_link::error::FlightDeckError;
 use flightdeck_link::internet_adsb::parse_internet_adsb_observations;
-use flightdeck_link::telemetry::{ActiveRoute, OwnshipIdentity};
 use flightdeck_link::traffic::ownship_icao::resolve_ownship_query;
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity};
 
 impl FlightDeckSession {
     /// Resets per-connection Connext handshake, framing, and route state while keeping

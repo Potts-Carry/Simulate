@@ -387,22 +387,72 @@ extension FlightDeckController {
     /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
     /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
     /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
-    ///
-    /// `rest` is the part of the route that comes after the tokens. It tells the destination, to which
-    /// an arrival belongs.
     public func appendRouteTokensWithCifp(
         _ rawTokens: [String],
         from source: RouteTextSource = .typed,
-        onto existing: [FlightPlanWaypoint],
-        before rest: ArraySlice<FlightPlanWaypoint> = []
+        onto existing: [FlightPlanWaypoint]
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
         resolveRouteTokensInternal(
             rawTokens,
             from: source,
             onto: existing,
             departureHint: nil,
-            destinationHint: Self.destination(of: rest)
+            destinationHint: nil
         )
+    }
+
+    /// Reads typed `tokens` into `route` at `place`. A departure or an arrival that is typed alone goes
+    /// to its own airport, wherever the cursor is.
+    public func insertRouteTokens(
+        _ tokens: [String],
+        into route: [FlightPlanWaypoint],
+        at place: Int,
+        departureHint: String? = nil
+    ) -> (route: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
+        if tokens.count == 1, place < route.count, let word = tokens.first,
+           let followed = activeCifpDatabase?.followRouteProcedure(
+               word, after: route, nextWords: [], departure: departureHint, destination: nil
+           ) {
+            return (followed.waypoints.map { $0.toSwift() }, [], "Expanded \(followed.title)")
+        }
+        let rest = route[place...]
+        let read = resolveRouteTokensInternal(
+            tokens,
+            from: .typed,
+            onto: Array(route[..<place]),
+            departureHint: departureHint,
+            destinationHint: rest.last { $0.kind == .airport }?.ident
+        )
+        return (read.updated + rest, read.unresolved, read.expandedNote)
+    }
+
+    /// Puts a point the pilot picked into `route` at `place`, together with the words typed before it,
+    /// which may lead to it. Words that do not are returned, and the point stands alone.
+    public func insertPickedPoint(
+        _ point: FlightPlanWaypoint,
+        after words: [String],
+        into route: [FlightPlanWaypoint],
+        at place: Int
+    ) -> (route: [FlightPlanWaypoint], unresolved: [String]) {
+        if !words.isEmpty {
+            // Other points can have the same name, and the picked one counts.
+            let isPicked = { (other: FlightPlanWaypoint) in
+                other.ident == point.ident && RouteLegMetrics.between(
+                    lat1Deg: point.latitudeDeg, lon1Deg: point.longitudeDeg,
+                    lat2Deg: other.latitudeDeg, lon2Deg: other.longitudeDeg,
+                    radiusMeters: self.bodyParameters.renderRadiusMeters
+                ).distanceNauticalMiles < 0.5
+            }
+            var read = insertRouteTokens(words + [point.ident], into: route, at: place)
+            if read.unresolved.isEmpty, read.route.filter(isPicked).count > route.filter(isPicked).count {
+                if !point.altitudeConstraintTag.isEmpty, let end = read.route.lastIndex(where: isPicked) {
+                    read.route[end].altitudeConstraint = point.altitudeConstraint
+                    read.route[end].altitudeConstraintTag = point.altitudeConstraintTag
+                }
+                return (read.route, [])
+            }
+        }
+        return (route[..<place] + [point] + route[place...], words)
     }
 
     internal func resolveSingleWaypointToken(

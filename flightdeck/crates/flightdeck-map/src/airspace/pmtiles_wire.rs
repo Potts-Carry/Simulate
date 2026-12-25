@@ -1,6 +1,6 @@
 //! Binary wire-reading primitives shared by `PMTiles` v3 headers, directories, and MVT streams.
 
-use flightdeck_link::error::FlightDeckError;
+use flightdeck_ownship::error::FlightDeckError;
 
 const PMTILES_V3_MAGIC: &[u8; 8] = b"PMTiles\x03";
 const PMTILES_HEADER_BYTES: usize = 127;

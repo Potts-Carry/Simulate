@@ -38,9 +38,31 @@ pub enum Relief {
     Wrinkled,
     /// Open cellular cloth: holes in square rows along the surface's `u` and `v`.
     Cellular,
+    /// Upholstery leather or vinyl, polished by use; the pitch is that of its dimples.
+    Leather,
+    /// Plain-woven tweed of uneven, flecked yarns; the pitch is that of the yarns.
+    Tweed,
 }
 
 impl Relief {
+    /// The relief a mesh asks for by name in `sim:relief`.
+    pub(crate) fn from_token(name: &str) -> Option<Self> {
+        Some(match name {
+            "plain" => Self::Plain,
+            "ribbed" => Self::Ribbed,
+            "waffle" => Self::Waffle,
+            "fleece" => Self::Fleece,
+            "webbing" => Self::Webbing,
+            "tread" => Self::Tread,
+            "handled" => Self::Handled,
+            "wrinkled" => Self::Wrinkled,
+            "cellular" => Self::Cellular,
+            "leather" => Self::Leather,
+            "tweed" => Self::Tweed,
+            _ => return None,
+        })
+    }
+
     /// The number `relief.wgsl` knows the relief by.
     const fn code(self) -> f32 {
         match self {
@@ -53,6 +75,8 @@ impl Relief {
             Self::Handled => 6.0,
             Self::Wrinkled => 7.0,
             Self::Cellular => 8.0,
+            Self::Leather => 9.0,
+            Self::Tweed => 10.0,
         }
     }
 }

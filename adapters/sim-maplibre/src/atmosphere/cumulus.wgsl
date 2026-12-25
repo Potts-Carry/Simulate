@@ -1,14 +1,18 @@
 // Cumulus grown in a fluid simulation. A table lists the clouds around every square
 // kilometre, and a volume holds five ages of one cloud, from a fresh heap to a tower.
 
-// First level in the volume, number of levels, metres in a level and radius in metres.
-const CUMULUS_STAGES: array<vec4<f32>, 5> = array<vec4<f32>, 5>(
-    vec4<f32>(0.0, 48.0, 20.0, 979.0),
-    vec4<f32>(48.0, 64.0, 19.0, 1200.0),
-    vec4<f32>(112.0, 104.0, 17.2, 1396.0),
-    vec4<f32>(216.0, 152.0, 15.2, 1325.0),
-    vec4<f32>(368.0, 192.0, 14.0, 1547.0),
-);
+// First level in the volume, number of levels, metres in a level and radius in metres of the
+// age in a word of the table. An array would be copied for every sample, which costs a sixth
+// of the frame.
+fn cumulus_stage(word: u32) -> vec4<f32> {
+    switch (word >> 1u) & 7u {
+        case 0u: { return vec4<f32>(0.0, 48.0, 20.0, 979.0); }
+        case 1u: { return vec4<f32>(48.0, 64.0, 19.0, 1200.0); }
+        case 2u: { return vec4<f32>(112.0, 104.0, 17.2, 1396.0); }
+        case 3u: { return vec4<f32>(216.0, 152.0, 15.2, 1325.0); }
+        default: { return vec4<f32>(368.0, 192.0, 14.0, 1547.0); }
+    }
+}
 const CUMULUS_WIDTH_M: f32 = 4160.0;
 const CUMULUS_SQUARE_M: f32 = 1000.0;
 const CUMULUS_SIDE: i32 = 192;
@@ -41,8 +45,7 @@ fn cumulus_near(p: vec3<f32>, up_m: f32) -> bool {
     let square = vec2<i32>(floor(cumulus_at(p) / CUMULUS_SQUARE_M));
     if (outside_table(square)) { return false; }
     let word = textureLoad(cumulus_table, square, 0, 0).y;
-    var stages = CUMULUS_STAGES;
-    let stage = stages[min((word >> 1u) & 7u, 4u)];
+    let stage = cumulus_stage(word);
     return word != 0u && up_m < f32(word >> 14u) / 2048.0 * stage.z * (stage.y + 12.0);
 }
 
@@ -55,11 +58,10 @@ fn cumulus_shape(p: vec3<f32>, up_m: f32, width: f32) -> vec3<f32> {
     let square = vec2<i32>(floor(at / CUMULUS_SQUARE_M));
     if (outside_table(square)) { return best; }
     let levels = f32(textureDimensions(cumulus_volume).z);
-    var stages = CUMULUS_STAGES;
     for (var i = 0; i < CUMULUS_LIST; i++) {
         let word = textureLoad(cumulus_table, square, i, 0).xy;
         if (word.y == 0u) { break; }
-        let stage = stages[min((word.y >> 1u) & 7u, 4u)];
+        let stage = cumulus_stage(word.y);
         let scale = f32(word.y >> 14u) / 2048.0;
         let level = up_m / (scale * stage.z);
         // The tallest cloud comes first, so nothing after it reaches this height either.
@@ -98,7 +100,7 @@ const STORM_SOLID_M: f32 = 240.0;
 
 // Adds a tower to `best`, the metres inside the storm so far. `place` holds its position
 // along and across the outflow in core radii, its scale per metre of core radius and its
-// scale per metre of depth. `stage` is a row of CUMULUS_STAGES.
+// scale per metre of depth. `stage` is a row of `cumulus_stage`.
 fn storm_tower(best: f32, at: vec2<f32>, up_m: f32, storm: Storm, place: vec4<f32>,
                stage: vec4<f32>, bearing: vec2<f32>) -> f32 {
     if (best > STORM_SOLID_M) { return best; }

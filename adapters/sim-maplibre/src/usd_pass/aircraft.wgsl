@@ -159,7 +159,7 @@ const TRACED_CABIN_GAIN: f32 = 23.0;
 const CABIN_RANGE: f32 = 0.66;
 // The same for what is brighter than the middle: a sill or a pale cloth under the glass may
 // come near the sky that lights it, never outshine it (assumed).
-const BRIGHT_RANGE: f32 = 0.35;
+const BRIGHT_RANGE: f32 = 0.22;
 // Under cloud the exposure opens for the lost beam, which never lit the cabin, and the sky
 // that does light it brightens; this share of the gain is left (assumed).
 const OVERCAST_CABIN: f32 = 0.12;

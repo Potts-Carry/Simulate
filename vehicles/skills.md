@@ -226,6 +226,7 @@ JSBSim piston 以「每檔一個固定壓比 × 油門」建模增壓器，`rate
 - **錶面與字體**屬於儀表包：刻度、標記、指針與錶面字樣在包內宣告，字體以雜湊釘住的資產引用，不寫死在載具或渲染器。
 - **面板佈局**由現存實物面板或照片量測孔位（§7.3 反投影），來源只引用 URL；查不到的項目列為未知，不補想像的儀表。
 - **操縱件**以關節（軸、每單位行程）由 FDM 的**指令**而非舵面位置驅動；無來源的行程寫成具名的假設常數並註明。
+- **封閉座艙須隨附艙內日光表**：環境遮蔽只表示附近有無遮擋，不知道窗在哪裡；沒有 `.light` 表的座艙會被均勻打亮，看起來像黏土模型，朝上的淺色座墊還會染上天空的藍紫色。幾何、窗框或內裝材質改動後，以 `regenerate_light_tables`（C172S、C172P、P-38G）或 `regenerate_wp3d_light_tables` 重算，並檢查儀表板由上而下、座椅與地板交界處是否有自然的明暗過渡；`scripts/stage-hangar.py` 也須列入新表。
 - **內襯封閉性用射線測試，不靠截圖**：內襯、窗框飾板、隔框與地板各自看似完整，交界處仍常留縫，從座位看得到外蒙皮背面。從每個座位眼點與客艙走道向整個球面發射密集射線，先碰到外蒙皮而非內襯、玻璃或門即為漏光，列出方向與站位逐一補齊；殘留的容許數寫成測試上限。射線只計入渲染器真正會畫的面：單面零件從背面看會被剔除，把背面也當成遮擋就會漏掉真實的漏光。同時測內襯不穿出蒙皮：收縮內襯應朝機身軸線而非逐頂點法線，否則在窗角與壓平的艙頂會穿出。範例見 `vehicles/wp3d/src/tests/enclosure.rs`。
 
 ---
@@ -277,6 +278,7 @@ cargo test -p sim-pack --test p38g_flight_test engine_operating_points -- --igno
 #### 172S 的共用機體與可重建細節
 - 保留 172P 與交通機共用的 `c172.usdc`，在 172S 的 `c172s_airframe.usda` 下掛 `c172s_detail.usdc`。兩個尾號各自疊上塗裝。依 [172S 重建與驗收步驟](c172s/design/visual.md) 在候選套件執行 `build_detail.py`、重算雜湊，再以 `check_detail.py` 核對兩個尾號的 USD、POH 站位、BOGEY 接地與眼點視線。以 `SIMULATE_C172_PACKAGE` 指定候選路徑，分別用 `SIMULATE_C172_TAIL=n642sp` 和 `n172sp` 執行 `render_c172_detail` 的灰模與材質檢查。
 - 調整風擋、遮光罩或天線時，另跑 `uv run --script vehicles/c172s/tools/check_canopy.py "$d/candidate"`。對照 [風擋與天線依據](c172s/design/canopy.md) 以及 `windscreen`、`comm`、`vor` 近照。確認密封條、安裝座與翼面都貼合。
+- 兩型 172 的座椅由 `vehicles/tools/c172_upholstery.py` 生成。軟墊以鼓起的面板與下沉的縫表現，縫底另給一條深色窄帶（實際接縫約 2 mm）：光照烘焙把射線起點沿法線抬高 10 mm，窄溝底部會因此偏亮，不能只靠烘焙變暗。織物與皮革以 `sim:relief` 指名（`leather`、`tweed`、`webbing`、`fleece`、`handled` 等，見 `Relief`），`sim:grainPitchM` 為其圖樣間距；`ribbed` 與 `cellular` 另需網格帶紋理座標。座艙顏色在光照重烘後才比對照片。
 - 機翼前緣基準只取固定翼面。翼面附件用 `wing_hardware`，活動蒙皮與其壓筋共用鉸鏈。修改站位後核對 `EYEPOINT`、三輪接地、支柱壓縮、塗裝貼合與飛行視角。安裝後重建內嵌 AO 表，再清除候選路徑設定重跑模擬器，確認交付版本與候選一致。
 - [172S 儀表配置](c172s/design/analog_panel.json) 宣告分層錶面、接收機與安裝位置。改動後重建細節層，核對兩個尾號的註冊號牌、儀表視線和 `approach_radios`、`approach_obs`、`approach_loss` 三種讀數。改動 Indicate 圖層時先[重匯資料並測試](../adapters/sim-indicate/assets/light-aircraft/README.md)。
 - 儀表面沿用 `…/<slot>/<instrument>`。活動底卡可置於 `…/<slot>/<instrument>/Card0/<paint>`，由同一個 Indicate 卡片通道決定旋轉、位移與可見性。重新佈局共用儀表包時一併核對所有引用它的套件雜湊，並檢查沒有 3D 儀表槽的同型機。

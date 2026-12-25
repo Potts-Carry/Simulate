@@ -215,6 +215,7 @@ impl FlightApp {
                 glance: self.touch.automatic_return(),
                 storm_radars: self.flight.radar_controls(),
                 flat_page: self.cockpit_page_open(),
+                jammer: self.flight.jammer(),
             },
             scenery: self.hub.scenery,
             auto_rotate: self.hangar.as_ref().is_none_or(|h| h.auto_rotate()),
@@ -290,7 +291,7 @@ impl FlightApp {
             .ad_hoc
             .pick_mode
             .banner_prompt()
-            .or_else(|| self.drone_hint())
+            .or_else(|| self.radio_hint())
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
         let page = self.cockpit_page_picture();
         let attribution = self.google_3dtiles_attribution();

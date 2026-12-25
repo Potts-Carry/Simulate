@@ -295,6 +295,7 @@ impl Default for MenuStatus {
                 glance: true,
                 storm_radars: None,
                 flat_page: None,
+                jammer: None,
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
@@ -329,4 +330,6 @@ pub struct CockpitStatus {
     /// Whether the flat page of the cockpit is open, on an aircraft whose systems give it
     /// one.
     pub flat_page: Option<bool>,
+    /// The jammer set up around an aircraft whose receivers one can spoil.
+    pub jammer: Option<crate::flight::Jammer>,
 }

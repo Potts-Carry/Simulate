@@ -17,14 +17,14 @@ pub use codec::{
 };
 use plan::{encode_fpn_poll_pair, encode_fpn_ri_raw_record, encode_fpn_ri_record};
 
-use crate::error::FlightDeckError;
-use crate::telemetry::{OwnshipIdentity, RouteWaypoint};
 use auth::{
     CONTROLLER_COUNTER_BODY, ConnextAuthConfig, ConnextHandshakePhase, DEVICE_COUNTER_BODY,
     DEVICE_START_BODY, GREETING_BODY, encode_authorization_material, encode_controller_open,
     encode_service_registration,
 };
 use codec::{handle_fpl_service_payload, parse_device_fields};
+use flightdeck_ownship::error::FlightDeckError;
+use flightdeck_ownship::telemetry::{OwnshipIdentity, RouteWaypoint};
 use nmea::{
     ConnextAttitude, ConnextGroundVector, ConnextPositionFix, ConnextTrafficTarget,
     ConnextVelocity3d, decode_ahrs, decode_nmea_ground_vector, decode_nmea_position,

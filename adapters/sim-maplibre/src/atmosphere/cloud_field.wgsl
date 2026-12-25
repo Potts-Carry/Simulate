@@ -352,6 +352,12 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
     let moisture = air.moisture;
     let billows = air.billows;
     var shape = core;
+    // Sheets of ice wind out of the core and overlap. Each rises slowly and ends in a step.
+    let coil = theta + 2.9 * log(x) + 0.7 * moisture;
+    let turn = fract(coil * 2.0 / 6.2831853);
+    let sheet = turn - smoothstep(0.55, 1.0, turn) - 0.45;
+    let wave = sin(66.0 * theta + 9.0 * log(x) + 6.0 * humidity.g + 5.0 * n.g);
+    let arcs = smoothstep(1.02, 1.5, x) * (0.16 * sheet + 0.006 * wave * smoothstep(0.40, 0.62, humidity.b));
     // Stretch the ice along the outflow. Both the inner veil and the
     // feeder bands follow this sheared, continuous Cartesian field.
     var crystal = 0.0;
@@ -359,7 +365,7 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
     let streak = cloud_noise(vec3<f32>(jet / 24600.0, 0.40 * h) + humidity.gba * 0.14);
     if (x > 1.05 && h > 0.61) {
         let arm = theta + 2.67 * log(x) + 0.23 + 0.74 * moisture + 0.38 * sin(air.spiral + 1.3);
-        let level = min(0.974, 0.95 - 0.19 * radius + 0.15 * humid + 0.073 * (streak.r - 0.39));
+        let level = min(0.974, 0.95 + arcs - 0.19 * radius + 0.15 * humid + 0.073 * (streak.r - 0.39));
         let veil = smoothstep(0.61, 0.71, h) * (1.0 - smoothstep(level - 0.08, level + 0.07, h));
         // The dense ice shield reaches farther above moist feeder bands.
         let inflow_moisture = smoothstep(-0.12, 0.32, humid + 0.40 * sin(arm));
@@ -367,7 +373,7 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let inner = 1.0 - smoothstep(1.44, 2.85, x - 0.31 * humid);
         // Compress radial distances in noise space as ice flows outwards.
         // The weak linear term keeps neighbouring filaments distinct.
-        let flow = undo_rotation(q.xy, -storm.z * 1.31 * log(x)) * (0.156 + 1.31 / x);
+        let flow = undo_rotation(q.xy, -storm.z * 2.9 * log(x)) * (0.156 + 1.31 / x);
         let outrush = cloud_noise(vec3<f32>(flow / 10600.0, h * 0.69) + 0.118 * humidity.gba);
         // Fine fibres along the same flow, so the shield overhead is not one smooth sheet.
         // They lean and change with height. Upright ones would all point at the zenith.
@@ -375,9 +381,10 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let fibre = cloud_noise(vec3<f32>((flow + lean) / 3400.0, h * 8.0) + 0.35 * outrush.gba);
         let frayed = smoothstep(1.5, 2.6, x) * (0.42 * (fibre.g - 0.47) + 0.30 * (fibre.b - 0.47)
             + 0.36 * (outrush.b - 0.47));
-        let wisps = 0.09 + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
+        let closed = 0.45 * (1.0 - smoothstep(0.30, 0.75, radius));
+        let wisps = 0.09 + closed + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
             + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear
-            + frayed;
+            + 1.2 * sheet * smoothstep(1.4, 2.4, x) + frayed;
         let strands = 0.57 * outrush.g + 0.48 * outrush.b + 0.36 * outrush.a + 0.23 * humidity.r
             + 0.26 * (fibre.g - 0.47) + 0.18 * (fibre.b - 0.47);
         let vapour = 0.108 * inner + 0.253 * sin(arm) - 0.142 * sin(theta - 0.54)
@@ -390,20 +397,23 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
     // Moist updrafts lift patches of the ice shield. The same displacement
     // carries the wisps just beyond the dense rim as the storm rotates.
     if (x < 2.30) {
-        let granular = mix(0.33, 1.0, activity) * smoothstep(0.68, 0.92, h);
+        // Billows show on the rim. Further out the ice has spread into a smooth sheet.
+        let spread = smoothstep(0.95, 1.25, x);
+        let granular = mix(0.33, 1.0, activity) * smoothstep(0.68, 0.92, h) * (1.0 - spread);
         let fringe = smoothstep(1.19, 1.95, x - 0.20 * humid - 0.16 * (streak.g - 0.48));
-        let shelf = min(0.986, 0.936 - 0.063 * abs(1.27 - x) + 0.057 * humid
+        let shelf = min(0.986, 0.936 + arcs - 0.063 * abs(1.27 - x) + 0.057 * humid
             + 0.049 * (humidity.g - 0.48) + 0.021 * (streak.b - 0.48) + 0.03 * (billows.g - 0.48));
         let y = x - 0.588 * h - 0.036 * (1.0 - smoothstep(0.63, 0.90, h))
             + 0.014 * sin(3.0 * theta) + 0.064 * humid - 0.55 * bend
             + 0.032 * (humidity.b - 0.48) + 0.020 * (streak.b - 0.48);
         let ascent = mix(0.14, 1.10, smoothstep(0.235, 0.65, n.g + 0.22 * humid));
-        let uplift = ascent * (0.048 * (billows.b - 0.48) + 0.027 * (billows.g - 0.48));
+        let uplift = ascent * (1.0 - 0.7 * spread)
+            * (0.048 * (billows.b - 0.48) + 0.027 * (billows.g - 0.48));
         let radial = smoothstep(0.286, 0.448, y + 0.014 * (streak.g - 0.48) + uplift);
         let head = 1.0 - smoothstep(shelf - 0.048, min(shelf + 0.032, 1.0), h);
         let veil = smoothstep(0.533, 0.751, h) * head * radial * (1.0 - fringe);
         let folds = 0.061 * (streak.g - 0.48) + 0.050 * (streak.b - 0.48);
-        let texture_ice = mix(0.18, 0.60, granular) * texture_term + 0.33 * (humidity.g - 0.48) + folds;
+        let texture_ice = mix(0.05, 0.60, granular) * texture_term + 0.33 * (humidity.g - 0.48) + folds;
         let ice = (0.605 + texture_ice * mix(0.71, 1.0, fringe)) * veil - 0.238;
         // Windblown ice extends inwards beyond the dense edge. Its
         // optical depth decreases continuously towards the dry air.

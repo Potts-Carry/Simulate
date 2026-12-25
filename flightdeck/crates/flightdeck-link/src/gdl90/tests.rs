@@ -1,5 +1,5 @@
 use super::*;
-use crate::telemetry::FEET_TO_METRES;
+use flightdeck_ownship::telemetry::FEET_TO_METRES;
 
 fn ingest(decoder: &mut Gdl90Decoder, own: &mut OwnshipState, bytes: &[u8]) {
     for msg in decoder.ingest(bytes) {
@@ -39,7 +39,7 @@ fn standard_geometric_height_and_declared_msl_share_a_chart_datum() {
     let height = 1100. * FEET_TO_METRES;
     let geo = encode_geo_altitude_frame(height);
     ingest(&mut decoder, &mut own, &geo);
-    let n = crate::planet::egm96_undulation_m(
+    let n = flightdeck_ownship::planet::egm96_undulation_m(
         own.latitude_deg.unwrap().to_radians(),
         own.longitude_deg.unwrap().to_radians(),
     );

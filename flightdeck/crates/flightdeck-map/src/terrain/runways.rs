@@ -3,8 +3,8 @@
 
 use crate::terrain::{RunwayOverlay3D, build_hits_gates};
 use flightbag::{AirportDatabase, AirportRecord, LandingRunwayGeometry, VerticalDatum};
-use flightdeck_link::planet::{Geodetic, PlanetaryReference};
-use flightdeck_link::telemetry::OwnshipState;
+use flightdeck_ownship::planet::{Geodetic, PlanetaryReference};
+use flightdeck_ownship::telemetry::OwnshipState;
 use indicate_instrument_hud::Runway as HudRunway;
 use indicate_instrument_state::SignalStatus;
 

@@ -289,6 +289,12 @@ pub enum FlightPlanFormAction {
         #[serde(default)]
         from_ppos: Option<String>,
     },
+    /// Notes that the text of this plan went to Washington Center by mail or was copied.
+    MarkDcFrzTextSent,
+    /// Notes that Washington Center has this plan, as the pilot heard on the phone.
+    ConfirmDcFrzCall,
+    /// Takes both notes back.
+    ClearDcFrzCall,
 }
 
 pub(super) fn apply_form_action(
@@ -338,6 +344,9 @@ pub(super) fn apply_form_action(
         | FlightPlanFormAction::DivertToAlternate { .. } => {
             super::standby::apply_standby_action(record, action, now_unix);
         }
+        FlightPlanFormAction::MarkDcFrzTextSent => record.mark_dc_frz_text_sent(now_unix),
+        FlightPlanFormAction::ConfirmDcFrzCall => record.confirm_dc_frz_call(now_unix),
+        FlightPlanFormAction::ClearDcFrzCall => record.dc_frz_call = None,
         other => super::field18_actions::apply_field18_and_supp(&mut record.plan, other),
     }
     record.updated_at_unix = now_unix;

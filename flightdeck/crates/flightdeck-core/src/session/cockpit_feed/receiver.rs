@@ -13,11 +13,11 @@ use flightdeck_link::cockpit_feed::{
     SRC_CAGED_DEVICE_IMU, SRC_CONNEXT_AHRS, SRC_CONNEXT_GNSS, SRC_DEVICE_GNSS, SRC_GDL90_AHRS,
     SRC_GDL90_GNSS, TrafficBatchEntry, decode_frame,
 };
-use flightdeck_link::telemetry::{
-    FPM_TO_MPS, KNOTS_TO_MPS, OwnshipIdentity, OwnshipState, TelemetryGroup,
-};
 use flightdeck_link::traffic::{
     HARDWARE_GDL90_SOURCE_ID, PANEL_CONNEXT_SOURCE_ID, SOURCE_MASK_PANEL,
+};
+use flightdeck_ownship::telemetry::{
+    FPM_TO_MPS, KNOTS_TO_MPS, OwnshipIdentity, OwnshipState, TelemetryGroup,
 };
 use world::surveillance::{
     AddressNamespace, AirGroundState, Band, Callsign, DeliveryPath, ObservationOrigin,

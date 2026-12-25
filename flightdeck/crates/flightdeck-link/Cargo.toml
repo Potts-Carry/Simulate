@@ -1,6 +1,6 @@
 [package]
 name = "flightdeck-link"
-description = "Garmin Connext, GDL-90, ForeFlight UDP/TCP panel links, multi-body geodesy/sky, and world-surveillance traffic fusion"
+description = "Garmin Connext, GDL-90, ForeFlight UDP/TCP panel links, the sky over a planetary body, and world-surveillance traffic fusion"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,8 +14,7 @@ airmass-awc = { workspace = true }
 airmass-core = { workspace = true }
 airmass-geojson = { workspace = true }
 chacha20poly1305 = { workspace = true }
-flightbag = { workspace = true }
-flightbag-core = { workspace = true }
+flightdeck-ownship = { workspace = true }
 glam = { workspace = true }
 indicate-instrument-hud = { workspace = true }
 indicate-instrument-state = { workspace = true }
@@ -26,5 +25,4 @@ sha2 = { workspace = true }
 thiserror = { workspace = true }
 world = { workspace = true }
 world-core = { workspace = true }
-world-geomag = { workspace = true }
 zeroize = { workspace = true }

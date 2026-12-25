@@ -30,6 +30,7 @@ fn over(surface: &dyn RadarSurface) -> RfScene<'_> {
     RfScene {
         air: &StillAir,
         surface,
+        emitters: &[],
         utc: utc(),
     }
 }
@@ -212,4 +213,40 @@ fn figures_the_model_cannot_use_are_refused() {
         ..banked(300.0, 0.0, 1)
     };
     assert!(altimeter().advance(&adrift, over(&PLAIN)).is_err());
+}
+
+#[test]
+fn in_band_interference_drops_the_height_track_after_memory() {
+    let emit = |center_hz: f64| {
+        [sim_rf::Emitter {
+            antenna: Antenna::Mast {
+                foot: home(0.0),
+                height_m: 3.0,
+            },
+            band: sim_rf::Band {
+                center_hz,
+                width_hz: 10.0e6,
+            },
+            radiated_dbm: 60.0,
+        }]
+    };
+    let in_band = emit(4.300e9);
+    let out_of_band = emit(1.575_42e9);
+    let mut alt = altimeter();
+    alt.advance(&banked(303.0, 0.0, 1), over(&PLAIN)).unwrap();
+    let held = alt.height_m().unwrap();
+    let with_in = RfScene {
+        emitters: &in_band,
+        ..over(&PLAIN)
+    };
+    alt.advance(&banked(303.0, 0.0, 2), with_in).unwrap();
+    assert_eq!(alt.height_m(), Some(held));
+    alt.advance(&banked(303.0, 0.0, 32), with_in).unwrap();
+    assert_eq!(alt.height_m(), None);
+    let with_out = RfScene {
+        emitters: &out_of_band,
+        ..over(&PLAIN)
+    };
+    alt.advance(&banked(303.0, 0.0, 33), with_out).unwrap();
+    assert!(alt.height_m().is_some());
 }

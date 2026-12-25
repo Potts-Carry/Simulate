@@ -3,7 +3,7 @@
 //! dependencies.
 
 use flightbag::AirportRecord;
-use flightdeck_link::planet::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
+use flightdeck_ownship::planet::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 
 const KEWR_STOPWAYS: [&[[f64; 2]]; 6] = [
     &[[-74.161073, 40.704297], [-74.161774, 40.703199]],

@@ -325,6 +325,7 @@ impl VerifyHarness {
                 glance: true,
                 storm_radars: self.flight.radar_controls(),
                 flat_page: None,
+                jammer: self.flight.jammer(),
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,

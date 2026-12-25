@@ -46,7 +46,8 @@ pub use profile::{
 };
 pub use reducer::{normalized_state, reduce};
 pub use route_words::{
-    RouteTextSource, RouteWord, describe_unresolved_words, read_route_words, split_route_words,
+    RouteFieldEdit, RouteTextSource, RouteWord, describe_unresolved_words, edit_route_field,
+    read_route_words, route_field_text, split_route_words,
 };
 pub use sequencing::{
     SequencingAction, SequencingDecision, SequencingInput, SequencingPoint, decide_sequencing,

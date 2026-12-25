@@ -391,7 +391,7 @@ fn route_leg_split_and_airport_tap_insert_at_expected_positions() {
 #[test]
 fn panel_route_lnav_and_alt_hold_fly_c172_closed_loop() {
     use super::navlog::distance_and_bearing_nm;
-    use flightdeck_link::RouteWaypoint;
+    use flightdeck_ownship::RouteWaypoint;
 
     let (catalog, surface) = seeded_catalog_and_surface();
     let mut flight = Flight::with_surface(surface.clone())

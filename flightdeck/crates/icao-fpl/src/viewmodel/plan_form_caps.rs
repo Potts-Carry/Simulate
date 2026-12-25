@@ -43,6 +43,7 @@ pub fn compute_capabilities(
             enabled: auth_blocked.is_none()
                 && record.plan.departure.is_some()
                 && record.plan.destination.is_some(),
+            refused: false,
             disabled_reason: auth_blocked.clone().or_else(|| {
                 (record.plan.departure.is_none() || record.plan.destination.is_none())
                     .then(|| "Enter departure and destination first.".to_owned())
@@ -52,6 +53,7 @@ pub fn compute_capabilities(
             action: "file".to_owned(),
             label: "File Flight Plan".to_owned(),
             enabled: auth_blocked.is_none() && is_draft && !has_err,
+            refused: false,
             disabled_reason: auth_blocked
                 .clone()
                 .or_else(|| (!is_draft).then(|| "Already filed.".to_owned()))
@@ -79,6 +81,32 @@ pub fn compute_capabilities(
     caps
 }
 
+/// Takes the steps away that would send a plan which Flight Service must not get, and says why.
+/// Steps that are past or not yet due keep their own reason.
+pub(super) fn refuse_online(
+    capabilities: &mut [ActionCapability],
+    record: &FlightPlanRecord,
+    refusal: &str,
+) {
+    let is_with_atc = matches!(&record.filing, FilingState::Filed(meta) if meta.atc_controlled);
+    let next: &[&str] = match record.filing.remote_status() {
+        None => &["file"],
+        Some(_) if is_with_atc => &[],
+        Some(FilingStatus::Proposed) if record.plan.flight_rules == FlightRules::Vfr => {
+            &["amend", "activate"]
+        }
+        Some(FilingStatus::Proposed | FilingStatus::Active) => &["amend"],
+        Some(_) => &[],
+    };
+    for capability in capabilities {
+        if next.contains(&capability.action.as_str()) {
+            capability.enabled = false;
+            capability.refused = true;
+            capability.disabled_reason = Some(refusal.to_owned());
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn amend_capability(
     auth_blocked: &Option<String>,
@@ -101,6 +129,7 @@ fn amend_capability(
         action: "amend".to_owned(),
         label: "Amend".to_owned(),
         enabled: can_amend,
+        refused: false,
         disabled_reason: auth_blocked.clone().or_else(|| {
             if atc_locked {
                 Some("Locked by ATC.".to_owned())
@@ -146,6 +175,7 @@ fn vfr_ifr_transition_caps(
             action: "activate".to_owned(),
             label: "Activate".to_owned(),
             enabled: can_activate,
+            refused: false,
             disabled_reason: auth_blocked.clone().or_else(|| {
                 if !is_vfr {
                     Some("Only ATC can activate an IFR flight plan.".to_owned())
@@ -160,6 +190,7 @@ fn vfr_ifr_transition_caps(
             action: "cancel".to_owned(),
             label: "Cancel".to_owned(),
             enabled: can_cancel,
+            refused: false,
             disabled_reason: auth_blocked.clone().or_else(|| {
                 if atc_locked {
                     Some("Locked by ATC.".to_owned())
@@ -180,6 +211,7 @@ fn vfr_ifr_transition_caps(
             action: "close".to_owned(),
             label: "Close".to_owned(),
             enabled: can_close,
+            refused: false,
             disabled_reason: auth_blocked.clone().or_else(|| {
                 if !is_vfr {
                     Some("Only ATC can close an IFR flight plan.".to_owned())
