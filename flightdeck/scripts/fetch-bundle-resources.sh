@@ -20,7 +20,7 @@
 set -euo pipefail
 
 FLIGHTBAG_REPO="${FLIGHTBAG_REPO:-SokolySystems/Flightbag}"
-FLIGHTBAG_TAG="${FLIGHTBAG_TAG:-airac-2026-11-26}"
+FLIGHTBAG_TAG="${FLIGHTBAG_TAG:-airac-2026-12-24}"
 CHART_TAG="${FLIGHTBAG_CHART_TAG:-airac-2026-10-29}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RES_DIR="${RES_DIR:-${REPO_ROOT}/target/ipad-bundle-resources}"
@@ -72,6 +72,15 @@ record = json.load(open(sys.argv[1]))["airspace_pmtiles"]
 print(record.get("rebuilt_from_sha256_hex") or record["sha256_hex"])' "$2")"
 }
 
+# holds_airspace <dir> <tag>: whether <dir> has the airspace edition of a release.
+holds_airspace() {
+  [[ -s "$1/airspace.pmtiles" && -s "$1/flightbag_nasr_manifest.json" ]] &&
+    python3 -c 'import json, sys
+sys.exit(json.load(open(sys.argv[1]))["effective_date"] != sys.argv[2])' \
+      "$1/flightbag_nasr_manifest.json" "${2#airac-}" &&
+    airspace_matches_release "$2" "$1/flightbag_nasr_manifest.json"
+}
+
 # fetch <tag> <asset> [dest-name]
 fetch() {
   local tag="$1" asset="$2" dest="${3:-$2}"
@@ -93,13 +102,20 @@ fetch() {
 # Always verify a complete archive/manifest pair before replacing bundled data.
 stage_airspace() {
   local script="${REPO_ROOT}/flightdeck/scripts/stage-airspace.py"
-  local dist="${FLIGHTBAG_DIST:-}"
+  local dist="${FLIGHTBAG_DIST:-}" next="${RES_DIR}/nasr-next"
   if [[ "$FORCE" -eq 0 && -n "$dist" && -f "$dist/airspace.pmtiles" && -f "$dist/manifest.json" ]] &&
     [[ "$dist/airspace.pmtiles" -nt "$RES_DIR/airspace.pmtiles" ||
        "$dist/manifest.json" -nt "$RES_DIR/flightbag_nasr_manifest.json" ]]; then
     python3 "$script" "$RES_DIR" "$dist"
   elif need airspace.pmtiles || need flightbag_nasr_manifest.json ||
     { [[ -z "$dist" ]] && ! airspace_matches_release "$FLIGHTBAG_TAG" "$RES_DIR/flightbag_nasr_manifest.json"; }; then
+    # The upcoming edition is this one now, and rebuilding it takes the whole FAA subscription.
+    if [[ "$FORCE" -eq 0 ]] && holds_airspace "$next" "$FLIGHTBAG_TAG"; then
+      mv -f "$next/airspace.pmtiles" "$next/flightbag_nasr_manifest.json" "$RES_DIR/"
+      echo "keep   airspace.pmtiles (${FLIGHTBAG_TAG}, was the upcoming edition)"
+      python3 "$script" "$RES_DIR"
+      return
+    fi
     mkdir "$work/nasr"
     RES_DIR="$work/nasr" fetch "$FLIGHTBAG_TAG" airspace.pmtiles
     RES_DIR="$work/nasr" fetch "$FLIGHTBAG_TAG" manifest.json
@@ -115,10 +131,7 @@ stage_next_airspace() {
   effective="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["expires_date"])' \
     "$RES_DIR/flightbag_nasr_manifest.json")"
   tag="airac-$effective"
-  if [[ "$FORCE" -eq 0 && -s "$next/airspace.pmtiles" && -s "$next/flightbag_nasr_manifest.json" ]] &&
-    python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1]))["effective_date"] != sys.argv[2])' \
-      "$next/flightbag_nasr_manifest.json" "$effective" &&
-    airspace_matches_release "$tag" "$next/flightbag_nasr_manifest.json"; then
+  if [[ "$FORCE" -eq 0 ]] && holds_airspace "$next" "$tag"; then
     (unset FLIGHTBAG_NASR_ZIP; python3 "$script" "$next")
     return
   fi
