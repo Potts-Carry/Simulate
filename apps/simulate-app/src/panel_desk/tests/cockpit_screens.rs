@@ -1,0 +1,217 @@
+//! Avionics on the screens of the Longitude's flight deck, on a real graphics device.
+
+use sim_avionics_bay::{AvionicsMaker, PowerOn, Tail};
+use sim_render::OverlayQuad;
+use sim_scenario::{OperatorViewportMode, ScenarioWorld};
+
+use super::*;
+use crate::avionics_panel::{
+    AvionicsPanel, CockpitScreen, Finger, PanelFrame, ScreenPicture, ScreenPlace, Unit,
+};
+use crate::camera_view::LookOffset;
+use crate::sky_rig::SkyFrame;
+
+const WINDOW: [u32; 2] = [960, 540];
+
+/// Fits the made-up autopilot into the Longitude.
+struct Fitter(TwoAxisMaker);
+
+impl AvionicsMaker for Fitter {
+    fn fits(&self, tail: &Tail<'_>) -> bool {
+        tail.aircraft == "longitude"
+    }
+
+    fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
+        self.0.switch_on(tail, power)
+    }
+}
+
+/// What a test sees of the panel, and has it do.
+#[derive(Default)]
+struct Deck {
+    places: Vec<ScreenPlace>,
+    dark: bool,
+    /// The steps to tell in place of the avionics' own.
+    stopped_at: Option<u64>,
+}
+
+/// Fills every screen of the flight deck with one colour, and shows nothing in the window.
+#[derive(Default)]
+struct Colours {
+    deck: Rc<RefCell<Deck>>,
+    pictures: Vec<(ScreenPlace, Vec<u8>)>,
+    steps: u64,
+    dark: bool,
+}
+
+impl AvionicsPanel for Colours {
+    fn attend(&mut self, _unit: Option<Unit<'_>>) {}
+
+    fn draw(&mut self, avionics: &dyn InstalledAvionics, frame: &PanelFrame<'_>) {
+        let places = frame.cockpit_screens();
+        if self.pictures.len() != places.len() {
+            let fill = |place: ScreenPlace| {
+                let [wide, high] = place.size_px;
+                (place, [0, 255, 0, 255].repeat((wide * high) as usize))
+            };
+            self.pictures = places.iter().cloned().map(fill).collect();
+        }
+        let mut deck = self.deck.borrow_mut();
+        deck.places = places;
+        self.dark = deck.dark;
+        self.steps = deck.stopped_at.unwrap_or(TwoAxis::of(avionics).state.steps);
+    }
+
+    fn quads(&self) -> Vec<OverlayQuad<'_>> {
+        Vec::new()
+    }
+
+    fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {
+        let pictures = self.pictures.iter();
+        pictures
+            .map(|(place, rgba)| CockpitScreen {
+                name: &place.name,
+                primary: place.name.starts_with("pfd_") && !place.name.contains("controller"),
+                steps: self.steps,
+                picture: if self.dark {
+                    ScreenPicture::Dark
+                } else {
+                    ScreenPicture::Srgb {
+                        size_px: place.size_px,
+                        rgba,
+                        drawing: 1,
+                    }
+                },
+            })
+            .collect()
+    }
+
+    fn touch(&mut self, _avionics: &mut dyn InstalledAvionics, _finger: Finger) -> bool {
+        false
+    }
+
+    fn turn(&mut self, _: &mut dyn InstalledAvionics, _: [f64; 2], _: f64) -> bool {
+        false
+    }
+}
+
+/// The Longitude with such avionics, or nothing on a computer that cannot draw.
+fn longitude() -> Option<(Bench, Rc<RefCell<Deck>>)> {
+    let panel = Colours::default();
+    let deck = Rc::clone(&panel.deck);
+    let maker = Fitter(TwoAxisMaker::for_livery("none"));
+    let equipment = Equipment::default().with(Rc::new(maker), Box::new(panel));
+    let mut bench = Bench::over(ScenerySource::Catalog, equipment, WINDOW).unwrap()?;
+    bench.take_aircraft("longitude").unwrap();
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.set_show_conformal_hud(false);
+    let supervisor = rig.supervisor_mut();
+    supervisor.set_viewport_mode(OperatorViewportMode::Cockpit);
+    draw(&mut bench, 3);
+    Some((bench, deck))
+}
+
+/// Draws the flight deck as the pilot sees it with the head `down_deg` below level.
+fn look_down(bench: &mut Bench, down_deg: f64) {
+    bench.fly(0.1, FRAME_S, CRUISE).unwrap();
+    bench.attend();
+    let flight = &bench.flight;
+    let mode = OperatorViewportMode::Cockpit;
+    let ahead = flight.display_camera(mode).unwrap();
+    let mut look = LookOffset::default();
+    look.nudge(0.0, -down_deg.to_radians());
+    let truth = flight.display_vehicle_state();
+    let camera = look.apply_on(flight.world().body(), mode, ahead, &truth);
+    let screen = bench.screen.as_mut().unwrap();
+    let sky = SkyFrame::of_world(flight.world());
+    let queue = &screen.gpu.queue;
+    let drawn = screen
+        .rig
+        .prepare_frame(queue, WINDOW, flight, &camera, &sky, &[]);
+    drawn.unwrap();
+    let device = &screen.gpu.device;
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+}
+
+fn draw(bench: &mut Bench, frames: usize) {
+    for _ in 0..frames {
+        bench.fly(0.1, FRAME_S, CRUISE).unwrap();
+        bench.draw_blocking(1).unwrap();
+    }
+}
+
+/// How many pixels of the outside view are lit in the colour of the screens.
+fn green(bench: &Bench) -> usize {
+    let maps = bench.screen.as_ref().unwrap().rig.maps().unwrap();
+    let truth = maps.truth();
+    let rgba = truth.read_slot_rgba(truth.otw_slot()).unwrap();
+    let pixels = rgba.as_chunks::<4>().0.iter();
+    pixels
+        .filter(|[r, g, b, _]| *g > 60 && *g / 2 > *r && *g / 2 > *b)
+        .count()
+}
+
+fn quads(bench: &Bench) -> usize {
+    let rig = &bench.screen.as_ref().unwrap().rig;
+    rig.overlay_quads(ScenarioWorld::EarthGlobe).len()
+}
+
+#[test]
+fn the_flight_deck_shows_the_avionics_and_the_dock_gives_way() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    assert_eq!(deck.borrow().places.len(), 11);
+    let docked = quads(&bench);
+    look_down(&mut bench, 25.0);
+    let lit = green(&bench);
+    assert!(lit > 40_000, "{lit} pixels of the screens are seen");
+    assert!(quads(&bench) < docked, "the captain reads the flight deck");
+
+    // Straight ahead only the tops of the screens are in the window.
+    draw(&mut bench, 1);
+    assert_eq!(quads(&bench), docked);
+
+    // Hidden instruments leave the flight deck as it is.
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.set_show_instruments(false);
+    look_down(&mut bench, 25.0);
+    assert!(green(&bench) * 10 > lit * 9);
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.set_show_instruments(true);
+
+    deck.borrow_mut().dark = true;
+    look_down(&mut bench, 25.0);
+    let dark = green(&bench);
+    assert!(dark * 20 < lit, "{dark} of {lit} pixels are left");
+    assert_eq!(quads(&bench), docked, "the docked instruments are back");
+}
+
+#[test]
+fn screens_go_dark_when_the_avionics_behind_them_stop() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    let lit = green(&bench);
+    deck.borrow_mut().stopped_at = Some(3);
+    draw(&mut bench, 5);
+    assert!(green(&bench) * 2 > lit, "half a second may pass");
+    draw(&mut bench, 8);
+    assert!(green(&bench) * 20 < lit);
+    deck.borrow_mut().stopped_at = None;
+    draw(&mut bench, 2);
+    assert!(green(&bench) * 2 > lit);
+}
+
+#[test]
+fn another_aircraft_has_none_of_the_screens() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    bench.take_aircraft("c172s").unwrap();
+    draw(&mut bench, 2);
+    let maps = bench.screen.as_ref().unwrap().rig.maps().unwrap();
+    assert!(maps.screen_places().is_empty());
+    assert!(!maps.reads_cockpit_screens());
+    assert_eq!(deck.borrow().places.len(), 11, "it is not drawn there");
+}

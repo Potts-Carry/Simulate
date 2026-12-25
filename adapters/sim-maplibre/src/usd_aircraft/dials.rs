@@ -33,7 +33,7 @@ pub use atlas::DisplayAtlas;
 pub(crate) use live::{BANDS, LiveFace, live_place};
 pub use live::{LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 use placard::Placards;
-pub(crate) use screens::{LiveScreens, attach as attach_screens, faces_of};
+pub(crate) use screens::{LiveScreens, attach as attach_screens, faces_of, screen_of_face};
 
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
