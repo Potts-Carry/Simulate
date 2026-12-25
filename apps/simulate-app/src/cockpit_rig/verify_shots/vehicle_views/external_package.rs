@@ -1,5 +1,5 @@
 //! An aircraft package from outside the build, drawn as the application draws it: its
-//! declared views parked and in flight, and its gear down, half way and up.
+//! declared views cold, idling and in flight, and its gear down, half way and up.
 
 use std::path::{Path, PathBuf};
 
@@ -126,6 +126,48 @@ fn move_gear(h: &mut VerifyHarness, down: bool, position: f64) -> Result<(), App
     })
 }
 
+/// Every view of the package cold on its stand, idling on the runway, and in flight gear up.
+fn draw_phases(
+    h: &mut VerifyHarness,
+    dir: &Path,
+    id: &str,
+    closeups: &[ModelShot],
+) -> Result<(), AppSimError> {
+    for (spawn, phase) in [
+        (SpawnMode::Ramp, "cold"),
+        (SpawnMode::Threshold, "parked"),
+        (SpawnMode::Overhead, "flying"),
+    ] {
+        match spawn {
+            SpawnMode::Ramp => stand_cold(h)?,
+            _ => spawn_and_settle(h, spawn)?,
+        }
+        if spawn == SpawnMode::Overhead {
+            move_gear(h, false, 0.0)?;
+        }
+        render_declared_views(h, dir, &format!("{id}_{phase}"))?;
+        h.rig
+            .supervisor_mut()
+            .set_viewport_mode(OperatorViewportMode::Chase);
+        for s in closeups {
+            draw(h, s, dir, &format!("{id}_{phase}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Parks the aircraft on a stand with its engines stopped.
+fn stand_cold(h: &mut VerifyHarness) -> Result<(), AppSimError> {
+    if let Some(diagram) = h.rig.supervisor().diagram(AerodromeId::NewarkKewr).cloned() {
+        h.flight.spawn_at_aerodrome(&diagram, 0, SpawnMode::Ramp)?;
+    }
+    for _ in 0..30 {
+        h.flight
+            .advance_by(0.05, ControlInputs::default(), SimTimeScale::RealTime)?;
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "draws the packages in $SIMULATE_IMPORT_VARIANT into $SIMULATE_VERIFY_OUT"]
 fn render_external_package_views() -> Result<(), AppSimError> {
@@ -152,19 +194,7 @@ fn render_external_package_views() -> Result<(), AppSimError> {
         let radius_m = (h.flight.liveries_mut().usd_asset_for(&id, None)?)
             .map_or(12.0, |asset| f64::from(asset.bounding_radius_m()));
         h.flight.select_vehicle(FreeFlightVehicle::External(slot))?;
-        for (spawn, phase) in [
-            (SpawnMode::Threshold, "parked"),
-            (SpawnMode::Overhead, "flying"),
-        ] {
-            spawn_and_settle(&mut h, spawn)?;
-            render_declared_views(&mut h, &dir, &format!("{id}_{phase}"))?;
-            h.rig
-                .supervisor_mut()
-                .set_viewport_mode(OperatorViewportMode::Chase);
-            for s in &closeups {
-                draw(&mut h, s, &dir, &format!("{id}_{phase}"))?;
-            }
-        }
+        draw_phases(&mut h, &dir, &id, &closeups)?;
         for (down, position, phase) in [
             (true, 1.0, "gear_down"),
             (false, 0.5, "gear_transit"),
