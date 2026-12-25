@@ -2,6 +2,7 @@ use glam::{DQuat, DVec3};
 use jsbsim::{Fdm, LoadOptions, NodeId, Resolver, Snapshot, TrimMode};
 use sim_geo::Geodetic;
 
+use crate::instrument_panel::MAX_ENGINES;
 use crate::{
     Block, BlockError, ControlInputs, KinematicInput, TICKS_PER_SECOND, TickSpan, VehicleState,
 };
@@ -9,16 +10,14 @@ use crate::{
 mod articulation;
 mod ground;
 mod mass;
+mod nodes;
 mod system;
 mod weather;
 mod wired;
 
-use articulation::ArticulationNodes;
 pub use articulation::{AirframeArticulation, PropellerVisualState};
-use mass::MassNodes;
-use system::SystemNodes;
+use nodes::Nodes;
 pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
-use weather::WeatherNodes;
 use wired::{WiredValues, Wiring};
 
 #[cfg(test)]
@@ -58,72 +57,13 @@ pub struct JsbsimFdmConfig<'a> {
     pub engine_start: EngineStartMode,
 }
 
-/// The JSBSim properties the block touches each step, resolved once because
-/// a path lookup per frame is what the core promises never to need.
-#[derive(Debug, Clone, Copy)]
-struct Nodes {
-    aileron: NodeId,
-    elevator: NodeId,
-    rudder: NodeId,
-    throttle: NodeId,
-    velocity_body: [NodeId; 3],
-    rate_body: [NodeId; 3],
-    h_agl_ft: NodeId,
-    terrain_elevation_asl_ft: NodeId,
-    wind_ned_fps: [NodeId; 3],
-    system: SystemNodes,
-    articulation: ArticulationNodes,
-    mass: MassNodes,
-    weather: WeatherNodes,
-}
-
-impl Nodes {
-    fn resolve(fdm: &Fdm) -> Result<Self, BlockError> {
-        let node = |path: &'static str| {
-            fdm.node(path)
-                .map_err(fdm_error)?
-                .ok_or(BlockError::InputOutOfRange {
-                    block: BLOCK,
-                    input: "aircraft",
-                    detail: format!("the loaded aircraft has no property {path}"),
-                })
-        };
-        Ok(Self {
-            aileron: node("fcs/aileron-cmd-norm")?,
-            elevator: node("fcs/elevator-cmd-norm")?,
-            rudder: node("fcs/rudder-cmd-norm")?,
-            throttle: node("fcs/throttle-cmd-norm")?,
-            velocity_body: [
-                node("velocities/u-fps")?,
-                node("velocities/v-fps")?,
-                node("velocities/w-fps")?,
-            ],
-            rate_body: [
-                node("velocities/p-rad_sec")?,
-                node("velocities/q-rad_sec")?,
-                node("velocities/r-rad_sec")?,
-            ],
-            h_agl_ft: node("position/h-agl-ft")?,
-            terrain_elevation_asl_ft: node("position/terrain-elevation-asl-ft")?,
-            wind_ned_fps: [
-                node("atmosphere/wind-north-fps")?,
-                node("atmosphere/wind-east-fps")?,
-                node("atmosphere/wind-down-fps")?,
-            ],
-            system: SystemNodes::resolve(fdm)?,
-            articulation: ArticulationNodes::resolve(fdm)?,
-            mass: MassNodes::resolve(fdm)?,
-            weather: WeatherNodes::resolve(fdm)?,
-        })
-    }
-}
-
 /// Complete state of a [`JsbsimFdmBlock`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsbsimFdmSnapshot {
     fdm: Snapshot,
     output: VehicleState,
-    engine: EngineStatus,
+    engines: [EngineStatus; MAX_ENGINES],
+    engine_count: usize,
     articulation: AirframeArticulation,
     system: SystemControls,
     ground_version: Option<u64>,
@@ -135,7 +75,7 @@ pub struct JsbsimFdmSnapshot {
 
 impl JsbsimFdmSnapshot {
     /// The snapshot a block has before its first capture.
-    fn before_capture(system: SystemControls) -> Self {
+    fn before_capture(system: SystemControls, engine_count: usize) -> Self {
         Self {
             fdm: Snapshot::new(),
             output: VehicleState {
@@ -144,10 +84,8 @@ impl JsbsimFdmSnapshot {
                 attitude: DQuat::IDENTITY,
                 angular_rate_body: DVec3::ZERO,
             },
-            engine: EngineStatus {
-                running: false,
-                propeller_rpm: 0.0,
-            },
+            engines: [EngineStatus::default(); MAX_ENGINES],
+            engine_count,
             articulation: AirframeArticulation::default(),
             system,
             ground_version: None,
@@ -280,11 +218,12 @@ impl JsbsimFdmBlock {
         fdm.run_ic().map_err(fdm_error)?;
         nodes.system.sync_gear_pos(&mut fdm, system)?;
         nodes.weather.capture_baselines(&mut fdm)?;
+        let engine_count = nodes.system.engine_count();
         let mut block = Self {
             fdm,
             nodes,
             period: config.period,
-            latest: JsbsimFdmSnapshot::before_capture(system),
+            latest: JsbsimFdmSnapshot::before_capture(system, engine_count),
             last_ground_sync_m: terrain_elevation_m,
             wiring: Wiring::default(),
         };
@@ -323,9 +262,25 @@ impl JsbsimFdmBlock {
         Ok(())
     }
 
-    /// The engine as of the latest step.
+    /// The first engine as of the latest step.
     pub fn engine_status(&self) -> EngineStatus {
-        self.latest.engine
+        self.latest.engines.first().copied().unwrap_or_default()
+    }
+
+    /// Status of `engine` as of the latest step, or `None` when the aircraft has fewer engines
+    /// (up to [`MAX_ENGINES`]).
+    #[must_use]
+    pub fn engine_status_for(&self, engine: usize) -> Option<EngineStatus> {
+        self.engine_statuses().get(engine).copied()
+    }
+
+    /// Status of every engine on the aircraft as of the latest step (up to [`MAX_ENGINES`]).
+    #[must_use]
+    pub fn engine_statuses(&self) -> &[EngineStatus] {
+        self.latest
+            .engines
+            .get(..self.latest.engine_count)
+            .unwrap_or(&[])
     }
 
     /// Full powerplant, propeller, control-surface, and landing-gear articulation as of the latest step.
@@ -433,7 +388,7 @@ impl JsbsimFdmBlock {
             .map_err(fdm_error)?;
         self.latest.output = output;
         self.latest.cg_structural_in = self.nodes.mass.sample(&mut self.fdm)?;
-        self.latest.engine = self.nodes.system.engine_status(&mut self.fdm)?;
+        self.latest.engines = self.nodes.system.engine_statuses(&mut self.fdm)?;
         self.latest.articulation = self.nodes.articulation.sample(
             &mut self.fdm,
             &self.latest.articulation,
