@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <model>
+      <livery>
+        <id type="string">p7666</id>
+        <name type="string">P7666 EB-Z Observer Corps, January 1941</name>
+        <variant type="string">Supermarine Spitfire Mk IIa</variant>
+        <serial_number type="string">P7666</serial_number>
+        <tail_code type="string">EB-Z</tail_code>
+        <tactical_number type="string">Z</tactical_number>
+        <unit type="string">No. 41 Squadron RAF</unit>
+        <pilot type="string">none</pilot>
+        <upper_surface_ana type="string">Dark Green and Dark Earth, approximate</upper_surface_ana>
+        <lower_surface_ana type="string">Sky, port wing Night, approximate</lower_surface_ana>
+        <flightgear_xml type="string">Models/Liveries/p7666.xml</flightgear_xml>
+        <upper_rgb type="string">0.058, 0.07, 0.042</upper_rgb>
+        <lower_rgb type="string">0.3, 0.34, 0.235</lower_rgb>
+        <accent_rgb type="string">0.135, 0.088, 0.045</accent_rgb>
+      </livery>
+    </model>
+  </sim>
+</PropertyList>

@@ -2,10 +2,10 @@
 
 use std::fmt;
 
-use sim_aircraft_systems::{ControlId, InstalledSystems, Positions};
+use sim_aircraft_systems::{InstalledSystems, Positions};
 use sim_core::{AntiIceControls, CrewAction, CrewStationPort, SimInstant};
 
-use super::asked::Asking;
+use super::{asked::Asking, crew::Unseen};
 
 /// A fault to break or mend, from the instant it is switched at.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +23,7 @@ pub(in crate::flight::plant_block) struct SavedSystems {
     /// Faults that wait for their instant.
     pub(super) faults: Vec<FaultSwitch>,
     /// The controls a hand has put at another detent since the systems last stepped.
-    pub(super) fresh: Vec<ControlId>,
+    pub(super) unseen: Unseen,
     /// What the crew did with such a control since: it waits until the systems have seen
     /// where the control stands, so that a press shorter than their period is not lost.
     pub(super) waiting: Vec<CrewAction>,
@@ -49,7 +49,7 @@ impl Clone for SavedSystems {
             positions: self.positions.clone(),
             port: self.port.clone(),
             faults: self.faults.clone(),
-            fresh: self.fresh.clone(),
+            unseen: self.unseen.clone(),
             waiting: self.waiting.clone(),
             queued_preview: self.queued_preview.clone(),
             at: self.at,

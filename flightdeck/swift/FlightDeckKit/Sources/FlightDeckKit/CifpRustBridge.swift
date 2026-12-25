@@ -153,6 +153,7 @@ public enum CifpRustBridge {
         let vtfFafLatDeg: Double?
         let vtfFafLonDeg: Double?
         let vtfInboundCourseTrueDeg: Double?
+        let missingPointsNote: String?
     }
 
     private struct SpliceRequestDto: Encodable {
@@ -169,6 +170,38 @@ public enum CifpRustBridge {
     private struct SpliceResultDto: Decodable {
         let waypoints: [FlightPlanRustBridge.WireWaypoint]
         let explicitRunway: String?
+    }
+
+    private struct ChartDto: Encodable {
+        let kind: UInt8?
+        let title: String
+        let codedIdent: String
+
+        init(_ plate: ProcedurePlateDescriptor) {
+            kind = plate.kind.procedureKind?.rawValue
+            title = plate.title
+            codedIdent = plate.cifpIdent
+        }
+    }
+
+    private struct CodedProcedureDto: Encodable {
+        let kind: UInt8
+        let ident: String
+
+        init(_ procedure: CifpProcedureSummary) {
+            kind = procedure.kind.rawValue
+            ident = procedure.procedureIdent
+        }
+    }
+
+    private struct ChartOfProcedureDto: Encodable {
+        let procedure: CodedProcedureDto
+        let charts: [ChartDto]
+    }
+
+    private struct ProcedureOfChartDto: Encodable {
+        let chart: ChartDto
+        let procedures: [CodedProcedureDto]
     }
 
     static func metadata(handle: CifpDbHandle) -> MetadataDto? {
@@ -330,7 +363,8 @@ public enum CifpRustBridge {
             vtfFafIdent: dto.vtfFafIdent,
             vtfFafLatDeg: dto.vtfFafLatDeg,
             vtfFafLonDeg: dto.vtfFafLonDeg,
-            vtfInboundCourseTrueDeg: dto.vtfInboundCourseTrueDeg
+            vtfInboundCourseTrueDeg: dto.vtfInboundCourseTrueDeg,
+            missingPointsNote: dto.missingPointsNote
         )
     }
 
@@ -365,6 +399,32 @@ public enum CifpRustBridge {
         return (res.waypoints.map { $0.toSwift() }, res.explicitRunway)
     }
 
+    /// The chart in `plates` that shows `procedure`, all of one airport.
+    static func plate(
+        of procedure: CifpProcedureSummary, in plates: [ProcedurePlateDescriptor]
+    ) -> ProcedurePlateDescriptor? {
+        let request = ChartOfProcedureDto(procedure: .init(procedure), charts: plates.map(ChartDto.init))
+        return index(request, flightdeck_chart_of_procedure_json).map { plates[$0] }
+    }
+
+    /// The procedure in `procedures` that `plate` shows, all of one airport.
+    static func procedure(
+        shownOn plate: ProcedurePlateDescriptor, in procedures: [CifpProcedureSummary]
+    ) -> CifpProcedureSummary? {
+        let request = ProcedureOfChartDto(
+            chart: .init(plate), procedures: procedures.map(CodedProcedureDto.init)
+        )
+        return index(request, flightdeck_procedure_of_chart_json).map { procedures[$0] }
+    }
+
+    private static func index(
+        _ request: some Encodable, _ find: (UnsafePointer<CChar>?) -> FlightDeckByteBuffer
+    ) -> Int? {
+        guard let json = encodeUtf8(request) else { return nil }
+        let data = json.withCString { takeBuffer(find($0)) }
+        return try? decoder.decode(Int?.self, from: data)
+    }
+
     private static func emptyAssembled(
         procedure: CifpProcedureSummary,
         isVtf: Bool
@@ -378,7 +438,8 @@ public enum CifpRustBridge {
             vtfFafIdent: nil,
             vtfFafLatDeg: nil,
             vtfFafLonDeg: nil,
-            vtfInboundCourseTrueDeg: nil
+            vtfInboundCourseTrueDeg: nil,
+            missingPointsNote: nil
         )
     }
 

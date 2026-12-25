@@ -8,6 +8,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["jsbsim"]
+# The JSBSim flight model, `JsbsimFdmBlock`. Without it the crate has every
+# other block and the time, state and control types, and no JSBSim.
+jsbsim = ["dep:jsbsim"]
+
 [dependencies]
 sim-atmosphere = { workspace = true }
 sim-geo = { workspace = true }
@@ -17,7 +23,7 @@ mbd-core = { workspace = true }
 mbd-multibody = { workspace = true }
 mbd-systems = { workspace = true }
 glam = { workspace = true }
-jsbsim = { workspace = true }
+jsbsim = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

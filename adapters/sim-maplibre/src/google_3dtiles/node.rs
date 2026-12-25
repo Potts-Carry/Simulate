@@ -78,6 +78,7 @@ impl Node for Google3dTilesNode {
             multisampling_texture.as_ref(),
             depth_texture,
             cutout_active,
+            !crate::usd_pass::resolves_scene(world),
         );
         pass.set_pipeline(&gpu.pipeline);
         if depth_texture.texture().format().has_stencil_aspect() {
@@ -106,10 +107,11 @@ fn begin_pass<'e>(
     multisampling_texture: Option<&'e Texture>,
     depth_texture: &'e Texture,
     cutout_active: bool,
+    resolve: bool,
 ) -> wgpu::RenderPass<'e> {
     let has_stencil = depth_texture.texture().format().has_stencil_aspect();
     let (view, resolve_target) = match multisampling_texture {
-        Some(texture) => (&**texture, Some(render_target)),
+        Some(texture) => (&**texture, resolve.then_some(render_target)),
         None => (render_target, None),
     };
     // `SCENE_3D_PASS` draws coarse AWS Terrarium DEM (`+3..+20 m` coastal/water height bias around

@@ -165,6 +165,11 @@ struct PadProcedureOptions: View {
                 pointRow(waypoint)
             }
         }
+        if let missing = assembled.missingPointsNote {
+            PadStatusLabel(status: .caution, text: missing)
+                .padding(.horizontal, PadStyle.Space.large)
+                .padding(.bottom, PadStyle.Space.medium)
+        }
         if let note = note(assembled) {
             PadStatusLabel(status: .note, text: note)
                 .padding(.horizontal, PadStyle.Space.large)
@@ -211,9 +216,14 @@ struct PadProcedureOptions: View {
     private func chartRows(_ chart: ProcedurePlateDescriptor?) -> some View {
         PadDivider()
         if let chart {
-            PadActionRow(title: "Open chart") { onOpenChart(chart) }
+            PadChartRow(
+                chart: chart,
+                detail: "Chart from \(chart.providerBadge)",
+                isOnMap: controller.shownMapPlate(chart) != nil,
+                onOpen: { onOpenChart(chart) },
+                onShowOnMap: { onPinChart(chart) }
+            )
             if chart.supportsMapOverlay {
-                PadActionRow(title: "Show chart on map") { onPinChart(chart) }
                 toggle("Show chart on map when added", isOn: $pinsChart)
             }
         } else {

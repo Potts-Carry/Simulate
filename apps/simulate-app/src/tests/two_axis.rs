@@ -363,7 +363,10 @@ impl InstalledAvionics for TwoAxis {
     }
 
     fn take_autopilot(&mut self) -> bool {
-        self.state.handed_over += 1;
+        self.state.handed_over = self.state.handed_over.wrapping_add(1);
+        if self.state.seen.is_none() {
+            return false;
+        }
         self.engage();
         self.state.follows_route = self.state.flying;
         self.state.flying

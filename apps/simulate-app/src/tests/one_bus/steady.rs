@@ -31,6 +31,8 @@ pub(crate) struct Kept {
     places: u64,
     /// What the aircraft told of each signal the set wants, at its last step.
     pub(crate) read: Vec<Option<f64>>,
+    /// The same at every step it has made.
+    pub(crate) log: Vec<Vec<Option<f64>>>,
     /// Everything the aircraft told at every step, folded into one number.
     told: u64,
     /// What the servos told at its last step.
@@ -110,6 +112,7 @@ impl AvionicsMaker for SteadyMaker {
                 last: None,
                 places: 0,
                 read: Vec::new(),
+                log: Vec::new(),
                 told: 0,
                 servos: ServoReport::default(),
                 named: power.signals.len(),
@@ -150,6 +153,7 @@ impl InstalledAvionics for Steady {
         kept.read = (0..wanted.signals().len())
             .map(|nth| wanted.read(readings.signals, nth))
             .collect();
+        kept.log.push(kept.read.clone());
         let asking = (kept.steps / ASKING_STEPS) % 2 == 1;
         let lamp = self.lamp.filter(|_| asking);
         self.asks.set(0, lamp);

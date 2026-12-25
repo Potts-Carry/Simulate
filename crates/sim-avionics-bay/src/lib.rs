@@ -10,7 +10,8 @@
 //! An aircraft with systems of its own tells more than its sensors: voltages, where valves
 //! stand, what runs. The names of those signals are given with the power
 //! ([`PowerOn::signals`]) and their values at every step ([`Readings::signals`]); a set
-//! finds the ones it reads with [`Wanted`]. It also takes some things by name, such as a
+//! finds the ones it reads with [`Wanted`], and reads a knob that turns without an end with
+//! [`StepsTurned`]. It also takes some things by name, such as a
 //! test to run ([`PowerOn::takes`]); a set asks for them with [`Asks`].
 //!
 //! The radio aboard is the maker's: a set receives what [`Readings::antenna`] picks up in the
@@ -29,6 +30,7 @@ mod route;
 mod satellites;
 mod servo;
 mod signal;
+mod steps_turned;
 mod traffic;
 mod units;
 mod untold;
@@ -44,6 +46,7 @@ pub use route::RoutePoint;
 pub use satellites::{SatelliteFix, SatelliteReceiver};
 pub use servo::{AxisDemand, ServoDemand, ServoReport, ServoState, TrimSwitch, YokeButtons};
 pub use signal::{Signal, SignalKind};
+pub use steps_turned::StepsTurned;
 pub use traffic::HeardTraffic;
 pub use units::Units;
 pub use untold::{Untold, Why};

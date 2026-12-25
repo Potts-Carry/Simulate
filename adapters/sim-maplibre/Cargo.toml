@@ -78,3 +78,5 @@ wgpu = { workspace = true, features = ["counters", "noop"] }
 draco-core = { version = "2.5.1", default-features = false, features = ["encoder", "decoder", "edgebreaker_valence_encode", "edgebreaker_valence_decode", "legacy_bitstream_encode", "legacy_bitstream_decode"] }
 indicate-frames = { workspace = true }
 pollster = { workspace = true }
+sim-core = { workspace = true, features = ["jsbsim"] }
+sim-pack = { workspace = true, features = ["jsbsim"] }

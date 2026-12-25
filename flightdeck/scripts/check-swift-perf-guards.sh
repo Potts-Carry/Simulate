@@ -6,6 +6,7 @@
 #      so high-frequency `stepPadFrame` updates only invalidate small leaf telemetry views.
 #   3. Forbid synchronous `FileManager.contentsOfDirectory(` calls inside SwiftUI view files.
 #   7. Require every map to ask `PadMapGpuAccess` before it draws or takes a new canvas size.
+#   8. Forbid giving a `PDFView` another document in `updateUIView`.
 #
 # Usage: flightdeck/scripts/check-swift-perf-guards.sh [repo-root]
 set -euo pipefail
@@ -105,6 +106,21 @@ rule7_hits="$(
 )"
 if [[ -n "$rule7_hits" ]]; then
     fail "Map drawing that does not ask PadMapGpuAccess.isAllowed first:"$'\n'"$rule7_hits"
+fi
+
+# Rule 8: a PDFView keeps the document it was made with; another document takes another view.
+# Changing it gives up the focus of the old page, and SwiftUI then reads itself while it updates,
+# which never ends: the app freezes when another plate is chosen.
+rule8_hits="$(
+    find "$pad_dir" -type f -name '*.swift' -print0 | sort -z | xargs -0 awk '
+        FNR == 1 { in_fn = 0 }
+        /func updateUIView\(/ { in_fn = 1; indent = match($0, /[^ ]/) - 1 }
+        in_fn && /\.document = / { printf "%s:%d:%s\n", FILENAME, FNR, $0 }
+        in_fn && /^ *}$/ && match($0, /}/) - 1 == indent { in_fn = 0 }
+    '
+)"
+if [[ -n "$rule8_hits" ]]; then
+    fail "PDFView given another document in updateUIView (use .id(_:) to make a new view):"$'\n'"$rule8_hits"
 fi
 
 if [[ "$failures" -gt 0 ]]; then

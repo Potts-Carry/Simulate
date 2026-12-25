@@ -31,7 +31,7 @@ pub struct KinematicInput {
 /// A stand-in vehicle that turns stick deflection directly into body rates
 /// and throttle into airspeed, with no aerodynamics. It keeps input,
 /// scheduling, camera, and rendering runnable with no aircraft model, and
-/// shares its input and output with [`crate::JsbsimFdmBlock`].
+/// shares its input and output with `JsbsimFdmBlock`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KinematicModel {
     state: VehicleState,

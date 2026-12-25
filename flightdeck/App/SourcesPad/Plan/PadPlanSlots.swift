@@ -145,6 +145,10 @@ struct PadPlanStandbySection: View {
                 PadStatusLabel(status: .caution, text: FlightPlanRustBridge.describeUnresolved(unknown)).padRow()
                 PadDivider()
             }
+            if let missing = controller.compiledRoute(for: .standby)?.missingPointsNote {
+                PadStatusLabel(status: .caution, text: missing).padRow()
+                PadDivider()
+            }
             HStack(spacing: PadStyle.Space.medium) {
                 Button("Activate") { controller.promoteStandbyToActive() }
                     .buttonStyle(.borderedProminent)

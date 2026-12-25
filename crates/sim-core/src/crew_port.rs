@@ -73,6 +73,9 @@ pub enum ControlWork {
     ToDetent(u8),
     /// Moves it to this value of its range.
     To(f64),
+    /// Turns a knob without ends by this many steps: clockwise for a positive number, the
+    /// other way for a negative one.
+    Turn(i32),
     /// Opens or shuts its guard.
     Guard {
         /// Whether the guard is open afterwards.
@@ -98,7 +101,10 @@ impl CrewAction {
             } => [roll, pitch, yaw, throttle].iter().all(|v| v.is_finite()),
             Self::WorkControl { work, .. } => match work {
                 ControlWork::To(value) => value.is_finite(),
-                ControlWork::ToDetent(_) | ControlWork::Guard { .. } | ControlWork::Release => true,
+                ControlWork::ToDetent(_)
+                | ControlWork::Turn(_)
+                | ControlWork::Guard { .. }
+                | ControlWork::Release => true,
             },
             Self::SetSwitch { .. } | Self::KeypadPress { .. } | Self::OpticalMark { .. } => true,
         }

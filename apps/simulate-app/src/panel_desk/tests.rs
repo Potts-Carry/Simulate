@@ -173,6 +173,33 @@ fn a_route_that_only_the_avionics_remember_is_shown_on_the_tablet() {
 }
 
 #[test]
+fn startup_hands_over_once_after_the_first_readings() {
+    for testing in [false, true] {
+        let (mut bench, _) = bench();
+        set(&mut bench).state.testing = testing;
+        bench.enter_on_tablet(&["ENO", "KPHL"]);
+        bench.engage_on_tablet();
+        bench.attend();
+        assert!(!bench.tablet_flies());
+        assert_eq!(state(&bench).handed_over, 0);
+        bench.fly(FRAME_S, FRAME_S, CRUISE).unwrap();
+        assert_eq!(state(&bench).steps, 1);
+        assert_eq!(state(&bench).handed_over, 1);
+        assert_eq!(state(&bench).flying, !testing);
+        set(&mut bench).state.testing = false;
+        bench.fly(4.0 * FRAME_S, FRAME_S, CRUISE).unwrap();
+        assert_eq!(state(&bench).handed_over, 1);
+        assert_eq!(state(&bench).flying, !testing);
+        let banner = if testing {
+            "AUTOPILOT DID NOT ENGAGE ON THE PANEL: YOU FLY"
+        } else {
+            "AUTOPILOT IS ON THE PANEL, WITH THIS ROUTE"
+        };
+        assert_eq!(bench.tablet.status_banner, banner);
+    }
+}
+
+#[test]
 fn one_autopilot_flies_at_a_time() {
     let (mut bench, _) = bench();
     bench.fly(1.0, FRAME_S, CRUISE).unwrap();
@@ -220,7 +247,7 @@ fn a_set_that_does_not_engage_leaves_the_aircraft_to_the_pilot() {
     assert!(bench.flight.servo_shares().connected());
     assert_eq!(
         bench.tablet.status_banner,
-        "AUTOPILOT ON THE PANEL FLIES THE ROUTE"
+        "AUTOPILOT IS ON THE PANEL, WITH THIS ROUTE"
     );
 }
 

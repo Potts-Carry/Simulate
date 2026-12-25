@@ -181,7 +181,10 @@ fn haze_column(altitude: f32) -> f32 {
     let mist = min(1.0, 7600.0 / max(alt, 1.0)) * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt));
     let h = 0.001 * max(vec2<f32>(alt, altitude), vec2<f32>(0.0));
     // `cloud_haze` already takes this mean for an eye below the clouds.
-    let clear = (0.44 * density_column(h.x, h.y, MIE_SCALE_KM) + 0.56 * density_column(h.x, h.y, 3.2)) / 0.52;
+    var clear = (0.44 * density_column(h.x, h.y, MIE_SCALE_KM) + 0.56 * density_column(h.x, h.y, 3.2)) / 0.52;
+    // Rain has washed the air around a hurricane. Seen from above its lowest kilometre, the
+    // sea under the bands stays clear, so their feet must not fade out over it.
+    if (u_atmo.field.vortex.x > 0.0) { clear *= mix(1.0, 0.4, smoothstep(0.9, 2.6, h.x)); }
     return mix(clear, mist, mist_weight());
 }
 

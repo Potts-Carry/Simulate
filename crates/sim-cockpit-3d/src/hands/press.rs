@@ -19,6 +19,7 @@ pub(super) fn anchor_of(place: Place) -> (u8, f64) {
     match place {
         Place::Detent(d) => (d, f64::from(d)),
         Place::At(v) => (0, v),
+        Place::Turned(steps) => (0, f64::from(steps)),
         Place::Fixed => (0, 0.0),
     }
 }

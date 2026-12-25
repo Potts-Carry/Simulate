@@ -1,6 +1,4 @@
-//! An aircraft's systems made up for the tests: a battery on one bus, and on the bus a
-//! flap motor behind a breaker, the heat of the pitot probe under a cover, and a lamp
-//! with the button that tests it.
+//! Test aircraft with a single electrical bus, flap motor, pitot heat and lamp.
 
 pub(crate) mod hangar;
 mod roles;
@@ -30,17 +28,19 @@ pub(crate) const TEST_BUTTON: &str = "lamp_test";
 pub(crate) const FLAPS: &str = "flaps";
 /// The switch of the pitot heat, under a cover: `off`, `on`.
 pub(crate) const PITOT_HEAT: &str = "pitot_heat";
-/// The button that takes the servos away: `released`, `pressed`. It is a signal of the
-/// same name too.
+/// Servo disconnect button and signal: `released`, `pressed`.
 pub(crate) const DISCONNECT: &str = "servos.disconnect";
+/// The knob that tunes, which has no ends.
+pub(crate) const TUNING: &str = "tuning";
 /// Every control, in the order of the panel.
-pub(crate) const CONTROLS: [&str; 6] = [
+pub(crate) const CONTROLS: [&str; 7] = [
     BATTERY,
     FLAP_BREAKER,
     TEST_BUTTON,
     FLAPS,
     PITOT_HEAT,
     DISCONNECT,
+    TUNING,
 ];
 
 /// The voltage of the bus; nothing while it is dead.
@@ -55,8 +55,10 @@ pub(crate) const PRESSES: &str = "lamp.presses";
 pub(crate) const FLAP_POSITION: &str = "flaps.position";
 /// How many steps the systems have made.
 pub(crate) const STEPS: &str = "systems.steps";
+/// How many steps the tuning knob was turned.
+pub(crate) const TUNED: &str = "tuning.turned";
 /// Every signal, in the order the systems tell them.
-pub(crate) const SIGNALS: [&str; 7] = [
+pub(crate) const SIGNALS: [&str; 8] = [
     BUS_VOLTS,
     FLAP_MOTOR,
     TEST_LAMP,
@@ -64,6 +66,7 @@ pub(crate) const SIGNALS: [&str; 7] = [
     FLAP_POSITION,
     STEPS,
     DISCONNECT,
+    TUNED,
 ];
 
 /// Taken from avionics: the height of the landing field, metres, which nothing is made of.
@@ -231,6 +234,7 @@ fn cockpit() -> Cockpit {
         flaps,
         heat,
         control(DISCONNECT, ControlKind::Button, springs()),
+        control(TUNING, ControlKind::Knob, Travel::Endless),
     ];
     controls.extend(roles::extra_controls());
     Cockpit {
@@ -255,6 +259,7 @@ fn signals() -> Vec<Signal> {
         Signal::quantity(FLAP_POSITION, "1"),
         Signal::quantity(STEPS, "1"),
         Signal::state(DISCONNECT, &["released", "pressed"]),
+        Signal::steps_turned(TUNED),
     ]
 }
 
@@ -312,6 +317,7 @@ impl SystemsMaker for OneBusMaker {
             flaps: found(FLAPS)?,
             heat: found(PITOT_HEAT)?,
             disconnect: found(DISCONNECT)?,
+            tuning: found(TUNING)?,
             drives_to: self.drives_to,
             breaks_at: self.breaks_at,
         };
@@ -360,6 +366,7 @@ struct Plan {
     flaps: ControlId,
     heat: ControlId,
     disconnect: ControlId,
+    tuning: ControlId,
     drives_to: f64,
     breaks_at: Option<u64>,
 }
@@ -443,6 +450,7 @@ impl OneBus {
             input.model.first().copied(),
             Some(self.steps as f64),
             state(self.by_hand),
+            input.positions.turned(plan.tuning).map(f64::from),
         ];
     }
 }

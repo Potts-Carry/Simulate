@@ -1,0 +1,152 @@
+//! Time to climb, as WWII test reports give climb performance: the climb is
+//! flown as a ladder of steady climbs, one freshly loaded model per rung, and the
+//! time is the integral of energy height over the measured energy-height rate.
+//! Integrating energy height rather than altitude counts the speed a constant-CAS
+//! climb gains as it rises, and a rung per band keeps a supercharger's gear
+//! change from being averaged across the whole climb.
+
+use crate::calibration::schema::{CalibrationSuite, TakeoffBenchmark};
+use crate::calibration::solver::{
+    ClimbOptions, FPS_PER_KT, ParameterOverrides, fly_climb_with_options, handbook_fdm,
+};
+use crate::calibration::takeoff::fly_takeoff_from_brake_release;
+use crate::{ClimbTimeBenchmark, LoadedSyspack, PackError};
+
+/// Simulated outcome of a time-to-climb benchmark.
+#[derive(Debug, Clone)]
+pub struct ClimbTimeResult {
+    /// Condition label.
+    pub label: String,
+    /// Altitude band climbed `(start, end)` (`ft`).
+    pub band_ft: (f64, f64),
+    /// Simulated time (`min`).
+    pub sim_min: f64,
+    /// Reported time (`min`).
+    pub target_min: f64,
+    /// Residual as a percentage of the reported time.
+    pub residual_pct: f64,
+    /// Whether `|residual_pct| <= tolerances.climb_time_pct`.
+    pub passed: bool,
+}
+
+/// Widest altitude band between two rungs (`ft`).
+const MAX_RUNG_SPACING_FT: f64 = 1_500.0;
+/// Height at which the timed take-off hands over to the climb ladder (`ft`).
+const OBSTACLE_FT: f64 = 50.0;
+const G_FPS2: f64 = 32.174_049;
+/// Upper bound on rungs, far above any band a test report climbs.
+const MAX_RUNGS: u32 = 100;
+
+/// One rung: energy height (`ft`) and its rate (`ft/min`).
+#[derive(Debug, Clone, Copy)]
+struct Rung {
+    energy_ft: f64,
+    rate_fpm: f64,
+}
+
+pub(super) fn solve_climb_time(
+    package: &LoadedSyspack,
+    suite: &CalibrationSuite,
+    bench: &ClimbTimeBenchmark,
+    base_non_payload_lbs: f64,
+    overrides: ParameterOverrides,
+) -> Result<ClimbTimeResult, PackError> {
+    let band = bench.end_alt_ft - bench.start_alt_ft;
+    let intervals = (band / MAX_RUNG_SPACING_FT).ceil().max(1.0);
+    let power = ClimbOptions {
+        throttle: 1.0,
+        map_hold_inhg: bench.target_map_inhg,
+        rpm_hold: bench.target_rpm,
+        ..ClimbOptions::default()
+    };
+    let mut rungs = Vec::new();
+    for k in (0..=MAX_RUNGS)
+        .map(f64::from)
+        .take_while(|k| *k <= intervals)
+    {
+        let alt_ft = bench.start_alt_ft + band * k / intervals;
+        let (_, ktas, rate_fpm, _) = fly_climb_with_options(
+            &mut handbook_fdm(package, suite)?,
+            alt_ft,
+            bench.gross_mass_kg,
+            bench.climb_kcas + bench.climb_kcas_per_1000ft * alt_ft / 1_000.0,
+            false,
+            base_non_payload_lbs,
+            overrides,
+            power,
+        )?;
+        let v_fps = ktas * FPS_PER_KT;
+        rungs.push(Rung {
+            energy_ft: alt_ft + v_fps * v_fps / (2.0 * G_FPS2),
+            rate_fpm,
+        });
+    }
+    let mut sim_min = integrate_minutes(&rungs);
+    if let Some(start) = bench.from_brake_release {
+        let takeoff = TakeoffBenchmark {
+            label: bench.label.clone(),
+            pressure_alt_ft: bench.start_alt_ft,
+            gross_mass_kg: bench.gross_mass_kg,
+            flap_norm: start.flap_norm,
+            lift_off_kcas: start.lift_off_kcas,
+            obstacle_kcas: start.obstacle_kcas,
+            target_ground_roll_ft: 0.0,
+            target_total_50ft_ft: 0.0,
+            cg_fs_in: None,
+            screen_ft: OBSTACLE_FT,
+            isa_dev_c: 0.0,
+            throttle_norm: None,
+            retract_gear_after_liftoff: false,
+            engines_inoperative_after_kcas: None,
+        };
+        let run = fly_takeoff_from_brake_release(
+            &mut handbook_fdm(package, suite)?,
+            &takeoff,
+            base_non_payload_lbs,
+            overrides,
+            None,
+        )?;
+        // The ladder's first rung already flies at the scheduled speed; the
+        // take-off ends slower and lower, so the energy between is climbed at the
+        // first rung's rate.
+        sim_min += run.elapsed_s / 60.0 + energy_gap_minutes(&rungs, run.energy_ft);
+    }
+    let residual_pct = 100.0 * (sim_min - bench.target_min) / bench.target_min;
+    Ok(ClimbTimeResult {
+        label: bench.label.clone(),
+        band_ft: (bench.start_alt_ft, bench.end_alt_ft),
+        sim_min,
+        target_min: bench.target_min,
+        residual_pct,
+        passed: residual_pct.abs() <= suite.tolerances.climb_time_pct,
+    })
+}
+
+/// Minutes the first rung's rate takes to climb from `energy_ft` to that rung's
+/// energy height; zero when the take-off already ends above it.
+fn energy_gap_minutes(rungs: &[Rung], energy_ft: f64) -> f64 {
+    match rungs.first() {
+        Some(first) if first.rate_fpm > 0.0 => {
+            (first.energy_ft - energy_ft).max(0.0) / first.rate_fpm
+        }
+        Some(_) => f64::INFINITY,
+        None => 0.0,
+    }
+}
+
+/// Trapezoidal integral of `dE / rate` over the rungs; a rung that cannot climb
+/// makes the time infinite, which no tolerance passes.
+fn integrate_minutes(rungs: &[Rung]) -> f64 {
+    rungs
+        .windows(2)
+        .map(|pair| match pair {
+            [a, b] if a.rate_fpm > 0.0 && b.rate_fpm > 0.0 => {
+                (b.energy_ft - a.energy_ft) * 0.5 * (1.0 / a.rate_fpm + 1.0 / b.rate_fpm)
+            }
+            _ => f64::INFINITY,
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod tests;

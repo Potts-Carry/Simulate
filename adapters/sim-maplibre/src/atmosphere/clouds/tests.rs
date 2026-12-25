@@ -280,3 +280,30 @@ fn values_that_are_no_number_never_enter_the_history() -> Result<(), Box<dyn std
         ",
     )
 }
+
+#[test]
+fn ice_fibres_over_a_hurricane_are_not_drawn_out_into_streaks()
+-> Result<(), Box<dyn std::error::Error>> {
+    check(
+        &march_shader(MarchMode::Cyclone),
+        r"
+        // The ratio of the longest to the shortest side of a small square of noise.
+        for (var i = 0; i < 12; i++) {
+            let x = 1.5 + 0.5 * f32(i);
+            for (var side = 0; side < 2; side++) {
+                let spin = f32(2 * side - 1);
+                let p = vec2<f32>(x, 0.0);
+                let step = 0.01;
+                let here = ice_fibres(p, x, spin);
+                let u = (ice_fibres(p + vec2<f32>(step, 0.0), x + step, spin) - here) / step;
+                let v = (ice_fibres(p + vec2<f32>(0.0, step), x, spin) - here) / step;
+                let sum = dot(u, u) + dot(v, v);
+                let area = abs(u.x * v.y - u.y * v.x);
+                // For sides a and b this is a / b + b / a.
+                let shape = sum / area;
+                if (shape < 2.0 || shape > 4.0) { return 1u; }
+            }
+        }
+        ",
+    )
+}

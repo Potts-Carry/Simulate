@@ -1,6 +1,7 @@
 //! Airport terminal procedure lookup (`SID`/`STAR`/`IAP`), transition leg decoding,
 //! and human-readable / short-badge approach title formatting.
 
+use super::approach_name::ApproachName;
 use super::models::{
     CifpAltitudeConstraint, CifpLegSummary, CifpProcedureSummary, CifpTransitionSummary,
 };
@@ -199,63 +200,14 @@ fn format_procedure_titles(kind: u8, proc_ident: &str) -> (String, String, Optio
 }
 
 fn decode_approach_title(code: &str) -> (String, String, Option<String>) {
-    let mut chars = code.chars();
-    let Some(first) = chars.next() else {
-        return (code.to_owned(), code.to_owned(), None);
-    };
-    let (long_prefix, short_prefix) = match first {
-        'I' => ("ILS", "ILS"),
-        'L' => ("LOC", "LOC"),
-        'B' => ("LOC BC", "LOC BC"),
-        'R' => ("RNAV (GPS)", "RNAV"),
-        'H' => ("RNAV (RNP)", "RNP"),
-        'P' => ("GPS", "GPS"),
-        'V' | 'S' => ("VOR", "VOR"),
-        'D' => ("VOR/DME", "VOR/DME"),
-        'N' => ("NDB", "NDB"),
-        'Q' => ("NDB/DME", "NDB"),
-        'X' => ("LDA", "LDA"),
-        'U' => ("SDF", "SDF"),
-        _ => return (code.to_owned(), format!("APP {code}"), None),
-    };
-    let rest: Vec<char> = chars.collect();
-    if let (Some(&d0), Some(&d1)) = (rest.first(), rest.get(1))
-        && d0.is_ascii_digit()
-        && d1.is_ascii_digit()
-    {
-        let mut rwy = String::from_iter([d0, d1]);
-        let mut cursor = 2_usize;
-        if let Some(&side) = rest.get(cursor)
-            && matches!(side, 'L' | 'R' | 'C')
-        {
-            rwy.push(side);
-            cursor = cursor.wrapping_add(1);
-        }
-        let mut suffix: String = rest.get(cursor..).unwrap_or(&[]).iter().collect();
-        if let Some(stripped) = suffix.strip_prefix('-') {
-            suffix = stripped.to_owned();
-        }
-        return if suffix.is_empty() {
+    ApproachName::from_code(code).map_or_else(
+        || (code.to_owned(), format!("APP {code}"), None),
+        |name| {
             (
-                format!("{long_prefix} RWY {rwy}"),
-                format!("{short_prefix} {rwy}"),
-                Some(rwy),
+                name.title(),
+                name.badge(),
+                name.runway().map(ToOwned::to_owned),
             )
-        } else {
-            (
-                format!("{long_prefix} {suffix} RWY {rwy}"),
-                format!("{short_prefix} {suffix} {rwy}"),
-                Some(rwy),
-            )
-        };
-    }
-    let circling: String = rest.into_iter().collect();
-    if !circling.is_empty() {
-        return (
-            format!("{long_prefix}-{circling}"),
-            format!("{short_prefix}-{circling}"),
-            None,
-        );
-    }
-    (code.to_owned(), format!("APP {code}"), None)
+        },
+    )
 }

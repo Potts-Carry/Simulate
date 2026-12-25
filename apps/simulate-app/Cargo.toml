@@ -45,7 +45,7 @@ flightdeck-map = { workspace = true }
 flightdeck-ownship = { workspace = true }
 flightdeck-notam = { workspace = true }
 flightdeck-store = { workspace = true }
-sim-core = { workspace = true }
+sim-core = { workspace = true, features = ["jsbsim"] }
 sim-geo = { workspace = true }
 sim-spacetime = { workspace = true }
 sim-universe = { workspace = true }
@@ -55,7 +55,7 @@ sim-maplibre = { workspace = true }
 sim-navigate = { workspace = true }
 sim-p38g = { workspace = true }
 sim-orbital = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, features = ["jsbsim"] }
 sim-raketa = { workspace = true }
 sim-gnss = { workspace = true }
 sim-navaids = { workspace = true }

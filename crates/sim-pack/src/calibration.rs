@@ -8,6 +8,7 @@
 
 mod ace_bridge;
 mod atmosphere;
+mod climb_time;
 mod cruise;
 mod descent;
 mod design;
@@ -15,14 +16,12 @@ mod empirical;
 mod engines;
 mod glide;
 mod jet_results;
-mod jet_schema;
 mod landing;
 mod loading;
 mod markdown;
 mod mission;
 mod mixture;
 mod results;
-mod schema;
 mod sensitivity;
 mod solver;
 mod takeoff;
@@ -30,16 +29,14 @@ mod trades;
 mod turbine;
 mod vtk;
 
+pub use crate::test_card::*;
 pub use ace_bridge::{
     AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, build_ace_feedback_report,
     write_syspack_with_manual_assets,
 };
+pub use climb_time::ClimbTimeResult;
 pub use design::estimate_design_performance;
 pub use jet_results::{DescentResult, LandingResult, StaticThrustResult};
-pub use jet_schema::{
-    DescentBenchmark, LandingBenchmark, MissionProfileSpec, MissionSegmentKind, MissionSegmentSpec,
-    StaticThrustBenchmark,
-};
 pub use mission::{default_manual_mission_profiles, evaluate_mission_profile};
 pub use results::{
     CalibrationReport, ClimbResult, CruiseResult, DesignClimbPoint, DesignCruisePoint,
@@ -47,23 +44,15 @@ pub use results::{
     MissionSegmentResult, ParameterAdjustment, PayloadRangePoint, ReferenceGeometry,
     SensitivityReport, StallResult, TakeoffResult,
 };
-pub use schema::{
-    CalibrationSuite, CalibrationTolerances, ClimbBenchmark, CruiseBenchmark,
-    EmpiricalFlightSegment, EmpiricalSegmentMode, HandbookProperty, StallBenchmark,
-    StaticRunupBenchmark, TailProfile, TakeoffBenchmark,
-};
 pub use trades::{
     DesignTradeCandidateResult, DesignTradeSpec, DesignTradeStudyReport, apply_design_trade,
     default_design_trades, run_design_trade_study,
 };
 pub use vtk::write_design_performance_vtp;
 
+use crate::test_card::{jet_schema, schema};
 use crate::{LoadedSyspack, PackError};
 use solver::{ParameterOverrides, run_suite_with_overrides};
-
-/// Canonical asset path inside a fixed-wing system package declaring its
-/// POH and empirical flight-test calibration suite.
-pub const CALIBRATION_SUITE_ASSET: &str = "performance/poh_benchmarks.json";
 
 /// Runs the package's embedded [`CalibrationSuite`] in closed-loop 6-DoF JSBSim
 /// simulation and returns a structured [`CalibrationReport`].

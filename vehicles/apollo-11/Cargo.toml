@@ -8,12 +8,18 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["packages"]
+# The Eagle and Columbia packages, loaded through `sim-pack`. Without it the
+# crate is the sensors and what the crew reads from them.
+packages = ["dep:sim-pack"]
+
 [dependencies]
 sim-atmosphere = { workspace = true }
 sim-geo = { workspace = true }
 mbd-aero = { workspace = true }
 mbd-core = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, optional = true }
 sim-core = { workspace = true }
 glam = { workspace = true }
 thiserror = { workspace = true }

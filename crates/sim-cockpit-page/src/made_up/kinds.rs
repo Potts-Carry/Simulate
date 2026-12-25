@@ -63,6 +63,7 @@ fn turned_and_pushed() -> Vec<Control> {
             Knob,
             range(0.0, 1.0, "", &[("OFF", 0.0, 0.02), ("BRIGHT", 1.0, 0.02)]),
         ),
+        control("tuning", "Radio tuning", Knob, Travel::Endless),
     ]
 }
 

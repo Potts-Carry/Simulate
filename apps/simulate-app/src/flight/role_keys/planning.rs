@@ -170,7 +170,7 @@ pub(super) fn apply_active(
 ) {
     for &(id, ctrl) in matched {
         let work = match &ctrl.travel {
-            Travel::Fixed => continue,
+            Travel::Fixed | Travel::Endless => continue,
             Travel::Detents { places, rest } => {
                 let place = if want {
                     let Some(target) = active_detent(places, *rest) else {
@@ -235,6 +235,7 @@ pub(super) fn apply_step(
                 }
                 ControlWork::To(next)
             }
+            (Travel::Endless, _) => ControlWork::Turn(if up { 1 } else { -1 }),
             _ => continue,
         };
         let _ = try_work(cockpit, scratch, id, ctrl, work, out);
@@ -268,7 +269,7 @@ fn step_range(now: f64, least: f64, most: f64, marks: &[Mark], up: bool) -> f64 
 
 pub(super) fn hold_work(ctrl: &Control) -> Option<ControlWork> {
     match &ctrl.travel {
-        Travel::Fixed => None,
+        Travel::Fixed | Travel::Endless => None,
         Travel::Detents { places, rest } => {
             let spring = places
                 .iter()
@@ -285,7 +286,7 @@ pub(super) fn hold_work(ctrl: &Control) -> Option<ControlWork> {
 
 pub(super) fn release_work(ctrl: &Control, standing: Standing) -> ControlWork {
     match &ctrl.travel {
-        Travel::Fixed => ControlWork::Release,
+        Travel::Fixed | Travel::Endless => ControlWork::Release,
         Travel::Detents { places, rest } => {
             if ctrl.is_held(standing.at) || places.iter().any(|d| d.springs_back) {
                 ControlWork::Release

@@ -5,6 +5,7 @@
 //! aircraft that nobody equips with systems the plant steps as if there were no such file.
 
 mod asked;
+mod crew;
 mod refusal;
 mod saved;
 mod told;
@@ -12,7 +13,7 @@ mod told;
 use std::sync::Arc;
 
 use sim_aircraft_systems::{
-    AirAround, Checklist, Cockpit, ControlId, Effects, Installation, Positions, SystemsInput,
+    AirAround, Checklist, Cockpit, Effects, Installation, Positions, SystemsInput,
 };
 use sim_atmosphere::AtmosphereSample;
 use sim_avionics_bay::{Fault, Signal};
@@ -25,6 +26,7 @@ use tracing::debug;
 use super::PlantBlock;
 use crate::error::AppSimError;
 use asked::Asking;
+use crew::Unseen;
 pub use refusal::SystemsError;
 use refusal::model_refused;
 use saved::FaultSwitch;
@@ -42,21 +44,6 @@ pub struct Fitted {
     /// What the systems' last step stated.
     effects: Effects,
     live: SavedSystems,
-}
-
-/// The control a hand works by `action`.
-fn worked(action: &CrewAction) -> Option<ControlId> {
-    match *action {
-        CrewAction::WorkControl {
-            panel_id,
-            control_id,
-            ..
-        } => Some(ControlId {
-            panel: panel_id,
-            control: control_id,
-        }),
-        _ => None,
-    }
 }
 
 /// How many steps of a flight model that steps every `model` make one step of systems
@@ -165,44 +152,6 @@ impl Fitted {
         }
     }
 
-    /// Carries out what the crew did up to this tick. What is done with a control that
-    /// stands at a detent the systems have not seen yet waits for their next step.
-    fn carry_out_due(&mut self) {
-        let due = self.live.port.take_due(self.live.at);
-        self.live
-            .queued_preview
-            .retain(|(at, _)| *at > self.live.at);
-        if due.is_empty() && self.live.waiting.is_empty() {
-            return;
-        }
-        let mut actions = std::mem::take(&mut self.live.waiting);
-        actions.extend(due.into_iter().map(|stamped| stamped.action));
-        for action in actions {
-            let control = worked(&action);
-            if control.is_some_and(|id| self.live.fresh.contains(&id)) {
-                self.live.waiting.push(action);
-                continue;
-            }
-            let before = control.and_then(|id| self.live.positions.detent(id));
-            match self.cockpit.carry_out(&mut self.live.positions, &action) {
-                Ok(()) => {
-                    let after = control.and_then(|id| self.live.positions.detent(id));
-                    if let Some(id) = control
-                        && before != after
-                    {
-                        self.live.fresh.push(id);
-                    }
-                }
-                Err(refused) => debug!(
-                    aircraft = %self.aircraft,
-                    ?action,
-                    %refused,
-                    "the cockpit refused what the crew did"
-                ),
-            }
-        }
-    }
-
     /// One tick, ahead of the flight model's step: the faults and the crew's actions due by
     /// now, then a step of the systems when one is due. Returns whether they stepped.
     fn tick(
@@ -229,7 +178,8 @@ impl Fitted {
                 &mut self.effects,
             );
             self.take_effects();
-            self.live.fresh.clear();
+            let read = self.live.asked.by_avionics();
+            self.live.unseen.systems_stepped(read);
             self.live.until_step = self.every.saturating_sub(1);
             self.live.stepped_at = self.live.at;
         } else {
@@ -307,7 +257,7 @@ impl PlantBlock {
                 positions,
                 port: CrewStationPort::new(),
                 faults: Vec::new(),
-                fresh: Vec::new(),
+                unseen: Unseen::default(),
                 waiting: Vec::new(),
                 queued_preview: Vec::new(),
                 at: now,

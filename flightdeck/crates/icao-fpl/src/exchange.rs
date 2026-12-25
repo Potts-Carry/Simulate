@@ -3,11 +3,12 @@
 mod ats_route;
 pub mod fpl_xml;
 pub mod gpx;
+mod route_text;
 
 use serde::{Deserialize, Serialize};
 
 use crate::plan::ImportedFlight;
-use ats_route::take_cruise;
+use route_text::read_route_text;
 
 pub use ats_route::read_ats_message;
 pub use fpl_xml::{export_garmin_fpl_xml, is_garmin_fpl_xml, parse_garmin_fpl_xml};
@@ -121,26 +122,13 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
             });
         }
     }
-    if let Some((label, query_val)) = extract_efb_url_query(trimmed) {
-        let tokens = tokenize_icao_route_text(&query_val);
-        if !tokens.is_empty() {
-            return Some(ParsedExchangeRoute {
-                format_label: label.to_owned(),
-                tokens,
-                ..ParsedExchangeRoute::default()
-            });
-        }
-    }
-    let (format_label, tokens, flight) = match read_ats_message(trimmed) {
-        Some((tokens, flight)) => ("ICAO flight plan message", tokens, flight),
-        None => {
-            let mut tokens = tokenize_icao_route_text(trimmed);
-            let flight = ImportedFlight {
-                cruise: take_cruise(&mut tokens),
-                alternates: None,
-            };
-            ("ICAO / ForeFlight Route", tokens, flight)
-        }
+    let link = extract_efb_url_query(trimmed)
+        .map(|(label, query)| (label, read_route_text(&query)))
+        .filter(|(_, (tokens, _))| !tokens.is_empty());
+    let (format_label, (tokens, flight)) = match (link, read_ats_message(trimmed)) {
+        (Some(link), _) => link,
+        (None, Some(message)) => ("ICAO flight plan message", message),
+        (None, None) => ("ICAO / ForeFlight Route", read_route_text(trimmed)),
     };
     if tokens.is_empty() {
         return None;
@@ -228,29 +216,6 @@ pub fn parse_comment_metadata(raw: &str) -> CommentMetadata {
     out
 }
 
-/// Tokenizes casual ForeFlight / SkyVector route strings (stripping `DCT` and `kts`/`ft` tags).
-///
-/// `TO` between two words says where the route goes on. It is a navaid of that name where that makes
-/// no sense: at the end, and before `DCT`.
-#[must_use]
-pub fn tokenize_icao_route_text(raw: &str) -> Vec<String> {
-    let cleaned = raw
-        .to_ascii_uppercase()
-        .replace('→', " ")
-        .replace("->", " ")
-        .replace("..", " ")
-        .replace([',', ';'], " ");
-    let mut words = cleaned.split_whitespace().peekable();
-    let mut route = Vec::new();
-    while let Some(word) = words.next() {
-        let leads_on = words.peek().is_some_and(|next| !is_direct(next));
-        if !(is_direct(word) || (word == "TO" && leads_on) || is_quantity(word)) {
-            route.push(word.to_owned());
-        }
-    }
-    route
-}
-
 /// The words of Item 15 without `DCT`. It holds no words between the points, so `TO` is a navaid.
 fn item_15_words(raw: &str) -> Vec<String> {
     raw.split_whitespace()
@@ -261,14 +226,6 @@ fn item_15_words(raw: &str) -> Vec<String> {
 
 fn is_direct(word: &str) -> bool {
     matches!(word, "DCT" | "DIRECT")
-}
-
-/// Whether `word` is a number with a unit, such as `115KTS`. Fixes such as `CRAFT` end like units.
-fn is_quantity(word: &str) -> bool {
-    ["KTS", "KT", "MPH", "GPH", "PPH", "LPH", "FT"]
-        .iter()
-        .filter_map(|unit| word.strip_suffix(unit))
-        .any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
 }
 
 fn extract_efb_url_query(raw: &str) -> Option<(&'static str, String)> {

@@ -452,11 +452,9 @@ struct FlightDeckPadApp: App {
                     let hideChrome = parts.count >= 3 && (parts[2] == "HIDE" || parts[2] == "FULL")
                     if let plate = controller.availablePlates(forAirport: apt)
                         .first(where: { ($0.pdfName ?? "").uppercased() == target }) {
-                        let matchingProc = controller.availableCifpProcedures(forAirport: apt)
-                            .first(where: { $0.procedureIdent == plate.cifpIdent })
                         presentedPlateRequest = PresentedPlateRequest(
                             descriptor: plate,
-                            procedure: matchingProc,
+                            procedure: controller.procedure(shownOn: plate),
                             runwayTransitionIdent: nil,
                             enrouteOrFeederTransitionIdent: nil,
                             startWithChromeHidden: hideChrome

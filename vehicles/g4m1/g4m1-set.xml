@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <description>Mitsubishi G4M1 Model 11 (Navy Type 1 attack bomber)</description>
+    <author>Simulate Reference Flight Dynamics</author>
+    <status>beta</status>
+    <flight-model>jsb</flight-model>
+    <aero>fdm/g4m1</aero>
+    <model>
+      <livery>
+        <file type="string">k-324</file>
+      </livery>
+    </model>
+  </sim>
+</PropertyList>

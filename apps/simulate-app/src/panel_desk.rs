@@ -8,7 +8,7 @@ mod route;
 mod tests;
 mod traffic;
 
-use sim_avionics_bay::{InstalledAvionics, PanelKey};
+use sim_avionics_bay::PanelKey;
 use sim_core::SimInstant;
 
 use crate::avionics_panel::InstalledPanels;
@@ -94,8 +94,7 @@ impl PanelDesk {
         self.route.share(flight, tablet, catalog)
     }
 
-    /// Hands over from the tablet's autopilot to the avionics', which flies the route in use
-    /// there; a surface has one autopilot at a time. Returns whether the route on the tablet
+    /// Hands over from the tablet's autopilot to the avionics' once they have sensor readings. Returns whether the route on the tablet
     /// changed.
     ///
     /// The tablet lets go whatever the avionics answer. An autopilot of the simulator's own
@@ -105,18 +104,21 @@ impl PanelDesk {
         flight: &mut Flight,
         (tablet, catalog): (&mut EfbWorkspace, &HubCatalog),
     ) -> bool {
-        if !tablet.autopilot.is_engaged() || !flight.avionics_can_fly() {
-            return false;
-        }
-        tablet.autopilot.disengage();
-        let changed = self.share_route(flight, (tablet, catalog));
-        let avionics = flight.avionics_mut();
-        let told = if avionics.is_some_and(InstalledAvionics::take_autopilot) {
-            route::flown_on(flight, tablet)
-        } else {
-            "AUTOPILOT DID NOT ENGAGE ON THE PANEL: YOU FLY"
+        let request = tablet.autopilot.is_engaged() && flight.avionics_can_fly();
+        let changed = request && {
+            tablet.autopilot.disengage();
+            self.share_route(flight, (tablet, catalog))
         };
-        tablet.status_banner = told.to_owned();
+        if let Some(engaged) = flight.panel_autopilot(request) {
+            tablet.status_banner = if engaged {
+                route::flown_on(flight, tablet)
+            } else {
+                "AUTOPILOT DID NOT ENGAGE ON THE PANEL: YOU FLY"
+            }
+            .to_owned();
+        } else if request {
+            tablet.status_banner = "PANEL STARTING: YOU FLY".to_owned();
+        }
         changed
     }
 

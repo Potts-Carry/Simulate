@@ -98,6 +98,12 @@ impl Flight {
         });
         let asks = fitted.avionics.asks().map_or(&[][..], Asks::values);
         self.pass_on(asked, asks, period);
+        use super::Handover;
+        fitted.handover = match fitted.handover {
+            Handover::Starting => Handover::Ready,
+            Handover::Requested => Handover::Answer(fitted.avionics.take_autopilot()),
+            other => other,
+        };
     }
 
     /// What `units` measure of the aircraft at `truth`, the first of each kind with the

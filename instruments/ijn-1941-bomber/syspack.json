@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "id": "ijn-1941-bomber",
+  "name": "Imperial Japanese Navy attack bomber panel, 1941 to 1943 (G4M1)",
+  "version": "0.1.0",
+  "kind": "InstrumentPack",
+  "assets": {
+    "PROVENANCE.md": {
+      "sha256": "36ecfd87946f07980b70418773a6601c17f491a50812739429ffa196a1495dec",
+      "size_bytes": 3172
+    },
+    "instruments.json": {
+      "sha256": "740e45a8f36e0b3639864e5e8989b32fe7b614b37ced972280a0c9b3e9b836ab",
+      "size_bytes": 17166
+    }
+  },
+  "components": [
+    {
+      "key": "panel",
+      "name": "Instrument cases on the panel plane",
+      "parent": null,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 5.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": "None",
+  "devices": []
+}

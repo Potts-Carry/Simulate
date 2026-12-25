@@ -50,10 +50,20 @@ pub(crate) struct UnitId {
     pub(crate) number: u32,
 }
 
+/// A startup request belongs to the powered set, including when restoring a checkpoint.
+#[derive(Clone, Copy)]
+enum Handover {
+    Starting,
+    Requested,
+    Answer(bool),
+    Ready,
+}
+
 /// A set of avionics in its aircraft. A clone goes on from the same moment as the set
 /// itself.
 pub(super) struct Fitted {
     id: UnitId,
+    handover: Handover,
     livery: String,
     avionics: Box<dyn InstalledAvionics>,
     /// What their second and further units of each sensor err by.
@@ -64,6 +74,7 @@ impl Clone for Fitted {
     fn clone(&self) -> Self {
         Self {
             id: self.id,
+            handover: self.handover,
             livery: self.livery.clone(),
             avionics: self.avionics.copy(),
             further: self.further.clone(),
@@ -146,6 +157,21 @@ impl Flight {
     /// The avionics of the aircraft flown, to work them.
     pub(crate) fn avionics_mut(&mut self) -> Option<&mut dyn InstalledAvionics> {
         Some(self.bay.fitted.as_mut()?.avionics.as_mut())
+    }
+
+    /// Requests engagement or collects the answer to a startup request once available.
+    pub(crate) fn panel_autopilot(&mut self, request: bool) -> Option<bool> {
+        let fitted = self.bay.fitted.as_mut()?;
+        match fitted.handover {
+            Handover::Starting if request => fitted.handover = Handover::Requested,
+            Handover::Answer(engaged) => {
+                fitted.handover = Handover::Ready;
+                return Some(engaged);
+            }
+            Handover::Ready if request => return Some(fitted.avionics.take_autopilot()),
+            _ => {}
+        }
+        None
     }
 
     /// Whether the avionics installed have servos to fly the aircraft by.
@@ -249,6 +275,7 @@ impl Flight {
         self.bay.fitted = Some(Fitted {
             id,
             livery,
+            handover: Handover::Starting,
             further: further_units(&avionics.units(), realism),
             avionics,
         });

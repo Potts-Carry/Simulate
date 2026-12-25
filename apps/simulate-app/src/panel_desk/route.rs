@@ -70,7 +70,7 @@ pub(super) fn flown_on(flight: &Flight, tablet: &EfbWorkspace) -> &'static str {
     };
     let names = |route: Vec<RoutePoint>| route.into_iter().map(|point| point.ident);
     if names(installed).eq(names(on_tablet)) {
-        "AUTOPILOT ON THE PANEL FLIES THE ROUTE"
+        "AUTOPILOT IS ON THE PANEL, WITH THIS ROUTE"
     } else {
         "AUTOPILOT IS ON THE PANEL: ACCEPT THE ROUTE THERE"
     }
