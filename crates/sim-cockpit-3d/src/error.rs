@@ -33,6 +33,14 @@ pub enum Cockpit3dError {
         /// Expected key or range specification.
         expected: String,
     },
+    /// A motion's travel at the control's rest position is not zero.
+    #[error("control `{control}` has non-zero travel ({travel}) at its rest position; expected 0")]
+    NonZeroRestTravel {
+        /// Control identifier.
+        control: String,
+        /// Observed travel value at rest.
+        travel: f64,
+    },
     /// A guard specification is invalid or disagrees with the cockpit inventory.
     #[error("invalid guard for control `{control}`: {detail}")]
     InvalidGuard {

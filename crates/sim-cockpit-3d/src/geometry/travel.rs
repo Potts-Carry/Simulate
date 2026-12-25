@@ -6,6 +6,9 @@ use sim_aircraft_systems::{Control, Place, Travel};
 use crate::error::Cockpit3dError;
 use crate::schema::{MotionSpec, TouchBoxSpec};
 
+/// Maximum permitted non-zero travel at a control's rest position.
+const REST_TRAVEL_EPS: f64 = 1e-6;
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Obb {
     pub(crate) centre: DVec3,
@@ -34,6 +37,7 @@ pub(crate) enum TravelMap {
     Detents(Vec<f64>),
     RangeLinear {
         least: f64,
+        rest: f64,
         most: f64,
         travel_least: f64,
         travel_most: f64,
@@ -50,18 +54,29 @@ impl TravelMap {
             (
                 Self::RangeLinear {
                     least,
+                    rest,
                     most,
                     travel_least,
                     travel_most,
                 },
                 Place::At(val),
             ) => {
-                let span = most - least;
-                if span.abs() <= f64::EPSILON {
-                    *travel_least
+                if val <= *rest {
+                    let span = rest - least;
+                    if span.abs() <= f64::EPSILON {
+                        0.0
+                    } else {
+                        let t = ((val - least) / span).clamp(0.0, 1.0);
+                        travel_least * (1.0 - t)
+                    }
                 } else {
-                    let t = ((val - least) / span).clamp(0.0, 1.0);
-                    travel_least + t * (travel_most - travel_least)
+                    let span = most - rest;
+                    if span.abs() <= f64::EPSILON {
+                        0.0
+                    } else {
+                        let t = ((val - rest) / span).clamp(0.0, 1.0);
+                        travel_most * t
+                    }
                 }
             }
             (Self::RangeMarks(points), Place::At(val)) => lerp_points(points, val),
@@ -145,6 +160,16 @@ pub(crate) fn parse_motion_axis(
     }
 }
 
+fn check_rest_zero(ctrl_id: &str, travel: f64) -> Result<(), Cockpit3dError> {
+    if travel.abs() > REST_TRAVEL_EPS {
+        return Err(Cockpit3dError::NonZeroRestTravel {
+            control: ctrl_id.to_owned(),
+            travel,
+        });
+    }
+    Ok(())
+}
+
 pub(crate) fn compile_travel(
     ctrl_id: &str,
     inv: &Control,
@@ -156,7 +181,7 @@ pub(crate) fn compile_travel(
     };
     match &inv.travel {
         Travel::Fixed => Ok(TravelMap::Fixed),
-        Travel::Detents { places, .. } => {
+        Travel::Detents { places, rest } => {
             let mut values = Vec::with_capacity(places.len());
             for place in places {
                 let v = ms
@@ -167,17 +192,31 @@ pub(crate) fn compile_travel(
                     .ok_or_else(|| miss(place.name.clone()))?;
                 values.push(v);
             }
+            if let Some(&v) = values.get(usize::from(*rest)) {
+                check_rest_zero(ctrl_id, v)?;
+            }
             Ok(TravelMap::Detents(values))
         }
         Travel::Range {
             least, most, marks, ..
         } => {
+            let rest = match inv.at_rest().at {
+                Place::At(v) => v,
+                _ => *least,
+            };
             if let (Some(&tl), Some(&tm)) = (ms.travel.get("least"), ms.travel.get("most")) {
                 if !tl.is_finite() || !tm.is_finite() {
                     return Err(miss("least/most (non-finite)".to_owned()));
                 }
+                if (rest - *least).abs() <= f64::EPSILON {
+                    check_rest_zero(ctrl_id, tl)?;
+                }
+                if (rest - *most).abs() <= f64::EPSILON {
+                    check_rest_zero(ctrl_id, tm)?;
+                }
                 return Ok(TravelMap::RangeLinear {
                     least: *least,
+                    rest,
                     most: *most,
                     travel_least: tl,
                     travel_most: tm,
@@ -195,6 +234,7 @@ pub(crate) fn compile_travel(
                     pts.push((mark.at, v));
                 }
                 pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+                check_rest_zero(ctrl_id, lerp_points(&pts, rest))?;
                 return Ok(TravelMap::RangeMarks(pts));
             }
             Err(miss("least/most".to_owned()))

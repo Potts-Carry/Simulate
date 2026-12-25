@@ -12,6 +12,7 @@ use crate::{
 mod guards;
 mod hands;
 mod picking;
+mod travel;
 
 fn det(name: &str, springs_back: bool) -> Detent {
     Detent {
