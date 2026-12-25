@@ -125,9 +125,9 @@ def intake():
     return [part, grille]
 
 
-def wheel(name, role, centre, tyre, axis, rubber="Rubber"):
-    """Tyre with a hub disc on each side; `tyre` is outer radius and half width."""
-    part, hub = Part(name, role, rubber), Part(name + "Hub", role, "Dark")
+def wheel(name, role, centre, tyre, axis, rubber="Rubber", spokes=0):
+    """Tyre with a hub disc on each side; `tyre` is outer radius and half width. `spokes` opens the hub on the side `axis` points to."""
+    part, hub = Part(name, role, rubber), Part(name + "Hub", role, "Wheel" if spokes else "Dark")
     radius, half = tyre
     u = unit(cross(axis, (0, 1, 0)))
     v = cross(axis, u)
@@ -136,7 +136,19 @@ def wheel(name, role, centre, tyre, axis, rubber="Rubber"):
     around = [2 * math.pi * (i % 40) / 40 for i in range(41)]
     part.grid([[place(r, w, a) for a in around] for r, w in section + section[:1]], True)
     rim = section[0][0]
-    hub.solid([[place(r, w, a) for a in around] for r, w in ((rim * 0.35, -half * 0.8), (rim * 0.5, -half * 0.45), (rim, -half * 0.62), (rim, half * 0.62), (rim * 0.5, half * 0.45), (rim * 0.35, half * 0.8))], True)
+    outer = ((rim * 0.5, half * 0.45), (rim * 0.35, half * 0.8))
+    if spokes:  # PHOTO stbd_low, dg200_snow: rim, boss and six spokes; the depths are ESTIMATED
+        outer = ((rim * 0.94, half * 0.66), (rim * 0.90, half * 0.45), (rim * 0.90, -half * 0.25), (rim * 0.28, -half * 0.25), (rim * 0.28, half * 0.52), (rim * 0.24, half * 0.60),
+                 (rim * 0.13, half * 0.60), (rim * 0.13, half * 0.30))
+        for k in range(spokes):
+            a = 2 * math.pi * k / spokes
+            wide = tuple(q * math.cos(a) - p * math.sin(a) for p, q in zip(u, v))
+            rows = []
+            for r, broad, back, front in ((rim * 0.25, 0.010, -half * 0.25, half * 0.42), (rim * 0.92, 0.016, -half * 0.25, half * 0.28)):
+                corner = lambda w, side: tuple(c + side * broad * e for c, e in zip(place(r, w, a), wide))
+                rows.append([corner(back, -1), corner(back, 1), corner(front, 0.6), corner(front, -0.6), corner(back, -1)])
+            hub.solid(rows)
+    hub.solid([[place(r, w, a) for a in around] for r, w in ((rim * 0.35, -half * 0.8), (rim * 0.5, -half * 0.45), (rim, -half * 0.62), (rim, half * 0.62), *outer)], True)
     return [part, hub]
 
 
@@ -233,7 +245,7 @@ def gear():
     fork.tube([mix(0.97), axle], [0.030, 0.026], 16)
     fork.v = [tuple(a + b for a, b in zip(p, out_by)) for p in fork.v]
     hub = tuple(a + b for a, b in zip(axle, out_by))
-    wheels = wheel("Gear/RightWheel", "wheel_right", hub, TYRE, axis)
+    wheels = wheel("Gear/RightWheel", "wheel_right", hub, TYRE, axis, spokes=6)
     lift = tuple(-c for c in down)
     z = unit(tuple(a - b * sum(p * q for p, q in zip(lift, axis)) for a, b in zip(lift, axis)))
     for part in (fork, *wheels):  # X on the axle for the spin, Z as near the strut as that allows for its stroke

@@ -1,7 +1,7 @@
 """Fin, rudder, tailplane, elevator and struts of the Bf 109 E-4; frame and source names as in shape.py."""
 import math
 
-from shape import ORIGIN_S, Part, lerp, spline
+from shape import ORIGIN_S, Part, lerp
 from wing import half_thick
 
 HINGE_S = 8.10  # PHOTO RHORN, RBOTF
@@ -9,7 +9,22 @@ FIN_LEAD = [(0.655, 7.05), (0.70, 7.155), (0.78, 7.24), (0.95, 7.355), (1.25, 7.
 NOTCH = [(1.258, HINGE_S), (1.540, 7.765)]  # PHOTO RHORN, FPOST: the slanted joint of the rudder's horn
 RUDDER_TOP = [(7.775, 1.533), (7.84, 1.546), (7.95, 1.555), (8.08, 1.553), (8.22, 1.533), (8.36, 1.484), (8.485, 1.390), (8.59, 1.250), (8.67, 1.085),
               (8.73, 0.915), (8.757, 0.785), (8.760, 0.690), (8.752, 0.590), (8.715, 0.495), (8.63, 0.425), (8.45, 0.375), (8.25, 0.312), (8.105, 0.262)]  # PHOTO stbd_side, manston
-RUDDER_LINE = spline(RUDDER_TOP, 6)
+
+
+def through(points, count):
+    """Smooth curve through measured points that never swings past them, so the rearmost and highest stay where they were measured."""
+    def slope(before, after):
+        return 0.0 if before * after <= 0 else math.copysign(min(abs(before + after) / 2, 3 * abs(before), 3 * abs(after)), before)
+    steps = [tuple(b - a for a, b in zip(p, q)) for p, q in zip(points, points[1:])]
+    lean = [steps[0]] + [tuple(slope(a, b) for a, b in zip(p, q)) for p, q in zip(steps, steps[1:])] + [steps[-1]]
+    out = []
+    for p, q, m, n in zip(points, points[1:], lean, lean[1:]):
+        for t in (k / count for k in range(count)):
+            out.append(tuple(a + (b - a) * t * t * (3 - 2 * t) + t * (1 - t) * (u * (1 - t) - v * t) for a, b, u, v in zip(p, q, m, n)))
+    return out + [points[-1]]
+
+
+RUDDER_LINE = through(RUDDER_TOP, 6)
 TAIL_SHIFT = -0.09  # the whole tailplane against PLAN: PHOTO stbd_side, manston and flight; RAE Fig 11 also has its hinge ahead of the rudder's
 TAIL_Z = 0.845  # PHOTO HTIP; FIG5
 # Tailplane outline: span station, leading edge, elevator hinge, trailing edge. PLAN, tips RAE Fig 11
@@ -62,7 +77,7 @@ def fin():
 def rudder():
     """Rudder with its horn balance ahead of the hinge."""
     part, rows = Part("Tail/Rudder", "rudder", "Rudder"), []
-    zs = [0.264 + (0.470 - 0.264) * i / 16 for i in range(16)] + [0.470 + (1.250 - 0.470) * i / 24 for i in range(25)] + [1.262 + (1.552 - 1.262) * math.sin(math.pi / 2 * i / 16) for i in range(17)]
+    zs = [0.264 + (0.470 - 0.264) * i / 16 for i in range(16)] + [0.470 + 0.2213 * i / 7 for i in range(7)] + [0.6913 + 0.5587 * i / 17 for i in range(18)] + [1.262 + (1.552 - 1.262) * math.sin(math.pi / 2 * i / 16) for i in range(17)]
     low_edge = sorted((s, h) for s, h in RUDDER_LINE if s >= 8.08 and h < 0.55)
     crown = [(s, h) for s, h in RUDDER_LINE if s <= 8.60 and h > 1.0]
     for z in zs:

@@ -1,10 +1,10 @@
 {
  "stbd_side": {
   "held_back": false,
-  "rms_mm": 21.7,
+  "rms_mm": 20.4,
   "error_mm": {
    "SPIN": 19,
-   "RUDAFT": 27,
+   "RUDAFT": 17,
    "RHORN": 11,
    "RBOTF": 32,
    "MASTT": 18,
@@ -40,9 +40,9 @@
  },
  "stbd_rear_quarter": {
   "held_back": false,
-  "rms_mm": 46.2,
+  "rms_mm": 35.5,
   "error_mm": {
-   "RUDAFT": 101,
+   "RUDAFT": 64,
    "RHORN": 7,
    "RBOTF": 30,
    "MASTT": 28,
@@ -150,10 +150,10 @@
  },
  "manston": {
   "held_back": true,
-  "rms_mm": 64.3,
+  "rms_mm": 60.0,
   "error_mm": {
    "SPIN": 63,
-   "RUDAFT": 99,
+   "RUDAFT": 62,
    "RHORN": 20,
    "MASTT": 17,
    "EXR_L": 28,
