@@ -3,6 +3,7 @@
 use core::ffi::c_char;
 use core::{slice, str};
 
+use flightdeck_core::FlightDeckSession;
 use icao_fpl::{
     FiledFlight, FiledPlanMeta, FlightPlanRecord, IcaoFlightPlan, ParsedAtcAmendment, RouteField,
     RouteToken, ValidationIssue, read_atc_amendment,
@@ -10,8 +11,8 @@ use icao_fpl::{
 use serde::Serialize;
 
 use super::super::FlightDeckByteBuffer;
-use super::super::cifp::{FlightDeckCifpDb, airway_points};
-use super::{json_err, json_ok, read_json, read_str};
+use super::super::cifp::FlightDeckCifpDb;
+use super::{json_err, json_ok, read_json, read_str, route_data};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -143,20 +144,23 @@ struct ReadAmendment {
 /// Reads a pasted clearance, PDC, or reroute for the flight plan `record_json`. Returns the
 /// `amendment`, the `plan` with it, and the `note` for the standby slot. The record is not changed.
 ///
+/// `session` has the points that tell a point of the route from plain language, and may be null.
 /// `airways` finds where the text joins the filed route between two of its points; null when no
 /// navigation data is loaded. A text that changes nothing in a flight plan returns an error
 /// envelope with code `NothingToAmend`.
 ///
 /// # Safety
 ///
-/// `airways` must be null or a live pointer returned by `flightdeck_cifp_open_*`. `text_ptr` must be
-/// null or valid for `text_len` bytes, and `record_json` null or a NUL-terminated UTF-8 C string.
+/// `session` must be null or a valid [`FlightDeckSession`] pointer, and `airways` null or a live
+/// pointer returned by `flightdeck_cifp_open_*`. `text_ptr` must be null or valid for `text_len` bytes, and `record_json` null or a NUL-terminated UTF-8 C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flightdeck_fpl_read_atc_amendment_json(
+    session: *const FlightDeckSession,
     airways: *const FlightDeckCifpDb,
     text_ptr: *const u8,
     text_len: usize,
     record_json: *const c_char,
+    now_unix: i64,
 ) -> FlightDeckByteBuffer {
     // SAFETY: Guaranteed by the caller.
     let Some(text) = (unsafe { read_utf8_slice(text_ptr, text_len) }) else {
@@ -168,8 +172,8 @@ pub unsafe extern "C" fn flightdeck_fpl_read_atc_amendment_json(
         Err(reply) => return reply,
     };
     // SAFETY: Guaranteed by the caller.
-    let airways = unsafe { airway_points(airways) };
-    let amendment = read_atc_amendment(text, &FiledFlight::of(&record), &airways);
+    let data = unsafe { route_data(session, airways, now_unix) };
+    let amendment = read_atc_amendment(text, &FiledFlight::of(&record), &data);
     if amendment.changes_nothing() {
         return json_err(
             "NothingToAmend",
@@ -186,7 +190,7 @@ pub unsafe extern "C" fn flightdeck_fpl_read_atc_amendment_json(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::super::test_records::{filed, json_arg, take_json, v29_database};
+    use super::super::test_records::{NOW, delaware, filed, json_arg, take_json, v29_database};
     use super::*;
     use crate::bridge::cifp::{flightdeck_cifp_free, flightdeck_cifp_open_bytes};
     use serde_json::{Value, json};
@@ -210,14 +214,25 @@ mod tests {
     }
 
     fn read(airways: *const FlightDeckCifpDb, text: &str, record: &FlightPlanRecord) -> Value {
+        read_in(core::ptr::null(), airways, text, record)
+    }
+
+    fn read_in(
+        session: *const FlightDeckSession,
+        airways: *const FlightDeckCifpDb,
+        text: &str,
+        record: &FlightPlanRecord,
+    ) -> Value {
         let record = json_arg(record);
-        // SAFETY: Null or live database, valid text, and a C string.
+        // SAFETY: Null or live session and database, valid text, and a C string.
         take_json(unsafe {
             flightdeck_fpl_read_atc_amendment_json(
+                session,
                 airways,
                 text.as_ptr(),
                 text.len(),
                 record.as_ptr(),
+                NOW,
             )
         })
     }
@@ -255,13 +270,29 @@ mod tests {
     }
 
     #[test]
+    fn plain_language_in_a_pasted_text_does_not_enter_its_route() {
+        let text = "CLEARED TO KPNE VIA ENO V29 DQO. HAVE A GOOD DAY";
+        let session = delaware();
+        let out = read_in(&raw const session, core::ptr::null(), text, &filed());
+        assert_eq!(out["plan"]["route_raw"], "ENO V29 DQO");
+        assert_eq!(out["amendment"]["unread"], json!(["HAVE A GOOD DAY"]));
+    }
+
+    #[test]
     fn text_that_amends_nothing_is_refused() {
         let none = core::ptr::null();
         let refused = read(none, "SQUAWK 4321", &filed());
         assert_eq!(refused["error"]["code"], "NothingToAmend");
         // SAFETY: Null is an allowed argument.
         let null = take_json(unsafe {
-            flightdeck_fpl_read_atc_amendment_json(none, core::ptr::null(), 0, core::ptr::null())
+            flightdeck_fpl_read_atc_amendment_json(
+                core::ptr::null(),
+                none,
+                core::ptr::null(),
+                0,
+                core::ptr::null(),
+                NOW,
+            )
         });
         assert_eq!(null["error"]["code"], "InvalidArgument");
     }

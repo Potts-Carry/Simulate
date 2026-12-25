@@ -6,7 +6,7 @@ use crate::clearance::{
     ClearanceFlight, ClearanceLimit, ClearedRoute, DepartureClearance, SidAssignment,
 };
 use crate::icao::RouteToken;
-use crate::plan::airways::{AirwayPoints, continue_as_filed, spelled_out};
+use crate::plan::airways::{RouteData, continue_as_filed, spelled_out};
 use crate::plan::standby::{FiledFlight, read_atc_amendment};
 
 /// What happened to one route element between two routes.
@@ -42,17 +42,17 @@ pub struct GrantedRoute {
 }
 
 impl GrantedRoute {
-    /// Resolves the route of `clearance` against the flight it was issued for. `airways` finds
+    /// Resolves the route of `clearance` against the flight it was issued for. `data` finds
     /// where a transition meets the filed route between two of its points.
     pub(super) fn of(
         clearance: &DepartureClearance,
         issued_for: &ClearanceFlight,
-        airways: &AirwayPoints<'_>,
+        data: &dyn RouteData,
     ) -> Self {
         match &clearance.route {
             ClearedRoute::AsFiled => {
                 let mut route = clearance.sid.as_ref().map_or_else(Vec::new, sid_words);
-                continue_as_filed(&mut route, &words(&issued_for.filed.route), airways);
+                continue_as_filed(&mut route, &words(&issued_for.filed.route), data);
                 Self {
                     text: route.join(" "),
                     unread: Vec::new(),
@@ -71,7 +71,7 @@ impl GrantedRoute {
                     destination,
                     route: &issued_for.filed.route,
                 };
-                let read = read_atc_amendment(route_text, &flight, airways);
+                let read = read_atc_amendment(route_text, &flight, data);
                 let mut route = words(&read.route_raw);
                 if let Some(sid) = &clearance.sid {
                     put_in_front(&mut route, sid);
@@ -128,9 +128,9 @@ pub(super) fn elements(route: &str) -> Vec<String> {
 
 /// Merges two routes into one list in flying order, marking what was added and removed. Two texts
 /// for the same way, one with an airway and one with its points, do not differ.
-pub(super) fn diff_routes(old: &str, new: &str, airways: &AirwayPoints<'_>) -> Vec<RouteElement> {
+pub(super) fn diff_routes(old: &str, new: &str, data: &dyn RouteData) -> Vec<RouteElement> {
     let (old, new) = (elements(old), elements(new));
-    if spelled_out(&old, airways) == spelled_out(&new, airways) {
+    if spelled_out(&old, data) == spelled_out(&new, data) {
         let unchanged = |text| RouteElement {
             text,
             change: ElementChange::Unchanged,

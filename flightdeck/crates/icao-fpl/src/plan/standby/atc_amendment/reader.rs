@@ -2,12 +2,13 @@
 
 use super::level::{could_be_an_airway, level, level_alone, level_text};
 use super::phrase::{Phrase, is_place, is_route_word, is_vocabulary, phrase};
+use super::plain_words::{KnownNames, is_airway};
 use super::words::{FILED_BETWEEN, Word};
 use super::{FiledFlight, ParsedAtcAmendment};
 use crate::clearance::ClearanceLimit;
 use crate::icao::{CruisingLevel, RouteToken, is_procedure_name};
 use crate::plan::WrittenCruise;
-use crate::plan::airways::{AirwayPoints, continue_as_filed, point_name, route_from, route_to};
+use crate::plan::airways::{RouteData, continue_as_filed, point_name, route_from, route_to};
 
 /// Reads one text. Fields hold what the words so far have said.
 pub(super) struct Reader<'a> {
@@ -15,7 +16,7 @@ pub(super) struct Reader<'a> {
     departure: Option<String>,
     destination: Option<String>,
     filed_route: Vec<String>,
-    airways: &'a AirwayPoints<'a>,
+    data: &'a dyn RouteData,
     route: Vec<String>,
     /// The route in front of `./.`, until the next point says how far to follow the filed one.
     open_join: Option<Vec<String>>,
@@ -27,6 +28,8 @@ pub(super) struct Reader<'a> {
     is_under_way: bool,
     /// The word before was part of the route.
     is_on_route: bool,
+    /// The word before was the last of its sentence.
+    is_new_sentence: bool,
     new_departure: Option<String>,
     limit: Option<ClearanceLimit>,
     maintain: Option<CruisingLevel>,
@@ -38,7 +41,7 @@ pub(super) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub(super) fn new(filed: &FiledFlight<'_>, airways: &'a AirwayPoints<'a>) -> Self {
+    pub(super) fn new(filed: &FiledFlight<'_>, data: &'a dyn RouteData) -> Self {
         let ident = |raw: Option<&str>| {
             raw.map(|s| s.trim().to_ascii_uppercase())
                 .filter(|s| !s.is_empty())
@@ -52,7 +55,7 @@ impl<'a> Reader<'a> {
                 .split_whitespace()
                 .map(str::to_ascii_uppercase)
                 .collect(),
-            airways,
+            data,
             route: Vec::new(),
             open_join: None,
             is_as_filed: false,
@@ -60,6 +63,7 @@ impl<'a> Reader<'a> {
             has_way: false,
             is_under_way: false,
             is_on_route: false,
+            is_new_sentence: false,
             new_departure: None,
             limit: None,
             maintain: None,
@@ -73,9 +77,15 @@ impl<'a> Reader<'a> {
 
     pub(super) fn read(mut self, words: &[Word]) -> ParsedAtcAmendment {
         let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
-        let mut at = 0;
+        let (departure, destination) = (self.departure.as_deref(), self.destination.as_deref());
+        let names = KnownNames::between(departure, destination, self.data);
+        let mut at = 0_usize;
         while let Some(rest) = texts.get(at..).filter(|rest| !rest.is_empty()) {
             let ahead = words.get(at..).unwrap_or_default();
+            self.is_new_sentence = at
+                .checked_sub(1)
+                .and_then(|last| words.get(last))
+                .is_some_and(|last| last.ends_sentence);
             let read = match phrase(rest) {
                 Some((Phrase::ExpectRoute, after)) => {
                     let said = rest.len().saturating_sub(after.len());
@@ -86,7 +96,7 @@ impl<'a> Reader<'a> {
                     self.take(phrase, &rest.get(..said).unwrap_or_default().join(" "));
                     said
                 }
-                None => self.take_word(rest, ahead),
+                None => self.take_word(rest, ahead, &names),
             };
             at = at.saturating_add(read.max(1));
         }
@@ -209,7 +219,7 @@ impl<'a> Reader<'a> {
             self.unread.push(said.to_owned());
             return;
         }
-        if let Some(point) = continue_as_filed(&mut self.route, &self.filed_route, self.airways) {
+        if let Some(point) = continue_as_filed(&mut self.route, &self.filed_route, self.data) {
             self.remarks.push(format!(
                 "{point} was not found on the filed route, so all of it follows"
             ));
@@ -219,11 +229,11 @@ impl<'a> Reader<'a> {
 
     fn open_join(&mut self, said: &str) {
         let meets_filed = self.route.last().is_none_or(|word| {
-            route_from(&self.filed_route, &point_name(word), self.airways).is_some()
+            route_from(&self.filed_route, &point_name(word), self.data).is_some()
         });
         if meets_filed && !self.filed_route.is_empty() {
             self.open_join = Some(self.route.clone());
-            continue_as_filed(&mut self.route, &self.filed_route, self.airways);
+            continue_as_filed(&mut self.route, &self.filed_route, self.data);
         } else {
             self.unread.push(said.to_owned());
         }
@@ -240,7 +250,7 @@ impl<'a> Reader<'a> {
         }
         let start = before.len().saturating_sub(1);
         let joined = self.route.get(start..).unwrap_or_default();
-        if let Some(flown) = route_to(joined, &point_name(word), self.airways) {
+        if let Some(flown) = route_to(joined, &point_name(word), self.data) {
             self.route.truncate(start);
             self.route.extend(flown);
             return true;
@@ -251,7 +261,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads a word that starts no phrase, and returns how many words that took.
-    fn take_word(&mut self, rest: &[&str], ahead: &[Word]) -> usize {
+    fn take_word(&mut self, rest: &[&str], ahead: &[Word], names: &KnownNames<'_>) -> usize {
         let Some((&word, after)) = rest.split_first() else {
             return 1;
         };
@@ -267,7 +277,7 @@ impl<'a> Reader<'a> {
             && level_alone(point).is_none()
         {
             self.push(point);
-            if route_from(&self.filed_route, &point_name(point), self.airways).is_some() {
+            if route_from(&self.filed_route, &point_name(point), self.data).is_some() {
                 self.join_filed(point);
             }
             return 2;
@@ -289,16 +299,35 @@ impl<'a> Reader<'a> {
         } else if let Some(place) = place_with_time(word).filter(|_| !next_is_route) {
             self.take_airport_with_time(place);
         } else if is_route_word(word) {
-            self.push(word);
+            let before = self.route_word_before(was_on_route);
+            if !names.is_plain_word(word, before, after) {
+                self.push(word);
+            } else if self.is_under_way || !self.route.is_empty() {
+                return self.leave_clause(rest, ahead);
+            } else {
+                self.unread.push(word.to_owned());
+            }
         } else if is_vocabulary(word) {
-            let clause = clause_length(rest, ahead);
-            let said = rest.get(..clause).unwrap_or_default().join(" ");
-            self.unread.push(said);
-            return clause;
+            return self.leave_clause(rest, ahead);
         } else {
             self.unread.push(word.to_owned());
         }
         1
+    }
+
+    /// The word of the route that the next one follows. A sentence can stop behind `DIRECT`, but not
+    /// behind an airway, which needs its end.
+    fn route_word_before(&self, was_on_route: bool) -> Option<&str> {
+        let last = self.route.last().filter(|_| was_on_route)?;
+        (!self.is_new_sentence || is_airway(last)).then_some(last)
+    }
+
+    /// Leaves the words from the first of `rest` on that belong to it, and returns how many that are.
+    fn leave_clause(&mut self, rest: &[&str], ahead: &[Word]) -> usize {
+        let clause = clause_length(rest, ahead);
+        let said = rest.get(..clause).unwrap_or_default().join(" ");
+        self.unread.push(said);
+        clause
     }
 
     fn push(&mut self, word: &str) {
@@ -405,13 +434,6 @@ impl<'a> Reader<'a> {
             unread: self.unread,
         }
     }
-}
-
-fn is_airway(word: &str) -> bool {
-    matches!(
-        RouteToken::parse(word),
-        Ok(RouteToken::Airway(_) | RouteToken::Mtr(_))
-    )
 }
 
 /// The airport of `KDOV/0045`.

@@ -28,7 +28,7 @@ use crate::vehicle::{
     WakeTurbulenceCategory,
 };
 
-pub use airways::{AirwayPoints, no_airways};
+pub use airways::{RouteData, no_airways};
 pub use ats_message::AtsFlightPlanMessage;
 pub use cruise::{PlannedCruise, WrittenCruise};
 pub use dc_frz_call::DcFrzCall;
