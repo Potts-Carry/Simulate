@@ -1,0 +1,19 @@
+{
+  "type_designator": "C700",
+  "reference_document": "UK CAA type certificate data sheet UK.TC.A.00068 issue 1 (14 Dec 2023): VMO 290 KIAS at sea level to 325 KIAS from 8,000 ft, MMO 0.84, VFE 250/230/180 KIAS at flaps 7/15/35, VA 222 KIAS at 39,500 lb. Stall, climb and glide speeds are estimates.",
+  "reference_mass_kg": 17916.9,
+  "positive_limit_g": 2.5,
+  "negative_limit_g": -1.0,
+  "vs0_kt": 111.0,
+  "vs1_kt": 128.0,
+  "vfe_kt": 180.0,
+  "vfe_takeoff_kt": 230.0,
+  "vr_kt": 124.0,
+  "vx_kt": 170.0,
+  "vy_kt": 230.0,
+  "vg_kt": 190.0,
+  "va_ref_kt": 222.0,
+  "vref_kt": 137.0,
+  "vno_kt": 290.0,
+  "vne_kt": 325.0
+}

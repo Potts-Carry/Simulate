@@ -205,6 +205,11 @@ run_lint_docs() {
 }
 
 run_lint_phase() {
+    # Most checks need it, and they run after the long builds.
+    if ! python3 -c 'import tomllib'; then
+        echo "ci: python3 must be Python 3.11 or later; see Prerequisites in README.md" >&2
+        exit 2
+    fi
     case "$RESOLVED_MODE" in
         all) run_lint_all ;;
         efb) run_lint_efb ;;

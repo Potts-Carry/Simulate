@@ -13,6 +13,7 @@ mod aviate_rigs;
 mod chain_displays;
 mod chain_rig;
 mod jsbsim;
+pub mod longitude;
 mod plant_snapshot;
 mod selection;
 mod spawn;

@@ -15,13 +15,19 @@ bit for bit.
 ## Prerequisites
 
 - The Rust toolchain named in `rust-toolchain.toml`.
+- `protoc`, the Protocol Buffers compiler.
 - Network access to GitHub on the first build: the sibling repositories
   (Navigate, Indicate, Aviate, and the others in `Cargo.toml`) are git
   dependencies pinned to a commit `rev`, and Cargo fetches them itself.
   [Getting Started](book/src/getting-started.md) covers building against local
   checkouts of them instead.
-- For the browser build: [trunk](https://trunkrs.dev) and the
+- For the browser build and `scripts/ci.sh`: [trunk](https://trunkrs.dev) and the
   `wasm32-unknown-unknown` target.
+- For the browser build and the scripts in `scripts/`: Python 3.11 or later, as
+  `python3`.
+
+On Windows, first [install what the build needs](book/src/getting-started.md#windows).
+Then run the commands in this README and in the book in Git Bash.
 
 ## Quick start
 

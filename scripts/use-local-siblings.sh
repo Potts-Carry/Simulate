@@ -56,7 +56,7 @@ if git -C "$root" show HEAD:Cargo.lock > "$committed" 2>/dev/null; then
 fi
 
 mkdir -p "$root/.cargo"
-python3 -I - "$root" "$siblings_dir" "$config.tmp" "$marker" "${locks[@]}" -- "$@" <<'PY'
+python3 -X utf8 -I - "$root" "$siblings_dir" "$config.tmp" "$marker" "${locks[@]}" -- "$@" <<'PY'
 import json
 import re
 import subprocess
@@ -135,9 +135,9 @@ for repo in sorted(dirs):
     if missing:
         fail(f"{checkout} is not a {repo} checkout: it tracks no crate {', '.join(missing)}")
     sections.append(f'\n[patch."{urls[repo]}"]')
-    sections += [f"{name} = {{ path = {json.dumps(str(found[name]))} }}" for name in sorted(found)]
-    report.append(f"use-local-siblings: {repo} builds from {checkout} ({len(found)} crates)")
-out.write_text("\n".join(sections) + "\n")
+    sections += [f"{name} = {{ path = {json.dumps(found[name].as_posix(), ensure_ascii=False)} }}" for name in sorted(found)]
+    report.append(f"use-local-siblings: {repo} builds from {checkout.as_posix()} ({len(found)} crates)")
+out.write_text("\n".join(sections) + "\n", newline="\n")
 print("\n".join(report))
 PY
 mv "$config.tmp" "$config"
