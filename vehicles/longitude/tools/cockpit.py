@@ -16,10 +16,10 @@ PIVOT_Z = -0.62  # foot of the control column
 # name, centre (x, s, z), active width and height, tilt back from vertical in degrees, turn
 # towards the pilot in degrees.
 SCREENS = [
-    ("pfd_left", (-0.52, 2.670, 0.075), 0.302, 0.189, 8, 0),
-    ("mfd_center", (0.0, 2.674, 0.045), 0.302, 0.189, 8, 0),
-    ("pfd_right", (0.52, 2.670, 0.075), 0.302, 0.189, 8, 0),
-    ("standby", (0.0, 2.656, 0.200), 0.110, 0.072, 8, 0),
+    ("pfd_left", (-0.52, 2.670, 0.075), 0.3024, 0.189, 8, 0),
+    ("mfd_center", (0.0, 2.674, 0.025), 0.3024, 0.189, 8, 0),
+    ("pfd_right", (0.52, 2.670, 0.075), 0.3024, 0.189, 8, 0),
+    ("standby", (0.0, 2.656, 0.176), 0.110, 0.072, 8, 0),
     ("gtc_pedestal_left", (-0.075, 2.83, -0.235), 0.090, 0.150, 52, 0),
     ("gtc_pedestal_right", (0.075, 2.83, -0.235), 0.090, 0.150, 52, 0),
     ("gtc_outboard_left", (-0.80, 2.86, -0.150), 0.090, 0.150, 55, 0),
@@ -28,6 +28,13 @@ SCREENS = [
     ("pfd_controller_left", (-0.52, 2.722, 0.300), 0.150, 0.042, 4, 0),
     ("pfd_controller_right", (0.52, 2.722, 0.300), 0.150, 0.042, 4, 0),
 ]
+
+# Pixels of each picture by the size of its screen. Any size works; keep the screen's shape,
+# or the picture stretches.
+PIXELS = {
+    (0.3024, 0.189): (1152, 720), (0.110, 0.072): (1100, 720), (0.090, 0.150): (432, 720),
+    (0.420, 0.045): (1400, 150), (0.150, 0.042): (1000, 280),
+}
 
 
 def at(x, s, z):
@@ -53,13 +60,13 @@ def prism(part, outline, x0, x1):
 
 
 def slab(part, centre, w, h, tilt, forward=0.0):
-    """A flat face looking aft and, by its tilt, up: corners from top left, clockwise."""
+    """A flat face looking aft and, by its tilt, up: corners from top left, anticlockwise."""
     x, s, z = centre
     t = math.radians(tilt)
     up = (0.0, -math.sin(t), math.cos(t))  # in (x, station, z): the top leans forward
     out = (0.0, math.cos(t), math.sin(t))
     corner = lambda a, b: at(x + a * w / 2, s + up[1] * b * h / 2 - out[1] * forward, z + up[2] * b * h / 2 - out[2] * forward)
-    part.poly([corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)])
+    part.poly([corner(-1, 1), corner(-1, -1), corner(1, -1), corner(1, 1)])
 
 
 def inside(part, margin=0.94):
@@ -96,7 +103,8 @@ def displays():
     for name, centre, w, h, tilt, _ in SCREENS:
         face = Part(f"Cockpit/Displays/{name}/print", "display_surface", "Screen")
         slab(face, centre, w, h, tilt)
-        face.uv = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        face.uv = [(0, 0), (0, 1), (1, 1), (1, 0)]
+        face.pixels = PIXELS[(w, h)]
         out.append(face)
         x, s, z = centre
         t = math.radians(tilt)
@@ -160,7 +168,45 @@ def lining():
                 pieces = kept
             for piece in pieces:
                 wall.poly(piece)
-    return [wall]
+    return [wall, reveals(holes)]
+
+
+def side_of(rim, z):
+    """Half width of a cross-section at a height, or None above and below it."""
+    for p, q in zip(rim, rim[1 : len(rim) // 2 + 1]):
+        if q[2] <= z <= p[2] and p[2] > q[2]:
+            return p[0] + (q[0] - p[0]) * (p[2] - z) / (p[2] - q[2])
+    return None
+
+
+def reveals(holes):
+    """Closes the gap between skin and lining around each window."""
+    part = Part("Cockpit/WindowReveals", "cabin_interior", "Lining")
+    for side, outlines in holes.items():
+        for hole in outlines:
+            edge = []
+            for (s0, z0), (s1, z1) in zip(hole, hole[1:] + hole[:1]):
+                n = max(1, math.ceil(math.hypot(s1 - s0, z1 - z0) / 0.06))
+                edge += [(s0 + (s1 - s0) * k / n, z0 + (z1 - z0) * k / n) for k in range(n)]
+            middle = [sum(p[k] for p in edge) / len(edge) for k in (0, 1)]
+            pairs = []
+            for s, z in edge:
+                rim = S.ring(s, 96)
+                zc = (rim[0][2] + rim[48][2]) / 2
+                outer = side_of(rim, z)
+                inner = side_of([(x * 0.955, y, zc + (h - zc) * 0.955) for x, y, h in rim], z)
+                closed = outer is not None and inner is not None
+                pairs.append((at(side * outer, s, z), at(side * inner, s, z)) if closed else None)
+            for i, a in enumerate(pairs):
+                b = pairs[(i + 1) % len(pairs)]
+                if a is None or b is None:
+                    continue
+                quad = [a[0], b[0], b[1], a[1]]
+                u, v = ([quad[k][j] - quad[0][j] for j in range(3)] for k in (1, 3))
+                towards = (0, AC_S - middle[0] - quad[0][1], middle[1] - quad[0][2])
+                facing = (u[2] * v[0] - u[0] * v[2]) * towards[1] + (u[0] * v[1] - u[1] * v[0]) * towards[2]
+                part.poly(quad if facing > 0 else quad[::-1])
+    return part
 
 
 def seat(name, x, s, z, width=0.50, facing=1):

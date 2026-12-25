@@ -1,0 +1,28 @@
+{
+  "card": "performance/poh_benchmarks.json",
+  "status": "passing",
+  "passing": [
+    "stall_flaps35_30000lb",
+    "stall_flaps15_32965lb",
+    "climb_sl_250kcas_39500lb",
+    "cruise_41000ft_13555kg_mach084",
+    "cruise_41000ft_17237kg_mach084",
+    "cruise_41000ft_17237kg_long_range",
+    "takeoff_sl_39500lb_flaps15",
+    "takeoff_sl_32965lb_flaps15"
+  ],
+  "failing": [],
+  "failing_checks": [],
+  "known_table_steps": [],
+  "residuals": {
+    "stall_kcas_rmse_kt": 0.81,
+    "climb_rmse_fpm": 13.0,
+    "cruise_rmse_ktas": 3.10,
+    "fuel_rmse_gph": 4.33,
+    "takeoff_39500lb_ground_roll_ft": 3888.0,
+    "takeoff_39500lb_total_50ft_ft": 4682.0,
+    "takeoff_39500lb_liftoff_kcas": 151.5,
+    "takeoff_32965lb_liftoff_kcas": 139.7
+  },
+  "note": "Every graded row passes. Lift-off speed is reported but not graded, and it is wrong: 27 kt above the reported speed at both weights (151.5 against 124 KCAS, 139.7 against 113 KCAS). The card's shared take-off technique holds 9 degrees of pitch for lift-off, less than this wing needs at its reported speeds. The stall, climb, take-off and cruise targets are derived from pilot reports and type certificate data, not from an aircraft flight manual, and the coefficients were fitted to them, so passing shows consistency rather than independent validation. The long-range cruise throttle was chosen to meet the reported speed, so only its fuel flow is a check there. Idle and static fuel flow follow the turbine model's own scaling and are not fitted."
+}

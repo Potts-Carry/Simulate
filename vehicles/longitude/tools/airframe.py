@@ -110,6 +110,8 @@ def mesh(part, name, pad):
             lines.append(f"custom double3 sim:hingeAxis = {triple(axis, 6)}")
     material = "CabinGlass" if part.mat == "Glass" else part.mat
     lines += [f'custom token sim:partRole = "{part.role}"', f"rel material:binding = </Longitude/Materials/Mat{material}>"]
+    if getattr(part, "pixels", None):
+        lines.append("custom int2 sim:liveScreen = ({}, {})".format(*part.pixels))
     for i, (channel, origin, axis, per_unit, *rest) in enumerate(part.joints):
         at_rest, slides = (rest + [1.0, False])[:2] if not rest else (rest[0], rest[1])
         c = f"sim:control{i}"

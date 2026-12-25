@@ -238,12 +238,15 @@ RM,RN=.355,.205  # tyre radii measured on the photograph
 def gear():
     out=[]; yn,ym=AC_S-NLG_S,AC_S-MLG_S; zn,zm=GROUND+RN,GROUND+RM
     # retraction: joint angle per unit of the measured extension
-    jn=("gear_position",(0,yn+.05,-1.02),(1,0,0),-1.75)
+    jn=("gear_position",(0,yn+.05,-1.02),(1,0,0),-1.95)
     t=Part("Gear/NoseTyres","cabin_exterior","Rubber",[jn]); h=Part("Gear/NoseHubs","cabin_exterior","Metal",[jn]); g=Part("Gear/NoseStrut","cabin_exterior","Metal",[jn])
     for x in(.115,-.115): wheel(t,x,yn,zn,RN,.13); tube(h,(x-.05,yn,zn),(x+.05,yn,zn),RN*.56,20)
-    tube(g,(0,yn+.05,-1.0),(0,yn+.01,zn+.22),.05); tube(g,(0,yn+.01,zn+.24),(0,yn,zn),.035); tube(g,(-.12,yn,zn),(.12,yn,zn),.025); tube(g,(0,yn+.03,zn+.45),(0,yn-1.05,-1.03),.022); out+=[t,h,g]
+    tube(g,(0,yn+.05,-1.0),(0,yn+.01,zn+.22),.05); tube(g,(0,yn+.01,zn+.24),(0,yn,zn),.035); tube(g,(-.12,yn,zn),(.12,yn,zn),.025); out+=[t,h,g]
+    # the drag brace folds up about its aft end, which leaves the leg while the gear travels
+    foot,top=(0,yn+.03,zn+.45),(0,yn-1.05,-1.03); fold=math.atan2(top[2]-foot[2],foot[1]-top[1])+.12
+    b=Part("Gear/NoseBrace","cabin_exterior","Metal",[("gear_position",top,(1,0,0),-fold)]); tube(b,foot,top,.022); out.append(b)
     for side in(1,-1):
-        S="Right" if side>0 else "Left"; X=side*TREAD/2; j=("gear_position",(X+side*.25,ym,-1.18),(0,1,0),-side*1.45)
+        S="Right" if side>0 else "Left"; X=side*TREAD/2; j=("gear_position",(X+side*.10,ym,-1.18),(0,1,0),-side*1.45)
         t=Part(f"Gear/{S}Tyres","cabin_exterior","Rubber",[j]); h=Part(f"Gear/{S}Hubs","cabin_exterior","Metal",[j]); g=Part(f"Gear/{S}Strut","cabin_exterior","Metal",[j])
         for d in(.19,-.19): wheel(t,X+d,ym,zm,RM,.20); tube(h,(X+d-.08,ym,zm),(X+d+.08,ym,zm),RM*.56,20)
         k=(X,ym+.42,zm+.12); tube(g,(X+side*.1,ym+.25,-1.15),k,.065); tube(g,k,(X,ym,zm),.055); tube(g,(X-.2,ym,zm),(X+.2,ym,zm),.035); tube(g,(X,ym+.02,zm+.05),(X+side*.08,ym+.12,-1.2),.04); out+=[t,h,g]
@@ -260,8 +263,18 @@ def details():
     for side in(1,-1):
         p=Part(f"Fittings/Probe{'Right' if side>0 else 'Left'}","cabin_exterior","Metal"); x=side*.66; tube(p,(x-.03*side,AC_S-1.75,-.28),(x+.09*side,AC_S-1.72,-.28),.012); tube(p,(x+.09*side,AC_S-1.72,-.28),(x+.09*side,AC_S-1.54,-.28),.010); out.append(p)
     return out
+def orient(p):
+    """Turns a part's triangles to face the air: out of a solid, into a duct or the cabin."""
+    c=[sum(q[k] for q in p.v)/len(p.v) for k in range(3)]; volume=0
+    for t in p.t:
+        a,b,d=([p.v[i][k]-c[k] for k in range(3)] for i in t)
+        volume+=a[0]*(b[1]*d[2]-b[2]*d[1])+a[1]*(b[2]*d[0]-b[0]*d[2])+a[2]*(b[0]*d[1]-b[1]*d[0])
+    hollow=p.name.endswith(("InletDuct","Nozzle","Lining"))
+    flat=p.name.endswith(("Fan","ApuExhaust","/print","WindowReveals"))
+    if not flat and (volume>0)==hollow: p.t=[t[::-1] for t in p.t]
+    return p
 def build():
     P=fuselage()+fairing()+tail()+gear()
     for s in(1,-1): P+=wing(s)+nacelle(s)
     import cockpit
-    return P+cockpit.build()+details()
+    return [orient(p) for p in P+cockpit.build()+details() if p.t]
