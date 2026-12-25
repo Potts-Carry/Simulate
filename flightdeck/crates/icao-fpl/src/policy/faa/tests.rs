@@ -1,6 +1,6 @@
 use super::FaaFssPolicy;
 use crate::error::{ValidationField, ValidationIssue};
-use crate::icao::{AerodromeLocation, DurationHm, Item7AircraftId};
+use crate::icao::{AerodromeLocation, CruisingLevel, DurationHm, Item7AircraftId};
 use crate::plan::IcaoFlightPlan;
 use crate::plan::test_records::{T0, ifr_draft};
 use crate::policy::FilingPolicy;
@@ -151,4 +151,77 @@ fn no_message_quotes_the_paper_form() {
             );
         }
     }
+}
+
+/// The problem with `level` as the cruising level and as a level in the route, which must agree.
+fn level_message(level: &str) -> Option<String> {
+    let cruise = issues_after(|plan| plan.cruising_level = CruisingLevel::parse(level).unwrap());
+    let route = issues_after(|plan| plan.route_raw = format!("ENO/N0140{level} V29 DQO"));
+    let at = |issues: Vec<ValidationIssue>, field| {
+        let messages: Vec<_> = issues
+            .into_iter()
+            .filter(|issue| issue.field == field)
+            .map(|issue| issue.message)
+            .collect();
+        assert!(messages.len() <= 1, "{messages:?}");
+        messages.into_iter().next()
+    };
+    let cruise = at(cruise, ValidationField::CruisingLevel);
+    let route = at(route, ValidationField::Route);
+    assert_eq!(
+        route,
+        cruise
+            .as_ref()
+            .map(|message| format!("ENO/N0140{level}: {message}"))
+    );
+    cruise
+}
+
+#[test]
+fn flight_levels_start_at_18000_ft_when_filing_in_the_united_states() {
+    for level in ["A001", "A179", "F180", "F600", "M0085", "S1130", "VFR"] {
+        assert_eq!(level_message(level), None, "{level}");
+    }
+    assert!(level_message("F085").is_some_and(|m| m.contains("A085 instead of F085")));
+    assert!(level_message("F179").is_some_and(|m| m.contains("A179 instead of F179")));
+    assert!(level_message("A180").is_some_and(|m| m.contains("F180 instead of A180")));
+}
+
+#[test]
+fn both_levels_of_a_cruise_climb_are_checked() {
+    let route = |route: &str| {
+        let route = route.to_owned();
+        message_at(ValidationField::Route, |plan| plan.route_raw = route)
+    };
+    assert!(route("C/ENO/N0140F085F230 DQO").contains("A085"));
+    assert!(route("C/ENO/N0140A170A190 DQO").contains("F190"));
+}
+
+#[test]
+fn a_training_route_is_filed_between_two_points() {
+    let issues = |route: &str| {
+        let route = route.to_owned();
+        issues_after(|plan| plan.route_raw = route)
+            .into_iter()
+            .filter(|issue| issue.code == "mtr_missing_entry_or_exit")
+            .count()
+    };
+    for route in ["IR80", "VR1055", "SR38", "AR206H"] {
+        assert_eq!(issues(&format!("SBJ {route} MXE")), 0, "{route}");
+        for open in [
+            route.to_owned(),
+            format!("SBJ {route}"),
+            format!("{route} SBJ"),
+        ] {
+            assert_eq!(issues(&open), 1, "{open}");
+        }
+    }
+}
+
+#[test]
+fn a_route_that_is_cut_off_is_not_filed() {
+    let message = message_at(ValidationField::Route, |plan| {
+        plan.route_raw = "ENO V29 DQO T".to_owned();
+    });
+    assert!(message.contains("to the destination"), "{message}");
 }
