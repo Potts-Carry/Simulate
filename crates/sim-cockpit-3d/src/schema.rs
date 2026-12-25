@@ -54,6 +54,8 @@ pub(crate) struct MotionSpec {
     pub(crate) kind: String,
     pub(crate) origin: [f64; 3],
     pub(crate) axis: [f64; 3],
+    /// The travel at each place by its name, at `least` and `most` of a range, or of one
+    /// `step` of a knob without ends.
     #[serde(default)]
     pub(crate) travel: BTreeMap<String, f64>,
     #[serde(default)]

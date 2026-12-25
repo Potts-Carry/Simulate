@@ -12,11 +12,11 @@ use crate::stations::NacelleSpec;
 /// Compressor intake mouth aft of the propeller plane, inches.
 pub(crate) const INTAKE_MOUTH_AFT_IN: f32 = 19.0;
 /// Compressor intake centre above the thrust line, metres.
-pub(crate) const INTAKE_CENTRE_M: f32 = 0.610;
+pub(crate) const INTAKE_CENTRE_M: f32 = 0.593;
 /// Oil-cooler mouth aft of the propeller plane, inches.
 pub(crate) const CHIN_MOUTH_AFT_IN: f32 = 24.0;
 /// Oil-cooler mouth centre below the thrust line, metres.
-pub(crate) const CHIN_CENTRE_M: f32 = 0.492;
+pub(crate) const CHIN_CENTRE_M: f32 = 0.6215;
 
 /// Where an intake mouth sits and how large it is, metres in the aircraft frame.
 struct Mouth {
@@ -26,8 +26,8 @@ struct Mouth {
     lip: f32,
 }
 
-/// Large arched compressor intake standing directly on the spinner line (`ext_09`), its lip a
-/// thick painted roll.
+/// Wide compressor intake standing directly on the spinner line, its lip a thick painted roll.
+/// The opening is `0.40 m` high over its lip in both `ext_04` and `ext_06`.
 pub(super) fn add_compressor_mouth(
     lips: &mut MeshBuilder,
     ducts: &mut MeshBuilder,
@@ -36,7 +36,7 @@ pub(super) fn add_compressor_mouth(
     let mouth = Mouth {
         centre: mouth_centre(spec, INTAKE_MOUTH_AFT_IN, INTAKE_CENTRE_M),
         half_width: 0.350,
-        half_height: 0.290,
+        half_height: 0.1775,
         lip: 0.045,
     };
     add_mouth(lips, ducts, &mouth, 0.60);

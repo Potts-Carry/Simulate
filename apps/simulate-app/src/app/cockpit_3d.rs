@@ -7,10 +7,7 @@
 use std::collections::HashMap;
 
 use glam::DMat4;
-use sim_cockpit_3d::{
-    AirframeCamera, CockpitScene, PointerEvent, PointerSession, PoseBuffer, Ray, control_sign,
-    ray_from_screen,
-};
+use sim_cockpit_3d::{CockpitScene, PointerEvent, PointerSession, PoseBuffer, Ray, control_sign};
 use sim_core::CrewAction;
 use sim_scenario::OperatorViewportMode;
 use tracing::debug;
@@ -53,15 +50,17 @@ impl Cockpit3dState {
 }
 
 impl FlightApp {
-    /// Whether the 3D cockpit interaction layer is active this frame: not while the hub,
-    /// the loading card or the flat page of the cockpit lies over it.
+    /// Whether the 3D cockpit interaction layer is active this frame.
     fn cockpit_3d_active(&self) -> bool {
-        if self.esc_menu.is_open()
-            || self.warmup.is_holding()
-            || self.cockpit_page.is_open()
-            || self.flight.cockpit_3d_scene().is_none()
-            || self.flight.cockpit_3d_state().is_none()
-        {
+        self.cockpit_in_reach()
+            && self.flight.cockpit_3d_scene().is_some()
+            && self.flight.cockpit_3d_state().is_some()
+    }
+
+    /// Whether the crew sits in the drawn cockpit with nothing over it: not while the hub,
+    /// the loading card or the flat page of the cockpit lies there.
+    pub(super) fn cockpit_in_reach(&self) -> bool {
+        if self.esc_menu.is_open() || self.warmup.is_holding() || self.cockpit_page.is_open() {
             return false;
         }
         self.cockpit_rig.as_ref().is_some_and(|rig| {
@@ -70,7 +69,7 @@ impl FlightApp {
         })
     }
 
-    fn cockpit_3d_over_efb(&self, pos: [f64; 2]) -> bool {
+    pub(super) fn cockpit_3d_over_efb(&self, pos: [f64; 2]) -> bool {
         self.efb_chrome()
             .is_some_and(|chrome| chrome.hit(pos, self.surface_size()).is_some())
     }
@@ -97,24 +96,9 @@ impl FlightApp {
         [(px - lx) / ratio, (py - ly) / ratio]
     }
 
-    fn cockpit_3d_ray(&self, cursor_px: [f64; 2]) -> Option<Ray> {
-        let body = self.flight.world().body();
-        let mode = OperatorViewportMode::Cockpit;
-        let vehicle = self.flight.display_vehicle_state();
-        let base_cam = self.flight.display_camera(mode).ok()?;
-        let camera = self.look.apply_on(body, mode, base_cam, &vehicle);
-        ray_from_screen(
-            &AirframeCamera {
-                eye_ecef: camera.pose.position_ecef,
-                orientation_ecef: camera.pose.orientation,
-                fov_y_rad: camera.fov_y_rad,
-                vehicle_ecef: vehicle.position_ecef,
-                vehicle_attitude: vehicle.attitude,
-                model_origin_from_cg_frd_m: self.flight.model_origin_from_cg_frd_m(),
-            },
-            cursor_px,
-            self.surface_size(),
-        )
+    pub(super) fn cockpit_3d_ray(&self, cursor_px: [f64; 2]) -> Option<Ray> {
+        self.flight
+            .cockpit_ray(&self.look, cursor_px, self.surface_size())
     }
 
     fn submit_cockpit_3d_actions(&mut self, actions: Vec<CrewAction>) {
@@ -210,6 +194,15 @@ impl FlightApp {
         self.cockpit_3d.hover_sign = sign;
     }
 
+    /// How far along `ray` the nearest control or guard is, metres.
+    pub(super) fn cockpit_3d_control_m(&self, ray: Ray) -> Option<f64> {
+        let scene = self.flight.cockpit_3d_scene()?;
+        let (_, positions) = self.flight.cockpit_3d_state()?;
+        let shown = self.cockpit_3d.session.shown(positions, self.flight.now());
+        let hit = scene.pick(ray, shown, &self.cockpit_3d.poses)?;
+        Some(hit.distance_m)
+    }
+
     /// Handles a left mouse press in cockpit view; returns whether a 3D control took it.
     pub(super) fn cockpit_3d_pressed(&mut self) -> bool {
         if !self.cockpit_3d_active() {
@@ -286,17 +279,7 @@ impl FlightApp {
         let Some(ray) = self.cockpit_3d_ray(self.cursor_px) else {
             return false;
         };
-        let hits = match (
-            self.flight.cockpit_3d_scene(),
-            self.flight.cockpit_3d_state(),
-        ) {
-            (Some(scene), Some((_, positions))) => {
-                let shown = self.cockpit_3d.session.shown(positions, self.flight.now());
-                scene.pick(ray, shown, &self.cockpit_3d.poses).is_some()
-            }
-            _ => false,
-        };
-        if !hits {
+        if self.cockpit_3d_control_m(ray).is_none() {
             return false;
         }
         self.cockpit_3d.wheel_accum += -rows;
@@ -356,8 +339,10 @@ impl FlightApp {
         }
     }
 
-    /// Cancels every active 3D cockpit hold and releases spring-shut guards held open.
+    /// Cancels every active 3D cockpit hold, releases spring-shut guards held open and takes
+    /// the fingers off the screens.
     pub(super) fn cancel_cockpit_3d(&mut self) {
+        self.let_go_of_screens();
         let actions = self
             .flight
             .cockpit_3d_state()
@@ -377,11 +362,15 @@ impl FlightApp {
         let generation = self.flight.cockpit_3d_generation();
         let discontinuity = self.flight.discontinuity();
         if generation != self.cockpit_3d.generation {
+            self.let_go_of_screens();
             self.cockpit_3d
                 .reset_for_new_scene(generation, discontinuity);
         } else if discontinuity != self.cockpit_3d.discontinuity {
             self.cockpit_3d.discontinuity = discontinuity;
             self.cancel_cockpit_3d();
+        }
+        if !self.cockpit_in_reach() {
+            self.let_go_of_screens();
         }
         let active = self.cockpit_3d_active();
         if !active {

@@ -15,7 +15,7 @@ mod panel;
 mod safe_area;
 
 pub use cockpit_screen::{CockpitScreen, ScreenPicture, ScreenPlace};
-pub use finger::{Finger, FingerPhase};
+pub use finger::{Finger, FingerPhase, ScreenTouch};
 pub use frame::PanelFrame;
 #[cfg(feature = "maps")]
 pub use frame::PanelMaps;

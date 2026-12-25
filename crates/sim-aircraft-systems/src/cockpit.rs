@@ -104,6 +104,13 @@ pub enum Travel {
         /// Places along the range that have a name, from the least upwards.
         marks: Vec<Mark>,
     },
+    /// Round and round in steps that a hand feels, without an end either way, as the knob
+    /// that tunes a radio. It stands nowhere in particular: only how far it was turned,
+    /// and which way, says anything ([`Place::Turned`]).
+    ///
+    /// Systems tell avionics of it with a
+    /// [`Signal::steps_turned`](sim_avionics_bay::Signal::steps_turned).
+    Endless,
 }
 
 /// One place of a control that has detents.
@@ -276,7 +283,7 @@ impl Control {
     #[must_use]
     pub fn place_called(&self, name: &str) -> Option<u8> {
         let found = match &self.travel {
-            Travel::Fixed => None,
+            Travel::Fixed | Travel::Endless => None,
             Travel::Detents { places, .. } => places.iter().position(|place| place.name == name),
             Travel::Range { marks, .. } => marks.iter().position(|mark| mark.name == name),
         };

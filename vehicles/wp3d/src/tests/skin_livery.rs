@@ -213,24 +213,24 @@ fn us_flags_noaa_emblem_and_distinct_tail_registrations_hold_on_built_mesh() {
         }
     }
 
-    // N43RF vs N42RF differ on fin registration (`3` vs `2`) at FS 1173 WL 239.5 and clear rudder hinge.
+    // N43RF vs N42RF differ on fin registration (`3` vs `2`) at FS 1175 WL 243.0 and clear rudder hinge.
     let mut fin_diffs = 0_usize;
     for dx in -6..=6 {
         for dz in -5..=5 {
             let a = query(
                 &n43,
                 "/Wp3d/Empennage/VerticalTail",
-                1173.0 + dx as f32,
+                1175.0 + dx as f32,
                 -8.0,
-                239.5 + dz as f32,
+                243.0 + dz as f32,
                 Vec3::NEG_X,
             );
             let b = query(
                 &n42,
                 "/Wp3d/Empennage/VerticalTail",
-                1173.0 + dx as f32,
+                1175.0 + dx as f32,
                 -8.0,
-                239.5 + dz as f32,
+                243.0 + dz as f32,
                 Vec3::NEG_X,
             );
             if (a.albedo - b.albedo).length() > 0.25 {
@@ -247,7 +247,7 @@ fn us_flags_noaa_emblem_and_distinct_tail_registrations_hold_on_built_mesh() {
         "/Wp3d/Empennage/VerticalTail",
         RUDDER_HINGE_FS_IN,
         -8.0,
-        239.5,
+        243.0,
         Vec3::NEG_X,
     );
     assert!(

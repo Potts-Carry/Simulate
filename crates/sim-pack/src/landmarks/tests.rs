@@ -21,7 +21,7 @@ fn builtin_packages_ship_their_landmarks() {
             prim_path: "/Wp3d/PropDisc2".to_owned()
         }
     );
-    assert!((wp3d_lm.height.structural_up_in - 126.8).abs() < 1e-9);
+    assert!((wp3d_lm.height.structural_up_in - 131.9).abs() < 1e-9);
     assert_eq!(
         wp3d_lm.landmarks[0].feature,
         MeshFeature::PrimBoxCentre {

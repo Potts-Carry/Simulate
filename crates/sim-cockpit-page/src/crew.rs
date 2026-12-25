@@ -361,7 +361,7 @@ fn springs_shut(control: &Control) -> bool {
 fn has_a_spring(control: &Control) -> bool {
     let springs_back = match &control.travel {
         Travel::Detents { places, .. } => places.iter().any(|place| place.springs_back),
-        Travel::Range { .. } | Travel::Fixed => false,
+        Travel::Range { .. } | Travel::Endless | Travel::Fixed => false,
     };
     springs_back || springs_shut(control)
 }

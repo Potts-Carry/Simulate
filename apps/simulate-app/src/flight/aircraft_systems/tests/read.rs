@@ -1,13 +1,14 @@
 //! What avionics installed in an aircraft read of its systems.
 
-use sim_avionics_bay::{Signal, Untold, Why};
+use sim_avionics_bay::{Signal, StepsTurned, Untold, Why};
 
 use super::*;
 use crate::tests::one_bus::steady::{Kept, Steady, SteadyMaker, fifty_hz, told_by_one_bus};
+use crate::tests::one_bus::{TUNED, TUNING};
 
 /// A flight in the air on the aircraft of `package`, which has its systems if
 /// `with_systems`, beside the avionics `avionics` makes.
-fn beside(package: &Package, with_systems: bool, avionics: SteadyMaker) -> Flight {
+pub(super) fn beside(package: &Package, with_systems: bool, avionics: SteadyMaker) -> Flight {
     let mut flight = if with_systems {
         package.simulator(OneBusMaker::of(&package.id))
     } else {
@@ -21,7 +22,7 @@ fn beside(package: &Package, with_systems: bool, avionics: SteadyMaker) -> Fligh
 }
 
 /// What the avionics kept at their last step.
-fn kept(flight: &Flight) -> Kept {
+pub(super) fn kept(flight: &Flight) -> Kept {
     let set = flight.avionics().expect("the avionics fit the aircraft");
     Steady::of(set).kept.clone()
 }
@@ -63,6 +64,30 @@ fn avionics_read_what_the_last_step_of_the_systems_left() {
     fly(&mut flight, 0.25, 0.25);
     let dead = [None, Some(0.0), Some(210.0)];
     assert_eq!(kept(&flight).read, dead, "a dead bus tells no volts");
+}
+
+#[test]
+fn avionics_read_every_step_of_a_knob_without_ends_with_its_direction() {
+    // The avionics step at every sixth step of the flight model and of the systems.
+    let package = Package::new("tuned");
+    let wants = vec![Signal::steps_turned(TUNED)];
+    let maker = SteadyMaker::every(&package.id, model_steps(6)).wanting(wants);
+    let mut flight = beside(&package, true, maker);
+    assert_eq!(untold(&flight), []);
+    let mut knob = StepsTurned::default();
+    let mut turned_since = |flight: &mut Flight, turns: &[i32]| {
+        for steps in turns {
+            work(flight, TUNING, ControlWork::Turn(*steps));
+        }
+        fly(flight, 0.25, 0.25);
+        knob.since_last(kept(flight).read[0])
+    };
+    assert_eq!(turned_since(&mut flight, &[]), 0);
+    // Several turns in one instant are all there, and nothing is read twice.
+    assert_eq!(turned_since(&mut flight, &[1, 1, 3]), 5);
+    assert_eq!(turned_since(&mut flight, &[]), 0);
+    assert_eq!(turned_since(&mut flight, &[2, -4]), -2);
+    assert_eq!(flight.signal(TUNED), Some(3.0));
 }
 
 #[test]

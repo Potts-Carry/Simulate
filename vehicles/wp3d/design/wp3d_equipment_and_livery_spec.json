@@ -113,7 +113,8 @@
           50.0,
           150.0
         ],
-        "provenance": "measured: user_01, ext_08 and ext_09, uncertainty 4 in"
+        "tip_fs_n42rf_in": 29.5,
+        "provenance": "measured: N43RF from user_01, ext_08 and ext_09, uncertainty 4 in; N42RF tip triangulated from ext_02 and ext_03, while ext_01 puts it near FS 22, uncertainty 7 in"
       },
       "usd_tip_m": [
         1.27,
@@ -124,32 +125,34 @@
     },
     "port_wingtip_probe": {
       "name": "Port Wingtip Gust / Aerosol Sampling Boom",
-      "mounting": "Forward-projecting striped boom from streamlined white wingtip pod on PORT wingtip ONLY (verified in user_01, ext_03, ext_12)",
+      "mounting": "Forward-projecting striped boom from a slab-sided white fairing under the PORT wingtip ONLY (verified in user_01, ext_03, ext_12)",
       "envelope_factory_in": {
-        "boom_root_fs_in": 522.0,
-        "boom_tip_fs_in": 413.0,
+        "boom_root_fs_in": 564.0,
+        "boom_tip_fs_in": 448.0,
         "boom_bl_in": -596.0,
-        "boom_wl_in": 145.0,
-        "provenance": "measured: user_01"
+        "boom_wl_in": 138.5,
+        "provenance": "measured: ext_03 and DVIDS photo 7943727 (N43RF, 2023), +-6 in along FS, +-3 in in WL"
       },
       "usd_tip_m": [
         -15.1384,
-        4.4465,
-        -0.127
+        3.5575,
+        -0.2921
       ],
       "finish": "Red-and-white barber-pole stripes matching nose gust probe, bare-metal conical sensor tip"
     },
     "outboard_port_underwing_cloud_physics_pylon": {
       "name": "Underwing Cloud-Physics / PMS-DMT Spectrometer Pylon & Canisters",
       "mounting": "Twin-strut aerodynamic pylon under PORT outboard wing outboard of Engine #1 (verified in ext_02, ext_06, ext_12; symmetric hardpoints exist on both wings per NASA Fig 4-13 STA 9-11 & 16-18)",
+      "applies_to": "sourced: N42RF in 1987 (ext_02) and 2013 (ext_06). Not in every period: N42RF has no pylon or canisters in 2010 (ext_03). The model carries them on N42RF.",
       "envelope_factory_in": {
-        "bl_in": -465.0,
+        "bl_in": -527.0,
         "fs_range_in": [
-          560.0,
-          628.0
+          556.0,
+          600.0
         ],
-        "wing_underside_wl_in": 127.0,
-        "canister_center_wl_in": 103.0,
+        "wing_underside_wl_in": 139.0,
+        "canister_center_wl_in": 102.0,
+        "provenance": "measured: triangulated from ext_02 and ext_06, +-8 in; canister fit varies by season",
         "canister_count": 3,
         "canister_length_in": 32.0,
         "canister_diameter_in": 7.0
@@ -159,20 +162,37 @@
     "sfmr_pod_starboard_wing_root": {
       "name": "Stepped Frequency Microwave Radiometer (SFMR) / Inboard Wing-Root Pod",
       "mounting": "Streamlined cylindrical-ogive white pod suspended on short pylon under STARBOARD inboard wing root between fuselage and Engine #3 (clearly visible in ext_06 & ext_07)",
+      "carried_by": "N42RF only: absent from N43RF in the NOAA 2019 take-off photograph and DVIDS 7943727 (2023)",
       "envelope_factory_in": {
-        "bl_in": 108.0,
+        "bl_in": 86.0,
         "fs_range_in": [
           525.0,
           665.0
         ],
-        "center_wl_in": 73.0,
-        "diameter_in": 22.0
+        "center_wl_in": 62.0,
+        "diameter_in": 34.0,
+        "provenance": "measured in ext_06 to about 2 px in cross-section; length estimated"
       },
       "finish": "Gloss white with matte nadir dielectric window underneath"
     },
+    "port_wing_root_box_pod": {
+      "name": "Box pod under the port wing root (purpose unknown)",
+      "carried_by": "N43RF only",
+      "envelope_factory_in": {
+        "fs_range_in": [
+          568.5,
+          613.5
+        ],
+        "bl_in": -82.0,
+        "width_in": 11.0,
+        "bottom_wl_in": 67.0,
+        "provenance": "measured: outline fitted in ext_05, DVIDS 7943727 and the NOAA hangar and take-off photographs; +-5 in FS, +-2 in BL, +-4 in WL. ext_04 (2001) shows a shorter fitting with feet in the same place"
+      },
+      "finish": "Light gull grey"
+    },
     "propellers_and_nacelles_visual_spec": {
       "spinner": "Gloss/satin black conical-ogive spinner (#141618) with 4 circular blade-root cutouts & bare aluminum cuff rings (ext_05)",
-      "blades": "4x wide-chord paddle-tip Hamilton Standard 54H60-77 blades; inboard 42% matte black rubber de-icing boots (#1d1f22); outboard 58% light aircraft grey (#cfd2d0); classic NOAA tri-color warning tips: outer tip cap RED (#c82528, 3 in) -> WHITE band (#f2f3f0, 5 in) -> NAVY BLUE band (#183b66, 3 in) (verified in ext_02, ext_03, ext_05, ext_06)",
+      "blades": "4x wide-chord paddle-tip Hamilton Standard 54H60-77 blades; inboard 42% matte black rubber de-icing boots (#1d1f22); outboard 58% light aircraft grey (#cfd2d0); classic NOAA tri-color warning tips: outer tip cap RED (#c82528, 3.5 in) -> WHITE band (#f2f3f0, 4.3 in) -> NAVY BLUE band (#183b66, 4 in) (measured in ext_04 and ext_06, +-0.5 in); tip outline a half ellipse 10.5 in long",
       "nacelles": "Overwing Allison T56-A-14 nacelles painted Light Gull Grey (#b7bbb8); prominent rounded chin oil-cooler intake scoop under forward cowling with recessed radiator core; brushed titanium/stainless cylindrical jet exhaust tailpipe exiting straight aft over wing trailing edge with dark soot-weathered heat shroud (cabin_09)",
       "nacelles_note": "station outline in wp3d_general_arrangement.json"
     },
@@ -180,20 +200,29 @@
       {
         "id": "hf_wire_antennas_dual",
         "type": "twin_catenary_wires",
-        "provenance": "visible in user_01, ext_04, ext_14",
-        "fwd_mast_fs_in": 335.0,
-        "fwd_mast_top_wl_in": 227.5,
+        "provenance": "measured: triangulated from ext_02, ext_03 and ext_04, +-15 in at the feet; there is no forward mast",
+        "fwd_standoff_fs_in": 447.0,
+        "fwd_standoff_bl_in": 10.0,
         "aft_fin_fs_wl_in": [
-          1174.0,
-          399.0
+          1171.0,
+          400.0
         ]
       },
       {
         "id": "dorsal_vhf_blade_fwd",
         "type": "swept_white_blade",
-        "fs_in": 300.0,
+        "fs_in": 337.0,
         "wl_base_in": 217.5,
-        "height_in": 14.0
+        "height_in": 18.0,
+        "provenance": "measured: ext_02, ext_03 and ext_04 agree within 6 in"
+      },
+      {
+        "id": "dorsal_stub_blade_fwd",
+        "type": "swept_white_blade",
+        "fs_in": 367.0,
+        "wl_base_in": 217.5,
+        "height_in": 6.0,
+        "provenance": "measured: ext_02 and ext_03; function not identified"
       },
       {
         "id": "dorsal_gps_dome",
@@ -479,6 +508,7 @@
       },
       "lf_radome_silver_cap": {
         "spec": "Satin Erosion-Boot Silver Grey",
+        "applies_to": "sourced: N43RF in 2008 (user_01) and ext_05, N42RF in 2010 (ext_03) and 2013 (ext_07). Not in every period: N42RF is all black in 1987 (ext_02), both are all light in the undated ext_01, and N43RF is all black in the later blue livery (2023).",
         "srgb_hex": "#999EA3",
         "metallic": 0.35,
         "roughness": 0.35
@@ -540,8 +570,9 @@
       "forward_fuselage_flag": {
         "fs_center_in": 366.0,
         "wl_center_in": 189.5,
-        "width_in": 40.0,
-        "height_in": 21.0,
+        "width_in": 36.5,
+        "height_in": 19.2,
+        "provenance": "measured: mean of ext_01 to ext_05, +-2 in",
         "sides": [
           "port",
           "starboard"
@@ -550,8 +581,9 @@
       "vertical_fin_flag": {
         "fs_center_in": 1182.0,
         "wl_center_in": 311.0,
-        "width_in": 39.0,
-        "height_in": 20.5,
+        "width_in": 36.5,
+        "height_in": 19.2,
+        "provenance": "measured: mean of ext_01 to ext_05, +-2 in",
         "sides": [
           "port",
           "starboard"
@@ -572,9 +604,11 @@
       "tail_registration": {
         "text_primary": "N43RF",
         "text_secondary": "N42RF",
-        "fs_center_in": 1173.0,
-        "wl_center_in": 239.5,
-        "letter_height_in": 11.4,
+        "fs_center_in": 1175.0,
+        "wl_center_in": 243.0,
+        "letter_height_in": 11.2,
+        "length_in": 50.0,
+        "provenance": "measured: ext_01 to ext_04, +-2 in, same on both aircraft",
         "color": "lettering_black",
         "font_style": "Same bold condensed squared-corner sans-serif as fuselage title",
         "sides": [

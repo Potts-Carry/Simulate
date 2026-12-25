@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "views": [
+    {
+      "id": "chase",
+      "title": "Chase",
+      "fov_y_deg": 52.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "chase",
+        "back_m": 34.0,
+        "up_m": 8.0
+      }
+    },
+    {
+      "id": "k324_photograph",
+      "title": "Left Rear, as Photographed",
+      "fov_y_deg": 16.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -28.8,
+          -46.5,
+          -13.7
+        ],
+        "target_frd_m": [
+          -1.8,
+          0.0,
+          -0.6
+        ]
+      }
+    },
+    {
+      "id": "wingman_stbd_rear",
+      "title": "Wingman, Right Rear",
+      "fov_y_deg": 38.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -24.0,
+          20.0,
+          -5.0
+        ],
+        "target_frd_m": [
+          -2.5,
+          0.0,
+          -0.4
+        ]
+      }
+    },
+    {
+      "id": "wingman_port_front",
+      "title": "Wingman, Left Front",
+      "fov_y_deg": 38.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          21.0,
+          -19.0,
+          -3.0
+        ],
+        "target_frd_m": [
+          0.0,
+          0.0,
+          -0.2
+        ]
+      }
+    },
+    {
+      "id": "side_profile_port",
+      "title": "Side Profile, Left",
+      "fov_y_deg": 30.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -3.3,
+          -42.0,
+          -0.8
+        ],
+        "target_frd_m": [
+          -3.3,
+          0.0,
+          -0.8
+        ]
+      }
+    },
+    {
+      "id": "top_down",
+      "title": "Planform",
+      "fov_y_deg": 40.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -3.3,
+          0.0,
+          -42.0
+        ],
+        "target_frd_m": [
+          -3.3,
+          0.0,
+          0.0
+        ],
+        "up_frd": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "parked_ramp",
+      "title": "Parked, Left Nose",
+      "fov_y_deg": 44.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          18.0,
+          -13.0,
+          0.4
+        ],
+        "target_frd_m": [
+          0.5,
+          0.0,
+          -0.3
+        ]
+      }
+    },
+    {
+      "id": "flyby_front",
+      "title": "Low Fly-by",
+      "fov_y_deg": 48.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "spotter",
+        "grid_step_m": 1400.0,
+        "lateral_m": 60.0,
+        "height_m": 2.0,
+        "lead_time_s": 0.0,
+        "frame_span_m": 32.0
+      }
+    },
+    {
+      "id": "cockpit_pilot",
+      "title": "Flight Deck: Pilot",
+      "fov_y_deg": 60.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -8.0
+      }
+    },
+    {
+      "id": "cockpit_copilot",
+      "title": "Flight Deck: Copilot",
+      "fov_y_deg": 60.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -8.0,
+        "eye_shift_frd_m": [
+          0.0,
+          0.8,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dorsal_gunner",
+      "title": "Dorsal Blister, Looking Aft",
+      "fov_y_deg": 65.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -0.8,
+          0.0,
+          -1.25
+        ],
+        "target_frd_m": [
+          -9.0,
+          0.0,
+          -1.6
+        ]
+      }
+    }
+  ]
+}

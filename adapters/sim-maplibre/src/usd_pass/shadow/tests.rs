@@ -98,3 +98,29 @@ fn night_unknown_ground_and_disabled_blocks_turn_lookups_off() {
     };
     assert_eq!(column(16), airframe_only.light_from_enu.x_axis);
 }
+
+#[test]
+fn light_from_the_ground_fades_in_over_the_edge_of_the_shadow()
+-> Result<(), Box<dyn std::error::Error>> {
+    let shader = crate::usd_pass::gpu::shader_source(wgpu::TextureFormat::Rgba8UnormSrgb);
+    crate::tests::shader_math::check_complete(
+        &shader,
+        r"
+        // Move a patch of ground of radius 1 across a straight edge, as skin does over the
+        // edge of the shadow. No short way along the skin may turn all the light on.
+        for (var turn = 0; turn < 8; turn++) {
+            var before = 0.0;
+            for (var at = 0; at <= 24; at++) {
+                let edge = 1.2 - 0.1 * f32(at);
+                var lit = 0.0;
+                for (var i = 0u; i < PATCH_TAPS; i++) {
+                    lit += step(edge, vogel_tap(i, PATCH_TAPS, 0.785 * f32(turn)).x) / f32(PATCH_TAPS);
+                }
+                if (lit < before || lit - before > 0.2) { return 1u; }
+                before = lit;
+            }
+            if (before < 0.999) { return 2u; }
+        }
+        ",
+    )
+}

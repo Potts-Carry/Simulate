@@ -9,6 +9,7 @@ use maplibre::{
 };
 use std::sync::{Arc, Weak};
 
+#[derive(Clone, Copy)]
 pub(super) struct Surface<'a> {
     dem: &'a LoadedDem,
     coords: WorldTileCoords,

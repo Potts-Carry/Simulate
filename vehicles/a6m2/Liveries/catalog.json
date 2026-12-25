@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "aircraft_id": "a6m2",
+  "family": "zero",
+  "family_name": "Mitsubishi A6M Zero",
+  "flightgear_set_file": "a6m2-set.xml",
+  "default_livery": "us_test",
+  "dlc_mount_point": "dlc/liveries/a6m2",
+  "liveries": [
+    {
+      "id": "captured",
+      "name": "As captured, June 1942",
+      "variant": "Mitsubishi A6M2 Model 21",
+      "serial_number": "4593",
+      "tail_code": "DI-108",
+      "tactical_number": "DI-108",
+      "unit": "Ryujo fighter unit, Imperial Japanese Navy",
+      "pilot": "Tadayoshi Koga",
+      "upper_surface_ana": "Mitsubishi overall grey, approximate",
+      "lower_surface_ana": "Mitsubishi overall grey, approximate",
+      "flightgear_xml": "Models/Liveries/captured.xml",
+      "upper_rgb": [
+        0.42,
+        0.43,
+        0.38
+      ],
+      "lower_rgb": [
+        0.42,
+        0.43,
+        0.38
+      ],
+      "accent_rgb": [
+        0.012,
+        0.014,
+        0.018
+      ],
+      "metallic": 0.0,
+      "roughness": 0.62,
+      "dlc_pack": null,
+      "usd_root_layer": "usd/a6m2_captured.usda",
+      "usd_sublayers": [
+        "usd/a6m2_airframe.usda"
+      ],
+      "livery_spec_path": null
+    },
+    {
+      "id": "us_test",
+      "name": "Repaired, US Navy tests, 1942 to 1943",
+      "variant": "Mitsubishi A6M2 Model 21",
+      "serial_number": "4593",
+      "tail_code": "none",
+      "tactical_number": "none",
+      "unit": "US Navy, San Diego; NACA Langley",
+      "pilot": "none",
+      "upper_surface_ana": "US Navy non-specular blue gray, approximate",
+      "lower_surface_ana": "US Navy non-specular light gray, approximate",
+      "flightgear_xml": "Models/Liveries/us_test.xml",
+      "upper_rgb": [
+        0.18,
+        0.23,
+        0.28
+      ],
+      "lower_rgb": [
+        0.5,
+        0.51,
+        0.5
+      ],
+      "accent_rgb": [
+        0.012,
+        0.022,
+        0.075
+      ],
+      "metallic": 0.0,
+      "roughness": 0.62,
+      "dlc_pack": null,
+      "usd_root_layer": "usd/a6m2_us_test.usda",
+      "usd_sublayers": [
+        "usd/a6m2_airframe.usda"
+      ],
+      "livery_spec_path": null
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 //! tiles independently without extending the lifetime of the DEM pixels.
 
 use super::super::surface::{Revision, Surface};
+use glam::DVec3;
 use std::sync::{Arc, Weak};
 
 use super::{Placement, WORLD_CELLS};
@@ -21,9 +22,10 @@ impl Block {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Source<'a> {
     pub(super) cover_tile: &'a Arc<LandCover>,
-    pub(super) ground: &'a Surface<'a>,
+    pub(super) ground: Surface<'a>,
 }
 
 pub(super) struct Patch {
@@ -31,11 +33,14 @@ pub(super) struct Patch {
     ground: Revision,
     pub(super) touched: u64,
     pub(super) objects: Vec<Placement>,
+    /// A sphere on the globe around the roots of all objects.
+    pub(super) centre: DVec3,
+    pub(super) reach: f64,
 }
 
 impl Patch {
     pub(super) fn matches(&self, source: &Source<'_>) -> bool {
-        self.ground.matches(source.ground)
+        self.ground.matches(&source.ground)
             && self.cover_tile.as_ptr() == Arc::as_ptr(source.cover_tile)
     }
 
@@ -67,13 +72,28 @@ impl Patch {
                 }
             }
         }
+        let (centre, reach) = bounds(&objects);
         Self {
+            centre,
+            reach,
             cover_tile: Arc::downgrade(source.cover_tile),
             ground: source.ground.revision(),
             touched: 0,
             objects,
         }
     }
+}
+
+fn bounds(objects: &[Placement]) -> (DVec3, f64) {
+    let Some(first) = objects.first() else {
+        return (DVec3::ZERO, 0.0);
+    };
+    let (low, high) = objects
+        .iter()
+        .fold((first.position, first.position), |(low, high), object| {
+            (low.min(object.position), high.max(object.position))
+        });
+    ((low + high) * 0.5, (high - low).length() * 0.5)
 }
 
 fn keep(seed: u32, cos_lat: f32) -> bool {
@@ -116,6 +136,22 @@ mod tests {
             assert_eq!((v * WORLD_CELLS as f64).floor() as usize, y);
             let other = jittered(x, y, hash(x as u32, y as u32));
             assert_eq!([u, v], other);
+        }
+    }
+
+    #[test]
+    fn bounds_hold_every_root() {
+        assert_eq!(bounds(&[]), (DVec3::ZERO, 0.0));
+        let objects: Vec<_> = (0..64_u32)
+            .map(|i| {
+                let [x, y, z] = [1, 2, 3].map(|n| f64::from(unit(hash(i, n))) * 153.0);
+                Placement::rock(DVec3::new(6_371_000.0 + x, y, z), i)
+            })
+            .collect();
+        let (centre, reach) = bounds(&objects);
+        assert!(reach < 133.0);
+        for object in &objects {
+            assert!(object.position.distance(centre) <= reach + 1e-6);
         }
     }
 
