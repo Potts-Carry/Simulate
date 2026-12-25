@@ -9,7 +9,7 @@ use glam::{DVec3, Vec3};
 use crate::drawing::{INCH_M, x_to_bl, y_to_fs, z_to_wl};
 use crate::mesh::{Wp3dMeshPrim, Wp3dPartRole};
 use crate::stations::{PORT_CABIN_WINDOWS, STARBOARD_CABIN_WINDOWS, WindowAperture};
-use crate::{wp3d_mesh_prims, wp3d_usda};
+use crate::{Wp3dLivery, wp3d_airframe_prims, wp3d_mesh_prims, wp3d_usda};
 
 fn world_pts(prim: &Wp3dMeshPrim) -> Vec<Vec3> {
     prim.vertices
@@ -307,14 +307,14 @@ fn openusd_stage_round_trips_through_parser_with_exact_bindings()
 -> Result<(), Box<dyn std::error::Error>> {
     use openusd::sdf::{AbstractData, Path, Value};
 
-    let stage_text = wp3d_usda()?;
+    let stage_text = wp3d_usda(Wp3dLivery::N43rf)?;
     let stage = openusd::usda::parse(&stage_text)?;
     let default = stage.get_field(&Path::new("/")?, "defaultPrim")?;
     assert!(matches!(default.as_ref(), Value::Token(t) if t.as_str() == "Wp3d"));
     let up = stage.get_field(&Path::new("/")?, "upAxis")?;
     assert!(matches!(up.as_ref(), Value::Token(t) if t.as_str() == "Z"));
 
-    let prims = wp3d_mesh_prims();
+    let prims = wp3d_airframe_prims(Wp3dLivery::N43rf);
     for (idx, prim) in prims.iter().enumerate() {
         let name = prim
             .prim_path
