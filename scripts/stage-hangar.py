@@ -96,6 +96,7 @@ def default_specs(root: Path) -> list[tuple[str, str, str, Path, list[tuple[str,
         ("p38g", "p38", "Lockheed P-38 Lightning", root / "vehicles/p38g", [("ao/p38g.ao", ao_dir / "p38g.ao"), ("ao/p38g.light", ao_dir / "p38g.light")]),
         ("wp3d", "p3", "Lockheed P-3 / WP-3D Orion", root / "vehicles/wp3d", [("ao/wp3d.ao", ao_dir / "wp3d.ao"), ("ao/wp3d.light", ao_dir / "wp3d.light")]),
         ("x500", "x500", "Holybro X500 V2", root / "vehicles/x500", [("ao/x500.ao", ao_dir / "x500.ao")]),
+        ("longitude", "citation", "Cessna Citation", root / "vehicles/longitude", []),
         ("raketa", "raketa", "Raketa", root / "vehicles/raketa", []),
         ("hst", "hst", "Hubble Space Telescope", root / "vehicles/hst", []),
     ]

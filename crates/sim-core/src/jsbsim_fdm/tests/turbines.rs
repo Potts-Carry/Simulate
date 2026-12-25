@@ -2,6 +2,8 @@ use jsbsim::MemoryResolver;
 
 use super::*;
 
+mod selector;
+
 fn turbine_engine(name: &str, y: i32, feed: u32) -> String {
     format!(
         r#"    <engine>

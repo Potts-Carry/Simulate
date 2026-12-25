@@ -1,0 +1,115 @@
+{
+  "type_designator": "C700",
+  "reference_document": "FlightGlobal flight test (2021), Business & Commercial Aviation pilot report, Textron Aviation product page for the Citation Longitude, UK CAA type certificate data sheet UK.TC.A.00068 issue 1 (14 Dec 2023). The aircraft flight manual is not public: cruise points are the reported ones; stall and take-off targets are derived as their labels say.",
+  "rated_bhp": null,
+  "tail_profile": {
+    "registration": "DEMO",
+    "serial_number": "none",
+    "model_year": 2019,
+    "home_base_icao": "KICT",
+    "powerplant_summary": "2x Honeywell AS907-2-1S turbofans, 7,665 lb take-off thrust each",
+    "avionics_suite": "Three 14-inch displays, four touchscreen controllers, one standby display",
+    "wheel_fairings_installed": false,
+    "basic_empty_mass_kg": 10704.78,
+    "basic_empty_cg_in": 441.0,
+    "usable_fuel_kg": 6582.08
+  },
+  "fuselage_station_origin_in": 0.0,
+  "tolerances": {
+    "stall_kt": 4.0,
+    "climb_fpm": 400.0,
+    "cruise_ktas": 8.0,
+    "cruise_gph": 12.0,
+    "cruise_pct_bhp": 12.0,
+    "takeoff_pct": 15.0
+  },
+  "static_runup": null,
+  "stalls": [
+    {
+      "label": "Flaps 35, 30,000 lb: derived from the reported Vref of 118-120 KIAS over 1.23 (weight estimated)",
+      "flap_deg": 35.0,
+      "flap_norm": 1.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 13607.77,
+      "target_kias": 97.0,
+      "target_kcas": 97.0
+    },
+    {
+      "label": "Flaps 15, 32,965 lb: derived from the reported V2 of 125 KIAS over 1.13",
+      "flap_deg": 15.0,
+      "flap_norm": 0.42857142857142855,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 14952.67,
+      "target_kias": 110.0,
+      "target_kcas": 110.0
+    }
+  ],
+  "climb_points": [
+    {
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 17916.9,
+      "climb_kcas": 250.0,
+      "target_kias": 250.0,
+      "lean_best_power": false,
+      "target_fpm": 4892.0,
+      "target_map_inhg": null
+    }
+  ],
+  "cruise_points": [
+    {
+      "pressure_alt_ft": 41000.0,
+      "gross_mass_kg": 13555.0,
+      "target_rpm": null,
+      "fixed_throttle": 0.97,
+      "target_pct_bhp": null,
+      "target_ktas": 477.0,
+      "target_gph": 153.0,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 41000.0,
+      "gross_mass_kg": 17237.0,
+      "target_rpm": null,
+      "fixed_throttle": 0.99,
+      "target_pct_bhp": null,
+      "target_ktas": 477.0,
+      "target_gph": 158.4,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 41000.0,
+      "gross_mass_kg": 17237.0,
+      "target_rpm": null,
+      "fixed_throttle": 0.89,
+      "target_pct_bhp": null,
+      "target_ktas": 451.0,
+      "target_gph": 135.8,
+      "target_map_inhg": null
+    }
+  ],
+  "takeoff_points": [
+    {
+      "label": "39,500 lb, flaps 15, sea level ISA: 4,810 ft field length over the 1.15 all-engine factor",
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 17916.9,
+      "flap_norm": 0.4286,
+      "lift_off_kcas": 124.0,
+      "obstacle_kcas": 136.0,
+      "target_ground_roll_ft": 3400.0,
+      "target_total_50ft_ft": 4300.0,
+      "cg_fs_in": 436.0
+    },
+    {
+      "label": "32,965 lb, flaps 15: reported 3,583 ft field length over the same factor",
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 14952.67,
+      "flap_norm": 0.4286,
+      "lift_off_kcas": 113.0,
+      "obstacle_kcas": 125.0,
+      "target_ground_roll_ft": 2500.0,
+      "target_total_50ft_ft": 3250.0,
+      "cg_fs_in": 436.0
+    }
+  ],
+  "empirical_segments": []
+}

@@ -35,6 +35,7 @@ impl FdmEngine {
             | FreeFlightVehicle::JsbsimC172p
             | FreeFlightVehicle::JsbsimP38g
             | FreeFlightVehicle::JsbsimWp3d
+            | FreeFlightVehicle::JsbsimLongitude
             | FreeFlightVehicle::External(_) => Self::Jsbsim,
             FreeFlightVehicle::AviateX500Direct
             | FreeFlightVehicle::AviateFixedWingDirect
@@ -55,6 +56,8 @@ pub enum HangarModel {
     P38g,
     /// The procedural Lockheed WP-3D Orion (`N43RF` / `N42RF`) NOAA Hurricane Hunter.
     Wp3d,
+    /// The packaged Cessna Citation Longitude.
+    Longitude,
     /// The procedural X500 quadrotor.
     X500,
     /// The procedural twin-boom corridor UAV.
@@ -212,6 +215,7 @@ impl VehicleDescriptor {
                 model: HangarModel::P38g,
             },
             Self::wp3d(),
+            Self::longitude(),
             Self {
                 title: "Corridor UAV".to_owned(),
                 aircraft_id: None,
@@ -281,6 +285,22 @@ impl VehicleDescriptor {
         }
     }
 
+    /// Descriptor for the Cessna Citation Longitude business jet.
+    #[must_use]
+    pub fn longitude() -> Self {
+        Self {
+            title: "Cessna Citation Longitude".to_owned(),
+            aircraft_id: Some("longitude".to_owned()),
+            family_title: None,
+            class: VehicleClass::FixedWing,
+            role: "Business Jet".to_owned(),
+            cruise_kt: 477.0,
+            mass_kg: 13_562.0,
+            launch: AirframeLaunch::Free(vec![FreeFlightVehicle::JsbsimLongitude]),
+            model: HangarModel::Longitude,
+        }
+    }
+
     /// Descriptor for the `Raketa` single-stage test rocket (`retro_rocket_v4.usd`, `12,000 kg`).
     #[must_use]
     pub fn raketa() -> Self {
@@ -306,6 +326,7 @@ pub const fn mode_label(vehicle: FreeFlightVehicle) -> &'static str {
         | FreeFlightVehicle::JsbsimC172p
         | FreeFlightVehicle::JsbsimP38g
         | FreeFlightVehicle::JsbsimWp3d
+        | FreeFlightVehicle::JsbsimLongitude
         | FreeFlightVehicle::External(_) => "JSBSIM",
         FreeFlightVehicle::AviateFixedWingDirect => "AVIATE FBW",
         FreeFlightVehicle::Kinematic => "KINEMATIC",
