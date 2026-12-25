@@ -177,8 +177,9 @@ mod tests {
     }
 
     #[test]
-    fn parse_route_returns_tokens_even_on_mtr_issue() {
-        let raw = CString::new("JFK180020/N0120A055 DCT VR105 VFR STAY1/0030").unwrap();
+    fn parse_route_returns_tokens_even_on_an_issue() {
+        // Nothing can follow the mark for a route that is cut short.
+        let raw = CString::new("JFK180020/N0120A055 DCT SBJ T MXE STAY1/0030").unwrap();
         // SAFETY: Valid C string.
         let out = take_json(unsafe { flightdeck_fpl_parse_route_json(raw.as_ptr()) });
         assert_eq!(out["valid"], false);

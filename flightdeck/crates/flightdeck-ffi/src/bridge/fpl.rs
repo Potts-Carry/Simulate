@@ -2,6 +2,7 @@
 //! headless ViewModels, per-user [`JsonDirStore`], Phase 2 exchange/payloads, and Connext FPN dedup.
 
 pub mod clearance;
+pub mod cruise;
 pub mod form_text;
 mod frz;
 pub mod phase2;
@@ -35,6 +36,7 @@ pub use clearance::{
     flightdeck_fpl_clearance_desk_open_json, flightdeck_fpl_clearance_desk_reduce_json,
     flightdeck_fpl_clearance_load_standby_json,
 };
+pub use cruise::{flightdeck_fpl_planned_cruise_json, flightdeck_fpl_write_cruise_json};
 pub use form_text::{
     flightdeck_fpl_form_text_unit_json, flightdeck_fpl_read_form_text_json,
     flightdeck_fpl_show_form_text_json,

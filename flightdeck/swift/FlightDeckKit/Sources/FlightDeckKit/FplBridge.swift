@@ -38,6 +38,8 @@ public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
     case cruiseClimb(point: ParsedIcaoRouteToken, speed: CruisingSpeed, lowerLevel: CruisingLevel, upperLevel: CruisingLevel?)
     case flightRuleChange(String)
     case stay(index: UInt8, durationHhmm: String)
+    /// The route is cut off at the point before.
+    case truncated
 
     private struct CanonicalValue: Decodable { let canonical: String }
     private struct RawValue: Decodable { let raw: String }
@@ -99,6 +101,8 @@ public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
             self = .cruiseClimb(point: v.point, speed: v.speed, lowerLevel: v.lower_level, upperLevel: v.upper_level)
         case "flight_rule_change":
             self = .flightRuleChange(try c.decode(String.self, forKey: .value))
+        case "truncated":
+            self = .truncated
         case "stay":
             let v = try c.decode(StayValue.self, forKey: .value)
             self = .stay(index: v.index, durationHhmm: v.duration_hhmm)
@@ -111,6 +115,7 @@ public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
     public var canonical: String {
         switch self {
         case .direct: return "DCT"
+        case .truncated: return "T"
         case let .identifier(s), let .frd(s), let .airway(s), let .mtr(s), let .flightRuleChange(s):
             return s
         case let .latLonDegMin(canonical):

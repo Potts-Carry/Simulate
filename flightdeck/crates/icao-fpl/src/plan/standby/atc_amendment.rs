@@ -139,7 +139,10 @@ fn extract_altitudes(tokens: &[String]) -> (Vec<String>, Option<CruisingLevel>) 
             idx = idx.saturating_add(consumed);
             continue;
         }
-        if let Some(parsed_lvl) = parse_standalone_altitude_token(tok) {
+        let is_between_route_words = idx > 0 && idx.saturating_add(1) < tokens.len();
+        if !(is_between_route_words && could_be_an_airway(tok))
+            && let Some(parsed_lvl) = parse_standalone_altitude_token(tok)
+        {
             level = Some(parsed_lvl);
             idx = idx.wrapping_add(1);
             continue;
@@ -190,34 +193,19 @@ fn parse_clearance_altitude(raw: &str) -> Option<CruisingLevel> {
     None
 }
 
+/// A level on its own: `FL085`, `F330`, `A070`, or `S1130`.
+///
+/// `M` and four digits is left alone, because a clearance does not say whether `M0840` is a level.
 fn parse_standalone_altitude_token(tok: &str) -> Option<CruisingLevel> {
-    if let Some(rest) = tok.strip_prefix("FL") {
-        if rest.len() == 3 && rest.bytes().all(|b| b.is_ascii_digit()) {
-            let val = rest.parse::<u16>().ok()?;
-            if (180..=999).contains(&val) {
-                return Some(CruisingLevel::FlightLevel(val));
-            }
-            if (1..=179).contains(&val) {
-                return Some(CruisingLevel::AltitudeHundredsFt(val));
-            }
-        }
-        return None;
-    }
-    if tok.len() == 4
-        && (tok.starts_with('A') || tok.starts_with('F'))
-        && tok
-            .get(1..)
-            .is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return CruisingLevel::parse(tok).ok();
-    }
-    if tok.len() == 5
-        && tok.starts_with('S')
-        && tok
-            .get(1..)
-            .is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return CruisingLevel::parse(tok).ok();
-    }
-    None
+    let icao = match tok.strip_prefix("FL") {
+        Some(number) => format!("F{number}"),
+        None if tok.starts_with(['A', 'F', 'S']) => tok.to_owned(),
+        None => return None,
+    };
+    CruisingLevel::parse(&icao).ok()
+}
+
+/// Airways have such names, too, but none with a zero in front: `A301` between two points is one.
+fn could_be_an_airway(tok: &str) -> bool {
+    tok.starts_with('A') && !tok.starts_with("A0")
 }

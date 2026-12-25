@@ -125,7 +125,8 @@ fn shown_level(stored: &str) -> String {
     match CruisingLevel::parse(stored) {
         // Three digits alone would be read as hundreds of feet.
         Ok(CruisingLevel::AltitudeHundredsFt(hundreds @ ..=9)) => format!("{hundreds}00 ft"),
-        Ok(CruisingLevel::AltitudeHundredsFt(hundreds)) => {
+        // A number of feet from here up would be read as a flight level.
+        Ok(CruisingLevel::AltitudeHundredsFt(hundreds @ ..=179)) => {
             format!("{},{}00", hundreds / 10, hundreds % 10)
         }
         Ok(CruisingLevel::FlightLevel(level)) => format!("FL{level:03}"),
@@ -218,10 +219,8 @@ fn read_level(text: &str, allows_vfr_altitude: bool) -> Result<String, String> {
 
 fn level_problem(issue: &ValidationIssue) -> &str {
     match issue.code.as_str() {
-        "altitude_out_of_range" => {
-            "Write 100 to 17,900 ft, or a flight level above that, as in FL210."
-        }
-        "flight_level_out_of_range" => "Below 18,000 ft, write feet, as in 5,500.",
+        "altitude_out_of_range" => "Write 100 ft or more, as in 5,500.",
+        "flight_level_out_of_range" => "Write a flight level above 0, as in FL210.",
         "invalid_vfr_altitude" | "vfr_altitude_out_of_range" => {
             "Write hundreds of feet up to 17,900 ft, as in VFR/055."
         }
