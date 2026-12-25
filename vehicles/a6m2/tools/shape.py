@@ -98,11 +98,19 @@ def hull_ring(fraction, count=48, shrink=0.0, open_top=False):
     ring = [(half * math.sin(a), y, middle + (top - middle) * math.cos(a)) for a in angles]
     if open_top:
         ring = [(x, y, COCKPIT[3]) if z > 0 and abs(x) < COCKPIT[2] else (x, y, z) for x, y, z in ring]
-    return hull_well(ring, fraction) if WELL_CEILING is not None else ring
+    return hull_well(ring, fraction)
 
 
 BELLY = (17, 31)  # ring columns painted in the lower colour: more than 127 degrees from the top
-WELL_CEILING = -0.24  # hull roof over the stowed wheel, just above the wing's own
+
+
+def well_ceiling(s):
+    """Hull roof over the stowed wheel: between the wing's own roof and its upper skin."""
+    ring, y = section(0.5, 1, count=40)[40::-1], ORIGIN_S - s
+    for a, b in zip(ring, ring[1:]):
+        if b[1] <= y <= a[1]:
+            return a[2] + (b[2] - a[2]) * (a[1] - y) / max(a[1] - b[1], 1e-9) - 0.012
+    return ring[0][2]
 
 
 def hull_well(ring, fraction):
@@ -110,15 +118,16 @@ def hull_well(ring, fraction):
     s, reach = fraction * LENGTH, WHEEL[2] + 0.004  # just outside the wing's own wall
     if len(ring) != 49 or abs(s - WHEEL[1]) >= reach:
         return ring
+    ceiling = well_ceiling(s)
     edge_x = WHEEL[0] - math.sqrt(reach**2 - (s - WHEEL[1]) ** 2)
     top, bottom, half = lerp(TOP, fraction), lerp(BOTTOM, fraction), lerp(WIDTH, fraction) * LENGTH
     middle, tall, y = (top + bottom) / 2, (top - bottom) / 2, ring[0][1]
-    side = half * math.sqrt(max(0.0, 1 - ((WELL_CEILING - middle) / tall) ** 2))
+    side = half * math.sqrt(max(0.0, 1 - ((ceiling - middle) / tall) ** 2))
     if edge_x >= side:
         return ring
     low = lambda x: middle - tall * math.sqrt(max(0.0, 1 - (x / half) ** 2))
-    halfway = (middle + WELL_CEILING) / 2
-    path = [(half * math.sqrt(max(0.0, 1 - ((halfway - middle) / tall) ** 2)), halfway), (side, WELL_CEILING), (edge_x, WELL_CEILING), (edge_x, low(edge_x))]
+    halfway = (middle + ceiling) / 2
+    path = [(half * math.sqrt(max(0.0, 1 - ((halfway - middle) / tall) ** 2)), halfway), (side, ceiling), (edge_x, ceiling), (edge_x, low(edge_x))]
     path += [(edge_x * (1 - k / 8), low(edge_x * (1 - k / 8))) for k in range(1, 8)]
     ring = list(ring)
     for k, (x, z) in enumerate(path):
@@ -151,7 +160,7 @@ def fuselage():
     def zone(i, j):
         if first <= i < first + 10 and any(abs(rows[i][k][0]) < COCKPIT[2] and rows[i][k][2] == COCKPIT[3] for k in (j, j + 1)):
             return "Interior"
-        inside = 14 <= j < 34 and rows[i][15][2] == rows[i + 1][15][2] == WELL_CEILING
+        inside = 14 <= j < 34 and all(r[14][2] == r[15][2] for r in rows[i : i + 2])
         return "SkinLower" if inside or BELLY[0] <= j < BELLY[1] else None
 
     hull.solid(rows, zone=zone)
@@ -218,6 +227,7 @@ def section(y, side, low=0.0, high=1.0, count=16, extra=0.0, well=None, lift=0.0
         if lift:
             half *= 1.0 if surface > 0 else 0.5
             rise = lift * math.sin(math.pi * (u - low) / (high - low)) ** 2 if surface > 0 else 0.008 * (high - u) / (high - low)
+            rise += 0.9 * lift * max(0.0, (u - 0.75) / 0.25) ** 2  # the tail of the fillet climbs the hull side: photo sep2
         return (side * y, ORIGIN_S - lead - chord * u, base + chord * (mean + surface * half - math.tan(twist) * u) + rise)
 
     steps = [low + (high - low) * (1 - math.cos(math.pi * i / count)) / 2 for i in range(count + 1)]
