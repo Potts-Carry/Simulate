@@ -9,8 +9,8 @@ use sim_render::{Camera, OverlayQuad, ViewportRect};
 use sim_scenery::CatalogVerticalDatum;
 use tracing::warn;
 
+use super::SafeAreaInsets;
 use super::efb_chrome::rect_px;
-use super::safe_area::SafeAreaInsets;
 use crate::avionics::{ConformalSurface, HudView};
 use crate::map_rig::{AvionicsPreset, MapLibreRig, ScenerySource};
 use crate::world_surface::WorldSurfaceHandle;

@@ -313,8 +313,10 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec3<f32> {
     let wall = smoothstep(rim - 0.12, rim + 0.10, x) * (1.0 - smoothstep(1.15, 1.87, x - wall_width));
     let radius = r / eye.w;
     let reach = clamp(0.734 + 0.155 * sin(phase) + 0.35 * moisture + 0.12 * shear, 0.51, 1.06);
+    // On average the bands thin out between 0.62 and 0.94 of the outer radius, as the rain
+    // does in `TropicalCyclone::band_strength`.
     let outer = smoothstep(1.0, 1.59, x)
-        * (1.0 - smoothstep(reach - 0.30, min(reach + 0.18, 1.0), radius));
+        * (1.0 - smoothstep(reach - 0.114, min(reach + 0.206, 1.0), radius));
     // Strong ascent in the eyewall and at the heads of feeder bands.
     // Leave dry slots under the spreading upper outflow.
     let lift = max(wall, bands * (1.0 - 0.56 * radius));
@@ -328,20 +330,23 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec3<f32> {
         + 0.177 * (billows.g - 0.47) + 0.08 * (billows.b - 0.47);
     let boundary = 0.65 * (1.0 - smoothstep(rim - 0.17, rim, x))
         + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, local_h)
-        + 0.26 * (1.0 - bands) * (1.0 - wall);
+        + 0.50 * (1.0 - bands) * (1.0 - wall);
     let depth = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
         - 0.62 * (1.0 - smoothstep(CLEAR_EYE, 0.62, x));
     // The towers of an outer band are as thick inside as those of the wall. Fill them
     // within a short way of their edge, or the whole band stays a thin gauze.
     let shape = max(depth, depth * mix(1.0, 3.2, smoothstep(2.0, 3.2, x)));
     if (h <= 0.5 || (h <= 0.61 && x >= 2.30)) { return vec3<f32>(shape, h, 0.0); }
-    return cyclone_outflow(air, x, h, radius, activity, bend, texture_term, shape);
+    return cyclone_outflow(air, x, h, radius, activity, bend, texture_term, shape, bands);
 }
 
 // Return the dense boundary, fractional height and diffuse ice mass.
 // A thin plume can extend beyond the strongly scattering inner wall.
 fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
-                   bend: f32, texture_term: f32, core: f32) -> vec3<f32> {
+                   bend: f32, texture_term: f32, core: f32, bands: f32) -> vec3<f32> {
+    // The outflow is fed by the bands. Ice lies thick and high over an arm and thins out over
+    // the sinking air beside it, or the storm would look like a plain disc from orbit.
+    let lane = 2.6 * (bands - 0.45) * smoothstep(1.15, 1.9, x);
     let storm = u_atmo.field.vortex;
     let q = air.q;
     let humidity = air.humidity;
@@ -365,7 +370,7 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
     let streak = cloud_noise(vec3<f32>(jet / 24600.0, 0.40 * h) + humidity.gba * 0.14);
     if (x > 1.05 && h > 0.61) {
         let arm = theta + 2.67 * log(x) + 0.23 + 0.74 * moisture + 0.38 * sin(air.spiral + 1.3);
-        let level = min(0.974, 0.95 + arcs - 0.19 * radius + 0.15 * humid + 0.073 * (streak.r - 0.39));
+        let level = min(0.974, 0.95 + arcs + 0.05 * lane - 0.19 * radius + 0.15 * humid + 0.073 * (streak.r - 0.39));
         let veil = smoothstep(0.61, 0.71, h) * (1.0 - smoothstep(level - 0.08, level + 0.07, h));
         // The dense ice shield reaches farther above moist feeder bands.
         let inflow_moisture = smoothstep(-0.12, 0.32, humid + 0.40 * sin(arm));
@@ -384,11 +389,11 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let closed = 0.45 * (1.0 - smoothstep(0.30, 0.75, radius));
         let wisps = 0.09 + closed + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
             + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear
-            + 1.2 * sheet * smoothstep(1.4, 2.4, x) + frayed;
+            + 1.2 * sheet * smoothstep(1.4, 2.4, x) + frayed + 0.50 * lane;
         let strands = 0.57 * outrush.g + 0.48 * outrush.b + 0.36 * outrush.a + 0.23 * humidity.r
             + 0.26 * (fibre.g - 0.47) + 0.18 * (fibre.b - 0.47);
         let vapour = 0.108 * inner + 0.253 * sin(arm) - 0.142 * sin(theta - 0.54)
-            + 0.346 * moisture + strands;
+            + 0.346 * moisture + strands + 0.22 * lane;
         let high_ice = smoothstep(0.62, 0.74, h) * (1.0 - smoothstep(level - 0.016, min(level + 0.076, 1.0), h));
         let fade = (1.0 - smoothstep(0.391 + 0.245 * humid, 1.0, radius)) * smoothstep(1.07, 1.45, x);
         crystal = 1.97 * high_ice * fade * smoothstep(0.583, 1.163, vapour);
@@ -401,7 +406,7 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let spread = smoothstep(0.95, 1.25, x);
         let granular = mix(0.33, 1.0, activity) * smoothstep(0.68, 0.92, h) * (1.0 - spread);
         let fringe = smoothstep(1.19, 1.95, x - 0.20 * humid - 0.16 * (streak.g - 0.48));
-        let shelf = min(0.986, 0.936 + arcs - 0.063 * abs(1.27 - x) + 0.057 * humid
+        let shelf = min(0.986, 0.936 + arcs + 0.05 * lane - 0.063 * abs(1.27 - x) + 0.057 * humid
             + 0.049 * (humidity.g - 0.48) + 0.021 * (streak.b - 0.48) + 0.03 * (billows.g - 0.48));
         let y = x - 0.588 * h - 0.036 * (1.0 - smoothstep(0.63, 0.90, h))
             + 0.014 * sin(3.0 * theta) + 0.064 * humid - 0.55 * bend
@@ -414,7 +419,7 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let veil = smoothstep(0.533, 0.751, h) * head * radial * (1.0 - fringe);
         let folds = 0.061 * (streak.g - 0.48) + 0.050 * (streak.b - 0.48);
         let texture_ice = mix(0.05, 0.60, granular) * texture_term + 0.33 * (humidity.g - 0.48) + folds;
-        let ice = (0.605 + texture_ice * mix(0.71, 1.0, fringe)) * veil - 0.238;
+        let ice = (0.605 + 0.40 * lane + texture_ice * mix(0.71, 1.0, fringe)) * veil - 0.238;
         // Windblown ice extends inwards beyond the dense edge. Its
         // optical depth decreases continuously towards the dry air.
         if (y < 0.57 && y > 0.13 && h > 0.58) {
@@ -560,6 +565,22 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell, width: f32) -> vec2<f32> {
     let gap = max(max(bottom - 0.015 - h, h - level + 0.004) * depth, (edge - 1.20) * extent);
     let anvil = veil * (0.62 * spread + strands) - 0.10 - min(0.001 * max(gap, 0.0), 0.5);
     return vec2<f32>(max(base, anvil), h);
+}
+
+// Beyond these distances a storm is scenery on the horizon and no longer part of the local sky.
+const STORM_SKIRT_M: f32 = 60000.0;
+const CELL_NEARBY_M: f32 = 95000.0;
+
+// Top of the highest storm around the viewer in metres MSL, sinking to zero with distance.
+fn storm_top_nearby() -> f32 {
+    let eye = u_atmo.field.cyclone;
+    let edge = eye.w + STORM_SKIRT_M;
+    var top = u_atmo.field.vortex.x * (1.0 - smoothstep(edge, edge + STORM_SKIRT_M, length(eye.xy)));
+    for (var i = 0u; i < min(2u, u32(u_atmo.field.north.w)); i++) {
+        let at = u_atmo.field.cells[i].position;
+        top = max(top, at.w * (1.0 - smoothstep(CELL_NEARBY_M, 1.5 * CELL_NEARBY_M, length(at.xy))));
+    }
+    return top;
 }
 
 // Shape and height of a layer, whichever way its clouds are made.

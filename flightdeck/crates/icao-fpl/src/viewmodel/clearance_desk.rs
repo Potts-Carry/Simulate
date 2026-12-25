@@ -11,7 +11,7 @@ use crate::clearance::{
     IneligibleReason, PlanChange, RequestWindow, RequestWindowPolicy, RevisionDiff, VoiceContact,
     zulu_text,
 };
-use crate::plan::{AirwayPoints, FlightPlanRecord, no_airways};
+use crate::plan::{FlightPlanRecord, RouteData, no_airways};
 use crate::viewmodel::ActionCapability;
 
 /// Shown when no contact is known. Naming a number or frequency here would be a guess.
@@ -99,14 +99,14 @@ impl ClearanceDeskState {
     /// Applies one event and recomputes everything shown. A refused event leaves the desk as it
     /// was and is reported in [`Self::rejection`].
     #[must_use]
-    pub fn reduce(self, event: ClearanceEvent, now_unix: i64, airways: &AirwayPoints<'_>) -> Self {
+    pub fn reduce(self, event: ClearanceEvent, now_unix: i64, data: &dyn RouteData) -> Self {
         let kept = match event {
             ClearanceEvent::Tick | ClearanceEvent::AvailabilityChanged { .. } => self.rejection,
             _ => None,
         };
-        match self.desk.apply(event, now_unix, airways) {
-            Ok(desk) => Self::render(desk, kept, now_unix, airways),
-            Err(refusal) => Self::render(self.desk, Some((&refusal).into()), now_unix, airways),
+        match self.desk.apply(event, now_unix, data) {
+            Ok(desk) => Self::render(desk, kept, now_unix, data),
+            Err(refusal) => Self::render(self.desk, Some((&refusal).into()), now_unix, data),
         }
     }
 
@@ -114,7 +114,7 @@ impl ClearanceDeskState {
         desk: ClearanceDesk,
         rejection: Option<ClearanceRejection>,
         now_unix: i64,
-        airways: &AirwayPoints<'_>,
+        data: &dyn RouteData,
     ) -> Self {
         let phase = desk.phase(now_unix);
         let plan_changes = desk.plan_changes();
@@ -129,8 +129,8 @@ impl ClearanceDeskState {
             is_simulated,
             plan_change_warning: change_warning(&plan_changes),
             plan_changes,
-            filed_comparison: held.map(|held| held.against_filed_plan(airways)),
-            revision_diff: held.and_then(|held| held.against_previous(airways)),
+            filed_comparison: held.map(|held| held.against_filed_plan(data)),
+            revision_diff: held.and_then(|held| held.against_previous(data)),
             window: desk.window(),
             voice: VoiceAlternative::from_contact(desk.availability().voice()),
             request: capability(

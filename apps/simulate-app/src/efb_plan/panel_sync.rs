@@ -6,7 +6,7 @@ use flightdeck_ownship::{ActiveRoute, RouteWaypoint};
 use sim_maplibre::RouteProgress;
 
 use super::EfbWorkspace;
-use super::tokens::{RouteToken, RouteTokenKind, parse_single_token};
+use super::tokens::{RouteToken, RouteTokenKind, known_place};
 use crate::esc_menu::catalog::HubCatalog;
 
 impl EfbWorkspace {
@@ -28,9 +28,10 @@ impl EfbWorkspace {
             return false;
         }
         let mut new_tokens = Vec::with_capacity(waypoints.len());
+        let mut not_found = Vec::new();
         for wp in waypoints {
             let id = self.alloc_fix_id();
-            let resolved = parse_single_token(&wp.ident, id, catalog)
+            let resolved = known_place(&wp.ident, id, catalog)
                 .filter(|tok| {
                     !wp.has_coords
                         || ((tok.lat_deg - wp.latitude_deg).abs() < 0.02
@@ -55,8 +56,9 @@ impl EfbWorkspace {
                         hold: None,
                     })
                 });
-            if let Some(tok) = resolved {
-                new_tokens.push(tok);
+            match resolved {
+                Some(tok) => new_tokens.push(tok),
+                None => not_found.push(wp.ident.to_ascii_uppercase()),
             }
         }
         if new_tokens.is_empty() {
@@ -71,6 +73,10 @@ impl EfbWorkspace {
             hold: None,
         };
         self.status_banner = format!("PANEL ROUTE LOADED ({} WPT)", self.tokens.len());
+        if !not_found.is_empty() {
+            self.status_banner
+                .push_str(&format!(" NOT FOUND: {}", not_found.join(", ")));
+        }
         if engage_autopilot {
             self.autopilot.engage();
         }

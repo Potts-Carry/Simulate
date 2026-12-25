@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <description>Cessna Citation Longitude (Model 700)</description>
+    <author>Simulate Reference Flight Dynamics</author>
+    <status>beta</status>
+    <flight-model>jsb</flight-model>
+    <aero>fdm/longitude</aero>
+    <model>
+      <livery>
+        <file type="string">demonstrator</file>
+      </livery>
+    </model>
+    <flaps>
+      <setting>0.0000</setting>
+      <setting>0.2000</setting>
+      <setting>0.4286</setting>
+      <setting>1.0000</setting>
+    </flaps>
+  </sim>
+</PropertyList>

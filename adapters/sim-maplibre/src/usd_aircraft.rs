@@ -34,7 +34,7 @@ pub use builtin::BuiltinAirframe;
 use builtin::embedded_c172_usdc;
 pub use cabin_light::WindowLight;
 pub use controls::{ControlChannel, ControlJoint};
-pub(crate) use dials::{BANDS, LiveFace, live_place};
+pub(crate) use dials::{BANDS, LiveFace, faces_of, live_place};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{Relief, SootStreak, SurfaceDetail};
@@ -184,6 +184,7 @@ pub struct UsdAircraftAsset {
     lowest_z_m: f32,
     skin: Option<Arc<SkinTextures>>,
     display_atlas: Option<Arc<DisplayAtlas>>,
+    live_screens: dials::LiveScreens,
     uv_flood_lamp_m: Option<DVec3>,
     enclosed_cabin: bool,
 }
@@ -256,6 +257,7 @@ impl UsdAircraftAsset {
             lowest_z_m,
             skin: None,
             display_atlas: None,
+            live_screens: Default::default(),
             uv_flood_lamp_m: None,
             enclosed_cabin: false,
         }
@@ -292,6 +294,29 @@ impl UsdAircraftAsset {
     #[must_use]
     pub fn uv_flood_lamp_m(&self) -> Option<DVec3> {
         self.uv_flood_lamp_m
+    }
+
+    /// The screens a host draws on, by name, with the width and height of each picture in
+    /// pixels.
+    pub fn live_screens(&self) -> impl Iterator<Item = (&str, [u32; 2])> {
+        self.live_screens
+            .iter()
+            .map(|(name, size)| (name.as_str(), *size))
+    }
+
+    /// The corners of the faces that make up the live screen `name`, aircraft frame.
+    pub fn live_screen_corners(&self, name: &str) -> impl Iterator<Item = DVec3> {
+        let faces = self.parts.iter().filter(move |part| {
+            matches!(part.surface, PartSurface::Screen { .. })
+                && dials::screen_of_face(&part.prim_path) == Some(name)
+        });
+        faces.flat_map(|part| {
+            let place = |vertex: &UsdMeshVertex| {
+                let at = glam::Vec3::from(vertex.position).as_dvec3();
+                part.rest_to_aircraft.transform_point3(at)
+            };
+            part.vertices.iter().map(place)
+        })
     }
 
     /// The printed faces its [`PartSurface::Display`] parts sample.
@@ -435,11 +460,9 @@ impl UsdAircraftAsset {
                 opacity,
                 emissive_scale,
                 // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc
-                    && (part.prim_path.starts_with("/P38g/")
-                        || part.prim_path.starts_with("/Wp3d/"))
-                {
-                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
+                prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
+                    let phase = joints::shaft_sign(part) as f32 * prop_vis.phase_rad;
+                    (-phase).rem_euclid(std::f32::consts::TAU)
                 } else {
                     prop_vis.phase_rad
                 },

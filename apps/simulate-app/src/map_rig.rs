@@ -21,6 +21,7 @@ use crate::world_surface::WorldSurfaceHandle;
 
 pub(crate) mod aircraft;
 mod charts;
+mod cockpit_screens;
 pub(crate) mod device_tier;
 mod efb;
 mod frame_input;
@@ -37,6 +38,7 @@ pub(crate) use window::WindowFrame;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use cockpit_screens::HandedScreens;
 pub use device_tier::TierChoice;
 pub use efb::{EfbAirport, EfbCommand, EfbStatus};
 pub use frame_input::MapFrameInput;
@@ -77,6 +79,7 @@ pub struct MapLibreRig {
     globe: Option<globe::GlobeRig>,
     /// The storm radars' pictures, while the ownship carries them.
     radar_screens: Option<radar_screens::RadarScreens>,
+    cockpit_screens: cockpit_screens::CockpitScreens,
     tier: TierChoice,
     cockpit_3d_prim_paths: Vec<String>,
     cockpit_3d_transforms: Vec<glam::DMat4>,
@@ -173,6 +176,7 @@ impl MapLibreRig {
             efb_airport: None,
             globe: None,
             radar_screens: None,
+            cockpit_screens: cockpit_screens::CockpitScreens::default(),
             tier,
             cockpit_3d_prim_paths: Vec::new(),
             cockpit_3d_transforms: Vec::new(),
@@ -181,9 +185,8 @@ impl MapLibreRig {
         };
         rig.set_preset(preset)?;
         rig.truth.set_ownship_visual(rig.ownship_visual)?;
-        rig.surface
-            .configure(source)
-            .map_err(sim_scenario::ScenarioError::from)?;
+        let configured = rig.surface.configure(source);
+        configured.map_err(sim_scenario::ScenarioError::from)?;
         if let Some(cap) = rig.tier.tier.live_dem_capacity() {
             rig.surface.set_live_dem_capacity(cap);
         }
@@ -270,10 +273,6 @@ impl MapLibreRig {
         self.cockpit_3d_prim_paths.clear();
         self.cockpit_3d_transforms.clear();
         self.cockpit_3d_revision = self.cockpit_3d_revision.wrapping_add(1);
-    }
-
-    pub(super) fn has_cockpit_3d(&self) -> bool {
-        !self.cockpit_3d_prim_paths.is_empty()
     }
 
     /// The simulator's physical scene.

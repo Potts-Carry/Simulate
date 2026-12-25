@@ -102,6 +102,7 @@ impl MapLibreRig {
         let mode = input.supervisor.viewport_mode();
         let exposure = input.sensor_exposures.last();
         self.sync_ownship_visual(input)?;
+        self.show_cockpit_screens(input)?;
         let poses_changed = self.sync_cockpit_3d_poses()?;
         let (cam_body, cam_spec) = input
             .supervisor
@@ -172,6 +173,10 @@ impl MapLibreRig {
             self.last_sensor_stamp = stamps.sensor;
         }
         Ok(window)
+    }
+
+    pub(super) fn has_cockpit_3d(&self) -> bool {
+        !self.cockpit_3d_prim_paths.is_empty()
     }
 
     fn sync_cockpit_3d_poses(&mut self) -> Result<bool, AppSimError> {

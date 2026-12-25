@@ -24,9 +24,15 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
+def load(path):
+    """A file's text with the line endings it has, so that its digest is that of its bytes."""
+    with open(path, encoding="utf-8", newline="") as file:
+        return file.read()
+
+
 def read(path, files):
     """A file as rewritten so far in this run, or as on disk."""
-    return files[path] if path in files else open(path).read()
+    return files[path] if path in files else load(path)
 
 
 def pinned(kind_dir, package_id, files):
@@ -107,7 +113,7 @@ def main():
         files = run([os.path.abspath(args[0])])
     else:
         sys.exit(__doc__)
-    changed = [path for path, text in files.items() if open(path).read() != text]
+    changed = [path for path, text in files.items() if load(path) != text]
     if args == ["--check"]:
         if changed:
             names = "\n  ".join(os.path.relpath(p, ROOT) for p in changed)
@@ -115,7 +121,8 @@ def main():
         print(f"syspack pins: {len(files)} files current")
         return
     for path in changed:
-        open(path, "w").write(files[path])
+        with open(path, "w", encoding="utf-8", newline="") as file:
+            file.write(files[path])
         print(f"rewrote {os.path.relpath(path, ROOT)}")
 
 

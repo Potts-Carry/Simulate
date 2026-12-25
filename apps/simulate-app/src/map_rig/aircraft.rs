@@ -14,6 +14,7 @@ use sim_maplibre::{
 use sim_scenario::{OperatorViewportMode, ScenarioProfile};
 
 use crate::vehicles::FreeFlightVehicle;
+use crate::vehicles::longitude::{LONGITUDE_VISUAL, longitude_shared};
 
 /// Cruise propeller speed of drawn traffic, rpm.
 const TRAFFIC_PROP_RPM: f64 = 2_350.0;
@@ -203,7 +204,10 @@ pub const fn window_camera_role(
         (OperatorViewportMode::Cockpit, OwnshipVisualKind::P38g, true) => SlotCameraRole::PilotEye,
         (
             OperatorViewportMode::Cockpit,
-            OwnshipVisualKind::C172 | OwnshipVisualKind::C172p | OwnshipVisualKind::Wp3d,
+            OwnshipVisualKind::C172
+            | OwnshipVisualKind::C172p
+            | OwnshipVisualKind::Wp3d
+            | LONGITUDE_VISUAL,
             true,
         ) => SlotCameraRole::CockpitInterior,
         (OperatorViewportMode::Cockpit, _, true) => SlotCameraRole::HudForward,
@@ -284,6 +288,7 @@ pub const fn ownship_visual(
         (None, Some(FreeFlightVehicle::JsbsimC172p)) => OwnshipVisualKind::C172p,
         (None, Some(FreeFlightVehicle::JsbsimP38g)) => OwnshipVisualKind::P38g,
         (None, Some(FreeFlightVehicle::JsbsimWp3d)) => OwnshipVisualKind::Wp3d,
+        (None, Some(FreeFlightVehicle::JsbsimLongitude)) => LONGITUDE_VISUAL,
         (None, Some(FreeFlightVehicle::Kinematic)) => OwnshipVisualKind::FixedWingUav,
         (None, Some(FreeFlightVehicle::AviateX500Direct)) => OwnshipVisualKind::QuadrotorX500,
         (None, Some(FreeFlightVehicle::External(slot))) => OwnshipVisualKind::External(slot),
@@ -301,6 +306,9 @@ impl super::MapLibreRig {
             self.truth.set_ownship_visual(kind)?;
             self.ownship_visual = kind;
             self.custom_livery_key = None;
+            if kind == LONGITUDE_VISUAL {
+                self.truth.set_ownship_livery_asset(longitude_shared()?)?;
+            }
         }
         match input.ownship_livery_override {
             Some(((aircraft_id, livery_id, generation), asset)) => {
@@ -317,6 +325,9 @@ impl super::MapLibreRig {
             None => {
                 if self.custom_livery_key.take().is_some() {
                     self.truth.set_ownship_visual(kind)?;
+                    if kind == LONGITUDE_VISUAL {
+                        self.truth.set_ownship_livery_asset(longitude_shared()?)?;
+                    }
                 }
             }
         }

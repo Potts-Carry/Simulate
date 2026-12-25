@@ -108,6 +108,7 @@ run_lint_all() {
     gate cargo clippy --workspace --all-targets --locked -- -D warnings
     gate cargo clippy --workspace --target wasm32-unknown-unknown --locked -- -D warnings
     gate cargo check -p sim-scenario --no-default-features --locked
+    gate cargo check -p sim-avionics-panel --locked
     RUSTDOCFLAGS="-D missing_docs -D rustdoc::broken_intra_doc_links" gate cargo doc --workspace --no-deps --locked
     run_static_gates
 }
@@ -152,6 +153,7 @@ run_lint_sim() {
     gate cargo clippy --workspace "${SIM_EXCLUDES[@]}" --all-targets --locked -- -D warnings
     gate cargo clippy --workspace "${SIM_EXCLUDES[@]}" --target wasm32-unknown-unknown --locked -- -D warnings
     gate cargo check -p sim-scenario --no-default-features --locked
+    gate cargo check -p sim-avionics-panel --locked
     RUSTDOCFLAGS="-D missing_docs -D rustdoc::broken_intra_doc_links" \
         gate cargo doc --workspace "${SIM_EXCLUDES[@]}" --no-deps --locked
     run_static_gates
@@ -205,6 +207,11 @@ run_lint_docs() {
 }
 
 run_lint_phase() {
+    # Most checks need it, and they run after the long builds.
+    if ! python3 -c 'import tomllib'; then
+        echo "ci: python3 must be Python 3.11 or later; see Prerequisites in README.md" >&2
+        exit 2
+    fi
     case "$RESOLVED_MODE" in
         all) run_lint_all ;;
         efb) run_lint_efb ;;

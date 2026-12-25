@@ -5,8 +5,8 @@ use sim_maplibre::EfbDisplayMode;
 use sim_scenario::ScenarioWorld;
 
 use super::CockpitRig;
+use super::SafeAreaInsets;
 use super::layout::{self, InstrumentDockStyle};
-use super::safe_area::SafeAreaInsets;
 
 /// The drawn rectangles a touch overlay attaches to, as fractions of the window's width
 /// (left, right) and height (top, bottom).

@@ -11,6 +11,7 @@ use crate::jsbsim_fdm::fdm_error;
 /// aircraft; resolved once so a step does no path lookups.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::jsbsim_fdm) struct SystemNodes {
+    four_throttles: bool,
     throttle_0: Option<NodeId>,
     throttle_aux: [Option<NodeId>; 3],
     magnetos: Option<NodeId>,
@@ -52,12 +53,14 @@ impl SystemNodes {
                 node(&format!("propulsion/engine[3]/{quantity}"))?,
             ])
         };
+        let fourth = node("fcs/throttle-cmd-norm[3]")?;
         Ok(Self {
+            four_throttles: fourth.is_some(),
             throttle_0: node("fcs/throttle-cmd-norm")?,
             throttle_aux: [
                 node("fcs/throttle-cmd-norm[1]")?,
                 node("fcs/throttle-cmd-norm[2]")?,
-                node("fcs/throttle-cmd-norm[3]")?,
+                fourth,
             ],
             magnetos: node("propulsion/magneto_cmd")?,
             starter: node("propulsion/starter_cmd")?,
@@ -146,16 +149,48 @@ impl SystemNodes {
         fdm.write_node(node, next).map(|_| ()).map_err(fdm_error)
     }
 
+    /// The property that names the engine which starter and cutoff commands reach.
+    pub(in crate::jsbsim_fdm) const fn engine_selector(&self) -> Option<NodeId> {
+        self.active_engine
+    }
+
+    /// Filter this tick's command destinations, never the saved node map. Releasing
+    /// a hold restores the ordinary control on the very next step.
+    pub(in crate::jsbsim_fdm) fn unclaimed(mut self, held: impl Fn(NodeId) -> bool) -> Self {
+        for destination in [
+            &mut self.throttle_0,
+            &mut self.mixture,
+            &mut self.starter,
+            &mut self.magnetos,
+            &mut self.flaps,
+            &mut self.brake_left,
+            &mut self.brake_right,
+        ]
+        .into_iter()
+        .chain(&mut self.trim)
+        .chain(&mut self.throttle_aux)
+        .chain(&mut self.mixture_aux)
+        {
+            if destination.is_some_and(&held) {
+                *destination = None;
+            }
+        }
+        self
+    }
+
     /// Writes auxiliary throttles, latched system controls, and slews `gear/gear-pos-norm`.
+    ///
+    /// `selector_held` tells that the aircraft's wiring holds the engine selector.
     pub(in crate::jsbsim_fdm) fn write_step(
         &self,
         fdm: &mut Fdm,
         throttle: f64,
         controls: SystemControls,
+        selector_held: bool,
         dt_s: f64,
     ) -> Result<(), BlockError> {
         self.write_throttle_with_controls(fdm, throttle, controls)?;
-        self.write(fdm, controls)?;
+        self.write(fdm, controls, selector_held)?;
         self.step_gear_pos(fdm, controls, dt_s)
     }
 
@@ -165,7 +200,7 @@ impl SystemNodes {
         fdm: &mut Fdm,
         controls: SystemControls,
     ) -> Result<(), BlockError> {
-        self.write(fdm, controls)?;
+        self.write(fdm, controls, false)?;
         self.sync_gear_pos(fdm, controls)
     }
 
@@ -223,13 +258,18 @@ impl SystemNodes {
     }
 
     /// Writes `controls` to every property the aircraft has.
-    pub(in crate::jsbsim_fdm) fn write(
+    ///
+    /// The selector is left alone while the aircraft's wiring holds it (`selector_held`). The
+    /// engine that it named in the last step is then the one that starter and cutoff reach,
+    /// both from here and from the values held, which are written after these.
+    fn write(
         &self,
         fdm: &mut Fdm,
         controls: SystemControls,
+        selector_held: bool,
     ) -> Result<(), BlockError> {
         // Reset active_engine before broadcast writes so a previous wired hold cannot pin it.
-        if let Some(active) = self.active_engine {
+        if let Some(active) = self.active_engine.filter(|_| !selector_held) {
             fdm.write_node(active, -1.0).map_err(fdm_error)?;
         }
         let cranking = controls.starter || controls.magnetos == MagnetoSwitch::Start;
@@ -285,23 +325,18 @@ impl SystemNodes {
                 fdm.write_node(node, value).map_err(fdm_error)?;
             }
         }
-        self.write_engine_command(fdm, self.starter, controls.starter_engines, cranking)?;
-        self.write_engine_command(
-            fdm,
-            self.cutoff,
-            controls.fuel_cutoff_engines,
-            controls.fuel_cutoff,
-        )?;
+        let starters = controls.starter_engines.filter(|_| !selector_held);
+        let cutoffs = controls.fuel_cutoff_engines.filter(|_| !selector_held);
+        self.write_engine_command(fdm, self.starter, starters, cranking)?;
+        self.write_engine_command(fdm, self.cutoff, cutoffs, controls.fuel_cutoff)?;
         self.write_aux_engine_controls(fdm, mixtures, pitches, cut_mix, controls)
     }
 
     /// The side's setting that engine 1 follows: the port side's inboard engine of four, or the
     /// starboard engine of two.
     fn second_engine_side(&self, [left, right]: [f64; 2]) -> f64 {
-        match self.throttle_aux {
-            [_, _, Some(_)] => left,
-            _ => right,
-        }
+        // A temporary hold on throttle four cannot change engine two's side.
+        if self.four_throttles { left } else { right }
     }
 
     fn write_aux_engine_controls(

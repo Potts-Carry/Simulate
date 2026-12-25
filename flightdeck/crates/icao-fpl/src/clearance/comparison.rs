@@ -11,7 +11,7 @@ use crate::clearance::{
     ClearanceLimit, DepartureClearance, ElementChange, HeldClearance, InitialClimb, RouteElement,
     SidAssignment, SquawkCode,
 };
-use crate::plan::AirwayPoints;
+use crate::plan::RouteData;
 
 /// The cleared cruise altitude against the filed one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,12 +114,12 @@ pub struct RevisionDiff {
 }
 
 impl HeldClearance {
-    /// Compares the clearance with the filed plan. `airways` tells when an airway and a list of
+    /// Compares the clearance with the filed plan. `data` tells when an airway and a list of
     /// points are the same way.
     #[must_use]
-    pub fn against_filed_plan(&self, airways: &AirwayPoints<'_>) -> FiledPlanComparison {
+    pub fn against_filed_plan(&self, data: &dyn RouteData) -> FiledPlanComparison {
         let filed = &self.issued_for.filed;
-        let route = diff_routes(&filed.route, &self.route.text, airways);
+        let route = diff_routes(&filed.route, &self.route.text, data);
         let altitude = match self.clearance.cleared_altitude_ft() {
             None => AltitudeComparison::NotStated,
             Some(altitude_ft) if filed.cruise_altitude_ft == Some(altitude_ft) => {
@@ -146,12 +146,12 @@ impl HeldClearance {
         }
     }
 
-    /// Compares the clearance with the revision it replaced, with `airways` as in
+    /// Compares the clearance with the revision it replaced, with `data` as in
     /// [`Self::against_filed_plan`].
     #[must_use]
-    pub fn against_previous(&self, airways: &AirwayPoints<'_>) -> Option<RevisionDiff> {
+    pub fn against_previous(&self, data: &dyn RouteData) -> Option<RevisionDiff> {
         let previous = self.previous.as_ref()?;
-        let route = diff_routes(&previous.route.text, &self.route.text, airways);
+        let route = diff_routes(&previous.route.text, &self.route.text, data);
         Some(RevisionDiff {
             from_revision: previous.clearance.revision,
             to_revision: self.clearance.revision,

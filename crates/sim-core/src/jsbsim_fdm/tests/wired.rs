@@ -315,3 +315,53 @@ fn holding_is_a_write_before_the_step_and_nothing_more() {
         "let go, an input keeps its last value"
     );
 }
+
+// Inspect the ordinary writer before the final held writes could hide an overwrite.
+#[test]
+fn claimed_primary_commands_have_only_one_writer() {
+    let mut model = c172(0.);
+    let keys = names(&[
+        "fcs/throttle-cmd-norm",
+        MIXTURE,
+        "fcs/left-brake-cmd-norm",
+        "fcs/right-brake-cmd-norm",
+    ]);
+    model.wire(&keys, &keys).unwrap();
+    let sentinels = [0.31, 0.42, 0.53, 0.64];
+    model.hold_wired(&sentinels.map(Some)).unwrap();
+    model
+        .wiring
+        .write_held(&mut model.fdm, &model.latest.wired)
+        .unwrap();
+    let ordinary = model
+        .nodes
+        .system
+        .unclaimed(|node| model.wiring.is_held(&model.latest.wired, node));
+    ordinary
+        .write_step(
+            &mut model.fdm,
+            0.81,
+            model.latest.system,
+            false,
+            model.period.as_seconds(),
+        )
+        .unwrap();
+    model
+        .wiring
+        .read_into(&mut model.fdm, &mut model.latest.wired)
+        .unwrap();
+    assert_eq!(model.wired(), sentinels);
+    model.hold_wired(&[None; 4]).unwrap();
+    model.write_controls(cruise()).unwrap();
+    model
+        .wiring
+        .read_into(&mut model.fdm, &mut model.latest.wired)
+        .unwrap();
+    assert!(
+        model
+            .wired()
+            .iter()
+            .zip(sentinels)
+            .all(|(live, held)| *live != held)
+    );
+}

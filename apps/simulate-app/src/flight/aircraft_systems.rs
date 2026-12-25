@@ -107,9 +107,11 @@ impl Flight {
             airborne: !matches!(spawn, FreeSpawn::Ground { .. }),
             seed: SYSTEMS_SEED,
         };
-        let installation = maker
-            .install(aircraft, &start)
-            .map_err(|err| SystemsError::from(err).refuses(aircraft))?;
+        let installation = match self.tail_for(aircraft) {
+            Some(tail) => maker.install_for_tail(&tail, &start),
+            None => maker.install(aircraft, &start),
+        }
+        .map_err(|err| SystemsError::from(err).refuses(aircraft))?;
         let now = session.physics_time();
         session.block_mut().fit(aircraft, installation, now)?;
         info!(aircraft, "installed the systems of the aircraft");

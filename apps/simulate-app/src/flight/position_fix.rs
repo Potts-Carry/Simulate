@@ -41,7 +41,9 @@ impl Fallback {
     pub(super) const fn of(vehicle: FreeFlightVehicle) -> Option<Self> {
         match vehicle {
             FreeFlightVehicle::C172Mission => None,
-            FreeFlightVehicle::JsbsimWp3d => Some(Self::Inertial),
+            FreeFlightVehicle::JsbsimWp3d | FreeFlightVehicle::JsbsimLongitude => {
+                Some(Self::Inertial)
+            }
             FreeFlightVehicle::AviateX500Direct | FreeFlightVehicle::JsbsimP38g => {
                 Some(Self::LastFix)
             }

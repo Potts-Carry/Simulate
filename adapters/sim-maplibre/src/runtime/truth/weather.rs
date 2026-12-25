@@ -79,11 +79,7 @@ impl TruthSceneMap {
         stamp: &ConformalFrameStamp,
         frame: &TruthSceneFrame<'_>,
     ) -> WeatherSlotFrame {
-        let ownship_role = frame
-            .ownship_camera_roles
-            .iter()
-            .find(|(role_slot, _)| *role_slot == slot)
-            .map_or(SlotCameraRole::External, |(_, role)| *role);
+        let ownship_role = frame.camera_role(slot);
         let is_cockpit_view = matches!(
             ownship_role,
             SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye | SlotCameraRole::HudForward

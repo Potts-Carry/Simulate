@@ -161,6 +161,7 @@ impl View {
             "eye" | "eye-sky" | "eye-tour" | "eye-rim" | "hurricane-high" | "hurricane-orbit" => {
                 WeatherShowcaseCase::HurricaneEye.config()
             }
+            "hurricane-far" => WeatherShowcaseCase::HurricanePenetration.config(),
             "storm" | "anvil" | "tower-profile" | "storm-night" => {
                 WeatherShowcaseCase::DistantThunderstorm.config()
             }

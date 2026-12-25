@@ -159,6 +159,11 @@ impl AutopilotC172 {
         self.chain.board().airframe().fdm()
     }
 
+    /// Exclusive model access for resolving and holding installed systems properties.
+    pub(super) fn fdm_mut(&mut self) -> &mut JsbsimFdmBlock {
+        self.chain.board_mut().airframe_mut().fdm_mut()
+    }
+
     /// The flight controller's cycle.
     pub(super) fn period(&self) -> TickSpan {
         self.fdm().period()

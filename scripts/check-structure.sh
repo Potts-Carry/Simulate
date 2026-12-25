@@ -26,9 +26,11 @@ tree_files() {
 }
 
 while IFS= read -r file; do
-    case "$(basename "$file")" in
+    case "${file##*/}" in
         mod.rs) fail "$file: use name.rs + name/ instead of mod.rs" ;;
         utils.rs | helpers.rs | common.rs) fail "$file: name modules by domain" ;;
+        # The awk below sees no line of an empty file.
+        lib.rs) [ -s "$file" ] || fail "$file: must start with a //! crate doc comment" ;;
     esac
 done < <(tree_files -name '*.rs')
 
@@ -36,43 +38,45 @@ while IFS= read -r file; do
     fail "$file: stray copy or backup file"
 done < <(tree_files \( -name '* 2.*' -o -name '*.bak' -o -name '*.orig' \))
 
-while IFS= read -r file; do
-    lines=$(wc -l < "$file" | tr -d ' ')
-    if [ "$(basename "$file")" = lib.rs ]; then
-        [ "$lines" -le 100 ] || fail "$file: $lines lines (lib.rs limit 100)"
-        head -1 "$file" | grep -q '^//!' || fail "$file: must start with a //! crate doc comment"
-    else
-        [ "$lines" -le 500 ] || fail "$file: $lines lines (limit 500)"
-    fi
-    awk -v file="$file" '
-        !in_fn && /(^|[^[:alnum:]_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/ { in_fn = 1; start = NR; base = depth; opened = 0 }
-        {
-            line = $0
-            opens = gsub(/\{/, "{", line)
-            closes = gsub(/\}/, "}", line)
-            depth += opens - closes
-            if (in_fn && opens > 0) opened = 1
-            if (in_fn && opened && depth <= base) {
-                if (NR - start + 1 > 80) {
-                    printf "check-structure: %s:%d: function has %d lines (limit 80)\n", file, start, NR - start + 1 > "/dev/stderr"
-                    bad = 1
-                }
-                in_fn = 0
-            }
-            if (in_fn && !opened && line ~ /;[ \t]*$/) in_fn = 0
+# One awk reads all the files. Starting programs for each file takes many minutes on Windows.
+violations="$(tree_files -name '*.rs' | tr '\n' '\0' | xargs -0 awk '
+    function end_file() {
+        if (lib && lines > 100) print file ": " lines " lines (lib.rs limit 100)"
+        if (!lib && lines > 500) print file ": " lines " lines (limit 500)"
+    }
+    FNR == 1 {
+        end_file()
+        file = FILENAME
+        lib = file ~ /\/lib\.rs$/
+        production = file !~ /\/tests\.rs$/ && file !~ /\/tests\//
+        depth = 0
+        in_fn = 0
+        if (lib && $0 !~ /^\/\/!/) print file ": must start with a //! crate doc comment"
+    }
+    production && ($0 " ") ~ /\+= *1[^0-9.]/ && $0 !~ /^[[:space:]]*\/\// {
+        print file ": \047+= 1\047 in production code; use wrapping_add(1) for counters"
+        production = 0
+    }
+    !in_fn && /(^|[^[:alnum:]_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/ { in_fn = 1; start = FNR; base = depth; opened = 0 }
+    {
+        lines = FNR
+        line = $0
+        opens = gsub(/\{/, "{", line)
+        closes = gsub(/\}/, "}", line)
+        depth += opens - closes
+        if (in_fn && opens > 0) opened = 1
+        if (in_fn && opened && depth <= base) {
+            if (FNR - start + 1 > 80)
+                printf "%s:%d: function has %d lines (limit 80)\n", file, start, FNR - start + 1
+            in_fn = 0
         }
-        END { exit bad }
-    ' "$file" || failures=$((failures + 1))
-done < <(tree_files -name '*.rs')
-
-while IFS= read -r file; do
-    case "$file" in
-        */tests.rs | */tests/*) continue ;;
-    esac
-    if grep -nE '\+= *1([^0-9.]|$)' "$file" | grep -vE '^[0-9]+:[[:space:]]*//' >/dev/null; then
-        fail "$file: '+= 1' in production code; use wrapping_add(1) for counters"
-    fi
-done < <(tree_files -name '*.rs')
+        if (in_fn && !opened && line ~ /;[ \t]*$/) in_fn = 0
+    }
+    END { end_file() }
+')"
+while IFS= read -r violation; do
+    [ -z "$violation" ] || fail "$violation"
+done <<< "$violations"
 
 if [ "$failures" -gt 0 ]; then
     echo "check-structure: $failures violation(s)" >&2
