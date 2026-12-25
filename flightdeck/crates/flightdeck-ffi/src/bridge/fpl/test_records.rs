@@ -93,3 +93,40 @@ pub(super) fn take_json(buf: FlightDeckByteBuffer) -> Value {
     unsafe { crate::bridge::flightdeck_byte_buffer_free(buf) };
     value
 }
+
+/// Navigation data with one airway: V29 through ENO, BLARE, SMYRA, and DQO.
+pub(super) fn v29_database() -> Vec<u8> {
+    let name = |ident: &str| {
+        let mut padded = [0_u8; 8];
+        padded[..ident.len()].copy_from_slice(ident.as_bytes());
+        padded
+    };
+    let fixes = [
+        ("ENO", 39.231_f64, -75.516_f64),
+        ("BLARE", 39.367, -75.547),
+        ("SMYRA", 39.500, -75.577),
+        ("DQO", 39.678, -75.607),
+    ];
+    let mut data = b"FBCIFP01".to_vec();
+    data.extend(1_u32.to_le_bytes());
+    data.extend(b"2612");
+    for count in [1_u32, 4, 0, 0, 0] {
+        data.extend(count.to_le_bytes());
+    }
+    data.extend([0_u8; 12]);
+    data.extend(name("V29"));
+    data.extend([b'V', 0]);
+    data.extend(4_u16.to_le_bytes());
+    data.extend(0_u32.to_le_bytes());
+    for (ident, lat, lon) in fixes {
+        data.extend(name(ident));
+        data.extend(b"K6");
+        data.extend([1, 0]);
+        for degrees in [lat, lon] {
+            data.extend(((degrees * 1_000_000.0).round() as i32).to_le_bytes());
+        }
+        data.extend(25_u16.to_le_bytes());
+        data.extend(180_u16.to_le_bytes());
+    }
+    data
+}

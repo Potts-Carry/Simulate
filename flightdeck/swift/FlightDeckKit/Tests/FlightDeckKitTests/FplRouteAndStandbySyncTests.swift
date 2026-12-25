@@ -398,15 +398,15 @@ struct FplRouteAndStandbySyncTests {
         #expect(ctrl.flightPlanState.directToInterceptDeg == 270.0)
     }
 
-    @Test("ATC amendment clipboard parser and airborne PPOS formatting")
-    func parseAtcAmendmentAndPposFormat() throws {
-        let parsed = try #require(
-            FplBridge.parseAtcAmendment(
-                raw: "CLEARED TO KBOS VIA KEWR SBJ V3 MXE KBOS MAINTAIN FL240",
-                activeDeparture: "KEWR",
-                activeDestination: "KJFK"
-            )
-        )
+    @Test("ATC amendment text and airborne PPOS formatting")
+    func readAtcAmendmentAndPposFormat() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.setFlightPlanCodes(["KEWR", "KJFK"])
+        let record = try #require(ctrl.authoritativePlanRecord)
+        let parsed = try FplBridge.readAtcAmendment(
+            "CLEARED TO KBOS VIA KEWR SBJ V3 MXE KBOS MAINTAIN FL240", for: record
+        ).amendment
         #expect(parsed.destination == "KBOS")
         #expect(parsed.routeRaw == "SBJ V3 MXE")
         #expect(parsed.cruisingLevel == .flightLevel(240))
