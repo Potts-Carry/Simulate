@@ -46,13 +46,26 @@ allowed_for() {
     awk -v file="$1" '$2 == file { print $1 }' "$baseline"
 }
 
+# The files that a rule matches or the baseline lists; the others have nothing to report.
+# One grep reads them all. Starting one for each rule and file takes many minutes on Windows.
+files_to_check() {
+    local rule patterns=()
+    for rule in "${rules[@]}"; do
+        patterns+=(-e "${rule#*|}")
+    done
+    {
+        grep -rlE "${patterns[@]}" "$pad_dir" --include='*.swift' || true
+        awk -v dir="$pad_dir" 'NF { print dir "/" $2 }' "$baseline"
+    } | LC_ALL=C sort -u
+}
+
 failures=0
 new_baseline="$(mktemp)"
 trap 'rm -f "$new_baseline"' EXIT
 
 while IFS= read -r path; do
     name="${path#"$pad_dir"/}"
-    [[ "$name" =~ $exempt ]] && continue
+    [[ "$name" =~ $exempt || ! -f "$path" ]] && continue
     found="$(findings_in "$path")"
     count=0
     [[ -n "$found" ]] && count="$(wc -l <<<"$found" | tr -d ' ')"
@@ -69,7 +82,7 @@ while IFS= read -r path; do
         echo "check-swift-style: $name improved from $allowed to $count findings; run with --update" >&2
         failures=$((failures + 1))
     fi
-done < <(find "$pad_dir" -name '*.swift' -type f | LC_ALL=C sort)
+done < <(files_to_check)
 
 if ((update == 1)); then
     cp "$new_baseline" "$baseline"
