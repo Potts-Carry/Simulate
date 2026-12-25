@@ -404,7 +404,7 @@ def Xform "A6M2"
                 interpolation = "vertex"
             )
         }
-        def Mesh "DiscAsP38ThreeBlade" (
+        def Mesh "Disc3Blade" (
             prepend apiSchemas = ["MaterialBindingAPI"]
         )
         {

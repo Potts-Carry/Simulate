@@ -85,10 +85,10 @@ def propeller(kind):
 def blur():
     """The disc on which the simulator draws a turning propeller, one blade along +u at rest.
 
-    It chooses the number of blades by the prim's path: two, or three for a path with `P38`. Hence the name;
-    the blades drawn in the blur are that aircraft's, not these.
+    It chooses the number of blades by the prim's path: two, or three for a path with `3Blade`. Hence the name;
+    the blades drawn in the blur are the P-38's, not these.
     """
-    disc, count = Part("Propeller/DiscAsP38ThreeBlade", "propeller_disc", "Blade"), 96
+    disc, count = Part("Propeller/Disc3Blade", "propeller_disc", "Blade"), 96
     ring = [(math.sin(2 * math.pi * k / count), math.cos(2 * math.pi * k / count)) for k in range(count)]
     disc.v = [world(RADIUS * a, HUB, RADIUS * b) for a, b in ring] + [world(0, HUB, 0)]
     disc.uv = [(b, -a) for a, b in ring] + [(0.0, 0.0)]
