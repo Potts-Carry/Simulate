@@ -53,15 +53,16 @@ fn is_position(token: &RouteToken) -> bool {
     }
 }
 
-/// Whether `word` is formed like the designator of a published departure or arrival: letters, the
-/// number of the revision, and in many countries one more letter (`PORTT4`, `LEK2B`).
+/// Whether `word` is formed like the designator of a published departure or arrival: letters, one
+/// digit for the revision, and in many countries a letter for the runway (`PORTT4`, `LEK2B`).
 ///
-/// No airway, fix, or navaid is spelled with three or more letters before a digit.
+/// No airway, fix, or navaid is spelled with three or more letters before a digit. A second digit
+/// makes a flight number or a runway (`JBU12`, `ILS22L`).
 pub(crate) fn is_procedure_name(word: &str) -> bool {
-    let without_route = word
+    let unlettered = word
         .strip_suffix(|c: char| c.is_ascii_uppercase())
         .unwrap_or(word);
-    let name = without_route.trim_end_matches(|c: char| c.is_ascii_digit());
-    let digits = without_route.len().saturating_sub(name.len());
-    (1..=2).contains(&digits) && name.len() >= 3 && name.bytes().all(|b| b.is_ascii_uppercase())
+    unlettered
+        .strip_suffix(|c: char| c.is_ascii_digit())
+        .is_some_and(|stem| stem.len() >= 3 && stem.bytes().all(|b| b.is_ascii_uppercase()))
 }
