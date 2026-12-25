@@ -24,9 +24,10 @@ pub(crate) const WINDSHIELD_AFT_FS: f32 = 240.0;
 /// Station where the aft fuselage meets the Tail Doppler Radar (TDR) root collar.
 pub(crate) const TDR_COLLAR_FS: f32 = 1240.0;
 /// Ventral nose-gear wheel bay longitudinal limits `[fore_fs, aft_fs]`, inches.
-pub(crate) const NOSE_BAY_FS_IN: (f32, f32) = (195.0, 272.0);
-/// Ventral nose-gear wheel bay lateral half-width, inches (`BL ±16.5"`).
-pub(crate) const NOSE_BAY_HALF_BL_IN: f32 = 16.5;
+pub(crate) const NOSE_BAY_FS_IN: (f32, f32) = (187.0, 272.0);
+/// Ventral nose-gear wheel bay lateral half-width, inches: the open doors' hinge lines
+/// fitted in `ext_04`, `ext_05` and `ext_06` (`+-2 in`, as the forward limit).
+pub(crate) const NOSE_BAY_HALF_BL_IN: f32 = 18.0;
 
 /// Station of the centre windshield pane's sill, inches.
 const CENTRE_SILL_FS: f32 = 180.6;

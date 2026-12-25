@@ -1,16 +1,20 @@
 //! Iconic NOAA WP-3D external scientific probes and underwing research pods:
-//! - Starboard-offset nose turbulence gust probe ("Barber Pole", `BL +22"`, `WL 154"`, `FS 18..190`)
+//! - Starboard-offset nose turbulence gust probe ("Barber Pole"), longer on `N43RF`
 //! - Port wingtip gust / aerosol sampling probe ("Barber Pole", PORT ONLY, `BL -596"`, `WL 138"`)
 //! - Underwing cloud-physics twin-strut pylon & 3x PMS/DMT optical array canisters (`BL -527"`)
-//! - Starboard inboard wing-root SFMR microwave radiometer pod (`BL +86"`, `WL 62"`, sized from `ext_06`)
+//! - Starboard inboard wing-root SFMR microwave radiometer pod (`BL +86"`, `WL 62"`, `N42RF` only)
+//! - Square-cut box pod under the port wing root (`BL -82"`, `N43RF` only)
+//!
+//! Which airframe carries which part is decided by [`crate::Wp3dLivery::carries`].
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use glam::Vec3;
 
 use super::windshield_spec::{fuselage_half_width_m, in_m};
 use crate::drawing::{
-    INCH_M, NOSE_GUST_PROBE_IN, PORT_WINGTIP_PROBE_IN, bl_to_x, fs_to_y, station_to_m, wl_to_z,
+    INCH_M, NOSE_GUST_PROBE_IN, NOSE_GUST_PROBE_N42RF_TIP_FS_IN, PORT_ROOT_POD_IN,
+    PORT_WINGTIP_PROBE_IN, bl_to_x, fs_to_y, station_to_m, wl_to_z,
 };
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, aerofoil, fixed};
 use crate::stations::{
@@ -25,33 +29,51 @@ pub(crate) fn probe_and_pod_prims() -> Vec<Wp3dMeshPrim> {
     prims.extend(build_port_wingtip_gust_probe());
     prims.extend(build_port_cloud_physics_pylon());
     prims.extend(build_sfmr_radiometer_pod());
+    prims.push(build_port_root_pod());
     prims
 }
 
-/// Starboard-offset nose gust probe (`BL +50"`, `WL 150"`, projecting ~91" ahead of radome).
-fn build_starboard_nose_gust_probe() -> [Wp3dMeshPrim; 5] {
-    let [root_fs, tip_fs, bl, wl] = NOSE_GUST_PROBE_IN;
-    let boom_end_fs = tip_fs + 7.0;
-    let (red_boom, white_boom) =
-        build_barber_pole_boom(bl, wl, root_fs, boom_end_fs, in_m(3.4), in_m(2.1), 26);
+/// Starboard-offset nose gust probe (`BL +50"`, `WL 150"`). Both airframes share the boom back to
+/// the end of `N42RF`'s; `N43RF` carries a further length ahead of it.
+fn build_starboard_nose_gust_probe() -> [Wp3dMeshPrim; 8] {
+    let [root_fs, long_tip_fs, bl, wl] = NOSE_GUST_PROBE_IN;
+    let short_tip_fs = NOSE_GUST_PROBE_N42RF_TIP_FS_IN;
+    let [long_end_fs, short_end_fs] = [long_tip_fs, short_tip_fs].map(|fs| fs + NOSE_TIP_LEN_IN);
+    let [r_root, r_end] = [3.4, 2.1].map(in_m);
+    let along = (short_end_fs - root_fs) / (long_end_fs - root_fs);
+    let r_short = r_root + (r_end - r_root) * along;
+    let (red, white) = build_barber_pole_boom(bl, wl, root_fs, short_end_fs, r_root, r_short, 23);
+    let (red_ahead, white_ahead) =
+        build_barber_pole_boom(bl, wl, short_end_fs, long_end_fs, r_short, r_end, 3);
+    let boom = |path: &str, paint, mesh| fixed(path, Wp3dPartRole::CabinExterior, paint, mesh);
     [
         build_nose_probe_fairing(root_fs, bl, wl),
         build_nose_probe_strut(bl, wl),
-        fixed(
-            "/Wp3d/Probes/NoseGustProbeBoomRed",
-            Wp3dPartRole::CabinExterior,
+        boom("/Wp3d/Probes/NoseGustProbeBoomRed", GUST_PROBE_RED, red),
+        boom("/Wp3d/Probes/NoseGustProbeBoomWhite", NOAA_WHITE, white),
+        boom(
+            "/Wp3d/Probes/NoseGustProbeN43rfBoomRed",
             GUST_PROBE_RED,
-            red_boom,
+            red_ahead,
         ),
-        fixed(
-            "/Wp3d/Probes/NoseGustProbeBoomWhite",
-            Wp3dPartRole::CabinExterior,
+        boom(
+            "/Wp3d/Probes/NoseGustProbeN43rfBoomWhite",
             NOAA_WHITE,
-            white_boom,
+            white_ahead,
         ),
-        build_nose_probe_tip(boom_end_fs, tip_fs, bl, wl),
+        build_nose_probe_tip("/Wp3d/Probes/NoseGustProbeTip", long_tip_fs, r_end, bl, wl),
+        build_nose_probe_tip(
+            "/Wp3d/Probes/NoseGustProbeN42rfTip",
+            short_tip_fs,
+            r_short,
+            bl,
+            wl,
+        ),
     ]
 }
+
+/// Length of the bare metal tip ahead of the painted boom, inches.
+const NOSE_TIP_LEN_IN: f32 = 7.0;
 
 /// Long rounded fairing lying along the starboard nose skin (`FS 156..292`), carrying the boom
 /// clear of the radome (`ext_07`, `ext_08`).
@@ -106,11 +128,10 @@ fn build_nose_probe_strut(bl: f32, wl: f32) -> Wp3dMeshPrim {
     )
 }
 
-fn build_nose_probe_tip(boom_end_fs: f32, tip_fs: f32, bl: f32, wl: f32) -> Wp3dMeshPrim {
+fn build_nose_probe_tip(path: &str, tip_fs: f32, r_tip: f32, bl: f32, wl: f32) -> Wp3dMeshPrim {
     let mut tip = MeshBuilder::new();
-    let tip_base = station_to_m(boom_end_fs, bl, wl);
-    let tip_len = in_m(boom_end_fs - tip_fs);
-    let r_tip = in_m(2.10);
+    let tip_base = station_to_m(tip_fs + NOSE_TIP_LEN_IN, bl, wl);
+    let tip_len = in_m(NOSE_TIP_LEN_IN);
     tip.revolve(
         tip_base,
         Vec3::Y,
@@ -131,12 +152,7 @@ fn build_nose_probe_tip(boom_end_fs: f32, tip_fs: f32, bl: f32, wl: f32) -> Wp3d
         r_tip * 1.05,
         20,
     );
-    fixed(
-        "/Wp3d/Probes/NoseGustProbeTip",
-        Wp3dPartRole::CabinExterior,
-        BARE_ALUMINUM,
-        tip,
-    )
+    fixed(path, Wp3dPartRole::CabinExterior, BARE_ALUMINUM, tip)
 }
 
 /// Port wingtip gust / aerosol sampling boom (`BL -596"`, `WL 138"`, PORT WINGTIP ONLY!).
@@ -414,4 +430,34 @@ fn build_sfmr_radiometer_pod() -> [Wp3dMeshPrim; 3] {
             window,
         ),
     ]
+}
+
+/// Box pod under the port wing root of `N43RF`: round leading edge, flat sides, cut off square
+/// behind (`ext_05`, `7943727` and the two NOAA photographs).
+fn build_port_root_pod() -> Wp3dMeshPrim {
+    let [fwd_fs, aft_fs, bl, half_w, bottom_wl] = PORT_ROOT_POD_IN;
+    let outline: Vec<(f32, f32)> = (0..=12)
+        .map(|j| {
+            let (across, along) = (PI * (j as f32 / 12.0 - 0.5)).sin_cos();
+            (fwd_fs + half_w * (1.0 - along), bl + half_w * across)
+        })
+        .chain([(aft_fs, bl + half_w), (aft_fs, bl - half_w)])
+        .collect();
+    // The top ring ends inside the wing, clear of both skins.
+    let [upper, lower] = [true, false].map(|side| wing_surface_point(bl_to_x(bl), 0.3, side).z);
+    let top_z = 0.5 * (upper + lower);
+    let rings = [wl_to_z(bottom_wl), top_z].map(|z| {
+        outline
+            .iter()
+            .map(|&(fs, bl)| Vec3::new(bl_to_x(bl), fs_to_y(fs), z))
+            .collect::<Vec<Vec3>>()
+    });
+    let mut pod = MeshBuilder::new();
+    pod.loft(&rings, true, Inside::Axis);
+    fixed(
+        "/Wp3d/MissionPods/PortRootPod",
+        Wp3dPartRole::WingStrut,
+        NOAA_GULL_GREY,
+        pod,
+    )
 }

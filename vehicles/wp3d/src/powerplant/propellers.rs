@@ -17,36 +17,38 @@ use crate::stations::{
     PROP_RADIUS_M, RADOME_GLOSS_BLACK,
 };
 
-/// Chord-over-diameter stations, measured on engine #1's upright blades in `ext_04` and `ext_06`,
-/// which look within `21 deg` of the shaft; uncertainty about `+-0.006`. The black cuff is wide
-/// at the spinner and necks in at its outer end. The tip rounding is applied separately.
+/// Chord-over-diameter stations: the outline from engine #1's upright blades in `ext_04` and
+/// `ext_06`, the width from the four blades of engine #2 in `ext_05`, which face the camera;
+/// uncertainty about `+-0.004`. The propeller maps use the wider chord of
+/// `design/hamilton_standard_54h60_4b.json`, which is fitted to the takeoff. The black cuff is
+/// wide at the spinner and necks in at its outer end. The tip rounding is applied separately.
 const CHORD_OVER_D: &[(f32, f32)] = &[
-    (0.16, 0.132),
-    (0.19, 0.128),
-    (0.25, 0.112),
-    (0.32, 0.102),
-    (0.40, 0.100),
-    (0.46, 0.104),
-    (0.57, 0.112),
-    (0.68, 0.1165),
-    (0.80, 0.1175),
-    (0.90, 0.1135),
-    (1.00, 0.1130),
+    (0.16, 0.1270),
+    (0.19, 0.1230),
+    (0.25, 0.1080),
+    (0.32, 0.0990),
+    (0.40, 0.0965),
+    (0.46, 0.1020),
+    (0.57, 0.1090),
+    (0.68, 0.1115),
+    (0.80, 0.1110),
+    (0.90, 0.1085),
+    (1.00, 0.1080),
 ];
 
-/// Thickness-over-chord stations: the absolute thickness follows
+/// Thickness-over-chord stations: the absolute thickness (estimated) follows
 /// `design/hamilton_standard_54h60_4b.json`, the chord the photographs.
 const THICKNESS_OVER_C: &[(f32, f32)] = &[
-    (0.16, 0.180),
-    (0.25, 0.188),
-    (0.35, 0.171),
-    (0.45, 0.132),
-    (0.55, 0.096),
-    (0.65, 0.074),
-    (0.75, 0.059),
-    (0.85, 0.048),
-    (0.95, 0.040),
-    (1.00, 0.040),
+    (0.18, 0.219),
+    (0.25, 0.227),
+    (0.35, 0.202),
+    (0.45, 0.154),
+    (0.55, 0.113),
+    (0.65, 0.088),
+    (0.75, 0.070),
+    (0.85, 0.056),
+    (0.95, 0.044),
+    (1.00, 0.033),
 ];
 
 /// Length of the rounded blade tip, inches: a half ellipse in outline (`ext_04`, `ext_06`).

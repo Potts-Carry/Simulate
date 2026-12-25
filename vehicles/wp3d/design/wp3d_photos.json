@@ -128,7 +128,7 @@
       "variant": "WP-3D Orion starboard profile showing asymmetric starboard window layout (twin aft portholes), TDR cone, starboard nose gust probe, white LF radome, and classic cheatline upsweep",
       "airborne": true,
       "gear_down": false,
-      "resection_note": "2942x2357 master resolution of user-uploaded reference #2. Landmarks correspond to foreground N42RF. Aft-starboard telephoto air-to-air view; 6-DoF+f pinhole resection RMS=44.9px (1.19% diag), HFOV~20.0 deg, dist~125m from cam=(+113.9, -48.9, +13.8)m.",
+      "resection_note": "2942x2357 master resolution of user-uploaded reference #2. Landmarks correspond to foreground N42RF. Aft-starboard telephoto air-to-air view; 6-DoF+f pinhole resection RMS=44.9px (1.19% diag), HFOV~20.0 deg, dist~125m from cam=(+113.9, -48.9, +13.8)m. The spinner picks were removed: the tips are black against the black radome and cannot be read.",
       "sun": {
         "azimuth_from_view_deg": 25,
         "elevation_deg": 55
@@ -138,17 +138,9 @@
           2276,
           1344
         ],
-        "gust_probe_tip": [
+        "gust_probe_tip_n42rf": [
           2446,
           1318
-        ],
-        "spinner_4": [
-          2066,
-          1396
-        ],
-        "spinner_3": [
-          1942,
-          1378
         ],
         "wingtip_r": [
           1998,
@@ -237,7 +229,7 @@
       "variant": "Exact 800x641 crop-identical rescale of ext_01_n42rf_n43rf_formation_hi.jpg (same aspect ratio 1.248:1)",
       "airborne": true,
       "gear_down": false,
-      "resection_note": "Primary user-uploaded reference #2 (pixel landmarks scaled linearly from 2942x2357 master ext_01; RMS 1.19% diag).",
+      "resection_note": "Primary user-uploaded reference #2 (pixel landmarks scaled linearly from 2942x2357 master ext_01; RMS 1.19% diag). The spinner picks were removed: the tips are black against the black radome and cannot be read.",
       "sun": {
         "azimuth_from_view_deg": 25,
         "elevation_deg": 55
@@ -247,17 +239,9 @@
           618.9,
           365.5
         ],
-        "gust_probe_tip": [
+        "gust_probe_tip_n42rf": [
           665.1,
           358.4
-        ],
-        "spinner_4": [
-          561.8,
-          379.7
-        ],
-        "spinner_3": [
-          528.1,
-          374.8
         ],
         "wingtip_r": [
           543.3,
@@ -346,7 +330,7 @@
       "variant": "WP-3D Orion classic livery; dead-on head-on view verifying 5 deg wing dihedral, 4-prop spanwise spacing, LF radome width/height ratio, SFMR starboard inboard pod, and port outboard 3-canister cloud-physics pylon",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Primary dead-on frontal symmetry shot; 6-DoF+f pinhole resection RMS=4.8px (0.42% diag!), HFOV~54.1 deg, dist~30.2m from cam=(+0.3, +30.2, -1.2)m. Note starboard gust probe projects slightly outward-left due to slight camera elevation/offset.",
+      "resection_note": "Primary dead-on frontal symmetry shot; 6-DoF+f pinhole resection RMS=4.8px (0.42% diag!), HFOV~54.1 deg, dist~30.2m from cam=(+0.3, +30.2, -1.2)m. Note starboard gust probe projects slightly outward-left due to slight camera elevation/offset. Spinner tips and fin cap re-read from the original image: the earlier spinner picks were propeller hub centres. A separate solution from 8 to 13 landmarks with the tyre stroke free has RMS 1.28 px.",
       "sun": {
         "azimuth_from_view_deg": -20,
         "elevation_deg": 68
@@ -357,24 +341,24 @@
           270
         ],
         "spinner_4": [
-          146,
-          268
+          134,
+          271
         ],
         "spinner_3": [
-          314,
-          286
+          303,
+          284.5
         ],
         "spinner_2": [
-          686,
+          690,
           287
         ],
         "spinner_1": [
-          849,
-          268
+          861.5,
+          274
         ],
         "fin_top": [
           494,
-          138
+          143
         ],
         "htail_tip_r": [
           352,
@@ -402,7 +386,7 @@
         ]
       },
       "features_px": {
-        "gust_probe_tip": [
+        "gust_probe_tip_n42rf": [
           414,
           257
         ],
@@ -532,32 +516,28 @@
       "variant": "WP-3D Orion classic livery parked on tricycle landing gear; clear view of 4-blade feathered props, nose/main gear stances, LF radome ground clearance, and N43RF fin markings",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Clean parked front-port 3/4 view of primary airframe N43RF; 6-DoF+f pinhole resection RMS=13.4px (0.52% diag!), HFOV~49.9 deg, dist~31.3m from cam=(-13.2, +28.4, -0.7)m.",
+      "resection_note": "Clean parked front-port 3/4 view of primary airframe N43RF; 6-DoF+f pinhole resection RMS=13.4px (0.52% diag!), HFOV~49.9 deg, dist~31.3m from cam=(-13.2, +28.4, -0.7)m. Spinner tips and fin cap re-read from the original image: the earlier spinner picks were propeller hub centres. The nose tip was removed: from this angle its outline is not the apex. A separate solution from 8 to 13 landmarks with the tyre stroke free has RMS 2.91 px.",
       "sun": null,
       "landmarks_px": {
-        "nose_tip": [
-          500,
-          814
-        ],
         "gust_probe_tip": [
-          260,
-          756
+          257,
+          753
         ],
         "spinner_4": [
-          340,
-          806
+          304,
+          808
         ],
         "spinner_2": [
-          1268,
-          812
+          1250,
+          818
         ],
         "spinner_1": [
-          1642,
+          1627,
           780
         ],
         "fin_top": [
-          1368,
-          470
+          1369,
+          481
         ],
         "nose_wheel": [
           742,
@@ -610,35 +590,31 @@
       "variant": "WP-3D Orion classic livery parked on gear with port outboard cloud-physics pylon & canisters, black spinners, red-white-blue prop tips, and extended aft airstair",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Crisp high-res parked front-port 3/4 view including full port wingtip; 6-DoF+f pinhole resection RMS~13.5px (0.53% diag!).",
+      "resection_note": "Crisp high-res parked front-port 3/4 view including full port wingtip; 6-DoF+f pinhole resection RMS~13.5px (0.53% diag!). Spinner tips and fin cap re-read from the original image: the earlier spinner picks were propeller hub centres. The nose tip was removed: from this angle its outline is not the apex. A separate solution from 8 to 13 landmarks with the tyre stroke free has RMS 3.23 px. Paint differs by date: the belly radome is all black here, while the model has the silver front cap that N42RF carries in 2010 (ext_03) and 2013 (ext_07).",
       "sun": {
         "azimuth_from_view_deg": 40,
         "elevation_deg": 48
       },
       "landmarks_px": {
-        "nose_tip": [
-          308,
-          792
-        ],
-        "gust_probe_tip": [
+        "gust_probe_tip_n42rf": [
           75,
           742
         ],
         "spinner_2": [
-          1068,
-          804
+          1032,
+          803
         ],
         "spinner_1": [
-          1372,
-          768
+          1343,
+          771
         ],
         "wingtip_l": [
           1982,
           774
         ],
         "fin_top": [
-          1340,
-          504
+          1339,
+          516
         ],
         "htail_tip_l": [
           1632,
@@ -695,26 +671,22 @@
       "variant": "WP-3D Orion classic livery parked on gear showing all 3 landing gear bogeys, port wingtip probe, TDR cone, feathered 4-blade props, and extended aft cabin airstair",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Wide-baseline parked port 3/4 view capturing nose, all 3 gear contact points, full port wingtip, and TDR tail cone; 6-DoF+f pinhole resection RMS=11.0px (0.64% diag!), HFOV~48.4 deg, dist~35.2m from cam=(-29.5, +19.2, -1.7)m.",
+      "resection_note": "Wide-baseline parked port 3/4 view capturing nose, all 3 gear contact points, full port wingtip, and TDR tail cone; 6-DoF+f pinhole resection RMS=11.0px (0.64% diag!), HFOV~48.4 deg, dist~35.2m from cam=(-29.5, +19.2, -1.7)m. Spinner tips and fin cap re-read from the original image: the earlier spinner picks were propeller hub centres. The nose tip was removed: from this angle its outline is not the apex. A separate solution from 8 to 13 landmarks with the tyre stroke free has RMS 3.45 px.",
       "sun": {
         "azimuth_from_view_deg": -55,
         "elevation_deg": 20
       },
       "landmarks_px": {
-        "nose_tip": [
-          165,
-          444
-        ],
-        "gust_probe_tip": [
+        "gust_probe_tip_n42rf": [
           28,
           412
         ],
         "spinner_2": [
-          692,
-          434
+          659,
+          447
         ],
         "spinner_1": [
-          837,
+          803,
           418
         ],
         "wingtip_l": [
@@ -722,8 +694,8 @@
           412
         ],
         "fin_top": [
-          1265,
-          198
+          1266,
+          200
         ],
         "tdr_tip": [
           1415,
@@ -798,7 +770,7 @@
           1274,
           596
         ],
-        "gust_probe_tip": [
+        "gust_probe_tip_n42rf": [
           1368,
           574
         ],

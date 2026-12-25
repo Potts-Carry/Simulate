@@ -3,7 +3,7 @@
 use glam::Vec3;
 
 use crate::drawing::{x_to_bl, y_to_fs, z_to_wl};
-use crate::wp3d_mesh_prims;
+use crate::{Wp3dLivery, wp3d_airframe_prims, wp3d_mesh_prims};
 
 /// Lowest and highest `(FS, BL, WL)` of a prim, inches.
 fn extents_in(path: &str) -> [Vec3; 2] {
@@ -90,4 +90,54 @@ fn dorsal_wires_start_behind_the_forward_blades() {
     let [lo, hi] = extents_in("/Wp3d/Hardware/DorsalHfWires");
     assert_near("wire foot", lo.x, 447.0, 6.0);
     assert_near("wire top", hi.z, 400.0, 6.0);
+}
+
+/// Furthest forward station of an airframe's nose boom, inches.
+fn nose_boom_tip_fs(livery: Wp3dLivery) -> f32 {
+    wp3d_airframe_prims(livery)
+        .iter()
+        .filter(|p| p.prim_path.contains("NoseGustProbe"))
+        .map(|p| extents_in(&p.prim_path)[0].x)
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// Both aircraft formerly wore the boom of `N43RF`.
+#[test]
+fn each_airframe_has_its_own_nose_boom_length() {
+    assert_near(
+        "N43RF boom tip",
+        nose_boom_tip_fs(Wp3dLivery::N43rf),
+        14.0,
+        5.0,
+    );
+    assert_near(
+        "N42RF boom tip",
+        nose_boom_tip_fs(Wp3dLivery::N42rf),
+        29.5,
+        3.0,
+    );
+}
+
+/// Both aircraft formerly wore the radiometer pod, which only `N42RF` is photographed with.
+#[test]
+fn each_airframe_hangs_its_own_pods_under_the_wing_roots() {
+    let carried = |livery, path: &str| {
+        wp3d_airframe_prims(livery)
+            .iter()
+            .any(|p| p.prim_path == path)
+    };
+    let [radiometer, boxed] = ["SfmrPod", "PortRootPod"].map(|n| format!("/Wp3d/MissionPods/{n}"));
+    assert!(carried(Wp3dLivery::N42rf, &radiometer) && !carried(Wp3dLivery::N43rf, &radiometer));
+    assert!(carried(Wp3dLivery::N43rf, &boxed) && !carried(Wp3dLivery::N42rf, &boxed));
+
+    let [lo, hi] = extents_in(&boxed);
+    assert_near("box pod front", lo.x, 568.5, 5.0);
+    assert_near("box pod back", hi.x, 613.5, 5.0);
+    assert_near("box pod centre", 0.5 * (lo.y + hi.y), -82.0, 2.0);
+    assert_near("box pod bottom", lo.z, 67.0, 4.0);
+    assert!(
+        hi.z > 88.0,
+        "the pod must reach the wing, top at WL {:.1}",
+        hi.z
+    );
 }

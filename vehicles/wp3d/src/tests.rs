@@ -3,6 +3,7 @@
 
 mod enclosure;
 mod facing;
+mod gear_doors;
 mod gear_sweep;
 mod interior_clearance;
 mod measured_parts;
@@ -232,7 +233,7 @@ fn interior_contract_and_package_manifest_defaults_work() {
         panic!("invalid syspack.json");
     };
     assert_eq!(manifest["id"], "wp3d");
-    let Ok(stage) = wp3d_usda() else {
+    let Ok(stage) = wp3d_usda(crate::Wp3dLivery::N43rf) else {
         panic!("wp3d_usda failed");
     };
     assert!(stage.contains("defaultPrim = \"Wp3d\"") && stage.contains("upAxis = \"Z\""));

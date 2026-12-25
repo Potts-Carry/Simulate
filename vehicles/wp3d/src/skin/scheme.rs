@@ -258,6 +258,9 @@ fn evaluate_barber_probe(path: &str, fs: f32, bl: f32, aa: f32, white: BasePaint
     if path.ends_with("BoomWhite") || path.ends_with("Fairing") || path.ends_with("Pod") {
         return white;
     }
+    if path.contains("NoseGustProbe") && path.ends_with("Tip") {
+        return BasePaint::special(BARE_ALU_RGB, 0.24, 0.88);
+    }
     let [nose_root, nose_tip, ..] = NOSE_GUST_PROBE_IN;
     let [wing_root, wing_tip, ..] = PORT_WINGTIP_PROBE_IN;
     let (tip_fs, root_fs) = if bl > -100.0 {

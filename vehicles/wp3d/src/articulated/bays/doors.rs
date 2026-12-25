@@ -10,6 +10,11 @@ use crate::powerplant::WHEEL_WELL_ZINC;
 use crate::stations::NOAA_GULL_GREY;
 
 const DOOR_LINER_THICKNESS_M: f32 = 0.008;
+/// How far past vertical the open nose doors stand, radians (`+-0.13`).
+const NOSE_DOOR_SPLAY_RAD: f32 = 0.33;
+/// The same for the main doors. Estimated: enough for the swinging tyres to pass between them;
+/// no photograph shows the angle well enough to measure it.
+const MAIN_DOOR_SPLAY_RAD: f32 = 0.09;
 
 /// Builds one flush-closing gear door outer skin and its stiffened interior liner.
 pub(super) fn build_door_pair(
@@ -44,9 +49,16 @@ pub(super) fn build_door_pair(
     let mut outer = MeshBuilder::new();
     outer.loft_open(&local, Inside::Point(Vec3::new(0.0, 0.0, 1.0)));
 
-    // Open angle swings free edge down until it hangs vertically (`ext_03` / `ext_05`).
+    // The free edge swings down until the door hangs vertically (`ext_03`), then on until it
+    // splays outboard: the nose doors clearly (fitted in `ext_04`, `ext_05` and `ext_06`), the
+    // main doors slightly.
     let reach = free - pivot;
-    let hang = (0.5 * PI + reach.z.atan2(reach.x.abs())).clamp(1.25, 1.68);
+    let splay = if is_nose {
+        NOSE_DOOR_SPLAY_RAD
+    } else {
+        MAIN_DOOR_SPLAY_RAD
+    };
+    let hang = 0.5 * PI + reach.z.atan2(reach.x.abs()) + splay;
     let sign = if reach.x > 0.0 { 1.0_f64 } else { -1.0_f64 };
     let rail = opening
         .first()

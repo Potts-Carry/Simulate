@@ -113,7 +113,8 @@
           50.0,
           150.0
         ],
-        "provenance": "measured: user_01, ext_08 and ext_09, uncertainty 4 in"
+        "tip_fs_n42rf_in": 29.5,
+        "provenance": "measured: N43RF from user_01, ext_08 and ext_09, uncertainty 4 in; N42RF tip triangulated from ext_02 and ext_03, while ext_01 puts it near FS 22, uncertainty 7 in"
       },
       "usd_tip_m": [
         1.27,
@@ -160,16 +161,33 @@
     "sfmr_pod_starboard_wing_root": {
       "name": "Stepped Frequency Microwave Radiometer (SFMR) / Inboard Wing-Root Pod",
       "mounting": "Streamlined cylindrical-ogive white pod suspended on short pylon under STARBOARD inboard wing root between fuselage and Engine #3 (clearly visible in ext_06 & ext_07)",
+      "carried_by": "N42RF only: absent from N43RF in the NOAA 2019 take-off photograph and DVIDS 7943727 (2023)",
       "envelope_factory_in": {
-        "bl_in": 108.0,
+        "bl_in": 86.0,
         "fs_range_in": [
           525.0,
           665.0
         ],
-        "center_wl_in": 73.0,
-        "diameter_in": 22.0
+        "center_wl_in": 62.0,
+        "diameter_in": 34.0,
+        "provenance": "measured in ext_06 to about 2 px in cross-section; length estimated"
       },
       "finish": "Gloss white with matte nadir dielectric window underneath"
+    },
+    "port_wing_root_box_pod": {
+      "name": "Box pod under the port wing root (purpose unknown)",
+      "carried_by": "N43RF only",
+      "envelope_factory_in": {
+        "fs_range_in": [
+          568.5,
+          613.5
+        ],
+        "bl_in": -82.0,
+        "width_in": 11.0,
+        "bottom_wl_in": 67.0,
+        "provenance": "measured: outline fitted in ext_05, DVIDS 7943727 and the NOAA hangar and take-off photographs; +-5 in FS, +-2 in BL, +-4 in WL. ext_04 (2001) shows a shorter fitting with feet in the same place"
+      },
+      "finish": "Light gull grey"
     },
     "propellers_and_nacelles_visual_spec": {
       "spinner": "Gloss/satin black conical-ogive spinner (#141618) with 4 circular blade-root cutouts & bare aluminum cuff rings (ext_05)",
@@ -489,6 +507,7 @@
       },
       "lf_radome_silver_cap": {
         "spec": "Satin Erosion-Boot Silver Grey",
+        "applies_to": "sourced: N43RF in 2008 (user_01) and ext_05, N42RF in 2010 (ext_03) and 2013 (ext_07). Not in every period: N42RF is all black in 1987 (ext_02), both are all light in the undated ext_01, and N43RF is all black in the later blue livery (2023).",
         "srgb_hex": "#999EA3",
         "metallic": 0.35,
         "roughness": 0.35
@@ -550,8 +569,9 @@
       "forward_fuselage_flag": {
         "fs_center_in": 366.0,
         "wl_center_in": 189.5,
-        "width_in": 40.0,
-        "height_in": 21.0,
+        "width_in": 36.5,
+        "height_in": 19.2,
+        "provenance": "measured: mean of ext_01 to ext_05, +-2 in",
         "sides": [
           "port",
           "starboard"
@@ -560,8 +580,9 @@
       "vertical_fin_flag": {
         "fs_center_in": 1182.0,
         "wl_center_in": 311.0,
-        "width_in": 39.0,
-        "height_in": 20.5,
+        "width_in": 36.5,
+        "height_in": 19.2,
+        "provenance": "measured: mean of ext_01 to ext_05, +-2 in",
         "sides": [
           "port",
           "starboard"
@@ -582,9 +603,11 @@
       "tail_registration": {
         "text_primary": "N43RF",
         "text_secondary": "N42RF",
-        "fs_center_in": 1173.0,
-        "wl_center_in": 239.5,
-        "letter_height_in": 11.4,
+        "fs_center_in": 1175.0,
+        "wl_center_in": 243.0,
+        "letter_height_in": 11.2,
+        "length_in": 50.0,
+        "provenance": "measured: ext_01 to ext_04, +-2 in, same on both aircraft",
         "color": "lettering_black",
         "font_style": "Same bold condensed squared-corner sans-serif as fuselage title",
         "sides": [
