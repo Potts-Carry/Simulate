@@ -42,6 +42,21 @@ jobs:
           7z x -bso0 -oprotoc "$PROTOC_ZIP"
           cygpath -w "$PWD/protoc/bin" >> "$GITHUB_PATH"
 
+      # The runner has no GPU, so the GPU tests run on Windows' software adapter. The shader
+      # compiler that Windows has built in fails on the cloud shader; wgpu takes this one when
+      # it is on the path.
+      - name: Install the DirectX shader compiler
+        env:
+          DXC_ZIP: dxc_2026_09_29.zip
+          DXC_SHA256: ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/$DXC_ZIP"
+          echo "$DXC_SHA256  $DXC_ZIP" | sha256sum --check
+          7z x -bso0 -odxc "$DXC_ZIP"
+          test -f dxc/bin/x64/dxcompiler.dll
+          cygpath -w "$PWD/dxc/bin/x64" >> "$GITHUB_PATH"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
