@@ -14,6 +14,7 @@ mod guards;
 mod hands;
 mod picking;
 mod travel;
+mod wiring;
 
 fn det(name: &str, springs_back: bool) -> Detent {
     Detent {
