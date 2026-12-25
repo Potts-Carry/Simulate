@@ -340,6 +340,13 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec3<f32> {
     return cyclone_outflow(air, x, h, radius, activity, bend, texture_term, shape, bands);
 }
 
+// Where to read the noise of the fine ice fibres, `x` eye radii from the centre. The shear of
+// the outflow draws them out about three times. The broad sheets are drawn out much further,
+// but fibres as small as these would then look like the blur of a camera that moved.
+fn ice_fibres(q: vec2<f32>, x: f32, spin: f32) -> vec2<f32> {
+    return 0.5 * undo_rotation(q, -spin * 1.2 * log(x));
+}
+
 // Return the dense boundary, fractional height and diffuse ice mass.
 // A thin plume can extend beyond the strongly scattering inner wall.
 fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
@@ -378,12 +385,14 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let inner = 1.0 - smoothstep(1.44, 2.85, x - 0.31 * humid);
         // Compress radial distances in noise space as ice flows outwards.
         // The weak linear term keeps neighbouring filaments distinct.
-        let flow = undo_rotation(q.xy, -storm.z * 2.9 * log(x)) * (0.156 + 1.31 / x);
-        let outrush = cloud_noise(vec3<f32>(flow / 10600.0, h * 0.69) + 0.118 * humidity.gba);
-        // Fine fibres along the same flow, so the shield overhead is not one smooth sheet.
+        let flow = undo_rotation(q.xy, -storm.z * 2.9 * log(x)) * (0.30 + 0.90 / x);
+        let outrush = cloud_noise(vec3<f32>(flow / 10600.0, h * 0.69) + 0.118 * humidity.gba
+            + 0.22 * (billows.gba - vec3<f32>(0.47)));
+        // Fine fibres along the outflow, so the shield overhead is not one smooth sheet.
         // They lean and change with height. Upright ones would all point at the zenith.
         let lean = vec2<f32>(5200.0, 2100.0) * (h - 0.75);
-        let fibre = cloud_noise(vec3<f32>((flow + lean) / 3400.0, h * 8.0) + 0.35 * outrush.gba);
+        let comb = ice_fibres(q.xy, x, storm.z);
+        let fibre = cloud_noise(vec3<f32>((comb + lean) / 3400.0, h * 8.0) + 0.35 * outrush.gba);
         let frayed = smoothstep(1.5, 2.6, x) * (0.42 * (fibre.g - 0.47) + 0.30 * (fibre.b - 0.47)
             + 0.36 * (outrush.b - 0.47));
         let closed = 0.45 * (1.0 - smoothstep(0.30, 0.75, radius));
