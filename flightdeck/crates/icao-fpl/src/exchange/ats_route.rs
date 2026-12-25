@@ -38,9 +38,12 @@ pub fn read_ats_message(raw: &str) -> Option<(Vec<String>, ImportedFlight)> {
     words.extend(item_15_words(fields.get(ROUTE)?));
     let destination = fields.get(DESTINATION)?;
     words.extend(place(destination, other.dest.as_deref()));
+    let cruise = take_cruise(&mut words);
     let flight = ImportedFlight {
-        cruise: take_cruise(&mut words),
+        cruising_speed: cruise.map(|cruise| cruise.cruising_speed),
+        cruising_level: cruise.map(|cruise| cruise.cruising_level),
         alternates: Some(alternates(destination, other.altn.as_deref())),
+        unused: Vec::new(),
     };
     Some((words, flight))
 }

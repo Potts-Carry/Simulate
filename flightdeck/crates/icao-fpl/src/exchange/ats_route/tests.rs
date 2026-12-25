@@ -160,7 +160,7 @@ fn a_route_without_a_message_keeps_its_speed_and_level() {
     }
     let without = parsed("KABE SBJ V3 MXE KDOV");
     assert_eq!(
-        (without.flight.cruise, without.flight_note.as_str()),
+        (without.flight.cruising_speed, without.flight_note.as_str()),
         (None, "")
     );
 }
