@@ -8,7 +8,7 @@ use sim_render::Renderer;
 use sim_scenario::{ScenarioWorld, WorldScene};
 use tracing::{error, info};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
@@ -31,6 +31,7 @@ use crate::telemetry;
 mod actions;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod cadence;
+mod cockpit_3d;
 mod efb_input;
 mod frame;
 mod hub;
@@ -122,6 +123,7 @@ pub struct FlightApp {
     remote: remote_x500::RemoteX500State,
     /// What installed avionics share with the rest of the app.
     desk: PanelDesk,
+    cockpit_3d: cockpit_3d::Cockpit3dState,
 }
 
 impl FlightApp {
@@ -225,6 +227,7 @@ impl FlightApp {
             google_3dtiles_key: None,
             remote: remote_x500::initial_remote_state(),
             desk,
+            cockpit_3d: cockpit_3d::Cockpit3dState::default(),
         };
         app.apply_launch_options()?;
         Ok(app)
@@ -462,23 +465,15 @@ impl ApplicationHandler<AppEvent> for FlightApp {
                 let mapped = self.window_pos_to_surface([position.x, position.y]);
                 self.mouse_moved(mapped);
             }
-            WindowEvent::MouseInput {
-                state,
-                button: MouseButton::Left,
-                ..
-            } => {
-                if state == ElementState::Pressed {
-                    self.mouse_pressed(event_loop);
-                } else {
-                    self.mouse_released();
-                }
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.mouse_input(event_loop, button, state);
             }
             WindowEvent::MouseWheel { delta, .. } => self.mouse_wheel(event_loop, delta),
             WindowEvent::PinchGesture { delta, .. } => self.pinch_gesture(delta),
             WindowEvent::RotationGesture { delta, .. } => self.rotation_gesture(delta),
             WindowEvent::Touch(touch) => self.touch_event(event_loop, touch),
             WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
-            WindowEvent::Focused(false) => self.flight.take_hands_off(),
+            WindowEvent::Focused(false) => self.take_hands_off(),
             WindowEvent::RedrawRequested => self.redraw_when_due(event_loop),
             _ => {}
         }

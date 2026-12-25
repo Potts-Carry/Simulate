@@ -69,6 +69,10 @@ pub(super) struct TouchTracker {
 }
 
 impl TouchTracker {
+    pub(super) fn is_idle(&self) -> bool {
+        self.active.is_empty() && matches!(self.single, SingleTouchMode::Idle) && self.two.is_none()
+    }
+
     pub(super) fn automatic_return(&self) -> bool {
         !self.persistent_look
     }
@@ -192,7 +196,9 @@ impl FlightApp {
     /// EFB tap/pan, or single-finger cockpit/chase camera look.
     pub(super) fn touch_event(&mut self, event_loop: &ActiveEventLoop, touch: Touch) {
         let pos = self.window_pos_to_surface([touch.location.x, touch.location.y]);
-        if self.panel_touched(touch.id, touch.phase, pos) {
+        if self.panel_touched(touch.id, touch.phase, pos)
+            || self.cockpit_3d_touched(touch.id, touch.phase, pos)
+        {
             return;
         }
         match touch.phase {

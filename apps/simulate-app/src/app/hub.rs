@@ -291,7 +291,8 @@ impl FlightApp {
             .pick_mode
             .banner_prompt()
             .or_else(|| self.radio_hint())
-            .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
+            .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT))
+            .or_else(|| self.cockpit_3d_hint());
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();
         let performance = self

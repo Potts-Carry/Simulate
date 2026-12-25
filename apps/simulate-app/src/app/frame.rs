@@ -259,6 +259,7 @@ impl FlightApp {
             Ok(()) => {
                 self.update_takeover_hint(wall_s);
                 self.observe_cockpit(wall_s);
+                self.step_cockpit_3d();
             }
             Err(err) => return self.fail(event_loop, "the flight model stopped", &err),
         }

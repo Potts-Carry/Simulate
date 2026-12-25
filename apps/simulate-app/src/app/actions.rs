@@ -364,6 +364,7 @@ impl FlightApp {
                 self.keyboard
                     .release_all(&mut self.mapper, &mut self.flight);
                 self.touch.cancel_active();
+                self.cancel_cockpit_3d();
                 #[cfg(target_arch = "wasm32")]
                 if let Some(cockpit) = &self.touch_cockpit {
                     cockpit.release_all(&mut self.mapper, &mut self.flight);
