@@ -36,6 +36,7 @@ sim-apollo = { workspace = true }
 sim-analysis = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-avionics-bay = { workspace = true }
+sim-avionics-panel = { workspace = true, features = ["maps"] }
 sim-cockpit-page = { workspace = true }
 sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }

@@ -4,8 +4,8 @@ use sim_geo::BodyEllipsoid;
 use sim_render::{DirectVectorDraw, OverlayQuad, ViewportRect};
 use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
+use super::SafeAreaInsets;
 use super::layout;
-use super::safe_area::SafeAreaInsets;
 use super::{CockpitRig, MFD_CHART_MAP, PFD_SVS_MAP};
 use crate::map_rig::MapLibreRig;
 
