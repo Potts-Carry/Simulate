@@ -1,0 +1,1618 @@
+{
+ "frame": "x right, y forward, z up, metres; z origin near the spinner axis",
+ "pick_sigma_px_at_1920": 2.0,
+ "point_prior_sigma_m": 0.6,
+ "principal_point_sigma_px": 30.0,
+ "span_m": 12.0,
+ "points": {
+  "SPIN": {
+   "kind": "centreline",
+   "start": [
+    0,
+    0,
+    0
+   ]
+  },
+  "TCONE": {
+   "kind": "centreline",
+   "start": [
+    0,
+    -9.05,
+    0.1
+   ]
+  },
+  "RH_TOP": {
+   "kind": "centreline",
+   "start": [
+    0,
+    -8.2,
+    1.95
+   ]
+  },
+  "RH_STEP": {
+   "kind": "centreline",
+   "start": [
+    0,
+    -8.3,
+    1.7
+   ]
+  },
+  "RH_BOT": {
+   "kind": "centreline",
+   "start": [
+    0,
+    -8.2,
+    0.65
+   ]
+  },
+  "MAST": {
+   "kind": "centreline",
+   "start": [
+    0,
+    -4.6,
+    1.5
+   ]
+  },
+  "WSFOOT": {
+   "kind": "centreline",
+   "start": [
+    0,
+    -2.4,
+    0.75
+   ]
+  },
+  "HOOD_RB": {
+   "kind": "pair",
+   "start": [
+    0.4,
+    -3.8,
+    0.7
+   ]
+  },
+  "RAIL_F": {
+   "kind": "pair",
+   "start": [
+    0.4,
+    -3.0,
+    0.65
+   ]
+  },
+  "RAIL_R": {
+   "kind": "pair",
+   "start": [
+    0.4,
+    -4.5,
+    0.6
+   ]
+  },
+  "SLOT_T": {
+   "kind": "pair",
+   "start": [
+    0.3,
+    -1.9,
+    0.6
+   ]
+  },
+  "SLOT_B": {
+   "kind": "pair",
+   "start": [
+    0.6,
+    -1.8,
+    -0.1
+   ]
+  },
+  "HT_LE": {
+   "kind": "pair",
+   "start": [
+    0.3,
+    -6.7,
+    0.3
+   ]
+  },
+  "WLE": {
+   "kind": "pair",
+   "start": [
+    0.62,
+    -1.8,
+    -0.4
+   ]
+  },
+  "AIL_O": {
+   "kind": "pair",
+   "start": [
+    5.6,
+    -3.1,
+    0.1
+   ]
+  },
+  "AIL_I": {
+   "kind": "pair",
+   "start": [
+    2.7,
+    -3.9,
+    -0.1
+   ]
+  },
+  "AILH_I": {
+   "kind": "pair",
+   "start": [
+    2.7,
+    -3.5,
+    -0.1
+   ]
+  },
+  "GUN_LE": {
+   "kind": "pair",
+   "start": [
+    2.2,
+    -1.95,
+    -0.3
+   ]
+  },
+  "WTIP": {
+   "kind": "tip",
+   "start": [
+    6,
+    -2.6,
+    0.2
+   ]
+  },
+  "HTIP": {
+   "kind": "pair",
+   "start": [
+    2.3,
+    -7.6,
+    0.4
+   ]
+  }
+ },
+ "photos": [
+  {
+   "id": "langley",
+   "size": [
+    1920,
+    1283
+   ],
+   "page_url": "Wikimedia Commons",
+   "credit": "NACA Langley, public domain",
+   "identity": "c/n 4593 at NACA Langley, 8 March 1943, repaired US state",
+   "sha256": "eb682ed6d64e668ff5d7864faf753a83223b0c0e3c251cc3869d7fc3d0f5292b",
+   "direction": [
+    1,
+    -0.05,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      1697,
+      527
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "TCONE": {
+     "pixel": [
+      171,
+      836
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_TOP": {
+     "pixel": [
+      272,
+      512
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_STEP": {
+     "pixel": [
+      270,
+      563
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_BOT": {
+     "pixel": [
+      299,
+      744
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "MAST": {
+     "pixel": [
+      934,
+      485
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WSFOOT": {
+     "pixel": [
+      1278,
+      470
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HOOD_RB_R": {
+     "pixel": [
+      1081,
+      551
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_F_R": {
+     "pixel": [
+      1211,
+      520
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_T_R": {
+     "pixel": [
+      1357,
+      486
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_B_R": {
+     "pixel": [
+      1381,
+      575
+     ],
+     "weight": [
+      1,
+      1
+     ],
+     "excluded": "hidden by the wing fillet"
+    },
+    "HT_LE_R": {
+     "pixel": [
+      540,
+      722
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WLE_R": {
+     "pixel": [
+      1418,
+      650
+     ],
+     "weight": [
+      5,
+      3
+     ]
+    }
+   }
+  },
+  {
+   "id": "gpn",
+   "size": [
+    1920,
+    1167
+   ],
+   "page_url": "Wikimedia Commons",
+   "credit": "NACA Langley, public domain",
+   "identity": "c/n 4593 at NACA Langley, 8 March 1943, repaired US state",
+   "sha256": "f88f091cf2b988f2beec2a8ca963c290fe2be9df3bff0dd12e43c3fe5e9d9ab6",
+   "direction": [
+    1,
+    -1,
+    0.2
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "TCONE": {
+     "pixel": [
+      129,
+      776
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_TOP": {
+     "pixel": [
+      253,
+      411
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_STEP": {
+     "pixel": [
+      246,
+      468
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_BOT": {
+     "pixel": [
+      278,
+      667
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "MAST": {
+     "pixel": [
+      800,
+      416
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HOOD_RB_R": {
+     "pixel": [
+      934,
+      477
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_F_R": {
+     "pixel": [
+      1019,
+      456
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_R_R": {
+     "pixel": [
+      864,
+      493
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_T_R": {
+     "pixel": [
+      1097,
+      434
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_B_R": {
+     "pixel": [
+      1134,
+      537
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "sep2",
+   "size": [
+    1920,
+    969
+   ],
+   "page_url": "https://silverhawkauthor.com/aviation/aviation-japan/warplanes-of-japan-mitsubishi-a6m-zero-captured-and-examined-by-allied-forces/",
+   "credit": "As credited on the page: US Navy, USAAF or RAF; exact credit and licence not verified",
+   "identity": "Captioned or matched as c/n 4593 after repair; identity not independently verified",
+   "sha256": "8c4553a0457fc7ef372ddefc0e00751648178b81fe2d4b4e0ab7adc635405be0",
+   "direction": [
+    1,
+    0.35,
+    0.3
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      1681,
+      550
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_TOP": {
+     "pixel": [
+      248,
+      93
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_STEP": {
+     "pixel": [
+      233,
+      152
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_BOT": {
+     "pixel": [
+      250,
+      365
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "MAST": {
+     "pixel": [
+      863,
+      252
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WSFOOT": {
+     "pixel": [
+      1243,
+      344
+     ],
+     "weight": [
+      1,
+      1
+     ],
+     "excluded": "ambiguous frame foot"
+    },
+    "HOOD_RB_R": {
+     "pixel": [
+      959,
+      388
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_F_R": {
+     "pixel": [
+      1101,
+      402
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_R_R": {
+     "pixel": [
+      854,
+      383
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_T_R": {
+     "pixel": [
+      1259,
+      410
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_B_R": {
+     "pixel": [
+      1250,
+      582
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      440,
+      428
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WLE_R": {
+     "pixel": [
+      1308,
+      637
+     ],
+     "weight": [
+      5,
+      3
+     ]
+    }
+   }
+  },
+  {
+   "id": "sep4",
+   "size": [
+    1920,
+    1474
+   ],
+   "page_url": "https://silverhawkauthor.com/aviation/aviation-japan/warplanes-of-japan-mitsubishi-a6m-zero-captured-and-examined-by-allied-forces/",
+   "credit": "As credited on the page: US Navy, USAAF or RAF; exact credit and licence not verified",
+   "identity": "Captioned or matched as c/n 4593 after repair; identity not independently verified",
+   "sha256": "3758e0e2878367367a07f7e71ee818704fd182a769120cc5e86b15804a23a944",
+   "direction": [
+    1,
+    0.6,
+    -0.35
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      1607,
+      1088
+     ],
+     "weight": [
+      1,
+      1
+     ],
+     "excluded": "silhouette, not the tip"
+    },
+    "TCONE": {
+     "pixel": [
+      211,
+      697
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "MAST": {
+     "pixel": [
+      934,
+      665
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WSFOOT": {
+     "pixel": [
+      1235,
+      803
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_R_R": {
+     "pixel": [
+      897,
+      745
+     ],
+     "weight": [
+      1,
+      1
+     ],
+     "excluded": "hidden by the wing"
+    },
+    "SLOT_T_R": {
+     "pixel": [
+      1243,
+      830
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_B_R": {
+     "pixel": [
+      1147,
+      965
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      462,
+      711
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_O_R": {
+     "pixel": [
+      78,
+      135
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_I_R": {
+     "pixel": [
+      527,
+      695
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_R": {
+     "pixel": [
+      587,
+      716
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WLE_R": {
+     "pixel": [
+      1170,
+      1045
+     ],
+     "weight": [
+      5,
+      3
+     ]
+    }
+   }
+  },
+  {
+   "id": "sep6",
+   "size": [
+    1920,
+    717
+   ],
+   "page_url": "https://silverhawkauthor.com/aviation/aviation-japan/warplanes-of-japan-mitsubishi-a6m-zero-captured-and-examined-by-allied-forces/",
+   "credit": "As credited on the page: US Navy, USAAF or RAF; exact credit and licence not verified",
+   "identity": "Captioned or matched as c/n 4593 after repair; identity not independently verified",
+   "sha256": "273cea1614835b32122893b71cf9bdc1176ecdca0cc383bd17588e4825c9b032",
+   "direction": [
+    1,
+    -0.05,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      1655,
+      395
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "TCONE": {
+     "pixel": [
+      15,
+      470
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_TOP": {
+     "pixel": [
+      197,
+      115
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_STEP": {
+     "pixel": [
+      179,
+      172
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_BOT": {
+     "pixel": [
+      193,
+      388
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "MAST": {
+     "pixel": [
+      921,
+      222
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WSFOOT": {
+     "pixel": [
+      1276,
+      266
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HOOD_RB_R": {
+     "pixel": [
+      1093,
+      306
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_F_R": {
+     "pixel": [
+      1225,
+      299
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_R_R": {
+     "pixel": [
+      980,
+      308
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      502,
+      402
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "sep13",
+   "size": [
+    973,
+    731
+   ],
+   "page_url": "https://silverhawkauthor.com/aviation/aviation-japan/warplanes-of-japan-mitsubishi-a6m-zero-captured-and-examined-by-allied-forces/",
+   "credit": "As credited on the page: US Navy, USAAF or RAF; exact credit and licence not verified",
+   "identity": "Captioned or matched as c/n 4593 after repair; identity not independently verified",
+   "sha256": "9520d4165aec49294941b15faf9a95abdaf96cf6605ce733317b802bbdce7050",
+   "direction": [
+    0.01,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      496,
+      4
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "TCONE": {
+     "pixel": [
+      502,
+      722
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WTIP_L": {
+     "pixel": [
+      20,
+      215
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      969,
+      215
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "AIL_O_R": {
+     "pixel": [
+      930,
+      259
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      530,
+      543
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_L": {
+     "pixel": [
+      473,
+      542
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WLE_L": {
+     "pixel": [
+      451,
+      141
+     ],
+     "weight": [
+      5,
+      3
+     ],
+     "excluded": "cowling side, not wing root"
+    },
+    "WLE_R": {
+     "pixel": [
+      545,
+      141
+     ],
+     "weight": [
+      5,
+      3
+     ],
+     "excluded": "cowling side, not wing root"
+    },
+    "HTIP_L": {
+     "pixel": [
+      316,
+      610
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "HTIP_R": {
+     "pixel": [
+      685,
+      612
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "sep14",
+   "size": [
+    1506,
+    1303
+   ],
+   "page_url": "https://silverhawkauthor.com/aviation/aviation-japan/warplanes-of-japan-mitsubishi-a6m-zero-captured-and-examined-by-allied-forces/",
+   "credit": "As credited on the page: US Navy, USAAF or RAF; exact credit and licence not verified",
+   "identity": "Captioned or matched as c/n 4593 after repair; identity not independently verified",
+   "sha256": "30a3d004c5e0af1cccb060d76f958ec11d33fc61b7d61068b3d3d6935e1ef6f9",
+   "direction": [
+    0.01,
+    0,
+    -1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "focal_start": 2.0,
+   "focal_prior": [
+    2.5,
+    0.35
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      731,
+      47
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "TCONE": {
+     "pixel": [
+      808,
+      1262
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      27,
+      460
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "WTIP_L": {
+     "pixel": [
+      1459,
+      365
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "AIL_O_L": {
+     "pixel": [
+      1443,
+      418
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_O_R": {
+     "pixel": [
+      47,
+      529
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_I_R": {
+     "pixel": [
+      430,
+      590
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_I_L": {
+     "pixel": [
+      1089,
+      537
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_R": {
+     "pixel": [
+      428,
+      535
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_L": {
+     "pixel": [
+      1089,
+      481
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      747,
+      952
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_L": {
+     "pixel": [
+      831,
+      944
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HTIP_R": {
+     "pixel": [
+      485,
+      1100
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "HTIP_L": {
+     "pixel": [
+      1099,
+      1050
+     ],
+     "weight": [
+      1,
+      10
+     ]
+    },
+    "GUN_LE_R": {
+     "pixel": [
+      488,
+      300
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "GUN_LE_L": {
+     "pixel": [
+      1003,
+      263
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WLE_L": {
+     "pixel": [
+      820,
+      259
+     ],
+     "weight": [
+      5,
+      3
+     ]
+    }
+   },
+   "excluded": "inconsistent with every other view: 12.5 px and an impossible lens when length was imposed. A 1.127 vertical stretch would explain most of it but is not proven"
+  },
+  {
+   "id": "oni232-zeke2",
+   "size": [
+    800,
+    977
+   ],
+   "page_url": "https://www.ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/img/Zeke-2.jpg",
+   "credit": "US Navy ONI 232, August 1943",
+   "identity": "Recognition views of Zeke; appears to be a scale model or retouched image, not a measured drawing",
+   "sha256": "7df64a44ffbf6e15b08b5686e90f423afc9cb58c91cde10424efc8b057121ef3",
+   "direction": [
+    0.01,
+    0,
+    1
+   ],
+   "up": [
+    -1,
+    0,
+    0
+   ],
+   "focal_start": 15.0,
+   "focal_prior": [
+    15.0,
+    0.05
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      735,
+      474
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "TCONE": {
+     "pixel": [
+      20,
+      470
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WTIP_L": {
+     "pixel": [
+      543,
+      17
+     ],
+     "weight": [
+      10,
+      1
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      537,
+      932
+     ],
+     "weight": [
+      10,
+      1
+     ]
+    },
+    "AIL_I_L": {
+     "pixel": [
+      440,
+      304
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_L": {
+     "pixel": [
+      469,
+      304
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_I_R": {
+     "pixel": [
+      437,
+      640
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_R": {
+     "pixel": [
+      467,
+      640
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HTIP_L": {
+     "pixel": [
+      141,
+      294
+     ],
+     "weight": [
+      10,
+      1
+     ]
+    },
+    "HTIP_R": {
+     "pixel": [
+      138,
+      646
+     ],
+     "weight": [
+      10,
+      1
+     ]
+    },
+    "HT_LE_L": {
+     "pixel": [
+      212,
+      449
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      212,
+      493
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WLE_L": {
+     "pixel": [
+      606,
+      431
+     ],
+     "weight": [
+      5,
+      3
+     ]
+    },
+    "WLE_R": {
+     "pixel": [
+      606,
+      519
+     ],
+     "weight": [
+      5,
+      3
+     ]
+    }
+   }
+  },
+  {
+   "id": "oni232-zeke1",
+   "size": [
+    1200,
+    732
+   ],
+   "page_url": "https://www.ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/img/Zeke-1.jpg",
+   "credit": "US Navy ONI 232, August 1943",
+   "identity": "Recognition views of Zeke; appears to be a scale model or retouched image, not a measured drawing",
+   "sha256": "60dc6af0974976fe70104fb4a9b5a216fc016253f233b8b16ffc3028c383452f",
+   "direction": [
+    1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 15.0,
+   "focal_prior": [
+    15.0,
+    0.05
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      1040,
+      602
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "TCONE": {
+     "pixel": [
+      155,
+      602
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "MAST": {
+     "pixel": [
+      622,
+      500
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WSFOOT": {
+     "pixel": [
+      825,
+      535
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RH_BOT": {
+     "pixel": [
+      239,
+      567
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HT_LE_R": {
+     "pixel": [
+      381,
+      583
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "SLOT_T_R": {
+     "pixel": [
+      862,
+      546
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "RAIL_F_R": {
+     "pixel": [
+      788,
+      545
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "HOOD_RB_R": {
+     "pixel": [
+      706,
+      546
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "id": "oni232-zeke1-front",
+   "size": [
+    1200,
+    732
+   ],
+   "page_url": "https://www.ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/img/Zeke-1.jpg",
+   "credit": "US Navy ONI 232, August 1943",
+   "identity": "Recognition views of Zeke; appears to be a scale model or retouched image, not a measured drawing",
+   "sha256": "60dc6af0974976fe70104fb4a9b5a216fc016253f233b8b16ffc3028c383452f",
+   "direction": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "focal_start": 15.0,
+   "focal_prior": [
+    15.0,
+    0.05
+   ],
+   "picks": {
+    "SPIN": {
+     "pixel": [
+      593,
+      202
+     ],
+     "weight": [
+      1.5,
+      1.5
+     ]
+    },
+    "WTIP_L": {
+     "pixel": [
+      1173,
+      187
+     ],
+     "weight": [
+      1.5,
+      1.5
+     ]
+    },
+    "HTIP_L": {
+     "pixel": [
+      822,
+      189
+     ],
+     "weight": [
+      1.5,
+      1.5
+     ]
+    },
+    "HTIP_R": {
+     "pixel": [
+      367,
+      191
+     ],
+     "weight": [
+      1.5,
+      1.5
+     ]
+    },
+    "GUN_LE_L": {
+     "pixel": [
+      782,
+      229
+     ],
+     "weight": [
+      1.5,
+      1.5
+     ]
+    },
+    "WLE_L": {
+     "pixel": [
+      650,
+      238
+     ],
+     "weight": [
+      5,
+      4
+     ]
+    }
+   }
+  }
+ ]
+}

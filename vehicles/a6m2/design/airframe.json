@@ -1,0 +1,257 @@
+{
+ "airframe": {
+  "construction_number": "4593",
+  "type": "A6M2 Model 21",
+  "original_state": "tail code DI-108, light finish, black cowling, before 4 June 1942",
+  "repaired_state": "US test aircraft from September 1942; keep separate from the original state"
+ },
+ "dimensions": {
+  "span": {
+   "value": 12.0,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "wing_area": {
+   "value": 22.44,
+   "unit": "m2",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "height": {
+   "value": 3.53,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "length_secondary": {
+   "value": 9.05,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "length_oni": {
+   "value": 9.22,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "oni-232"
+    ]
+   },
+   "note": "printed as 30 ft 3 in"
+  },
+  "aileron_span": {
+   "value": 3.302,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "130 in"
+  },
+  "aileron_chord_inboard": {
+   "value": 0.419,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "16.5 in"
+  },
+  "aileron_chord_outboard": {
+   "value": 0.203,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "8 in"
+  },
+  "tail_half_span": {
+   "value": 2.03,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "about 6 ft 8 in each side"
+  },
+  "tail_root_chord": {
+   "value": 1.448,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "4 ft 9 in"
+  }
+ },
+ "wing_ribs": [
+  {
+   "y_m": 0.125,
+   "chord_m": 2.58816,
+   "thickness_m": 0.3692,
+   "incidence_deg": 2.0,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  {
+   "y_m": 2.475,
+   "chord_m": 2.03571,
+   "thickness_m": 0.28934,
+   "incidence_deg": 2.0,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  {
+   "y_m": 3.825,
+   "chord_m": 1.60081,
+   "thickness_m": 0.17794,
+   "incidence_deg": 0.0,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  {
+   "y_m": 4.875,
+   "chord_m": 1.2722,
+   "thickness_m": 0.11472,
+   "incidence_deg": -0.5,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  }
+ ],
+ "mass": {
+  "empty": {
+   "value": 1754,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "normal_gross": {
+   "value": 2421,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "overload": {
+   "value": 2757,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "empty_ttt8": {
+   "value": 1715,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   }
+  },
+  "gross_ttt8": {
+   "value": 2365.3,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   }
+  }
+ },
+ "engine": {
+  "takeoff_power": {
+   "value": 940,
+   "unit": "PS",
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   },
+   "note": "2,550 rpm, +250 mmHg"
+  },
+  "rated_power": {
+   "value": 950,
+   "unit": "PS",
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   },
+   "note": "2,500 rpm, +150 mmHg at 4,200 m"
+  },
+  "reduction": {
+   "value": 0.6875,
+   "unit": null,
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   }
+  }
+ },
+ "speed_tests": [
+  {
+   "mph": 326,
+   "altitude_ft": 16000,
+   "note": "Informational Intelligence Summary 85, repaired c/n 4593"
+  },
+  {
+   "mph": 335,
+   "altitude_ft": 16000,
+   "note": "BuAer memo 19 October 1942, later revised"
+  }
+ ],
+ "speed_tests_basis": {
+  "sourced": [
+   "dunn-zero"
+  ]
+ },
+ "unknown": [
+  "propeller diameter",
+  "dihedral as a printed figure",
+  "test weights for the speed runs",
+  "tail areas"
+ ],
+ "conflicts": [
+  "Length: 9.05 m printed, 9.22 m printed, 9.41 m solved from photographs. Unresolved; the repaired aircraft may carry a different spinner.",
+  "Rib table taper changes slope outboard of y = 2.475 m; check against photographs before lofting."
+ ]
+}

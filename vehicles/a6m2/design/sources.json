@@ -1,0 +1,31 @@
+{
+ "jawiki-zero": {
+  "document": "Japanese Wikipedia, Zero fighter article, citing Nozawa 1981 p.189 and others",
+  "tier": "secondary",
+  "url": "https://ja.wikipedia.org/wiki/零式艦上戦闘機"
+ },
+ "jawiki-sakae": {
+  "document": "Japanese Wikipedia, Sakae engine article",
+  "tier": "secondary",
+  "url": "https://ja.wikipedia.org/wiki/栄_(エンジン)"
+ },
+ "ttt-8": {
+  "document": "US Army Tactical and Technical Trends No. 8, Zero fighter article",
+  "tier": "secondary",
+  "url": "https://www.lonesentry.com/articles/ttt08/zero-fighter.html"
+ },
+ "oni-232": {
+  "document": "US Navy ONI 232, recognition views of Zeke, August 1943",
+  "tier": "drawing",
+  "url": "https://www.ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/"
+ },
+ "dunn-zero": {
+  "document": "R. L. Dunn, Zero performance, reporting Informational Intelligence Summary 85 and other tests",
+  "tier": "secondary",
+  "url": "https://www.warbirdforum.com/zerodunn.htm"
+ },
+ "photo-solution": {
+  "document": "design/photo_solution.json, joint solve of the listed photographs",
+  "tier": "photograph"
+ }
+}
