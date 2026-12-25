@@ -141,14 +141,16 @@ def main_gear(side):
     """Leg, wheel, covers and inner door for one side; all swing inboard on gear_position."""
     word, out = ("Right" if side > 0 else "Left"), []
     pivot, (axis, angle, _) = world(*PIVOT), stowage()
-    make = lambda name, material: out.append(Part(f"Gear/{word}{name}", "cabin_exterior", material)) or out[-1]
+    make = lambda name, material, role="cabin_exterior": out.append(Part(f"Gear/{word}{name}", role, material)) or out[-1]
     x, s, z = AXLE
     knee = tuple(a + (b - a) * 0.68 for a, b in zip(PIVOT, (x - 0.13, s, z)))
     leg = make("Leg", "Metal")
     tube(leg, pivot, world(*knee), 0.048)
     tube(leg, world(*knee), world(x - 0.13, s, z), 0.034)
     tube(leg, world(x - 0.13, s, z), world(x + 0.05, s, z), 0.030)
-    tyre, hub = make("Tyre", "Rubber"), make("Hub", "Metal")
+    rolling = f"wheel_{word.lower()}"  # the loader spins this role about its own axle, then retracts it
+    tyre, hub = make("Tyre", "Rubber", rolling), make("Hub", "Metal", rolling)
+    tyre.at = hub.at = world(x, s, z)
     tyre.grid(wheel_ring(x, s, z, TYRE_R, TYRE_W))
     tube(hub, world(x - 0.05, s, z), world(x + 0.05, s, z), TYRE_R * 0.56, count=28)
     lowered = lambda p: turn(p, pivot, axis, -angle)
@@ -167,6 +169,8 @@ def main_gear(side):
     if side < 0:  # mirror the right-hand gear
         for part in out:
             part.v, part.t = [(-a, b, c) for a, b, c in part.v], [t[::-1] for t in part.t]
+            if hasattr(part, "at"):
+                part.at = (-part.at[0], *part.at[1:])
             part.joints = [(name, (-o[0], o[1], o[2]), (a[0], -a[1], -a[2]), rate, rest, slides) for name, o, a, rate, rest, slides in part.joints]
     return out
 
@@ -174,22 +178,24 @@ def main_gear(side):
 def tail_gear():
     """Retracting tail wheel in its canvas boot, and the arrestor hook. Stations are photo langley and gpn, scaled to 9.05 m."""
     pivot, axle = world(0, 8.20, -0.09), (8.592, -0.352)
-    fork, tyre = Part("Gear/TailFork", "cabin_exterior", "Metal"), Part("Gear/TailTyre", "cabin_exterior", "Rubber")
+    fork, tyre = Part("Gear/TailFork", "cabin_exterior", "Metal"), Part("Gear/TailTyre", "nose_wheel", "Rubber")  # the flight model lists the tail wheel as unit 0
     tube(fork, pivot, world(0.0, axle[0] - 0.10, axle[1] + 0.075), 0.034, 0.028)
     tube(fork, world(0.0, axle[0] - 0.05, -0.16), world(0.0, axle[0] - 0.06, axle[1] + 0.085), 0.018)
     for side in (1, -1):
         tube(fork, world(side * 0.02, axle[0] - 0.12, axle[1] + 0.085), world(side * 0.048, *axle), 0.013)
     tube(fork, world(-0.055, *axle), world(0.055, *axle), 0.014)
     tyre.grid(wheel_ring(0, *axle, 0.076, 0.07))  # TTT 8: about 6 in solid tyre
+    tyre.at = world(0, *axle)
     boot, rows = Part("Gear/TailBoot", "cabin_exterior", "Canvas"), []
     for s, low, half in ((8.19, -0.150, 0.045), (8.28, -0.180, 0.060), (8.40, -0.200, 0.062), (8.51, -0.216, 0.055), (8.60, -0.150, 0.050), (8.69, -0.055, 0.030)):
         rows.append([world(half * math.cos(a), s, -0.03 + (low + 0.03) * max(0.0, math.sin(a)) + (0.02 if math.sin(a) < 0 else 0.0)) for a in (2 * math.pi * (i % 20) / 20 for i in range(21))])
     boot.solid(rows)  # widths ESTIMATE
     for part in (fork, tyre):
         part.joints = [("gear_position", pivot, (1, 0, 0), math.radians(38), 1.0, False)]
-    hook = Part("Gear/ArrestorHook", "cabin_exterior", "Metal")  # photo tip; no loader channel lowers it yet
+    hook = Part("Gear/ArrestorHook", "cabin_exterior", "Metal")  # photo tip
     tube(hook, world(0, 7.05, -0.325), world(0, 7.93, -0.215), 0.016)
     tube(hook, world(0, 7.93, -0.215), world(0, 7.99, -0.26), 0.022, 0.012)
+    hook.joints = [("door_7", world(0, 7.05, -0.325), (1, 0, 0), math.radians(50), 0.0, False)]  # lowered angle ESTIMATE
     return [fork, tyre, boot, hook]
 
 

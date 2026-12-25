@@ -99,7 +99,7 @@ def engine():
 
 def flap_part(name, angles, material):
     """One hinged cowl flap swung out from its closed place."""
-    part, chord, swing = Part(name, "nose_cowling", material), FLAP_TAIL - FLAP_HINGE - 0.002, math.radians(FLAP_OPEN)
+    part, chord, swing = Part(name, "cabin_exterior", material), FLAP_TAIL - FLAP_HINGE - 0.002, math.radians(FLAP_OPEN)
 
     def place(t, degrees, depth):
         at, close = skin(FLAP_HINGE + 0.002, degrees, 0.0, 0.0), skin(FLAP_HINGE + 0.002, degrees + 0.1, 0.0, 0.0)
@@ -110,6 +110,12 @@ def flap_part(name, angles, material):
 
     grid = lambda depth: [[place(t, a, depth) for a in angles] for t in (0.0, 0.33, 0.66, 1.0)]
     slab(part, grid(0.0), grid(0.006))
+    middle = (angles[0] + angles[-1]) / 2
+    at, close = skin(FLAP_HINGE + 0.002, middle, 0.0, 0.0), skin(FLAP_HINGE + 0.002, middle + 0.1, 0.0, 0.0)
+    n = (at[2] - close[2], close[0] - at[0])
+    size = math.hypot(*n)
+    axis = (-n[1] / size, 0.0, n[0] / size)  # aft crossed with outward: positive turns open
+    part.joints = [("door_1", at, axis, swing, 1.0, False)]
     return part
 
 

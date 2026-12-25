@@ -1,0 +1,139 @@
+{
+ "values": {
+  "wing area, span": {
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "empty weight 1,754 kg, normal gross 2,421 kg": {
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "test weight 5,555 lb": {
+   "basis": {
+    "sourced": [
+     "iis-85"
+    ]
+   }
+  },
+  "fuel, 62 of 145 L fuselage and 380 L wings": {
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   },
+   "note": "iis-85 prints 54 US gal in each wing and 37 US gal in the fuselage, about 7 % more in the wings"
+  },
+  "pilot, ammunition and other load; load stations": {
+   "basis": "estimated",
+   "note": "the last item is the difference to the normal gross"
+  },
+  "inertia": {
+   "basis": "estimated",
+   "note": "radii of gyration 0.25, 0.38 and 0.39 on empty weight"
+  },
+  "centre of gravity, 27 % of the mean chord": {
+   "basis": "estimated"
+  },
+  "engine size, compression ratio, ratings and reduction": {
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   }
+  },
+  "blower heating, 158 degR at 2,500 rpm": {
+   "basis": "derived",
+   "note": "pressure ratio 2.0 at the rated altitude and an assumed efficiency of 0.65"
+  },
+  "bsfc 0.3631": {
+   "basis": "fitted",
+   "note": "to 950 PS at 4,200 m, 2,500 rpm, +150 mmHg; take-off power then comes out at 937 hp against 927 printed, not fitted"
+  },
+  "ram air factor 0.50": {
+   "basis": "fitted",
+   "note": "so that 35 inHg fails at the tested critical altitude of 16,000 ft"
+  },
+  "CD0 0.0195": {
+   "basis": "fitted",
+   "note": "one value over the seven tested level speeds"
+  },
+  "lift peaks 1.50 and 1.92": {
+   "basis": "fitted",
+   "note": "to the two power-off stalls"
+  },
+  "Oswald factor 0.80, volumetric efficiency 0.86": {
+   "basis": "assumed"
+  },
+  "propeller": {
+   "basis": "assumed",
+   "note": "see sumitomo_hamilton_3b.json"
+  },
+  "flap travel 60 degrees, flap and gear drag, flap and gear times": {
+   "basis": "estimated"
+  },
+  "stability and control derivatives": {
+   "basis": "estimated",
+   "note": "strip theory on the drawn tail outlines; no flying qualities report was found"
+  },
+  "aileron share against dynamic pressure": {
+   "basis": "estimated",
+   "note": "shape follows iis-85 p. 4: manoeuvrable to 300 mph indicated, above which it is virtually impossible to reverse a turn; no stick forces are published there"
+  },
+  "position error": {
+   "basis": "assumed",
+   "note": "zero"
+  },
+  "propeller inertia 40 slug ft2": {
+   "basis": "assumed",
+   "note": "a numerical floor, not a property: the estimate is about 14, at which JSBSim's running start stops the engine"
+  },
+  "propeller wash on the tail, 0.8 of the far wake speed": {
+   "basis": "estimated",
+   "note": "acts on elevator, rudder and yaw damping. Without it the rudder is dead at low speed and the take-off run turns round, against iis-85 p. 5, no tendency to ground loop"
+  }
+ },
+ "not_modelled": [
+  "The engine cutting out under negative acceleration (iis-85 p. 2)",
+  "Different power-on stalling speeds, 74 and 61 mph (iis-85 p. 6): the test tool flies power-off stalls only",
+  "Reported tail flutter at 313 mph indicated (iis-85 p. 5)"
+ ],
+ "conflicts": [
+  "Climb: the model climbs 474 ft/min faster than the tested 2,380 ft/min at 15,000 ft and 362 faster than 1,810 ft/min at 20,000 ft, while the level speeds at those heights, the sea level climb and the 30,000 ft climb agree. One power and one drag cannot give both. Open cowl flaps, a lower engine speed or another climbing speed in the test could explain it; the report states none of them. Nothing was tuned to hide it.",
+  "The Japanese type table gives 7 min 27 s to 6,000 m at 2,421 kg, a mean of 2,640 ft/min."
+ ],
+ "ground_and_roll_check": {
+  "note": "one scripted flight with a temporary program, normal gross, no wind; no published figure was found to compare",
+  "parked_pitch_deg": 11.3,
+  "ground_run_ft": 844,
+  "lift_off_kcas": 84,
+  "distance_to_50_ft_ft": 1917,
+  "roll_rate_deg_s_left_right": {
+   "126 kcas": [
+    59,
+    46
+   ],
+   "157 kcas": [
+    73,
+    63
+   ],
+   "189 kcas": [
+    88,
+    80
+   ],
+   "239 kcas": [
+    68,
+    61
+   ],
+   "272 kcas": [
+    44,
+    37
+   ]
+  }
+ }
+}

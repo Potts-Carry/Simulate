@@ -4,7 +4,7 @@
   "type": "A6M2 Model 21",
   "original_state": "tail code DI-108, light finish, black cowling, before 4 June 1942",
   "repaired_state": "US test aircraft from September 1942; keep separate from the original state",
-  "test_report": "Informational Intelligence Summary No. 85, December 1942, revised March 1943, as identified by Dunn. An earlier brief named No. 59; no Zero content was found for 59. The report itself has not been read here."
+  "test_report": "Informational Intelligence Summary No. 85, December 1942, read from the scan (iis-85). Its starred critical altitude reads 16,000 ft in the scan; the Wikisource transcription prints 15,000 ft."
  },
  "dimensions": {
   "span": {
@@ -195,6 +195,16 @@
      "ttt-8"
     ]
    }
+  },
+  "test_full_military_load": {
+   "value": 2519.7,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "iis-85"
+    ]
+   },
+   "note": "5,555 lb"
   }
  },
  "engine": {
@@ -230,25 +240,43 @@
  },
  "speed_tests": [
   {
-   "mph": 326,
-   "altitude_ft": 16000,
-   "note": "Informational Intelligence Summary 85, repaired c/n 4593"
+   "mph": 270,
+   "altitude_ft": 0
   },
   {
-   "mph": 335,
-   "altitude_ft": 16000,
-   "note": "BuAer memo 19 October 1942, later revised"
+   "mph": 287,
+   "altitude_ft": 5000
+  },
+  {
+   "mph": 305,
+   "altitude_ft": 10000
+  },
+  {
+   "mph": 326,
+   "altitude_ft": 16000
+  },
+  {
+   "mph": 321.5,
+   "altitude_ft": 20000
+  },
+  {
+   "mph": 315,
+   "altitude_ft": 25000
+  },
+  {
+   "mph": 306,
+   "altitude_ft": 30000
   }
  ],
  "speed_tests_basis": {
   "sourced": [
-   "dunn-zero"
+   "iis-85"
   ]
  },
  "unknown": [
-  "propeller diameter",
+  "propeller diameter from a primary document: two secondary listings give 2.90 m (9 ft 6 in)",
   "dihedral as a printed figure",
-  "test weights for the speed runs",
+  "weight, engine speed and climbing speed used in the San Diego runs: the report gives only a full military load of 5,555 lb",
   "tail areas",
   "wheel track as a printed figure",
   "what the printed length and wing area include",
@@ -269,8 +297,7 @@
   "Main wheel, a fault of the comparison: with the tail down the tyre meets the ground 60 mm aft of its axle line. Measured at the contact point the error is 15 mm out, 8 mm along and 26 mm up."
  ],
  "loader_changes_needed": [
-  "No control channel for folding wing tips, cowl flaps or arrestor hook; they are separate hinged meshes. The cowl flaps are drawn 40 degrees open, as on the ground at Langley.",
-  "Main wheels carried by the retraction joints cannot also spin."
+  "optional: the loader stops drawing wheels once a leg is stowed (usd_aircraft/gear.rs, gear_part_stowed). The stowed tail tyre stands about 3 cm below the hull here and so disappears in flight"
  ],
  "exterior_estimates": [
   "propeller blade chord and twist",
@@ -285,7 +312,8 @@
   "panel joint width as drawn, 5 mm",
   "port side of fuselage, canopy and fin mirrored from starboard photographs",
   "all paint colours, because every photograph used is monochrome",
-  "propeller and spinner colour of the captured scheme"
+  "propeller and spinner colour of the captured scheme",
+  "the drawn wheels carry the parked load; the flight model compresses them again by about 27 mm, so it parks that much low"
  ],
  "livery_omissions": [
   "tail code DI-108: its colour cannot be read from a monochrome print, so it is not drawn",
@@ -293,5 +321,27 @@
   "wing walkway and fold markings",
   "US serial or station lettering",
   "paint wear and exhaust stains"
- ]
+ ],
+ "speed_test_conflict": {
+  "mph": 335,
+  "altitude_ft": 16000,
+  "note": "BuAer memo 19 October 1942, later revised",
+  "basis": {
+   "sourced": [
+    "dunn-zero"
+   ]
+  }
+ },
+ "movement": {
+  "doors": {
+   "0": "folding wing tips",
+   "1": "cowl flaps",
+   "7": "arrestor hook"
+  },
+  "note": "Doors follow systems/door[n]/pos-norm in the flight model. Main and tail wheels spin about their own axles and retract with the gear. The simulator has no pilot input for tips, cowl flaps or hook yet; they answer systems/wing-fold-cmd-norm and systems/hook-cmd-norm, and the cowl flaps open while the wheels carry weight, which is ASSUMED.",
+  "estimates": [
+   "fold hinge on the crest of the wing, 90 degrees",
+   "hook lowered 50 degrees"
+  ]
+ }
 }

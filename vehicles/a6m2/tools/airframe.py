@@ -111,11 +111,16 @@ def mesh(part, name, pad):
         if part.role == "rudder":
             axis = unit([q - p for p, q in zip(*part.hinge)])
             lines.append(f"custom double3 sim:hingeAxis = {triple(axis, 6)}")
+    joints = part.joints
+    if hasattr(part, "at"):
+        shift = lambda p: tuple(a - b for a, b in zip(p, part.at))
+        points, joints = [shift(p) for p in points], [(c, shift(o), *rest) for c, o, *rest in joints]
+        lines += [f"double3 xformOp:translate = {triple(part.at, 5)}", 'uniform token[] xformOpOrder = ["xformOp:translate"]']
     material = part.mat
     lines += [f'custom token sim:partRole = "{part.role}"', f"rel material:binding = </A6M2/Materials/Mat{material}>"]
     if getattr(part, "pixels", None):
         lines.append("custom int2 sim:liveScreen = ({}, {})".format(*part.pixels))
-    for i, (channel, origin, axis, per_unit, *rest) in enumerate(part.joints):
+    for i, (channel, origin, axis, per_unit, *rest) in enumerate(joints):
         at_rest, slides = (rest + [1.0, False])[:2] if not rest else (rest[0], rest[1])
         c = f"sim:control{i}"
         lines += [f'custom token {c}:channel = "{channel}"', f"custom double3 {c}:origin = {triple(origin, 5)}",
@@ -191,6 +196,8 @@ def split_paint(parts):
             piece.t = [t for i, t in enumerate(part.t) if part.zone.get(i, part.mat) == material]
             if hasattr(part, "hinge"):
                 piece.hinge = part.hinge
+            if hasattr(part, "at"):
+                piece.at = part.at
             out.append(piece)
     return out
 

@@ -1,0 +1,32 @@
+{
+  "card": "performance/poh_benchmarks.json (Informational Intelligence Summary No. 85, December 1942)",
+  "status": "failing",
+  "passing": [
+    "stall_clean_power_off",
+    "stall_gear_flaps_down_power_off",
+    "climb_sea_level",
+    "climb_30000ft",
+    "speed_sea_level",
+    "speed_5000ft",
+    "speed_10000ft",
+    "speed_16000ft",
+    "speed_20000ft",
+    "speed_25000ft",
+    "speed_30000ft"
+  ],
+  "failing": [
+    "climb_15000ft",
+    "climb_20000ft"
+  ],
+  "failing_checks": [
+    "climb_15000ft: +474 ft/min against a 350 ft/min tolerance",
+    "climb_20000ft: +362 ft/min against a 350 ft/min tolerance"
+  ],
+  "known_table_steps": [],
+  "residuals": {
+    "stall_kcas_rmse_kt": 0.36,
+    "climb_rmse_fpm": 298.9,
+    "cruise_rmse_ktas": 5.86
+  },
+  "note": "The stalls and the seven speeds are not independent evidence: the lift peaks and the drag were fitted to them. The climbs were not fitted. No regression test compares this record yet. See design/flight_model.json."
+}

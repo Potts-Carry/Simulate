@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <description>Mitsubishi A6M2 Model 21, c/n 4593</description>
+    <author>Simulate Reference Flight Dynamics</author>
+    <status>beta</status>
+    <flight-model>jsb</flight-model>
+    <aero>fdm/a6m2</aero>
+    <variant-of>a6m2</variant-of>
+    <model>
+      <livery>
+        <file type="string">us_test</file>
+      </livery>
+    </model>
+    <flaps>
+      <setting>0.000</setting>
+      <setting>1.000</setting>
+    </flaps>
+  </sim>
+</PropertyList>

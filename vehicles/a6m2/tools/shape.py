@@ -273,9 +273,11 @@ def wing(side):
     in_well = lambda i: inner < (abs(rows[i][0][0]) + abs(rows[min(i + 1, len(rows) - 1)][0][0])) / 2 < outer
     panel.solid(rows, flip, lambda i, j: "Interior" if 52 <= j <= 65 and in_well(i) else ("SkinLower" if j >= 40 else None))
     parts.append(panel)
-    tip = Part(f"Wing/{word}FoldingTip", "wing_structure", "Skin")  # no loader channel folds it yet
+    tip = Part(f"Wing/{word}FoldingTip", "wing_hardware", "Skin")
     a, b = AILERON[1] + 0.004, 5.998
     tip.solid([section(a + (b - a) * math.sin(math.pi / 2 * i / 14), side) for i in range(15)], flip, lambda i, j: "SkinLower" if j >= 16 else None)
+    crest = max(section(a, side), key=lambda p: p[2])
+    tip.joints = [("door_0", crest, (0, -side, 0), math.pi / 2, 0.0, False)]  # hinge on the crest and upright angle ESTIMATE
     parts.append(tip)
     for label, (a, b) in (("Flap", FLAP), ("Aileron", AILERON)):
         part = Part(f"Wing/{word}{label}", f"{label.lower()}_{word.lower()}", "Skin")
@@ -348,7 +350,7 @@ def fin():
     hinge, horn, step = 8.12, 7.98, 1.45  # photo solve times 9.05 / 9.131: hinge, horn balance front and its foot
     fixed, moving = Part("Tail/Fin", "cabin_exterior", "Skin"), Part("Tail/Rudder", "rudder", "Skin")
     fixed_rows, moving_rows = [], []
-    levels = sorted([0.30 + (peak[1] - 0.012 - 0.30) * i / 24 for i in range(25)] + [step - 1e-4, step + 1e-4, 0.358])
+    levels = sorted([0.30 + (peak[1] - 0.012 - 0.30) * i / 24 for i in range(25)] + [step - 2e-5, step + 2e-5, 0.358])
     for z in levels:
         cut = horn if z > step else hinge
         lead, trail = lerp(front, z), lerp(back, z)

@@ -1,0 +1,58 @@
+{
+  "type_designator": "A6M2",
+  "reference_document": "ASSUMED zero position error: no pitot-static calibration of an A6M2 was found.",
+  "curves": [
+    {
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 60.0,
+          "kcas": 60.0
+        },
+        {
+          "kias": 100.0,
+          "kcas": 100.0
+        },
+        {
+          "kias": 200.0,
+          "kcas": 200.0
+        },
+        {
+          "kias": 300.0,
+          "kcas": 300.0
+        },
+        {
+          "kias": 360.0,
+          "kcas": 360.0
+        }
+      ]
+    },
+    {
+      "flap_deg": 60.0,
+      "flap_norm": 1.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 60.0,
+          "kcas": 60.0
+        },
+        {
+          "kias": 100.0,
+          "kcas": 100.0
+        },
+        {
+          "kias": 200.0,
+          "kcas": 200.0
+        }
+      ]
+    }
+  ]
+}

@@ -33,5 +33,11 @@
   "tier": "secondary",
   "url": "https://ntrs.nasa.gov/citations/19990021535",
   "sha256": "639e1d0985e155d7b59e78f51e6c4382cfd8cd08b4fceacfea5a7b87e272b495"
+ },
+ "iis-85": {
+  "document": "US Army Air Forces Intelligence Service, Informational Intelligence Summary No. 85, Flight Characteristics of the Japanese Zero Fighter, December 1942, 11-page scan, public domain",
+  "tier": "test_report",
+  "url": "https://commons.wikimedia.org/wiki/File:Informational_Intelligence_Summary_No._85.pdf",
+  "sha256": "ee2df9aca3e2337158d24e3b9c0d1a9dc257afe49a1ac86617d3c0d85efd98b4"
  }
 }
