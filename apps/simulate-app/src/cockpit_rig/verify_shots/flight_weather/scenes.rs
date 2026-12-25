@@ -433,6 +433,15 @@ pub(super) const VIEWS: &[View] = &[
         sun_deg: [53.0, 32.0],
         ..CLOUDS
     },
+    // 270 km south-west of the eye and 160 km from the outer edge of the storm.
+    View {
+        name: "hurricane-far",
+        location: [36.385, -75.78, 10_000.0],
+        heading_deg: 45.0,
+        depression_deg: 0.0,
+        sun_deg: [150.0, 38.0],
+        ..CLOUDS
+    },
     View {
         name: "hurricane-orbit",
         location: [38.92, -75.20, 205_000.0],

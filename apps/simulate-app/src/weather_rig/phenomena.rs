@@ -186,8 +186,17 @@ impl super::WeatherRig {
     }
 }
 
-/// Extracts observer-relative 3D thunderstorm towers (`<= 95 km`) and the nearest hurricane
-/// eyewall volume (within 60 km of its outer edge) from [`WeatherWorld::phenomena`].
+/// Farthest thunderstorm to draw. Beyond this its anvil is a faint sliver on the horizon,
+/// even from an airliner. The cloud shader looks a little farther.
+const CELL_SIGHT_M: f64 = 400_000.0;
+/// The same for a hurricane, measured from its outer edge.
+const CYCLONE_SIGHT_M: f64 = 260_000.0;
+/// Lightning lights the scene around the viewer at full strength up to the first distance
+/// and not at all from the second.
+const FLASH_REACH_M: [f64; 2] = [95_000.0, 160_000.0];
+
+/// Extracts observer-relative 3D thunderstorm towers and the nearest hurricane eyewall volume
+/// that can stand above the horizon from [`WeatherWorld::phenomena`].
 #[must_use]
 pub(super) fn extract_visual_phenomena(
     world: &WeatherWorld,
@@ -247,9 +256,11 @@ fn cell_visual(
 ) -> Option<(f64, StormCellVisual)> {
     let (dn, de) = c.offset_ne_m(pos, utc);
     let dist = de.hypot(dn);
-    if dist > 95_000.0 {
+    if dist > CELL_SIGHT_M {
         return None;
     }
+    let [full, none] = FLASH_REACH_M;
+    let flash = ((none - dist) / (none - full)).clamp(0.0, 1.0) as f32;
     let [north, east, _] = c.velocity_ned_m_s;
     let vel_mag = east.hypot(north);
     let anvil_dir = if vel_mag > 0.5 {
@@ -267,10 +278,8 @@ fn cell_visual(
             core_radius_m: c.core_radius_m as f32,
             anvil_radius_m: (c.core_radius_m * 2.35) as f32,
             precip_shaft_intensity: ((c.peak_precip_mm_h / 45.0) as f32).clamp(0.25, 1.0),
-            lightning_glow: WeatherWorld::lightning_pulse(
-                c.lightning_flash_rate_per_min,
-                flash_utc,
-            ),
+            lightning_glow: flash
+                * WeatherWorld::lightning_pulse(c.lightning_flash_rate_per_min, flash_utc),
             lightning_seed: WeatherWorld::lightning_seed(flash_utc),
             anvil_dir_en: anvil_dir,
         },
@@ -285,7 +294,7 @@ fn cyclone_visual(
     let [north, east, _] = tc.motion_ned_m_s;
     let (dn, de) = tc.offset_ne_m(pos, utc);
     let dist = de.hypot(dn);
-    if dist > tc.outer_radius_m + 60_000.0 {
+    if dist > tc.outer_radius_m + CYCLONE_SIGHT_M {
         return None;
     }
     Some((

@@ -165,7 +165,7 @@ fn cloud_footprint_radius(height: f32, slope: f32, roughness: f32) -> f32 {
 fn reflected_cover(p: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
     if (u_atmo.field.up.w < 0.5) { return 0.0; }
     let z = cloud_height(p);
-    if (u_atmo.field.vortex.x > 0.0 || u_atmo.field.north.w > 0.0) {
+    if (storm_top_nearby() > 0.0) {
         let h = mix(u_atmo.cloud_params.y, u_atmo.cloud_params.z, 0.35) - z;
         let blur = smoothstep(150.0, 4200.0, cloud_footprint_radius(h, dir.z, roughness));
         return mix(1.0 - field_shadow(p, dir), draw.weather.z, blur);
