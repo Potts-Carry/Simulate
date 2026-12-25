@@ -339,7 +339,10 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     // Where the clouds end, their light in the air must end too, or a deck of fog would meet
     // the sky in a hard line.
     let lit_air = light.glow_air * (1.0 - cyclone) * (1.0 - smoothstep(30000.0, 80000.0, distance));
-    let air = mix(light.far_air, near_air, smoothstep(0.03, 0.62, fade)) + lit_air;
+    // A storm far beyond the decks stands behind more air than haze. Level sightlines that
+    // long end in the pale strip of sky at the horizon, and its foot must sink into it.
+    let beyond = smoothstep(90000.0, 180000.0, distance) * smoothstep(-0.22, -0.12, p.z / max(distance, 1.0));
+    let air = mix(light.far_air, near_air, smoothstep(0.03, 0.62, fade) * (1.0 - beyond)) + lit_air;
     return vec4<f32>(mix(air, source, clarity), flash * fade);
 }
 
