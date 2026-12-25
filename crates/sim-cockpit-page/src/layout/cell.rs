@@ -34,7 +34,7 @@ pub(crate) enum Look {
     Handle,
     /// A dial that is turned from place to place.
     Dial,
-    /// A knob that is turned through a range.
+    /// A knob that is turned through a range, or without an end.
     Turn,
     /// A lever or a handle that slides through a range.
     Slide,
@@ -67,9 +67,10 @@ pub(crate) enum Act {
     Slide,
     /// Rolls the control through its range by moving up and down.
     Roll,
-    /// Turns the control through its range by moving right or up, left or down.
+    /// Turns the control through its range, or on without an end, by moving right or up,
+    /// left or down.
     Turn,
-    /// Turns the control one place, or a small part of its range, up or down.
+    /// Turns the control one place, one step, or a small part of its range, up or down.
     Step {
         /// To the next place, and not to the one before.
         up: bool,
@@ -121,8 +122,8 @@ pub(crate) struct Cell {
     pub(crate) zones: Vec<Zone>,
 }
 
-/// How `control` looks: by its kind, and by whether it moves at all, in detents or through
-/// a range.
+/// How `control` looks: by its kind, and by whether it moves at all, in detents, through a
+/// range or without an end.
 pub(crate) fn look_of(control: &Control) -> Look {
     use ControlKind::{Breaker, Button, Handle, Knob, Lever, Opening, Rotary, Toggle, Wheel};
     match (&control.travel, control.kind) {
@@ -134,6 +135,7 @@ pub(crate) fn look_of(control: &Control) -> Look {
         (Travel::Detents { places, .. }, Breaker) if places.len() == 2 => Look::Breaker,
         (Travel::Detents { .. }, Toggle | Opening | Breaker) => Look::Switch,
         (Travel::Range { .. }, Knob | Rotary | Button) => Look::Turn,
+        (Travel::Endless, _) => Look::Turn,
         (Travel::Range { .. }, Wheel) => Look::Wheel,
         (Travel::Range { .. }, Toggle | Lever | Handle | Breaker | Opening) => Look::Slide,
     }

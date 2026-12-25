@@ -18,18 +18,22 @@ pub enum Place {
     Detent(u8),
     /// At this value of its range.
     At(f64),
+    /// This many steps from where the flight began with it, clockwise for a positive
+    /// number: a knob without ends. Steps one way and as many back are none.
+    Turned(i32),
     /// Where it always is: nothing moves.
     Fixed,
 }
 
 impl Place {
-    /// How far along its travel the place lies: the number of a detent, or the value of
-    /// a range. `None` for a control that does not move.
+    /// How far along its travel the place lies: the number of a detent, the value of a
+    /// range, or the steps a knob was turned. `None` for a control that does not move.
     #[must_use]
     pub fn along(self) -> Option<f64> {
         match self {
             Self::Detent(place) => Some(f64::from(place)),
             Self::At(value) => Some(value),
+            Self::Turned(steps) => Some(f64::from(steps)),
             Self::Fixed => None,
         }
     }
@@ -70,7 +74,7 @@ impl Positions {
     pub fn detent(&self, id: ControlId) -> Option<u8> {
         match self.standing(id)?.at {
             Place::Detent(place) => Some(place),
-            Place::At(_) | Place::Fixed => None,
+            Place::At(_) | Place::Turned(_) | Place::Fixed => None,
         }
     }
 
@@ -80,7 +84,17 @@ impl Positions {
     pub fn value(&self, id: ControlId) -> Option<f64> {
         match self.standing(id)?.at {
             Place::At(value) => Some(value),
-            Place::Detent(_) | Place::Fixed => None,
+            Place::Detent(_) | Place::Turned(_) | Place::Fixed => None,
+        }
+    }
+
+    /// How many steps the control at `id` was turned since the flight began, clockwise
+    /// for a positive number; `None` for a control that is no knob without ends.
+    #[must_use]
+    pub fn turned(&self, id: ControlId) -> Option<i32> {
+        match self.standing(id)?.at {
+            Place::Turned(steps) => Some(steps),
+            Place::Detent(_) | Place::At(_) | Place::Fixed => None,
         }
     }
 
@@ -115,9 +129,12 @@ pub enum Refused {
     /// It is an opening or a blank plate.
     #[error("nothing moves there")]
     NothingMoves,
-    /// A control with detents was asked to a value.
-    #[error("the control has detents and no range")]
+    /// A control without a range was asked to a value.
+    #[error("the control has no range")]
     NotARange,
+    /// A control that has ends was asked to turn by steps.
+    #[error("the control has ends and is not turned by steps")]
+    NotEndless,
     /// Its guard is shut and keeps it from this move.
     #[error("the guard of the control is shut")]
     GuardShut,
