@@ -248,6 +248,7 @@ struct PadProcedurePickerCard: View {
                 airport: airport,
                 charts: airport.map { controller.availablePlates(forAirport: $0) } ?? [],
                 isLibraryEmpty: controller.plateLibrary.isEmpty,
+                isOnMap: { controller.shownMapPlate($0) != nil },
                 onOpen: { openChart($0) },
                 onPin: { pin($0) }
             )
@@ -426,7 +427,9 @@ struct PadProcedurePickerCard: View {
     }
 
     private func pin(_ chart: ProcedurePlateDescriptor, of procedure: CifpProcedureSummary? = nil) {
-        if let pinned = pinned(chart, of: procedure) {
+        // The list of charts names no procedure; a chart on the map for one must not lose it.
+        let shown = procedure == nil ? controller.shownMapPlate(chart) : nil
+        if let pinned = shown ?? pinned(chart, of: procedure) {
             notice = .good("\(chart.title) is on the map.")
             onPinnedPlateToMap(pinned)
         } else {

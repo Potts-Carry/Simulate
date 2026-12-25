@@ -264,6 +264,12 @@ extension FlightDeckController {
         return pinPlateToMap(match)
     }
 
+    /// The plate on the map, when it is `descriptor` and has not been hidden among the layers.
+    public func shownMapPlate(_ descriptor: ProcedurePlateDescriptor) -> PinnedMapPlate? {
+        guard pinnedPlateVisible, let pinned = pinnedMapPlate, pinned.descriptor.id == descriptor.id else { return nil }
+        return pinned
+    }
+
     /// Removes any active procedure plate overlay from the moving map.
     public func clearPinnedMapPlate() {
         guard pinnedMapPlate != nil else { return }

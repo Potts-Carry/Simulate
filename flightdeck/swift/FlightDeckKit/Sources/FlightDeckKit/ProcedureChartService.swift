@@ -199,6 +199,7 @@ public struct ChartProviderRegistry: Equatable, Sendable {
 public struct ProcedurePlateDescriptor: Equatable, Identifiable, Sendable {
     public let id: String
     public let providerId: String
+    /// Short name of the provider as pilots know it, shown as the source of the chart.
     public let providerBadge: String
     public let airportIdent: String
     public let kind: ProcedurePlateKind

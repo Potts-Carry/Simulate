@@ -282,24 +282,21 @@ struct PadRoutePointInspector: View {
             let mapPlates = plates.filter(\.supportsMapOverlay)
             if !mapPlates.isEmpty {
                 Menu {
-                    ForEach(mapPlates) { plate in
-                        Button(plate.title) { pin(plate) }
+                    ForEach(mapPlates.groupedBySource()) { source in
+                        Section(source.name) {
+                            ForEach(source.charts) { plate in
+                                Button(plate.title) { pin(plate) }
+                            }
+                        }
                     }
                 } label: {
                     Label("Show on map", systemImage: "map")
                 }
             }
-            Section("Open") {
-                ForEach(plates) { plate in
-                    Button(plate.title) {
-                        onInspectPlate?(
-                            PresentedPlateRequest(
-                                descriptor: plate,
-                                procedure: nil,
-                                runwayTransitionIdent: nil,
-                                enrouteOrFeederTransitionIdent: nil
-                            )
-                        )
+            ForEach(plates.groupedBySource()) { source in
+                Section(source.name) {
+                    ForEach(source.charts) { plate in
+                        Button(plate.title) { open(plate) }
                     }
                 }
             }
@@ -308,6 +305,14 @@ struct PadRoutePointInspector: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Charts for \(waypoint.ident), \(plates.count)")
+    }
+
+    private func open(_ plate: ProcedurePlateDescriptor) {
+        onInspectPlate?(
+            PresentedPlateRequest(
+                descriptor: plate, procedure: nil, runwayTransitionIdent: nil, enrouteOrFeederTransitionIdent: nil
+            )
+        )
     }
 
     private func pin(_ plate: ProcedurePlateDescriptor) {
