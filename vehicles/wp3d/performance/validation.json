@@ -1,6 +1,6 @@
 {
   "card": "performance/poh_benchmarks.json (NASA 548-HDBK-0001 P-3B/Orion Airborne Laboratory Experimenter Handbook Tables 2-1/2-3/2-4 & NOAA OMAO WP-3D Orion Fact Sheet)",
-  "status": "passing",
+  "status": "partial",
   "passing": [
     "stall_clean_115000lb",
     "stall_landing_115000lb",
@@ -11,20 +11,23 @@
     "climb_20000ft_180kcas",
     "cruise_10000ft_hurricane_recon",
     "cruise_25000ft_high_altitude",
-    "cruise_15000ft_max_continuous",
+    "cruise_15000ft_max_continuous"
+  ],
+  "failing": [
     "takeoff_sl_115000lb_flaps18"
   ],
-  "failing": [],
-  "failing_checks": [],
+  "failing_checks": [
+    "wp3d_calibration_suite_runs_cleanly_within_tolerances"
+  ],
   "known_table_steps": [],
   "residuals": {
     "stall_kcas_rmse_kt": 0.55,
     "stall_kias_rmse_kt": 0.55,
-    "climb_rmse_fpm": 47.3,
-    "takeoff_ground_roll_ft": 3589.0,
-    "takeoff_total_50ft_ft": 4844.0,
-    "takeoff_liftoff_kcas": 131.7
+    "climb_rmse_fpm": 56.4,
+    "takeoff_ground_roll_ft": 4989.0,
+    "takeoff_total_50ft_ft": 6986.0,
+    "takeoff_liftoff_kcas": 128.7
   },
-  "note": "Verified 4-engine Allison T56-A-14 turboprop + Hamilton Standard 54H60-77 4-blade BEM propeller calibration package for Lockheed WP-3D Orion (N43RF / N42RF). Passes all 11 closed-loop sim-pack benchmarks (4 stalls, 3 climbs, 3 level cruises, 1 SL takeoff) plus 4-engine thrust and independent engine feathering tests in crates/sim-pack/tests/wp3d_flight_test.rs. Propeller C_THRUST, C_POWER, and governor beta(J, Cp) maps regenerate deterministically from design/hamilton_standard_54h60_4b.json via vehicles/tools/propeller_bem.py.",
+  "note": "Verified 4-engine Allison T56-A-14 turboprop + Hamilton Standard 54H60-77 4-blade BEM propeller calibration package for Lockheed WP-3D Orion (N43RF / N42RF). Passes 10 of 11 closed-loop sim-pack benchmarks (4 stalls, 3 climbs, 3 level cruises) plus 4-engine thrust and independent engine feathering tests in crates/sim-pack/tests/wp3d_flight_test.rs. Propeller C_THRUST, C_POWER, and governor beta(J, Cp) maps regenerate deterministically from design/hamilton_standard_54h60_4b.json via vehicles/tools/propeller_bem.py. The takeoff fails since the blade chord is the one measured on photographs of N43RF (activity factor 152); it passed with a wider chord fitted so that the blade would not stall at takeoff power. At 120 kt both blades give the same thrust, about 8,330 lb per engine. Below about 100 kt the measured blade is stalled at takeoff power, where propeller_bem.py is known to be unreliable: at 60 kt it gives 4,720 lb with the default stall branch and 10,530 lb with Viterna and Du-Selig. Neither is checked against 54H60 thrust data, so nothing was refitted.",
   "cg": "Nominal mission loaded weight is 115,000 lb (52,163 kg) with CG at FS 586.0 in (23.8% MAC; MAC LE FS 545.9 in, MAC 168.72 in, 25% MAC FS 588.06 in). Static gear contacts at nose FS 265.0 WL 29.20 in (compressed static contact WL 31.35 in) and mains FS 621.0 BL +-187.0 WL 22.10 in (compressed static contact WL 26.30 in) reproduce NASA Fig 2-2's 0 deg 48' 49\" static ground line."
 }

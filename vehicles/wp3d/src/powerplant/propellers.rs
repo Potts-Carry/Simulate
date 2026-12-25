@@ -17,36 +17,36 @@ use crate::stations::{
     PROP_RADIUS_M, RADOME_GLOSS_BLACK,
 };
 
-/// Chord-over-diameter stations, measured on engine #1's upright blades in `ext_04` and `ext_06`,
-/// which look within `21 deg` of the shaft; uncertainty about `+-0.006`. The black cuff is wide
-/// at the spinner and necks in at its outer end. The tip rounding is applied separately.
+/// Chord-over-diameter stations: the outline from engine #1's upright blades in `ext_04` and
+/// `ext_06`, the width from the four blades of engine #2 in `ext_05`, which face the camera;
+/// uncertainty about `+-0.004`. The black cuff is wide at the spinner and necks in at its outer
+/// end. The tip rounding is applied separately.
 const CHORD_OVER_D: &[(f32, f32)] = &[
-    (0.16, 0.132),
-    (0.19, 0.128),
-    (0.25, 0.112),
-    (0.32, 0.102),
-    (0.40, 0.100),
-    (0.46, 0.104),
-    (0.57, 0.112),
-    (0.68, 0.1165),
-    (0.80, 0.1175),
-    (0.90, 0.1135),
-    (1.00, 0.1130),
+    (0.16, 0.1270),
+    (0.19, 0.1230),
+    (0.25, 0.1080),
+    (0.32, 0.0990),
+    (0.40, 0.0965),
+    (0.46, 0.1020),
+    (0.57, 0.1090),
+    (0.68, 0.1115),
+    (0.80, 0.1110),
+    (0.90, 0.1085),
+    (1.00, 0.1080),
 ];
 
-/// Thickness-over-chord stations: the absolute thickness follows
-/// `design/hamilton_standard_54h60_4b.json`, the chord the photographs.
+/// Thickness-over-chord stations of `design/hamilton_standard_54h60_4b.json` (estimated).
 const THICKNESS_OVER_C: &[(f32, f32)] = &[
-    (0.16, 0.180),
-    (0.25, 0.188),
-    (0.35, 0.171),
-    (0.45, 0.132),
-    (0.55, 0.096),
-    (0.65, 0.074),
-    (0.75, 0.059),
-    (0.85, 0.048),
-    (0.95, 0.040),
-    (1.00, 0.040),
+    (0.18, 0.219),
+    (0.25, 0.227),
+    (0.35, 0.202),
+    (0.45, 0.154),
+    (0.55, 0.113),
+    (0.65, 0.088),
+    (0.75, 0.070),
+    (0.85, 0.056),
+    (0.95, 0.044),
+    (1.00, 0.033),
 ];
 
 /// Length of the rounded blade tip, inches: a half ellipse in outline (`ext_04`, `ext_06`).
@@ -322,7 +322,9 @@ mod tests {
     use crate::drawing::{INCH_M, PROP_DIAMETER_IN};
     use crate::powerplant::powerplant_prims;
 
-    use super::{blade_ring, tip_outline};
+    use super::{
+        CHORD_OVER_D, PROP_RADIUS_M, THICKNESS_OVER_C, blade_ring, interp_table, tip_outline,
+    };
 
     /// Blade widths read off engine #1 in `ext_04` and `ext_06`. The former blade had a cuff
     /// `11 in` wide at the spinner and a square tip.
@@ -389,6 +391,34 @@ mod tests {
                     .all(|v| v.position.iter().all(|c| c.is_finite())),
                 "{} non-finite vertex",
                 p.prim_path
+            );
+        }
+    }
+
+    fn design_table(name: &str) -> Vec<(f32, f32)> {
+        let text = include_str!("../../design/hamilton_standard_54h60_4b.json");
+        let design: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+        let rows: Vec<[f32; 2]> = serde_json::from_value(design[name].clone()).unwrap_or_default();
+        rows.into_iter().map(|[x, value]| (x, value)).collect()
+    }
+
+    /// The flight model's propeller maps formerly came from a wider blade than the one drawn.
+    #[test]
+    fn the_drawn_blade_is_the_blade_the_propeller_maps_are_computed_from() {
+        let [chord, thickness] = ["chord_over_diameter", "thickness_over_chord"].map(design_table);
+        assert!(chord.len() > 9 && thickness.len() > 9);
+        for (x, design) in chord {
+            let drawn = interp_table(CHORD_OVER_D, x) * tip_outline(x * PROP_RADIUS_M);
+            assert!(
+                (drawn - design).abs() < 5e-4,
+                "chord at {x}: {drawn} against {design}"
+            );
+        }
+        for (x, design) in thickness {
+            let drawn = interp_table(THICKNESS_OVER_C, x);
+            assert!(
+                (drawn - design).abs() < 5e-4,
+                "thickness at {x}: {drawn} against {design}"
             );
         }
     }
