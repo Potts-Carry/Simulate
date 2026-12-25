@@ -70,3 +70,22 @@ fn drum_wheels_and_flags_are_kept_per_slot() {
     assert!(needles.drum_live(0) && !needles.flagged(0));
     assert_eq!(InstrumentNeedles::wheel_channel(NEEDLE_SLOTS, 0), None);
 }
+
+#[test]
+fn engine_readout_carries_second_spool_and_running_state() {
+    let default_readout = EngineReadout::default();
+    assert!(!default_readout.running);
+    assert_eq!(default_readout.n2_pct, 0.0);
+
+    let fan = EngineReadout {
+        running: true,
+        n1_pct: 62.5,
+        n2_pct: 84.0,
+        fuel_flow_gph: 140.0,
+        ..EngineReadout::default()
+    };
+    assert!(fan.running);
+    assert_eq!(fan.n1_pct, 62.5);
+    assert_eq!(fan.n2_pct, 84.0);
+    assert_eq!(fan.fuel_flow_gph, 140.0);
+}

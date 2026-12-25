@@ -175,7 +175,7 @@ pub enum Keeps {
 
 /// What the usual keys, buttons and axes of the simulator call a control, so that they
 /// reach it in any aircraft that has one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Role {
     /// The thrust or power lever of the engine of this number, counted from zero from
@@ -193,6 +193,14 @@ pub enum Role {
     SpeedBrake,
     /// The parking brake.
     ParkingBrake,
+    /// The wheel brake pedal or lever.
+    WheelBrake,
+    /// The pitch control of the steering column or stick.
+    Pitch,
+    /// The roll control of the steering column or wheel.
+    Roll,
+    /// The rudder pedals.
+    Yaw,
     /// The pitch trim wheel.
     PitchTrim,
     /// The roll trim.
@@ -248,6 +256,18 @@ impl Cockpit {
             .get(usize::from(id.panel))?
             .controls
             .get(usize::from(id.control))
+    }
+
+    /// Every control that carries `role`, in panel order.
+    pub fn by_role(&self, role: Role) -> impl Iterator<Item = (ControlId, &Control)> {
+        self.controls()
+            .filter(move |(_, control)| control.role == Some(role))
+    }
+
+    /// Every control that carries a [`Role`], in panel order.
+    pub fn controls_with_role(&self) -> impl Iterator<Item = (ControlId, &Control, Role)> {
+        self.controls()
+            .filter_map(|(id, control)| Some((id, control, control.role?)))
     }
 }
 

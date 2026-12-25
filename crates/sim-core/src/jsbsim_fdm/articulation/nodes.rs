@@ -4,6 +4,7 @@ use std::f64::consts::TAU;
 
 use jsbsim::{Fdm, NodeId};
 
+use super::channels::MotionChannelNodes;
 use super::cockpit::CockpitCommandNodes;
 use super::{
     AirframeArticulation, DEFAULT_BLADE_ANGLE_DEG, DEFAULT_MAX_FLAP_DEG, KILOGRAMS_PER_POUND,
@@ -88,6 +89,7 @@ pub(in crate::jsbsim_fdm) struct ArticulationNodes {
     gear_comp_ft: [Option<NodeId>; 3],
     wheel_speed_fps: [Option<NodeId>; 3],
     cockpit: CockpitCommandNodes,
+    channels: MotionChannelNodes,
 }
 
 impl ArticulationNodes {
@@ -141,7 +143,12 @@ impl ArticulationNodes {
                 "gear/unit[2]/wheel-speed-fps",
             )?,
             cockpit: CockpitCommandNodes::resolve(fdm)?,
+            channels: MotionChannelNodes::resolve(fdm)?,
         })
+    }
+
+    pub(in crate::jsbsim_fdm) fn gear_unit_nodes(&self) -> [Option<NodeId>; 3] {
+        self.channels.gear_unit_nodes()
     }
 
     pub(in crate::jsbsim_fdm) fn sample(
@@ -150,6 +157,7 @@ impl ArticulationNodes {
         prev: &AirframeArticulation,
         controls: SystemControls,
         dt_s: f64,
+        gear_legs_held: bool,
     ) -> Result<AirframeArticulation, BlockError> {
         let step_dt = if dt_s.is_finite() && dt_s > 0.0 {
             dt_s
@@ -191,6 +199,8 @@ impl ArticulationNodes {
         out.oil_shutter_norm = controls.oil_shutter_norm;
         out.trim_tab_rad = controls.trim_norm.map(|t| t * 0.28);
         self.sample_engine_readouts(&mut rd, &mut out, eng_rpm)?;
+        self.channels
+            .sample(fdm, prev, &mut out, step_dt, gear_legs_held)?;
         let is_turboprop = self.gauges.first().is_some_and(|g| g.itt_deg_c.is_some());
         out.engine_vibration_rad = if is_turboprop {
             [0.0; 3]
@@ -274,13 +284,14 @@ impl ArticulationNodes {
             },
         )?;
         // A single engine's second gauges mirror the first, burning no fuel.
-        let second = g1.read(
-            rd,
+        let second = if g1.running.is_some() {
+            g1.read(rd, EngineReadout::default())?
+        } else {
             EngineReadout {
                 fuel_flow_gph: 0.0,
                 ..first
-            },
-        )?;
+            }
+        };
         let third = g2.read(rd, EngineReadout::default())?;
         let fourth = g3.read(rd, EngineReadout::default())?;
         let mut fuel_tanks_lbs = [None; FUEL_TANKS];
@@ -289,14 +300,15 @@ impl ArticulationNodes {
                 *slot = Some(rd(node, 0.0)?);
             }
         }
+        let engine_count = self
+            .gauges
+            .iter()
+            .filter(|g| g.running.is_some())
+            .count()
+            .max(1);
         out.gauges = EngineGauges {
             engines: [first, second, third, fourth],
-            engine_count: self
-                .gauges
-                .iter()
-                .filter(|g| g.rpm.is_some())
-                .count()
-                .max(1),
+            engine_count,
             fuel_tanks_lbs,
             fuel_lb_per_gal: rd(self.fuel_lb_per_gal, AVGAS_LB_PER_GAL)?,
         };
@@ -366,6 +378,7 @@ impl ArticulationNodes {
 /// The gauge properties of one engine.
 #[derive(Debug, Clone, Copy)]
 struct EngineGaugeNodes {
+    running: Option<NodeId>,
     rpm: Option<NodeId>,
     map_pa: Option<NodeId>,
     fuel_flow_gph: Option<NodeId>,
@@ -376,6 +389,7 @@ struct EngineGaugeNodes {
     power_hp: Option<NodeId>,
     itt_deg_c: Option<NodeId>,
     n1_pct: Option<NodeId>,
+    n2_pct: Option<NodeId>,
     torque_ft_lb: Option<NodeId>,
 }
 
@@ -390,6 +404,7 @@ impl EngineGaugeNodes {
             None => opt("torque-lbsft")?,
         };
         Ok(Self {
+            running: opt("set-running")?,
             rpm: opt("engine-rpm")?,
             map_pa: opt("map-pa")?,
             fuel_flow_gph: opt("fuel-flow-rate-gph")?,
@@ -400,6 +415,7 @@ impl EngineGaugeNodes {
             power_hp: opt("power-hp")?,
             itt_deg_c: opt("itt-c")?,
             n1_pct: opt("n1")?,
+            n2_pct: opt("n2")?,
             torque_ft_lb,
         })
     }
@@ -412,6 +428,7 @@ impl EngineGaugeNodes {
         absent: EngineReadout,
     ) -> Result<EngineReadout, BlockError> {
         Ok(EngineReadout {
+            running: rd(self.running, f64::from(u8::from(absent.running)))? != 0.0,
             rpm: rd(self.rpm, absent.rpm)?,
             manifold_pressure_pa: rd(self.map_pa, absent.manifold_pressure_pa)?,
             fuel_flow_gph: rd(self.fuel_flow_gph, absent.fuel_flow_gph)?,
@@ -422,6 +439,7 @@ impl EngineGaugeNodes {
             power_hp: rd(self.power_hp, absent.power_hp)?,
             itt_deg_c: rd(self.itt_deg_c, absent.itt_deg_c)?,
             n1_pct: rd(self.n1_pct, absent.n1_pct)?,
+            n2_pct: rd(self.n2_pct, absent.n2_pct)?,
             torque_ft_lb: rd(self.torque_ft_lb, absent.torque_ft_lb)?,
         })
     }

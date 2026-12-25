@@ -26,6 +26,7 @@ use crate::{
     ConformalFrameStamp, PartRole, PartSurface, SlotCameraRole, pose::clip_from_anchor_enu,
 };
 
+mod cockpit_poses;
 mod draw_block;
 pub(crate) use draw_block::{DrawBlock, PackedDraw, enu_from_aircraft, sun_in_anchor_enu};
 mod gpu;
@@ -309,7 +310,9 @@ fn pack_instance(
             role,
             SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye
         );
-    for part_draw in asset.evaluate_draws_exposed(&instance.articulation, role, view.shutter_s) {
+    for part_draw in
+        library.evaluate_instance_draws(asset_key, asset, instance, role, view.shutter_s)
+    {
         let Some(part) = asset.parts().get(part_draw.part_index) else {
             continue;
         };

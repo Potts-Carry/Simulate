@@ -2170,24 +2170,27 @@ public struct FlightPlanListView: Codable, Sendable, Equatable {
     public var items: [FlightPlanListItemView]
 }
 
-/// Structured output parsed from a pasted PDC or ATC amendment clipboard string.
-public struct ParsedAtcAmendment: Codable, Equatable, Sendable {
+/// What a clearance or route amendment says, as read from its text.
+public struct ParsedAtcAmendment: Decodable, Equatable, Sendable {
+    /// Empty when the text leaves the route alone.
     public var routeRaw: String
     public var cruisingLevel: CruisingLevel?
+    /// The level to keep at first, when the text gives one apart from the cruising level.
+    public var initialLevel: CruisingLevel?
     public var departure: String?
     public var destination: String?
+    /// What the text says beside route and level, one line each.
+    public var remarks: [String]
+    /// Words that were not understood. The pilot has to read them.
+    public var unread: [String]
+}
 
-    public init(
-        routeRaw: String,
-        cruisingLevel: CruisingLevel? = nil,
-        departure: String? = nil,
-        destination: String? = nil
-    ) {
-        self.routeRaw = routeRaw
-        self.cruisingLevel = cruisingLevel
-        self.departure = departure
-        self.destination = destination
-    }
+/// An amendment and what it makes of the plan it was read for.
+public struct AtcAmendmentReading: Decodable, Equatable, Sendable {
+    public var amendment: ParsedAtcAmendment
+    public var plan: IcaoFlightPlan
+    /// The note for the standby plan, with the initial level and the words not read.
+    public var note: String
 }
 
 // MARK: - Phase 2 Exchange & Connext DTOs

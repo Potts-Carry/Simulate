@@ -5,6 +5,7 @@
 //! cockpit too, into pictures.
 
 mod aircraft;
+mod crew;
 mod screen;
 
 use std::path::Path;
@@ -52,6 +53,12 @@ pub enum BenchError {
     #[error("the simulator has no aircraft {id}")]
     NoAircraft {
         /// The id asked for.
+        id: String,
+    },
+    /// The aircraft on the bench has no systems, so there is no cockpit to work.
+    #[error("the aircraft {id} has no systems")]
+    NoSystems {
+        /// The id of its package.
         id: String,
     },
 }

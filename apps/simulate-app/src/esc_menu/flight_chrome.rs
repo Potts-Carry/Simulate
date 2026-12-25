@@ -151,6 +151,19 @@ pub(super) fn tessellate_attribution_overlay(
     tessellate(buf.get(..len).unwrap_or_default(), design, surface_px)
 }
 
+/// How far down a `surface_px` window the caption of `attribution` reaches, physical pixels:
+/// what is laid out under it stays clear of it.
+#[must_use]
+pub fn attribution_bottom_px(attribution: &str, surface_px: [u32; 2]) -> f32 {
+    let [design_w, design_h] = flight_chrome_design(None, surface_px);
+    let lines = wrap_attribution_lines(attribution, design_w).len();
+    if lines == 0 {
+        return 0.0;
+    }
+    let [_, surface_h] = surface_px.map(|px| px.max(1) as f32);
+    (4.0 + lines as f32 * 10.0) * surface_h / design_h
+}
+
 fn wrap_attribution_lines(attribution: &str, design_w: f32) -> Vec<String> {
     let max_chars = ((design_w - 20.0) / (7.5 * super::view::ADVANCE_PER_SIZE))
         .floor()

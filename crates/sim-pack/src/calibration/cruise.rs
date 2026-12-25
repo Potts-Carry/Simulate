@@ -4,16 +4,16 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
+use crate::calibration::atmosphere::{apply_atmosphere, verify_atmosphere};
 use crate::calibration::engines::{
     GovernorHold, ManifoldPressureHold, engine_count, has_governor, set_each_engine,
 };
 use crate::calibration::mixture::{MixtureProcedure, set_mixture};
-use crate::calibration::results::{CruiseResult, EmpiricalSegmentResult};
-use crate::calibration::schema::{
-    CalibrationTolerances, CruiseBenchmark, EmpiricalFlightSegment, EmpiricalSegmentMode,
-};
-use crate::calibration::solver::{
-    DT_S, FPS_PER_KT, POUNDS_PER_KG, ParameterOverrides, fly_steady_climb_kcas,
+use crate::calibration::results::CruiseResult;
+use crate::calibration::schema::{CalibrationTolerances, CruiseBenchmark};
+use crate::calibration::solver::{DT_S, FPS_PER_KT, ParameterOverrides};
+use crate::calibration::turbine::{
+    N1Hold, SpeedThrottleHold, mean_live_n1_pct, prepare_engines, total_fuel_flow_pph,
 };
 
 pub(super) fn solve_cruise(
@@ -24,13 +24,22 @@ pub(super) fn solve_cruise(
     base_non_payload_lbs: f64,
     overrides: ParameterOverrides,
 ) -> Result<CruiseResult, PackError> {
+    let opts = CruiseOptions {
+        target_mach: bench.target_mach,
+        max_kcas: bench.max_kcas,
+        target_n1_pct: bench.target_n1_pct,
+        isa_dev_c: bench.isa_dev_c,
+    };
     let LevelPoint {
         ktas: sim_ktas,
         rpm: sim_rpm,
+        mach: sim_mach,
+        n1_pct: sim_n1_pct,
+        pph: sim_pph,
         engine0_hp: sim_hp,
         engine0_gph: sim_gph,
         ..
-    } = fly_level_cruise(
+    } = fly_level_cruise_with_options(
         fdm,
         bench.pressure_alt_ft,
         bench.gross_mass_kg,
@@ -40,6 +49,7 @@ pub(super) fn solve_cruise(
         base_non_payload_lbs,
         overrides,
         bench.target_map_inhg,
+        opts,
     )?;
     let residual_ktas = sim_ktas - bench.target_ktas;
     let sim_pct_bhp = match (sim_hp, rated_bhp) {
@@ -50,11 +60,16 @@ pub(super) fn solve_cruise(
         (Some(s), Some(t)) => Some(s - t),
         _ => None,
     };
+    let residual_pph = match (sim_pph, bench.target_pph) {
+        (Some(s), Some(t)) => Some(s - t),
+        _ => None,
+    };
     let bhp_ok = match (sim_pct_bhp, bench.target_pct_bhp) {
         (Some(s), Some(t)) => (s - t).abs() <= tol.cruise_pct_bhp,
         _ => true,
     };
     let gph_ok = residual_gph.is_none_or(|r| r.abs() <= tol.cruise_gph);
+    let pph_ok = residual_pph.is_none_or(|r| r.abs() <= tol.cruise_pph.unwrap_or(100.0));
     Ok(CruiseResult {
         pressure_alt_ft: bench.pressure_alt_ft,
         commanded_rpm: bench.target_rpm.unwrap_or(0.0),
@@ -67,15 +82,26 @@ pub(super) fn solve_cruise(
         sim_gph,
         target_gph: bench.target_gph,
         residual_gph,
-        passed: residual_ktas.abs() <= tol.cruise_ktas && gph_ok && bhp_ok,
+        sim_mach,
+        sim_n1_pct,
+        sim_pph,
+        target_pph: bench.target_pph,
+        residual_pph,
+        passed: residual_ktas.abs() <= tol.cruise_ktas && gph_ok && pph_ok && bhp_ok,
     })
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(super) struct BaseEngineTuning {
-    pub ve: Option<f64>,
-    pub bsfc: Option<f64>,
-    pub fric: Option<f64>,
+pub(super) use crate::calibration::empirical::{
+    BaseEngineTuning, apply_engine_overrides, capture_base_engine_tuning,
+    configure_mass_and_overrides, restore_engine_tuning,
+};
+
+#[derive(Debug, Clone, Copy, Default)]
+struct CruiseOptions {
+    target_mach: Option<f64>,
+    max_kcas: Option<f64>,
+    target_n1_pct: Option<f64>,
+    isa_dev_c: f64,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -90,6 +116,33 @@ pub(super) fn fly_level_cruise(
     overrides: ParameterOverrides,
     map_hold_inhg: Option<f64>,
 ) -> Result<LevelPoint, PackError> {
+    fly_level_cruise_with_options(
+        fdm,
+        pressure_alt_ft,
+        gross_mass_kg,
+        target_rpm,
+        fixed_throttle,
+        seed_ktas,
+        base_non_payload_lbs,
+        overrides,
+        map_hold_inhg,
+        CruiseOptions::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fly_level_cruise_with_options(
+    fdm: &mut Fdm,
+    pressure_alt_ft: f64,
+    gross_mass_kg: f64,
+    target_rpm: Option<f64>,
+    fixed_throttle: Option<f64>,
+    seed_ktas: f64,
+    base_non_payload_lbs: f64,
+    overrides: ParameterOverrides,
+    map_hold_inhg: Option<f64>,
+    opts: CruiseOptions,
+) -> Result<LevelPoint, PackError> {
     let base = capture_base_engine_tuning(fdm)?;
     configure_mass_and_overrides(fdm, gross_mass_kg, base_non_payload_lbs, overrides)?;
     let init_thr = fixed_throttle.unwrap_or(0.78).clamp(0.05, 1.0);
@@ -103,26 +156,30 @@ pub(super) fn fly_level_cruise(
     ] {
         fdm.set_property(prop, val).map_err(fdm_err)?;
     }
-    set_each_engine(fdm, "fcs/throttle-cmd-norm", init_thr)?;
-    set_each_engine(fdm, "fcs/advance-cmd-norm", 1.0)?;
     set_if_exists(fdm, "fcs/flap-cmd-norm", 0.0)?;
     set_if_exists(fdm, "fcs/flap-pos-norm", 0.0)?;
     set_if_exists(fdm, "gear/gear-cmd-norm", 0.0)?;
     set_if_exists(fdm, "gear/gear-pos-norm", 0.0)?;
-    set_each_engine(fdm, "fcs/mixture-cmd-norm", 1.0)?;
-    set_each_engine(fdm, "fcs/mixture-pos-norm", 1.0)?;
-    set_if_exists(fdm, "propulsion/magneto_cmd", 3.0)?;
-    set_if_exists(fdm, "propulsion/set-running", -1.0)?;
+    let turbine = prepare_engines(fdm, init_thr, 0)?;
+    apply_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
     fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
     apply_engine_overrides(fdm, base, overrides)?;
     // POH cruise tables assume the recommended lean mixture, 50°F rich of peak EGT.
-    let mix = set_mixture(fdm, MixtureProcedure::RichOfPeakEgt(50.0), init_thr)?;
-
+    let mix = if turbine {
+        1.0
+    } else {
+        set_mixture(fdm, MixtureProcedure::RichOfPeakEgt(50.0), init_thr)?
+    };
     let power = CruisePower {
         target_rpm,
         fixed_throttle,
         map_hold_inhg,
-        governed: has_governor(fdm)?,
+        target_n1_pct: opts.target_n1_pct,
+        target_mach: opts.target_mach,
+        max_kcas: opts.max_kcas,
+        governed: !turbine && has_governor(fdm)?,
+        turbine,
     };
     let out = integrate_cruise_hold(fdm, pressure_alt_ft, power, mix)?;
     restore_engine_tuning(fdm, base)?;
@@ -131,13 +188,18 @@ pub(super) fn fly_level_cruise(
 
 /// How a cruise point sets power: a fixed-pitch propeller reaches `target_rpm` with
 /// the throttle; a governed one holds it with the propeller lever while the throttle
-/// holds `map_hold_inhg` (or stays at `fixed_throttle`).
+/// holds `map_hold_inhg` (or stays at `fixed_throttle`). A turbine holds `target_n1_pct`
+/// (or `fixed_throttle`) and honors optional `target_mach` / `max_kcas` speed caps.
 #[derive(Debug, Clone, Copy)]
 struct CruisePower {
     target_rpm: Option<f64>,
     fixed_throttle: Option<f64>,
     map_hold_inhg: Option<f64>,
+    target_n1_pct: Option<f64>,
+    target_mach: Option<f64>,
+    max_kcas: Option<f64>,
     governed: bool,
+    turbine: bool,
 }
 
 /// One settled level point: the means of its last 6 s block.
@@ -147,6 +209,12 @@ pub(super) struct LevelPoint {
     pub ktas: f64,
     /// Engine 0 propeller RPM.
     pub rpm: f64,
+    /// Settled Mach number.
+    pub mach: f64,
+    /// Mean live-engine fan speed (`N1`, %), when published.
+    pub n1_pct: Option<f64>,
+    /// Total fuel flow across all engines (`lb/hr`), when published.
+    pub pph: Option<f64>,
     /// Engine 0 brake power (`hp`), when the model publishes it. Handbook
     /// cruise tables quote one engine, so calibration compares this.
     pub engine0_hp: Option<f64>,
@@ -187,12 +255,14 @@ fn integrate_cruise_hold(
         .node("propulsion/engine[0]/fuel-flow-rate-gph")
         .map_err(fdm_err)?
         .is_some();
+    let has_n1 = mean_live_n1_pct(fdm, 0)?.is_some();
+    let has_pph = total_fuel_flow_pph(fdm)?.is_some();
     let engines = engine_count(fdm)?;
     let mut control = CruiseControl::new(power);
     let mut previous_kt = f64::NAN;
-    let mut block = [0.0_f64; 7];
+    let mut block = [0.0_f64; 10];
     for block_index in 0..CRUISE_MAX_BLOCKS {
-        block = [0.0; 7];
+        block = [0.0; 10];
         for _ in 0..CRUISE_BLOCK_STEPS {
             let rpm = control.step(fdm, pressure_alt_ft, mixture)?;
             let [hp, gph, thrust] = engine_totals(fdm, engines)?;
@@ -204,6 +274,9 @@ fn integrate_cruise_hold(
                 hp,
                 gph,
                 thrust,
+                fdm.get_property("velocities/mach").map_err(fdm_err)?,
+                mean_live_n1_pct(fdm, 0)?.unwrap_or(0.0),
+                total_fuel_flow_pph(fdm)?.unwrap_or(0.0),
             ];
             for (sum, value) in block.iter_mut().zip(sample) {
                 *sum += value;
@@ -217,10 +290,24 @@ fn integrate_cruise_hold(
         }
         previous_kt = kt;
     }
-    let [vt_fps, rpm, hp, gph, total_hp, total_gph, total_thrust_lbf] = block;
+    let [
+        vt_fps,
+        rpm,
+        hp,
+        gph,
+        total_hp,
+        total_gph,
+        total_thrust_lbf,
+        mach,
+        n1,
+        pph,
+    ] = block;
     Ok(LevelPoint {
         ktas: vt_fps / FPS_PER_KT,
         rpm,
+        mach,
+        n1_pct: has_n1.then_some(n1),
+        pph: has_pph.then_some(pph),
         engine0_hp: has_hp.then_some(hp),
         engine0_gph: has_gph.then_some(gph),
         total_hp: has_hp.then_some(total_hp),
@@ -249,16 +336,21 @@ struct CruiseControl {
     power: CruisePower,
     map_hold: ManifoldPressureHold,
     governor: GovernorHold,
+    n1_hold: N1Hold,
+    speed_hold: SpeedThrottleHold,
     thr_int: f64,
 }
 
 impl CruiseControl {
     fn new(power: CruisePower) -> Self {
+        let init = power.fixed_throttle.unwrap_or(0.75);
         Self {
             power,
-            map_hold: ManifoldPressureHold::new(power.fixed_throttle.unwrap_or(0.75)),
+            map_hold: ManifoldPressureHold::new(init),
             governor: GovernorHold::new(),
-            thr_int: power.fixed_throttle.unwrap_or(0.75),
+            n1_hold: N1Hold::new(init),
+            speed_hold: SpeedThrottleHold::new(init),
+            thr_int: init,
         }
     }
 
@@ -273,7 +365,11 @@ impl CruiseControl {
             target_rpm,
             fixed_throttle,
             map_hold_inhg,
+            target_n1_pct,
+            target_mach,
+            max_kcas,
             governed,
+            ..
         } = self.power;
         let h_ft = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
         let h_dot = fdm.get_property("velocities/h-dot-fps").map_err(fdm_err)?;
@@ -289,151 +385,33 @@ impl CruiseControl {
             };
             set_each_engine(fdm, "fcs/advance-cmd-norm", lever)?;
         }
-        let thr = match (map_hold_inhg, target_rpm) {
-            (Some(map), _) => self.map_hold.step(fdm, map)?,
-            (None, Some(tgt)) if !governed => {
+        let mut thr = match (map_hold_inhg, target_n1_pct, target_rpm) {
+            (Some(map), _, _) => self.map_hold.step(fdm, map)?,
+            (None, Some(n1), _) => self.n1_hold.step(fdm, n1, 0)?,
+            (None, None, Some(tgt)) if !governed => {
                 let err = tgt - rpm;
                 self.thr_int = (self.thr_int + 0.0014 * err * DT_S).clamp(0.05, 1.0);
                 (self.thr_int + 0.0018 * err).clamp(0.05, 1.0)
             }
-            _ => fixed_throttle.unwrap_or(0.75).clamp(0.0, 1.0),
+            _ => fallback_throttle(&self.power),
         };
+        if target_mach.is_some() || max_kcas.is_some() {
+            let cap = self.speed_hold.step(fdm, target_mach, max_kcas)?;
+            thr = if fixed_throttle.is_none() && target_n1_pct.is_none() && map_hold_inhg.is_none()
+            {
+                cap
+            } else {
+                thr.min(cap)
+            };
+        }
         step_wings_level(fdm, nose_up, thr, mixture)?;
         Ok(rpm)
     }
 }
 
-pub(super) fn solve_empirical(
-    fdm: &mut Fdm,
-    seg: &EmpiricalFlightSegment,
-    base_non_payload_lbs: f64,
-    overrides: ParameterOverrides,
-) -> Result<EmpiricalSegmentResult, PackError> {
-    let seed_ktas = (seg.observed_gs_kt - seg.wind_along_track_kt).max(45.0);
-    let (sim_ktas, sim_roc_fpm) = match seg.mode {
-        EmpiricalSegmentMode::LevelCruiseRpm => {
-            let ktas = fly_level_cruise(
-                fdm,
-                seg.pressure_alt_ft,
-                seg.gross_mass_kg,
-                Some(seg.command_setpoint),
-                None,
-                seed_ktas,
-                base_non_payload_lbs,
-                overrides,
-                None,
-            )?
-            .ktas;
-            (ktas, 0.0)
-        }
-        EmpiricalSegmentMode::LevelCruiseThrottle => {
-            let ktas = fly_level_cruise(
-                fdm,
-                seg.pressure_alt_ft,
-                seg.gross_mass_kg,
-                None,
-                Some(seg.command_setpoint),
-                seed_ktas,
-                base_non_payload_lbs,
-                overrides,
-                None,
-            )?
-            .ktas;
-            (ktas, 0.0)
-        }
-        EmpiricalSegmentMode::FullThrottleClimbKcas => {
-            let (_, ktas, fpm, _) = fly_steady_climb_kcas(
-                fdm,
-                seg.pressure_alt_ft,
-                seg.gross_mass_kg,
-                seg.command_setpoint,
-                true,
-                base_non_payload_lbs,
-                overrides,
-                None,
-            )?;
-            (ktas, fpm)
-        }
-    };
-    let sim_gs_kt = sim_ktas + seg.wind_along_track_kt;
-    let residual_gs_kt = sim_gs_kt - seg.observed_gs_kt;
-    let residual_roc_fpm = seg.observed_roc_fpm.map(|obs| sim_roc_fpm - obs);
-    let roc_ok = match (residual_roc_fpm, seg.roc_tolerance_fpm) {
-        (Some(r), Some(tol)) => r.abs() <= tol,
-        _ => true,
-    };
-    Ok(EmpiricalSegmentResult {
-        segment_id: seg.segment_id.clone(),
-        mode: seg.mode,
-        pressure_alt_ft: seg.pressure_alt_ft,
-        sim_gs_kt,
-        observed_gs_kt: seg.observed_gs_kt,
-        residual_gs_kt,
-        sim_roc_fpm,
-        observed_roc_fpm: seg.observed_roc_fpm,
-        residual_roc_fpm,
-        passed: residual_gs_kt.abs() <= seg.gs_tolerance_kt && roc_ok,
-    })
-}
-
-pub(super) fn configure_mass_and_overrides(
-    fdm: &mut Fdm,
-    gross_mass_kg: f64,
-    base_non_payload_lbs: f64,
-    overrides: ParameterOverrides,
-) -> Result<(), PackError> {
-    let target_lbs = gross_mass_kg * POUNDS_PER_KG + overrides.extra_mass_lbs;
-    let payload_lbs = (target_lbs - base_non_payload_lbs).max(0.0);
-    set_if_exists(fdm, "inertia/pointmass-weight-lbs[0]", payload_lbs)
-}
-
-pub(super) fn capture_base_engine_tuning(fdm: &mut Fdm) -> Result<BaseEngineTuning, PackError> {
-    Ok(BaseEngineTuning {
-        ve: get_opt(fdm, "propulsion/engine[0]/volumetric-efficiency")?,
-        bsfc: get_opt(fdm, "propulsion/engine[0]/bsfc-lbs_hphr")?,
-        fric: get_opt(fdm, "propulsion/engine[0]/friction-hp")?,
-    })
-}
-
-pub(super) fn apply_engine_overrides(
-    fdm: &mut Fdm,
-    base: BaseEngineTuning,
-    overrides: ParameterOverrides,
-) -> Result<(), PackError> {
-    if let (Some(ve), Some(scale)) = (base.ve, overrides.volumetric_efficiency_scale) {
-        set_if_exists(
-            fdm,
-            "propulsion/engine[0]/volumetric-efficiency",
-            ve * scale,
-        )?;
-    }
-    if let (Some(bsfc), Some(scale)) = (base.bsfc, overrides.bsfc_scale) {
-        set_if_exists(fdm, "propulsion/engine[0]/bsfc-lbs_hphr", bsfc * scale)?;
-    }
-    if let (Some(fric), Some(delta)) = (base.fric, overrides.friction_hp_delta) {
-        set_if_exists(
-            fdm,
-            "propulsion/engine[0]/friction-hp",
-            (fric + delta).max(0.0),
-        )?;
-    }
-    Ok(())
-}
-
-pub(super) fn restore_engine_tuning(
-    fdm: &mut Fdm,
-    base: BaseEngineTuning,
-) -> Result<(), PackError> {
-    apply_engine_overrides(
-        fdm,
-        base,
-        ParameterOverrides {
-            volumetric_efficiency_scale: Some(1.0),
-            bsfc_scale: Some(1.0),
-            friction_hp_delta: Some(0.0),
-            extra_mass_lbs: 0.0,
-        },
-    )
+fn fallback_throttle(power: &CruisePower) -> f64 {
+    let default_thr = if power.turbine { 1.0 } else { 0.75 };
+    power.fixed_throttle.unwrap_or(default_thr).clamp(0.0, 1.0)
 }
 
 pub(super) fn step_wings_level(
@@ -441,6 +419,16 @@ pub(super) fn step_wings_level(
     nose_up_cmd: f64,
     throttle: f64,
     mixture: f64,
+) -> Result<(), PackError> {
+    step_wings_level_live(fdm, nose_up_cmd, throttle, mixture, 0)
+}
+
+pub(super) fn step_wings_level_live(
+    fdm: &mut Fdm,
+    nose_up_cmd: f64,
+    throttle: f64,
+    mixture: f64,
+    inoperative: usize,
 ) -> Result<(), PackError> {
     let phi = fdm.get_property("attitude/phi-rad").map_err(fdm_err)?;
     let p = fdm.get_property("velocities/p-rad_sec").map_err(fdm_err)?;
@@ -458,7 +446,11 @@ pub(super) fn step_wings_level(
         (-1.5 * beta + 0.4 * r).clamp(-1.0, 1.0),
     )
     .map_err(fdm_err)?;
-    set_each_engine(fdm, "fcs/throttle-cmd-norm", throttle)?;
+    if inoperative == 0 {
+        set_each_engine(fdm, "fcs/throttle-cmd-norm", throttle)?;
+    } else {
+        crate::calibration::turbine::set_live_throttle(fdm, throttle, inoperative)?;
+    }
     set_each_engine(fdm, "fcs/mixture-cmd-norm", mixture)?;
     set_each_engine(fdm, "fcs/mixture-pos-norm", mixture)?;
     let _keep_running = fdm.run().map_err(fdm_err)?;
@@ -485,3 +477,6 @@ pub(super) fn fdm_err(err: jsbsim::Error) -> PackError {
         detail: err.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests;

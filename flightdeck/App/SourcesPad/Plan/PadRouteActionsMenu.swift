@@ -165,27 +165,16 @@ struct PadRouteActionsMenu: View {
 
     private func pasteAmendment() {
         selectedIndex = nil
-        guard let text = clipboard(expecting: "the amended route")?
-            .trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        let plan = controller.authoritativePlanRecord?.plan
-        let departure = plan?.departure?.icaoString
-        let destination = plan?.destination?.icaoString
-        let amendment = FplBridge.parseAtcAmendment(
-            raw: text, activeDeparture: departure, activeDestination: destination
-        )
-        controller.stageStandbyRoute(
-            departure: amendment?.departure ?? departure,
-            routeRaw: amendment?.routeRaw ?? text,
-            destination: amendment?.destination ?? destination,
-            cruisingLevel: amendment?.cruisingLevel,
-            source: .atcAmendment,
-            label: "ATC amendment",
-            note: "Pasted from clipboard"
-        )
-        controller.activeFplEditingSlot = .standby
-        insertionIndex = Int.max
-        let level = amendment?.cruisingLevel.map { ", cruising \($0.icaoString)" } ?? ""
-        onNotice(.good("The amendment is the standby route\(level). The active route has not changed."))
+        guard let text = clipboard(expecting: "the amended route") else { return }
+        do {
+            let reading = try controller.stageAtcAmendment(text)
+            insertionIndex = Int.max
+            let level = reading.amendment.cruisingLevel.map { ", cruising \($0.icaoString)" } ?? ""
+            let done = "The amendment is the standby route\(level). The active route has not changed. \(reading.note)."
+            onNotice(reading.amendment.unread.isEmpty ? .good(done) : .caution(done))
+        } catch {
+            onNotice(.caution(error.localizedDescription))
+        }
     }
 
     private func pasteAndSend() {

@@ -3,10 +3,10 @@
 //! `Lo-Lo-Lo`, `Hi-Loiter-Hi`) flight manual profiles.
 
 use crate::calibration::cruise::fly_level_cruise;
+use crate::calibration::jet_schema::{MissionProfileSpec, MissionSegmentKind, MissionSegmentSpec};
 use crate::calibration::results::{
     DesignPerformanceReport, MissionProfileResult, MissionSegmentResult,
 };
-use crate::calibration::schema::{MissionProfileSpec, MissionSegmentKind, MissionSegmentSpec};
 use crate::calibration::solver::{
     ParameterOverrides, build_fdm, fly_steady_climb_kcas, probe_non_payload_lbs,
 };

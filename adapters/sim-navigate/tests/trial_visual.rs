@@ -241,12 +241,13 @@ fn a_store_the_host_keeps_in_memory_serves_like_the_directory() {
             if path.is_dir() {
                 pending.push(path);
             } else {
+                // A store names its objects with `/` on every system.
                 let logical = path
                     .strip_prefix(root)
                     .unwrap()
                     .to_str()
                     .unwrap()
-                    .to_owned();
+                    .replace(std::path::MAIN_SEPARATOR, "/");
                 memory.replace(&logical, &std::fs::read(&path).unwrap());
             }
         }

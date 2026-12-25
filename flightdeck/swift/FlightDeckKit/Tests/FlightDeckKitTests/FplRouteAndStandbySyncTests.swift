@@ -84,6 +84,31 @@ struct FplRouteAndStandbySyncTests {
         #expect(draft.departureUnix == 1_798_120_800)
     }
 
+    @Test("An edit of the route leaves speed and level as they were written")
+    func routeEditKeepsTheWrittenCruise() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        let cruises: [(CruisingSpeed, CruisingLevel)] = [
+            (.mach(82), .standardMetricTens(1130)), (.kilometersPerHour(830), .metricTens(840)),
+            (.knots(115), .vfr), (.knots(115), .vfrAltitudeHundredsFt(55)), (.knots(115), .flightLevel(85)),
+        ]
+        for (speed, level) in cruises {
+            var record = try #require(ctrl.authoritativePlanRecord)
+            record.plan.cruisingSpeed = speed
+            record.plan.cruisingLevel = level
+            ctrl.commitAuthoritativePlan(record)
+            ctrl.setFlightPlanCodes(["KEWR", "SBJ", "KDOV"])
+            ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+            let plan = try #require(ctrl.authoritativePlanRecord?.plan)
+            #expect(plan.cruisingSpeed == speed)
+            #expect(plan.cruisingLevel == level)
+        }
+        ctrl.plannedCruiseAltitudeFt = 7_500
+        ctrl.syncCruisePerformanceToActiveRecord(isAltitudeChosen: true)
+        #expect(ctrl.authoritativePlanRecord?.plan.cruisingLevel == .altitudeHundredsFt(75))
+    }
+
     @Test("FRD, crossing radials, and ICAO/ARINC lat-lon preserve canonical ident & icaoDefinition")
     func canonicalDefinitionsPreserved() throws {
         let (ctrl, dir) = try makeController()
@@ -134,10 +159,14 @@ struct FplRouteAndStandbySyncTests {
         #expect(parsed.valid)
         #expect(parsed.tokens.count == 6)
 
-        let badMtr = try FplBridge.parseIcaoRoute("JFK180020 DCT VR105 STAY1/0030")
-        #expect(!badMtr.valid)
-        #expect(badMtr.tokens.count >= 3)
-        #expect(!badMtr.issues.isEmpty)
+        // Nothing can follow the mark for a route that is cut short.
+        let misplaced = try FplBridge.parseIcaoRoute("JFK180020 DCT SBJ T STAY1/0030")
+        #expect(!misplaced.valid)
+        #expect(misplaced.tokens.count >= 3)
+        #expect(!misplaced.issues.isEmpty)
+
+        // The rule about military routes belongs to the flight service that takes the plan.
+        #expect(try FplBridge.parseIcaoRoute("JFK180020 DCT VR105 STAY1/0030").valid)
 
         let resolved = ctrl.resolveIcaoRouteToWaypoints(
             departure: "KJFK",
@@ -369,15 +398,15 @@ struct FplRouteAndStandbySyncTests {
         #expect(ctrl.flightPlanState.directToInterceptDeg == 270.0)
     }
 
-    @Test("ATC amendment clipboard parser and airborne PPOS formatting")
-    func parseAtcAmendmentAndPposFormat() throws {
-        let parsed = try #require(
-            FplBridge.parseAtcAmendment(
-                raw: "CLEARED TO KBOS VIA KEWR SBJ V3 MXE KBOS MAINTAIN FL240",
-                activeDeparture: "KEWR",
-                activeDestination: "KJFK"
-            )
-        )
+    @Test("ATC amendment text and airborne PPOS formatting")
+    func readAtcAmendmentAndPposFormat() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.setFlightPlanCodes(["KEWR", "KJFK"])
+        let record = try #require(ctrl.authoritativePlanRecord)
+        let parsed = try FplBridge.readAtcAmendment(
+            "CLEARED TO KBOS VIA KEWR SBJ V3 MXE KBOS MAINTAIN FL240", for: record
+        ).amendment
         #expect(parsed.destination == "KBOS")
         #expect(parsed.routeRaw == "SBJ V3 MXE")
         #expect(parsed.cruisingLevel == .flightLevel(240))

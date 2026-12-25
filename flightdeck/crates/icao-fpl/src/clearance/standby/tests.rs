@@ -4,11 +4,11 @@ use super::load_into_standby;
 use crate::clearance::test_clearances::{
     IN_WINDOW, accepted_desk, as_filed, offered_desk, received, replanned, rerouted,
 };
-use crate::clearance::{ClearanceError, ClearanceLimit, SidAssignment};
+use crate::clearance::{ClearanceError, ClearanceEvent, ClearanceLimit, SidAssignment};
 use crate::icao::{CruisingLevel, Item7AircraftId};
 use crate::lifecycle::FilingState;
 use crate::plan::StandbySlotSource;
-use crate::plan::test_records::ifr_filed;
+use crate::plan::test_records::{ifr_filed, v29};
 
 #[test]
 fn the_cleared_route_is_staged_and_the_active_plan_is_untouched() {
@@ -52,8 +52,44 @@ fn swapping_the_cleared_route_in_does_not_flag_the_clearance() {
         panic!("the record stays filed");
     };
     assert_eq!(meta.last_synced_snapshot.route_raw, "ENO V29 DQO");
-    let desk = desk.apply(replanned(&swapped), IN_WINDOW).unwrap();
+    let desk = desk.after(replanned(&swapped), IN_WINDOW).unwrap();
     assert!(desk.plan_changes().is_empty());
+}
+
+#[test]
+fn an_accepted_route_stays_as_it_was_read_without_airway_data() {
+    let mut clearance = as_filed(1);
+    clearance.sid = Some(SidAssignment {
+        name: "PORTT4".to_owned(),
+        transition: Some("BLARE".to_owned()),
+    });
+    let desk = offered_desk()
+        .apply(received(clearance), IN_WINDOW, &v29)
+        .unwrap()
+        .after(ClearanceEvent::Acknowledged { revision: 1 }, IN_WINDOW)
+        .unwrap();
+    let swapped = load_into_standby(&desk, &ifr_filed(), IN_WINDOW)
+        .unwrap()
+        .swap_active_and_standby(IN_WINDOW);
+    assert_eq!(swapped.plan.route_raw, "PORTT4 BLARE V29 DQO");
+    let desk = desk.after(replanned(&swapped), IN_WINDOW).unwrap();
+    assert!(desk.plan_changes().is_empty());
+}
+
+#[test]
+fn a_full_route_can_end_as_filed_and_names_the_words_not_read() {
+    let clearance = rerouted(1, "SBY V1 BLARE THEN AS FILED. HOLD EAST OF DQO");
+    let desk = offered_desk()
+        .apply(received(clearance), IN_WINDOW, &v29)
+        .unwrap()
+        .after(ClearanceEvent::Acknowledged { revision: 1 }, IN_WINDOW)
+        .unwrap();
+    let slot = load_into_standby(&desk, &ifr_filed(), IN_WINDOW)
+        .unwrap()
+        .standby
+        .unwrap();
+    assert_eq!(slot.plan.route_raw, "SBY V1 BLARE V29 DQO");
+    assert!(slot.note.unwrap().ends_with("Not read: HOLD EAST OF DQO"));
 }
 
 #[test]
@@ -72,14 +108,11 @@ fn as_filed_restores_the_filed_route_with_the_assigned_procedure() {
         transition: None,
     });
     let desk = offered_desk()
-        .apply(replanned(&record), IN_WINDOW)
+        .after(replanned(&record), IN_WINDOW)
         .unwrap()
-        .apply(received(clearance), IN_WINDOW)
+        .after(received(clearance), IN_WINDOW)
         .unwrap()
-        .apply(
-            crate::clearance::ClearanceEvent::Acknowledged { revision: 1 },
-            IN_WINDOW,
-        )
+        .after(ClearanceEvent::Acknowledged { revision: 1 }, IN_WINDOW)
         .unwrap();
     let slot = load_into_standby(&desk, &record, IN_WINDOW)
         .unwrap()
@@ -110,7 +143,7 @@ fn only_an_accepted_current_clearance_for_this_flight_is_loaded() {
         Err(ClearanceError::NotAcknowledged)
     );
     let unread = offered_desk()
-        .apply(received(as_filed(1)), IN_WINDOW)
+        .after(received(as_filed(1)), IN_WINDOW)
         .unwrap();
     assert_eq!(
         load_into_standby(&unread, &record, IN_WINDOW),
