@@ -47,16 +47,16 @@
       "size_bytes": 4073
     },
     "usd/a6m2_airframe.usda": {
-      "sha256": "8f357ce37c337b985d9ecfe195e5713ff0dc24a1dd206c93612571c0bf830b54",
-      "size_bytes": 9713008
+      "sha256": "b690f34222c8276e65dd87e0c25938fc7e8b1dc437a417d251c49347cdd08d90",
+      "size_bytes": 9728966
     },
     "usd/a6m2_captured.usda": {
-      "sha256": "1ba887bbf650dd9e6a82057056707b27e5bb0cb4a49b2ef42c3b5997ac089e99",
-      "size_bytes": 906522
+      "sha256": "b67c6e465ccbd371d9f092648c12642dd33f71ab7da8024e822962c627647f46",
+      "size_bytes": 906880
     },
     "usd/a6m2_us_test.usda": {
-      "sha256": "51b2a2942edeef0ddc08561bfbef83abe300201d17dd5216ff9badfb406dcf10",
-      "size_bytes": 2475275
+      "sha256": "9a087548c34913ad5aeca5f0bc498017f44f5e659ee10e1ff6649234b8c4057c",
+      "size_bytes": 2476590
     },
     "views/cameras.json": {
       "sha256": "8b874e47e8c309283091399084c3aaa891f2051bf9dfaf484828c54873271859",
@@ -567,12 +567,12 @@
           "pitot_body_m": [
             0.81824,
             -4.75,
-            -0.07061
+            -0.08724
           ],
           "static_body_m": [
             0.71824,
             -4.75,
-            -0.07061
+            -0.08724
           ],
           "probe": "left_wing_pitot",
           "total_line_tau_s": 0.15,

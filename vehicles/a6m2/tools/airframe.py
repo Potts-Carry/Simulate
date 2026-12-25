@@ -36,7 +36,11 @@ def unit(a):
 
 
 def smooth(part):
-    """Vertices split where faces meet at a crease: positions, normals, triangles."""
+    """Vertices split where faces meet at a crease: positions, normals, triangles.
+
+    Each face counts by its angle at the vertex. Counting by area tilts the normals where sections are unevenly spaced,
+    because a quad's two triangles meet only two of its four corners together.
+    """
     keep, faces, around = [], [], {}
     drawn = set(part.t)
     for t in getattr(part, "whole", part.t):  # paint zones share the normals of the uncut skin
@@ -45,22 +49,24 @@ def smooth(part):
         n = unit(area)
         if n is None or math.sqrt(sum(k * k for k in area)) < 1e-9:
             continue
-        for p in (a, b, c):
-            around.setdefault(tuple(round(k, 5) for k in p), []).append(len(faces))
+        for p, q, r in ((a, b, c), (b, c, a), (c, a, b)):
+            u, v = unit([y - x for x, y in zip(p, q)]), unit([y - x for x, y in zip(p, r)])
+            angle = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v)))))
+            around.setdefault(tuple(round(k, 5) for k in p), []).append((len(faces), angle))
         keep.append(t)
-        faces.append((area, n))
+        faces.append(n)
     where, points, normals, tris = {}, [], [], []
-    for t, (_, n) in zip(keep, faces):
+    for t, n in zip(keep, faces):
         if t not in drawn:
             continue
         tri = []
         for i in t:
             p = part.v[i]
             total = [0.0] * 3
-            for f in around[tuple(round(k, 5) for k in p)]:
-                area, other = faces[f]
+            for f, angle in around[tuple(round(k, 5) for k in p)]:
+                other = faces[f]
                 if sum(x * y for x, y in zip(n, other)) > CREASE:
-                    total = [x + y for x, y in zip(total, area)]
+                    total = [x + angle * y for x, y in zip(total, other)]
             m = unit(total) or n
             uv = part.uv[i] if getattr(part, "uv", None) else None
             key = (tuple(round(k, 4) for k in p), tuple(round(k, 2) for k in m), uv)

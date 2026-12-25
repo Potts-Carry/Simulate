@@ -2,8 +2,8 @@
 
 Upper joint and ridge are pixels of langley and gpn on the hull surface; the two views agree within 20 mm.
 The hollow between them and the inboard width are ESTIMATES.
-The trailing corner is triangulated from langley, gpn, sep2 and sep4 with 2 px left over: x 0.693, s 4.212. It lies 75 mm
-above the drawn wing edge there, like the whole inboard wing edge, so the fillet ends on the wing and keeps x and s only.
+The trailing corner is triangulated from langley, gpn, sep2 and sep4 with 2 px left over: x 0.693, s 4.212. Its height,
+z -0.443, is 28 mm above the drawn wing edge, so the fillet ends on the wing and keeps x and s only.
 """
 from shape import LENGTH, ORIGIN_S, Part, hull_ring, lerp, section
 

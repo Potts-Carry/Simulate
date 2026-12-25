@@ -111,22 +111,31 @@ def framed(corners, border, frame, name, radius=0.035):
     return pane
 
 
+def roof(v, k):
+    """Windscreen roof from the pane tops (k = 0) to the arch (k = 1); v as in `point`, from 0.97 at the rail to 2 on the crown."""
+    corner = [(0.97, POST_TOP), (1.45, FLAT_TOP), (2.0, (0.0, *FLAT_TOP[1:]))]
+    front = tuple(lerp([(a, p[i]) for a, p in corner], v) for i in range(3))
+    return tuple(a + (b - a) * k for a, b in zip(front, point(ARCH - 0.013, v)))
+
+
 def windscreen():
-    """Flat centre pane, a side pane and a quarter pane each side, roof cap and base skirt."""
+    """Flat centre pane, a side pane and a quarter pane each side, roof pane and base skirt."""
     frame = Part("Canopy/ScreenFrames", "cabin_exterior", "Frame")
     bow(frame, ARCH + LAP / 2, 0.030 + LAP, 0.0)
     place = lambda p, side: world(side * p[0], p[1], p[2])
     out = [framed([place(FLAT_FOOT, -1), place(FLAT_FOOT, 1), place(FLAT_TOP, 1), place(FLAT_TOP, -1)], 0.014, frame, "ScreenCentre", 0.02)]
     rail = point(ARCH - 0.013, 0.97)
+    # A curved pane closes the roof between the flat panes and the arch: as dark as the other glazing in sep4, sep6 and gpn, and clear in
+    # the Smithsonian cockpit photograph of a later Zero.
+    pane = Part("Canopy/ScreenTop", "cabin_glass", "Glass")
+    row = steps(1.12, 2.0, 12)
+    pane.grid([[place((x, s, z - 0.005), side) for side, v in [(1, v) for v in row] + [(-1, v) for v in row[-2::-1]] for x, s, z in (roof(v, k),)] for k in steps(0, 1, 4)])
+    out.append(pane)
     for side, word in ((1, "Right"), (-1, "Left")):
         out.append(framed([place(p, side) for p in (FLAT_FOOT, POST_FOOT, POST_TOP, FLAT_TOP)], 0.014, frame, f"ScreenSide{word}", 0.02))
         out.append(framed([place(p, side) for p in (POST_FOOT, QUARTER_FRONT, QUARTER_REAR, rail, POST_TOP)], 0.013, frame, f"ScreenQuarter{word}", 0.025))
-        # roof cap from the pane tops back to the arch
-        front = lambda t: tuple(a + (b - a) * t for a, b in zip(POST_TOP, FLAT_TOP))
-        edge = [rail and front(0.0), front(0.5), front(1.0), (FLAT_TOP[0] / 2, *FLAT_TOP[1:]), (0.0, *FLAT_TOP[1:])]
-        back = [point(ARCH - 0.013, v) for v in (0.97, 1.2, 1.45, 1.7, 2.0)]
-        cap = lambda d: [[place((p[0], p[1], p[2] - d), side) for p in row] for row in (edge, back)]
-        slab(frame, cap(0.0), cap(0.010))
+        rim = lambda d: [[place((p[0], p[1], p[2] - d), side) for p in row] for row in ([roof(v, k) for v in (0.97, 1.04, 1.12)] for k in (0.0, 0.5, 1.0))]
+        slab(frame, rim(0.0), rim(0.010))  # the rail runs on to the pane tops
         ledge = lambda d: [[place((point(s, 0.0, -d)[0] + k * 0.016, s, SILL_STEP + 0.002 if k else 0.640), side) for k in (0, 1)] for s in (2.62, 2.66, ARCH + 0.015 + LAP)]
         slab(frame, ledge(0.0), ledge(THICK))  # sill strip up to the hood
         # skirt from the panes down to the hull
@@ -134,7 +143,9 @@ def windscreen():
         line += [QUARTER_FRONT, QUARTER_REAR]
         spread = (0.0, 0.004, 0.006, 0.014, 0.020, 0.022, 0.016, 0.012)
         ahead = (0.075, 0.070, 0.060, 0.045, 0.030, 0.018, 0.0, 0.0)
-        low = [(p[0] + 1.5 * q, p[1] - a, hull_height(p[0] + 1.5 * q, p[1] - a) - 0.006) for p, q, a in zip(line, spread, ahead)]
+        fine = lambda row: [tuple(p + (q - p) * k / 6 for p, q in zip(a, b)) for a, b in zip(row, row[1:]) for k in range(6)] + [row[-1]]
+        line, slope = fine(line), fine(list(zip(spread, ahead)))  # short steps, so that the foot follows the curved deck
+        low = [(p[0] + 1.5 * q, p[1] - a, hull_height(p[0] + 1.5 * q, p[1] - a) - 0.003) for p, (q, a) in zip(line, slope)]
         low = [(x, s, min(z, p[2] - 0.004)) for (x, s, z), p in zip(low, line)]
         skirt = lambda d: [[place((p[0] - d, p[1] + d, p[2] - d), side) for p in row] for row in (line, low)]
         slab(frame, skirt(0.0), skirt(0.008))

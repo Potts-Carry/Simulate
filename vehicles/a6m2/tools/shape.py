@@ -27,9 +27,10 @@ AILERON, FLAP = (2.19, 5.49), (0.75, 2.17)  # outer corner from the overhead pho
 AILERON_CHORD = (0.419, 0.203)  # TTT 8
 # The photo solve frame is pitched against the propeller axis: its tail cone sits 0.207 m high at 9.129 m aft.
 PITCH = 0.207 / 9.129
-# Slope and height from the solved aileron hinge ends; the ONI front view gives 0.135 for the slope.
-DIHEDRAL = 0.1236
-WING_ROOT = (0.546, -0.449)  # x and z of the root leading edge
+# Slope and height: fitted to the wing edges and aileron corners in langley, gpn, sep2, sep4 and sep6 with the rib table's incidence
+# held, 5.0 px left over. The hinge corners there are mostly on the lower skin. The ONI front view gives 0.135 for the slope.
+DIHEDRAL = 0.1159
+WING_ROOT = (0.546, -0.400)  # x and z of the root leading edge
 THICKNESS = [(0.0, 0.1426), (2.475, 0.1421), (3.825, 0.1112), (4.875, 0.0902), (6.0, 0.0750)]  # rib table; tip ESTIMATE
 INCIDENCE = [(0.0, 2.0), (2.475, 2.0), (3.825, 0.0), (4.875, -0.5), (6.0, -0.5)]  # rib table
 
@@ -239,7 +240,7 @@ def edge(column, y):
 
 
 LEG_X = 1.80  # leg pivot, from the solved ground contact and wheel cover
-WHEEL = (0.666, 2.11, 0.315)  # stowed wheel centre x and s, and well radius; details.py checks the fit
+WHEEL = (0.637, 2.11, 0.315)  # stowed wheel centre x and s, and well radius; details.py checks the fit
 TROUGH = (0.105, LEG_X + 0.08)  # half width and outer end of the leg trough
 
 
