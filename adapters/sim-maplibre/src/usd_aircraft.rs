@@ -445,10 +445,7 @@ impl UsdAircraftAsset {
                 opacity,
                 emissive_scale,
                 // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc
-                    && (part.prim_path.starts_with("/P38g/")
-                        || part.prim_path.starts_with("/Wp3d/"))
-                {
+                prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
                     (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
                 } else {
                     prop_vis.phase_rad
