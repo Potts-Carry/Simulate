@@ -1096,7 +1096,7 @@
         "bl_in": -357.2,
         "spinner_tip_fs_in": 400.0,
         "prop_disk_fs_in": 433.0,
-        "thrust_line_wl_in": 141.4,
+        "thrust_line_wl_in": 146.5,
         "cowling_max_width_in": 44.0,
         "cowling_max_height_in": 54.0,
         "exhaust_tailpipe_exit_fs_in": 707.0,
@@ -1109,20 +1109,20 @@
         "usd_prop_hub_m": [
           -9.0729,
           3.9385,
-          -0.2184
+          -0.0889
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             455.0,
             16.0,
-            157.4,
-            125.4
+            162.5,
+            130.5
           ],
           [
             459.0,
             18.4,
-            164.6,
-            121.4
+            167.1,
+            123.4
           ],
           [
             468.0,
@@ -1181,7 +1181,7 @@
         "bl_in": -187.0,
         "spinner_tip_fs_in": 394.0,
         "prop_disk_fs_in": 427.0,
-        "thrust_line_wl_in": 126.8,
+        "thrust_line_wl_in": 131.9,
         "cowling_max_width_in": 47.0,
         "cowling_max_height_in": 58.0,
         "exhaust_tailpipe_exit_fs_in": 757.0,
@@ -1195,20 +1195,20 @@
         "usd_prop_hub_m": [
           -4.7498,
           4.0909,
-          -0.5893
+          -0.4597
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             449.0,
             16.0,
-            142.8,
-            110.8
+            147.9,
+            115.9
           ],
           [
             453.0,
             18.6,
-            150.0,
-            106.6
+            152.5,
+            108.6
           ],
           [
             462.0,
@@ -1279,7 +1279,7 @@
         "bl_in": 187.0,
         "spinner_tip_fs_in": 394.0,
         "prop_disk_fs_in": 427.0,
-        "thrust_line_wl_in": 126.8,
+        "thrust_line_wl_in": 131.9,
         "cowling_max_width_in": 47.0,
         "cowling_max_height_in": 58.0,
         "exhaust_tailpipe_exit_fs_in": 757.0,
@@ -1293,20 +1293,20 @@
         "usd_prop_hub_m": [
           4.7498,
           4.0909,
-          -0.5893
+          -0.4597
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             449.0,
             16.0,
-            142.8,
-            110.8
+            147.9,
+            115.9
           ],
           [
             453.0,
             18.6,
-            150.0,
-            106.6
+            152.5,
+            108.6
           ],
           [
             462.0,
@@ -1377,7 +1377,7 @@
         "bl_in": 357.2,
         "spinner_tip_fs_in": 400.0,
         "prop_disk_fs_in": 433.0,
-        "thrust_line_wl_in": 141.4,
+        "thrust_line_wl_in": 146.5,
         "cowling_max_width_in": 44.0,
         "cowling_max_height_in": 54.0,
         "exhaust_tailpipe_exit_fs_in": 707.0,
@@ -1390,20 +1390,20 @@
         "usd_prop_hub_m": [
           9.0729,
           3.9385,
-          -0.2184
+          -0.0889
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             455.0,
             16.0,
-            157.4,
-            125.4
+            162.5,
+            130.5
           ],
           [
             459.0,
             18.4,
-            164.6,
-            121.4
+            167.1,
+            123.4
           ],
           [
             468.0,
@@ -1457,7 +1457,7 @@
         "outline_provenance": "measured: crown and keel lines from ext_09 and ext_14 with NASA Fig 2-2, uncertainty +-2 in"
       }
     ],
-    "provenance": "sourced + geometrically closed: NASA 548-HDBK-0001 Sec 2.2.11 & Fig 2-2 (BL 187.0 from 31'2\" tread & 3'2.86\" fuselage clearance; BL 357.2 from 8.81\" prop-tip gap & 5 deg dihedral; prop ground clearances 1'9.86\" & 3'0.5\" close within 0.02 in)"
+    "provenance": "sourced + geometrically closed: NASA 548-HDBK-0001 Sec 2.2.11 & Fig 2-2 (BL 187.0 from 31'2\" tread & 3'2.86\" fuselage clearance; BL 357.2 from 8.81\" prop-tip gap & 5 deg dihedral; prop ground clearances 1'9.86\" & 3'0.5\" give thrust lines WL 131.9 and 146.5 above a static ground line at WL 29.05 and 28.97, closing within 0.05 in; confirmed by propeller hub heights in ext_02, ext_03 and ext_04, mean +0.124 m over the former WL 126.8 / 141.4)"
   },
   "landing_gear": {
     "configuration": "tricycle_retractable_dual_wheel_all_three_legs",

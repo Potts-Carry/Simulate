@@ -247,7 +247,7 @@ fn articulated_surfaces_propellers_and_landmarks_match_contracts() {
         let path = format!("/Wp3d/PropDisc{idx}");
         assert!(discs.iter().any(|p| p.prim_path == path), "missing {path}");
     }
-    // Verify /Wp3d/PropDisc2 matches geometry/landmarks.json (FS 427.0, BL -187.0, WL 126.8).
+    // Verify /Wp3d/PropDisc2 matches geometry/landmarks.json (FS 427.0, BL -187.0, WL 131.9).
     let Some(disc2) = discs.iter().find(|p| p.prim_path == "/Wp3d/PropDisc2") else {
         panic!("missing /Wp3d/PropDisc2");
     };
@@ -269,7 +269,7 @@ fn articulated_surfaces_propellers_and_landmarks_match_contracts() {
         x_to_bl(ctr.x)
     );
     assert!(
-        (z_to_wl(ctr.z) - 126.8).abs() < 0.25,
+        (z_to_wl(ctr.z) - 131.9).abs() < 0.25,
         "PropDisc2 WL={}",
         z_to_wl(ctr.z)
     );

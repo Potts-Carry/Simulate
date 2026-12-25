@@ -125,10 +125,12 @@ pub const OUTBOARD_NACELLE_BL_IN: f32 = 357.2;
 pub const INBOARD_PROP_FS_IN: f32 = 427.0;
 /// Outboard propeller disc station, inches.
 pub const OUTBOARD_PROP_FS_IN: f32 = 433.0;
-/// Inboard thrust line waterline (gives `21.86 in` static ground clearance), inches.
-pub const INBOARD_THRUST_WL_IN: f32 = 126.8;
-/// Outboard thrust line waterline (gives `36.50 in` static ground clearance), inches.
-pub const OUTBOARD_THRUST_WL_IN: f32 = 141.4;
+/// Inboard thrust line waterline, inches: derived from the `1 ft 9.86 in` propeller clearance over
+/// the three-point static ground line (Fig 2-2), which lies at `WL 29.05` under the disc.
+pub const INBOARD_THRUST_WL_IN: f32 = 131.9;
+/// Outboard thrust line waterline, inches: derived from the `3 ft 0.5 in` propeller clearance over
+/// the static ground line (Fig 2-2), which lies at `WL 28.97` under the disc.
+pub const OUTBOARD_THRUST_WL_IN: f32 = 146.5;
 
 /// Main landing gear tread (`31 ft 2 in`, Fig 2-2), inches.
 pub const MAIN_TREAD_IN: f32 = 374.0;
