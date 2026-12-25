@@ -139,177 +139,257 @@
     {
       "fs_in": 105.0,
       "half_width_in": 0.0,
-      "upper_wl_in": 134.0,
-      "lower_wl_in": 134.0,
-      "center_wl_in": 134.0,
+      "upper_wl_in": 130.5,
+      "lower_wl_in": 130.5,
+      "center_wl_in": 130.5,
       "section_type": "nose_radome_apex",
-      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.9 (nose FS 105)",
+      "provenance": "station sourced: NASA 548-HDBK-0001 Sec 2.2.9 (nose FS 105); height fitted, +-5 in",
       "usd_center_m": [
         0.0,
         12.2697,
-        -0.4064
+        -0.4953
       ],
       "half_width_m": 0.0,
       "height_m": 0.0
     },
     {
-      "fs_in": 112.0,
-      "half_width_in": 14.5,
-      "upper_wl_in": 147.0,
-      "lower_wl_in": 119.5,
-      "center_wl_in": 133.2,
+      "fs_in": 106.0,
+      "half_width_in": 4.6,
+      "upper_wl_in": 134.0,
+      "lower_wl_in": 126.3,
+      "center_wl_in": 130.4,
       "section_type": "nose_radome_ogive",
-      "provenance": "digitized: Fig 2-2 + ext_05/ext_07",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
+      "usd_center_m": [
+        0.0,
+        12.2443,
+        -0.4978
+      ],
+      "half_width_m": 0.1168,
+      "height_m": 0.1956
+    },
+    {
+      "fs_in": 108.5,
+      "half_width_in": 9.0,
+      "upper_wl_in": 137.3,
+      "lower_wl_in": 121.8,
+      "center_wl_in": 130.4,
+      "section_type": "nose_radome_ogive",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
+      "usd_center_m": [
+        0.0,
+        12.1808,
+        -0.4978
+      ],
+      "half_width_m": 0.2286,
+      "height_m": 0.3937
+    },
+    {
+      "fs_in": 112.0,
+      "half_width_in": 13.0,
+      "upper_wl_in": 141.5,
+      "lower_wl_in": 118.2,
+      "center_wl_in": 130.5,
+      "section_type": "nose_radome_ogive",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         12.0919,
-        -0.4267
+        -0.4953
       ],
-      "half_width_m": 0.3683,
-      "height_m": 0.6985
+      "half_width_m": 0.3302,
+      "height_m": 0.5918
+    },
+    {
+      "fs_in": 118.0,
+      "half_width_in": 19.3,
+      "upper_wl_in": 147.8,
+      "lower_wl_in": 114.5,
+      "center_wl_in": 130.7,
+      "section_type": "nose_radome_ogive",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
+      "usd_center_m": [
+        0.0,
+        11.9395,
+        -0.4902
+      ],
+      "half_width_m": 0.4902,
+      "height_m": 0.8458
     },
     {
       "fs_in": 125.0,
-      "half_width_in": 24.5,
-      "upper_wl_in": 156.0,
-      "lower_wl_in": 108.5,
-      "center_wl_in": 132.2,
+      "half_width_in": 24.6,
+      "upper_wl_in": 153.7,
+      "lower_wl_in": 110.7,
+      "center_wl_in": 131.0,
       "section_type": "nose_radome_ogive",
-      "provenance": "digitized: Fig 2-2 + ext_05",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         11.7617,
-        -0.4521
+        -0.4826
       ],
-      "half_width_m": 0.6223,
-      "height_m": 1.2065
+      "half_width_m": 0.6248,
+      "height_m": 1.0922
+    },
+    {
+      "fs_in": 135.0,
+      "half_width_in": 29.3,
+      "upper_wl_in": 159.8,
+      "lower_wl_in": 106.3,
+      "center_wl_in": 131.4,
+      "section_type": "nose_radome_ogive",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
+      "usd_center_m": [
+        0.0,
+        11.5077,
+        -0.4724
+      ],
+      "half_width_m": 0.7442,
+      "height_m": 1.3589
     },
     {
       "fs_in": 145.0,
-      "half_width_in": 35.5,
-      "upper_wl_in": 164.0,
-      "lower_wl_in": 98.5,
-      "center_wl_in": 131.2,
-      "section_type": "nose_radome_ring_fwd",
-      "provenance": "digitized: Fig 2-2 + ext_05",
+      "half_width_in": 34.2,
+      "upper_wl_in": 164.4,
+      "lower_wl_in": 102.4,
+      "center_wl_in": 132.0,
+      "section_type": "nose_radome_ogive",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         11.2537,
-        -0.4775
+        -0.4572
       ],
-      "half_width_m": 0.9017,
-      "height_m": 1.6637
+      "half_width_m": 0.8687,
+      "height_m": 1.5748
     },
     {
-      "fs_in": 162.0,
-      "half_width_in": 43.0,
-      "upper_wl_in": 168.5,
-      "lower_wl_in": 93.0,
-      "center_wl_in": 130.8,
-      "section_type": "black_nose_radome_aft_bulkhead",
-      "provenance": "digitized: ext_05/ext_14 (radome demarcation)",
+      "fs_in": 158.0,
+      "half_width_in": 38.0,
+      "upper_wl_in": 169.6,
+      "lower_wl_in": 98.2,
+      "center_wl_in": 132.8,
+      "section_type": "nose_radome_ogive",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
-        10.8219,
-        -0.4877
+        10.9235,
+        -0.4369
       ],
-      "half_width_m": 1.0922,
-      "height_m": 1.9177
+      "half_width_m": 0.9652,
+      "height_m": 1.8136
     },
     {
       "fs_in": 172.0,
-      "half_width_in": 47.0,
-      "upper_wl_in": 170.5,
-      "lower_wl_in": 90.5,
-      "center_wl_in": 130.5,
-      "section_type": "windshield_base_sill_center",
-      "provenance": "sourced: FS 166/180 canted fwd pressure bulkhead (548-HDBK-0001 2.2.9)",
+      "half_width_in": 40.0,
+      "upper_wl_in": 174.8,
+      "lower_wl_in": 94.6,
+      "center_wl_in": 133.6,
+      "section_type": "black_nose_radome_aft_edge_mid_height",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         10.5679,
-        -0.4953
+        -0.4166
       ],
-      "half_width_m": 1.1938,
-      "height_m": 2.032
+      "half_width_m": 1.016,
+      "height_m": 2.0371
+    },
+    {
+      "fs_in": 181.0,
+      "half_width_in": 41.7,
+      "upper_wl_in": 177.8,
+      "lower_wl_in": 92.6,
+      "center_wl_in": 135.2,
+      "section_type": "windshield_base_sill_center",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
+      "usd_center_m": [
+        0.0,
+        10.3393,
+        -0.3759
+      ],
+      "half_width_m": 1.0592,
+      "height_m": 2.1641
     },
     {
       "fs_in": 195.0,
-      "half_width_in": 54.5,
-      "upper_wl_in": 192.5,
-      "lower_wl_in": 87.5,
-      "center_wl_in": 140.0,
+      "half_width_in": 46.4,
+      "upper_wl_in": 195.3,
+      "lower_wl_in": 89.8,
+      "center_wl_in": 138.8,
       "section_type": "windshield_mid_sloped_brow",
-      "provenance": "digitized: Fig 2-2 + ext_05/ext_06",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         9.9837,
-        -0.254
+        -0.2845
       ],
-      "half_width_m": 1.3843,
-      "height_m": 2.667
+      "half_width_m": 1.1582,
+      "height_m": 2.6619
     },
     {
       "fs_in": 215.0,
-      "half_width_in": 59.5,
-      "upper_wl_in": 207.5,
-      "lower_wl_in": 85.5,
-      "center_wl_in": 146.5,
+      "half_width_in": 53.0,
+      "upper_wl_in": 209.5,
+      "lower_wl_in": 86.2,
+      "center_wl_in": 143.0,
       "section_type": "windshield_top_header_eyebrow",
-      "provenance": "digitized: Fig 2-2 + ext_05",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         9.4757,
-        -0.0889
+        -0.1778
       ],
-      "half_width_m": 1.5113,
-      "height_m": 3.0988
+      "half_width_m": 1.3233,
+      "height_m": 3.114
     },
     {
       "fs_in": 245.0,
-      "half_width_in": 64.2,
-      "upper_wl_in": 214.5,
-      "lower_wl_in": 83.5,
-      "center_wl_in": 149.0,
+      "half_width_in": 59.2,
+      "upper_wl_in": 214.9,
+      "lower_wl_in": 83.4,
+      "center_wl_in": 148.6,
       "section_type": "cockpit_roof_crown_transition",
-      "provenance": "digitized: Fig 2-2",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         8.7137,
-        -0.0254
+        -0.0356
       ],
-      "half_width_m": 1.6307,
-      "height_m": 3.3274
+      "half_width_m": 1.5037,
+      "height_m": 3.3401
     },
     {
       "fs_in": 265.0,
-      "half_width_in": 66.0,
-      "upper_wl_in": 216.5,
+      "half_width_in": 63.0,
+      "upper_wl_in": 216.7,
       "lower_wl_in": 82.8,
       "center_wl_in": 149.6,
       "section_type": "nose_gear_axle_station",
-      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.10 (FS 265)",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         8.2057,
         -0.0102
       ],
-      "half_width_m": 1.6764,
-      "height_m": 3.396
+      "half_width_m": 1.6002,
+      "height_m": 3.4011
     },
     {
       "fs_in": 310.0,
-      "half_width_in": 67.6,
+      "half_width_in": 67.2,
       "upper_wl_in": 217.8,
       "lower_wl_in": 82.2,
       "center_wl_in": 150.0,
-      "section_type": "fwd_cabin_barrel_start",
-      "provenance": "digitized: Fig 2-2 + Fig 4-2",
+      "section_type": "cabin_forward_barrel_transition",
+      "provenance": "fitted: joint fit to outlines, radome seam and windshield corners in ext_02, ext_03, ext_04 and ext_06; uncertainty about +-2 in",
       "usd_center_m": [
         0.0,
         7.0627,
         0.0
       ],
-      "half_width_m": 1.717,
+      "half_width_m": 1.7069,
       "height_m": 3.4442
     },
     {
@@ -1094,9 +1174,9 @@
         "engine_number": 1,
         "side": "port_outboard",
         "bl_in": -357.2,
-        "spinner_tip_fs_in": 400.0,
+        "spinner_tip_fs_in": 407.0,
         "prop_disk_fs_in": 433.0,
-        "thrust_line_wl_in": 141.4,
+        "thrust_line_wl_in": 146.5,
         "cowling_max_width_in": 44.0,
         "cowling_max_height_in": 54.0,
         "exhaust_tailpipe_exit_fs_in": 707.0,
@@ -1109,20 +1189,20 @@
         "usd_prop_hub_m": [
           -9.0729,
           3.9385,
-          -0.2184
+          -0.0889
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             455.0,
             16.0,
-            157.4,
-            125.4
+            162.5,
+            130.5
           ],
           [
             459.0,
             18.4,
-            164.6,
-            121.4
+            167.1,
+            123.4
           ],
           [
             468.0,
@@ -1179,9 +1259,9 @@
         "engine_number": 2,
         "side": "port_inboard",
         "bl_in": -187.0,
-        "spinner_tip_fs_in": 394.0,
+        "spinner_tip_fs_in": 401.0,
         "prop_disk_fs_in": 427.0,
-        "thrust_line_wl_in": 126.8,
+        "thrust_line_wl_in": 131.9,
         "cowling_max_width_in": 47.0,
         "cowling_max_height_in": 58.0,
         "exhaust_tailpipe_exit_fs_in": 757.0,
@@ -1195,20 +1275,20 @@
         "usd_prop_hub_m": [
           -4.7498,
           4.0909,
-          -0.5893
+          -0.4597
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             449.0,
             16.0,
-            142.8,
-            110.8
+            147.9,
+            115.9
           ],
           [
             453.0,
             18.6,
-            150.0,
-            106.6
+            152.5,
+            108.6
           ],
           [
             462.0,
@@ -1277,9 +1357,9 @@
         "engine_number": 3,
         "side": "starboard_inboard",
         "bl_in": 187.0,
-        "spinner_tip_fs_in": 394.0,
+        "spinner_tip_fs_in": 401.0,
         "prop_disk_fs_in": 427.0,
-        "thrust_line_wl_in": 126.8,
+        "thrust_line_wl_in": 131.9,
         "cowling_max_width_in": 47.0,
         "cowling_max_height_in": 58.0,
         "exhaust_tailpipe_exit_fs_in": 757.0,
@@ -1293,20 +1373,20 @@
         "usd_prop_hub_m": [
           4.7498,
           4.0909,
-          -0.5893
+          -0.4597
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             449.0,
             16.0,
-            142.8,
-            110.8
+            147.9,
+            115.9
           ],
           [
             453.0,
             18.6,
-            150.0,
-            106.6
+            152.5,
+            108.6
           ],
           [
             462.0,
@@ -1375,9 +1455,9 @@
         "engine_number": 4,
         "side": "starboard_outboard",
         "bl_in": 357.2,
-        "spinner_tip_fs_in": 400.0,
+        "spinner_tip_fs_in": 407.0,
         "prop_disk_fs_in": 433.0,
-        "thrust_line_wl_in": 141.4,
+        "thrust_line_wl_in": 146.5,
         "cowling_max_width_in": 44.0,
         "cowling_max_height_in": 54.0,
         "exhaust_tailpipe_exit_fs_in": 707.0,
@@ -1390,20 +1470,20 @@
         "usd_prop_hub_m": [
           9.0729,
           3.9385,
-          -0.2184
+          -0.0889
         ],
         "outline_fs_half_width_top_bottom_wl_in": [
           [
             455.0,
             16.0,
-            157.4,
-            125.4
+            162.5,
+            130.5
           ],
           [
             459.0,
             18.4,
-            164.6,
-            121.4
+            167.1,
+            123.4
           ],
           [
             468.0,
@@ -1457,7 +1537,7 @@
         "outline_provenance": "measured: crown and keel lines from ext_09 and ext_14 with NASA Fig 2-2, uncertainty +-2 in"
       }
     ],
-    "provenance": "sourced + geometrically closed: NASA 548-HDBK-0001 Sec 2.2.11 & Fig 2-2 (BL 187.0 from 31'2\" tread & 3'2.86\" fuselage clearance; BL 357.2 from 8.81\" prop-tip gap & 5 deg dihedral; prop ground clearances 1'9.86\" & 3'0.5\" close within 0.02 in)"
+    "provenance": "sourced + geometrically closed: NASA 548-HDBK-0001 Sec 2.2.11 & Fig 2-2 (BL 187.0 from 31'2\" tread & 3'2.86\" fuselage clearance; BL 357.2 from 8.81\" prop-tip gap & 5 deg dihedral; prop ground clearances 1'9.86\" & 3'0.5\" give thrust lines WL 131.9 and 146.5 above a static ground line at WL 29.05 and 28.97, closing within 0.05 in; confirmed by propeller hub heights in ext_02, ext_03 and ext_04, mean +0.124 m over the former WL 126.8 / 141.4)"
   },
   "landing_gear": {
     "configuration": "tricycle_retractable_dual_wheel_all_three_legs",

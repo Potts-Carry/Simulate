@@ -25,21 +25,21 @@ const SPINNER_RADIUS_M: f32 = 0.400;
 type FairingRow = [f32; 4];
 
 const ARCH_ROWS: [FairingRow; 7] = [
-    [0.0, 0.3725, 0.3125, INTAKE_CENTRE_M],
-    [0.10, 0.404, 0.340, 0.606],
-    [0.25, 0.438, 0.366, 0.592],
-    [0.45, 0.478, 0.396, 0.566],
-    [0.70, 0.514, 0.424, 0.536],
-    [0.95, 0.534, 0.440, 0.508],
-    [1.25, 0.538, 0.440, 0.470],
+    [0.0, 0.3725, 0.200, INTAKE_CENTRE_M],
+    [0.10, 0.404, 0.226, 0.5905],
+    [0.25, 0.438, 0.256, 0.5725],
+    [0.45, 0.478, 0.296, 0.5365],
+    [0.70, 0.514, 0.340, 0.4905],
+    [0.95, 0.534, 0.374, 0.4445],
+    [1.25, 0.538, 0.390, 0.3905],
 ];
 const CHIN_ROWS: [FairingRow; 6] = [
     [0.0, 0.312, 0.084, -CHIN_CENTRE_M],
-    [0.10, 0.352, 0.120, -0.480],
-    [0.28, 0.400, 0.160, -0.470],
-    [0.55, 0.440, 0.190, -0.440],
-    [0.90, 0.460, 0.200, -0.400],
-    [1.25, 0.450, 0.180, -0.360],
+    [0.10, 0.352, 0.120, -0.6095],
+    [0.28, 0.400, 0.160, -0.5995],
+    [0.55, 0.440, 0.190, -0.5695],
+    [0.90, 0.460, 0.200, -0.5295],
+    [1.25, 0.450, 0.180, -0.4895],
 ];
 
 /// An intake mouth opening as an ellipse in the cowl's cross-section plane.
@@ -53,7 +53,7 @@ impl MouthEllipse {
     /// Compressor intake opening, out to the outside of its rolled lip.
     pub(super) const INTAKE: Self = Self {
         centre_z: INTAKE_CENTRE_M,
-        half_axes: Vec2::new(0.3725, 0.3125),
+        half_axes: Vec2::new(0.3725, 0.200),
     };
     /// Oil-cooler opening, out to the outside of its rolled lip.
     pub(super) const CHIN: Self = Self {

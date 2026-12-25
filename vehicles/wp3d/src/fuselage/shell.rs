@@ -10,9 +10,9 @@ use glam::{Vec2, Vec3};
 use super::cutouts::{triangulate_curved_patch, triangulate_polygon_patch};
 use super::doors::entry_door_hardware;
 use super::windshield_spec::{
-    CHEATLINE_THETA, EYEBROW_SPECS, NOSE_BAY_FS_IN, NOSE_BAY_HALF_BL_IN, NOSE_RADOME_AFT_FS,
-    TDR_COLLAR_FS, WINDOW_BAND_TOP_THETA, WINDSHIELD_AFT_FS, WINDSHIELD_PILLARS,
-    belly_theta_for_bl, cabin_window_loop, eyebrow_window_loop, header_fs_at_theta,
+    CHEATLINE_THETA, EYEBROW_SPECS, NOSE_BAY_FS_IN, NOSE_BAY_HALF_BL_IN, TDR_COLLAR_FS,
+    WINDOW_BAND_TOP_THETA, WINDSHIELD_AFT_FS, WINDSHIELD_PILLARS, belly_theta_for_bl,
+    cabin_window_loop, eyebrow_window_loop, header_fs_at_theta, nose_radome_aft_fs,
     sculpted_fuselage_normal, sculpted_fuselage_point, side_windows, sill_fs_at_theta,
 };
 use crate::cabin_contract::COCKPIT_AFT_BULKHEAD_FS_IN;
@@ -81,7 +81,7 @@ fn build_upper_hull(upper: &mut MeshBuilder) {
 pub(crate) fn flight_deck_lining(inset_m: f32) -> MeshBuilder {
     let mut hull = MeshBuilder::new();
     build_upper_hull(&mut hull);
-    let ends = [COCKPIT_AFT_BULKHEAD_FS_IN, NOSE_RADOME_AFT_FS].map(fs_to_y);
+    let ends = [COCKPIT_AFT_BULKHEAD_FS_IN, nose_radome_aft_fs(0.0)].map(fs_to_y);
     hull.lining(inset_m, ends, |p| {
         let centre = wl_to_z(interpolate_fuselage(y_to_fs(p.y)).center_wl_in);
         -Vec3::new(p.x, 0.0, p.z - centre).normalize_or(Vec3::Z)
@@ -90,19 +90,20 @@ pub(crate) fn flight_deck_lining(inset_m: f32) -> MeshBuilder {
 
 fn radome_rings() -> Vec<Vec<Vec3>> {
     let segs = 64_usize;
-    let stations: Vec<f32> = (0..=20)
+    // Share of the way from the apex to the slanted aft edge, close together at the blunt apex.
+    let shares: Vec<f32> = (0..=20)
         .map(|i| {
             let t = i as f32 / 20.0;
-            let s = 1.0 - (0.5 * PI * (1.0 - t)).cos();
-            NOSE_APEX_FS_IN + (NOSE_RADOME_AFT_FS - NOSE_APEX_FS_IN) * s
+            1.0 - (0.5 * PI * (1.0 - t)).cos()
         })
         .collect();
-    stations
+    shares
         .iter()
-        .map(|&fs| {
+        .map(|&share| {
             (0..segs)
                 .map(|j| {
                     let th = -PI + TAU * j as f32 / segs as f32;
+                    let fs = NOSE_APEX_FS_IN + (nose_radome_aft_fs(th) - NOSE_APEX_FS_IN) * share;
                     sculpted_fuselage_point(fs, th)
                 })
                 .collect()
@@ -124,7 +125,8 @@ fn nose_antiglare_deck() -> MeshBuilder {
                 .map(|c| {
                     let th = th_lo + (th_hi - th_lo) * (c as f32 / cols as f32);
                     let fs_end = sill_fs_at_theta(th);
-                    let fs = NOSE_RADOME_AFT_FS + (fs_end - NOSE_RADOME_AFT_FS) * v;
+                    let fs0 = nose_radome_aft_fs(th);
+                    let fs = fs0 + (fs_end - fs0) * v;
                     sculpted_fuselage_point(fs, th)
                 })
                 .collect()
@@ -156,7 +158,8 @@ fn build_forward_hull_below_sill(mesh: &mut MeshBuilder) {
                     .map(|c| {
                         let th = th0 + (th1 - th0) * (c as f32 / cols as f32);
                         let fs_end = sill_fs_at_theta(th);
-                        let fs = NOSE_RADOME_AFT_FS + (fs_end - NOSE_RADOME_AFT_FS) * v;
+                        let fs0 = nose_radome_aft_fs(th);
+                        let fs = fs0 + (fs_end - fs0) * v;
                         sculpted_fuselage_point(fs, th)
                     })
                     .collect()
@@ -165,15 +168,16 @@ fn build_forward_hull_below_sill(mesh: &mut MeshBuilder) {
         mesh.loft_open(&nose_rows, inside);
     }
 
-    // Lower cockpit side cheeks between the DV sill angle and the cheatline (FS 162..218).
+    // Lower cockpit side cheeks between the DV sill angle and the cheatline (radome edge to FS 240).
     for (th0, th1) in [(-CHEATLINE_THETA, sill_lo), (sill_hi, CHEATLINE_THETA)] {
         let cheek_rows: Vec<Vec<Vec3>> = (0..=10)
             .map(|r| {
-                let fs = NOSE_RADOME_AFT_FS
-                    + (WINDSHIELD_AFT_FS - NOSE_RADOME_AFT_FS) * (r as f32 / 10.0);
+                let v = r as f32 / 10.0;
                 (0..=8)
                     .map(|c| {
                         let th = th0 + (th1 - th0) * (c as f32 / 8.0);
+                        let fs0 = nose_radome_aft_fs(th);
+                        let fs = fs0 + (WINDSHIELD_AFT_FS - fs0) * v;
                         sculpted_fuselage_point(fs, th)
                     })
                     .collect()
@@ -354,10 +358,10 @@ fn build_lower_belly_with_nose_bay(mesh: &mut MeshBuilder) {
     let cols = 28_usize;
     let inside = Inside::Point(Vec3::new(0.0, 0.0, wl_to_z(175.0)));
 
-    // Forward belly ahead of nose gear bay (FS 162..195).
+    // Forward belly ahead of nose gear bay (radome edge to FS 195).
     loft_belly_band(
         mesh,
-        NOSE_RADOME_AFT_FS,
+        &nose_radome_aft_fs,
         bay_fwd,
         th_start,
         th_end,
@@ -410,7 +414,7 @@ fn build_lower_belly_with_nose_bay(mesh: &mut MeshBuilder) {
 
 fn loft_belly_band(
     mesh: &mut MeshBuilder,
-    fs0: f32,
+    fore_fs: &dyn Fn(f32) -> f32,
     fs1: f32,
     th0: f32,
     th1: f32,
@@ -420,10 +424,12 @@ fn loft_belly_band(
     let steps = 8_usize;
     let rows: Vec<Vec<Vec3>> = (0..=steps)
         .map(|r| {
-            let fs = fs0 + (fs1 - fs0) * (r as f32 / steps as f32);
+            let v = r as f32 / steps as f32;
             (0..=cols)
                 .map(|c| {
                     let th = th0 + (th1 - th0) * (c as f32 / cols as f32);
+                    let fs0 = fore_fs(th);
+                    let fs = fs0 + (fs1 - fs0) * v;
                     sculpted_fuselage_point(fs, th)
                 })
                 .collect()

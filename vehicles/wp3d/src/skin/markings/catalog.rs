@@ -18,10 +18,11 @@ const TITLE_LETTERING: Lettering = Lettering {
     gap: 0.398,
     space: 0.663,
 };
-/// Fin registration lettering.
+/// Fin registration lettering: `50 in` long and `11.2 in` tall over its strokes on both aircraft
+/// (`ext_01`, `ext_03`; heights also `ext_02` and `ext_04`; `+-2 in`).
 const REGISTRATION_LETTERING: Lettering = Lettering {
-    x_scale: 1.25,
-    gap: 0.30,
+    x_scale: 1.45,
+    gap: 0.31,
     space: 0.42,
 };
 
@@ -63,18 +64,15 @@ fn append_titles_and_flags(list: &mut Vec<Placed>, livery: Wp3dLivery) {
     };
     let registration = Art::Text {
         text: livery.registration(),
-        height_in: 11.4,
+        height_in: 9.6,
         lettering: REGISTRATION_LETTERING,
         stroke: 0.17,
         colour: INK_BLACK_RGB,
     };
-    let fuselage_flag = Art::UsFlag {
-        width_in: 40.0,
-        height_in: 21.0,
-    };
-    let fin_flag = Art::UsFlag {
-        width_in: 39.0,
-        height_in: 20.5,
+    // Mean of five fuselage and four fin measurements (`ext_01` to `ext_05`), `+-2 in`.
+    let flag = Art::UsFlag {
+        width_in: 36.5,
+        height_in: 19.2,
     };
     let emblem = Art::NoaaEmblem { diameter_in: 36.0 };
     for side in [-1.0_f32, 1.0] {
@@ -89,13 +87,13 @@ fn append_titles_and_flags(list: &mut Vec<Placed>, livery: Wp3dLivery) {
                 MarkingKind::NationalFlag,
                 Surface::Fuselage,
                 [366.0, 189.5],
-                fuselage_flag,
+                flag,
             ),
             (
                 MarkingKind::NationalFlag,
                 Surface::Fin,
                 [1182.0, 311.0],
-                fin_flag,
+                flag,
             ),
             (
                 MarkingKind::NoaaEmblem,
@@ -106,7 +104,7 @@ fn append_titles_and_flags(list: &mut Vec<Placed>, livery: Wp3dLivery) {
             (
                 MarkingKind::TailRegistration,
                 Surface::Fin,
-                [1173.0, 239.5],
+                [1175.0, 243.0],
                 registration,
             ),
         ] {

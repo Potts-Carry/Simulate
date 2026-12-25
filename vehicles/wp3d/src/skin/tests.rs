@@ -216,16 +216,16 @@ fn us_flags_always_place_blue_union_canton_forward_on_both_sides() {
             366.0_f32,
             189.5_f32,
             68.0_f32,
-            20.0_f32,
-            10.5_f32,
+            18.25_f32,
+            9.6_f32,
         ),
         (
             "/Wp3d/Empennage/VerticalFin",
             1182.0,
             311.0,
             8.0,
-            19.5,
-            10.25,
+            18.25,
+            9.6,
         ),
     ] {
         for side in [-1.0_f32, 1.0] {
@@ -290,7 +290,7 @@ fn noaa_meatball_and_tail_registrations_differ_between_n43rf_and_n42rf() {
                 fin,
                 RUDDER_HINGE_FS_IN,
                 side * 8.0,
-                239.5 + dz as f32,
+                243.0 + dz as f32,
                 n,
             );
             s.albedo.max_element() < 0.20
@@ -303,17 +303,17 @@ fn noaa_meatball_and_tail_registrations_differ_between_n43rf_and_n42rf() {
             let a = sample_at(
                 &n43,
                 fin,
-                1173.0 + dx as f32,
+                1175.0 + dx as f32,
                 -8.0,
-                239.5 + dz as f32,
+                243.0 + dz as f32,
                 Vec3::NEG_X,
             );
             let b = sample_at(
                 &n42,
                 fin,
-                1173.0 + dx as f32,
+                1175.0 + dx as f32,
                 -8.0,
-                239.5 + dz as f32,
+                243.0 + dz as f32,
                 Vec3::NEG_X,
             );
             if (a.albedo - b.albedo).length() > 0.25 {
