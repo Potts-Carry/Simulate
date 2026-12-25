@@ -421,3 +421,37 @@ fn a_statement_is_whole_and_starts_empty() {
 }
 
 mod refused;
+
+#[test]
+fn a_package_maker_still_receives_the_package_id() {
+    struct Legacy;
+    impl SystemsMaker for Legacy {
+        fn builds(&self, aircraft: &str) -> bool {
+            aircraft == "trainer"
+        }
+
+        fn install(
+            &self,
+            aircraft: &str,
+            _: &FlightStart,
+        ) -> Result<Installation, InstallationError> {
+            assert!(self.builds(aircraft));
+            Ok(sound())
+        }
+    }
+    let tail = Tail {
+        aircraft: "trainer",
+        livery: "school",
+        registration: "TEST",
+    };
+    let start = FlightStart {
+        engines: EngineStartMode::ColdAndDark,
+        airborne: false,
+        seed: 0,
+    };
+    Legacy
+        .install_for_tail(&tail, &start)
+        .unwrap()
+        .check()
+        .unwrap();
+}
