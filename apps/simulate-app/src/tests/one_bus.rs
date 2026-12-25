@@ -30,8 +30,17 @@ pub(crate) const TEST_BUTTON: &str = "lamp_test";
 pub(crate) const FLAPS: &str = "flaps";
 /// The switch of the pitot heat, under a cover: `off`, `on`.
 pub(crate) const PITOT_HEAT: &str = "pitot_heat";
+/// The knob that tunes, which has no ends.
+pub(crate) const TUNING: &str = "tuning";
 /// Every control, in the order of the panel.
-pub(crate) const CONTROLS: [&str; 5] = [BATTERY, FLAP_BREAKER, TEST_BUTTON, FLAPS, PITOT_HEAT];
+pub(crate) const CONTROLS: [&str; 6] = [
+    BATTERY,
+    FLAP_BREAKER,
+    TEST_BUTTON,
+    FLAPS,
+    PITOT_HEAT,
+    TUNING,
+];
 
 /// The voltage of the bus; nothing while it is dead.
 pub(crate) const BUS_VOLTS: &str = "bus.volts";
@@ -45,14 +54,17 @@ pub(crate) const PRESSES: &str = "lamp.presses";
 pub(crate) const FLAP_POSITION: &str = "flaps.position";
 /// How many steps the systems have made.
 pub(crate) const STEPS: &str = "systems.steps";
+/// How many steps the tuning knob was turned.
+pub(crate) const TUNED: &str = "tuning.turned";
 /// Every signal, in the order the systems tell them.
-pub(crate) const SIGNALS: [&str; 6] = [
+pub(crate) const SIGNALS: [&str; 7] = [
     BUS_VOLTS,
     FLAP_MOTOR,
     TEST_LAMP,
     PRESSES,
     FLAP_POSITION,
     STEPS,
+    TUNED,
 ];
 
 /// Taken from avionics: the height of the landing field, metres, which nothing is made of.
@@ -222,6 +234,7 @@ fn cockpit() -> Cockpit {
         button,
         flaps,
         heat,
+        control(TUNING, ControlKind::Knob, Travel::Endless),
     ];
     controls.extend(roles::extra_controls());
     Cockpit {
@@ -245,6 +258,7 @@ fn signals() -> Vec<Signal> {
         Signal::quantity(PRESSES, "1"),
         Signal::quantity(FLAP_POSITION, "1"),
         Signal::quantity(STEPS, "1"),
+        Signal::steps_turned(TUNED),
     ]
 }
 
@@ -301,6 +315,7 @@ impl SystemsMaker for OneBusMaker {
             button: found(TEST_BUTTON)?,
             flaps: found(FLAPS)?,
             heat: found(PITOT_HEAT)?,
+            tuning: found(TUNING)?,
             drives_to: self.drives_to,
             breaks_at: self.breaks_at,
         };
@@ -347,6 +362,7 @@ struct Plan {
     button: ControlId,
     flaps: ControlId,
     heat: ControlId,
+    tuning: ControlId,
     drives_to: f64,
     breaks_at: Option<u64>,
 }
@@ -424,6 +440,7 @@ impl OneBus {
             Some(self.presses as f64),
             input.model.first().copied(),
             Some(self.steps as f64),
+            input.positions.turned(plan.tuning).map(f64::from),
         ];
     }
 }

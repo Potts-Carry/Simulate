@@ -1,9 +1,11 @@
-//! Desktop `$HOME/hangar` and `SIMULATE_HANGAR_DIR` external aircraft package discovery.
+//! Desktop `$HOME/hangar` (`%USERPROFILE%\hangar` on Windows) and `SIMULATE_HANGAR_DIR`
+//! external aircraft package discovery.
 //!
 //! Supports both unpacked `<dir>/syspack.json` directories and compact `SMPK1` `*.simpack`
 //! archives. Startup scanning reads only lightweight manifest metadata and defers full
 //! USD/FDM/AO loading until the vehicle is previewed or selected.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use sim_pack::{SimpackArchive, SyspackManifest};
@@ -23,6 +25,15 @@ pub(super) enum PendingExternalSource {
     Directory(PathBuf),
     /// Compact `SMPK1` `.simpack` archive file.
     Archive(PathBuf),
+}
+
+/// `hangar` in the user's home folder: the one `HOME` names, or else the one the system knows,
+/// as Windows does not set `HOME`.
+fn default_hangar(home: Option<OsString>) -> Option<PathBuf> {
+    home.filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .or_else(std::env::home_dir)
+        .map(|home| home.join("hangar"))
 }
 
 impl LiverySession {
@@ -142,11 +153,10 @@ impl LiverySession {
             }
         } else {
             #[cfg(not(test))]
-            if let Some(home) = std::env::var_os("HOME") {
-                let default_hangar = PathBuf::from(home).join("hangar");
-                if default_hangar.is_dir() {
-                    let _ = self.scan_hangar_dir_lazy(&default_hangar);
-                }
+            if let Some(hangar) =
+                default_hangar(std::env::var_os("HOME")).filter(|dir| dir.is_dir())
+            {
+                let _ = self.scan_hangar_dir_lazy(&hangar);
             }
         }
         if let Some(var_dirs) = std::env::var_os(ENV_IMPORT_VARIANT) {
@@ -232,5 +242,20 @@ fn read_stub_manifest(source: &PendingExternalSource) -> Option<(String, String,
                 .then_some(header.family_name);
             Some((header.id, header.name, family_title))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PathBuf, default_hangar};
+
+    #[test]
+    fn the_hangar_is_found_without_the_home_variable() {
+        let named = default_hangar(Some("pilot".into()));
+        assert_eq!(named, Some(PathBuf::from("pilot").join("hangar")));
+        let system = std::env::home_dir().map(|home| home.join("hangar"));
+        assert!(system.is_some());
+        assert_eq!(default_hangar(None), system);
+        assert_eq!(default_hangar(Some("".into())), system);
     }
 }

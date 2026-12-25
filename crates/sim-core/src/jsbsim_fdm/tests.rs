@@ -4,6 +4,7 @@ use jsbsim::MemoryResolver;
 use sim_geo::{LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 
 use super::*;
+use crate::MagnetoSwitch;
 
 mod ground;
 mod motion;

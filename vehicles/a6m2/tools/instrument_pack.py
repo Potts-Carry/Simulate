@@ -62,14 +62,23 @@ def instrument(key, name, case, source, kind, face=None, markings=(), pointers=(
     return out
 
 
-def altimeter_face():
-    """The altimeter's print: 0 to 4 km clockwise from the bottom, 72 degrees to the kilometre, second round 6 to 8 inside."""
-    turn, zero = PANEL["scale_angles"]["altimeter"]["degrees_per_km"], PANEL["scale_angles"]["altimeter"]["zero_deg"]
+def altimeter():
+    """The altimeter: 0 to 4 km clockwise from the bottom, the second round 6 to 8 inside, one hand that turns once in 5 km."""
+    angles = PANEL["scale_angles"]["altimeter"]
+    turn, zero, hand = angles["degrees_per_km"], angles["zero_deg"], angles["hand"]
     place = lambda km, r: [round(r * math.sin(math.radians(zero + turn * km)), 4), round(-r * math.cos(math.radians(zero + turn * km)), 4)]
-    label = lambda km, r, size: {"at": place(km, r), "height": size, "text": str(km)}
-    return {"paper": [16, 16, 16], "ink": [214, 224, 178],
-            "arcs": [{"centre": [0.0, 0.0], "radius": 0.94, "degrees": [zero, zero + 360], "steps": 50, "major_every": 5, "lengths": [0.06, 0.12], "widths": [0.012, 0.024]}],
-            "labels": [label(km, 0.66, 0.20) for km in range(5)] + [label(km, 0.36, 0.10) for km in (6, 7, 8)]}
+    # The subscale and the lag are ASSUMED; the subscale only satisfies the schema, because artwork() takes its window away.
+    return instrument("altimeter", "Altimeter, one hand, 5 km to the turn", LARGE, "pitot_static.pitot_static",
+                      {"Altimeter": {"units": "Metres", "kollsman": {"units": "Hectopascals", "min": 950.0, "max": 1050.0}, "aneroid_tau_s": 0.3, "range": [-500.0, 10000.0]}},
+                      dial(zero, runs((0, 4900, 100, False), (0, 4500, 500, True)), numerals(range(0, 5000, 1000), lambda v: str(v // 1000)), LARGE,
+                           legends=[{"text": str(km), "at": place(km, 0.36), "size": 0.10} for km in (6, 7, 8)],
+                           pointers=[{"shape": "Baton", "length": hand["length"], "width": hand["width"]}]))
+
+
+def artwork():
+    """What the pack's schema cannot say: the altimeter has one hand, and where its scale is printed."""
+    metres_per_turn = 360_000 / PANEL["scale_angles"]["altimeter"]["degrees_per_km"]
+    return {"profiles": [{"slots": ["altimeter"], "single_hand": metres_per_turn, "rings": [{"numerals": [0.66, 0.20], "ticks": [[0.88, 0.94, 0.012], [0.82, 0.94, 0.024]]}]}]}
 
 
 def instruments():
@@ -90,6 +99,7 @@ def instruments():
         instrument("airspeed", "Airspeed indicator, Navy Model 3 pattern (Tanaka), 40 to 300 kt in two rounds", LARGE, "pitot_static.pitot_static",
                    {"Airspeed": {"units": "Knots", "scale": points(knots, zero)}},
                    dial(zero, runs((40, 160, 2, False), (40, 160, 10, True)), numerals((40, 60, 80, 100, 120, 140, 160), lambda v: str(v // 10)), LARGE)),
+        altimeter(),
         instrument("rate_of_climb", "Rate of climb indicator, 10 m/s up and down", LARGE, "pitot_static.pitot_static",
                    {"VerticalSpeed": {"units": "MetresPerSecond", "scale": points([(v, 270 + 18 * v) for v in (-10, 0, 10)], 90), "leak_tau_s": 4.0}},
                    dial(90, runs((-10, 10, 1, False), (-10, 10, 5, True)), [{"value": 0, "text": "0"}, {"value": 5, "text": "5"}, {"value": -5, "text": "5"}, {"value": 10, "text": "10"}], LARGE)),
@@ -125,7 +135,7 @@ def main():
 
     put("instruments.json", {"instruments": instruments(), "layout": layout, "typefaces": [
         {"id": "us-ms33558", "version": "1.0.0", "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"}]})  # stand-in lettering: no Japanese instrument face is available
-    put("artwork.json", {"fixed": {"altimeter_face": altimeter_face()}})
+    put("artwork.json", artwork())
     assets = {}
     for name in ("PROVENANCE.md", "artwork.json", "instruments.json"):
         data = open(os.path.join(OUT, name), "rb").read()

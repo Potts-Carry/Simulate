@@ -218,7 +218,7 @@ pub(super) fn prepare(
     }
 }
 
-fn ensure_water_gpu<'a>(
+pub(super) fn ensure_water_gpu<'a>(
     state: &'a mut WaterPassState,
     renderer: &Renderer,
 ) -> &'a mut WaterPassGpu {

@@ -375,16 +375,17 @@ fn cabin_irradiance(n: vec3<f32>, lining: vec3<f32>, ground_lit: f32) -> vec3<f3
     return mix(direct, lining, LINING_BOUNCE) * (1.0 + 0.18 * n.z);
 }
 
-// A diffuse receiver sees a wider patch of ground as it rises. Weight the
-// local sample by the Lambertian view factor of a disc below the receiver.
-// Its radius matches the blocker search, with sunlit fill outside that disc.
+// A diffuse receiver sees a wider patch of ground as it rises. Weight the ground near it by the
+// Lambertian view factor of a disc below the receiver. Its radius matches the blocker search,
+// with sunlit fill outside that disc. How much of the ground is sunlit fades in over a patch
+// that grows with the height, or the edge of the shadow would show as a line on the skin above.
 fn ground_bounce(world: vec3<f32>, pixel: vec2<f32>) -> f32 {
     if (shadow.ground_centre.w <= 0.0) {
         return 1.0;
     }
     let below = vec3<f32>(world.xy, shadow.ground_centre.z);
-    let lit = sun_visibility(below, vec3<f32>(0.0), pixel);
     let height = max(0.0, world.z - below.z);
+    let lit = sunlit_share(below, BLOCKER_SEARCH_M + height, pixel);
     let radius_squared = BLOCKER_SEARCH_M * BLOCKER_SEARCH_M;
     let local = radius_squared / (radius_squared + height * height);
     return mix(1.0, mix(sky.ground.w, 1.0, lit), local * shadow.ground_centre.w);

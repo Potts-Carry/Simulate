@@ -139,21 +139,22 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
         &ctx.renderer,
         &mut batch.ground,
     );
+    // Built with the first frame, behind the loading screen, not when the first tree shows.
+    let renderer = &ctx.renderer;
+    stand
+        .pipeline
+        .get_or_insert_with(|| gpu::Pipelines::new(renderer));
     let objects = &stand.objects;
     let casters = !batch.ground.is_empty() || objects.casts_shadows();
     if !casters && objects.visible.iter().all(Vec::is_empty) {
         return;
     }
-    let renderer = &ctx.renderer;
     if frame.sun_enu.z > 0.01 && casters {
         target
             .local_shadows
             .get_or_insert_with(|| crate::atmosphere::sunlight::SunMap::local(&renderer.device));
         target.has_casters = true;
     }
-    stand
-        .pipeline
-        .get_or_insert_with(|| gpu::Pipelines::new(renderer));
     batch.upload(renderer, objects);
 }
 

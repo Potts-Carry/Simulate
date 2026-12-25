@@ -1,0 +1,242 @@
+{
+  "fixed": {
+    "trim_face": {
+      "paper": [
+        16,
+        16,
+        16
+      ],
+      "ink": [
+        226,
+        214,
+        176
+      ],
+      "arcs": [
+        {
+          "centre": [
+            0.0,
+            0.0
+          ],
+          "radius": 0.9,
+          "degrees": [
+            45.0,
+            135.0
+          ],
+          "steps": 10,
+          "major_every": 5,
+          "lengths": [
+            0.07,
+            0.13
+          ],
+          "widths": [
+            0.014,
+            0.026
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "at": [
+            0.0,
+            -0.55
+          ],
+          "height": 0.17,
+          "text": "NOSE UP"
+        },
+        {
+          "at": [
+            0.0,
+            0.55
+          ],
+          "height": 0.17,
+          "text": "NOSE DOWN"
+        }
+      ]
+    },
+    "brake_face": {
+      "paper": [
+        16,
+        16,
+        16
+      ],
+      "ink": [
+        226,
+        214,
+        176
+      ],
+      "arcs": [
+        {
+          "centre": [
+            0.0,
+            0.0
+          ],
+          "radius": 0.92,
+          "degrees": [
+            270.0,
+            450.0
+          ],
+          "steps": 15,
+          "major_every": 5,
+          "lengths": [
+            0.07,
+            0.13
+          ],
+          "widths": [
+            0.014,
+            0.026
+          ]
+        },
+        {
+          "centre": [
+            0.0,
+            0.0
+          ],
+          "radius": 0.92,
+          "degrees": [
+            110.0,
+            170.0
+          ],
+          "steps": 6,
+          "major_every": 3,
+          "lengths": [
+            0.07,
+            0.13
+          ],
+          "widths": [
+            0.014,
+            0.026
+          ]
+        },
+        {
+          "centre": [
+            0.0,
+            0.0
+          ],
+          "radius": 0.92,
+          "degrees": [
+            190.0,
+            250.0
+          ],
+          "steps": 6,
+          "major_every": 3,
+          "lengths": [
+            0.07,
+            0.13
+          ],
+          "widths": [
+            0.014,
+            0.026
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "at": [
+            0.0,
+            -0.45
+          ],
+          "height": 0.14,
+          "text": "SUPPLY"
+        },
+        {
+          "at": [
+            0.0,
+            -0.16
+          ],
+          "height": 0.16,
+          "text": "BRAKES"
+        }
+      ]
+    },
+    "oxygen_flow_face": {
+      "paper": [
+        16,
+        16,
+        16
+      ],
+      "ink": [
+        226,
+        214,
+        176
+      ],
+      "arcs": [
+        {
+          "centre": [
+            0.0,
+            0.0
+          ],
+          "radius": 0.9,
+          "degrees": [
+            230.0,
+            490.0
+          ],
+          "steps": 12,
+          "major_every": 3,
+          "lengths": [
+            0.07,
+            0.13
+          ],
+          "widths": [
+            0.014,
+            0.026
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "at": [
+            0.0,
+            0.5
+          ],
+          "height": 0.18,
+          "text": "OXYGEN"
+        }
+      ]
+    },
+    "oxygen_supply_face": {
+      "paper": [
+        16,
+        16,
+        16
+      ],
+      "ink": [
+        226,
+        214,
+        176
+      ],
+      "arcs": [
+        {
+          "centre": [
+            0.0,
+            0.0
+          ],
+          "radius": 0.9,
+          "degrees": [
+            230.0,
+            490.0
+          ],
+          "steps": 8,
+          "major_every": 4,
+          "lengths": [
+            0.07,
+            0.13
+          ],
+          "widths": [
+            0.014,
+            0.026
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "at": [
+            0.0,
+            0.5
+          ],
+          "height": 0.18,
+          "text": "SUPPLY"
+        }
+      ]
+    }
+  }
+}

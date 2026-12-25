@@ -360,9 +360,14 @@ impl ExternalEndpoint for MavlinkHilUdpEndpoint {
                     detail: "timed out waiting for HIL_ACTUATOR_CONTROLS over UDP".to_owned(),
                 });
             }
-            let (n, _) = self.socket.recv_from(&mut buf).map_err(XilError::from)?;
-            if let Some(chunk) = buf.get(..n) {
-                self.link.reader.push_bytes(chunk);
+            match self.socket.recv_from(&mut buf) {
+                Ok((n, _)) => {
+                    if let Some(chunk) = buf.get(..n) {
+                        self.link.reader.push_bytes(chunk);
+                    }
+                }
+                Err(err) if peer_not_listening(&err) => {}
+                Err(err) => return Err(XilError::from(err).into()),
             }
         }
     }
@@ -387,9 +392,16 @@ impl ExternalEndpoint for MavlinkHilUdpEndpoint {
                     }
                 }
                 Err(err) if err.kind() == ErrorKind::WouldBlock => break,
+                Err(err) if peer_not_listening(&err) => {}
                 Err(err) => return Err(XilError::from(err).into()),
             }
         }
         Ok(self.link.next_fresh_controls())
     }
+}
+
+/// Whether an earlier datagram found nobody at the peer's port. Windows tells that on the next
+/// receive, and the socket still works: the peer may start later.
+fn peer_not_listening(err: &std::io::Error) -> bool {
+    err.kind() == ErrorKind::ConnectionReset
 }

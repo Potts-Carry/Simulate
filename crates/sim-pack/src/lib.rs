@@ -8,6 +8,7 @@
 
 mod archive;
 mod builtin;
+#[cfg(feature = "jsbsim")]
 pub mod calibration;
 mod envelope;
 mod error;
@@ -18,6 +19,7 @@ mod loaded;
 mod parts;
 mod pec;
 mod runtime_store;
+mod test_card;
 mod typefaces;
 mod variants;
 mod views;
@@ -32,20 +34,17 @@ pub use builtin::{
     builtin_longitude_package, builtin_longitude_source, builtin_p38g_package, builtin_p38g_source,
     builtin_wp3d_package, builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
 };
+#[cfg(feature = "jsbsim")]
 pub use calibration::{
-    AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, BrakeReleaseStart,
-    CALIBRATION_SUITE_ASSET, CalibrationReport, CalibrationSuite, CalibrationTolerances,
-    ClimbBenchmark, ClimbTimeBenchmark, ClimbTimeResult, CruiseBenchmark, DescentBenchmark,
-    DescentResult, DesignClimbPoint, DesignCruisePoint, DesignPerformanceReport,
-    DesignTradeCandidateResult, DesignTradeSpec, DesignTradeStudyReport, EmpiricalFlightSegment,
-    EmpiricalSegmentMode, GlideSample, HandbookProperty, LandingBenchmark, LandingResult,
-    MissionProfileResult, MissionProfileSpec, MissionSegmentKind, MissionSegmentResult,
-    MissionSegmentSpec, PayloadRangePoint, ReferenceGeometry, SensitivityReport, StallBenchmark,
-    StaticRunupBenchmark, StaticThrustBenchmark, StaticThrustResult, TailProfile, TakeoffBenchmark,
-    TakeoffResult, apply_design_trade, build_ace_feedback_report, default_design_trades,
-    default_manual_mission_profiles, estimate_design_performance, evaluate_mission_profile,
-    evaluate_package, evaluate_package_against, identify_package_sensitivities,
-    run_design_trade_study, write_design_performance_vtp, write_syspack_with_manual_assets,
+    AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, CalibrationReport,
+    ClimbTimeResult, DescentResult, DesignClimbPoint, DesignCruisePoint, DesignPerformanceReport,
+    DesignTradeCandidateResult, DesignTradeSpec, DesignTradeStudyReport, GlideSample,
+    LandingResult, MissionProfileResult, MissionSegmentResult, PayloadRangePoint,
+    ReferenceGeometry, SensitivityReport, StaticThrustResult, TakeoffResult, apply_design_trade,
+    build_ace_feedback_report, default_design_trades, default_manual_mission_profiles,
+    estimate_design_performance, evaluate_mission_profile, evaluate_package,
+    evaluate_package_against, identify_package_sensitivities, run_design_trade_study,
+    write_design_performance_vtp, write_syspack_with_manual_assets,
 };
 pub use envelope::{AIRSPEED_ENVELOPE_ASSET, AirspeedEnvelope, ResolvedAirspeedEnvelope};
 pub use error::PackError;
@@ -78,6 +77,13 @@ pub use syspack::{
     INITIAL_COMPONENT_TEMPERATURE_K, InstrumentPackDocument, MANIFEST_FILE, MemoryPackageSource,
     MountedDeviceSpec, PackageSource, PartRef, SCHEMA_VERSION, SyspackError, SyspackManifest,
     SystemKind, VerifiedSyspack,
+};
+pub use test_card::{
+    BrakeReleaseStart, CALIBRATION_SUITE_ASSET, CalibrationSuite, CalibrationTolerances,
+    ClimbBenchmark, ClimbTimeBenchmark, CruiseBenchmark, DescentBenchmark, EmpiricalFlightSegment,
+    EmpiricalSegmentMode, HandbookProperty, LandingBenchmark, MissionProfileSpec,
+    MissionSegmentKind, MissionSegmentSpec, StallBenchmark, StaticRunupBenchmark,
+    StaticThrustBenchmark, TailProfile, TakeoffBenchmark,
 };
 pub use typefaces::{BUILTIN_TYPEFACES, builtin_typeface_source, resolve_typefaces};
 pub use variants::{

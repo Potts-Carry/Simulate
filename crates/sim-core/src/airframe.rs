@@ -1,5 +1,12 @@
 //! Parts of an airframe's moving state shared by every flight model: a
-//! propeller shaft, the exterior lights and the cockpit controls.
+//! propeller shaft, the exterior lights, the cockpit controls, the operator's
+//! systems and the articulation drawn from them.
+
+pub(crate) mod articulation;
+mod system;
+
+pub use articulation::{AirframeArticulation, MAX_DOORS, PropellerVisualState};
+pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
 
 /// Blade pitch of a propeller at rest, degrees.
 pub(crate) const DEFAULT_BLADE_ANGLE_DEG: f64 = 22.0;
@@ -90,18 +97,18 @@ pub struct CanopyOpening {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IgnitionControls {
     /// Magneto selector position, shared between engines.
-    pub magnetos: crate::MagnetoSwitch,
+    pub magnetos: MagnetoSwitch,
     /// Position of the master paddle where fitted.
     pub master_on: bool,
 }
 
-impl From<crate::MagnetoSwitch> for IgnitionControls {
-    fn from(magnetos: crate::MagnetoSwitch) -> Self {
+impl From<MagnetoSwitch> for IgnitionControls {
+    fn from(magnetos: MagnetoSwitch) -> Self {
         // The flight model has one combined command. Infer the master
         // for live flight and retain independent poses for inspections.
         Self {
             magnetos,
-            master_on: magnetos != crate::MagnetoSwitch::Off,
+            master_on: magnetos != MagnetoSwitch::Off,
         }
     }
 }
@@ -210,7 +217,7 @@ impl Default for CockpitControls {
             mixture_norm: [1.0; 2],
             mixture_extra: [1.0; 2],
             trim_norm: [0.0; 3],
-            ignition: crate::MagnetoSwitch::Off.into(),
+            ignition: MagnetoSwitch::Off.into(),
             flap_selector: FlapSelector::Up,
             gear_lever_down: true,
             brake_norm: [0.0; 2],

@@ -1,0 +1,19 @@
+{
+  "type_designator": "SPITFIRE2A",
+  "reference_document": "A&AEE performance trials of Spitfire II P7280, Merlin XII, Rotol propeller, 6,172 lb (1940): stalls, 87 mph glide, 67 mph landing. A.P. 1565B Pilot's Notes: 450 mph dive, 160 mph gear, 140 mph flaps, 185 mph climb. Rotation, best angle, manoeuvring and cruise limits and both load factors are ESTIMATES.",
+  "reference_mass_kg": 2799.57,
+  "positive_limit_g": 7.0,
+  "negative_limit_g": -3.5,
+  "vs0_kt": 70.6,
+  "vs1_kt": 79.8,
+  "vfe_kt": 124.3,
+  "vfe_takeoff_kt": 124.3,
+  "vr_kt": 78.0,
+  "vx_kt": 110.0,
+  "vy_kt": 144.4,
+  "vg_kt": 105.0,
+  "va_ref_kt": 205.0,
+  "vref_kt": 88.4,
+  "vno_kt": 300.0,
+  "vne_kt": 383.7
+}

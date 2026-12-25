@@ -10,11 +10,14 @@
 //! ships one system document per engine position (`jsbsim/system-<n>.xml`) and
 //! the role's trailing digits choose it. Served bytes are always verified bytes.
 
-use syspack::{MemoryPackageSource, PackageSource, SystemKind, VerifiedSyspack};
+#[cfg(feature = "jsbsim")]
+use syspack::SystemKind;
+use syspack::{MemoryPackageSource, PackageSource, VerifiedSyspack};
 
 use crate::PackError;
 
 #[cfg(test)]
+#[cfg(feature = "jsbsim")]
 mod tests;
 
 /// Where pinned part packages are found: the parts shipped in the binary, or
@@ -211,6 +214,7 @@ pub(crate) fn resolve_parts(
 }
 
 /// The JSBSim document a part of `kind` contributes, as a package asset.
+#[cfg(feature = "jsbsim")]
 const fn fragment_asset(kind: SystemKind) -> Option<&'static str> {
     match kind {
         SystemKind::Engine => Some("jsbsim/engine.xml"),
@@ -220,6 +224,7 @@ const fn fragment_asset(kind: SystemKind) -> Option<&'static str> {
 }
 
 /// The JSBSim virtual paths and verified bytes the installed parts serve.
+#[cfg(feature = "jsbsim")]
 pub(crate) fn jsbsim_part_files(
     parts: &[InstalledPart],
 ) -> Result<Vec<(String, &[u8])>, PackError> {
@@ -256,6 +261,7 @@ pub(crate) fn jsbsim_part_files(
 }
 
 /// The engine index a role ends in: `engine0` → `0`, `propeller12` → `12`.
+#[cfg(feature = "jsbsim")]
 fn role_index(role: &str) -> Option<&str> {
     let start = role.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     role.get(start..).filter(|digits| !digits.is_empty())

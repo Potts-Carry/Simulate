@@ -61,7 +61,7 @@ impl Goal {
                 Travel::Range { marks, .. } => marks
                     .get(usize::from(place))
                     .is_some_and(|mark| (value - mark.at).abs() <= mark.catch),
-                Travel::Detents { .. } | Travel::Fixed => false,
+                Travel::Detents { .. } | Travel::Endless | Travel::Fixed => false,
             },
             (Aim::Value(aim), Place::At(value)) => aim == value,
             _ => false,
@@ -179,7 +179,7 @@ fn for_condition(
 fn by_the_answer(view: &CockpitView<'_>, item: &Item) -> Option<Goal> {
     let id = view.cockpit.find(item.control.as_deref()?)?;
     let names: Vec<(&str, bool)> = match &view.cockpit.control(id)?.travel {
-        Travel::Fixed => return None,
+        Travel::Fixed | Travel::Endless => return None,
         Travel::Detents { places, .. } => places
             .iter()
             .map(|place| (place.name.as_str(), place.springs_back))

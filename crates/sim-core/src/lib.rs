@@ -11,6 +11,7 @@ mod hitl_bridge;
 mod host;
 mod instrument;
 mod instrument_panel;
+#[cfg(feature = "jsbsim")]
 mod jsbsim_fdm;
 mod kinematic;
 mod multi_vessel;
@@ -28,7 +29,9 @@ mod visual_harness;
 mod weather;
 
 pub use airframe::{
-    AirframeLights, CanopyOpening, CockpitControls, FlapSelector, IgnitionControls, PropellerShaft,
+    AirframeArticulation, AirframeLights, CanopyOpening, CockpitControls, EngineStartMode,
+    EngineStatus, FlapSelector, IgnitionControls, MAX_DOORS, MagnetoSwitch, PropellerShaft,
+    PropellerVisualState, SystemControls,
 };
 pub use block::{Block, BlockError};
 pub use camera_sensor::{
@@ -55,11 +58,8 @@ pub use instrument_panel::{
     AVGAS_LB_PER_GAL, CARDS_PER_SLOT, DRUM_WHEELS_PER_SLOT, EngineGauges, EngineReadout,
     FUEL_TANKS, InstrumentNeedles, MAX_ENGINES, NEEDLE_HANDS_PER_SLOT, NEEDLE_SLOTS,
 };
-pub use jsbsim_fdm::{
-    AirframeArticulation, EngineStartMode, EngineStatus, JSBSIM_DEFAULT_PERIOD, JsbsimFdmBlock,
-    JsbsimFdmConfig, JsbsimFdmSnapshot, MAX_DOORS, MagnetoSwitch, PropellerVisualState,
-    StartConditions, SystemControls,
-};
+#[cfg(feature = "jsbsim")]
+pub use jsbsim_fdm::*;
 pub use kinematic::{KinematicInput, KinematicModel};
 pub use multi_vessel::{
     InterVesselLink, MultiVesselCoordinator, MultiVesselStepReport, SimVesselId,

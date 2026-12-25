@@ -13,6 +13,7 @@ pub mod codec;
 mod g4m1;
 mod longitude;
 #[cfg(test)]
+#[cfg(feature = "jsbsim")]
 mod tests;
 pub mod usd_layers;
 
