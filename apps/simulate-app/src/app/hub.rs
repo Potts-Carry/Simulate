@@ -287,6 +287,7 @@ impl FlightApp {
         let live = self.controls.live();
         let chrome = self.efb_chrome();
         let space = self.flight.space_hud_chrome();
+        let control_hint = self.cockpit_3d_hint().map(str::to_owned);
         let hint = self
             .efb_workspace
             .ad_hoc
@@ -294,7 +295,8 @@ impl FlightApp {
             .banner_prompt()
             .or_else(|| self.radio_hint())
             .or_else(|| self.flight.role_notice())
-            .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
+            .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT))
+            .or(control_hint.as_deref());
         let page = self.cockpit_page_picture();
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();

@@ -103,6 +103,32 @@ impl PointerSession {
         !self.hands.is_empty()
     }
 
+    /// Whether `hand` is currently held down.
+    #[must_use]
+    pub fn is_holding_hand(&self, hand: u64) -> bool {
+        self.hands.contains_key(&hand)
+    }
+
+    /// The held control to display, preferring a non-guard hold over a guard hold.
+    #[must_use]
+    pub fn active_control(&self) -> Option<(ControlId, HitTarget)> {
+        self.hands
+            .values()
+            .find(|h| !h.is_guard)
+            .map(|h| (h.detail.hit.control, HitTarget::Control))
+            .or_else(|| {
+                let h = self.hands.values().next()?;
+                Some((h.detail.hit.control, HitTarget::Guard))
+            })
+    }
+
+    /// Drops active holds, open guards, and foreseen positions without emitting actions.
+    pub fn clear(&mut self) {
+        self.hands.clear();
+        self.held_open.clear();
+        self.ahead = None;
+    }
+
     /// Whether any spring-shut guard is currently held open by this session.
     #[must_use]
     pub fn has_held_guards(&self) -> bool {

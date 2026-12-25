@@ -69,6 +69,10 @@ pub(super) struct TouchTracker {
 }
 
 impl TouchTracker {
+    pub(super) fn is_idle(&self) -> bool {
+        self.active.is_empty() && matches!(self.single, SingleTouchMode::Idle) && self.two.is_none()
+    }
+
     pub(super) fn automatic_return(&self) -> bool {
         !self.persistent_look
     }
@@ -194,6 +198,7 @@ impl FlightApp {
         let pos = self.window_pos_to_surface([touch.location.x, touch.location.y]);
         if self.page_touched(touch.id, touch.phase, pos)
             || self.panel_touched(touch.id, touch.phase, pos)
+            || self.cockpit_3d_touched(touch.id, touch.phase, pos)
         {
             return;
         }

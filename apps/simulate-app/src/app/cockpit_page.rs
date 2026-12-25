@@ -44,6 +44,7 @@ impl FlightApp {
         if open == was_open {
             return;
         }
+        self.cancel_cockpit_3d();
         if matches!(self.hub.drag.take(), Some(PointerDrag::Panel)) {
             self.panel_released();
         }
@@ -54,9 +55,10 @@ impl FlightApp {
         info!(open, "toggled the flat page of the cockpit");
     }
 
-    /// Takes every hand off the cockpit: off the page, and off whatever else holds a
-    /// control. For when the window loses its focus or the hub opens.
+    /// Takes every hand off the cockpit: off the parts of the 3D cockpit, off the page, and
+    /// off whatever else holds a control. For when the window loses its focus or the hub opens.
     pub(super) fn take_hands_off(&mut self) {
+        self.cancel_cockpit_3d();
         let flown = self.flight.cockpit_flown();
         let actions = self.cockpit_page.let_go(flown.as_ref());
         self.work_cockpit(actions);

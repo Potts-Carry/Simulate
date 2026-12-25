@@ -20,6 +20,7 @@ use crate::world_surface::WorldSurfaceHandle;
 mod aircraft_systems;
 mod airport_spawn;
 mod avionics_bay;
+mod cockpit_3d;
 mod display;
 mod estimate;
 mod free_world;
@@ -128,6 +129,8 @@ pub struct Flight {
     bay: avionics_bay::AvionicsBay,
     /// Who builds the systems of aircraft, and the hands on the cockpit of the one flown.
     systems: aircraft_systems::SystemsCrew,
+    /// Optional validated 3D cockpit scene for the active aircraft.
+    cockpit_3d: cockpit_3d::LoadedCockpit3d,
     /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
     gimbal_articulation: [f64; 4],
 }
@@ -203,6 +206,7 @@ impl Flight {
             page: None,
             bay: avionics_bay::AvionicsBay::default(),
             systems: aircraft_systems::SystemsCrew::default(),
+            cockpit_3d: cockpit_3d::LoadedCockpit3d::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
@@ -284,6 +288,7 @@ impl Flight {
         self.fit_radio_sets()?;
         self.power_up_avionics();
         self.forget_hands();
+        self.reload_cockpit_3d();
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = self.capture_checkpoint()

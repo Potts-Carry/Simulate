@@ -27,13 +27,20 @@ mod geometry;
 mod hands;
 mod pick;
 mod pose;
+mod ray;
 mod schema;
+mod sign;
 
 #[cfg(test)]
 mod tests;
+
+/// Package asset path for a 3D cockpit controls manifest (schema v1).
+pub const CONTROLS_ASSET_PATH: &str = "cockpit/controls.json";
 
 pub use error::Cockpit3dError;
 pub use geometry::CockpitScene;
 pub use hands::{PointerEvent, PointerSession};
 pub use pick::{HitTarget, PickHit, Ray};
 pub use pose::PoseBuffer;
+pub use ray::{AirframeCamera, ray_from_screen};
+pub use sign::control_sign;
