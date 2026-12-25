@@ -1,0 +1,37 @@
+"""Check closed, outward meshes and the sourced dimensions. Exit 1 on any failure."""
+import collections
+import sys
+
+import shape
+
+
+def main():
+    failed = False
+    parts = shape.build()
+    for part in parts:
+        ids, edges, volume = {}, collections.Counter(), 0.0
+        for tri in part.t:
+            a, b, c = (part.v[i] for i in tri)
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+            i, j, k = (ids.setdefault(tuple(round(q, 6) for q in p), len(ids)) for p in (a, b, c))
+            if len({i, j, k}) == 3:
+                edges.update(((i, j), (j, k), (k, i)))
+        open_edges = sum(count != edges[(b, a)] for (a, b), count in edges.items())
+        bad = open_edges > 0 or volume <= 0
+        failed |= bad
+        print(f"{'FAIL' if bad else 'ok  '} {part.name:24s} {len(part.t):6d} triangles  open {open_edges:4d}  volume {volume:8.4f} m3")
+    points = [p for part in parts for p in part.v]
+    size = [max(p[k] for p in points) - min(p[k] for p in points) for k in range(3)]
+    for name, value, want, slack in (("span", size[0], 12.0, 0.02), ("length", size[1], shape.LENGTH, 0.02)):
+        bad = abs(value - want) > slack
+        failed |= bad
+        print(f"{'FAIL' if bad else 'ok  '} {name} {value:.3f} against {want}")
+    area = 2 * sum((shape.edge(3, y) - shape.edge(2, y)) * 0.01 for y in ((i + 0.5) * 0.01 for i in range(600)))
+    bad = abs(area - 22.44) > 0.2
+    failed |= bad
+    print(f"{'FAIL' if bad else 'ok  '} wing area {area:.2f} against 22.44 m2")
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()

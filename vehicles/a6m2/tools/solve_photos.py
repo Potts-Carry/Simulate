@@ -107,6 +107,7 @@ def main():
     chord = float(np.linalg.norm(points["AIL_I_R"] - points["AILH_I_R"]))
     result = {
         "basis": "fitted",
+        "frame_origin_m": origin.tolist(),
         "points_from_spinner_tip_m": {n: np.round(p - origin, 3).tolist() for n, p in points.items()},
         "sigma_m": {n: np.round(np.abs(p), 3).tolist() for n, p in spread.items() if not n.endswith("_L")},
         "photos": {

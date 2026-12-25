@@ -1,5 +1,10 @@
 {
  "basis": "fitted",
+ "frame_origin_m": [
+  0.0,
+  -0.0001932053284694522,
+  0.0025012381729882798
+ ],
  "points_from_spinner_tip_m": {
   "SPIN": [
    0.0,
