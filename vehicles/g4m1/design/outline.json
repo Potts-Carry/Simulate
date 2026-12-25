@@ -738,10 +738,6 @@
      124
     ],
     [
-     141,
-     144
-    ],
-    [
      138,
      156
     ],
@@ -795,7 +791,7 @@
    "elevator_hinge_col": 118,
    "elevator_root_row": 23,
    "height_row_side": 580,
-   "note": "rows are distances from the centreline"
+   "note": "rows are distances from the centreline; a leading point at 141, 144 was dropped as a 2 px tracing slip that made a ripple"
   }
  },
  "wing": {

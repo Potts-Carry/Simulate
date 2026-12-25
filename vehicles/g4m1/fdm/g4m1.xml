@@ -101,6 +101,23 @@
          photographed wheels would leave a tip-over angle of only about 7 deg, where 240 in gives 24 deg.
          So the estimated centre of gravity is the likelier error; see design/sources.json. -->
     <ground_reactions>
+        <!-- The runtime reads gear units 0, 1 and 2 as nose (here tail), left and right leg. -->
+        <contact type="BOGEY" name="TAIL">
+            <location unit="IN">
+                <x> 651.9 </x>
+                <y>   0.0 </y>
+                <z> -60.4 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <rolling_friction> 0.030 </rolling_friction>
+            <spring_coeff unit="LBS/FT"> 12000.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 4000.0 </damping_coeff>
+            <damping_coeff_rebound unit="LBS/FT/SEC"> 8000.0 </damping_coeff_rebound>
+            <max_steer unit="DEG"> 0.0 </max_steer>
+            <brake_group> NONE </brake_group>
+            <retractable> 0 </retractable>
+        </contact>
         <contact type="BOGEY" name="LEFT_MAIN">
             <location unit="IN">
                 <x> 240.0 </x>
@@ -132,22 +149,6 @@
             <max_steer unit="DEG"> 0.0 </max_steer>
             <brake_group> RIGHT </brake_group>
             <retractable> 1 </retractable>
-        </contact>
-        <contact type="BOGEY" name="TAIL">
-            <location unit="IN">
-                <x> 651.9 </x>
-                <y>   0.0 </y>
-                <z> -60.4 </z>
-            </location>
-            <static_friction> 0.80 </static_friction>
-            <dynamic_friction> 0.50 </dynamic_friction>
-            <rolling_friction> 0.030 </rolling_friction>
-            <spring_coeff unit="LBS/FT"> 12000.0 </spring_coeff>
-            <damping_coeff unit="LBS/FT/SEC"> 4000.0 </damping_coeff>
-            <damping_coeff_rebound unit="LBS/FT/SEC"> 8000.0 </damping_coeff_rebound>
-            <max_steer unit="DEG"> 0.0 </max_steer>
-            <brake_group> NONE </brake_group>
-            <retractable> 0 </retractable>
         </contact>
         <contact type="STRUCTURE" name="BELLY">
             <location unit="IN">

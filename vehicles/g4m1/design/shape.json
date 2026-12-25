@@ -138,8 +138,8 @@
   },
   "engine_radius": {
    "value": 0.67,
-   "basis": "assumed",
-   "source": "Kasei diameter 1.34 m, general reference, to be sourced"
+   "basis": "derived",
+   "source": "half of the 1,340 mm overall diameter in the Kasei 11 table of JA Wikipedia 火星 (エンジン); that cell has no citation of its own"
   },
   "exhaust_angles_deg": {
    "value": [
@@ -253,10 +253,15 @@
    "basis": "fitted",
    "source": "joint camera fit to eight photographs (design/photo-match.json); below the ONI fin top, +-0.02"
   },
-  "fin_tip_shift": {
-   "value": 0.13,
+  "fin_shift": {
+   "value": 0.11,
    "basis": "fitted",
-   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft at the tip, none at the root"
+   "source": "joint camera fit to eight photographs (design/photo-match.json); whole leading edge aft of the first drawn shape, +-0.03"
+  },
+  "fin_tip_shift": {
+   "value": 0.02,
+   "basis": "fitted",
+   "source": "first joint fit to four photographs; extra metres aft at the tip"
   },
   "rudder_shift": {
    "value": 0.51,
@@ -437,6 +442,16 @@
    "value": 3.58,
    "basis": "fitted",
    "source": "projected back through the solved cameras of 10477 and 10478 onto the model: 3.53, 3.66"
+  },
+  "fin_top_round_lead": {
+   "value": 0.2,
+   "basis": "derived",
+   "source": "K-324 fin outline back-projected through its solved camera: at the top the leading edge lies aft of the ONI outline; fades to nothing 0.5 m lower"
+  },
+  "fin_top_round_trail": {
+   "value": 0.28,
+   "basis": "derived",
+   "source": "K-324 fin outline back-projected through its solved camera: at the top the trailing edge lies ahead of the ONI outline; fades to nothing 0.7 m lower"
   }
  }
 }

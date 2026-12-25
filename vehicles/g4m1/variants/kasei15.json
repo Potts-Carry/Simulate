@@ -6,20 +6,20 @@
   "kind": "FixedWing",
   "assets": {
     "design/airframes.json": {
-      "sha256": "b67d7584244bc0fe7698d32c5e500721194f55b3b47be9701f554eb1b6620039",
-      "size_bytes": 14667
+      "sha256": "211213ac82ed125d7bc368861dcd913dc612c5ffa5f5747d2f1e6a9a19057100",
+      "size_bytes": 15265
     },
     "design/configuration/kasei15.json": {
       "sha256": "73b96a3062008d7717e632a2c4016204b5608bb4b0474e478b66c6cb615b7350",
       "size_bytes": 2807
     },
     "design/sources.json": {
-      "sha256": "aca90d27791db83a86866cd7140fdff3860c8466862fc5e3cf43863f1cbab811",
-      "size_bytes": 7347
+      "sha256": "68c0ac566a14d8747575db67018fe32b8a4d812f6d94455c633460f1e8012915",
+      "size_bytes": 7613
     },
     "fdm/g4m1.xml": {
-      "sha256": "dc1987bb4ceb1196881866adba405b6d100281bf071725998d30ac164dc16ee6",
-      "size_bytes": 30429
+      "sha256": "d6b5a2bbcd28914b4bc6131ec7e5b65bafbb16b8acb9693ee437af212a2474b7",
+      "size_bytes": 30976
     },
     "performance/kasei15/poh_benchmarks.json": {
       "sha256": "4ac8abdcc3991ac3c6451f37b4eeafe9e03588484ce56934797d1f2945f21a66",

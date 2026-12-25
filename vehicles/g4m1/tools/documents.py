@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import airframe  # noqa: E402
 import shape as g  # noqa: E402
+import undercarriage  # noqa: E402
 
 ROOT = airframe.ROOT
 REFERENCE_IN = 283.0  # AERORP and CG of fdm/g4m1.xml, inches; the drawn origin
@@ -27,12 +28,12 @@ def landmarks():
     """Stations the drawn model and the flight model must agree on."""
     box = lambda path: {"rule": "prim_box_centre", "prim_path": f"/G4m1/{path}"}
     inches = lambda m: round(m / 0.0254, 2)
-    hub, tail = g.GEAR["hub_station"], g.side(366) + g.DIM["tail_wheel_shift"]
+    hub, tail = undercarriage.G["hub_station"], g.side(366) + g.DIM["tail_wheel_shift"]
     rows = [("left main wheel", hub, "Gear/LeftTyre"), ("right main wheel", hub, "Gear/RightTyre"), ("tail wheel", tail, "Gear/TailTyre")]
     return {
         "source_station_offset_in": round(REFERENCE_IN - g.S0 / 0.0254, 2),
         "source_frame": "Inches aft of the nose as ONI 232 draws it. The offset puts the quarter chord of the fitted wing's mean aerodynamic chord at the flight model's reference, 283 in.",
-        "height": {"feature": box("Gear/LeftTyre"), "structural_up_in": inches(g.GEAR["hub_z"]), "source": f"Loaded main wheel centre; {FIT}."},
+        "height": {"feature": box("Gear/LeftTyre"), "structural_up_in": inches(undercarriage.G["hub_z"]), "source": f"Loaded main wheel centre; {FIT}."},
         "landmarks": [{"name": n, "station_in": inches(s), "source": FIT, "feature": box(p)} for n, s, p in rows]}
 
 

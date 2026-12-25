@@ -48,7 +48,7 @@ def tup(row):
 def mesh(part, up=False):
     """A Mesh prim in the part's local frame."""
     p, n, t = part.merged()
-    if up and part.joints and part.joints[0][0] == "gear_position":
+    if up and part.joints and part.joints[0][0].startswith("gear_position"):
         _, _, axis, per, rest = part.joints[0]
         a, ang = np.array(axis), per * (0 - rest)
         k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])

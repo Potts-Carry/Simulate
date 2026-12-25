@@ -5,52 +5,52 @@
   "band_station": {
    "value": 14.62,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "band_width": {
    "value": 0.13,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "stripe_z": {
    "value": 2.76,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "stripe_height": {
    "value": 0.13,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_z": {
    "value": 1.76,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_height": {
    "value": 0.51,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_front_station": {
-   "value": 16.36,
+   "value": 16.44,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_char_width": {
    "value": 0.35,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_dash_width": {
    "value": 0.16,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_gap": {
    "value": 0.07,
    "basis": "derived",
-   "source": "back-projected from the K-324 photograph through the solved camera; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
+   "source": "back-projected from the K-324 photograph through the solved camera with a free lens axis; 27 mm per pixel, one-pixel reading, about 0.05 m, plus the camera's own error"
   },
   "code_stroke": {
    "value": 0.09,

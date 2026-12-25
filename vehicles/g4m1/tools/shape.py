@@ -449,7 +449,11 @@ def fin_fit(z, s, trailing):
     """Moves drawn fin points to where the photographs put them."""
     root, top = height(552.5), height(436.8)
     k = np.clip((np.asarray(z, float) - root) / (top - root), 0, 1)
-    return z - DIM["fin_top_drop"] * k, s + (DIM["rudder_shift"] if trailing else DIM["fin_tip_shift"] * k)
+    z = z - DIM["fin_top_drop"] * k
+    peak = top - DIM["fin_top_drop"]
+    if trailing:
+        return z, s + DIM["rudder_shift"] - DIM["fin_top_round_trail"] * np.clip(1 - (peak - z) / 0.7, 0, 1)
+    return z, s + DIM["fin_shift"] + DIM["fin_tip_shift"] * k + DIM["fin_top_round_lead"] * np.clip(1 - (peak - z) / 0.5, 0, 1) ** 2
 
 
 def fin():

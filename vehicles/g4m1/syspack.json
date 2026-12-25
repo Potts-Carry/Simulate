@@ -14,44 +14,44 @@
       "size_bytes": 1111
     },
     "design/airframes.json": {
-      "sha256": "b67d7584244bc0fe7698d32c5e500721194f55b3b47be9701f554eb1b6620039",
-      "size_bytes": 14667
+      "sha256": "211213ac82ed125d7bc368861dcd913dc612c5ffa5f5747d2f1e6a9a19057100",
+      "size_bytes": 15265
     },
     "design/configuration/kasei11.json": {
       "sha256": "1fe16e48627392c799fd747ae6f1a94a600cff02b29ddf4c60d134d1acd60c4b",
       "size_bytes": 2776
     },
     "design/livery-k324.json": {
-      "sha256": "e74c400f8884047a7ce80131a734724aa6eaac6eb39ca5a74f0c1de802d2809e",
-      "size_bytes": 2545
+      "sha256": "54fcd10c7599fa6395f958cbb9f31665273cacdfe8306cdb71d43f2a08ae3170",
+      "size_bytes": 2765
     },
     "design/outline.json": {
-      "sha256": "7c36d194bb19e769ba209e288aad0789ff6651335cb24f30cfbfc017d2fbf821",
-      "size_bytes": 12691
+      "sha256": "7b2617bf28780ed8ee4ee5164e101e58adc0f4dd2acce076dc92d507581e9eb9",
+      "size_bytes": 12742
     },
     "design/photo-match.json": {
-      "sha256": "a171e11dee19d443ff74f556d518651ca0c5e0fb617c39fa8432cde579c7a880",
-      "size_bytes": 21592
+      "sha256": "b16fb89339c142648723df4237031d942d6c05577894df45f1bbe181ff728a4c",
+      "size_bytes": 24393
     },
     "design/shape.json": {
-      "sha256": "f4a20c2b5bbc04c7405f4c4b4724bf9f9ee120719342a16fa0dbe3875db583ff",
-      "size_bytes": 10938
+      "sha256": "f2c801bb25dc9c0c23d9f1f5fe787543e7dee9b614ec6e88c3619408c00249db",
+      "size_bytes": 15624
     },
     "design/sources.json": {
-      "sha256": "aca90d27791db83a86866cd7140fdff3860c8466862fc5e3cf43863f1cbab811",
-      "size_bytes": 7347
+      "sha256": "68c0ac566a14d8747575db67018fe32b8a4d812f6d94455c633460f1e8012915",
+      "size_bytes": 7613
     },
     "fdm/g4m1.xml": {
-      "sha256": "dc1987bb4ceb1196881866adba405b6d100281bf071725998d30ac164dc16ee6",
-      "size_bytes": 30429
+      "sha256": "d6b5a2bbcd28914b4bc6131ec7e5b65bafbb16b8acb9693ee437af212a2474b7",
+      "size_bytes": 30976
     },
     "g4m1-set.xml": {
       "sha256": "7104bf4eafc42d70df0a71c8626271f69bef76b25dfec21010b1e4708fbca3e2",
       "size_bytes": 413
     },
     "geometry/landmarks.json": {
-      "sha256": "d0e2004bd1c44312ac4a5d5faffc261cb93e3e1088e63d58d7a64946004635bf",
-      "size_bytes": 1276
+      "sha256": "ff27c1da854ece2aac84a9c65b08ba68d84d01fc1e984639d15530455dc1e8fe",
+      "size_bytes": 1280
     },
     "performance/kasei11/poh_benchmarks.json": {
       "sha256": "748931237146a61dcd43f5fa4a146f8d3e74c7a70a25bb83acfd948e29ffa53d",
@@ -62,16 +62,16 @@
       "size_bytes": 1200
     },
     "usd/g4m1_airframe.usda": {
-      "sha256": "8760b14f63e2a83e0426f731e87cb8001af661dc169bb2de77a8b8cbc5413d54",
-      "size_bytes": 7282711
+      "sha256": "ddc0dd03e15399e4bddc92f5d705e8b3ad64f172f45b8707523391e6d24eda1b",
+      "size_bytes": 18760336
     },
     "usd/g4m1_k324.usda": {
-      "sha256": "fd1a26c3fa5a5b77e0d5d4af0ebe97af5e6f61914a1933d149d5fb4f19b131ef",
-      "size_bytes": 71834
+      "sha256": "50883063c515748be4dbafafda5176af94cc252987b821f9273f2583e76d58ea",
+      "size_bytes": 68249
     },
     "views/cameras.json": {
-      "sha256": "f5db9e740d0d742fd3fe8556986ce8a6dce85426377caf6ffd8799c1a1bbef20",
-      "size_bytes": 3721
+      "sha256": "af2487c68beee1a76b78e1ba33be87278d7bc22fc0d3064018893a586ac944c9",
+      "size_bytes": 3720
     }
   },
   "components": [

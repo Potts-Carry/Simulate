@@ -53,7 +53,7 @@ def door(name, hand, f, edge):
         p.tube(inner[i, 0] - axis * 0.05, inner[i, 0] + axis * 0.05, 0.013, 10)
     turn = -np.sign(edge) * hand * np.radians(G["door_open_deg"])
     g.rotate(p, pivot, axis, turn)
-    p.origin, p.joints = pivot, [("gear_position", (0, 0, 0), tuple(axis), turn, 1.0)]
+    p.origin, p.joints = pivot, [("gear_position_right" if hand > 0 else "gear_position_left", (0, 0, 0), tuple(axis), turn, 1.0)]
     return p
 
 
@@ -109,7 +109,7 @@ def main_gear():
         f = g.nacelle_skin(hand)
         x = hand * G["track_half"]
         hub, top = np.array([x, g.S0 - G["hub_station"], G["hub_z"]]), np.array([x, g.S0 - G["pivot_station"], G["pivot_z"]])
-        joint = [("gear_position", (0, 0, 0), (1.0, 0, 0), -np.radians(G["swing_deg"]), 1.0)]
+        joint = [("gear_position_" + name.lower(), (0, 0, 0), (1.0, 0, 0), -np.radians(G["swing_deg"]), 1.0)]
         leg = Part(f"Gear/{name}Leg", None, "Metal", origin=top, joints=joint)
         oleo = Part(f"Gear/{name}Oleo", None, "Chrome", origin=top, joints=joint)
         size = np.linalg.norm(hub - top)

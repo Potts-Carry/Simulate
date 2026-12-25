@@ -31,6 +31,23 @@ fn the_manifest_agrees_with_the_mass_jsbsim_flies() -> Result<(), Box<dyn std::e
     Ok(())
 }
 
+/// The runtime reads gear units 1 and 2 as the left and right legs, and unit 0 as
+/// the nose leg, which on this aircraft is the fixed tail wheel.
+#[test]
+fn gear_units_follow_the_runtime_leg_order() -> Result<(), Box<dyn std::error::Error>> {
+    let mut fdm = new_fdm(&builtin_g4m1_package()?)?;
+    fdm.set_property("gear/gear-pos-norm", 0.0)?;
+    fdm.run_ic()?;
+    let mut read = |unit: usize, what: &str| fdm.get_property(&format!("gear/unit[{unit}]/{what}"));
+    assert!(read(0, "y-position")?.abs() < 1e-6);
+    assert!(read(1, "y-position")? < -100.0);
+    assert!(read(2, "y-position")? > 100.0);
+    assert!((read(0, "pos-norm")? - 1.0).abs() < 1e-6);
+    assert!(read(1, "pos-norm")? < 0.01);
+    assert!(read(2, "pos-norm")? < 0.01);
+    Ok(())
+}
+
 /// The whole Navy test card passes within the card's tolerances.
 #[test]
 fn g4m1_matches_the_navy_test_of_aircraft_no_1() -> Result<(), Box<dyn std::error::Error>> {
