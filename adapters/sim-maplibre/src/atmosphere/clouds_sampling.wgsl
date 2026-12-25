@@ -84,13 +84,28 @@ fn wall_range(shell: vec2<f32>, outer: vec2<f32>, clear: vec2<f32>) -> vec2<f32>
     return s;
 }
 
-fn volume_range(rd: vec3<f32>, t_end: f32) -> CloudPath {
+// Storms reach high enough to stand above the horizon far beyond the last visible deck.
+// The weather rig drops them before this distance.
+const STORM_SIGHT_M: f32 = 480000.0;
+
+// Distance to the sea along a ray. Without it, a ray below the horizon would leave the
+// planet on the far side and meet the clouds there wherever no terrain is drawn.
+fn sea_distance(rd_z: f32) -> f32 {
+    let alt = u_atmo.observer_and_time.x;
+    if (alt <= 1.0 || rd_z >= 0.0) { return 1e9; }
+    let near = ray_shell(alt, rd_z, u_atmo.observer_and_time.y, 0.0).x;
+    return select(1e9, near, near > 0.0);
+}
+
+// Decks fade into haze and end at `deck_end`. Storms continue to `t_end`.
+fn volume_range(rd: vec3<f32>, t_end: f32, deck_end: f32) -> CloudPath {
     var path: CloudPath;
+    let deck_limit = min(t_end, deck_end);
     for (var i = 0u; i < deck_count(); i++) {
         let layer = u_atmo.field.decks[i];
         let s = shell_intervals(rd.z, layer.y, layer.z);
-        add_range(&path, s.xy, t_end);
-        if (s.z < t_end) { add_range(&path, s.zw, t_end); }
+        add_range(&path, s.xy, deck_limit);
+        if (s.z < deck_limit) { add_range(&path, s.zw, deck_limit); }
     }
     if (SINGLE_DECK) { return path; }
     let storm = u_atmo.field.vortex;

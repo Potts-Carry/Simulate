@@ -229,6 +229,10 @@ convective towers as their altitude increases. This keeps the towers
 distinct beneath the spreading ice. The model is procedural, with no
 radar or satellite reconstruction of a specific storm.
 
+Thunderstorms stay in sight to 400 km and a hurricane to 260 km past its outer
+edge, although the ordinary cloud decks end after 92 km. `hurricane-far` looks
+at a storm from 270 km. Its foot must fade into the haze at the horizon.
+
 The renderer evaluates the shared density field for both the view and the
 shadows on terrain and water. It subdivides long steps where they could
 skip a dense cloud face. Each step receives light at the optical centroid
@@ -257,7 +261,7 @@ rainy METAR through the same acceptance path.
 ./scripts/verify-flight-weather.sh wind swell,spray,rollers,spindrift,gale,monsoon
 ./scripts/verify-flight-weather.sh mirrors glass,mirror-bay,lake-calm,lake-rain
 ./scripts/verify-flight-weather.sh mountains cloud-mirror,timber,alpine,arete,aletsch,last-light
-./scripts/verify-flight-weather.sh storm-check cumulus,compact,motion,storm,anvil,eye,eyewall,hurricane-orbit
+./scripts/verify-flight-weather.sh storm-check cumulus,compact,motion,storm,anvil,eye,eyewall,hurricane-orbit,hurricane-far
 ./scripts/verify-flight-weather.sh sources observed,synthetic,live
 ./scripts/verify-flight-weather.sh drape lagoon,beach 180 terrain
 SIMULATE_VERIFY_SEQUENCE=150 ./scripts/verify-flight-weather.sh flyby tide,lagoon-pass,cloud-flight,eye 180
