@@ -1,0 +1,51 @@
+{
+ "betriebs_ruest": {
+  "document": "Messerschmitt A.G., Betriebs- und Ruestanleitung Me 109 mit Motor DB 601 (E family with DB 601; text itself says Me 109 / BF 109 E)",
+  "tier": "operating_manual",
+  "url": "https://web.archive.org/web/20071013185039id_/http://109lair.hobbyvista.com/techref/manuals/bf109e.pdf",
+  "sha256": "73d69c9c36c5db4e70969cd8ddf3186d63a64f9f879d6f132f5e4ab66bf09782"
+ },
+ "ersatzteil": {
+  "document": "Ersatzteilliste Bf 109 E (text says BF 109 E-1; plates and lists also cover the MG-FF (E-3) wing and the later square hood)",
+  "tier": "manufacturer_specification",
+  "url": "https://web.archive.org/web/20071013184904id_/http://109lair.hobbyvista.com/techref/manuals/ersatzteilliste_bf109e.pdf",
+  "sha256": "213562bcdf9ab25b99a5dbc31916a01a85569823b4eef9af50a4c9d0ed3178d1"
+ },
+ "raf_4101": {
+  "document": "RAF Museum, Individual History, Messerschmitt Bf109E-4/B W/Nr.4101/DG200/8477M, 78/AF/624 (A. Simpson, 2013) (E-4 / E-4/B W.Nr 4101)",
+  "tier": "secondary",
+  "url": "https://www.rafmuseum.org.uk/documents/collections/78-AF-624-Bf109E-4101.pdf",
+  "sha256": "a9691cd247aa115332d9c6e1b8f0d0e5d6f60cce7c651f675c9d5f7dfdafa186"
+ },
+ "baubeschreibung": {
+  "document": "Messerschmitt Baubeschreibung Me 109 mit DB 601 (transcription and page scans) (E-3 (cannon wing))",
+  "tier": "manufacturer_specification",
+  "url": "http://www.kurfurst.org/Performance_tests/109E_Baubeschreibung/109E3_Baubeschreibung.html",
+  "sha256": "5abbd2a2a5cfbe8fb6495453b716465869db6fc783f076f958477d07dfe03302"
+ },
+ "rm2361": {
+  "document": "Morgan and Morris, Messerschmitt Me. 109 Handling and Manoeuvrability Tests, RAE, ARC R&M 2361, Sept 1940 (E-3 W.Nr 1304 / AE479, NOT an E-4)",
+  "tier": "test_report",
+  "url": "http://www.kurfurst.org/Tactical_trials/109E_UKtrials/Morgan.html",
+  "sha256": "9e4507d90c3994c544ce75d116824d2c679210cdde8412218f5367d5efe9e05d"
+ },
+ "manston": {
+  "document": "Manston History, Messerschmitt Bf109 Black 12 crash lands Manston 27th November 1940 (W.Nr 4101)",
+  "tier": "secondary",
+  "url": "https://www.manstonhistory.org.uk/messerschmitt-bf109-black-12-crash-lands-manston-27th-november-1940/"
+ },
+ "levelling_plan": {
+  "document": "Betriebs- und Ruestanleitung, PDF p.92, Anlage 11: levelling plan, measured in the scan at its own 10.71 mm per pixel; its nose is drawn about 0.2 m too long and its slat is an older one",
+  "tier": "drawing",
+  "url": "https://web.archive.org/web/20071013185039id_/http://109lair.hobbyvista.com/techref/manuals/bf109e.pdf"
+ },
+ "rm2361_figs": {
+  "document": "ARC R&M 2361, Figs 1 to 11: section drawings, measured in the scan; Fig 5 is compressed towards the tail, so only its heights near the hood and its section shapes are used",
+  "tier": "drawing",
+  "url": "http://www.kurfurst.org/Tactical_trials/109E_UKtrials/Morgan.html"
+ },
+ "photo_solution": {
+  "document": "design/photo_solution.json: joint solve of eleven photographs of W.Nr 4101 (Manston 1940 held back), points and picks in design/photo_landmarks.json",
+  "tier": "photograph"
+ }
+}
