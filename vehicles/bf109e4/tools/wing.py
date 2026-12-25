@@ -113,6 +113,8 @@ def panel(side, word):
             if not rows or max(math.dist(a, b) for a, b in zip(ring, rows[-1])) > 1e-5:
                 rows.append(ring)
     columns = len(rows[0]) - 1
+    up = trailing(TIP_X + 0.02, AILERON_CHORD)
+    part.ghost([rows[-1], main_ring(TIP_X + 0.02, side, up, up - 0.035, False)], side < 0)
     part.solid(rows, side < 0, lambda i, j: "Dark" if j == columns - 1 else "SkinLower" if j >= 40 else None)
     return part
 
@@ -132,7 +134,26 @@ def tip(side, word):
             ring.append(tuple(b + (a - b) * flat for a, b in zip(p, m)))
         rows.append(ring + [ring[0]])
     part.solid(rows, side < 0, lambda i, j: "SkinLower" if j >= count else None)
+    order = [(u, 1) for u in reversed(spread(0, 1, count))] + [(u, -1) for u in spread(0, 1, count)[1:]]
+    inside = [bent(TIP_X - 0.03, u, surface, side) for u, surface in order]
+    part.ghost([inside + inside[:1], rows[0]], side < 0)
     return part
+
+
+SLAT_OPEN = ((2.46, 0.0753, 0.0175), (4.735, 0.0500, 0.0115))  # forward and down along the chord: RAE Fig 6; manual 72 mm at rib 4, 56 mm at rib 6
+SLAT_TURN = 0.059  # nose down when open: RAE Fig 6, both edges
+
+
+def slat_joints(side, channel):
+    """Slide, sweep and turn that carry the slat from closed to open."""
+    (a, fore_a, drop_a), (b, fore_b, drop_b) = SLAT_OPEN
+    fore, drop, middle = (fore_a + fore_b) / 2, (drop_a + drop_b) / 2, (a + b) / 2
+    move = (0.0, fore * math.cos(INCIDENCE) + drop * math.sin(INCIDENCE), fore * math.sin(INCIDENCE) - drop * math.cos(INCIDENCE))
+    size, nose = math.hypot(*move), point(middle, 0.0, 1, side)
+    along = (1.0, -side * SWEEP, side * DIHEDRAL)
+    size_along = math.sqrt(sum(c * c for c in along))
+    return [(channel, nose, tuple(c / size for c in move), size, 0.0, True), (channel, nose, (0.0, 0.0, 1.0), -side * (fore_a - fore_b) / (b - a), 0.0, False),
+            (channel, nose, tuple(c / size_along for c in along), -SLAT_TURN, 0.0, False)]
 
 
 def slat(side, word):
@@ -144,6 +165,7 @@ def slat(side, word):
         ring = leading(x, side, *lips(x)) + leading(x, side, *lips(x), 0.60)[-2:0:-1]
         rows.append(ring + [ring[0]])
     part.solid(rows, side < 0, lambda i, j: "Interior" if j >= 14 else None)
+    part.joints = slat_joints(side, "door_0" if side < 0 else "door_1")
     return part
 
 
@@ -173,6 +195,11 @@ def surface(side, name, role, span, table, reach, hinge_back, drop):
     return part
 
 
+def point_at(side, x, s, surface=-1):
+    """Wing skin point by span and station."""
+    return (side * x, ORIGIN_S - s, skin_z(x, s, surface))
+
+
 def skin_z(x, s, side_surface):
     """Height of the wing skin at a station."""
     return point(x, min(1.0, max(0.0, (s - lead(x)) / chord(x))), side_surface)[2]
@@ -192,12 +219,13 @@ def radiator(side, word):
     inside = [[(p[0], p[1], p[2] + 0.012) for p in row] for row in bottom[3:]]
     part.grid(inside, side < 0, lambda i, j: "Interior")
     part.grid([bottom[3], inside[0]], side < 0)
-    for x, turn in ((inner, side < 0), (outer, side > 0)):  # side walls with thickness
+    for x, turn in ((inner, side > 0), (outer, side < 0)):  # side walls with thickness
         for shift, face, paint in ((0.0, turn, None), (0.010 if x == inner else -0.010, not turn, "Interior")):
             wall = [[low(x + shift, s, d * pchip(depth, s) - 0.02 * (1 - d)) for d in (0.0, 0.5, 1.0)] for s in s_out]
             part.grid(wall, face, lambda i, j, paint=paint: paint)
-        part.grid([[low(x, s_out[0] if d == 0 else start + (lip - start) * d, d * deep) for d in (0.0, 0.5, 1.0)],
-                   [low(x + (0.010 if x == inner else -0.010), start + (lip - start) * d, d * deep) for d in (0.0, 0.5, 1.0)]], turn)
+        edge = [(start, d) for d in (0.0, 0.5, 1.0)] + [(s, 1.0) for s in s_out[1:4]]
+        part.grid([[low(x + shift, s, d * pchip(depth, s) - 0.02 * (1 - d)) for s, d in edge] for shift in (0.0, 0.010 if x == inner else -0.010)], not turn)
+    part.grid([bottom[-1], inside[-1]], side > 0)
     for s, paint in ((lip + 0.09, "Core"), (lip + 0.30, "Core")):  # faces of the core
         part.grid([[low(x, s, -0.02) for x in xs], [low(x, s, deep) for x in xs]], (side > 0) == (s < lip + 0.2), lambda i, j, paint=paint: paint)
     part.box(low((inner + outer) / 2, lip + 0.01, -0.01), low((inner + outer) / 2, lip + 0.01, deep), 0.012, 0.05, (0, 1, 0))
@@ -205,9 +233,13 @@ def radiator(side, word):
     rows = [[low(x, s, pchip(exit_depth, s)) for x in xs] for s in [rear + 0.003 + (end - rear) * i / 8 for i in range(9)]]
     flap.grid(rows, side > 0)
     flap.grid([[(p[0], p[1], p[2] + 0.010) for p in row] for row in rows], side < 0, lambda i, j: "Interior")
-    for column, turn in ((0, side < 0), (-1, side > 0)):
-        flap.grid([[r[column], (r[column][0], r[column][1], min(r[column][2] + 0.055, low(xs[column], ORIGIN_S - r[column][1], 0.0)[2]))] for r in rows], not turn)
+    flap.grid([rows[-1], [(p[0], p[1], p[2] + 0.010) for p in rows[-1]]], side > 0)
+    for column, turn in ((0, side > 0), (-1, side < 0)):
+        flap.grid([[r[column], (r[column][0], r[column][1], min(r[column][2] + 0.112 * (1 - 0.7 * i / 8), low(xs[column], ORIGIN_S - r[column][1], 0.0)[2] + 0.02))] for i, r in enumerate(rows)], not turn)
     flap.hinge = (rows[0][0], rows[0][-1])
+    a, b = sorted(flap.hinge)
+    size = math.dist(a, b)
+    flap.joints = [("door_2" if side < 0 else "door_3", a, tuple((q - p) / size for p, q in zip(a, b)), math.radians(50.1), 0.0, False)]  # RAE Fig 7, closed to open
     return [part, flap]
 
 

@@ -79,6 +79,8 @@ def hood():
     r, e = [at(REAR[2], k) for k in (1, -1)], [at(END[1], k) for k in (1, -1)]
     bar(f, *r), bar(f, *e)
     pane(g, [r[0], e[0], e[1], r[1]])
+    for part in (frames["HoodMiddle"], glass["HoodMiddle"]):  # opens to starboard; the angle is ASSUMED
+        part.joints = [("canopy_hatch", at(ARCH[0], 1), (0.0, 1.0, 0.0), 1.65, 0.0, False)]
     for n, _ in names:
         out += [frames[n], glass[n]]
     return out

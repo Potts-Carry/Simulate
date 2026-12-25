@@ -15,6 +15,7 @@ TAIL_Z = 0.845  # PHOTO HTIP; FIG5
 TAILPLANE = [(0.05, 7.462, 8.110, 8.45), (0.15, 7.478, 8.110, 8.45), (0.60, 7.555, 8.110, 8.437), (1.15, 7.648, 8.110, 8.420),
              (1.25, 7.675, 8.110, 8.410), (1.36, 7.725, 8.050, 8.372), (1.44, 7.785, 7.990, 8.310), (1.49, 7.850, 7.965, 8.225), (1.52, 7.930, 7.960, 8.110)]
 CUTOUT = [(0.05, 8.20), (0.10, 8.24), (0.25, 8.45), (0.30, 8.447)]  # elevator root cut for the rudder
+PIVOT_S = 7.777  # the tailplane trims about its spar, where the struts hold it: parts list p. 74, five eighths of the fixed chord
 STRUT = ((0.150, 7.50, 0.235), (0.70, 7.66, 0.815))  # lower and upper end: PHOTO STRL, front_gear; FIG5
 
 
@@ -94,6 +95,8 @@ def tailplane():
         zone = lambda i, j: "SkinLower" if j >= 12 else None
         fixed.solid(a, side < 0, zone)
         moving.solid(b, side < 0, lambda i, j: "SkinLower" if j >= 16 else None)
+        trim = [("tailplane", (0.0, ORIGIN_S - PIVOT_S, TAIL_Z), (1.0, 0.0, 0.0), 1.0, 0.0, False)]
+        fixed.joints, moving.joints = trim, trim
         moving.hinge = ((side * 0.05, ORIGIN_S - 8.110 - TAIL_SHIFT, TAIL_Z), (side * 1.25, ORIGIN_S - 8.110 - TAIL_SHIFT, TAIL_Z))
         strut, (p, q) = Part(f"Tail/{word}Strut", "cabin_exterior", "Skin"), STRUT
         rows = []

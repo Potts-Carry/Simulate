@@ -4,83 +4,58 @@
 The model is original: every vertex comes from the shape modules beside this file. No mesh or texture from
 another product or photograph is copied.
 """
-import math
+import copy
 import os
 
 import details
 import hood
+import openings
+import paint
 import shape
+import skin
 import tail
 import wing
+from skin import cross, unit
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "usd", "bf109e4_airframe.usda")
-CREASE = math.cos(math.radians(32))
 # diffuse linear RGB, metallic, roughness, opacity, emissive
-MATERIALS = {  # plain colours for shape work; the liveries carry the paint
-    "Skin": ((0.20, 0.23, 0.21), 0.0, 0.6, 1, 0), "SkinLower": ((0.38, 0.47, 0.52), 0.0, 0.6, 1, 0),
-    "Cowl": ((0.60, 0.40, 0.02), 0.0, 0.5, 1, 0), "Rudder": ((0.60, 0.40, 0.02), 0.0, 0.5, 1, 0),
-    "Spinner": ((0.03, 0.05, 0.035), 0.0, 0.4, 1, 0), "Blade": ((0.022, 0.03, 0.024), 0.0, 0.45, 1, 0),
+MATERIALS = {  
+    # RLM 71 and 02 above, 65 below, 04 on cowling and rudder, 70 on spinner and blades: ASSUMED names, approximate RGB
+    "Skin": ((0.050, 0.062, 0.040), 0.0, 0.62, 1, 0), "SkinTwo": ((0.150, 0.165, 0.120), 0.0, 0.62, 1, 0), "SkinLower": ((0.300, 0.400, 0.420), 0.0, 0.6, 1, 0),
+    "Tone1": ((0.238, 0.310, 0.310), 0.0, 0.6, 1, 0), "Tone2": ((0.172, 0.220, 0.205), 0.0, 0.6, 1, 0), "Tone3": ((0.108, 0.138, 0.115), 0.0, 0.62, 1, 0),
+    "Cowl": ((0.700, 0.420, 0.012), 0.0, 0.5, 1, 0), "Rudder": ((0.700, 0.420, 0.012), 0.0, 0.5, 1, 0),
+    "Spinner": ((0.028, 0.042, 0.030), 0.0, 0.4, 1, 0), "SpinnerWhite": ((0.72, 0.72, 0.70), 0.0, 0.45, 1, 0), "Blade": ((0.022, 0.03, 0.024), 0.0, 0.45, 1, 0),
     "Dark": ((0.012, 0.012, 0.013), 0.0, 0.8, 1, 0), "Core": ((0.05, 0.045, 0.035), 0.4, 0.7, 1, 0),
     "Metal": ((0.42, 0.43, 0.44), 0.8, 0.4, 1, 0), "Exhaust": ((0.05, 0.035, 0.028), 0.4, 0.75, 1, 0),
     "Rubber": ((0.018, 0.018, 0.019), 0.0, 0.85, 1, 0), "Gear": ((0.30, 0.34, 0.32), 0.0, 0.5, 1, 0),
+    "Line": ((0.05, 0.05, 0.048), 0.0, 0.7, 1, 0),
     "Interior": ((0.16, 0.18, 0.15), 0.0, 0.8, 1, 0), "Cockpit": ((0.10, 0.11, 0.10), 0.0, 0.8, 1, 0),
     "Frame": ((0.16, 0.18, 0.17), 0.0, 0.55, 1, 0), "Glass": ((0.75, 0.80, 0.80), 0.0, 0.05, 0.16, 0),
 }
 
 
-def cross(a, b):
-    """Vector product."""
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def unit(a):
-    """The vector at length one, or None for a vanishing one."""
-    n = math.sqrt(sum(c * c for c in a))
-    return tuple(c / n for c in a) if n > 1e-12 else None
-
-
-def smooth(part):
-    """Vertices split where faces meet at a crease: positions, normals, triangles."""
-    keep, faces, around = [], [], {}
-    drawn = set(part.t)
-    for t in getattr(part, "whole", part.t):  # paint zones share the normals of the uncut skin
-        a, b, c = (part.v[i] for i in t)
-        area = cross([b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)])
-        n = unit(area)
-        if n is None or math.sqrt(sum(k * k for k in area)) < 1e-9:
-            continue
-        for p in (a, b, c):
-            around.setdefault(tuple(round(k, 5) for k in p), []).append(len(faces))
-        keep.append(t)
-        faces.append((area, n))
+def weld(found, uv=None):
+    """Indexed vertices of some faces: positions, normals, triangles, texture coordinates."""
     where, points, normals, tris = {}, [], [], []
-    for t, (_, n) in zip(keep, faces):
-        if t not in drawn:
-            continue
+    for corners, _ in found:
         tri = []
-        for i in t:
-            p = part.v[i]
-            total = [0.0] * 3
-            for f in around[tuple(round(k, 5) for k in p)]:
-                area, other = faces[f]
-                if sum(x * y for x, y in zip(n, other)) > CREASE:
-                    total = [x + y for x, y in zip(total, area)]
-            m = unit(total) or n
-            uv = part.uv[i] if getattr(part, "uv", None) else None
-            key = (tuple(round(k, 4) for k in p), tuple(round(k, 2) for k in m), uv)
+        for c in corners:
+            m = unit(c[3:]) or (0.0, 0.0, 1.0)
+            key = (tuple(round(k, 4) for k in c[:3]), tuple(round(k, 2) for k in m))
             if key not in where:
                 where[key] = len(points)
-                points.append(p)
+                points.append(tuple(c[:3]))
                 normals.append(m)
             tri.append(where[key])
         if len(set(tri)) == 3:
             tris.append(tri)
-    uvs = [k[2] for k in where] if getattr(part, "uv", None) else None
-    return points, normals, tris, uvs
+    return points, normals, tris, [uv(p) for p in points] if uv else None
 
 
 def hinge_frame(part):
     """Rows of the part's rest matrix: local X lies on the hinge line, pointing right or up."""
+    if hasattr(part, "frame"):
+        return part.frame
     a, b = part.hinge
     if part.role == "rudder":
         return (1, 0, 0), (0, 1, 0), (0, 0, 1), a
@@ -104,19 +79,21 @@ def triple(v, places=4):
 
 def mesh(part, name, pad):
     """One Mesh prim."""
-    points, normals, tris, uvs = smooth(part)
-    lines = []
-    if hasattr(part, "hinge"):
+    points, normals, tris, uvs = weld(part.faces, getattr(part, "uv", None))
+    lines, joints = [], part.joints
+    if hasattr(part, "hinge") or hasattr(part, "frame"):
         x, y, z, o = hinge_frame(part)
         into = lambda v: tuple(sum(a * b for a, b in zip(v, axis)) for axis in (x, y, z))
         points = [into([a - b for a, b in zip(p, o)]) for p in points]
         normals = [into(n) for n in normals]
+        joints = [(c, into([a - b for a, b in zip(p, o)]), into(axis), *rest) for c, p, axis, *rest in joints]
         rows = ", ".join("(" + ", ".join(f"{c:.7f}" for c in r) + f", {w})" for r, w in ((x, 0), (y, 0), (z, 0), (o, 1)))
         lines += [f"matrix4d xformOp:transform = ( {rows} )", 'uniform token[] xformOpOrder = ["xformOp:transform"]']
         if part.role == "rudder":
             axis = unit([q - p for p, q in zip(*part.hinge)])
             lines.append(f"custom double3 sim:hingeAxis = {triple(axis, 6)}")
-    joints = part.joints
+        if hasattr(part, "turns"):
+            lines.append(f"custom double3 sim:hingeAxis = {triple(part.turns)}")
     if hasattr(part, "at"):
         shift = lambda p: tuple(a - b for a, b in zip(p, part.at))
         points, joints = [shift(p) for p in points], [(c, shift(o), *rest) for c, o, *rest in joints]
@@ -191,20 +168,17 @@ def write_tree(node, depth, count):
     return out
 
 
-def split_paint(parts):
-    """Gives each paint zone its own mesh, because a mesh carries one material."""
+def finished(parts):
+    """Cuts the openings and joints, then gives each paint its own mesh, because a mesh carries one material."""
+    cutters, extra = openings.cut(parts)
+    paint.apply(parts, cutters)
     out = []
-    for part in parts:
-        for material in [part.mat] + sorted(set(part.zone.values())):
-            piece = shape.Part(part.name + ("" if material == part.mat else material), part.role, material)
-            piece.v, piece.joints, piece.whole = part.v, part.joints, part.t
-            piece.t = [t for i, t in enumerate(part.t) if part.zone.get(i, part.mat) == material]
-            if hasattr(part, "hinge"):
-                piece.hinge = part.hinge
-            if hasattr(part, "at"):
-                piece.at = part.at
-            if hasattr(part, "uv"):
-                piece.uv = part.uv
+    for part in parts + extra:
+        found = cutters[part.name].close() if part.name in cutters else skin.faces(part)
+        for material in sorted({paint for _, paint in found}, key=lambda m: (m != part.mat, m)):
+            piece = copy.copy(part)
+            piece.name, piece.mat = part.name + ("" if material == part.mat else material), material
+            piece.faces = [f for f in found if f[1] == material]
             out.append(piece)
     return out
 
@@ -217,7 +191,7 @@ def build():
 def main():
     """Builds and writes the layer."""
     count = [0]
-    body = write_tree(tree(p for p in split_paint(build()) if p.t), 1, count)
+    body = write_tree(tree(finished(build())), 1, count)
     text = f"""#usda 1.0
 (
     defaultPrim = "BF109E4"

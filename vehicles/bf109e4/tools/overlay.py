@@ -25,10 +25,12 @@ def main():
     sys.path.insert(0, str(refs.parent.parent))
     import photomatch
     sys.path.insert(0, str(HERE))
+    import pose
     import shape
     solved = json.loads((HERE.parent / "design" / "photo_solution.json").read_text(encoding="utf-8"))
     picks = {p["id"]: p["picks"] for p in json.loads((HERE.parent / "design" / "photo_landmarks.json").read_text(encoding="utf-8"))["photos"]}
-    mesh = photomatch.load_mesh(HERE.parent / "usd" / "bf109e4_airframe.usda")
+    layer = HERE.parent / "usd" / "bf109e4_black_12.usda"
+    poses = {name: pose.load(layer, state) for name, state in (("parked", pose.PARKED), ("flying", pose.FLYING))}
     cameras = {**solved["photos"], **solved["held_back"]}
     out.mkdir(parents=True, exist_ok=True)
     for ask in sys.argv[3:] or list(FILES):
@@ -36,8 +38,8 @@ def main():
         shot = cameras[key]
         photo = Image.open(refs / "photos" / FILES[key]).convert("RGB")
         cam = {"R": np.array(shot["world_to_camera"]), "eye": np.array(shot["eye_m"]) + [0, shape.ORIGIN_S, 0], "f": shot["focal_px"], "c": np.array(shot["centre_px"]), "k1": 0.0}
-        hide = ("Propeller/Blade", "Propeller/Root") + (("Gear/RightL", "Gear/LeftL", "Gear/RightW", "Gear/LeftW", "Gear/RightC", "Gear/LeftC") if key in AIRBORNE else ())
-        shown = {k: v for k, v in mesh.items() if not any(h in k for h in hide) or (key == "front_gear" and "Propeller" in k)}
+        hide = ("Propeller/Disc",) + (() if key == "front_gear" else ("Propeller/Blade", "Propeller/Root"))
+        shown = {k: v for k, v in poses["flying" if key in AIRBORNE else "parked"].items() if not any(h in k for h in hide)}
         zoom, box = 1.0, None
         if crop:
             zoom, box = float(crop[0]), [int(v) for v in crop[1].split(",")]

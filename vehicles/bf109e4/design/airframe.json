@@ -637,5 +637,327 @@
     }
    }
   }
+ },
+ "openings": {
+  "wheel_well": {
+   "value": [
+    1.505,
+    2.42,
+    0.345,
+    1.85
+   ],
+   "unit": "m: centre x and s, radius, straight outer edge",
+   "basis": {
+    "fitted": {
+     "to": "dg200_flight and low_front"
+    }
+   },
+   "note": "the shape follows W.Nr 1190"
+  },
+  "blister": {
+   "value": "openings.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "low_front and W.Nr 1190"
+    }
+   },
+   "note": "the bulge under the cannon drum; its depth is estimated"
+  },
+  "cowl_joints_and_slots": {
+   "value": "openings.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "stbd_side, stbd_front_quarter, port_front_quarter"
+    }
+   },
+   "note": "joints are drawn 4 mm wide, an estimate below the photographs' resolution"
+  },
+  "chute_cover": {
+   "value": "openings.py",
+   "unit": "m",
+   "basis": {
+    "estimated": {
+     "method": "place from the gun station; no photograph shows it sharply"
+    }
+   }
+  },
+  "lifting_tube": {
+   "value": [
+    7.054,
+    0.318
+   ],
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "stbd_side"
+    }
+   },
+   "note": "the port end is assumed to be alike"
+  },
+  "rear_fuselage": {
+   "value": "no joints drawn",
+   "basis": {
+    "assumed": {
+     "reason": "the photographs show none"
+    }
+   }
+  }
+ },
+ "moving": {
+  "gear_hinge": {
+   "value": {
+    "point": [
+     0.483,
+     2.165,
+     -0.491
+    ],
+    "axis": [
+     0.2408,
+     0.9351,
+     0.2602
+    ],
+    "swing_deg": 81.46
+   },
+   "unit": "m x, s, z",
+   "basis": {
+    "fitted": {
+     "to": "the lowered leg of the photo solve and the wheel well of dg200_flight"
+    }
+   },
+   "note": "the cover lies within 11 mm of the lower skin; no drawing of the hinge was found"
+  },
+  "strut_at_rest": {
+   "value": 0.06,
+   "unit": "m",
+   "basis": {
+    "derived": {
+     "from": [
+      "betriebs_ruest"
+     ],
+     "method": "224 mm at 4,700 kg taken as a straight line to the load of one leg"
+    }
+   },
+   "note": "the travel is sourced, the straight line is assumed"
+  },
+  "tail_strut_at_rest": {
+   "value": 0.05,
+   "unit": "m",
+   "basis": {
+    "estimated": {
+     "method": "no spring rate was found"
+    }
+   }
+  },
+  "slats": {
+   "value": [
+    [
+     2.46,
+     0.0753,
+     0.0175
+    ],
+    [
+     4.735,
+     0.05,
+     0.0115
+    ]
+   ],
+   "unit": "m: span, forward, down",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361_figs",
+      "betriebs_ruest"
+     ],
+     "method": "Fig 6, with the manual's 72 and 56 mm at ribs 4 and 6"
+    }
+   }
+  },
+  "radiator_flap": {
+   "value": 50.1,
+   "unit": "deg",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361_figs"
+     ],
+     "method": "Fig 7, closed to open"
+    }
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "tailplane_pivot": {
+   "value": 7.777,
+   "unit": "m aft of the nose",
+   "basis": {
+    "derived": {
+     "from": [
+      "ersatzteil"
+     ],
+     "method": "spar at five eighths of the fixed chord, parts list p. 74"
+    }
+   }
+  },
+  "hood": {
+   "value": 1.65,
+   "unit": "rad to starboard",
+   "basis": {
+    "assumed": {
+     "reason": "no opening angle was found"
+    }
+   }
+  }
+ },
+ "markings": {
+  "record": {
+   "value": "report 102/4 as given by the RAF Museum: black 12 outlined white, cowling and rudder yellow, spinner green with one white segment, no crest",
+   "basis": {
+    "sourced": [
+     "raf_4101"
+    ]
+   }
+  },
+  "cross_fuselage": {
+   "value": {
+    "middle": [
+     5.697,
+     0.345
+    ],
+    "length": 0.914,
+    "bar": 0.217,
+    "white": 0.122,
+    "edge": 0.024
+   },
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera; bars within 5 mm"
+    }
+   }
+  },
+  "number": {
+   "value": {
+    "middle_s": 4.4,
+    "height": 0.636,
+    "outline": 0.018
+   },
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera"
+    }
+   },
+   "note": "the top of the 1 is hidden by damage and is assumed; the order on the starboard side is assumed"
+  },
+  "hakenkreuz": {
+   "value": {
+    "middle": [
+     7.807,
+     1.222
+    ],
+    "side": 0.283,
+    "border": 0.014
+   },
+   "unit": "m, s and z, on one corner",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera"
+    }
+   },
+   "note": "damaged in the photograph; its place and size are measured and it is drawn whole"
+  },
+  "cross_upper_wing": {
+   "value": {
+    "middle": [
+     2.8,
+     2.75
+    ],
+    "length": 1.0,
+    "bar": 0.25,
+    "white": 0.05,
+    "edge": 0.022
+   },
+   "unit": "m, x and s",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera; the spanwise sizes are foreshortened and good to 0.1 m"
+    }
+   }
+  },
+  "cross_lower_wing": {
+   "value": {
+    "middle": [
+     3.4,
+     2.72
+    ],
+    "length": 0.84,
+    "bar": 0.2,
+    "white": 0.11,
+    "edge": 0.022
+   },
+   "unit": "m, x and s",
+   "basis": {
+    "assumed": {
+     "reason": "no photograph shows it in German paint"
+    }
+   }
+  },
+  "fuel_triangle": {
+   "value": [
+    [
+     4.894,
+     0.721
+    ],
+    [
+     4.799,
+     0.568
+    ],
+    [
+     4.989,
+     0.568
+    ]
+   ],
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera"
+    }
+   },
+   "note": "white outline on the port side; any figures inside cannot be read and none are drawn"
+  },
+  "patches": {
+   "value": "PATCHES and DECK in tools/paint.py",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera, dark areas placed by eye on the rectified side"
+    }
+   },
+   "note": "the edges between them are generated; the starboard side is assumed to be alike"
+  },
+  "colours": {
+   "value": "RLM 02, 65, 70, 71, 04",
+   "basis": {
+    "assumed": {
+     "reason": "the photograph is monochrome and no document names the paints"
+    }
+   }
+  },
+  "upper_wing_pattern": {
+   "value": "SPLINTER in tools/paint.py",
+   "basis": {
+    "assumed": {
+     "reason": "two tones are visible, but their edges are too foreshortened to measure"
+    }
+   }
+  },
+  "white_segment": {
+   "value": "one third, to starboard",
+   "basis": {
+    "assumed": {
+     "reason": "the record gives no size; the port side of the spinner shows none"
+    }
+   }
+  }
  }
 }

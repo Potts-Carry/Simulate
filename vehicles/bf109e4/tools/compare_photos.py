@@ -8,21 +8,11 @@ import pathlib
 import sys
 
 import numpy as np
-from pxr import Usd, UsdGeom
+
+import pose
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ORIGIN_S = 2.50
-
-
-def points(stage):
-    """World vertices of each mesh, by its path without the root."""
-    cache, out = UsdGeom.XformCache(), {}
-    for prim in stage.Traverse():
-        if prim.IsA(UsdGeom.Mesh):
-            p = np.array(UsdGeom.Mesh(prim).GetPointsAttr().Get(), float)
-            m = np.array(cache.GetLocalToWorldTransform(prim))
-            out[str(prim.GetPath()).split("/", 2)[2]] = p @ m[:3, :3] + m[3, :3]
-    return out
 
 
 def features(mesh):
@@ -44,7 +34,7 @@ def features(mesh):
 
 
 def main():
-    mesh = features(points(Usd.Stage.Open(str(ROOT / "usd" / "bf109e4_airframe.usda"))))
+    mesh = features({k.split("/", 2)[2]: v for k, (v, _) in pose.load(ROOT / "usd" / "bf109e4_airframe.usda", pose.PARKED).items()})
     solved = json.loads((ROOT / "design" / "photo_solution.json").read_text(encoding="utf-8"))
     picks = {p["id"]: p["picks"] for p in json.loads((ROOT / "design" / "photo_landmarks.json").read_text(encoding="utf-8"))["photos"]}
     table, by_point = {}, {}

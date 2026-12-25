@@ -1,0 +1,41 @@
+{
+  "source_station_offset_in": 0.0,
+  "source_frame": "x inches aft of the spinner nose, y inches right, z inches above the propeller axis.",
+  "height": {
+    "feature": {
+      "rule": "prim_box_centre",
+      "prim_path": "/BF109E4/Gear/LeftWheel"
+    },
+    "structural_up_in": -56.94,
+    "source": "design/photo_solution.json: main wheels on two photographs, struts unloaded"
+  },
+  "landmarks": [
+    {
+      "name": "left main axle",
+      "station_in": 76.43,
+      "source": "design/photo_solution.json: main wheels on two photographs, struts unloaded",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/BF109E4/Gear/LeftWheel"
+      }
+    },
+    {
+      "name": "right main axle",
+      "station_in": 76.43,
+      "source": "design/photo_solution.json: main wheels on two photographs, struts unloaded",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/BF109E4/Gear/RightWheel"
+      }
+    },
+    {
+      "name": "tail wheel axle",
+      "station_in": 305.12,
+      "source": "design/photo_solution.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/BF109E4/Gear/TailWheel"
+      }
+    }
+  ]
+}

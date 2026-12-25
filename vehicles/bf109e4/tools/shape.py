@@ -46,6 +46,7 @@ class Part:
 
     def __init__(self, name, role, material):
         self.name, self.role, self.mat, self.joints, self.v, self.t = name, role, material, [], [], []
+        self.ghosts = []  # triangles of the adjoining skin, for the shading only
         self.zone = {}  # triangle index to a material other than the part's own
 
     def tri(self, a, b, c, paint=None):
@@ -68,6 +69,13 @@ class Part:
                     if len({self.v[k] for k in tri}) < 3:
                         continue
                     self.tri(*(tri if flip else tri[::-1]), paint)
+
+    def ghost(self, rows, flip=False):
+        """Lets the skin that goes on beyond this part's edge take part in its shading."""
+        for a, b in zip(rows, rows[1:]):
+            for j in range(len(a) - 1):
+                for tri in ((a[j], a[j + 1], b[j + 1]), (a[j], b[j + 1], b[j])):
+                    self.ghosts.append(tri if flip else tri[::-1])
 
     def cap(self, ring, flip, paint=None):
         """Close a ring with a fan from its middle."""
@@ -274,6 +282,8 @@ def fuselage():
         return None
 
     hull.solid(rows, zone=zone, ends="Dark")
+    cowl.ghost([hull_ring(fore[-1]), hull_ring(aft[0])])
+    hull.ghost([hull_ring(fore[-1]), hull_ring(aft[0])])
     cooler = Part("Fuselage/OilCooler", "cabin_exterior", "Cowl")
     ring = [rounded(s, h, t, b, 0.05, rake=max(0.0, 0.07 * (1.3 - s) / 0.22)) for s, h, t, b in COOLER]
     cooler.grid([rounded(1.19, 0.20, -0.470, -0.552, 0.02), rounded(1.085, 0.222, -0.462, -0.524, 0.03, rake=0.07)] + ring, zone=lambda i, j: "Dark" if i == 0 else None)

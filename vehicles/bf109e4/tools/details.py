@@ -7,19 +7,32 @@ RADIUS = 1.55  # manual: VDM 9-11081E, 3.10 m
 # Blade outline as radius share, chord and thickness share: chord measured in front_gear and 5587, thickness and twist ASSUMED
 BLADE = [(0.150, 0.125, 1.0), (0.185, 0.130, 0.85), (0.22, 0.160, 0.55), (0.28, 0.205, 0.33), (0.36, 0.236, 0.23), (0.46, 0.255, 0.160), (0.56, 0.260, 0.125), (0.68, 0.247, 0.100), (0.78, 0.222, 0.085),
          (0.87, 0.183, 0.075), (0.935, 0.137, 0.070), (0.975, 0.086, 0.068), (0.994, 0.038, 0.066), (1.0, 0.008, 0.065)]
-PITCH = 2.35  # metres at the drawn setting, ASSUMED: about 25 deg at three quarters of the radius
+PITCH = 2 * math.pi * 0.75 * RADIUS * math.tan(math.radians(24))  # drawn at 24 deg at three quarters of the radius, where the simulator starts to turn the blades
+HUB = (0.0, ORIGIN_S - PROP_S, 0.0)
 AXLE, PIVOT = (0.953, 1.955, -1.390), (0.606, 2.165, -0.445)  # PHOTO front_gear: leg axis and tyre outline on the planes s = 2.2 to 1.98
 CAMBER, TOE = math.radians(4.9), math.radians(-7.5)  # PHOTO front_gear: the wheel leans outward below; the cover's front edge stands outboard
+# Hinge of the leg: the one axis that takes the drawn wheel into the photographed well and its cover into the lower skin,
+# fitted within 11 mm; it runs just under the wing root, where the parts list (p. 50) draws the pin
+HINGE, HINGE_AXIS, SWING = (0.483, ORIGIN_S - 2.165, -0.491), unit((0.2408, 0.9351, 0.2602)), math.radians(81.46)
+STATIC, TAIL_STATIC = 0.060, 0.050  # strut stroke at rest: the manual's 224 mm at 4700 kg shared out in proportion; tail ESTIMATE
 DISC = 0.315  # radius of the leg cover's wheel disc, PHOTO low_front
 TYRE, TAIL_TYRE = (0.325, 0.075), (0.145, 0.055)  # manual 650 x 150 and 290 x 110
 TAIL_AXLE = (0.0, 7.75, -0.030)  # PHOTO TW
 
 
+def shaft_frame(turn):
+    """Axes of a rotating part: X along the blade, Y aft along the shaft. The simulator turns a propeller
+    about -Y, which is clockwise seen from the cockpit only with Y pointing aft."""
+    x = (math.sin(turn), 0.0, math.cos(turn))
+    return x, (0.0, -1.0, 0.0), cross(x, (0.0, -1.0, 0.0)), HUB
+
+
 def propeller():
-    """Spinner with its open nose and three blades."""
+    """Spinner with its open nose, three blades that turn in pitch, and the disc shown while they are a blur."""
     spinner = Part("Propeller/Spinner", "propeller_spinner", "Spinner")
     rows = [circle(0.10, 0.058), *(circle(s, r) for s, r in SPINNER), circle(0.360, 0.30)]
     spinner.solid(rows, zone=lambda i, j: "Dark" if i == 0 else None, ends="Dark")
+    spinner.frame = shaft_frame(math.pi / 2)
     out = [spinner]
     for n in range(3):
         part, turn, rows = Part(f"Propeller/Blade{n + 1}", "propeller_blades", "Blade"), 2 * math.pi * n / 3, []
@@ -39,8 +52,15 @@ def propeller():
         part.solid(rows)
         cuff, axis = Part(f"Propeller/Root{n + 1}", "propeller_blades", "Metal"), (math.sin(turn), 0, math.cos(turn))
         cuff.tube([tuple(c * r + (0, ORIGIN_S - PROP_S, 0)[k] for k, c in enumerate(axis)) for r in (0.17, 0.262)], [0.080, 0.080], 24)
+        for piece in (part, cuff):
+            piece.frame, piece.turns = shaft_frame(turn), (1, 0, 0)
         out += [part, cuff]
-    return out
+    # The shader draws the blur of three blades only on a prim whose path holds this name.
+    disc = Part("Propeller/DiscAsP38ThreeBlade", "propeller_disc", "Blade")
+    around = [2 * math.pi * (k % 96) / 96 for k in range(97)]
+    disc.grid([[(r * math.sin(a), HUB[1], r * math.cos(a)) for a in around] for r in (0.0001, RADIUS)], True)
+    disc.uv = lambda p: (p[2] / RADIUS, p[0] / RADIUS)
+    return out + [disc]
 
 
 def exhausts():
@@ -119,44 +139,117 @@ def wheel(name, role, centre, tyre, axis, rubber="Rubber"):
     return [part, hub]
 
 
+def swing(p, angle):
+    """Turns a point of the right-hand leg about its hinge."""
+    q, (ax, ay, az) = sub(p, HINGE), HINGE_AXIS
+    c, s, k = math.cos(angle), math.sin(angle), (q[0] * ax + q[1] * ay + q[2] * az) * (1 - math.cos(angle))
+    w = cross(HINGE_AXIS, q)
+    return tuple(o + v * c + e * s + a * k for o, v, e, a in zip(HINGE, q, w, HINGE_AXIS))
+
+
+def stow(p):
+    """Where a point of the lowered right-hand leg lies with the gear up."""
+    return swing(p, -SWING)
+
+
+def leg_axes():
+    """Top and lower end of the right-hand strut, and the cover's directions down, forward and inward."""
+    top, axle = (PIVOT[0], ORIGIN_S - PIVOT[1], PIVOT[2]), (AXLE[0], ORIGIN_S - AXLE[1], AXLE[2])
+    knee = (axle[0] - 0.098, axle[1] + 0.010, axle[2] + 0.030)
+    down = unit(sub(knee, top))
+    inner = unit(cross(down, (0.0, 1.0, 0.0)))
+    inner = inner if inner[0] < 0 else tuple(-c for c in inner)
+    fore = unit(cross(inner, down))
+    fore = fore if fore[1] > 0 else tuple(-c for c in fore)
+    fore, inner = (tuple(p * math.cos(TOE) + q * math.sin(TOE) * sign for p, q in zip(a, b)) for a, b, sign in ((fore, inner, 1), (inner, fore, -1)))
+    return top, knee, axle, down, fore, inner
+
+
+def cover_point(d, w, lift):
+    """Point of the leg cover `d` down the leg and `w` ahead of it. Stowed, it lies in the wing's lower skin."""
+    from wing import skin_z
+    top, _, _, down, fore, inner = leg_axes()
+    flat = tuple(top[k] + down[k] * d + fore[k] * w + inner[k] * (0.095 - 0.053 * d) for k in range(3))
+    x, y, _ = stow(flat)
+    return swing((x, y, skin_z(x, ORIGIN_S - y, -1) + lift), SWING)
+
+
+def cover_outline():
+    """Edge of the cover, as distance down the leg and distance ahead of it: PHOTO low_front, front_gear, port_front_quarter."""
+    top, _, axle, down, fore, _ = leg_axes()
+    away = sub(axle, top)
+    deep, ahead = sum(p * q for p, q in zip(away, down)), sum(p * q for p, q in zip(away, fore))
+    middle = ahead + 0.040  # the disc sits a little ahead of the axle
+    cut = lambda w: deep + 0.07 - 0.15 * (w - ahead)
+    outline = [(0.10, 0.100), (0.10, -0.140), (0.32, -0.105)]
+    for i in range(45):  # from the neck round the back, along the cut and up the front
+        a = math.radians(107 + 324 * i / 44)
+        w, d = middle + DISC * math.cos(a), deep - DISC * math.sin(a)
+        outline.append((min(d, cut(w)), w))
+    return outline + [(0.35, 0.070)]
+
+
+def cover():
+    """Leg cover, a sheet of 8 mm that closes flush with the wing."""
+    part, edge, rows = Part("Gear/RightCover", "wing_hardware", "SkinLower"), cover_outline(), []
+    low, high = min(d for d, _ in edge), max(d for d, _ in edge)
+    for i in range(41):
+        d = min(max(low + (high - low) * i / 40, low + 1e-6), high - 1e-4)
+        cross_at = [w0 + (w1 - w0) * (d - d0) / (d1 - d0) for (d0, w0), (d1, w1) in zip(edge, edge[1:] + edge[:1]) if (d0 - d) * (d1 - d) < 0]
+        a, b = min(cross_at), max(cross_at)
+        across = [a + (b - a) * j / 8 for j in range(9)]
+        ring = [cover_point(d, w, 0.0) for w in across] + [cover_point(d, w, 0.008) for w in reversed(across)]
+        rows.append(ring + ring[:1])
+    part.solid(rows)
+    return part
+
+
+def mirrored(part, name):
+    """The same part on the port side."""
+    out = Part(name, part.role.replace("right", "left"), part.mat)
+    flip = lambda p: (-p[0], p[1], p[2])
+    out.v, out.t, out.zone = [flip(p) for p in part.v], [t[::-1] for t in part.t], part.zone
+    out.joints = [(c.replace("right", "left"), flip(o), (a[0], -a[1], -a[2]), rate, rest, slides) for c, o, a, rate, rest, slides in part.joints]
+    if hasattr(part, "frame"):
+        x, y, z, o = part.frame
+        out.frame = (x[0], -x[1], -x[2]), (-y[0], y[1], y[2]), (-z[0], z[1], z[2]), flip(o)
+    return out
+
+
 def gear():
-    """Main legs hung on the fuselage, wheels, leg covers and the fixed tailwheel."""
-    out = []
-    for side, word in ((1, "Right"), (-1, "Left")):
-        at = lambda p: (side * p[0], ORIGIN_S - p[1], p[2])
-        leg = Part(f"Gear/{word}Leg", "wing_hardware", "Gear")
-        top, axle = at(PIVOT), at(AXLE)
-        knee = (axle[0] - side * 0.098, axle[1] + 0.010, axle[2] + 0.030)
-        mix = lambda t: tuple(a + (b - a) * t for a, b in zip(top, knee))
-        leg.tube([mix(0.0), mix(0.62), mix(0.63), mix(1.0)], [0.050, 0.050, 0.042, 0.042], 20)
-        leg.tube([mix(0.97), axle], [0.030, 0.026], 16)
-        out += [leg, *wheel(f"Gear/{word}Wheel", "wheel", axle, TYRE, (side * math.cos(CAMBER), 0.0, math.sin(CAMBER)))]
-        cover = Part(f"Gear/{word}Cover", "wing_hardware", "SkinLower")
-        # the plate lies on the inner side of the leg, with a disc over the wheel cut on a slant: PHOTO low_front, front_gear, port_front_quarter
-        down, fore = unit(tuple(b - a for a, b in zip(top, knee))), (0.0, 1.0, 0.0)
-        inner = unit(cross(down, fore))
-        inner = inner if inner[0] * side < 0 else tuple(-c for c in inner)
-        fore = unit(cross(inner, down))
-        fore = fore if fore[1] > 0 else tuple(-c for c in fore)
-        fore, inner = (tuple(p * math.cos(TOE) + q * math.sin(TOE) * sign for p, q in zip(a, b)) for a, b, sign in ((fore, inner, 1), (inner, fore, -1)))
-        away = sub(axle, top)
-        deep, ahead = sum(p * q for p, q in zip(away, down)), sum(p * q for p, q in zip(away, fore))
-        middle = ahead + 0.040  # the disc sits a little ahead of the axle
-        cut = lambda w: deep + 0.07 - 0.15 * (w - ahead)
-        # the outline as distance down the leg and distance forward of it
-        outline = [(0.10, 0.100), (0.10, -0.140), (0.32, -0.105)]
-        for i in range(45):  # from the neck round the back, along the cut and up the front
-            a = math.radians(107 + 324 * i / 44)
-            w, d = middle + DISC * math.cos(a), deep - DISC * math.sin(a)
-            outline.append((min(d, cut(w)), w))
-        outline.append((0.35, 0.070))
-        rows = [[tuple(top[k] + down[k] * d + fore[k] * w + inner[k] * (0.095 - 0.053 * d + lift) for k in range(3)) for d, w in outline + outline[:1]] for lift in (0.0, 0.008)]  # nearer the leg below: PHOTO front_gear
-        cover.solid(rows, side > 0)
-        out.append(cover)
-    fork = Part("Gear/TailFork", "wing_hardware", "Gear")
+    """Main legs hung on the fuselage, wheels, leg covers and the fixed tailwheel.
+
+    The photographs show the struts pressed in by the aircraft's weight; the mesh has them out, as in flight, and
+    the simulator presses them in again."""
+    top, knee, axle, down, _, _ = leg_axes()
+    mix = lambda t: tuple(a + (b - a) * t for a, b in zip(top, knee))
+    axis = (math.cos(CAMBER), 0.0, math.sin(CAMBER))
+    leg, fork = Part("Gear/RightLeg", "wing_hardware", "Gear"), Part("Gear/RightFork", "brake_right", "Metal")
+    leg.tube([mix(0.0), mix(0.62), mix(0.63), mix(0.66)], [0.050, 0.050, 0.046, 0.046], 20)
+    leg.tube([mix(0.02), tuple(p + (q - p) * 0.85 for p, q in zip(mix(0.02), HINGE))], [0.045, 0.030], 16)  # casting to the hinge pin: parts list p. 50, size ESTIMATE
+    out_by = tuple(STATIC * c for c in down)
+    fork.tube([mix(0.50), mix(1.0)], [0.038, 0.038], 20)
+    fork.tube([mix(0.97), axle], [0.030, 0.026], 16)
+    fork.v = [tuple(a + b for a, b in zip(p, out_by)) for p in fork.v]
+    hub = tuple(a + b for a, b in zip(axle, out_by))
+    wheels = wheel("Gear/RightWheel", "wheel_right", hub, TYRE, axis)
+    lift = tuple(-c for c in down)
+    z = unit(tuple(a - b * sum(p * q for p, q in zip(lift, axis)) for a, b in zip(lift, axis)))
+    for part in (fork, *wheels):  # X on the axle for the spin, Z as near the strut as that allows for its stroke
+        part.frame = axis, cross(z, axis), z, hub
+    right = [leg, fork, *wheels, cover()]
+    for part in right:
+        part.joints = [("gear_position_right", HINGE, HINGE_AXIS, SWING, 1.0, False)]
+    out = right + [mirrored(p, p.name.replace("Right", "Left")) for p in right]
+    boot, stem = Part("Gear/TailLeg", "cabin_exterior", "Gear"), Part("Gear/TailFork", "nose_fork", "Gear")
     axle = (0.0, ORIGIN_S - TAIL_AXLE[1], TAIL_AXLE[2])
-    fork.tube([(0.0, ORIGIN_S - 7.52, 0.22), (0.0, ORIGIN_S - 7.545, 0.075), (-0.07, ORIGIN_S - 7.62, 0.03), (-0.075, axle[1], axle[2]), (0.0, axle[1], axle[2])], [0.034, 0.034, 0.026, 0.020, 0.018], 12)
-    return out + [fork, *wheel("Gear/TailWheel", "wheel", axle, TAIL_TYRE, (1.0, 0.0, 0.0))]
+    boot.tube([(0.0, ORIGIN_S - 7.52, 0.22), (0.0, ORIGIN_S - 7.545, 0.075)], [0.034, 0.034], 16)
+    stem.tube([(0.0, ORIGIN_S - 7.53, 0.16), (0.0, ORIGIN_S - 7.545, 0.075), (-0.07, ORIGIN_S - 7.62, 0.03), (-0.075, axle[1], axle[2]), (0.0, axle[1], axle[2])], [0.028, 0.028, 0.026, 0.020, 0.018], 12)
+    tail = wheel("Gear/TailWheel", "nose_wheel", axle, TAIL_TYRE, (1.0, 0.0, 0.0))
+    for part in (stem, *tail):
+        part.v = [(p[0], p[1], p[2] - TAIL_STATIC) for p in part.v]
+        part.at = (axle[0], axle[1], axle[2] - TAIL_STATIC)
+    return out + [boot, stem, *tail]
 
 
 def fittings():

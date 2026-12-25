@@ -4,6 +4,8 @@ import math
 import sys
 
 import airframe
+import details
+import openings
 import tail as tail_module
 import wing
 from shape import ORIGIN_S
@@ -51,6 +53,21 @@ def tail_rows(part):
     return [(z, max(v) - min(v)) for z, v in sorted(rows.items()) if len(v) > 2]
 
 
+def stowage(parts):
+    """The right-hand gear drawn up: rows of name, worst value, wanted value and slack in metres."""
+    named = {p.name: p for p in parts}
+    station = lambda p: (p[0], ORIGIN_S - p[1], p[2])
+    tyre = [station(details.stow(p)) for p in named["Gear/RightWheel"].v]
+    cover = [station(details.stow(p)) for p in named["Gear/RightCover"].v]
+    x0, s0, radius, _ = openings.WELL
+    roof = min(wing.skin_z(x, s, 1) - z for x, s, z in tyre if wing.lead(x) < s)
+    return [
+        ("tyre edge inside the well", radius - max(math.hypot(x - x0, s - s0) for x, s, z in tyre), 0.02, 0.02),
+        ("tyre below the upper skin", roof, 0.03, 0.03),
+        ("cover against the lower skin", max((z - wing.skin_z(x, s, -1) for x, s, z in cover if x > wing.ROOT_X and wing.lead(x) + 0.05 < s), key=abs), 0.0, 0.02),
+    ]
+
+
 def dimensions(parts):
     """Rows of name, value, sourced figure and slack."""
     named = {p.name: p for p in parts}
@@ -86,14 +103,14 @@ def main():
     failed, parts = False, airframe.build()
     for part in parts:
         open_edges, volume = mesh_faults(part)
-        # The radiator duct and its flap are lined sheets open to the wing skin above.
-        sheet = part.name.endswith(("Radiator", "RadiatorFlap"))
+        # The radiator duct and its flap are lined sheets open to the wing skin above; the blur disc is flat.
+        sheet = part.name.endswith(("Radiator", "RadiatorFlap")) or part.role == "propeller_disc"
         bad = not sheet and (open_edges > 0 or volume <= 0)
         failed |= bad
         if bad or "-v" in sys.argv:
             print(f"{'FAIL' if bad else 'ok  '} {part.name:26s} {len(part.t):6d} triangles  open {open_edges:4d}  volume {volume:9.5f} m3")
     print(f"{len(parts)} parts, {sum(len(p.t) for p in parts)} triangles")
-    for name, value, want, slack in dimensions(parts):
+    for name, value, want, slack in dimensions(parts) + stowage(parts):
         bad = abs(value - want) > slack
         failed |= bad and name not in CONFLICTS
         if bad and name in CONFLICTS:
