@@ -1,0 +1,19 @@
+{
+  "type_designator": "Bf 109 E-4",
+  "reference_document": "Stalling speeds: Morgan and Morris, ARC R&M 2361 (RAE, September 1940), E-3 W.Nr 1304 at 5,580 lb. Limits from the maker's operating manual, indicated: 250 km/h with flaps, 750 km/h in a dive; 150 km/h approach; 250 km/h best climb at sea level, 200 km/h at 7 km. Load factors, rotation, glide, manoeuvring, best angle and cruise limit speeds are ESTIMATES.",
+  "reference_mass_kg": 2540.0,
+  "positive_limit_g": 7.0,
+  "negative_limit_g": -3.5,
+  "vs0_kt": 70.4,
+  "vs1_kt": 83.0,
+  "vfe_kt": 138.9,
+  "vfe_takeoff_kt": 138.9,
+  "vr_kt": 78.0,
+  "vx_kt": 110.0,
+  "vy_kt": 138.9,
+  "vg_kt": 115.0,
+  "va_ref_kt": 219.0,
+  "vref_kt": 95.6,
+  "vno_kt": 300.0,
+  "vne_kt": 389.2
+}
