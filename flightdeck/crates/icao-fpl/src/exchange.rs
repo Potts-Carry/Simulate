@@ -6,7 +6,10 @@ pub mod gpx;
 
 use serde::{Deserialize, Serialize};
 
-pub use ats_route::ats_message_route;
+use crate::plan::ImportedFlight;
+use ats_route::take_cruise;
+
+pub use ats_route::read_ats_message;
 pub use fpl_xml::{export_garmin_fpl_xml, is_garmin_fpl_xml, parse_garmin_fpl_xml};
 pub use gpx::{is_gpx_flight_plan_route, parse_gpx_route};
 
@@ -55,7 +58,7 @@ pub struct ExportWaypoint {
 }
 
 /// Parsed result returned by [`parse_route_text_or_url`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParsedExchangeRoute {
     /// Human-readable source format label.
@@ -66,6 +69,12 @@ pub struct ParsedExchangeRoute {
     pub tokens: Vec<String>,
     /// Explicit coordinate-backed waypoints when parsed from `.fpl` or `.gpx`.
     pub explicit_waypoints: Option<Vec<ExchangeWaypoint>>,
+    /// What the text says about the flight besides its route.
+    #[serde(default)]
+    pub flight: ImportedFlight,
+    /// [`Self::flight`] in words. Empty when there is nothing.
+    #[serde(default)]
+    pub flight_note: String,
 }
 
 /// Parsed `Name | ALT:... | TURN:...` metadata from a `.fpl` waypoint `<comment>`.
@@ -97,8 +106,8 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
             return Some(ParsedExchangeRoute {
                 format_label: "Flight plan file (.fpl)".to_owned(),
                 route_name,
-                tokens: Vec::new(),
                 explicit_waypoints: Some(wps),
+                ..ParsedExchangeRoute::default()
             });
         }
         if is_gpx_flight_plan_route(trimmed)
@@ -107,8 +116,8 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
             return Some(ParsedExchangeRoute {
                 format_label: "GPX Route".to_owned(),
                 route_name,
-                tokens: Vec::new(),
                 explicit_waypoints: Some(wps),
+                ..ParsedExchangeRoute::default()
             });
         }
     }
@@ -117,24 +126,31 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
         if !tokens.is_empty() {
             return Some(ParsedExchangeRoute {
                 format_label: label.to_owned(),
-                route_name: String::new(),
                 tokens,
-                explicit_waypoints: None,
+                ..ParsedExchangeRoute::default()
             });
         }
     }
-    let (format_label, tokens) = match ats_message_route(trimmed) {
-        Some(tokens) => ("ICAO flight plan message", tokens),
-        None => ("ICAO / ForeFlight Route", tokenize_icao_route_text(trimmed)),
+    let (format_label, tokens, flight) = match read_ats_message(trimmed) {
+        Some((tokens, flight)) => ("ICAO flight plan message", tokens, flight),
+        None => {
+            let mut tokens = tokenize_icao_route_text(trimmed);
+            let flight = ImportedFlight {
+                cruise: take_cruise(&mut tokens),
+                alternates: None,
+            };
+            ("ICAO / ForeFlight Route", tokens, flight)
+        }
     };
     if tokens.is_empty() {
         return None;
     }
     Some(ParsedExchangeRoute {
         format_label: format_label.to_owned(),
-        route_name: String::new(),
         tokens,
-        explicit_waypoints: None,
+        flight_note: flight.note(),
+        flight,
+        ..ParsedExchangeRoute::default()
     })
 }
 
@@ -213,6 +229,9 @@ pub fn parse_comment_metadata(raw: &str) -> CommentMetadata {
 }
 
 /// Tokenizes casual ForeFlight / SkyVector route strings (stripping `DCT` and `kts`/`ft` tags).
+///
+/// `TO` between two words says where the route goes on. It is a navaid of that name where that makes
+/// no sense: at the end, and before `DCT`.
 #[must_use]
 pub fn tokenize_icao_route_text(raw: &str) -> Vec<String> {
     let cleaned = raw
@@ -221,12 +240,27 @@ pub fn tokenize_icao_route_text(raw: &str) -> Vec<String> {
         .replace("->", " ")
         .replace("..", " ")
         .replace([',', ';'], " ");
-    cleaned
-        .split_whitespace()
-        .map(str::trim)
-        .filter(|tok| !matches!(*tok, "DCT" | "DIRECT" | "TO") && !is_quantity(tok))
+    let mut words = cleaned.split_whitespace().peekable();
+    let mut route = Vec::new();
+    while let Some(word) = words.next() {
+        let leads_on = words.peek().is_some_and(|next| !is_direct(next));
+        if !(is_direct(word) || (word == "TO" && leads_on) || is_quantity(word)) {
+            route.push(word.to_owned());
+        }
+    }
+    route
+}
+
+/// The words of Item 15 without `DCT`. It holds no words between the points, so `TO` is a navaid.
+fn item_15_words(raw: &str) -> Vec<String> {
+    raw.split_whitespace()
+        .filter(|word| !is_direct(word))
         .map(str::to_owned)
         .collect()
+}
+
+fn is_direct(word: &str) -> bool {
+    matches!(word, "DCT" | "DIRECT")
 }
 
 /// Whether `word` is a number with a unit, such as `115KTS`. Fixes such as `CRAFT` end like units.

@@ -1966,6 +1966,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setAlternate1Route(String)
     case setAlternate2Route(String)
     case divertToAlternate(PlanSlotId, fromPpos: String? = nil)
+    case takeImportedFlight(ImportedFlight)
     case markDcFrzTextSent
     case confirmDcFrzCall
     case clearDcFrzCall
@@ -1973,7 +1974,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
         case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent
-        case plan, source, label, note, slot, surveillance
+        case plan, flight, source, label, note, slot, surveillance
         case comNav = "com_nav"
         case authGate = "auth_gate"
         case aircraftId = "aircraft_id"
@@ -2108,6 +2109,8 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("divertToAlternate", forKey: .action)
             try c.encode(slot, forKey: .slot)
             try c.encodeIfPresent(fromPpos, forKey: .fromPpos)
+        case let .takeImportedFlight(v):
+            try c.encode("takeImportedFlight", forKey: .action); try c.encode(v, forKey: .flight)
         case .markDcFrzTextSent:
             try c.encode("markDcFrzTextSent", forKey: .action)
         case .confirmDcFrzCall:
@@ -2210,6 +2213,10 @@ public struct ParsedExchangeRouteDto: Codable, Sendable, Equatable {
     public var routeName: String
     public var tokens: [String]
     public var explicitWaypoints: [ExchangeWaypointDto]?
+    /// What the text says besides its route. A file or a panel gives only the route.
+    public var flight: ImportedFlight?
+    /// `flight` in words.
+    public var flightNote: String?
 }
 
 public struct ExportWaypointDto: Encodable, Sendable {

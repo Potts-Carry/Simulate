@@ -77,11 +77,8 @@ public enum FlightPlanExchange {
     }
 
     /// Parses a ForeFlight URL, Garmin Pilot URL, `sokolyefb://fpl`, Garmin Connext `FPN/RI:...`, or ICAO route via Rust `icao-fpl`.
-    public static func parseRouteStringOrUrl(_ raw: String) -> (formatLabel: String, tokens: [String], explicitWaypoints: [ExchangeWaypointDto]?)? {
-        guard let data = raw.data(using: .utf8), let parsed = try? FplBridge.importExchange(data: data) else {
-            return nil
-        }
-        return (parsed.formatLabel, parsed.tokens, parsed.explicitWaypoints)
+    public static func parseRouteStringOrUrl(_ raw: String) -> ParsedExchangeRouteDto? {
+        raw.data(using: .utf8).flatMap { try? FplBridge.importExchange(data: $0) }
     }
 
     /// Exports ordered `FlightPlanWaypoint`s into a Garmin / ForeFlight `.fpl` v1 XML document via Rust `icao-fpl`.
@@ -231,12 +228,16 @@ extension FlightDeckController {
         if let explicit = parsed.explicitWaypoints {
             return importReading(readRoute(.listed(explicit)), formatLabel: parsed.formatLabel, routeName: "")
         }
-        return importReading(readRoute(.pasted(parsed.tokens)), formatLabel: parsed.formatLabel, routeName: "")
+        return importReading(
+            readRoute(.pasted(parsed.tokens)), formatLabel: parsed.formatLabel, routeName: "",
+            flight: parsed.flight, flightNote: parsed.flightNote ?? ""
+        )
     }
 
     /// Makes the route that was read the active one. Its words without a point stay in the route text.
     private func importReading(
-        _ reading: RouteReading, formatLabel: String, routeName: String
+        _ reading: RouteReading, formatLabel: String, routeName: String,
+        flight: ImportedFlight? = nil, flightNote: String = ""
     ) -> ExternalFlightPlanImportResult {
         let missing = FlightPlanRustBridge.describeUnresolved(reading.unresolved)
         guard !reading.waypoints.isEmpty else {
@@ -249,10 +250,13 @@ extension FlightDeckController {
                 message: missing
             )
         }
+        let before = authoritativePlanRecord?.plan
         replaceFlightPlanWaypoints(reading.waypoints, unread: reading.unread)
+        if let flight, !flightNote.isEmpty { takeImportedFlight(flight, plannedBefore: before) }
         let summary = flightPlanRouteSummary
         let imported = "Imported \(reading.waypoints.count) wpts (\(summary)) via \(formatLabel)"
-        let message = missing.isEmpty ? imported : "\(imported). \(missing)"
+        let more = [flightNote, missing].filter { !$0.isEmpty }
+        let message = more.isEmpty ? imported : "\(imported). \(more.joined(separator: " "))"
         panelSyncNote = message
         return ExternalFlightPlanImportResult(
             succeeded: true,

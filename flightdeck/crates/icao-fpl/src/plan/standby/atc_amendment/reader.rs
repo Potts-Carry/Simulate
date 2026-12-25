@@ -1,11 +1,12 @@
 //! Follows a clearance word by word and collects what it changes.
 
-use super::level::{could_be_an_airway, level, level_alone, level_text, speed_and_level};
+use super::level::{could_be_an_airway, level, level_alone, level_text};
 use super::phrase::{Phrase, is_place, is_route_word, is_vocabulary, phrase};
 use super::words::{FILED_BETWEEN, Word};
 use super::{FiledFlight, ParsedAtcAmendment};
 use crate::clearance::ClearanceLimit;
 use crate::icao::{CruisingLevel, RouteToken, is_procedure_name};
+use crate::plan::WrittenCruise;
 use crate::plan::airways::{AirwayPoints, continue_as_filed, point_name, route_from, route_to};
 
 /// Reads one text. Fields hold what the words so far have said.
@@ -281,9 +282,10 @@ impl<'a> Reader<'a> {
         let is_airway = was_on_route && next_is_route && could_be_an_airway(word);
         if let Some(level) = level_alone(word).filter(|_| !is_airway) {
             self.take_level(level);
-        } else if let Some((speed, level)) = speed_and_level(word) {
-            self.take_level(level);
-            self.remarks.push(format!("Speed {speed}"));
+        } else if let Some(cruise) = WrittenCruise::parse(word) {
+            self.take_level(cruise.cruising_level);
+            self.remarks
+                .push(format!("Speed {}", cruise.cruising_speed));
         } else if let Some(place) = place_with_time(word).filter(|_| !next_is_route) {
             self.take_airport_with_time(place);
         } else if is_route_word(word) {
