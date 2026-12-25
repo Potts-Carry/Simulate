@@ -146,16 +146,24 @@ impl SystemNodes {
         fdm.write_node(node, next).map(|_| ()).map_err(fdm_error)
     }
 
+    /// The property that names the engine which starter and cutoff commands reach.
+    pub(in crate::jsbsim_fdm) const fn engine_selector(&self) -> Option<NodeId> {
+        self.active_engine
+    }
+
     /// Writes auxiliary throttles, latched system controls, and slews `gear/gear-pos-norm`.
+    ///
+    /// `selector_held` tells that the aircraft's wiring holds the engine selector.
     pub(in crate::jsbsim_fdm) fn write_step(
         &self,
         fdm: &mut Fdm,
         throttle: f64,
         controls: SystemControls,
+        selector_held: bool,
         dt_s: f64,
     ) -> Result<(), BlockError> {
         self.write_throttle_with_controls(fdm, throttle, controls)?;
-        self.write(fdm, controls)?;
+        self.write(fdm, controls, selector_held)?;
         self.step_gear_pos(fdm, controls, dt_s)
     }
 
@@ -165,7 +173,7 @@ impl SystemNodes {
         fdm: &mut Fdm,
         controls: SystemControls,
     ) -> Result<(), BlockError> {
-        self.write(fdm, controls)?;
+        self.write(fdm, controls, false)?;
         self.sync_gear_pos(fdm, controls)
     }
 
@@ -223,13 +231,18 @@ impl SystemNodes {
     }
 
     /// Writes `controls` to every property the aircraft has.
-    pub(in crate::jsbsim_fdm) fn write(
+    ///
+    /// The selector is left alone while the aircraft's wiring holds it (`selector_held`). The
+    /// engine that it named in the last step is then the one that starter and cutoff reach,
+    /// both from here and from the values held, which are written after these.
+    fn write(
         &self,
         fdm: &mut Fdm,
         controls: SystemControls,
+        selector_held: bool,
     ) -> Result<(), BlockError> {
         // Reset active_engine before broadcast writes so a previous wired hold cannot pin it.
-        if let Some(active) = self.active_engine {
+        if let Some(active) = self.active_engine.filter(|_| !selector_held) {
             fdm.write_node(active, -1.0).map_err(fdm_error)?;
         }
         let cranking = controls.starter || controls.magnetos == MagnetoSwitch::Start;
@@ -285,13 +298,10 @@ impl SystemNodes {
                 fdm.write_node(node, value).map_err(fdm_error)?;
             }
         }
-        self.write_engine_command(fdm, self.starter, controls.starter_engines, cranking)?;
-        self.write_engine_command(
-            fdm,
-            self.cutoff,
-            controls.fuel_cutoff_engines,
-            controls.fuel_cutoff,
-        )?;
+        let starters = controls.starter_engines.filter(|_| !selector_held);
+        let cutoffs = controls.fuel_cutoff_engines.filter(|_| !selector_held);
+        self.write_engine_command(fdm, self.starter, starters, cranking)?;
+        self.write_engine_command(fdm, self.cutoff, cutoffs, controls.fuel_cutoff)?;
         self.write_aux_engine_controls(fdm, mixtures, pitches, cut_mix, controls)
     }
 
