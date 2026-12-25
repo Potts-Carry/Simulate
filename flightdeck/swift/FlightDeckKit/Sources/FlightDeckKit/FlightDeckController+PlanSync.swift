@@ -772,6 +772,20 @@ extension FlightDeckController {
         commitAuthoritativePlan(record, recordUndo: false)
     }
 
+    /// Takes over what an imported flight plan says besides its route, which is in the plan already.
+    /// Both belong to one step, so one undo takes them back.
+    func takeImportedFlight(_ flight: ImportedFlight, plannedBefore before: IcaoFlightPlan?) {
+        guard let record = authoritativePlanRecord,
+              let state = try? planForm(of: record),
+              var updated = try? planForm(state, after: .takeImportedFlight(flight)).record else { return }
+        applyCruiseFromIcaoPlan(updated.plan)
+        applyCruisePerf(
+            into: &updated, before: before ?? record.plan,
+            distanceNm: computeTotalDistanceNm(waypoints: flightPlanWaypoints)
+        )
+        commitAuthoritativePlan(updated, recordUndo: false, precompiledActiveState: flightPlanState)
+    }
+
     private func applyCruiseFromIcaoPlan(_ plan: IcaoFlightPlan) {
         guard let written = PlannedCruise(writtenIn: plan) else { return }
         plannedCruiseKtas = written.knots
