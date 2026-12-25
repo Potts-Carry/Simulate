@@ -6517,6 +6517,7 @@ dependencies = [
  "sim-atmosphere",
  "sim-core",
  "sim-geo",
+ "sim-gnss",
  "sim-navaids",
  "sim-rf",
 ]
@@ -6665,6 +6666,19 @@ version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
  "world-core",
+]
+
+[[package]]
+name = "sim-gnss"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "sim-atmosphere",
+ "sim-geo",
+ "sim-rf",
+ "sim-scenery",
+ "sim-spacetime",
 ]
 
 [[package]]
@@ -7306,6 +7320,7 @@ dependencies = [
  "sim-flight-chain",
  "sim-flock",
  "sim-geo",
+ "sim-gnss",
  "sim-indicate",
  "sim-input",
  "sim-link",

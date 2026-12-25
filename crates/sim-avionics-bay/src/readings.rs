@@ -1,13 +1,13 @@
 //! What a set of avionics reads at one step.
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use sim_atmosphere::AtmosphereField;
 use sim_core::{AirframeArticulation, VehicleState};
 use sim_geo::UtcTime;
 use sim_navaids::Listener;
 use sim_rf::RfScene;
 
-use crate::{HeardTraffic, ServoReport};
+use crate::{HeardTraffic, SatelliteReceiver, ServoReport};
 
 /// What the aircraft's sensors and receivers have at one moment. Nothing in it is the
 /// simulation's truth but the motion of the standby instrument, whose own errors are the
@@ -17,8 +17,14 @@ use crate::{HeardTraffic, ServoReport};
 pub struct Readings<'a> {
     /// The time a satellite receiver gives.
     pub utc: UtcTime,
-    /// The navigation solution of the attitude reference and the satellite receiver.
-    pub solution: VehicleState,
+    /// How the attitude reference finds the aircraft lie: the rotation from its axes, forward,
+    /// right and down, to level ones, toward magnetic north, to the right of it and down. It
+    /// goes by gyroscopes and the Earth's field and knows no position.
+    pub attitude: DQuat,
+    /// How fast the aircraft turns about its own axes, forward, right and down, rad/s.
+    pub rates_body_rad_s: DVec3,
+    /// The satellite receivers.
+    pub receivers: &'a [SatelliteReceiver<'a>],
     /// Specific force at the accelerometers, body forward, right and down, m/s², where the
     /// aircraft has them.
     pub specific_force_m_s2: Option<DVec3>,

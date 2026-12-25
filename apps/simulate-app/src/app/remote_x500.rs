@@ -30,8 +30,6 @@ use sim_pilotage::video_bridge::{
 
 /// Gimbal angular step per keyboard nudge press, radians (`~4.6°`).
 const KEY_GIMBAL_STEP_RAD: f64 = 0.08;
-/// Shown while the drone's radio link is down.
-const LINK_LOST_HINT: &str = "NO RADIO LINK - THE DRONE DOES NOT HEAR YOU";
 /// Minimum interval between outbound remote-control telemetry frames (`20 Hz`).
 const TELEMETRY_INTERVAL_S: f64 = 0.05;
 
@@ -131,11 +129,6 @@ impl RemoteX500State {
 }
 
 impl FlightApp {
-    /// What to tell the pilot of a drone that no longer hears them.
-    pub(super) fn drone_hint(&self) -> Option<&'static str> {
-        (self.flight.drone_hears_operator() == Some(false)).then_some(LINK_LOST_HINT)
-    }
-
     /// Toggles the X500 remote-control TCP/UDP bridge from the Hub's Controls tab.
     pub(super) fn toggle_remote_control(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]

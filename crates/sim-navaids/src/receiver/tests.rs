@@ -76,14 +76,14 @@ fn a_ridge_hides_the_station_from_a_valley() {
 
 #[test]
 fn two_stations_of_like_strength_raise_the_flag() {
-    assert_eq!(strongest(&[-70.0], COURSE_FLAG_DBM), Some(0));
-    assert_eq!(strongest(&[-90.0, -70.0], COURSE_FLAG_DBM), Some(1));
-    assert_eq!(strongest(&[-73.0, -70.0], COURSE_FLAG_DBM), None);
+    assert_eq!(strongest(&[-70.0], 0.0, COURSE_FLAG_DBM), Some(0));
+    assert_eq!(strongest(&[-90.0, -70.0], 0.0, COURSE_FLAG_DBM), Some(1));
+    assert_eq!(strongest(&[-73.0, -70.0], 0.0, COURSE_FLAG_DBM), None);
     // Four of them 9 dB down add up to one 3 dB down.
     let crowd = [-70.0, -79.0, -79.0, -79.0, -79.0];
-    assert_eq!(strongest(&crowd, COURSE_FLAG_DBM), None);
-    assert_eq!(strongest(&[-101.5], COURSE_FLAG_DBM), None);
-    assert_eq!(strongest(&[], COURSE_FLAG_DBM), None);
+    assert_eq!(strongest(&crowd, 0.0, COURSE_FLAG_DBM), None);
+    assert_eq!(strongest(&[-101.5], 0.0, COURSE_FLAG_DBM), None);
+    assert_eq!(strongest(&[], 0.0, COURSE_FLAG_DBM), None);
 }
 
 /// Newark runway 22L, whose localizer shares 108.7 MHz with that of 04R.
@@ -396,4 +396,72 @@ fn a_set_carried_off_the_earth_or_into_it_keeps_working() {
             set.seek(localizer, &far, scene(&CALM, &land)).unwrap();
         }
     }
+}
+
+#[test]
+fn in_band_interference_flags_vor_and_dme() {
+    let eno = smyrna();
+    let land = plain(eno.site.elevation_m);
+    let place = at(&eno.site, 0.0, [10_000.0, 0.0, 940.0]);
+    let emitter = |center_hz: f64, width_hz: f64, radiated_dbm: f64| {
+        [sim_rf::Emitter {
+            antenna: Antenna::Mast {
+                foot: eno.site.position,
+                height_m: 10.0,
+            },
+            band: Band {
+                center_hz,
+                width_hz,
+            },
+            radiated_dbm,
+        }]
+    };
+    let out = emitter(1.575_42e9, 20.0e6, 60.0);
+    let out_scene = RfScene {
+        emitters: &out,
+        ..scene(&CALM, &land)
+    };
+    let vor_jam = emitter(f64::from(eno.khz) * 1.0e3, 100.0e3, 60.0);
+    let vor_scene = RfScene {
+        emitters: &vor_jam,
+        ..scene(&CALM, &land)
+    };
+    let dme_jam = emitter(beacon::reply_hz(eno.khz), 2.0e6, 70.0);
+    let dme_scene = RfScene {
+        emitters: &dme_jam,
+        ..scene(&CALM, &land)
+    };
+    let mut rx = NavReceiver::default();
+    assert!(rx.listen(eno.khz, &place, out_scene).unwrap().is_some());
+    assert_eq!(rx.listen(eno.khz, &place, vor_scene).unwrap(), None);
+    assert!(rx.range(eno.khz, &place, out_scene).unwrap().is_some());
+    assert_eq!(rx.range(eno.khz, &place, dme_scene).unwrap(), None);
+}
+
+#[test]
+fn in_band_interference_flags_localizer() {
+    let (station, _) = newark();
+    let loc_land = plain(station.site.elevation_m);
+    let final_pos = on_final(9_000.0, 0.0, 3.0);
+    let loc_jam = [sim_rf::Emitter {
+        antenna: Antenna::Mast {
+            foot: station.site.position,
+            height_m: 10.0,
+        },
+        band: Band {
+            center_hz: f64::from(station.khz) * 1.0e3,
+            width_hz: 100.0e3,
+        },
+        radiated_dbm: 60.0,
+    }];
+    let loc_scene = RfScene {
+        emitters: &loc_jam,
+        ..scene(&CALM, &loc_land)
+    };
+    assert_eq!(
+        NavReceiver::default()
+            .listen(station.khz, &final_pos, loc_scene)
+            .unwrap(),
+        None
+    );
 }

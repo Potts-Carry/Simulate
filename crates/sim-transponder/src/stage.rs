@@ -34,6 +34,7 @@ pub(crate) fn scene(land: &Land) -> RfScene<'_> {
     RfScene {
         air: &StandardAtmosphere,
         surface: land,
+        emitters: &[],
         utc: UtcTime::from_unix_seconds(1_780_000_000.0),
     }
 }

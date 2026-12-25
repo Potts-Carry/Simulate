@@ -302,7 +302,13 @@ impl TailRadar {
             utc: scene.utc.advanced_by(-ago_s),
             ..scene
         };
-        let echoes = trace(&self.spec, scene, &aim)?;
+        let mut echoes = trace(&self.spec, scene, &aim)?;
+        let set = &self.spec.set;
+        let jamming_w = set.interference_w(scene, &aim.antenna, aim.axis, aim.along)?;
+        // Like the echo of the side lobes it fills every gate and moves at no one speed.
+        for echo in &mut echoes {
+            echo.sidelobe_w += jamming_w;
+        }
         let kept = |place: usize| self.rays.get(self.slot(beam, place))?.as_deref();
         let beside = place.checked_sub(1).and_then(kept);
         let clearance = Clearance::of_ray(&self.spec, &aim, scene)?;
