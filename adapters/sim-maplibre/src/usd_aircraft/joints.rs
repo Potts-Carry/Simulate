@@ -81,7 +81,7 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
     match part.role {
         PartRole::PropellerSpinner | PartRole::PropellerBlades => propeller_joint_matrix(part, art),
         PartRole::FlapLeft | PartRole::FlapRight => {
-            DMat4::from_rotation_x(art.flap_deg.to_radians())
+            surface_with_joints(DMat4::from_rotation_x(art.flap_deg.to_radians()), part, art)
         }
         PartRole::AileronLeft => {
             surface_with_joints(DMat4::from_rotation_x(art.left_aileron_rad), part, art)
@@ -147,23 +147,52 @@ fn is_retracting_lamp(part: &UsdMeshPart, retract: f64) -> bool {
             || part.prim_path == "/P38g/Lights/LandingLightHousing")
 }
 
-fn surface_with_joints(parent: DMat4, part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+fn surface_with_joints(surface: DMat4, part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
     if part.control_joints.is_empty() {
-        return parent;
+        return surface;
     }
-    if part.control_joints.len() == 1
-        && let Some(t) = part.control_joints.first()
+    let split = part
+        .control_joints
+        .iter()
+        .position(|j| {
+            matches!(
+                j.channel,
+                controls::ControlChannel::Tab(_) | controls::ControlChannel::Trim(_)
+            )
+        })
+        .unwrap_or(part.control_joints.len());
+    let Some((outer, inner)) = part.control_joints.split_at_checked(split) else {
+        return surface;
+    };
+    let placed = if outer.is_empty() {
+        surface
+    } else {
+        controls::control_matrix(outer, art) * surface
+    };
+    if inner.is_empty() {
+        return placed;
+    }
+    surface_tab_matrix(placed, inner, art)
+}
+
+fn surface_tab_matrix(
+    placed: DMat4,
+    joints: &[controls::ControlJoint],
+    art: &AirframeArticulation,
+) -> DMat4 {
+    if joints.len() == 1
+        && let Some(t) = joints.first()
         && !t.slides
         && let controls::ControlChannel::Trim(i) = t.channel
         && (t.per_unit.abs() - 1.0).abs() < 1e-9
     {
         let delta = art.trim_tab_rad.get(i).copied().unwrap_or(0.0) * t.per_unit.signum();
-        return parent
+        return placed
             * DMat4::from_translation(t.origin)
             * DMat4::from_axis_angle(t.axis.normalize_or_zero(), delta)
             * DMat4::from_translation(-t.origin);
     }
-    parent * controls::control_matrix(&part.control_joints, art)
+    placed * controls::control_matrix(joints, art)
 }
 
 fn spring_leg_with_joints(part: &UsdMeshPart, comp: f64, art: &AirframeArticulation) -> DMat4 {

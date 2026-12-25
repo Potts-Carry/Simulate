@@ -23,6 +23,8 @@ pub(super) fn joints(prim: &Prim, role: PartRole) -> Result<Vec<ControlJoint>, M
             | PartRole::AileronRight
             | PartRole::Elevator
             | PartRole::Rudder
+            | PartRole::FlapLeft
+            | PartRole::FlapRight
             | PartRole::SpringLeft
             | PartRole::SpringRight
             | PartRole::NoseWheel
