@@ -585,7 +585,7 @@
         "luminous": true,
         "legends": [
           {
-            "text": "°C",
+            "text": "C",
             "at": [
               0.0,
               0.5
@@ -675,7 +675,7 @@
         "luminous": true,
         "legends": [
           {
-            "text": "°C",
+            "text": "C",
             "at": [
               0.0,
               0.5

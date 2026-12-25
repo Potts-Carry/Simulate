@@ -7,7 +7,7 @@
   "instrument_pack": {
     "id": "luftwaffe-1940-fighter",
     "version": "0.1.0",
-    "manifest_sha256": "5b50d73ac88a8454fa20595484711385274158b3b6e827ddf3be7f06e98613fb"
+    "manifest_sha256": "cf26495b311945e372ec623b5ccbdf126031659bf0692414efac6b84b3a86007"
   },
   "assets": {
     "Liveries/catalog.json": {

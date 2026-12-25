@@ -87,9 +87,9 @@ def instruments():
                    {"FuelQuantity": {"units": "UsGallons", "scale": points("fuel_litres", litre), "transmitter_tau_s": 4.0}},
                    dial("fuel_litres", 50, 100, (0, 100, 200, 300, 400), SMALL, litre, lambda v: str(v // 100), legends=[{"text": "LITER", "at": [0.0, 0.5], "size": 0.16}])),
         instrument("oil_temperature", "Oil temperature gauge Fl 20343, 0 to 120 C", SMALL, "engine[0].oil_temperature", heat("oil_temperature_c"),
-                   dial("oil_temperature_c", 10, 40, (0, 40, 80, 120), SMALL, legends=[{"text": "°C", "at": [0.0, 0.5], "size": 0.16}])),
+                   dial("oil_temperature_c", 10, 40, (0, 40, 80, 120), SMALL, legends=[{"text": "C", "at": [0.0, 0.5], "size": 0.16}])),
         instrument("coolant_temperature", "Coolant temperature gauge Fl 20342-2, 0 to 120 C", SMALL, "engine[0].coolant_temperature", heat("coolant_temperature_c"),
-                   dial("coolant_temperature_c", 10, 30, (0, 60, 90, 120), SMALL, legends=[{"text": "°C", "at": [0.0, 0.5], "size": 0.16}])),
+                   dial("coolant_temperature_c", 10, 30, (0, 60, 90, 120), SMALL, legends=[{"text": "C", "at": [0.0, 0.5], "size": 0.16}])),
         instrument("turn_and_bank", "Turn and bank indicator Fl 22402", LARGE, "system.turn", direct("TurnAndBank")),
         instrument("magnetic_compass", "Compass Fl 23211", LARGE, "system.magnetic_heading", direct("MagneticCompass")),
         instrument("clock", "Aircraft clock Fl 23885", CLOCK, "system.clock", direct("Clock"))]

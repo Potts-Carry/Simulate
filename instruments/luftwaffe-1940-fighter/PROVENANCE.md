@@ -23,5 +23,6 @@ instruments of W.Nr 4101 itself in 1940 was found. Readings and their residuals 
 | `magnetic_compass` | Fl 23211 | Drawn with the simulator's standard face |
 | `clock` | Fl 23885 | Drawn with the simulator's standard face |
 
-Numbers use the MS33558 typeface as a stand-in. The propeller pitch indicator (Fl 18503-2) has no counterpart in the
+Numbers use the MS33558 typeface as a stand-in. Dial labels in a pack are plain ASCII,
+so the temperature gauges say C without a degree sign. The propeller pitch indicator (Fl 18503-2) has no counterpart in the
 simulator and stays blank.
