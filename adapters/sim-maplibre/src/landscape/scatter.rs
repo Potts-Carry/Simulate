@@ -408,8 +408,9 @@ mod tests {
 
     #[test]
     fn a_skipped_block_holds_no_root_that_the_view_accepts() {
-        let clip = glam::Mat4::perspective_infinite_reverse_rh(0.8, 1.6, 0.1)
-            * glam::Mat4::look_to_rh(Vec3::ZERO, Vec3::new(0.6, 0.77, -0.2), Vec3::Z);
+        let ahead = Vec3::new(0.6, 0.77, -0.2).normalize();
+        let clip = glam::camera::rh::proj::directx::perspective_infinite_reverse(0.8, 1.6, 0.1)
+            * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, ahead, Vec3::Z);
         let depth = clip.row(3).truncate();
         let plane = |axis| {
             let v = clip.row(axis).truncate();
