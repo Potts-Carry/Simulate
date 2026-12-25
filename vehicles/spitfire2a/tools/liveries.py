@@ -45,8 +45,8 @@ def lines(rows, width):
     return union(*(stroke(points, width) for points in rows))
 
 
-def codes():
-    """E, B and Z on the port side."""
+def codes(starboard=False):
+    """E, B and Z: read on the port side; to starboard the same letters in the order INFERRED from sister aircraft."""
     e, b, z = READ["codes"]["E"], READ["codes"]["B"], READ["codes"]["Z"]
     w = e["stroke"]
     letter_e = union(box(e["s"][0], e["z"][0], e["s"][0] + w, e["z"][1]), box(e["s"][0], e["z"][1] - w, e["s"][1], e["z"][1]),
@@ -54,7 +54,16 @@ def codes():
     s0, s1, z0, z1, h = *b["s"], *b["z"], w / 2
     bowl = lambda low, high, right: stroke([(s0 + h, high - h), (right - 0.11, high - h), (right - h, high - 0.13), (right - h, low + 0.13), (right - 0.11, low + h), (s0 + h, low + h)], w)
     letter_b = both(box(s0, z0, s1, z1), union(box(s0, z0, s0 + w, z1), bowl(-w / 2, z1, s1 - 0.02), bowl(z0, w / 2, s1)))
-    return union(letter_e, letter_b, polygon([tuple(p) for p in z["outline"]]))
+    letter_z = polygon([tuple(p) for p in z["outline"]])
+    if not starboard:
+        return union(letter_e, letter_b, letter_z)
+    place = READ["codes_starboard"]
+    first = {"E": e["s"][0], "B": s0, "Z": min(p[0] for p in z["outline"])}
+    def moved(letter, name):
+        """The letter with its left edge at a new station, reading forward along the starboard side."""
+        spot = place[name]
+        return lambda u, v: letter(first[name] + (spot["left_s"] - u) / spot["narrow"], v - spot["up"])
+    return union(moved(letter_e, "E"), moved(letter_b, "B"), moved(letter_z, "Z"))
 
 
 def lettering():
@@ -116,7 +125,9 @@ def markings(parts):
     band = job("MarkSky", box(READ["band"]["s"][0], -2, READ["band"]["s"][1], 2), 0, 0.05)
     mark = READ["hull_roundel"]
     rounds = [r for side in (-1, 1) for r in roundel(mark["s"], mark["z"], list(zip(("MarkRed", "MarkWhite", "MarkBlue", "MarkYellow"), mark["radii"])), side_map, side)]
-    out += paint.lifted(hull, "Hull", [band] + rounds + port + [job("MarkBlack", serial(False), -1, 0.02), job("MarkBlack", serial(True), 1, 0.02)])
+    out += paint.lifted(hull, "Hull", [band] + rounds + port + [job("MarkGrey", codes(True), 1, 0.05), job("MarkBlack", serial(False), -1, 0.02), job("MarkBlack", serial(True), 1, 0.02)])
+    for word, starboard in (("Left", False), ("Right", True)):  # the letters run on over the wing-root fillet
+        out += paint.lifted(by_name[f"Wing/{word}Fillet"], f"{word}Fillet", [("MarkGrey", codes(starboard), side_map, 0, 0.05, (None, "SkinBrown"))])
     flash, low, high = READ["fin_flash"], *READ["fin_flash"]["z"]
     stripes = [job(m, box(a, low, b, high), 0, 0.05) for m, a, b in zip(("MarkRed", "MarkWhite", "MarkBlue"), flash["edges"], flash["edges"][1:])]
     out += paint.lifted(by_name["Tail/Fin"], "Fin", stripes)

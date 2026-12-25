@@ -6,6 +6,12 @@
   "B": {"basis": "left edge and height read; the rest is behind the pilot and estimated", "s": [4.555, 5.07], "z": [-0.335, 0.335]},
   "Z": {"basis": "read", "outline": [[6.24, 0.465], [6.725, 0.465], [6.73, 0.375], [6.405, -0.15], [6.8, -0.15], [6.8, -0.245], [6.285, -0.245], [6.285, -0.135], [6.61, 0.37], [6.24, 0.37]]}
  },
+ "codes_starboard": {
+  "basis": "INFERRED: no photograph shows this side of P7666. Three wartime Mk IIa from starboard (P7290 AF-V, P7665 YT-L, P7443 XE-K) and P7350 as EB-G all have the squadron letters aft of the roundel and the aircraft letter forward. Shapes from the port side, E and B narrowed to fit between roundel and band as on P7290",
+  "E": {"left_s": 7.15, "narrow": 0.91, "up": 0.09},
+  "B": {"left_s": 6.58, "narrow": 0.91, "up": 0.08},
+  "Z": {"left_s": 5.08, "narrow": 1.0, "up": -0.11}
+ },
  "lettering": {
   "basis": "read; letter shapes simplified to even strokes with serifs",
   "words": [
@@ -23,11 +29,10 @@
  "wing_roundel_lower": {"basis": "ASSUMED: not visible in w02 or w03. Position from P7350 (m09), Type A, yellow ring on the black port wing", "x": 3.7, "s": 2.7, "radii": [0.127, 0.381, 0.635, 0.7]},
  "port_wing_underside": "ASSUMED black (Night): ordered in late November 1940 with the Sky band and spinner, which w02 shows, and withdrawn in April 1941. Not visible in w02 or w03.",
  "left_out": [
-  "starboard codes: neither photograph shows that side, and the order of the letters is unknown",
   "stencils and maintenance lettering: not legible",
   "details and colours of the crest picture",
   "gun port patches: none can be made out",
   "wear, exhaust stains and fading"
  ],
- "inferred": ["starboard serial, roundel, fin flash and band: standard on both sides, w01 and w05 show their places"]
+ "inferred": ["starboard code letters: see codes_starboard", "starboard serial, roundel, fin flash and band: standard on both sides, w01 and w05 show their places"]
 }
