@@ -81,7 +81,15 @@
       "unresolved": [
         {
           "feature": "hinomaru",
-          "basis": "none can be made out on the wing or fuselage, even in contrast-stretched crops; not drawn"
+          "basis": "none can be made out on the wing or fuselage, even in contrast-stretched crops; not drawn. K-357 of the same Commons category (File:G4M-30.jpg) carries a dark fuselage disc without a white ring between the waist blister and the band, so K-324 may have had one hidden by low contrast"
+        },
+        {
+          "feature": "data_plate",
+          "basis": "321, 360 and R2-386 show a light rectangle, about 0.36 m by 0.25 m, on the left side below the tailplane root; on K-324 the tailplane hides that place; not drawn"
+        },
+        {
+          "feature": "control_tabs",
+          "basis": "no photograph or drawing at hand resolves a tab edge on any control surface; not drawn"
         },
         {
           "feature": "underside_colour",

@@ -14,7 +14,7 @@ import shape as g  # noqa: E402
 
 ROOT = airframe.ROOT
 REFERENCE_IN = 283.0  # AERORP and CG of fdm/g4m1.xml, inches; the drawn origin
-FIT = "joint camera fit to four photographs, design/photo-match.json"
+FIT = "joint camera fit to eight photographs, design/photo-match.json"
 LIVERY = {
     "id": "k-324", "name": "K-324, Kanoya Kokutai", "variant": "Mitsubishi G4M1 Model 11 (Kasei 11)",
     "serial_number": "unknown", "tail_code": "K-324", "tactical_number": "324", "unit": "Kanoya Kokutai",
@@ -58,7 +58,7 @@ def views():
     add("parked_ramp", "Parked, Left Nose", 44, "external", **look([18.0, -13.0, 0.4], [0.5, 0.0, -0.3]))
     add("flyby_front", "Low Fly-by", 48, "external", kind="spotter", grid_step_m=1400.0, lateral_m=60.0, height_m=2.0, lead_time_s=0.0, frame_span_m=32.0)
     add("cockpit_pilot", "Flight Deck: Pilot", 60, "pilot_eye", **crew(0.0, -8.0))
-    add("cockpit_copilot", "Flight Deck: Copilot", 60, "pilot_eye", **crew(0.0, -8.0, eye_shift_frd_m=[0.0, 0.84, 0.0]))
+    add("cockpit_copilot", "Flight Deck: Copilot", 60, "pilot_eye", **crew(0.0, -8.0, eye_shift_frd_m=[0.0, 0.80, 0.0]))
     add("dorsal_gunner", "Dorsal Blister, Looking Aft", 65, "pilot_eye", **look([-0.8, 0.0, -1.25], [-9.0, 0.0, -1.6]))
     return {"schema_version": 1, "views": out}
 

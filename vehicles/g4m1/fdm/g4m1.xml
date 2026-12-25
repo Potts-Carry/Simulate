@@ -35,8 +35,8 @@
             <z>   0.0 </z>
         </location>
         <location name="EYEPOINT" unit="IN">
-            <x> 168.7 </x>
-            <y> -16.5 </y>
+            <x> 182.2 </x>
+            <y> -15.7 </y>
             <z>  42.5 </z>
         </location>
         <location name="VRP" unit="IN">
@@ -92,10 +92,14 @@
     <!-- Conventional gear with mains retracting into the nacelles and a tail wheel. The main wheel
          track, the heights and the tail wheel are the drawn model's (design/photo-match.json, fitted to
          photographs of parked aircraft, loading unknown), with the static spring deflection at 9,500 kg
-         taken off the loaded tyre bottoms. The main wheels' station is still ESTIMATED: the photographs
-         put it at 266.7 in, 27 in farther aft, but there the aircraft noses over when the take-off test
-         holds full power on the brakes with the centre of gravity at 25 % of the chord. Spring rates are
-         estimated. -->
+         taken off the loaded tyre bottoms. Spring rates are estimated.
+         The main wheels' station is still ESTIMATED at 240 in. Photographs put the hubs at 271.9 in,
+         +-4 in, 0.28 m ahead of the quarter chord of the mean chord; on 10478 the drawn wing leading
+         edge and wheel both fall within about 2 px (30 mm) of the photograph, so the offset between
+         wing and wheel is measured, not a frame error. Both models use one frame: 283 in is the quarter
+         chord in each. What is not measured is the centre of gravity: with it at 25 % of the chord, the
+         photographed wheels would leave a tip-over angle of only about 7 deg, where 240 in gives 24 deg.
+         So the estimated centre of gravity is the likelier error; see design/sources.json. -->
     <ground_reactions>
         <contact type="BOGEY" name="LEFT_MAIN">
             <location unit="IN">
@@ -131,7 +135,7 @@
         </contact>
         <contact type="BOGEY" name="TAIL">
             <location unit="IN">
-                <x> 639.2 </x>
+                <x> 651.9 </x>
                 <y>   0.0 </y>
                 <z> -60.4 </z>
             </location>

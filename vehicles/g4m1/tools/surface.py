@@ -179,10 +179,11 @@ def _emit(part, f, polys, sign, inset):
 def sheet(f, us, vs, skin, holes=(), glass=None, sign=1.0, reveal=0.03, inset=0.006, frame=None):
     """Tessellates f over us x vs into `skin`, cutting convex `holes` given in (u, v).
 
-    Each hole is (polygon, glazed). Its corners join the grid, so straight window edges leave
-    no hairline cracks. Edges get a reveal `reveal` deep in `frame` (default `skin`).
+    Each hole is (polygon, glazed) or (polygon, glazed, rim). Its corners join the grid, so straight window edges leave
+    no hairline cracks. Edges get a reveal `reveal` deep in `frame` (default `skin`) unless rim is False.
     """
-    holes = [(ccw(p), g) for p, g in holes]
+    rims = [ccw(h[0]) for h in holes if len(h) < 3 or h[2]]
+    holes = [(ccw(h[0]), h[1]) for h in holes]
     for p, _ in holes:
         us, vs = np.r_[us, p[:, 0]], np.r_[vs, p[:, 1]]
     tidy = lambda a: np.unique(np.round(a, 6))
@@ -211,7 +212,7 @@ def sheet(f, us, vs, skin, holes=(), glass=None, sign=1.0, reveal=0.03, inset=0.
     _emit(skin, f, skins, sign, 0.0)
     if glass is not None:
         _emit(glass, f, panes, sign, inset)
-    for p, _ in holes:
+    for p in rims:
         middle = f(*p.mean(0)[:, None])[0]
         for a, b in zip(p, np.roll(p, -1, 0)):
             k = max(2, int(np.ceil(max(abs(b - a) / [0.12, 6.0]))) + 1)

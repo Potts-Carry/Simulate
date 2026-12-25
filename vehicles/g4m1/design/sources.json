@@ -138,8 +138,8 @@
     "tail areas (tail-volume coefficients)",
     "lateral-directional derivatives",
     "inertias (Roskam radii of gyration)",
-    "CG at 25 % MAC",
-    "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 266.7 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json",
+    "CG at 25 % MAC. No weight-and-balance source was found. The photographed main wheels, 0.28 m ahead of that point and 2.4 m below it, would then tip over at about 7 deg; 12 to 16 deg, usual for tail-wheel aircraft, would need the CG 0.23 to 0.41 m farther aft, about 32 to 37 % MAC",
+    "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 271.9 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json",
     "pitot-static position",
     "lift slope and clean CLmax 1.40 (thin-airfoil slope with AR correction)",
     "mixture control (auto-rich hold)"

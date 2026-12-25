@@ -13,8 +13,12 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import canopy  # noqa: E402
 import details  # noqa: E402
+import powerplant  # noqa: E402
 import shape  # noqa: E402
+import stations  # noqa: E402
+import undercarriage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 # name: (diffuse RGB, metallic, roughness, opacity). RGB is approximate everywhere: no colour standard
@@ -23,7 +27,8 @@ MATERIALS = {
     "Upper": ((0.42, 0.43, 0.42), 0.0, 0.55, 1), "Lower": ((0.42, 0.43, 0.42), 0.0, 0.55, 1), "Cowl": ((0.42, 0.43, 0.42), 0.0, 0.55, 1),
     "Glass": ((0.55, 0.60, 0.60), 0.0, 0.06, 0.28), "Metal": ((0.50, 0.51, 0.52), 0.85, 0.40, 1), "Primer": ((0.30, 0.36, 0.34), 0.1, 0.6, 1),
     "Interior": ((0.24, 0.29, 0.20), 0.0, 0.7, 1), "Seat": ((0.22, 0.24, 0.20), 0.1, 0.7, 1), "PanelBlack": ((0.03, 0.03, 0.03), 0.0, 0.6, 1),
-    "DialFace": ((0.09, 0.09, 0.09), 0.0, 0.35, 1), "Rubber": ((0.03, 0.03, 0.03), 0.0, 0.85, 1), "Engine": ((0.12, 0.12, 0.12), 0.5, 0.55, 1),
+    "DialMark": ((0.75, 0.75, 0.68), 0.0, 0.5, 1), "DialFace": ((0.09, 0.09, 0.09), 0.0, 0.35, 1), "Rubber": ((0.03, 0.03, 0.03), 0.0, 0.85, 1), "Engine": ((0.12, 0.12, 0.12), 0.5, 0.55, 1),
+    "EngineCase": ((0.30, 0.31, 0.32), 0.6, 0.5, 1), "Chrome": ((0.62, 0.63, 0.64), 0.95, 0.18, 1), "PanelLine": ((0.05, 0.055, 0.05), 0.0, 0.8, 1),
     "Exhaust": ((0.17, 0.12, 0.10), 0.5, 0.7, 1), "Dark": ((0.04, 0.04, 0.04), 0.0, 0.8, 1), "Gunmetal": ((0.06, 0.06, 0.07), 0.7, 0.45, 1),
     "PropBlade": ((0.45, 0.46, 0.47), 0.8, 0.35, 1), "PropHub": ((0.38, 0.39, 0.40), 0.8, 0.45, 1), "MarkingWhite": ((0.78, 0.77, 0.73), 0.0, 0.6, 1),
 }
@@ -125,15 +130,22 @@ def stage(doc, body, sub=None, over=False):
 
 def build():
     """Every airframe part, without markings."""
-    return shape.fuselage() + shape.wings() + shape.tailplane() + shape.fin() + shape.nacelles() + shape.gear() + details.fittings() + details.interior()
+    parts = shape.fuselage() + canopy.canopy() + shape.wings() + shape.tailplane() + shape.fin() + shape.nacelles()
+    for hand, name in ((1, "Right"), (-1, "Left")):
+        c = np.array([hand * shape.NX, shape.S0, shape.NZ])
+        for make in (powerplant.cowling, powerplant.exhaust, powerplant.engine, powerplant.propeller):
+            parts += make(name, hand, c)
+    return parts + undercarriage.main_gear() + undercarriage.tail_wheel() + details.fittings() + [stations.guns()] + stations.cockpit()
 
 
 def main():
+    flight = len(sys.argv) > 2 and sys.argv[1] == "--flight"
+    shape.BEND[0] = shape.DIM["wing_flight_bend"] if flight else 0.0
     livery = json.loads((ROOT / "design/livery-k324.json").read_text(encoding="utf-8"))
     parts, marks = build(), details.markings(livery)
-    if len(sys.argv) > 2 and sys.argv[1] == "--flight":
+    if flight:
         body, _ = tree(parts + marks, up=True)
-        Path(sys.argv[2]).write_text(stage("Gear up, for photograph comparison only.", looks(MATERIALS) + body), encoding="utf-8", newline="\n")
+        Path(sys.argv[2]).write_text(stage("Gear up and wings bent, for photograph comparison only.", looks(MATERIALS) + body), encoding="utf-8", newline="\n")
         return
     body, n = tree(parts)
     (ROOT / "usd").mkdir(exist_ok=True)
