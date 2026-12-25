@@ -6,6 +6,7 @@ use sim_geo::{LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 use super::*;
 
 mod ground;
+mod start;
 mod systems;
 mod turbines;
 mod weather;
