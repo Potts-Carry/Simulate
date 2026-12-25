@@ -1,6 +1,7 @@
 //! An aircraft's systems on a whole flight.
 
 mod asked;
+mod chain;
 mod crew;
 mod read;
 mod rewound;
@@ -308,15 +309,14 @@ fn a_maker_equips_the_aircraft_it_builds_and_no_other() {
     flight.take_hands_off();
     fly(&mut flight, 0.25, 0.25);
 
-    // The Cessna 172 flies on a flight chain, whose model has no properties to read and
-    // hold by name.
+    // The other built-in variant uses the same flight chain.
     flight
         .select_vehicle(FreeFlightVehicle::JsbsimC172p)
         .unwrap();
     let maker = OneBusMaker::of("c172p").stepping_every(flight.mode.period());
-    let refused = flight.equip_systems(vec![Rc::new(maker)]).unwrap_err();
-    let fault = fault_of(&refused);
-    assert!(matches!(fault, SystemsError::NoModel), "{fault}");
+    flight.equip_systems(vec![Rc::new(maker)]).unwrap();
+    assert!(flight.control_called(BATTERY).is_some());
+    assert!(flight.signal(BUS_VOLTS).is_some());
 }
 
 #[test]
