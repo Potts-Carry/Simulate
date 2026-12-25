@@ -247,10 +247,23 @@ def pedals():
         piece = part(f"Pedal{name}", "Metal", "cockpit_control", [("yaw", pivot, (-side, 0, 0), PEDAL, 0.0, False)])
         x = side * 0.135
         piece.tube([pivot, at(x, 2.47, -0.10)], [0.010, 0.010], 10)
-        piece.box(at(x, 2.505, -0.255), at(x, 2.455, -0.060), 0.095, 0.006, up=(0, 1, 0))
-        piece.tube([at(x - 0.046, 2.500, -0.10), at(x - 0.046, 2.555, -0.085), at(x + 0.046, 2.555, -0.085), at(x + 0.046, 2.500, -0.10)], [0.005] * 4, 8)
+        # Rounded plate with a raised rim and a toe strap, as in RAE's Fig 3 of W.Nr 1304; sizes read by eye, ESTIMATE
+        lean = lambda h, off: (2.505 - 0.256 * (h + 0.255) + off * 0.97, h + off * 0.25)
+
+        def rounded(grow, off):
+            """Outline of the plate, `off` in front of its face."""
+            ring = []
+            for k in range(33):
+                a = 2 * math.pi * (k % 32) / 32
+                u, v = (math.copysign(abs(c) ** 0.55, c) for c in (math.cos(a), math.sin(a)))
+                ring.append(at(x + (0.052 + grow) * u, *lean(-0.158 + (0.095 + grow) * v, off)))
+            return ring
+        first = len(piece.t)
+        piece.solid([rounded(0, -0.004), rounded(0, 0.010), rounded(-0.006, 0.010), rounded(-0.006, 0.002)])
+        outward(piece, first)
+        piece.tube([at(x - 0.049, *lean(-0.13, 0.004)), at(x - 0.046, *lean(-0.12, 0.060)), at(x + 0.046, *lean(-0.12, 0.060)), at(x + 0.049, *lean(-0.13, 0.004))], [0.006] * 4, 8)
         out.append(piece)
-    bar = part("PedalShaft", "Metal")
+    bar = part("PedalShaft")
     bar.tube([at(-0.30, 2.47, 0.10), at(0.30, 2.47, 0.10)], [0.014, 0.014], 12)
     return out + [bar]
 

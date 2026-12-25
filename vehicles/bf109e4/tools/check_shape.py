@@ -103,8 +103,8 @@ def main():
     failed, parts = False, airframe.build()
     for part in parts:
         open_edges, volume = mesh_faults(part)
-        # The radiator duct and its flap are lined sheets open to the wing skin above; the blur disc is flat.
-        sheet = part.name.endswith(("Radiator", "RadiatorFlap")) or part.role == "propeller_disc"
+        # The radiator duct and its flap are lined sheets open to the wing skin above; the blur disc and the dial faces are flat.
+        sheet = part.name.endswith(("Radiator", "RadiatorFlap")) or part.role in ("propeller_disc", "display_surface")
         bad = not sheet and (open_edges > 0 or volume <= 0)
         failed |= bad
         if bad or "-v" in sys.argv:
