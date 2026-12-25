@@ -12,7 +12,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use sim_aircraft_systems::{
-    AirAround, Cockpit, ControlId, Effects, Installation, InstalledSystems, Positions, SystemsInput,
+    AirAround, Checklist, Cockpit, ControlId, Effects, Installation, InstalledSystems, Positions,
+    SystemsInput,
 };
 use sim_atmosphere::AtmosphereSample;
 use sim_avionics_bay::{Fault, Signal};
@@ -94,6 +95,7 @@ impl fmt::Debug for SavedSystems {
 pub struct Fitted {
     aircraft: String,
     cockpit: Arc<Cockpit>,
+    checklists: Arc<[Checklist]>,
     signals: Arc<[Signal]>,
     takes: Arc<[Signal]>,
     /// Steps of the flight model in one step of the systems.
@@ -146,6 +148,12 @@ impl Fitted {
     #[must_use]
     pub fn cockpit(&self) -> &Cockpit {
         &self.cockpit
+    }
+
+    /// The checklists of the aircraft.
+    #[must_use]
+    pub fn checklists(&self) -> &Arc<[Checklist]> {
+        &self.checklists
     }
 
     /// Where each control stands, with everything the crew did up to the flight model's
@@ -289,11 +297,11 @@ impl PlantBlock {
         let Installation {
             cockpit,
             positions,
+            checklists,
             wiring,
             signals,
             takes,
             mut systems,
-            ..
         } = installation;
         let every =
             steps_in(systems.period(), self.plant.period()).map_err(|err| err.refuses(aircraft))?;
@@ -322,6 +330,7 @@ impl PlantBlock {
         let mut fitted = Fitted {
             aircraft: aircraft.to_owned(),
             cockpit,
+            checklists,
             signals,
             takes,
             every,

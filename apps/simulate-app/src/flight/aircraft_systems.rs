@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use sim_aircraft_systems::{ControlId, FlightStart, Place, Standing};
 use sim_avionics_bay::{Fault, Signal};
+use sim_cockpit_page::{CockpitView, Flown};
 use sim_core::{ControlWork, CrewAction, EngineStartMode, SimInstant};
 use tracing::info;
 
@@ -33,6 +34,8 @@ pub(super) struct SystemsCrew {
     makers: SystemsMakers,
     /// The controls a finger or a key holds at a place that springs back.
     hands: BTreeSet<ControlId>,
+    /// How many flights have begun.
+    flights: u64,
 }
 
 fn release_of(control: ControlId) -> CrewAction {
@@ -156,6 +159,26 @@ impl Flight {
         self.fitted()?.signal(name)
     }
 
+    /// The cockpit of the aircraft flown as its last step left it, to be drawn and worked,
+    /// with its checklists; `None` in an aircraft without systems. Another flight begins
+    /// with every start and restart and with every aircraft taken, and none when a flight
+    /// is taken back in its history.
+    #[must_use]
+    pub fn cockpit_flown(&self) -> Option<Flown<'_>> {
+        let fitted = self.fitted()?;
+        Some(Flown {
+            flight: self.systems.flights,
+            view: CockpitView {
+                cockpit: fitted.cockpit(),
+                positions: fitted.positions(),
+                signals: fitted.told_names(),
+                told: fitted.told(),
+            },
+            lists: fitted.checklists(),
+            now: self.now(),
+        })
+    }
+
     /// Every signal the systems of the aircraft flown tell, for the avionics switched on
     /// in it; none in an aircraft without systems.
     pub(super) fn told_names(&self) -> Arc<[Signal]> {
@@ -179,13 +202,6 @@ impl Flight {
     /// What the crew does in the cockpit, from the aircraft's next step on: the action is
     /// stamped for that step and queued in the aircraft. `false`, and nothing queued, in
     /// an aircraft without systems.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        allow(
-            dead_code,
-            reason = "the bench works the cockpit, on native; keys and touch follow with the roles"
-        )
-    )]
     pub fn work(&mut self, action: CrewAction) -> bool {
         self.work_at(self.now(), action)
     }
@@ -263,6 +279,7 @@ impl Flight {
     /// A new flight has no hand on anything.
     pub(super) fn forget_hands(&mut self) {
         self.systems.hands.clear();
+        self.systems.flights = self.systems.flights.wrapping_add(1);
     }
 
     fn release(&mut self, controls: impl IntoIterator<Item = ControlId>) {

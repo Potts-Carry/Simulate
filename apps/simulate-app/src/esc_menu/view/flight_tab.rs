@@ -470,6 +470,7 @@ fn performance_lines(status: &MenuStatus) -> [String; 2] {
 
 fn cockpit_options(settings: super::CockpitStatus) -> Vec<(WidgetId, &'static str, bool)> {
     use super::CockpitOption;
+    let page = settings.flat_page;
     [
         (CockpitOption::Pfd, "PFD F6", settings.show_pfd),
         (CockpitOption::Hsi, "HSI F7", settings.show_hsi),
@@ -482,6 +483,7 @@ fn cockpit_options(settings: super::CockpitStatus) -> Vec<(WidgetId, &'static st
         (CockpitOption::Glance, "GLANCE", settings.glance),
     ]
     .into_iter()
+    .chain(page.map(|open| (CockpitOption::Page, "PAGE BKSP", open)))
     .map(|(kind, label, active)| (WidgetId::ToggleCockpit(kind), label, active))
     .collect()
 }

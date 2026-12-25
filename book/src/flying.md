@@ -66,6 +66,7 @@ Cockpit keys act once per press:
 | `P` | Cycle the avionics preset: gauges, single moving map, glass cockpit |
 | `U` | Show or hide the full-window conformal HUD |
 | `J` | Expand or minimize the EFB moving map |
+| `Backspace` | Open or close the flat page of the cockpit, in an aircraft with systems |
 | `L` | Cycle sky time: auto, live UTC, dawn, noon, dusk, night |
 | `N` | Cycle onboard sensor realism: realistic, degraded navigation, ideal |
 | `F` / `G` | Flaps down / up one notch |

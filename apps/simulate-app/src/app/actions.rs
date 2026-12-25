@@ -145,6 +145,7 @@ impl FlightApp {
                 info!(realism = realism.title(), "selected onboard sensor realism");
             }
             CockpitAction::ToggleEfb => self.efb_command(EfbCommand::ToggleExpanded),
+            CockpitAction::ToggleCockpitPage => self.toggle_cockpit_page(),
             CockpitAction::CycleMagnetos
                 if self.flight.profile().is_some() || self.flight.in_space() =>
             {
@@ -361,6 +362,7 @@ impl FlightApp {
         match outcome {
             MenuOutcome::Idle => {}
             MenuOutcome::Opened => {
+                self.take_hands_off();
                 self.keyboard
                     .release_all(&mut self.mapper, &mut self.flight);
                 self.touch.cancel_active();

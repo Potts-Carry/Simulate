@@ -56,7 +56,8 @@ impl FlightApp {
     )]
     #[must_use]
     pub(super) fn touch_ui_snapshot(&self, now_s: f64) -> TouchUiSnapshot {
-        let hub_open = self.esc_menu.is_open();
+        // The page covers the window as the hub does, and the same button closes it.
+        let hub_open = self.esc_menu.is_open() || self.cockpit_page_in_sight();
         let throttle_norm = self.mapper.controls().throttle;
         let Some(rig) = self.cockpit_rig.as_ref() else {
             return TouchUiSnapshot {
@@ -120,6 +121,7 @@ impl FlightApp {
         action: TouchAction,
     ) {
         match action {
+            TouchAction::ToggleHub if self.cockpit_page_in_sight() => self.toggle_cockpit_page(),
             TouchAction::ToggleHub => {
                 self.handle_menu_input(event_loop, crate::esc_menu::MenuInput::Toggle);
             }

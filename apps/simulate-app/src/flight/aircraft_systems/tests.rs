@@ -1,6 +1,7 @@
 //! An aircraft's systems on a whole flight.
 
 mod asked;
+mod crew;
 mod read;
 mod rewound;
 

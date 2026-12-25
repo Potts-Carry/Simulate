@@ -31,6 +31,7 @@ use crate::telemetry;
 mod actions;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod cadence;
+mod cockpit_page;
 mod efb_input;
 mod frame;
 mod hub;
@@ -122,6 +123,7 @@ pub struct FlightApp {
     remote: remote_x500::RemoteX500State,
     /// What installed avionics share with the rest of the app.
     desk: PanelDesk,
+    cockpit_page: sim_cockpit_page::PageDesk,
 }
 
 impl FlightApp {
@@ -225,6 +227,7 @@ impl FlightApp {
             google_3dtiles_key: None,
             remote: remote_x500::initial_remote_state(),
             desk,
+            cockpit_page: sim_cockpit_page::PageDesk::default(),
         };
         app.apply_launch_options()?;
         Ok(app)
@@ -445,9 +448,7 @@ impl ApplicationHandler<AppEvent> for FlightApp {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => {
-                self.apply_window_resize(size.width, size.height);
-            }
+            WindowEvent::Resized(size) => self.apply_window_resize(size.width, size.height),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.sync_window_surface();
                 info!(scale_factor, "display scale factor changed");
@@ -478,7 +479,7 @@ impl ApplicationHandler<AppEvent> for FlightApp {
             WindowEvent::RotationGesture { delta, .. } => self.rotation_gesture(delta),
             WindowEvent::Touch(touch) => self.touch_event(event_loop, touch),
             WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
-            WindowEvent::Focused(false) => self.flight.take_hands_off(),
+            WindowEvent::Focused(false) => self.take_hands_off(),
             WindowEvent::RedrawRequested => self.redraw_when_due(event_loop),
             _ => {}
         }
