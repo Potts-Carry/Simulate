@@ -3802,7 +3802,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                             anchor_latitude: eyeLat,
                             anchor_longitude: eyeLon,
                             anchor_altitude_meters: eyeAltM,
-                            world_from_scene: worldFromSceneBuf.baseAddress
+                            world_from_scene: worldFromSceneBuf.baseAddress,
+                            symbol_up: MAPLIBRE_VISIONOS_SYMBOL_UP_GROUND,
+                            symbol_up_direction: (0, 0, 0)
                         )
                         var eye = MaplibreVisionOSEye(
                             world_from_eye: worldFromEyeBuf.baseAddress,
