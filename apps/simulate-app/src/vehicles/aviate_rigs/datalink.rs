@@ -8,12 +8,21 @@ mod tests;
 
 /// The Holybro SiK telemetry radio: 100 mW on 915 MHz, and -105 dBm at 64 kbit/s. At
 /// 2 kbit/s it hears 16 dB more, but that is too slow for sticks and telemetry. A whip
-/// antenna at each end is taken to add 2 dB.
+/// antenna at each end is taken to add 2 dB, and a signal to need 10 dB over what else is in
+/// its channel.
 const BUDGET: LinkBudget = LinkBudget {
-    frequency_hz: 915.0e6,
+    frequency_hz: LOWEST_HZ,
     radiated_dbm: 20.0 + 2.0,
     weakest_dbm: -105.0 - 2.0,
+    bandwidth_hz: 100.0e3,
+    lead_db: 10.0,
 };
+/// The radio hops over 50 channels from 915 to 928 MHz, its makers' setting for the Americas,
+/// so a transmitter on one of them spoils few exchanges and only one as wide as the band
+/// spoils them all. From memory.
+const LOWEST_HZ: f64 = 915.0e6;
+const CHANNELS: f64 = 50.0;
+const CHANNEL_HZ: f64 = 13.0e6 / CHANNELS;
 /// Height of the operator's antenna over the ground at the place of launch, metres. Assumed.
 const OPERATOR_M: f64 = 2.0;
 /// Spread of the whips' gain as the drone leans and turns, dB. Assumed.
@@ -64,8 +73,15 @@ impl Datalink {
             foot: self.operator,
             height_m: OPERATOR_M,
         };
-        let margin_db = BUDGET.margin_db(scene, &operator, &Antenna::Aloft(*drone), HOPELESS_DB)?;
-        let fade = GateNoise::of_radial(SEED, u128::from(self.exchanges)).gaussian(0);
+        let chance = GateNoise::of_radial(SEED, u128::from(self.exchanges));
+        let channel = (CHANNELS * chance.uniform(1)).floor();
+        let budget = LinkBudget {
+            frequency_hz: LOWEST_HZ + (channel + 0.5) * CHANNEL_HZ,
+            ..BUDGET
+        };
+        let drone = Antenna::Aloft(*drone);
+        let margin_db = budget.exchange_margin_db(scene, &operator, &drone, HOPELESS_DB)?;
+        let fade = chance.gaussian(0);
         self.missed = if margin_db + SPREAD_DB * fade >= 0.0 {
             0
         } else {

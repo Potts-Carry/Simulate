@@ -386,3 +386,20 @@ fn traffic_grows_older_until_it_is_heard_again() {
     assert_eq!(ident, "AAL1");
     assert!((age_s - 2.5).abs() < 0.05, "{age_s} s");
 }
+
+#[test]
+fn installed_avionics_see_satellites_and_lose_fix_under_jamming() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 2.0, 0.25);
+    let clear = state(&flight).seen.unwrap();
+    assert!(clear.fix_present);
+    assert!(clear.satellites_in_view >= 7, "{clear:?}");
+    assert_eq!(clear.satellites_sought, 0);
+
+    flight.set_jammer(crate::flight::Jammer::Regional);
+    fly(&mut flight, 4.0, 0.25);
+    let jammed = state(&flight).seen.unwrap();
+    assert!(!jammed.fix_present);
+    assert!(jammed.satellites_in_view >= 7, "{jammed:?}");
+    assert_eq!(jammed.satellites_sought, jammed.satellites_in_view);
+}

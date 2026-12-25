@@ -100,9 +100,13 @@ impl Flight {
         let Mode::Free { world, panel, .. } = &mut self.mode else {
             return Ok(0);
         };
+        if let Some(session) = world.session() {
+            let block = session.block();
+            block.tune_air(self.transmitters.on_air(session.physics_time()));
+        }
         let steps = world.advance(ticks)?;
         let exposures = world.take_exposures();
-        let around = Around::new(&self.weather, &self.surface);
+        let around = Around::new(&self.weather, &self.surface, &self.transmitters);
         around.listen(&mut self.radio, &exposures, &self.epoch)?;
         // A page's navigation camera renders its frames apart from the maps, and
         // nothing else in a page reads an optical exposure; handed on, they would

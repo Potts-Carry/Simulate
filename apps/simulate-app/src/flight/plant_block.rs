@@ -12,7 +12,7 @@ use sim_core::{
     TurbulenceConfig, TurbulenceInput, TurbulenceSnapshot, VehicleState,
 };
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame, UtcTime, ecef_to_geodetic};
-use sim_rf::{RfScene, SceneryTerrain};
+use sim_rf::{Emitter, RfScene, SceneryTerrain};
 use tracing::error;
 
 use crate::error::AppSimError;
@@ -110,6 +110,8 @@ pub struct PlantBlock {
     pending_gimbal: Cell<Option<[f64; 4]>>,
     pending_servos: Cell<Option<(ServoDemand, TickSpan)>>,
     page_target_cycle: Cell<Option<u64>>,
+    /// What transmits where the X500 listens.
+    on_air: RefCell<Vec<Emitter>>,
     fault: RefCell<Option<AppSimError>>,
     /// The aircraft's systems, in one that a maker equips with them.
     fitted: Option<Fitted>,
@@ -159,6 +161,7 @@ impl PlantBlock {
             pending_gimbal: Cell::new(None),
             pending_servos: Cell::new(None),
             page_target_cycle: Cell::new(None),
+            on_air: RefCell::new(Vec::new()),
             fault: RefCell::new(None),
             fitted: None,
         }
@@ -213,6 +216,17 @@ impl PlantBlock {
         }
     }
 
+    /// Puts `emitters` on the air for the X500's radios from the start of the next step on, in
+    /// place of those before.
+    pub fn tune_air(&self, emitters: &[Emitter]) {
+        if self.plant.x500().is_some()
+            && let Ok(mut on_air) = self.on_air.try_borrow_mut()
+            && on_air.as_slice() != emitters
+        {
+            *on_air = emitters.to_vec();
+        }
+    }
+
     /// Queues live payload gimbal state `[pan_rad, tilt_rad, roll_rad, zoom_factor]` for
     /// synchronization onto `AviateX500Rig` at the next physics step.
     pub fn queue_gimbal_state(&self, pan_rad: f64, tilt_rad: f64, roll_rad: f64, zoom_factor: f64) {
@@ -245,16 +259,17 @@ impl PlantBlock {
         }
     }
 
-    /// Carries the X500's radio link through one step, over the ground that lies between the
-    /// drone and its operator.
-    fn step_datalink(&mut self) -> Result<(), BlockError> {
+    /// Carries the X500's radios through one step: its link, over the ground that lies between
+    /// the drone and its operator, and its satellite receiver.
+    fn step_radios(&mut self) -> Result<(), BlockError> {
         let Some(rig) = self.plant.x500_mut() else {
             return Ok(());
         };
         let air = self.weather.world();
-        let outcome = rig.step_datalink(RfScene {
+        let outcome = rig.step_radios(RfScene {
             air: air.as_ref(),
             surface: &SceneryTerrain(&*self.surface.read()),
+            emitters: &self.on_air.borrow(),
             utc: self.utc,
         });
         outcome.map_err(|source| self.refuse(source.into()))
@@ -400,7 +415,7 @@ impl Block for PlantBlock {
         {
             rig.set_gimbal_state(pan, tilt, roll, zoom);
         }
-        self.step_datalink()?;
+        self.step_radios()?;
         if let Some(rig) = self.plant.x500_mut() {
             let queued: Vec<X500Command> = self.pending_x500.borrow_mut().drain(..).collect();
             // What the operator sends over a lost link never arrives.
