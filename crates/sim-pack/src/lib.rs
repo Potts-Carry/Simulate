@@ -15,6 +15,7 @@ mod instruments;
 mod landmarks;
 mod livery;
 mod loaded;
+mod parts;
 mod pec;
 mod runtime_store;
 mod typefaces;
@@ -26,14 +27,16 @@ pub use builtin::codec::inflate_zlib;
 pub use builtin::usd_layers as builtin_usd_layers;
 pub use builtin::{
     builtin_c172_package, builtin_c172_source, builtin_c172p_package, builtin_c172p_source,
-    builtin_c172s_package, builtin_c172s_source, builtin_longitude_package,
-    builtin_longitude_source, builtin_p38g_package, builtin_p38g_source, builtin_wp3d_package,
-    builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
+    builtin_c172s_package, builtin_c172s_source, builtin_g4m1_kasei15_package,
+    builtin_g4m1_kasei15_source, builtin_g4m1_package, builtin_g4m1_source,
+    builtin_longitude_package, builtin_longitude_source, builtin_p38g_package, builtin_p38g_source,
+    builtin_wp3d_package, builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
 };
 pub use calibration::{
-    AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, CALIBRATION_SUITE_ASSET,
-    CalibrationReport, CalibrationSuite, CalibrationTolerances, ClimbBenchmark, CruiseBenchmark,
-    DescentBenchmark, DescentResult, DesignClimbPoint, DesignCruisePoint, DesignPerformanceReport,
+    AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, BrakeReleaseStart,
+    CALIBRATION_SUITE_ASSET, CalibrationReport, CalibrationSuite, CalibrationTolerances,
+    ClimbBenchmark, ClimbTimeBenchmark, ClimbTimeResult, CruiseBenchmark, DescentBenchmark,
+    DescentResult, DesignClimbPoint, DesignCruisePoint, DesignPerformanceReport,
     DesignTradeCandidateResult, DesignTradeSpec, DesignTradeStudyReport, EmpiricalFlightSegment,
     EmpiricalSegmentMode, GlideSample, HandbookProperty, LandingBenchmark, LandingResult,
     MissionProfileResult, MissionProfileSpec, MissionSegmentKind, MissionSegmentResult,
@@ -59,6 +62,7 @@ pub use livery::{
 pub use loaded::{CotsDevice, LoadedSyspack, MountedCotsDevice, PackageCamera};
 pub use mbd_design::{DesignAuditReport, DesignFinding, FindingSeverity};
 pub use mbd_provenance::{Basis, SourceTable, Sourced};
+pub use parts::{BuiltinParts, InstalledPart, PartLibrary, builtin_part_ids, builtin_part_source};
 pub use pec::{
     AirspeedCalibrationPoint, PITOT_STATIC_CALIBRATION_ASSET, PitotStaticCalibration,
     PitotStaticCurve,
@@ -72,8 +76,8 @@ pub use syspack::DirectoryPackageSource;
 pub use syspack::{
     AssetDigest, ComponentRecord, ControlsSpec, DeviceKindSpec, DynamicsSpec,
     INITIAL_COMPONENT_TEMPERATURE_K, InstrumentPackDocument, MANIFEST_FILE, MemoryPackageSource,
-    MountedDeviceSpec, PackageSource, SCHEMA_VERSION, SyspackError, SyspackManifest, SystemKind,
-    VerifiedSyspack,
+    MountedDeviceSpec, PackageSource, PartRef, SCHEMA_VERSION, SyspackError, SyspackManifest,
+    SystemKind, VerifiedSyspack,
 };
 pub use typefaces::{BUILTIN_TYPEFACES, builtin_typeface_source, resolve_typefaces};
 pub use variants::{

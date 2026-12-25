@@ -5,7 +5,8 @@
 use std::io::Write as _;
 
 use sim_pack::{
-    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, evaluate_package,
+    builtin_c172p_package, builtin_c172s_package, builtin_g4m1_kasei15_package,
+    builtin_g4m1_package, builtin_p38g_package, evaluate_package,
 };
 
 #[test]
@@ -16,6 +17,8 @@ fn print_card_reports() -> Result<(), Box<dyn std::error::Error>> {
         builtin_c172s_package()?,
         builtin_c172p_package()?,
         builtin_p38g_package()?,
+        builtin_g4m1_package()?,
+        builtin_g4m1_kasei15_package()?,
     ] {
         let report = evaluate_package(&package)?;
         writeln!(out, "{}", report.to_markdown())?;
