@@ -370,5 +370,5 @@ def build():
     import nose
     import skin_lines
 
-    return (fuselage() + nose.build() + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin()
-            + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build() + skin_lines.build())
+    skins = skin_lines.engrave(fuselage() + nose.build() + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin())
+    return (skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build() + skin_lines.build())

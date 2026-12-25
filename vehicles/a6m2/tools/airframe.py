@@ -37,7 +37,8 @@ def unit(a):
 def smooth(part):
     """Vertices split where faces meet at a crease: positions, normals, triangles."""
     keep, faces, around = [], [], {}
-    for t in part.t:
+    drawn = set(part.t)
+    for t in getattr(part, "whole", part.t):  # paint zones share the normals of the uncut skin
         a, b, c = (part.v[i] for i in t)
         area = cross([b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)])
         n = unit(area)
@@ -49,6 +50,8 @@ def smooth(part):
         faces.append((area, n))
     where, points, normals, tris = {}, [], [], []
     for t, (_, n) in zip(keep, faces):
+        if t not in drawn:
+            continue
         tri = []
         for i in t:
             p = part.v[i]
@@ -184,7 +187,7 @@ def split_paint(parts):
     for part in parts:
         for material in [part.mat] + sorted(set(part.zone.values())):
             piece = shape.Part(part.name + ("" if material == part.mat else material), part.role, material)
-            piece.v, piece.joints = part.v, part.joints
+            piece.v, piece.joints, piece.whole = part.v, part.joints, part.t
             piece.t = [t for i, t in enumerate(part.t) if part.zone.get(i, part.mat) == material]
             if hasattr(part, "hinge"):
                 piece.hinge = part.hinge

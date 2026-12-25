@@ -1,29 +1,21 @@
-"""Panel joints, access covers and hinge brackets, laid just proud of the skin where the photographs show them.
+"""Panel joints and access covers cut into the skin, and hinge brackets, where the photographs show them.
 
 Fuselage and fin lines were read from starboard views (langley, gpn, sep2, sep4) and mirrored to port.
 Nothing is drawn where no photograph shows it, so the port cowling and the upper wing stay plain. No rivets are drawn.
 """
 import math
 
+import inlay
 import nose
-from details import slab, under, world
+from details import under, world
 from shape import AILERON, COWL_LIP, DIHEDRAL, FLAP_HINGE, LENGTH, ORIGIN_S, Part, edge, fin_outline, hinge_fraction, hull_ring, lerp, section
 
 WIDTH = 0.005  # ESTIMATE: the joints are thinner than one photograph pixel
-LIFT = 0.0012
 
 
-def strip(part, path, normal, width=WIDTH, lift=LIFT):
-    """A thin raised ribbon along world points; `normal(point)` gives the outward direction."""
-    rows = []
-    for i, p in enumerate(path):
-        a, b = path[max(i - 1, 0)], path[min(i + 1, len(path) - 1)]
-        along, n = [q - r for q, r in zip(b, a)], normal(p)
-        across = (along[1] * n[2] - along[2] * n[1], along[2] * n[0] - along[0] * n[2], along[0] * n[1] - along[1] * n[0])
-        size = math.sqrt(sum(c * c for c in across))
-        rows.append((p, n, [c / size * width / 2 for c in across]))
-    grid = lambda d: [[tuple(q + k * c + d * m for q, c, m in zip(p, side, n)) for k in (-1, 1)] for p, n, side in rows]
-    slab(part, grid(lift), grid(-lift))
+def bands(path, normal, width=WIDTH, material="Line"):
+    """Straight pieces of one joint for inlay.cut; `normal(point)` gives the outward direction."""
+    return [(a, b, normal(a), width, material) for a, b in zip(path, path[1:])]
 
 
 def on_hull(s, degrees):
@@ -64,26 +56,26 @@ def dense(path, gap=0.04):
 
 
 def fuselage_lines(side):
-    """Joints of the hull, the hood track, the round cover and the cowling seams."""
-    word, out = ("Right" if side > 0 else "Left"), []
-    lines, track = Part(f"Fuselage/{word}Joints", "cabin_exterior", "Line"), Part(f"Fuselage/{word}HoodTrack", "cabin_exterior", "Dark")
+    """Joints of the hull, the hood track and the round cover, then the cowling seams."""
+    hull, cowl = [], []
     for path in HULL:
         for a, b in zip(path, path[1:]):  # corners stay square
-            strip(lines, [on_hull(s, side * d) for s, d in dense((a, b))], outward)
+            hull += bands([on_hull(s, side * d) for s, d in dense((a, b))], outward)
     ring = [(3.856 + 0.058 * math.cos(a), 47.0 + math.degrees(0.058 / 0.53) * math.sin(a)) for a in (math.pi * i / 12 for i in range(25))]
-    strip(lines, [on_hull(s, side * d) for s, d in ring[:-1] + ring[:1]], outward)
-    strip(track, [on_hull(3.47 + 0.63 * i / 14, side * 40.6) for i in range(15)], outward, 0.012)
-    seams = Part(f"Cowling/{word}Joints", "nose_cowling", "Line")
-    edges = [COWL_LIP * LENGTH + nose.LIP_DEPTH] + ([s + k * 0.045 for s in nose.BUMPS[1:] for k in (-1, 1)] if side > 0 else []) + [FLAP_HINGE - 0.004]
+    hull += bands([on_hull(s, side * d) for s, d in ring], outward)
+    hull += bands([on_hull(3.47 + 0.63 * i / 14, side * 40.6) for i in range(15)], outward, 0.012, "Dark")
+    edges = [COWL_LIP * LENGTH + nose.LIP_DEPTH] + ([s + k * 0.045 for s in nose.BUMPS for k in (-1, 1)] if side > 0 else []) + [FLAP_HINGE - 0.004]
+    if side > 0:
+        edges = edges[2:]  # the first bump sits on the front end of the seam
     for a, b in zip(edges[::2], edges[1::2]):
-        strip(seams, [nose.skin(a + (b - a) * i / 10, side * nose.SEAM) for i in range(11)], outward)
-    strip(seams, [nose.skin(COWL_LIP * LENGTH + nose.LIP_DEPTH + 0.004, side * (104 + 5 * i)) for i in range(11)], outward)
-    return [lines, track, seams]
+        cowl += bands([nose.skin(a + (b - a) * i / 10, side * nose.SEAM) for i in range(11)], outward)
+    cowl += bands([nose.skin(COWL_LIP * LENGTH + nose.LIP_DEPTH + 0.004, side * (104 + 5 * i)) for i in range(11)], outward)
+    return {"Fuselage/Hull": hull, "Cowling/Cowl": cowl}
 
 
 def fin_lines(side):
     """Leading edge joint and root joint of the fin."""
-    part, (_, front, back) = Part(f"Tail/{'Right' if side > 0 else 'Left'}FinJoints", "cabin_exterior", "Line"), fin_outline()
+    out, (_, front, back) = [], fin_outline()
 
     def place(s, z):
         lead, trail = lerp(front, z), lerp(back, z)
@@ -93,8 +85,8 @@ def fin_lines(side):
 
     for path in FIN:
         for a, b in zip(path, path[1:]):
-            strip(part, [place(*p) for p in dense((a, b))], lambda p: (side, 0.0, 0.0))
-    return [part]
+            out += bands([place(*p) for p in dense((a, b))], lambda p: (side, 0.0, 0.0))
+    return {"Tail/Fin": out}
 
 
 UNDER = (  # x and station on the wing underside, photo sep4
@@ -104,16 +96,20 @@ HINGES = (2.78, 4.03, 5.27)  # aileron brackets, photo sep4
 
 
 def wing_lines(side):
-    """Joints and covers under the wing, with the aileron brackets and the balance arm above it."""
-    word = "Right" if side > 0 else "Left"
-    lines, metal = Part(f"Wing/{word}UnderJoints", "wing_structure", "Line"), Part(f"Wing/{word}Brackets", "wing_hardware", "Metal")
+    """Joints and covers under the wing."""
+    out = []
     low = lambda x, s: (side * x, ORIGIN_S - s, under(x, s))
     down = lambda p: (-side * DIHEDRAL * -1, 0.0, -1.0)
     for path in UNDER:
         for a, b in zip(path, path[1:]):
-            strip(lines, [low(*p) for p in dense((a, b), 0.05)], down)
+            out += bands([low(*p) for p in dense((a, b), 0.05)], down)
     oval = [low(1.87 + 0.050 * math.sin(a), 3.14 + 0.085 * math.cos(a)) for a in (2 * math.pi * (i % 24) / 24 for i in range(25))]
-    strip(lines, oval, down)
+    return {f"Wing/{'Right' if side > 0 else 'Left'}Panel": out + bands(oval, down)}
+
+
+def brackets(side):
+    """Aileron hinge brackets under the wing and the balance arm above it."""
+    metal = Part(f"Wing/{'Right' if side > 0 else 'Left'}Brackets", "wing_hardware", "Metal")
     for x in HINGES:
         s = edge(2, x) + hinge_fraction(x) * (edge(3, x) - edge(2, x))
         z = under(x, s - 0.02)
@@ -125,7 +121,7 @@ def wing_lines(side):
     s = lead + hinge_fraction(x) * chord
     arm = lambda s, d: [world(side * (x + a), s, roof(s) + b) for a, b in ((-0.007, -0.01), (0.007, -0.01), (0.007, d), (-0.007, d), (-0.007, -0.01))]
     metal.solid([arm(s - 0.13, 0.030), arm(s - 0.10, 0.052), arm(s - 0.03, 0.040), arm(s + 0.05, 0.006)], side > 0)  # size ESTIMATE
-    return [lines, metal]
+    return [metal]
 
 
 def root_fairings(side):
@@ -139,6 +135,19 @@ def root_fairings(side):
     return [part]
 
 
+def engrave(parts):
+    """Cuts every joint into the skins it crosses."""
+    found = {}
+    for side in (1, -1):
+        for make in (fuselage_lines, fin_lines, wing_lines):
+            for name, pieces in make(side).items():
+                found.setdefault(name, []).extend(pieces)
+    for part in parts:
+        if part.name in found:
+            inlay.cut(part, found[part.name])
+    return parts
+
+
 def build():
-    """Every surface detail."""
-    return [p for side in (1, -1) for make in (fuselage_lines, fin_lines, wing_lines, root_fairings) for p in make(side)]
+    """Brackets and fairings that stand on the skin."""
+    return [p for side in (1, -1) for make in (brackets, root_fairings) for p in make(side)]
