@@ -38,6 +38,34 @@ struct AtcAmendmentTests {
         #expect(ctrl.showStandbyOnMap)
     }
 
+    @Test("The points of the navigation data tell a route from plain language")
+    func plainLanguageDoesNotEnterTheRoute() throws {
+        let (ctrl, dir) = try makeController(["KEWR", "SBJ", "KDOV"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let record = try #require(ctrl.authoritativePlanRecord)
+
+        let talk = try ctrl.atcAmendment(in: "Cleared to KDOV via SBJ V3 MXE. Have a good day", for: record).reading
+        #expect(talk.plan.routeRaw == "SBJ V3 MXE")
+        #expect(talk.amendment.unread == ["HAVE A GOOD DAY"])
+        let newFix = try ctrl.atcAmendment(in: "Cleared to KDOV via SBJ XYZZY MXE", for: record).reading
+        #expect(newFix.plan.routeRaw == "SBJ XYZZY MXE")
+        #expect(newFix.amendment.unread.isEmpty)
+    }
+
+    @Test("A flight that the navigation data does not cover keeps every word that could be a point")
+    func aFlightAbroadKeepsItsPoints() throws {
+        let (ctrl, dir) = try makeController(["EGLL", "EGCC"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let record = try #require(ctrl.authoritativePlanRecord)
+        #expect(record.plan.departure?.icaoString == "EGLL")
+
+        let reading = try ctrl.atcAmendment(in: "Cleared to EGCC via UMLAT T418 WELIN T420 ELVOS", for: record).reading
+        #expect(reading.plan.routeRaw == "UMLAT T418 WELIN T420 ELVOS")
+        #expect(reading.amendment.unread.isEmpty)
+        let loose = try ctrl.atcAmendment(in: "Cleared to EGCC via UMLAT WELIN ELVOS HON", for: record).reading
+        #expect(loose.plan.routeRaw == "UMLAT WELIN ELVOS HON")
+    }
+
     @Test("Text that amends nothing leaves the standby route as it was")
     func nothingToAmend() throws {
         let (ctrl, dir) = try makeController(["KEWR", "SBJ", "KDOV"])

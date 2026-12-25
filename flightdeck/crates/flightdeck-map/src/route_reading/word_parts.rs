@@ -1,6 +1,6 @@
 //! Takes one word of a route apart: the name in it, and what changes there.
 
-use flightdeck_map::flight_plan::{
+use crate::flight_plan::{
     FlightPlanWaypoint, WaypointAltitudeConstraint, parse_altitude_constraint,
 };
 use icao_fpl::icao::{CruisingLevel, RouteToken};

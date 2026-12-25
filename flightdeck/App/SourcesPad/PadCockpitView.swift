@@ -847,8 +847,7 @@ struct PadCockpitView: View {
                         inspectSearchedAirspace(air)
                     },
                     onLoadRouteTokens: { tokens in
-                        controller.setFlightPlanCodes(tokens)
-                        showQuickBanner("Route \(tokens.joined(separator: " → ")) loaded")
+                        showQuickBanner(controller.planRoute(tokens))
                     },
                     onOpenAccount: {
                         NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)

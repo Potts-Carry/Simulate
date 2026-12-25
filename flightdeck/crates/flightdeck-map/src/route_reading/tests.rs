@@ -1,11 +1,12 @@
 //! What route text is read as, and that the text written for a route reads as that route again.
 
 mod fixture;
+mod whole_routes;
 
-use flightdeck_map::flight_plan::{
+use crate::flight_plan::{
     FlightPlanAction, FlightPlanState, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind,
 };
-use flightdeck_map::navdata::search::UserPoint;
+use crate::navdata::search::UserPoint;
 
 use super::{PointIds, RouteReadRequest, RouteText};
 use fixture::{AIRWAYS, edited, idents, plan, procedures, read, read_request, state_of, written};

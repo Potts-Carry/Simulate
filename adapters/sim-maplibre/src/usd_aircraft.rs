@@ -304,6 +304,21 @@ impl UsdAircraftAsset {
             .map(|(name, size)| (name.as_str(), *size))
     }
 
+    /// The corners of the faces that make up the live screen `name`, aircraft frame.
+    pub fn live_screen_corners(&self, name: &str) -> impl Iterator<Item = DVec3> {
+        let faces = self.parts.iter().filter(move |part| {
+            matches!(part.surface, PartSurface::Screen { .. })
+                && dials::screen_of_face(&part.prim_path) == Some(name)
+        });
+        faces.flat_map(|part| {
+            let place = |vertex: &UsdMeshVertex| {
+                let at = glam::Vec3::from(vertex.position).as_dvec3();
+                part.rest_to_aircraft.transform_point3(at)
+            };
+            part.vertices.iter().map(place)
+        })
+    }
+
     /// The printed faces its [`PartSurface::Display`] parts sample.
     #[must_use]
     pub fn display_atlas(&self) -> Option<&Arc<DisplayAtlas>> {
@@ -445,11 +460,9 @@ impl UsdAircraftAsset {
                 opacity,
                 emissive_scale,
                 // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc
-                    && (part.prim_path.starts_with("/P38g/")
-                        || part.prim_path.starts_with("/Wp3d/"))
-                {
-                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
+                prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
+                    let phase = joints::shaft_sign(part) as f32 * prop_vis.phase_rad;
+                    (-phase).rem_euclid(std::f32::consts::TAU)
                 } else {
                     prop_vis.phase_rad
                 },

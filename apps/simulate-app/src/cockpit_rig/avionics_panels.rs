@@ -1,11 +1,13 @@
 //! The panel of installed avionics among the other views of the cockpit.
 
 use sim_avionics_bay::InstalledAvionics;
+use sim_geo::BodyEllipsoid;
 use sim_render::OverlayQuad;
 
 use super::CockpitRig;
 use crate::avionics_panel::{AvionicsPanel, InstalledPanels, PanelFrame};
 use crate::flight::Flight;
+use crate::map_rig::MapLibreRig;
 
 impl CockpitRig {
     /// Takes the `panels` of the makers that equip the flight.
@@ -41,6 +43,17 @@ impl CockpitRig {
         !self.installed_quads().is_empty()
     }
 
+    /// Whether the docked instruments give way, to a panel in their place or, on `earth`, to
+    /// the screens of the flight deck while the crew can fly by them.
+    pub(super) fn dock_unseen(&self, earth: bool) -> bool {
+        self.dock_covered()
+            || (earth
+                && self
+                    .maps
+                    .as_ref()
+                    .is_some_and(MapLibreRig::reads_cockpit_screens))
+    }
+
     /// Whether such a panel leaves nothing else of the window to see.
     pub(super) fn window_covered(&self) -> bool {
         self.dock_covered() && self.shown_panel().is_some_and(AvionicsPanel::fills_window)
@@ -62,18 +75,23 @@ impl CockpitRig {
         self.dock_covered() && self.installed.work(flight, hand)
     }
 
-    /// Draws the panel of the aircraft `flight` flies, if it has one and it is shown.
+    /// Draws the panel of the aircraft `flight` flies, if it has one and it is shown in the
+    /// window or on screens of the flight deck.
     pub(super) fn draw_installed(&mut self, queue: &wgpu::Queue, flight: &Flight) {
-        if flight.avionics().is_some() && !self.shows_panels() {
+        let on_earth = flight.world().body() == BodyEllipsoid::WGS84;
+        let maps = self.maps.as_ref();
+        let screens = maps.filter(|_| on_earth).map(MapLibreRig::screen_places);
+        let screens = screens.unwrap_or_default();
+        let unseen = !self.shows_panels() && screens.is_empty();
+        if flight.avionics().is_some() && unseen {
             return;
         }
-        let frame = PanelFrame {
-            device: &self.device,
-            queue,
-            window_px: self.surface_size,
-            insets: self.safe_area,
-            maps: self.maps.as_ref(),
-        };
+        let mut frame = PanelFrame::new(&self.device, queue, self.surface_size)
+            .with_insets(self.safe_area)
+            .with_cockpit_screens(screens);
+        if let Some(maps) = maps {
+            frame = frame.with_maps(maps.runtime(), maps.offline_dem_zoom());
+        }
         self.installed.draw(flight, &frame);
     }
 }

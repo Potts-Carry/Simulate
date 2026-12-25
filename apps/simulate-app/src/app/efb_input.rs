@@ -104,7 +104,7 @@ impl FlightApp {
         }
         match event.physical_key {
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
-                if self.efb_workspace.submit_omni_tokens(&self.catalog) > 0 {
+                if self.efb_workspace.submit_omni_tokens(&self.catalog) {
                     self.sync_efb_route_to_rig();
                 }
                 return true;

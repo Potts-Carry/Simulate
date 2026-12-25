@@ -1,9 +1,9 @@
 //! Follows the airways and the procedures that words name.
 
-use flightdeck_map::cifp::RouteProcedureRequest;
-use flightdeck_map::flight_plan::FlightPlanWaypoint;
-use flightdeck_map::great_circle_distance_m;
-use flightdeck_map::navdata::search::RoutePointSearch;
+use crate::cifp::RouteProcedureRequest;
+use crate::flight_plan::FlightPlanWaypoint;
+use crate::great_circle_distance_m;
+use crate::navdata::search::RoutePointSearch;
 
 use super::{Reader, Vectors, WordParts};
 
@@ -36,10 +36,10 @@ impl Reader<'_> {
             // A route without an aerodrome at its end has its last point in the field for one.
             let destination = self.destination.as_deref();
             destination
-                .filter(|_| self.search.is_exact)
+                .filter(|_| self.is_text)
                 .and_then(WordParts::read)
         };
-        let is_apart = self.search.is_exact && self.is_after_unread_word();
+        let is_apart = self.is_text && self.is_after_unread_word();
         if let Some(exit) = exit.as_ref().filter(|_| !is_apart) {
             let names: Vec<&str> = airways.iter().map(String::as_str).collect();
             if let Some(points) = procedures.follow_airways(&names, &entry, &exit.name) {
@@ -102,7 +102,7 @@ impl Reader<'_> {
         };
         // In a flight plan the name stands where the procedure is flown. One that would change the
         // route before it is out of place.
-        if self.search.is_exact && !ids(&followed.waypoints).starts_with(&ids(&self.route)) {
+        if self.is_text && !ids(&followed.waypoints).starts_with(&ids(&self.route)) {
             return None;
         }
         self.leave_vectors();

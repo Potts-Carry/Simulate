@@ -5,7 +5,7 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-use crate::icao::{CruisingLevel, CruisingSpeed};
+use crate::icao::{CruisingLevel, CruisingSpeed, RouteToken};
 
 /// Knots in Mach 1, in the standard air above 36,000 ft that Mach numbers are flown in.
 const KNOTS_PER_MACH: f64 = 576.0;
@@ -33,6 +33,19 @@ pub struct PlannedCruise {
 }
 
 impl WrittenCruise {
+    /// Reads the first group of Item 15, `N0120A060`.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        // The group is written the same way behind a point.
+        match RouteToken::parse(&format!("AAA/{word}")) {
+            Ok(RouteToken::SpeedLevelChange { speed, level, .. }) => Some(Self {
+                cruising_speed: speed,
+                cruising_level: level,
+            }),
+            _ => None,
+        }
+    }
+
     /// What the written cruise means for planning.
     #[must_use]
     pub fn planned(self) -> PlannedCruise {

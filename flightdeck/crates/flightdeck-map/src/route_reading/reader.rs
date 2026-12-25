@@ -1,12 +1,13 @@
 //! Goes through the words of a route from the first to the last.
 
 mod following;
+mod listed;
 
-use flightdeck_map::flight_plan::{
+use crate::flight_plan::{
     FlightPlanWaypoint, RouteTextSource, RouteWord, UnreadRouteText, UnreadRouteWord, WaypointKind,
     read_route_words,
 };
-use flightdeck_map::navdata::search::{RoutePointSearch, parse_typed_coordinate};
+use crate::navdata::search::{RoutePointSearch, parse_typed_coordinate};
 
 use super::ends::{is_aerodrome_name, is_all_direct, without_time};
 use super::word_parts::{Instruction, WordParts};
@@ -26,6 +27,9 @@ struct Vectors {
 pub(super) struct Reader<'a> {
     sources: RouteSources<'a>,
     search: RoutePointSearch<'a>,
+    /// Whether the words are a text of their own, in which every word without a point keeps its
+    /// place. Words that go into another route are returned instead.
+    is_text: bool,
     near: Option<(f64, f64)>,
     ids: PointIds,
     departure: Option<String>,
@@ -42,7 +46,12 @@ pub(super) struct Reader<'a> {
 impl<'a> Reader<'a> {
     /// Reads the text of a flight plan.
     pub(super) fn of_plan(sources: RouteSources<'a>, request: &'a RouteReadRequest) -> Self {
-        Self::new(sources, request, true, Vec::new())
+        Self::new(sources, request, true, true, Vec::new())
+    }
+
+    /// Reads a route that a pilot types or a file lists, with names that a flight plan does not have.
+    pub(super) fn of_route(sources: RouteSources<'a>, request: &'a RouteReadRequest) -> Self {
+        Self::new(sources, request, false, true, Vec::new())
     }
 
     /// Reads words that a pilot types after `route`.
@@ -51,13 +60,14 @@ impl<'a> Reader<'a> {
         request: &'a RouteReadRequest,
         route: &[FlightPlanWaypoint],
     ) -> Self {
-        Self::new(sources, request, false, route.to_vec())
+        Self::new(sources, request, false, false, route.to_vec())
     }
 
     fn new(
         sources: RouteSources<'a>,
         request: &'a RouteReadRequest,
         is_exact: bool,
+        is_text: bool,
         route: Vec<FlightPlanWaypoint>,
     ) -> Self {
         Self {
@@ -68,6 +78,7 @@ impl<'a> Reader<'a> {
                 can_use_navdata: request.can_use_navdata,
                 now_utc_s: request.now_utc_s,
             },
+            is_text,
             near: request.near,
             ids: request.point_ids.clone(),
             departure: None,
@@ -101,8 +112,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads a route in one piece. Its first and last word are its aerodromes, if they can be.
-    pub(super) fn read_pasted(mut self, words: &[String]) -> RouteReading {
-        let mut words = read_route_words(words, RouteTextSource::FlightPlan);
+    pub(super) fn read_whole(mut self, words: &[String], source: RouteTextSource) -> RouteReading {
+        let mut words = read_route_words(words, source);
         let departure = words.first().and_then(|word| self.aerodrome(word));
         if departure.is_some() {
             words.remove(0);
@@ -240,13 +251,12 @@ impl<'a> Reader<'a> {
             Instruction::Change(word) => word.as_str(),
             Instruction::End => "T",
         };
-        let is_plan = self.search.is_exact;
         let is_early_end =
             *instruction == Instruction::End && place.wrapping_add(1) < self.words.len();
-        let is_apart = is_plan && (is_early_end || self.is_after_unread_word());
+        let is_apart = self.is_text && (is_early_end || self.is_after_unread_word());
         match self.route.last_mut().filter(|_| !is_apart) {
             Some(point) => add_modifier(point, word),
-            None if is_plan => self.leave(place),
+            None if self.is_text => self.leave(place),
             None => self.pending.push(word.to_owned()),
         }
     }
@@ -254,7 +264,7 @@ impl<'a> Reader<'a> {
     /// Adds a point with what changes there. The point that the route has just reached is not
     /// repeated, unless the flight stays there and then goes on from it.
     fn add_point(&mut self, mut point: FlightPlanWaypoint, parts: Option<&WordParts>) {
-        let is_apart = self.search.is_exact && self.is_after_unread_word();
+        let is_apart = self.is_text && self.is_after_unread_word();
         if let Some(last) = self.route.last_mut()
             && !is_apart
             && route_name(last) == route_name(&point)
@@ -294,7 +304,7 @@ impl<'a> Reader<'a> {
     /// Leaves the words that wait for a next point, because another word stands there.
     fn leave_what_waits(&mut self) {
         self.leave_vectors();
-        if self.search.is_exact {
+        if self.is_text {
             for word in std::mem::take(&mut self.pending) {
                 self.leave_text(word);
             }

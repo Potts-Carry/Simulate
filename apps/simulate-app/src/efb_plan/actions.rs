@@ -4,7 +4,7 @@ use sim_maplibre::RouteProgress;
 
 use super::presets::EfbPresetId;
 use super::tokens::{
-    HoldSpec, HoldTurn, RouteToken, RouteTokenKind, autocomplete_candidates, parse_single_token,
+    HoldSpec, HoldTurn, RouteToken, RouteTokenKind, autocomplete_candidates, known_place,
 };
 use super::{EfbHostEffect, EfbPlanAction, EfbTab, EfbWorkspace, navlog};
 use crate::esc_menu::catalog::HubCatalog;
@@ -38,14 +38,17 @@ impl EfbWorkspace {
                 EfbHostEffect::RouteUpdated
             }
             EfbPlanAction::SubmitOmni => {
-                let _added = self.submit_omni_tokens(catalog);
+                let _is_changed = self.submit_omni_tokens(catalog);
                 EfbHostEffect::RouteUpdated
             }
             EfbPlanAction::PickSuggestion(idx) => {
                 let items = autocomplete_candidates(&self.omni_query, Some(own_deg), catalog, 6);
                 if let Some(chosen) = items.get(idx) {
-                    self.omni_query.clone_from(&chosen.insert_text);
-                    let _added = self.submit_omni_tokens(catalog);
+                    // The suggestion completes the last word. The words before it stay.
+                    let typed = self.omni_query.trim_end();
+                    let before = typed.rsplit_once(' ').map_or("", |(before, _)| before);
+                    self.omni_query = format!("{before} {}", chosen.insert_text);
+                    let _is_changed = self.submit_omni_tokens(catalog);
                 }
                 EfbHostEffect::RouteUpdated
             }
@@ -326,7 +329,7 @@ impl EfbWorkspace {
                     let code = created.code().to_owned();
                     let focus_deg = [created.airport.lat_deg, created.airport.lon_deg];
                     let id = self.alloc_fix_id();
-                    if let Some(mut tok) = parse_single_token(&code, id, catalog) {
+                    if let Some(mut tok) = known_place(&code, id, catalog) {
                         tok.fly_over = true;
                         self.push_undo();
                         self.tokens.push(tok);
