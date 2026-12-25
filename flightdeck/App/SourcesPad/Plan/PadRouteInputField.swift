@@ -97,7 +97,9 @@ struct PadRouteInputField: UIViewRepresentable {
     @Binding var draft: String
     let onReorder: ([FlightPlanWaypoint]) -> Void
     let onDeleteAt: (Int) -> Void
-    let onCommitTokens: ([String]) -> Void
+    /// Takes the finished words and the text still being typed after them. Returns what the field
+    /// shows then.
+    let onCommitTokens: ([String], String) -> String
     let onArrowUp: () -> Bool
     let onArrowDown: () -> Bool
     let onTabComplete: () -> Void
@@ -444,38 +446,22 @@ extension PadRouteInputCoordinator: UITextFieldDelegate {
         }
         defer { container?.setNeedsLayout() }
 
-        if normalized.contains(" ") {
-            commitFinishedWords(in: normalized, of: textField)
+        let inserted = RouteAsciiInput.normalized(string) ?? ""
+        let edit = FlightPlanRustBridge.editRouteField(normalized, inserted: inserted)
+        guard edit.finished.isEmpty else {
+            // The next key can come before SwiftUI updates this view, so the text is set here.
+            let left = parent.onCommitTokens(edit.finished, edit.open)
+            textField.text = left
+            parent.draft = left
             return false
         }
-
-        let inserted = RouteAsciiInput.normalized(string) ?? ""
-        textField.text = normalized
-        parent.draft = normalized
-        let offset = min(range.location + inserted.utf16.count, normalized.utf16.count)
+        textField.text = edit.open
+        parent.draft = edit.open
+        let offset = min(range.location + inserted.utf16.count, edit.open.utf16.count)
         if let caret = textField.position(from: textField.beginningOfDocument, offset: offset) {
             textField.selectedTextRange = textField.textRange(from: caret, to: caret)
         }
         return false
-    }
-
-    /// A space ends a word: every finished word is added to the route and the rest stays in the field.
-    private func commitFinishedWords(in text: String, of textField: UITextField) {
-        let words = RouteAsciiInput.words(from: text)
-        let finished: [String]
-        let rest: String
-        if text.hasSuffix(" ") {
-            finished = words
-            rest = ""
-        } else {
-            finished = Array(words.dropLast())
-            rest = words.last ?? ""
-        }
-        textField.text = rest
-        parent.draft = rest
-        if !finished.isEmpty {
-            parent.onCommitTokens(finished)
-        }
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {

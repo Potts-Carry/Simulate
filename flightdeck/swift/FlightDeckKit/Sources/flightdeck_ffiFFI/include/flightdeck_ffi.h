@@ -791,6 +791,12 @@ FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8, boo
 FlightDeckByteBuffer flightdeck_split_route_words_json(const char *text_utf8);
 /// Splits route text into the words that are looked up, as a JSON array of `{ text, isRefused }`.
 FlightDeckByteBuffer flightdeck_read_route_words_json(const char *words_json, bool is_flight_plan);
+/// Reads an edit of a route field that put `inserted_utf8` into it and made it `text_utf8`, as JSON
+/// `{ finished, open }`: the words to read into the route now, and the text that stays.
+FlightDeckByteBuffer flightdeck_edit_route_field_json(const char *text_utf8, const char *inserted_utf8);
+/// The text of a route field after its finished words were read: the unread words, a JSON array, and
+/// the word that is still being typed.
+FlightDeckByteBuffer flightdeck_route_field_text(const char *unread_json, const char *open_utf8);
 /// Says which words of a route have no position, and what to do about grid references.
 FlightDeckByteBuffer flightdeck_describe_unresolved_words(const char *words_json);
 /// Says why a point on a radial, such as `BAL180020`, has no position. Empty for other text.

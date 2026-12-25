@@ -426,6 +426,35 @@ extension FlightDeckController {
         return (read.updated + rest, read.unresolved, read.expandedNote)
     }
 
+    /// Puts a point the pilot picked into `route` at `place`, together with the words typed before it,
+    /// which may lead to it. Words that do not are returned, and the point stands alone.
+    public func insertPickedPoint(
+        _ point: FlightPlanWaypoint,
+        after words: [String],
+        into route: [FlightPlanWaypoint],
+        at place: Int
+    ) -> (route: [FlightPlanWaypoint], unresolved: [String]) {
+        if !words.isEmpty {
+            // Other points can have the same name, and the picked one counts.
+            let isPicked = { (other: FlightPlanWaypoint) in
+                other.ident == point.ident && RouteLegMetrics.between(
+                    lat1Deg: point.latitudeDeg, lon1Deg: point.longitudeDeg,
+                    lat2Deg: other.latitudeDeg, lon2Deg: other.longitudeDeg,
+                    radiusMeters: self.bodyParameters.renderRadiusMeters
+                ).distanceNauticalMiles < 0.5
+            }
+            var read = insertRouteTokens(words + [point.ident], into: route, at: place)
+            if read.unresolved.isEmpty, read.route.filter(isPicked).count > route.filter(isPicked).count {
+                if !point.altitudeConstraintTag.isEmpty, let end = read.route.lastIndex(where: isPicked) {
+                    read.route[end].altitudeConstraint = point.altitudeConstraint
+                    read.route[end].altitudeConstraintTag = point.altitudeConstraintTag
+                }
+                return (read.route, [])
+            }
+        }
+        return (route[..<place] + [point] + route[place...], words)
+    }
+
     internal func resolveSingleWaypointToken(
         _ rawToken: String,
         near reference: FlightPlanWaypoint?
