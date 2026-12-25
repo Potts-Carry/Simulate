@@ -2,12 +2,31 @@
 
 use tracing::info;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::window::Window;
 
 use super::FlightApp;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::cockpit_rig::CockpitRig;
 
+/// Offers `rig` one refresh of the display, telling it first how fast the display is if the
+/// window may have changed to another one.
+pub(super) fn offer_refresh(rig: &mut CockpitRig, window: Option<&Window>, wall_s: f64) {
+    if rig.needs_display_rate() {
+        let rate = window
+            .and_then(Window::current_monitor)
+            .and_then(|monitor| monitor.refresh_rate_millihertz());
+        rig.set_display_rate(rate.map(|millihertz| f64::from(millihertz) / 1000.0));
+    }
+    rig.offer_display_refresh(wall_s);
+}
+
 impl FlightApp {
+    /// Has the rate of the display read again after the window moved.
+    pub(super) fn window_moved(&mut self) {
+        if let Some(rig) = self.cockpit_rig.as_mut() {
+            rig.forget_display_rate();
+        }
+    }
+
     pub(super) fn set_occluded(&mut self, occluded: bool) {
         if self.occluded == occluded {
             return;

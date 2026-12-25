@@ -473,6 +473,7 @@ impl ApplicationHandler<AppEvent> for FlightApp {
             WindowEvent::PinchGesture { delta, .. } => self.pinch_gesture(delta),
             WindowEvent::RotationGesture { delta, .. } => self.rotation_gesture(delta),
             WindowEvent::Touch(touch) => self.touch_event(event_loop, touch),
+            WindowEvent::Moved(_) => self.window_moved(),
             WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
             WindowEvent::Focused(false) => self.release_on_focus_loss(),
             WindowEvent::RedrawRequested => self.redraw_when_due(event_loop),
