@@ -18,7 +18,7 @@ set -euo pipefail
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 
-python3 -I - <<'PY'
+python3 -X utf8 -I - <<'PY'
 import fnmatch
 import re
 import sys

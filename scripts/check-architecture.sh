@@ -31,7 +31,7 @@ fail() {
 }
 
 # 1 & 2. Inspect cargo metadata and root Cargo.toml via python3
-python3 - <<'PY' || failures=$((failures + 1))
+python3 -X utf8 - <<'PY' || failures=$((failures + 1))
 import json
 import subprocess
 import sys
