@@ -3,12 +3,15 @@
 //! The package is read from its folder; the application does not embed it yet.
 
 use jsbsim::Fdm;
+use mbd_airdata::{ISA_P0_PA, impact_pressure_from_cas_pa};
 use sim_pack::{CalibrationReport, DirectoryPackageSource, LoadedSyspack, evaluate_package};
+use syspack::InstrumentMechanism;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vehicles/a6m2");
 const RECORD: &str = include_str!("../../../vehicles/a6m2/performance/validation.json");
+const PROVENANCE: &str = include_str!("../../../instruments/ijn-1941-fighter/PROVENANCE.md");
 /// Frames of the flight model in one second.
 const RATE_HZ: u32 = 120;
 
@@ -34,6 +37,49 @@ fn card_rows(report: &CalibrationReport) -> Vec<(String, f64, bool)> {
         (name, r.residual_ktas, r.passed)
     });
     stalls.chain(climbs).chain(cruises).collect()
+}
+
+/// The Navy calibration chart of c/n 4593: 125.4 kt calibrated shows 120 kt and
+/// 251.3 kt shows 240 kt, through the pack's own airspeed indicator.
+#[test]
+fn a6m2_airspeed_indicator_reproduces_the_navy_calibration() -> TestResult {
+    const KT_TO_M_S: f64 = 0.514_444;
+    let zero = package()?;
+    let pec = zero.pitot_static_calibration().ok_or("no calibration")?;
+    let spec = zero
+        .instrument_pack()
+        .and_then(|pack| pack.instrument("airspeed"))
+        .ok_or("no airspeed indicator")?;
+    for (kcas, kias) in [(125.4, 120.0), (251.3, 240.0)] {
+        let sensed = pec.kcas_to_kias(0.0, kcas) * KT_TO_M_S;
+        let total = ISA_P0_PA + impact_pressure_from_cas_pa(kcas * KT_TO_M_S);
+        let InstrumentMechanism::Airspeed(mut dial) = spec.mechanism()? else {
+            return Err("not an airspeed indicator".into());
+        };
+        dial.reset(total, total - impact_pressure_from_cas_pa(sensed));
+        let shown = dial
+            .step(0.01, total, total - impact_pressure_from_cas_pa(sensed))
+            .indicated;
+        assert!((shown - kias).abs() < 1.0, "{shown} kt for {kias} kt");
+    }
+    Ok(())
+}
+
+/// Every instrument builds its mechanism and has a row in the source notes.
+#[test]
+fn a6m2_instruments_are_complete_and_sourced() -> TestResult {
+    let zero = package()?;
+    let pack = zero.instrument_pack().ok_or("no instrument pack")?;
+    for item in &pack.instruments {
+        item.mechanism()?;
+        assert!(
+            PROVENANCE.contains(&format!("| `{}` |", item.id)),
+            "{} has no source row",
+            item.id
+        );
+        assert!(pack.layout.iter().any(|slot| slot.instrument == item.id));
+    }
+    Ok(())
 }
 
 #[test]

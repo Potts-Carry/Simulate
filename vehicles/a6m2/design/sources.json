@@ -57,5 +57,46 @@
   "tier": "research_report",
   "url": "https://archive.org/details/japanese-aircraft-performance-characteristics-taic-manual",
   "sha256": "9b9a27d7fc9e1ea44847a02b6fcc22929ec0c9ab1a484b137132c04c11297d5f"
+ },
+ "pw-4593": {
+  "document": "US Navy photographs of the cockpit of c/n 4593 after salvage, July 1942, via 11th Air Force Historical Office, shown by Pacific Wrecks; mid view 400 x 300, vertical view 314 x 400. Site states all rights reserved: used for measuring only",
+  "tier": "photograph",
+  "url": "https://pacificwrecks.com/aircraft/a6m2/4593/salvage/a6m2-zero-cockpit-mid.html",
+  "sha256": "a0a3cfd8443c98e6d3e6942d208ab5bf1168e2682362c4355ffd8b764e98e389",
+  "sha256_vertical_view": "9dd5270682e515c82f8aac87fb6068f3a673aa4e0cb66a0da05ac0dacb03ae9d"
+ },
+ "kou-panel": {
+  "document": "A6M5a (Model 52 Ko) instrument panel, Kakamigahara Aerospace Science Museum, photograph by Motokoka, 9 June 2020, CC BY-SA 4.0. Preserved panel of a later model, not c/n 4593",
+  "tier": "photograph",
+  "url": "https://commons.wikimedia.org/wiki/File:Instrument_panel_of_Mitsubishi_A6M_Zero_Type_52_Kou.jpg",
+  "sha256": "e5c4fc3d3e14d8aaf56871e0203c9d900c8d37432824a7014a08615c6c47dc08"
+ },
+ "iwm-a6m5": {
+  "document": "A6M5 cockpit section, Imperial War Museum London, photograph by PHGCOM, 2007, CC BY-SA 3.0. Later model",
+  "tier": "photograph",
+  "url": "https://commons.wikimedia.org/wiki/File:Cockpit_of_an_A6M5_Zero_Plane.jpg",
+  "sha256": "b541fa04f03b80ef767b73432075b1144942e2a2d9351f2700a8ce1d922f2e4d"
+ },
+ "si-2009-12443": {
+  "document": "Smithsonian National Air and Space Museum photograph SI 2009-12443, restored A6M5 Model 52 cockpit; captioned A6M2 in places. Used for measuring only",
+  "tier": "photograph",
+  "url": "https://airandspace.si.edu/collection-objects/mitsubishi-a6m5-reisen-zero-fighter-model-52-zeke/nasm_A19600335000",
+  "sha256": "effb2fafd58d56c714057a6dbf2a8f4b23e2ef8b81788543087d63452349555a"
+ },
+ "80-g-22158": {
+  "document": "US Navy photograph 80-G-22158, Cockpit of Japanese Type 00 Carrier Fighter that crashed during the Pearl Harbor raid (caption); right side of an A6M2, taken for AI-154; public domain",
+  "tier": "photograph",
+  "url": "Naval History and Heritage Command, photograph number 80-G-22158",
+  "sha256": "dce9f718af3179b07cb9c276f5a749f0616fff5e6f873005049459408364a855"
+ },
+ "nasm-asi": {
+  "document": "Smithsonian A19601008000, airspeed indicator, Japanese Navy Model 3, Tanaka, 80 mm diameter, 40 to 300",
+  "tier": "secondary",
+  "url": "https://airandspace.si.edu/collection-objects/indicator-airspeed-japanese-navy-model-3/nasm_A19601008000"
+ },
+ "nasm-boost": {
+  "document": "Smithsonian A19650099000, manifold pressure indicator, Japanese Navy Model 2, Tanaka, 80 mm diameter, -45 to +25",
+  "tier": "secondary",
+  "url": "https://airandspace.si.edu/collection-objects/indicator-manifold-pressure-japanese-navy-model-2/nasm_A19650099000"
  }
 }

@@ -62,7 +62,7 @@ def cut(part, bands):
         near = {k for cell in _cells((a, b), 0.02) for k in where.get(cell, ())}
         for k in sorted(near):
             poly, paint = faces[k]
-            if poly is None or max(sum((c - o) * n for c, o, n in zip(p, a, outward)) for p in poly) < -0.05:
+            if poly is None or paint == "Cockpit" or max(sum((c - o) * n for c, o, n in zip(p, a, outward)) for p in poly) < -0.05:
                 continue
             inside, rest = poly, []
             for point, normal in planes:

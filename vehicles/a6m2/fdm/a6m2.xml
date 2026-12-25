@@ -16,7 +16,7 @@
         <vtailarea unit="FT2"> 18.8 </vtailarea>
         <vtailarm unit="FT"> 16.59 </vtailarm>
         <location name="AERORP" unit="IN"> <x> 92.59 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
-        <location name="EYEPOINT" unit="IN"> <x> 118.90 </x> <y> 0.00 </y> <z> 28.35 </z> </location>
+        <location name="EYEPOINT" unit="IN"> <x> 127.95 </x> <y> 0.00 </y> <z> 33.86 </z> </location>
         <location name="VRP" unit="IN"> <x> 92.59 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
     </metrics>
     <mass_balance>

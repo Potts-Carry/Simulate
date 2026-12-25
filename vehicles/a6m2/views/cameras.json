@@ -154,6 +154,28 @@
           0.1
         ]
       }
+    },
+    {
+      "id": "pilot_eye",
+      "title": "Pilot eye",
+      "fov_y_deg": 65.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -10.0
+      }
+    },
+    {
+      "id": "cockpit_panel",
+      "title": "Instrument panel",
+      "fov_y_deg": 50.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -36.0
+      }
     }
   ]
 }

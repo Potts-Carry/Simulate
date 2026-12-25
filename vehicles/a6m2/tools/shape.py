@@ -3,6 +3,7 @@
 `s` is metres aft of the spinner tip; y = ORIGIN_S - s; z = 0 on the propeller axis.
 Outlines come from design/oni232_outlines.json. ESTIMATE marks values that no source states.
 """
+import functools
 import json
 import math
 import pathlib
@@ -98,19 +99,27 @@ class Part:
         self.cap(rows[-1], flip)
 
 
-COCKPIT = (2.56, 3.62, 0.30, -0.42)  # front, rear, half width, floor height: ESTIMATE inside the measured canopy
+COCKPIT = (2.56, 3.62, 0.33)  # front, rear and half width: ESTIMATE inside the measured canopy; the panel needs 0.655 m
 
 
-def hull_ring(fraction, count=48, shrink=0.0, open_top=False):
-    """Closed fuselage section at a fraction of length; the cockpit is pressed into its top."""
+def hull_ring(fraction, count=48, shrink=0.0, open_top=False, well=True):
+    """Closed fuselage section at a fraction of length; the cockpit is pressed into its top, the wheel wells into its belly."""
     top, bottom, half = lerp(TOP, fraction) - shrink, lerp(BOTTOM, fraction) + shrink, lerp(WIDTH, fraction) * LENGTH - shrink
     middle, y = (top + bottom) / 2, ORIGIN_S - fraction * LENGTH
     angles = (2 * math.pi * (i % count) / count for i in range(count + 1))
     knife = 0.92 * min(1.0, max(0.0, (fraction * LENGTH - 7.0) / 1.3))  # the crest thins to an edge under the rudder: photo gpn
     ring = [(half * math.sin(a) * (1 - knife * max(0.0, math.cos(a))), y, middle + (top - middle) * math.cos(a)) for a in angles]
     if open_top:
-        ring = [(x, y, COCKPIT[3]) if z > 0 and abs(x) < COCKPIT[2] else (x, y, z) for x, y, z in ring]
-    return hull_well(ring, fraction)
+        for k in range(-3, 4):  # columns of the 48-sided section
+            ring[k % 48] = (COCKPIT[2] * k / 3, y, cockpit_floor())
+        ring[4], ring[44], ring[48] = (COCKPIT[2] + 0.015, y, 0.0), (-COCKPIT[2] - 0.015, y, 0.0), ring[0]
+    return hull_well(ring, fraction) if well else ring
+
+
+@functools.cache
+def cockpit_floor():
+    """Height of the cockpit floor: the wing passes under the pilot, so the floor clears the highest point of its skin."""
+    return max(p[2] for k in range(9) for p in section(COCKPIT[2] * k / 8, 1, count=40)) + 0.012
 
 
 BELLY = (17, 31)  # ring columns painted in the lower colour: more than 127 degrees from the top
@@ -138,12 +147,11 @@ def hull_well(ring, fraction):
     if edge_x >= side:
         return ring
     low = lambda x: middle - tall * math.sqrt(max(0.0, 1 - (x / half) ** 2))
-    halfway = (middle + ceiling) / 2
-    path = [(half * math.sqrt(max(0.0, 1 - ((halfway - middle) / tall) ** 2)), halfway), (side, ceiling), (edge_x, ceiling), (edge_x, low(edge_x))]
-    path += [(edge_x * (1 - k / 8), low(edge_x * (1 - k / 8))) for k in range(1, 8)]
+    path = [(side, ceiling), (edge_x, ceiling), (edge_x, low(edge_x))]
+    path += [(edge_x * (1 - k / 7), low(edge_x * (1 - k / 7))) for k in range(1, 7)]
     ring = list(ring)
     for k, (x, z) in enumerate(path):
-        ring[13 + k], ring[35 - k] = (x, y, z), (-x, y, z)
+        ring[15 + k], ring[33 - k] = (x, y, z), (-x, y, z)
     return ring
 
 
@@ -172,19 +180,32 @@ def fuselage():
     recess = lambda s: [q if 5 <= j <= 12 or 36 <= j <= 43 else p for j, (p, q) in enumerate(zip(hull_ring(s / LENGTH), hull_ring(s / LENGTH, shrink=0.03)))]
     rows += [hull_ring(slot[0] / LENGTH), recess(slot[0]), recess(slot[1])]
     groove = range(len(rows) - 3, len(rows))
-    rows += [hull_ring(f) for f in forward]
+    cut = False
+    for f in forward:  # the section steps at both ends of the well, so the skin beside it is not twisted
+        ring, plain = hull_ring(f), hull_ring(f, well=False)
+        if (ring != plain) != cut:
+            rows.append(last if cut else plain)
+            cut = not cut
+        rows.append(ring)
+        last = plain
     first = len(rows)
     rows += span(front, rear, 10, True) + span(rear, 0.955, 44, False) + span(0.955, 1.0, 14, False)[1:]
 
     def zone(i, j):
-        if first <= i < first + 10 and any(abs(rows[i][k][0]) < COCKPIT[2] and rows[i][k][2] == COCKPIT[3] for k in (j, j + 1)):
-            return "Interior"
+        if first <= i <= first + 10 and (j <= 4 or j >= 43):
+            return "Cockpit"
         if i < 3 or (i in groove and (5 <= j <= 11 or 36 <= j <= 42)):
             return "Dark"
-        inside = 14 <= j < 34 and all(r[14][2] == r[15][2] for r in rows[i : i + 2])
+        inside = 15 <= j < 33 and all(r[15][2] == r[16][2] for r in rows[i : i + 2])
+        if inside and j in (15, 16, 31, 32):
+            return "Interior"
         return "SkinLower" if inside or BELLY[0] <= j < BELLY[1] else None
 
     hull.solid(rows, zone=zone)
+    gone = {2 * (48 * (first - 1) + j) + k for j in range(48) if j <= 4 or j >= 43 for k in (0, 1)}  # open to the footwell of cockpit.py
+    keep = [i for i in range(len(hull.t)) if i not in gone]
+    hull.zone = {n: hull.zone[i] for n, i in enumerate(keep) if i in hull.zone}
+    hull.t = [hull.t[i] for i in keep]
     return [hull, spinner()]
 
 
@@ -358,19 +379,25 @@ def fin():
         fixed_rows.append(slab(place, lead, trail, 0.08, lead, max(lead + 0.01, min(cut - (0.018 if z > step else 0.0), trail))))  # open gap ahead of the horn
         if z > 0.355:
             moving_rows.append(slab(place, lead, trail, 0.08, max(lead + 0.012, cut + 0.006), trail))
-    fixed.solid(fixed_rows, True)
+    last = len(fixed_rows[0]) - 2
+    fixed.solid(fixed_rows, True, lambda i, j: "Dark" if j == last else None)
     moving.solid(moving_rows, True)
     moving.hinge = tuple((0.0, ORIGIN_S - hinge, r[0][2]) for r in (moving_rows[0], moving_rows[-1]))
-    return [fixed, moving]
+    # langley and gpn: the gap ahead of the horn is dark against a bright sky, so something closes it; the web's depth is an ESTIMATE
+    web, tops = Part("Tail/HornGapWeb", "cabin_exterior", "Dark"), [z for z in levels if z > step + 1e-4]
+    box = lambda z, half: [(x, ORIGIN_S - s, z) for x, s in ((half, horn - 0.024), (half, horn + 0.005), (-half, horn + 0.005), (-half, horn - 0.024), (half, horn - 0.024))]
+    web.solid([box(z, 0.006) for z in tops if lerp(back, z) > horn + 0.02 and lerp(front, z) < horn - 0.05])
+    return [fixed, moving, web]
 
 
 def build():
     """Every exterior part."""
     import canopy
+    import cockpit
     import details
     import fillet
     import nose
     import skin_lines
 
     skins = skin_lines.engrave(fuselage() + nose.build() + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin())
-    return (skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build() + skin_lines.build())
+    return (skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + cockpit.build() + details.build() + skin_lines.build())

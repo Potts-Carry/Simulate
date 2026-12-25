@@ -127,8 +127,10 @@ def manifest():
             assets[path] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
     tip = shape.section(4.75, -1)[16]
     pitot = [round(a - b, 5) for a, b in zip((tip[1] + 0.42, tip[0], -tip[2]), base)]
+    pack = open(os.path.join(ROOT, "..", "..", "instruments", "ijn-1941-fighter", "syspack.json"), "rb").read()
     put("syspack.json", {
         "schema_version": 3, "id": "a6m2", "name": "Mitsubishi A6M2 Zero", "version": "0.1.0", "kind": "FixedWing",
+        "instrument_pack": {"id": "ijn-1941-fighter", "version": json.loads(pack)["version"], "manifest_sha256": hashlib.sha256(pack).hexdigest()},
         "assets": dict(sorted(assets.items())), "components": components,
         "dynamics": {"JsbsimXml": {"aircraft_dir": "aircraft", "model_name": "a6m2", "entry_asset": "fdm/a6m2.xml", "virtual_path": "aircraft/a6m2/a6m2.xml", "additional_assets": []}},
         "controls": {"has_magnetos": True, "has_starter": True, "has_mixture": True, "has_prop_pitch": True, "has_fuel_cutoff": True,

@@ -12,7 +12,7 @@ RIDGE = ((4.00, -0.455), (4.12, -0.444), (4.25, -0.442), (4.36, -0.434), (4.52, 
 
 def on_hull(s, degrees):
     """A point of the hull skin at an angle from the top."""
-    ring, at = hull_ring(s / LENGTH), degrees / 7.5
+    ring, at = hull_ring(s / LENGTH, well=False), degrees / 7.5
     i, t = int(at), at - int(at)
     return tuple(a + (b - a) * t for a, b in zip(ring[i], ring[i + 1]))
 
@@ -41,7 +41,12 @@ def build(side):
         knee = (min(max(x + slope * (low - z) * 0.8, 0.30), out - 0.004), low + 0.12 * (z - low))
         curve = [tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip((x, z), knee, (out, low))) for t in (i / 12 for i in range(13))]
         depth = 0.03 if s < 3.9 else 0.006
-        ring = curve + [(out - 0.004, low - depth), (min(0.20, out - 0.1), low - depth), (min(0.20, out - 0.1), z)]
+        inner = min(0.36 if s < 3.85 else 0.20, out - 0.1)  # clear of the cockpit
+        floor = low - depth
+        if 1.75 < s < 2.50:  # stay above the roof of the wheel well, 25 mm under the wing skin
+            depth = 0.012
+            floor = wing_top(max(inner, 0.30), s) - depth
+        ring = curve + [(out - 0.004, low - depth), (inner, floor), (inner, z)]
         rows.append([(side * a, y, b) for a, b in ring + ring[:1]])
     part.solid(rows, side < 0, lambda i, j: "SkinLower" if 12 <= j <= 14 else None)
     return part

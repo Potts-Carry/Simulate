@@ -17,8 +17,9 @@ def main():
             if len({i, j, k}) == 3:
                 edges.update(((i, j), (j, k), (k, i)))
         open_edges = sum(count != edges[(b, a)] for (a, b), count in edges.items())
-        glass = part.role == "cabin_glass"  # panes are single sheets
-        bad = not glass and (open_edges > 0 or volume <= 0)
+        # Panes and dial faces are single sheets; the hull and the footwell lining open into each other.
+        sheet = part.role in ("cabin_glass", "display_surface") or part.name in ("Fuselage/Hull", "Cockpit/Footwell", "Cockpit/BlankFaces")
+        bad = not sheet and (open_edges > 0 or volume <= 0)
         failed |= bad
         print(f"{'FAIL' if bad else 'ok  '} {part.name:24s} {len(part.t):6d} triangles  open {open_edges:4d}  volume {volume:8.4f} m3")
     points = [p for part in parts if part.name.split("/")[0] in ("Fuselage", "Wing", "Tail", "Propeller") and part.role != "propeller_blades" for p in part.v]

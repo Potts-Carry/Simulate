@@ -31,14 +31,12 @@ def outward(p):
     return (p[0] / size, 0.0, p[2] / size)
 
 
-HULL = (  # station and angle from the top in degrees
-    ((4.11, 39.0), (4.30, 38.0), (4.49, 36.5), (4.58, 32.0)),  # behind the hood track
-    ((2.46, 58.0), (3.00, 56.0), (3.50, 54.5), (3.95, 56.0), (4.48, 57.0)),  # long joint under the canopy
-    ((4.487, 30.0), (4.487, 60.0), (4.487, 100.0), (4.487, 118.0)),  # frame joint ahead of the star
-    ((2.385, 14.0), (2.385, 32.0), (2.385, 50.0), (2.08, 48.0), (2.08, 28.0), (2.08, 8.0)),  # cover behind the engine
-    ((2.485, 85.6), (2.90, 85.2), (3.33, 84.8), (3.37, 100.0)),  # wing root panel, photo gpn
+HULL = (  # station and angle from the top in degrees; a joint is drawn only where the photographs show it reach another joint
+    ((4.11, 39.0), (4.30, 38.0), (4.487, 36.5)),  # behind the hood track
+    ((4.487, 30.0), (4.487, 60.0), (4.487, 100.0), (4.487, 118.0), (4.487, 180.0)),  # frame joint ahead of the star; carried round the belly, which no photograph shows
+    ((2.385, 14.0), (2.385, 32.0), (2.385, 50.0), (2.08, 48.0), (2.08, 28.0), (2.08, 8.0), (2.385, 14.0)),  # cover behind the engine; its upper edge is ASSUMED
     ((3.24, 43.0), (3.40, 43.0), (3.40, 50.0), (3.24, 50.0), (3.24, 43.0)),  # hand hold cover
-    ((1.51, 101.0), (1.60, 102.0), (1.79, 104.0)),  # lower joint of the fixed ring
+    ((1.43, 100.3), (1.51, 101.0), (1.60, 102.0), (1.808, 104.2)),  # lower joint of the fixed ring, cowl flaps to slot
 )
 FIN = (  # station and height, photos langley and gpn within 15 mm
     ((7.915, 1.676), (7.945, 1.459), (7.703, 1.112), (7.369, 0.571), (7.385, 0.470)),
@@ -89,20 +87,14 @@ def fin_lines(side):
     return {"Tail/Fin": out}
 
 
-UNDER = (  # x and station on the wing underside, photo sep4
-    ((1.40, 2.60), (1.38, 3.13), (1.39, 3.32)), ((1.41, 2.55), (2.03, 2.53)), ((2.70, 2.74), (2.70, 3.04)),
-)
 HINGES = (2.78, 4.03, 5.27)  # aileron brackets, photo sep4
 
 
 def wing_lines(side):
-    """Joints and covers under the wing."""
+    """Round cover under the wing. Photo sep4 also shows joints there, but not where they end, so they are left out."""
     out = []
     low = lambda x, s: (side * x, ORIGIN_S - s, under(x, s))
-    down = lambda p: (-side * DIHEDRAL * -1, 0.0, -1.0)
-    for path in UNDER:
-        for a, b in zip(path, path[1:]):
-            out += bands([low(*p) for p in dense((a, b), 0.05)], down)
+    down = lambda p: (side * DIHEDRAL, 0.0, -1.0)
     oval = [low(1.87 + 0.050 * math.sin(a), 3.14 + 0.085 * math.cos(a)) for a in (2 * math.pi * (i % 24) / 24 for i in range(25))]
     return {f"Wing/{'Right' if side > 0 else 'Left'}Panel": out + bands(oval, down)}
 

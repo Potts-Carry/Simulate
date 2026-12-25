@@ -4,6 +4,11 @@
   "name": "Mitsubishi A6M2 Zero",
   "version": "0.1.0",
   "kind": "FixedWing",
+  "instrument_pack": {
+    "id": "ijn-1941-fighter",
+    "version": "0.1.0",
+    "manifest_sha256": "94dd7dd7c029a34018cc0f5137710e91d1d6ef9cb59e4cb8bd13a81ba0126249"
+  },
   "assets": {
     "Liveries/catalog.json": {
       "sha256": "b667db783afdfcb8a759236380ffab5ec4566ccecc4a7c6d70c82dd910f42ec5",
@@ -22,7 +27,7 @@
       "size_bytes": 518
     },
     "fdm/a6m2.xml": {
-      "sha256": "8f652bf4bbce5cd298d43a9fc621e652e6e6e24f2d50dafe617b5b1881d28f89",
+      "sha256": "0bb3f9cbf1358782614f41fa31d93e2859afeaf5c59e6b61f17912534b54981b",
       "size_bytes": 38275
     },
     "geometry/landmarks.json": {
@@ -42,8 +47,8 @@
       "size_bytes": 4073
     },
     "usd/a6m2_airframe.usda": {
-      "sha256": "75a9f1108cd878a6a8a5fbd26fb29bc44771601b698c030cb8f6d13165ae4b2a",
-      "size_bytes": 9675050
+      "sha256": "ccec9506d396d68b2859850e8e3c785b20204b7bf9a60aaa2794b5fe4f45fa7b",
+      "size_bytes": 9532671
     },
     "usd/a6m2_captured.usda": {
       "sha256": "4f15e782d520d6f94abcd52aedc7b1676cfeb58eebc2b68ac7f4994238438c7c",
@@ -54,8 +59,8 @@
       "size_bytes": 1158610
     },
     "views/cameras.json": {
-      "sha256": "63383ed25cd7070511a3a53b8b8d891089c27851a6a1b244e444f442eeb00e58",
-      "size_bytes": 2824
+      "sha256": "8b874e47e8c309283091399084c3aaa891f2051bf9dfaf484828c54873271859",
+      "size_bytes": 3303
     }
   },
   "components": [

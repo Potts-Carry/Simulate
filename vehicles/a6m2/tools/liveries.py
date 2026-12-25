@@ -136,7 +136,7 @@ def entry(key, name, unit, upper, lower, upper_rgb, lower_rgb, accent, code):
 
 
 def views():
-    """External camera views; eyes are forward, right and down in metres."""
+    """Camera views; outside eyes are forward, right and down in metres. The pilot views use the seat eye the simulator gives the aircraft."""
     out = []
     look = lambda key, title, fov, eye, target, **more: out.append({"id": key, "title": title, "fov_y_deg": float(fov), "airframe": "external",
                                                                     "placement": {"kind": "look_at", "eye_frd_m": eye, "target_frd_m": target, **more}})
@@ -148,6 +148,10 @@ def views():
     look("top_down", "Planform", 40, [-1.5, 0.0, -17.0], [-1.5, 0.0, 0.0], up_frd=[1.0, 0.0, 0.0])
     look("canopy", "Canopy Close-up", 34, [-0.7, 4.2, -1.6], [-1.0, 0.0, -0.7])
     look("cowling", "Cowling Close-up", 36, [5.0, -3.4, 0.4], [1.4, 0.0, 0.1])
+    aboard = lambda key, title, fov, pitch: out.append({"id": key, "title": title, "fov_y_deg": float(fov), "airframe": "pilot_eye",
+                                                        "placement": {"kind": "cockpit_look", "yaw_deg": 0.0, "pitch_deg": float(pitch)}})
+    aboard("pilot_eye", "Pilot eye", 65, -10)
+    aboard("cockpit_panel", "Instrument panel", 50, -36)
     return {"schema_version": 1, "views": out}
 
 
