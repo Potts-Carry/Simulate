@@ -17,6 +17,7 @@ use crate::gallery::save_png;
 use crate::sky_rig::SkyFrame;
 use crate::vehicles::FreeFlightVehicle;
 
+mod external_package;
 mod outside_motion;
 mod radar_scopes;
 
