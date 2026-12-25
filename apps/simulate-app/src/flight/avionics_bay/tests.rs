@@ -63,13 +63,16 @@ fn turn_right(flight: &mut Flight, turn_deg: f64) -> f64 {
     selected
 }
 
-fn servos(flight: &Flight) -> ServoShares {
-    let Mode::Free { world, .. } = &flight.mode else {
-        return ServoShares::RELEASED;
-    };
-    let plant = world.session().unwrap().block().plant();
-    let c172 = plant.autopilot_c172().unwrap();
-    c172.chain().board().airframe().servos()
+impl Flight {
+    /// What the servos of the Cessna 172 have of its controls.
+    pub(crate) fn servo_shares(&self) -> ServoShares {
+        let Mode::Free { world, .. } = &self.mode else {
+            return ServoShares::RELEASED;
+        };
+        let plant = world.session().unwrap().block().plant();
+        let c172 = plant.autopilot_c172().unwrap();
+        c172.chain().board().airframe().servos()
+    }
 }
 
 /// The heights the avionics look up are the elevation surface's to the bit, and unknown where
@@ -257,20 +260,28 @@ fn rewinding_takes_the_avionics_and_the_servos_back() {
 fn the_servos_let_go_when_the_avionics_do_or_are_taken_out() {
     let (mut flight, _) = cessna("n642sp");
     fly(&mut flight, 1.0, 0.1);
-    assert_eq!(servos(&flight), ServoShares::RELEASED);
+    assert_eq!(flight.servo_shares(), ServoShares::RELEASED);
     turn_right(&mut flight, 45.0);
     fly(&mut flight, 1.0, 0.1);
-    assert!(servos(&flight).connected());
+    assert!(flight.servo_shares().connected());
     assert!(!set(&mut flight).switch_fault("another", true));
     assert!(set(&mut flight).switch_fault(GYRO, true));
     fly(&mut flight, 1.0, 0.1);
-    assert_eq!(servos(&flight), ServoShares::RELEASED, "without its gyro");
+    assert_eq!(
+        flight.servo_shares(),
+        ServoShares::RELEASED,
+        "without its gyro"
+    );
     set(&mut flight).switch_fault(GYRO, false);
     fly(&mut flight, 1.0, 0.1);
-    assert!(servos(&flight).connected());
+    assert!(flight.servo_shares().connected());
     flight.select_livery("c172s", "n172sp").unwrap();
     fly(&mut flight, 0.1, 0.1);
-    assert_eq!(servos(&flight), ServoShares::RELEASED, "without avionics");
+    assert_eq!(
+        flight.servo_shares(),
+        ServoShares::RELEASED,
+        "without avionics"
+    );
 }
 
 #[test]

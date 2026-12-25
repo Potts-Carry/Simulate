@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use sim_avionics_bay::{InstalledAvionics, RoutePoint};
 use sim_core::ControlInputs;
+use sim_flight_chain::ServoShares;
 use sim_maplibre::{GoogleTilesConfig, SecretString};
 
 use super::*;
@@ -32,7 +33,11 @@ struct Seen {
 
 /// The equipment of N642SP, whose panel and maker are watched.
 fn equipment() -> (Equipment, Seen) {
-    let maker = TwoAxisMaker::for_livery("n642sp");
+    equipment_of(TwoAxisMaker::for_livery("n642sp"))
+}
+
+/// The panel and the sets of `maker`, watched.
+fn equipment_of(maker: TwoAxisMaker) -> (Equipment, Seen) {
     let panel = TwoAxisPanel::default();
     let seen = Seen {
         panel: Rc::clone(&panel.watch),
@@ -67,8 +72,12 @@ fn state(bench: &Bench) -> State {
     TwoAxis::of(bench.avionics().unwrap()).state.clone()
 }
 
+fn set(bench: &mut Bench) -> &mut TwoAxis {
+    TwoAxis::of_mut(bench.avionics_mut().unwrap())
+}
+
 fn on_panel(bench: &Bench) -> Vec<String> {
-    let route = bench.avionics().unwrap().route();
+    let route = bench.avionics().unwrap().route().unwrap();
     route.into_iter().map(|point| point.ident).collect()
 }
 
@@ -85,7 +94,7 @@ fn a_change_of_the_route_on_one_reaches_the_other() {
     assert_eq!(on_panel(&bench), ["KDOV", "ENO", "KPHL"]);
 
     let set = TwoAxis::of_mut(bench.avionics_mut().unwrap());
-    let mut route = set.route();
+    let mut route = set.route().unwrap();
     route.remove(1);
     set.use_route(&route);
     bench.attend();
@@ -180,6 +189,79 @@ fn one_autopilot_flies_at_a_time() {
     bench.engage_on_tablet();
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     assert!(bench.tablet_flies());
+}
+
+#[test]
+fn a_set_that_does_not_engage_leaves_the_aircraft_to_the_pilot() {
+    let (mut bench, _) = bench();
+    bench.fly(1.0, FRAME_S, CRUISE).unwrap();
+    bench.enter_on_tablet(&["ENO", "KPHL"]);
+    set(&mut bench).state.testing = true;
+    bench.engage_on_tablet();
+    bench.fly(4.0 * FRAME_S, FRAME_S, CRUISE).unwrap();
+    assert!(!bench.tablet_flies() && !state(&bench).flying);
+    assert_eq!(bench.flight.servo_shares(), ServoShares::RELEASED);
+    assert_eq!(
+        state(&bench).handed_over,
+        1,
+        "it is not asked in every frame"
+    );
+    assert_eq!(
+        bench.tablet.status_banner,
+        "AUTOPILOT DID NOT ENGAGE ON THE PANEL: YOU FLY"
+    );
+
+    // The pilot asks again once it has tested itself.
+    set(&mut bench).state.testing = false;
+    bench.engage_on_tablet();
+    bench.fly(4.0 * FRAME_S, FRAME_S, CRUISE).unwrap();
+    assert!(!bench.tablet_flies() && state(&bench).flying);
+    assert!(bench.flight.servo_shares().connected());
+    assert_eq!(
+        bench.tablet.status_banner,
+        "AUTOPILOT ON THE PANEL FLIES THE ROUTE"
+    );
+}
+
+#[test]
+fn the_banner_names_no_route_where_the_tablet_has_none() {
+    for in_the_set in [&[][..], &["KPHL"]] {
+        let (mut bench, _) = bench();
+        bench.enter_on_tablet(in_the_set);
+        bench.fly(1.0, FRAME_S, CRUISE).unwrap();
+        bench.enter_on_tablet(&[]);
+        bench.engage_on_tablet();
+        bench.attend();
+        assert!(state(&bench).flying);
+        assert_eq!(on_panel(&bench), in_the_set);
+        assert_eq!(bench.tablet.status_banner, "AUTOPILOT IS ON THE PANEL");
+    }
+}
+
+#[test]
+fn a_set_without_routes_leaves_the_tablet_its_own() {
+    let maker = TwoAxisMaker::for_livery("n642sp").without_routes();
+    let mut bench = Bench::new(equipment_of(maker).0).unwrap();
+    bench.enter_on_tablet(&["ENO", "KPHL"]);
+    bench.tablet.progress.to_fix = Some(1);
+    bench.fly(1.0, FRAME_S, CRUISE).unwrap();
+    bench.engage_on_tablet();
+    bench.fly(4.0 * FRAME_S, FRAME_S, CRUISE).unwrap();
+    follow_active_point(&bench.flight, &mut bench.tablet);
+    assert!(!bench.tablet_flies() && state(&bench).flying);
+    assert_eq!(bench.tablet.status_banner, "AUTOPILOT IS ON THE PANEL");
+    assert_eq!(bench.tablet_route(), ["ENO", "KPHL"]);
+    assert_eq!(bench.tablet.progress.to_fix, Some(1));
+    let set = state(&bench);
+    assert!(
+        set.offered.is_empty() && set.route.is_empty(),
+        "none offered"
+    );
+
+    // The same once the tablet has none: there is nothing to follow in the set either.
+    bench.enter_on_tablet(&[]);
+    follow_active_point(&bench.flight, &mut bench.tablet);
+    assert_eq!(bench.tablet.progress.to_fix, Some(1));
 }
 
 #[test]

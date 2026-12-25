@@ -3,8 +3,8 @@
 //! nothing of the aircraft unless a test has them ask.
 
 use sim_avionics_bay::{
-    Asks, AvionicsMaker, AxisDemand, InstalledAvionics, PanelKey, PowerOn, Readings, RoutePoint,
-    ServoDemand, ServoReport, Signal, Tail, Wanted,
+    Asks, AvionicsMaker, AxisDemand, InstalledAvionics, PanelKey, PowerOn, Readings, ServoDemand,
+    ServoReport, Signal, Tail, Wanted,
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan, VehicleState};
 
@@ -174,17 +174,9 @@ impl InstalledAvionics for Steady {
         Box::new(self.clone())
     }
 
-    fn route(&self) -> Vec<RoutePoint> {
-        Vec::new()
+    fn take_autopilot(&mut self) -> bool {
+        false
     }
-
-    fn offer_route(&mut self, _points: &[RoutePoint]) {}
-
-    fn active_point(&self) -> Option<usize> {
-        None
-    }
-
-    fn take_autopilot(&mut self) {}
 
     fn press(&mut self, _key: PanelKey) {}
 }

@@ -31,21 +31,30 @@ pub trait InstalledAvionics: Any {
     /// that one is switched off in its turn.
     fn switch_off(&mut self) {}
 
-    /// The points of the route in use, the first flown first. The rest of the simulator
-    /// follows every change of it.
-    fn route(&self) -> Vec<RoutePoint>;
+    /// The points of the route in use, the first flown first, and no points while none is
+    /// entered. The rest of the simulator follows every change of it. `None` in a set that
+    /// has no routes at all, which does not change while it has power.
+    fn route(&self) -> Option<Vec<RoutePoint>> {
+        None
+    }
 
     /// The route through `points` is offered from outside, in place of one offered before.
     /// The set may take it into use at once, or ask its crew first; until then
-    /// [`route`](Self::route) stays as it is. Without points nothing is offered any more.
-    fn offer_route(&mut self, points: &[RoutePoint]);
+    /// [`route`](Self::route) stays as it is. Without points nothing is offered any more. A
+    /// set without routes is offered none.
+    fn offer_route(&mut self, _points: &[RoutePoint]) {}
 
     /// The point of the route in use the set flies to, counted from zero.
-    fn active_point(&self) -> Option<usize>;
+    fn active_point(&self) -> Option<usize> {
+        None
+    }
 
-    /// Flies on with the set's own autopilot, along the route in use if there is one. Until
-    /// now another autopilot was flying.
-    fn take_autopilot(&mut self);
+    /// Another autopilot was flying and has let go: the set's own is to fly on, along the
+    /// route in use if there is one. Returns whether the set's autopilot is engaged now; that
+    /// it was asked or its key pressed is not enough. After `false` nobody but the pilot
+    /// flies, and the pilot is told so.
+    #[must_use]
+    fn take_autopilot(&mut self) -> bool;
 
     /// Does what a key of the keyboard stands for on the set.
     fn press(&mut self, key: PanelKey);
