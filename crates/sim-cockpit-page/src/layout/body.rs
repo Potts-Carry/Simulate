@@ -36,7 +36,7 @@ pub(super) struct Body {
 /// The names of the places of `control`, or of the marks of its range.
 fn names_of(control: &Control) -> Vec<String> {
     match &control.travel {
-        Travel::Fixed => Vec::new(),
+        Travel::Fixed | Travel::Endless => Vec::new(),
         Travel::Detents { places, .. } => {
             places.iter().map(|place| engraved(&place.name)).collect()
         }
@@ -48,7 +48,7 @@ fn names_of(control: &Control) -> Vec<String> {
 fn resting(control: &Control) -> usize {
     match &control.travel {
         Travel::Detents { places, .. } => places.iter().filter(|place| !place.springs_back).count(),
-        Travel::Fixed | Travel::Range { .. } => 0,
+        Travel::Fixed | Travel::Range { .. } | Travel::Endless => 0,
     }
 }
 
@@ -287,7 +287,7 @@ impl Body {
             Travel::Range {
                 least, most, marks, ..
             } => ((*least, *most), marks.as_slice()),
-            Travel::Fixed | Travel::Detents { .. } => ((0.0, 1.0), [].as_slice()),
+            Travel::Fixed | Travel::Detents { .. } | Travel::Endless => ((0.0, 1.0), [].as_slice()),
         };
         let wide = widest(&names_of(control), 1);
         let beside_width = if marks.is_empty() { 0.0 } else { wide + 3.0 };

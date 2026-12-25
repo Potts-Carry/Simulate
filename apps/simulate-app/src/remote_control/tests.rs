@@ -1,5 +1,5 @@
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpStream, UdpSocket};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use super::safety::{
     AuthorityState, MAX_REMOTE_CLIMB_SPEED_M_S, MAX_REMOTE_HORIZ_SPEED_M_S,
     MAX_REMOTE_YAW_RATE_RAD_S, RemoteActionOutput, RemoteSafety,
 };
-use super::server::RemoteControlServer;
+use super::server::{RemoteControlServer, wait_on_client};
 use crate::controls::{
     GIMBAL_MAX_PITCH_RATE_RPS, GIMBAL_MAX_YAW_RATE_RPS, GIMBAL_PAN_LIMIT_RAD, GIMBAL_TILT_MAX_RAD,
     GIMBAL_TILT_MIN_RAD, X500CameraMode,
@@ -214,6 +214,24 @@ fn safety_enforces_operator_takeover_and_link_loss_neutral_handover() {
     );
 }
 
+fn telemetry() -> RemoteTelemetry {
+    RemoteTelemetry {
+        sim_time_s: 12.5,
+        armed: true,
+        authority: "remote".to_owned(),
+        lat_deg: 39.1,
+        lon_deg: -75.5,
+        alt_m: 120.0,
+        vel_ned_m_s: [1.0, 2.0, -0.5],
+        heading_rad: 0.25,
+        gimbal_pan_rad: 0.3,
+        gimbal_tilt_rad: -0.2,
+        gimbal_zoom_detent: 1,
+        gimbal_zoom_factor: 2.0,
+        camera_mode: "gimbal".to_owned(),
+    }
+}
+
 #[test]
 fn tcp_and_udp_server_round_trip_commands_and_telemetry() {
     let server = RemoteControlServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -250,22 +268,7 @@ fn tcp_and_udp_server_round_trip_commands_and_telemetry() {
     assert!(got.contains(&RemoteCommand::CameraZoomIn));
     assert!(got.contains(&RemoteCommand::GimbalRecenter));
 
-    let sample = RemoteTelemetry {
-        sim_time_s: 12.5,
-        armed: true,
-        authority: "remote".to_owned(),
-        lat_deg: 39.1,
-        lon_deg: -75.5,
-        alt_m: 120.0,
-        vel_ned_m_s: [1.0, 2.0, -0.5],
-        heading_rad: 0.25,
-        gimbal_pan_rad: 0.3,
-        gimbal_tilt_rad: -0.2,
-        gimbal_zoom_detent: 1,
-        gimbal_zoom_factor: 2.0,
-        camera_mode: "gimbal".to_owned(),
-    };
-    server.broadcast_telemetry(&sample);
+    server.broadcast_telemetry(&telemetry());
 
     let mut line = String::new();
     let mut reader = BufReader::new(tcp_client);
@@ -273,4 +276,40 @@ fn tcp_and_udp_server_round_trip_commands_and_telemetry() {
     assert!(n > 0);
     assert!(line.contains("\"authority\":\"remote\""), "{line}");
     assert!(line.contains("\"gimbal_zoom_factor\":2.0"), "{line}");
+}
+
+/// A reader that does not wait keeps a processor core busy for each client.
+#[test]
+fn a_look_for_commands_waits_while_the_client_sends_none() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (mut stream, _) = listener.accept().unwrap();
+    // As Windows hands over a stream from the non-blocking listener of the server.
+    stream.set_nonblocking(true).unwrap();
+    wait_on_client(&stream).unwrap();
+    let start = Instant::now();
+    assert!(stream.read(&mut [0; 8]).is_err());
+    let waited = start.elapsed();
+    assert!(waited > Duration::from_millis(50), "{waited:?}");
+    drop(client);
+}
+
+#[test]
+fn a_udp_client_that_goes_does_not_stop_the_commands_of_the_next() {
+    let server = RemoteControlServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for command in [RemoteCommand::Engage, RemoteCommand::Release] {
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let line = command.to_json_line();
+        client.send_to(line.as_bytes(), server.udp_addr()).unwrap();
+        while !server.drain_commands().contains(&command) {
+            assert!(Instant::now() < deadline, "{command:?} did not arrive");
+            thread::sleep(Duration::from_millis(5));
+        }
+        drop(client);
+        for _ in 0..5 {
+            server.broadcast_telemetry(&telemetry());
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
 }

@@ -247,7 +247,7 @@ impl Flight {
                 .fitted()
                 .and_then(|fitted| fitted.cockpit().control(id))
                 .is_some_and(|control| control.is_held(Place::Detent(place))),
-            ControlWork::To(_) | ControlWork::Release => false,
+            ControlWork::To(_) | ControlWork::Turn(_) | ControlWork::Release => false,
             ControlWork::Guard { .. } => return,
         };
         if holds {

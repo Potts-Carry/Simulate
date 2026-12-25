@@ -81,7 +81,7 @@ fn marks_fault(least: f64, most: f64, marks: &[Mark]) -> Option<&'static str> {
 
 fn travel_fault(travel: &Travel) -> Option<&'static str> {
     match travel {
-        Travel::Fixed => None,
+        Travel::Fixed | Travel::Endless => None,
         Travel::Detents { places, rest } => {
             if places.is_empty() || places.len() > MOST_PLACES {
                 return Some("it has no places, or more than can be counted");
@@ -119,6 +119,9 @@ fn control_fault(control: &Control) -> Option<&'static str> {
         && !line.is_finite()
     {
         return Some("the line its guard keeps is not finite");
+    }
+    if matches!(guard.keeps, Keeps::Crossing(_)) && matches!(control.travel, Travel::Endless) {
+        return Some("its guard keeps a line and it turns without an end");
     }
     if guard.shuts_to_rest && !matches!(control.travel, Travel::Detents { .. }) {
         return Some("its guard shuts to a rest and it has no detents");

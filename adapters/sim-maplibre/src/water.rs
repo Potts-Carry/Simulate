@@ -23,7 +23,7 @@ use maplibre::{
 };
 use sim_geo::{Geodetic, LocalFrame};
 
-use crate::{ConformalFrameStamp, GOOGLE_3DTILES_PASS, USD_AIRCRAFT_PASS};
+use crate::{CockpitDeviceTier, ConformalFrameStamp, GOOGLE_3DTILES_PASS, USD_AIRCRAFT_PASS};
 
 mod gpu;
 mod level;
@@ -286,14 +286,21 @@ pub(crate) struct WaterCutoutSlots {
 pub(crate) struct OsmWaterPlugin {
     manager: SharedWaterManager,
     slots: SharedWaterSlotFrames,
+    warm: bool,
 }
 
 impl OsmWaterPlugin {
     /// Creates the plugin backed by the shared water manager and OTW slot frame state.
-    pub(crate) fn new(manager: &SharedWaterManager, slots: &SharedWaterSlotFrames) -> Self {
+    /// A desktop builds its pipelines with the first frame.
+    pub(crate) fn new(
+        manager: &SharedWaterManager,
+        slots: &SharedWaterSlotFrames,
+        tier: CockpitDeviceTier,
+    ) -> Self {
         Self {
             manager: Rc::clone(manager),
             slots: Rc::clone(slots),
+            warm: tier == CockpitDeviceTier::Desktop,
         }
     }
 }
@@ -310,7 +317,11 @@ impl Plugin<HeadlessEnvironment> for OsmWaterPlugin {
         world.resources.insert(WaterCutoutSlots::default());
         let manager = Rc::clone(&self.manager);
         let slots = Rc::clone(&self.slots);
+        let warm = self.warm;
         schedule.add_system_to_stage(RenderStageLabel::Prepare, move |ctx: &mut _| {
+            if warm {
+                mirror::warm(ctx);
+            }
             gpu::prepare(ctx, &manager, &slots);
             Ok(())
         })?;

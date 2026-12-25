@@ -459,8 +459,7 @@
    "quantity shown by five panel dials and two console gauges",
    "headphone and oxygen gear, bomb levers, pipes, wiring, lamps and placards",
    "harness",
-   "stencils and Japanese lettering on the dials",
-   "the altimeter's hand: the shared altimeter turns at another rate, so only the printed scale is drawn"
+   "stencils and Japanese lettering on the dials"
   ],
   "loader_changes_needed": [
    "A cockpit light table (.light) can only be made with the shared generator, and the package cannot name one"

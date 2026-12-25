@@ -13,6 +13,8 @@ use crate::view::CockpitView;
 
 /// Half of the way a dial or a knob turns from one end to the other, radians.
 const HALF_TURN: f32 = 0.75 * PI;
+/// How many steps a knob without ends is drawn to turn once round in.
+const STEPS_ROUND: i32 = 24;
 
 /// What the page marks a control with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -27,7 +29,7 @@ pub(crate) struct Marked {
 fn detent(standing: Standing) -> Option<usize> {
     match standing.at {
         Place::Detent(place) => Some(usize::from(place)),
-        Place::At(_) | Place::Fixed => None,
+        Place::At(_) | Place::Turned(_) | Place::Fixed => None,
     }
 }
 
@@ -273,7 +275,7 @@ fn mark(control: &Control, value: f64) -> Option<usize> {
         Travel::Range { marks, .. } => marks
             .iter()
             .position(|mark| (value - mark.at).abs() <= mark.catch),
-        Travel::Detents { .. } | Travel::Fixed => None,
+        Travel::Detents { .. } | Travel::Endless | Travel::Fixed => None,
     }
 }
 
@@ -284,7 +286,27 @@ fn value_text(pen: &mut Pen, cell: &Cell, (value, (least, most), unit): (f64, (f
     }
 }
 
+/// A knob without ends: a whole ring around it, and a pointer that goes round and round.
+fn endless(pen: &mut Pen, cell: &Cell, steps: i32) {
+    let centre = cell.face.centre();
+    ends(pen, cell, true);
+    pen.bow((centre, 5.2), (-FRAC_PI_2, TAU), EDGE, 2.0 * THIN);
+    let turned = steps.rem_euclid(STEPS_ROUND) as f32 / STEPS_ROUND as f32 * TAU;
+    head(pen, centre, turned);
+}
+
+/// The head of a knob that is turned to `turned`, with its pointer.
+fn head(pen: &mut Pen, centre: [f32; 2], turned: f32) {
+    pen.disc(centre, 4.2, Some(PART), Some((EDGE, THIN)));
+    let pointer = [around(centre, 1.4, turned), around(centre, 3.8, turned)];
+    pen.path(&pointer, BRIGHT, 4.0 * THIN);
+}
+
 fn knob(pen: &mut Pen, cell: &Cell, control: &Control, standing: Standing) {
+    if let Place::Turned(steps) = standing.at {
+        endless(pen, cell, steps);
+        return;
+    }
     let Some(read) = ranged(control, standing) else {
         return;
     };
@@ -310,10 +332,7 @@ fn knob(pen: &mut Pen, cell: &Cell, control: &Control, standing: Standing) {
             pen.path(&ends, METAL, 2.0 * THIN);
         }
     }
-    pen.disc(centre, 4.2, Some(PART), Some((EDGE, THIN)));
-    let turned = angle(value);
-    let pointer = [around(centre, 1.4, turned), around(centre, 3.8, turned)];
-    pen.path(&pointer, BRIGHT, 4.0 * THIN);
+    head(pen, centre, angle(value));
     value_text(pen, cell, read);
     names(pen, cell, control, mark(control, value), Align::Centre);
 }
@@ -376,7 +395,7 @@ fn rolled(pen: &mut Pen, slot: Rect, y: f32) {
 fn cap(pen: &mut Pen, cell: &Cell, control: &Control, now: Option<usize>) {
     let rest = match &control.travel {
         Travel::Detents { rest, .. } => usize::from(*rest),
-        Travel::Fixed | Travel::Range { .. } => 0,
+        Travel::Fixed | Travel::Range { .. } | Travel::Endless => 0,
     };
     let pushed = now.is_some_and(|now| now != rest);
     pen.boxed(cell.face, Some(HOLLOW), Some((EDGE, THIN)));

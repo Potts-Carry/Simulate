@@ -38,7 +38,10 @@ impl LimitedDevice {
             .or_worse_values_from(&adapter.limits());
         // maplibre times its terrain drapes with timestamp queries; without them it
         // assumes a mobile GPU's cost per drape and re-bakes fewer while the view moves.
-        let required_features = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        // It also keeps depth as floating point where the device can; otherwise it falls back
+        // to 24-bit fixed point, too coarse to order distant ground, water and buildings.
+        let required_features = adapter.features()
+            & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::DEPTH32FLOAT_STENCIL8);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("simulate device"),
