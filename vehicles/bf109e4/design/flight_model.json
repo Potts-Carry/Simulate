@@ -314,7 +314,52 @@
    "source": "rm2361",
    "note": "FAILS. The model applies the aileron at once; the RAE pilot could not, and the report says its times are of comparative value only. To explain it all, the aileron would have to go on over more than 5 s. Twist of the wing under aileron load is not modelled, because no figure was found, and no factor was fitted to hide it."
   },
-  "row that fails, climb at 1,500 m": "+342 ft/min against a tolerance of 262. The climb was not fitted. The specification gives neither the power nor the radiator setting. The model climbs with closed radiator flaps at 1.30 ata; open flaps would slow it. No sourced cause was established, so nothing was changed.",
+  "climb times from sea level, minutes": [
+   {
+    "to": "1000 m",
+    "model": 0.91,
+    "printed": 1.0,
+    "makers_curve_read_by_eye": 0.85,
+    "difference_pct": -8.8
+   },
+   {
+    "to": "2000 m",
+    "model": 1.83,
+    "printed": 1.9,
+    "makers_curve_read_by_eye": 1.7,
+    "difference_pct": -3.5
+   },
+   {
+    "to": "3000 m",
+    "model": 2.81,
+    "printed": 3.0,
+    "makers_curve_read_by_eye": 2.65,
+    "difference_pct": -6.3
+   },
+   {
+    "to": "4000 m",
+    "model": 3.84,
+    "printed": 3.8,
+    "makers_curve_read_by_eye": 3.7,
+    "difference_pct": 1.1
+   },
+   {
+    "to": "5000 m",
+    "model": 4.98,
+    "printed": 4.9,
+    "makers_curve_read_by_eye": 4.9,
+    "difference_pct": 1.5
+   },
+   {
+    "to": "6000 m",
+    "model": 6.31,
+    "printed": 6.3,
+    "makers_curve_read_by_eye": 6.25,
+    "difference_pct": 0.1
+   }
+  ],
+  "row that fails, climb time to 1,000 m": "-8.8 % against the maker's own 8 %. The print gives 1.0 min to one decimal; the maker's curve beside it reads about 0.85, and the model lies between the two.",
+  "row that fails, climb at 1,500 m": "+342 ft/min against a tolerance of 262. The climb was not fitted. The specification gives neither the power nor the radiator setting. The model climbs with closed radiator flaps at 1.30 ata; open flaps would slow it. No sourced cause was established, so nothing was changed. The time to 3,000 m, from which this rate was derived, does pass.",
   "row that fails, level speed at 6 km": "+14.5 kt against a tolerance of 13.5; 7 km reads +12.9 and passes. A likely reason is the engine: the specification belongs to an earlier one that gives its best power at 3.7 km, while the DB 601 A-1 modelled here holds 1.30 ata to 4.5 km, and higher with the ram of level flight. This was not tested with a model of the earlier engine.",
   "level speed near the limit": "-13.4 kt at sea level, just inside 13.5. One drag figure serves all eight rows, so the model is slow low down and fast high up.",
   "full throttle rows": "flown at 97 % throttle, because above 98 % the one-minute 1.40 ata opens"

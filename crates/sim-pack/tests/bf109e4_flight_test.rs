@@ -34,7 +34,11 @@ fn card_rows(report: &CalibrationReport) -> Vec<(String, f64, bool)> {
         );
         (name, r.residual_ktas, r.passed)
     });
-    stalls.chain(climbs).chain(cruises).collect()
+    let times = report
+        .climb_times
+        .iter()
+        .map(|r| (r.label.clone(), r.residual_pct, r.passed));
+    stalls.chain(climbs).chain(times).chain(cruises).collect()
 }
 
 /// Every instrument builds its mechanism, sits on the panel and has a row in the source notes.
@@ -80,8 +84,9 @@ fn bf109e4_card_matches_the_validation_record() -> TestResult {
         let recorded = record["row_residuals"][name.as_str()]
             .as_f64()
             .ok_or_else(|| format!("no recorded residual for {name}"))?;
-        // Feet per minute for climbs, knots for the rest.
-        let slack = if name.starts_with("climb") { 10.0 } else { 0.5 };
+        // Percent for climb times, feet per minute for climb rates, knots for the rest.
+        let rate = name.starts_with("climb") && !name.starts_with("climb time");
+        let slack = if rate { 10.0 } else { 0.5 };
         assert!(
             (residual - recorded).abs() <= slack,
             "{name}: residual {residual:.1}, recorded {recorded:.1}\n{md}"
