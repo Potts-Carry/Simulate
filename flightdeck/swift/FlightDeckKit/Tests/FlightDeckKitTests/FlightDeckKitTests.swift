@@ -1126,6 +1126,10 @@ struct FlightDeckKitTests {
         )
         #expect(ffRes.succeeded)
         #expect(controller.flightPlanWaypoints.map(\.ident) == ["KISP", "BDR", "KHFD"])
+        #expect(ffRes.message.hasSuffix("Cruise N0110 A070."))
+        #expect(controller.plannedCruiseKtas == 110)
+        #expect(controller.plannedCruiseAltitudeFt == 7000)
+        #expect(controller.authoritativePlanRecord?.plan.cruisingLevel.icaoString == "A070")
         let launchUrl = try #require(
             FlightPlanExchange.foreFlightLaunchURL(
                 waypoints: controller.flightPlanWaypoints,
