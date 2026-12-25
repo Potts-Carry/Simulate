@@ -11,7 +11,7 @@ use crate::lifecycle::{FiledPlanMeta, FilingState};
 use crate::plan::changes::{route_changes, unsent_changes};
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
 
-pub use atc_amendment::{ParsedAtcAmendment, parse_atc_amendment_clipboard};
+pub use atc_amendment::{FiledFlight, ParsedAtcAmendment, read_atc_amendment};
 
 /// Provenance of a [`StandbyPlanSlot`] attached to a [`FlightPlanRecord`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

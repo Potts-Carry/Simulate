@@ -2,8 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::clearance::route::{cleared_route, elements, words};
-use crate::clearance::{ClearanceError, ClearanceLimit, DepartureClearance};
+use crate::clearance::route::{elements, words};
+use crate::clearance::{ClearanceError, ClearanceLimit, DepartureClearance, HeldClearance};
 use crate::icao::{AerodromeLocation, CruisingLevel, FlightRules};
 use crate::lifecycle::FilingState;
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
@@ -137,16 +137,13 @@ impl ClearanceFlight {
         self.callsign == other.callsign && self.departure == other.departure
     }
 
-    /// Lists what has changed since `clearance` was received for `issued_for`.
+    /// Lists what has changed since the clearance `held` was received.
     ///
     /// An edit that brings the plan to what was cleared is not a disagreement, so swapping the
     /// cleared route in from standby does not flag the clearance it came from.
     #[must_use]
-    pub fn changes_since(
-        &self,
-        issued_for: &Self,
-        clearance: &DepartureClearance,
-    ) -> Vec<PlanChange> {
+    pub fn changes_since(&self, held: &HeldClearance) -> Vec<PlanChange> {
+        let (issued_for, clearance) = (&held.issued_for, &held.clearance);
         let edited_away =
             |now_as_issued: bool, now_as_cleared: bool| !now_as_issued && !now_as_cleared;
         let route = elements(&self.plan.route);
@@ -182,7 +179,7 @@ impl ClearanceFlight {
                 PlanChange::Route,
                 edited_away(
                     route == elements(&issued_for.plan.route),
-                    route == elements(&cleared_route(clearance, issued_for)),
+                    route == elements(&held.route.text),
                 ),
             ),
             (

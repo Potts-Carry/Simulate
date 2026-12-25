@@ -755,34 +755,26 @@ public enum FplBridge {
         return try decodeJSON(ExchangeCommentMetadataDto.self, from: data)
     }
 
-    /// Parses a pasted PDC or ATC route amendment string via Rust `icao_fpl::parse_atc_amendment_clipboard`.
-    public static func parseAtcAmendment(
-        raw: String,
-        activeDeparture: String? = nil,
-        activeDestination: String? = nil
-    ) -> ParsedAtcAmendment? {
-        let rawBytes = Array(raw.utf8)
-        let depBytes = Array((activeDeparture ?? "").utf8)
-        let destBytes = Array((activeDestination ?? "").utf8)
-        guard let data = try? readBuffer({
-            rawBytes.withUnsafeBufferPointer { rBuf in
-                depBytes.withUnsafeBufferPointer { dBuf in
-                    destBytes.withUnsafeBufferPointer { aBuf in
-                        flightdeck_fpl_parse_atc_amendment_json(
-                            rBuf.baseAddress,
-                            rBuf.count,
-                            dBuf.baseAddress,
-                            dBuf.count,
-                            aBuf.baseAddress,
-                            aBuf.count
-                        )
+    /// Reads a clearance or route amendment as text against `record`, and returns the plan it gives.
+    /// Throws when the text amends nothing. `airways` lets a route join the filed one along an airway.
+    public static func readAtcAmendment(
+        _ text: String,
+        for record: FlightPlanRecord,
+        airways: CifpProcedureDatabase? = nil
+    ) throws -> AtcAmendmentReading {
+        let recordJson = try encodeString(record)
+        let bytes = Array(text.utf8)
+        // Keeps the database open during the call.
+        let data = try withExtendedLifetime(airways) {
+            try readBuffer {
+                bytes.withUnsafeBufferPointer { text in
+                    recordJson.withCString {
+                        flightdeck_fpl_read_atc_amendment_json(airways?.handle?.raw, text.baseAddress, text.count, $0)
                     }
                 }
             }
-        }) else {
-            return nil
         }
-        return try? decodeJSON(ParsedAtcAmendment.self, from: data)
+        return try decodeJSON(AtcAmendmentReading.self, from: data)
     }
 
     // MARK: - Private C-ABI Buffer Helpers
