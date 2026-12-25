@@ -5,7 +5,7 @@ use sim_rf::{RadarSurface, RfError};
 use sim_spacetime::{TICKS_PER_SECOND, TickSpan};
 
 use super::*;
-use crate::fixtures::{Broken, Rain, Unmapped, WIND_M_S, dry, home, utc};
+use crate::fixtures::{Broken, Rain, Unmapped, WIND_M_S, dry, home, in_the_east, utc};
 
 const FORWARD: DVec3 = DVec3::new(120.0, 0.0, 0.0);
 
@@ -50,6 +50,7 @@ fn scene<'a>(air: &'a dyn AtmosphereField, surface: &'a dyn RadarSurface, s: f64
     RfScene {
         air,
         surface,
+        emitters: &[],
         utc: utc().advanced_by(s),
     }
 }
@@ -238,4 +239,34 @@ fn an_aircraft_that_is_nowhere_is_refused() {
         ..spec()
     };
     assert!(TailRadar::new(odd, 1).is_err());
+}
+
+/// The wave has no one speed, so it covers the rain and says nothing about the wind. The nose
+/// points where the beam tilted forward comes to look straight at the mast.
+#[test]
+fn a_transmitter_blots_out_the_wind_in_its_direction() {
+    let mut radar = radar(1);
+    let air = Rain(|_: &Geodetic| 10.0);
+    let one = [in_the_east(radar.spec().set.frequency_hz, 90.0)];
+    for t in [0.0, 5.95] {
+        let scene = RfScene {
+            emitters: &one,
+            ..scene(&air, &Unmapped, t)
+        };
+        let turned = RadarPlatform {
+            heading_rad: 20.0f64.to_radians(),
+            ..flying(t)
+        };
+        radar.advance(&turned, &own(), scene).unwrap();
+    }
+    let blind = |ray: &&TailRay| {
+        let speeds = ray.gates.iter().filter(|gate| gate.speed_m_s().is_some());
+        speeds.count() < ray.gates.len() / 4
+    };
+    let blinded: Vec<_> = radar.rays().filter(blind).collect();
+    assert!((1..=3).contains(&blinded.len()), "{} rays", blinded.len());
+    for ray in blinded {
+        assert!(ray.direction_ned.y > 0.98, "{}", ray.direction_ned);
+        assert!(ray.gates.iter().all(|gate| gate.dbz().is_some()));
+    }
 }

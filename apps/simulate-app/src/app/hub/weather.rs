@@ -88,6 +88,9 @@ impl FlightApp {
             MenuCommand::TurnRadarKnob(knob, step) => {
                 self.flight.turn_radar_knob(knob, step);
             }
+            MenuCommand::StepJammer(step) => {
+                self.flight.step_jammer(step);
+            }
             _ => return false,
         }
         true

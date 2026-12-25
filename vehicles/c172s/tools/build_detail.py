@@ -6,7 +6,12 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+VEHICLE = Path(__file__).resolve().parents[1]
+# Tools that both Skyhawks share.
+sys.path.append(str(VEHICLE.parent / "tools"))
 
 import airframe_hardware
 import antennas
@@ -20,8 +25,6 @@ import undercarriage
 import wings
 from pxr import Usd, UsdGeom
 from surfaces import Assembly, Mesh
-
-VEHICLE = Path(__file__).resolve().parents[1]
 
 
 def islands(points, faces):

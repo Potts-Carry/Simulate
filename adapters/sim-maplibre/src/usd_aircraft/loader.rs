@@ -4,7 +4,7 @@ use glam::{DMat4, DVec3};
 use openusd::{
     gf, sdf,
     tf::Token,
-    usd::{PrimPredicate, SchemaBase, Stage},
+    usd::{Prim, PrimPredicate, SchemaBase, Stage},
 };
 use openusd_schemas::{
     geom::{self, GprimSchema, MeshSchema, PointBasedSchema, XformCache},
@@ -12,7 +12,8 @@ use openusd_schemas::{
 };
 
 use super::{
-    EmbeddedUsdResolver, PartRole, PbrMaterial, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex,
+    EmbeddedUsdResolver, PartRole, PbrMaterial, Relief, SurfaceDetail, UsdAircraftAsset,
+    UsdMeshPart, UsdMeshVertex,
 };
 use crate::MapAdapterError;
 
@@ -182,20 +183,33 @@ fn decode_mesh_prim(
         custom_hinge_axis,
         needle_channel,
         control_joints: cockpit::joints(prim, role)?,
-        detail: crate::usd_aircraft::SurfaceDetail {
-            grain_pitch_m: prim
-                .attribute("sim:grainPitchM")
-                .get::<f32>()
-                .ok()
-                .flatten()
-                .filter(|p| p.is_finite() && *p > 0.0)
-                .unwrap_or_default(),
-            ..Default::default()
-        },
+        detail: surface_detail(prim)?,
         surface: crate::usd_aircraft::PartSurface::Material,
         vertices,
         indices,
     }))
+}
+
+/// The relief a mesh asks for with `sim:relief`, and the pitch of it or of a plain grain.
+fn surface_detail(prim: &Prim) -> Result<SurfaceDetail, MapAdapterError> {
+    let name = prim.attribute("sim:relief").get::<Token>().ok().flatten();
+    let relief = name.map_or(Ok(Relief::Plain), |name| {
+        Relief::from_token(name.as_str()).ok_or_else(|| MapAdapterError::OpenUsd {
+            detail: format!("unknown sim:relief {name} on {}", prim.path()),
+        })
+    })?;
+    let grain_pitch_m = prim
+        .attribute("sim:grainPitchM")
+        .get::<f32>()
+        .ok()
+        .flatten()
+        .filter(|p| p.is_finite() && *p > 0.0)
+        .unwrap_or_default();
+    Ok(SurfaceDetail {
+        relief,
+        grain_pitch_m,
+        ..Default::default()
+    })
 }
 
 /// Triangles of a `Mesh` or of an implicit gprim (`Cube`, `Sphere`, `Cylinder`, `Cone`,

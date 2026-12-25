@@ -78,7 +78,13 @@ cockpit rather than a later fuel-injected 172S:
   shadow maps. `sim:grainPitchM` supplies physical moulded grain on the painted
   panel, instrument insert, vinyl brow, oatmeal door trim, leather bolsters,
   woven fabric inserts, and control yokes; neutral clay staging clears
-  `sim:grainPitchM` independently of material colour overrides.
+  `sim:grainPitchM` independently of material colour overrides. `sim:relief`
+  gives the bolsters, tweed, belts, carpet and panel a finish of their own.
+- **Padded seats**: the cushions share
+  [`c172_upholstery.py`](../../tools/c172_upholstery.py) with the 172S. Vinyl
+  bolsters and head ends surround a tweed centre in two channels, on the front
+  seats and in both rear places. Their layout and colours are assumed, not
+  taken from photographs of `D-ECJB` or `N53295`.
 - **Scope limits**: Exact historical avionics serial fits for `D-ECJB` (as
   configured in May 1987) and `N53295` (factory 1982 delivery) are represented
   by a standard period Skyhawk II IFR trainer layout. Upholstery weaves,

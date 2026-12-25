@@ -29,11 +29,14 @@ const FULL_GAIN_DEG: [f64; 2] = [3.0, 40.0];
 const CUTOFF_DB_DEG: f64 = 2.0;
 
 /// The question on its way up: 59 dBm less 1 dB of cable into an antenna of 21 dB, and a
-/// transponder that answers -74 dBm at its antenna. Table 5-1 of ATC-42.
+/// transponder that answers -74 dBm at its antenna. Table 5-1 of ATC-42. Its width and the
+/// lead over other transmitters are assumed.
 pub(crate) const INTERROGATION: LinkBudget = LinkBudget {
     frequency_hz: 1.030e9,
     radiated_dbm: 59.0 - 1.0 + 21.0,
     weakest_dbm: -74.0,
+    bandwidth_hz: 6.0e6,
+    lead_db: 10.0,
 };
 
 /// One radar.

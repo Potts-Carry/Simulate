@@ -163,6 +163,34 @@ stations: VORs worldwide, and localizers, glide slopes, DMEs, beacons and
 markers in the United States only. For the display architecture see
 [Avionics](avionics-integration.md).
 
+### Satellite navigation, jamming and passive detection
+
+Over Earth, each aircraft carries a GPS receiver that listens to the 27
+published slots and wide-area augmentation satellites. Other transmitters
+on the air raise its noise floor and degrade or break its fix; recovery
+takes time once the interference clears.
+
+On the hub's Weather tab, `JAMMER AHEAD` places a ground transmitter 3 km
+ahead of the aircraft (`OFF`, `GPS, 0.6 W`, `GPS, 1 KW`, `915 MHZ, 10 W`,
+or `RADAR, 1 KW`). Every receiver on the aircraft responds to transmitters
+in its own band:
+
+- Without GPS, light aeroplanes fall back to dead reckoning from heading,
+  airspeed and the last known wind; the WP-3D coasts on an inertial set
+  that drifts at about one nautical mile an hour; aircraft without either
+  hold their last fix.
+- Without GPS, the X500 keeps altitude and attitude by barometer and gyro,
+  leans by hand under stick control, and descends vertically if told to
+  land or return home.
+- Weather radars paint in-band interference as bright radial strobes and
+  lose wind measurements behind them; the radio altimeter drops its track
+  after its one-second memory; VOR, localizer, glide slope and DME raise
+  their flags.
+- A wideband passive monitor listens without transmitting, reports
+  bearings to active transmitters in range, and triangulates a ground
+  position once the flight crosses a sufficient baseline. A banner warns
+  of GPS or RF interference when detected.
+
 ## Gamepads, joysticks, and yokes
 
 Gamepads and HID devices go through gilrs: OS HID natively, the Gamepad API in

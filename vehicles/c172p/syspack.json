@@ -16,7 +16,7 @@
     "performance/poh_benchmarks.json": { "sha256": "d9134efc8f4410d97e6fda597af73dc201399f1b57a4f3971dbdcd2b48b4878b", "size_bytes": 7349 },
     "usd/c172.usdc": { "sha256": "f5904a4344cc7db3154861c291656384f277644c807c91535f703ea485a32b68", "size_bytes": 295715 },
     "usd/c172p_airframe.usda": { "sha256": "9fcaffd14f258610ab349df1391e863e9ea643940cfae5d756eced3a1552c520", "size_bytes": 9210 },
-    "usd/c172p_detail.usdc": { "sha256": "e5a331933d036f9ded42b73cd9f9c01d4fc5f2efa3df2d07fb0ead73674bae8f", "size_bytes": 3911222 },
+    "usd/c172p_detail.usdc": { "sha256": "bbe4b416fb9ad6654f06d95c43f927887f5ac5766c0bbc4fbb1c2891e6d3d17d", "size_bytes": 4935427 },
     "usd/d_ecjb.usda": { "sha256": "edcb61e6171e99324fe666f1091b9e9530c62ba95fcbaa411702976e5219fde6", "size_bytes": 937 },
     "usd/d_ecjb_livery.json": { "sha256": "3416b4b848ba23920df0ec80963ac5d5ab3cde455bbf386213ce446750424035", "size_bytes": 8157 },
     "usd/d_ecjb_livery.usda": { "sha256": "f8f718d29e27c8ecdee71d7da5020a2211c44a364d774df7bf054e45cab18fd5", "size_bytes": 1628635 },

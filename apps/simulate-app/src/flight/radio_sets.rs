@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use glam::DVec3;
 use sim_core::{SensorExposureEvent, SimInstant, VehicleState};
-use sim_geo::{LocalFrame, ecef_to_geodetic};
+use sim_geo::{BodyEllipsoid, LocalFrame, ecef_to_geodetic};
 use sim_navaids::{Listener, RunwayInUse};
 use sim_radar::{AltimeterSpec, OwnMotion, RadarError, RadarPlatform, RadioAltimeter};
 use sim_rf::{RfScene, SceneryTerrain};
@@ -16,6 +16,9 @@ use sim_spacetime::SimEpoch;
 use sim_weather::WeatherWorld;
 
 use super::Flight;
+use super::passive::PassiveMonitor;
+use super::position_fix::{Fallback, PositionFix};
+use super::transmitters::Transmitters;
 use super::weather_radar::StormRadars;
 use crate::error::AppSimError;
 use crate::host_guidance::radio::Ether;
@@ -40,6 +43,10 @@ pub(super) struct RadioSets {
     pub(super) storm: Option<StormRadars>,
     /// The radio altimeter, on types whose panel has one.
     pub(super) altimeter: Option<RadioAltimeter>,
+    /// The satellite receiver whose fixes the displays show, in an aircraft over the Earth.
+    pub(super) position: Option<PositionFix>,
+    /// The passive RF monitor listening for interfering transmitters.
+    pub(super) passive: Option<PassiveMonitor>,
 }
 
 /// The world the antennas look into.
@@ -47,14 +54,20 @@ pub(super) struct Around<'a> {
     weather: &'a WeatherRig,
     air: Arc<WeatherWorld>,
     surface: &'a WorldSurfaceHandle,
+    transmitters: &'a Transmitters,
 }
 
 impl<'a> Around<'a> {
-    pub(super) fn new(weather: &'a WeatherRig, surface: &'a WorldSurfaceHandle) -> Self {
+    pub(super) fn new(
+        weather: &'a WeatherRig,
+        surface: &'a WorldSurfaceHandle,
+        transmitters: &'a Transmitters,
+    ) -> Self {
         Self {
             weather,
             air: weather.shared().world(),
             surface,
+            transmitters,
         }
     }
 
@@ -65,12 +78,17 @@ impl<'a> Around<'a> {
         exposures: &[SensorExposureEvent],
         epoch: &SimEpoch,
     ) -> Result<(), AppSimError> {
-        if sets.storm.is_none() && sets.altimeter.is_none() {
-            return Ok(());
-        }
         for exposure in exposures {
             let platform = platform(exposure.exposure_at, &exposure.state);
+            let utc = epoch.utc_at(platform.at)?;
             self.seen(platform.at, epoch, |scene| -> Result<(), RadarError> {
+                if let Some(position) = sets.position.as_mut() {
+                    // The satellites go on while the hour of the weather is held.
+                    position.advance(&platform, &exposure.state, RfScene { utc, ..scene })?;
+                }
+                if let Some(passive) = sets.passive.as_mut() {
+                    passive.advance(&platform, RfScene { utc, ..scene })?;
+                }
                 if let Some(radars) = sets.storm.as_mut() {
                     radars.lower_fuselage.advance(&platform, scene)?;
                     radars
@@ -100,6 +118,7 @@ impl<'a> Around<'a> {
         Ok(look(RfScene {
             air: self.air.as_ref(),
             surface: &SceneryTerrain(&*surface),
+            emitters: self.transmitters.on_air(at),
             utc,
         })?)
     }
@@ -168,7 +187,7 @@ impl Flight {
         let sensed = self.onboard_sensors();
         let pressure_pa = (sensed.air_data.as_ref()).and_then(|air| air.value.static_pressure_pa);
         let pressure_altitude_m = pressure_pa.and_then(sim_indicate::pressure_altitude_m);
-        let around = Around::new(&self.weather, self.world_surface());
+        let around = Around::new(&self.weather, self.world_surface(), &self.transmitters);
         around.seen(listener.at, self.sim_epoch(), |scene| {
             hear(Ether {
                 listener,
@@ -187,6 +206,12 @@ impl Flight {
                 let spec = AltimeterSpec::pulsed_a4(WP3D_CG_OVER_WHEELS_M);
                 RadioAltimeter::new(spec, ALTIMETER_SEED)
             })
+            .transpose()?;
+        let earth = self.world().body() == BodyEllipsoid::WGS84;
+        let fallback = self.free_vehicle().filter(|_| earth).and_then(Fallback::of);
+        self.radio.position = fallback.map(PositionFix::new);
+        self.radio.passive = (earth && self.free_vehicle().is_some())
+            .then(PassiveMonitor::new)
             .transpose()?;
         Ok(())
     }

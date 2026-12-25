@@ -173,6 +173,9 @@ def stage_clay(source, dest, manifest):
             grain = prim.GetAttribute("sim:grainPitchM")
             if grain:
                 grain.Set(0.0)
+            relief = prim.GetAttribute("sim:relief")
+            if relief:
+                relief.Set("plain")
             if not prim.IsA(UsdShade.Shader):
                 continue
             opacity = prim.GetAttribute("inputs:opacity").Get()

@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+import c172_upholstery as upholstery
 import canopy
 import numpy as np
 from pxr import UsdGeom
@@ -167,39 +168,15 @@ def door_rails(part, side):
     canopy.section(part("DoorTrim"), jamb)
 
 
-def cushion(part, center, width, depth, height, axes=(X, Y, Z), bolstered=False):
-    """Continuous convex bolstered cushion. The edge welt follows the outer roll."""
-    x, y, z = axes
-    loops = []
-    stations = (
-        (-0.50, 0.80),
-        (-0.46, 0.90),
-        (-0.39, 0.965),
-        (-0.26, 0.995),
-        (-0.08, 1.00),
-        (0.12, 1.00),
-        (0.28, 0.985),
-        (0.38, 0.955),
-        (0.45, 0.905),
-        (0.485, 0.845),
-        (0.50, 0.775),
-    )
-    for v, factor in stations:
-        shape = rounded(width * factor, depth * factor, min(width, depth) * 0.19, 6)
-        # Subtle lateral bolster crown on the occupant-facing surface.
-        crown = np.zeros(len(shape))
-        if bolstered and v > 0.0:
-            edge_u = np.clip(np.abs(shape[:, 0]) / (width * 0.5 * factor + 1e-6), 0.0, 1.0)
-            bolster = np.sin(np.clip((v + 0.1) / 0.6, 0.0, 1.0) * np.pi) * (edge_u**2.4) * 0.011
-            crown = bolster
-        loops.append(
-            center
-            + np.outer(height * v + crown, z)
-            + np.outer(shape[:, 0], x)
-            + np.outer(shape[:, 1], y)
-        )
-    part("Leather").loft(loops)
-    part("Piping").sweep(loops[7], 0.0018, z, 8, True)
+def back_seams(width, height, bolster):
+    """Side bolsters, and a shoulder panel over a split lumbar pad."""
+    low, high, across = -height / 2, height / 2, -0.045
+    return [
+        ((-bolster, low), (-bolster, high)),
+        ((bolster, low), (bolster, high)),
+        ((-bolster, across), (bolster, across)),
+        ((0.0, low), (0.0, across)),
+    ]
 
 
 def rear_belts(part, side, y):
@@ -207,11 +184,12 @@ def rear_belts(part, side, y):
     strap = [
         (side * x, y + dy, z)
         for x, dy, z in (
-            (0.014, -0.19, -0.31),
-            (0.021, -0.154, -0.239),
-            (0.074, -0.148, -0.229),
-            (0.127, -0.145, -0.228),
-            (0.175, -0.141, -0.232),
+            (0.014, -0.200, -0.300),
+            (0.021, -0.158, -0.243),
+            (0.050, -0.132, -0.238),
+            (0.085, -0.118, -0.236),
+            (0.130, -0.112, -0.236),
+            (0.175, -0.108, -0.236),
         )
     ]
     part("Webbing").sweep(strap, 1.0, Z, section=rounded(0.042, 0.006, 0.002, 2))
@@ -232,7 +210,13 @@ def seat_pair(assembly, front):
         ahead = np.cross(upright, X)
         back = np.array([x, y - 0.238, 0.029 if front else -0.034])
         height = 0.648 if front else 0.532
-        cushion(part, back, 0.405 if front else 0.391, height, 0.126, (-X, upright, ahead), bolstered=front)
+        width = 0.405 if front else 0.391
+        bolster = 0.122 if front else 0.118
+        upholstery.padded(
+            part("Leather"), back, width, height, 0.126, (-X, upright, ahead),
+            back_seams(width, height, bolster), bolster if front else None,
+            gap=part("SeamGap"),
+        )
         for dx in (-0.068, 0.068):
             p = back + dx * X + (height * 0.5 - 0.027) * upright
             # Molded plastic headrest guide escutcheon + chrome rod.
@@ -245,19 +229,20 @@ def seat_pair(assembly, front):
             )
             part("Chrome").bar(p, p + 0.106 * upright, 0.0065, 16)
         head = back + (height * 0.5 + 0.088) * upright
-        cushion(part, head, 0.253, 0.133, 0.125, (-X, upright, ahead))
-        # Double vertical and lumbar upholstery seams on the back and seat.
-        for dx in (-0.104, 0.104):
-            p = back + dx * X + 0.063 * ahead
-            part("Piping").bar(p - 0.236 * upright, p + 0.046 * upright, 0.0016, 8)
-        for dz in (-0.105, 0.045):
-            p = back + 0.063 * ahead + dz * upright
-            part("Piping").bar(p - 0.15 * X, p + 0.15 * X, 0.0016, 8)
+        upholstery.padded(part("Leather"), head, 0.253, 0.133, 0.125, (-X, upright, ahead))
         if front:
-            cushion(part, np.array([x, y, -0.324]), 0.410, 0.488, 0.141, bolstered=True)
-        for dx in (-0.104, 0.104):
-            p = np.array([x + dx, y, -0.2535])
-            part("Piping").bar(p - 0.165 * Y, p + 0.143 * Y, 0.0015, 8)
+            # A thigh pad ahead of a split seat pad, between the side bolsters.
+            upholstery.padded(
+                part("Leather"), np.array([x, y, -0.324]), 0.410, 0.488, 0.141,
+                seams=[
+                    ((-0.125, -0.244), (-0.125, 0.244)),
+                    ((0.125, -0.244), (0.125, 0.244)),
+                    ((-0.125, 0.045), (0.125, 0.045)),
+                    ((0.0, -0.244), (0.0, 0.045)),
+                ],
+                bolster=0.125,
+                gap=part("SeamGap"),
+            )
         # Slotted aluminum seat rails, sculpted base frames and adjustment levers.
         for dx in (-0.129, 0.129):
             part("Brushed").box((x + dx, y, -0.468), (0.025, 0.558, 0.017), 0.003, bevel=0.0015)
@@ -290,17 +275,12 @@ def seat_pair(assembly, front):
         else:
             rear_belts(part, side, y)
         # Stowed three-point harness follows the outboard bolster.
-        belt = [
-            (side * (centre + 0.175), y - 0.220, back[2] + height / 2 + 0.015),
-            (side * (centre + 0.166), y - 0.152, -0.026),
-            (side * (centre + 0.19), y - 0.154, -0.186),
-            (side * (centre + 0.198), y - 0.101, -0.362),
-        ]
-        part("Webbing").sweep(belt, 1.0, X, section=rounded(0.038, 0.004, 0.001, 1))
+        belt = upholstery.shoulder_belt(side, centre, y, back, height, ahead, upright)
+        part("Strap").sweep(belt, 1.0, X, section=rounded(0.038, 0.004, 0.001, 1))
         part("Webbing").bar(np.array(belt[0]) - 0.065 * Y - 0.046 * Z, belt[0], 0.009)
         part("Fasteners").box(np.array(belt[0]), (0.043, 0.019, 0.027), 0.004)
-        part("Fasteners").box(np.array(belt[1]) + 0.007 * Y, (0.041, 0.009, 0.032), 0.004)
-        part("Charcoal").box(np.array(belt[1]) + 0.012 * Y, (0.034, 0.006, 0.023), 0.004)
+        part("Fasteners").box(np.array(belt[3]) + 0.007 * Y, (0.041, 0.009, 0.032), 0.004)
+        part("Charcoal").box(np.array(belt[3]) + 0.012 * Y, (0.034, 0.006, 0.023), 0.004)
         if front:
             # Elastic map pockets stitched onto the back of the front seats.
             p = back - 0.066 * ahead - 0.125 * upright
@@ -308,7 +288,25 @@ def seat_pair(assembly, front):
             p = p + 0.104 * upright - 0.007 * ahead
             part("Piping").bar(p - 0.134 * X, p + 0.134 * X, 0.003)
     if not front:
-        cushion(part, np.array([0, y, -0.324]), 0.830, 0.479, 0.141)
+        # Two places divided by a raised strip, each split behind its thigh pad.
+        seams = []
+        for side in (-1, 1):
+            inner, outer = side * 0.078, side * 0.318
+            seams += [
+                ((inner, -0.2395), (inner, 0.2395)),
+                ((outer, -0.2395), (outer, 0.2395)),
+                ((inner, 0.030), (outer, 0.030)),
+                ((side * centre, -0.2395), (side * centre, 0.030)),
+            ]
+        upholstery.padded(
+            part("Leather"),
+            np.array([0, y, -0.324]),
+            0.830,
+            0.479,
+            0.141,
+            seams=seams,
+            gap=part("SeamGap"),
+        )
 
 
 def side_walls(part, side):
@@ -337,7 +335,7 @@ def side_walls(part, side):
     canopy.section(part("Leather"), arm_loops)
     # Recessed dark finger-pull pocket under forward armrest + chrome trim screws.
     part("Charcoal").box((side * 0.464, -0.055, -0.194), (0.118, 0.014, 0.022), 0.008, 3, axes)
-    part("Carpet").box((side * 0.477, -0.10, -0.429), (0.9, 0.036, 0.105), 0.036, 3, axes)
+    part("Shroud").box((side * 0.477, -0.10, -0.429), (0.9, 0.036, 0.105), 0.036, 3, axes)
     # Kick panel from the door sill to the firewall. Cover the exposed hinge
     # and meet the floor even where the generic skin leans outboard.
     part("Carpet").box((side * 0.477, 0.591, -0.289), (0.496, 0.032, 0.396), 0.014, 3, axes, 0.004)
