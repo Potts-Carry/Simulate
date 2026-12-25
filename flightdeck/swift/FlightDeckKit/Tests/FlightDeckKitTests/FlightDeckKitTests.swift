@@ -3244,10 +3244,10 @@ struct FlightDeckKitTests {
         #expect(ring.count == 13)
         #expect(BriefingGeometry.point(latitudeDeg: 40.7, longitudeDeg: -74.2).closedPolygonRingLonLat() == nil)
 
-        let meta = FlightPlanExchange.parseFplCommentMetadata("Fix | ALT:>=3000 | TURN:FO·L")
+        let meta = try FplBridge.parseCommentMetadata("Fix | ALT:>=3000 | TURN:FO·L")
         #expect(meta.cleanName == "Fix")
-        #expect(meta.turnType == .flyOver)
-        #expect(meta.turnDirection == .left)
+        #expect(meta.turnType == "fly_over")
+        #expect(meta.turnDirection == "left")
 
         let oct29 = Date(timeIntervalSince1970: 1_793_264_460)
         let cycle56 = AiracCycleGrid.current56DayChartCycle(at: oct29)
