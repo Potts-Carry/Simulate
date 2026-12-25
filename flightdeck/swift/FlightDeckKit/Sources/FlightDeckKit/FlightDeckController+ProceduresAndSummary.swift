@@ -61,6 +61,13 @@ extension FlightDeckController {
         plateLibrary.matchingPlate(for: procedure)
     }
 
+    /// The published procedure that a plate shows.
+    public func procedure(shownOn plate: ProcedurePlateDescriptor) -> CifpProcedureSummary? {
+        CifpRustBridge.procedure(
+            shownOn: plate, in: availableCifpProcedures(forAirport: plate.airportIdent)
+        )
+    }
+
     /// Loads raw PDF bytes for full-screen `PDFKit` viewing from a downloaded plate archive.
     public func loadPlatePdfData(
         for descriptor: ProcedurePlateDescriptor,
@@ -262,6 +269,12 @@ extension FlightDeckController {
             return nil
         }
         return pinPlateToMap(match)
+    }
+
+    /// The plate on the map, when it is `descriptor` and has not been hidden among the layers.
+    public func shownMapPlate(_ descriptor: ProcedurePlateDescriptor) -> PinnedMapPlate? {
+        guard pinnedPlateVisible, let pinned = pinnedMapPlate, pinned.descriptor.id == descriptor.id else { return nil }
+        return pinned
     }
 
     /// Removes any active procedure plate overlay from the moving map.

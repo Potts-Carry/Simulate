@@ -15,7 +15,10 @@ public struct ImportedFlight: Codable, Sendable, Equatable {
         public let unread: [String]
     }
 
-    public let cruise: WrittenCruise?
+    public let cruisingSpeed: CruisingSpeed?
+    public let cruisingLevel: CruisingLevel?
     /// `nil` for text that holds only a route.
     public let alternates: Alternates?
+    /// Numbers with units that do not go into the plan, such as a fuel flow.
+    public let unused: [String]
 }

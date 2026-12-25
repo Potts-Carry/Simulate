@@ -9,13 +9,18 @@ public struct ExternalFlightPlanImportResult: Equatable, Sendable {
     public let routeName: String
     public let waypointCount: Int
     public let unresolvedTokens: [String]
+    /// Which points of a procedure in the text have no position, in words.
+    public let missingPointsNote: String?
     public let message: String
 
     /// Whether every part of the text became a part of the route.
-    public var isComplete: Bool { succeeded && unresolvedTokens.isEmpty }
+    public var isComplete: Bool { succeeded && unresolvedTokens.isEmpty && missingPointsNote == nil }
 
     /// Which parts have no position, in words. Empty when there are none.
-    public var unresolvedNote: String { FlightPlanRustBridge.describeUnresolved(unresolvedTokens) }
+    public var unresolvedNote: String {
+        [FlightPlanRustBridge.describeUnresolved(unresolvedTokens), missingPointsNote ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
 
     public init(
         succeeded: Bool,
@@ -23,6 +28,7 @@ public struct ExternalFlightPlanImportResult: Equatable, Sendable {
         routeName: String,
         waypointCount: Int,
         unresolvedTokens: [String] = [],
+        missingPointsNote: String? = nil,
         message: String
     ) {
         self.succeeded = succeeded
@@ -30,6 +36,7 @@ public struct ExternalFlightPlanImportResult: Equatable, Sendable {
         self.routeName = routeName
         self.waypointCount = waypointCount
         self.unresolvedTokens = unresolvedTokens
+        self.missingPointsNote = missingPointsNote
         self.message = message
     }
 }
@@ -255,7 +262,7 @@ extension FlightDeckController {
         if let flight, !flightNote.isEmpty { takeImportedFlight(flight, plannedBefore: before) }
         let summary = flightPlanRouteSummary
         let imported = "Imported \(reading.waypoints.count) wpts (\(summary)) via \(formatLabel)"
-        let more = [flightNote, missing].filter { !$0.isEmpty }
+        let more = [flightNote, missing, reading.missingPointsNote ?? ""].filter { !$0.isEmpty }
         let message = more.isEmpty ? imported : "\(imported). \(more.joined(separator: " "))"
         panelSyncNote = message
         return ExternalFlightPlanImportResult(
@@ -264,6 +271,7 @@ extension FlightDeckController {
             routeName: routeName.isEmpty ? summary : routeName,
             waypointCount: reading.waypoints.count,
             unresolvedTokens: reading.unresolved,
+            missingPointsNote: reading.missingPointsNote,
             message: message
         )
     }

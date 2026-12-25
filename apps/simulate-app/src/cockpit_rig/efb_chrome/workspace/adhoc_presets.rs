@@ -7,6 +7,16 @@ use crate::esc_menu::view::Palette;
 use crate::map_rig::EfbCommand;
 use crate::world_surface::WorldSurfaceHandle;
 
+/// Height of what the ad-hoc runway tab draws, down to its demo button.
+pub(super) const ADHOC_H: f32 = 294.0;
+/// Distance between two preset cards.
+const PRESET_PITCH: f32 = 58.0;
+/// Height of a preset card.
+const PRESET_CARD_H: f32 = 52.0;
+/// Height of what the presets tab draws.
+pub(super) const PRESETS_H: f32 =
+    (EfbPresetId::ALL.len() as f32 - 1.0) * PRESET_PITCH + PRESET_CARD_H;
+
 pub(super) fn layout_adhoc_tab(
     chrome: &mut EfbChrome,
     ws: &EfbWorkspace,
@@ -148,9 +158,9 @@ fn layout_adhoc_action_buttons(
 
 pub(super) fn layout_presets_tab(chrome: &mut EfbChrome, [bx, by, bw, _]: [f32; 4]) {
     for (i, preset) in EfbPresetId::ALL.into_iter().enumerate() {
-        let py = by + i as f32 * 58.0;
+        let py = by + i as f32 * PRESET_PITCH;
         chrome.panels.push(EfbPanel {
-            rect: [bx, py, bw, 52.0],
+            rect: [bx, py, bw, PRESET_CARD_H],
             fill: Palette::PANEL,
             edge: Some(Palette::EDGE),
         });

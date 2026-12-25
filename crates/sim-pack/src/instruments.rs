@@ -26,6 +26,14 @@ const IJN_1941_BOMBER_INSTRUMENTS: &[u8] =
     include_bytes!("../../../instruments/ijn-1941-bomber/instruments.json");
 const IJN_1941_BOMBER_PROVENANCE: &[u8] =
     include_bytes!("../../../instruments/ijn-1941-bomber/PROVENANCE.md");
+const LUFTWAFFE_1940_FIGHTER_MANIFEST: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/syspack.json");
+const LUFTWAFFE_1940_FIGHTER_INSTRUMENTS: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/instruments.json");
+const LUFTWAFFE_1940_FIGHTER_ARTWORK: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/artwork.json");
+const LUFTWAFFE_1940_FIGHTER_PROVENANCE: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/PROVENANCE.md");
 const RAF_1940_FIGHTER_MANIFEST: &[u8] =
     include_bytes!("../../../instruments/raf-1940-fighter/syspack.json");
 const RAF_1940_FIGHTER_INSTRUMENTS: &[u8] =
@@ -58,10 +66,11 @@ const IJN_1941_FIGHTER_PROVENANCE: &[u8] =
     include_bytes!("../../../instruments/ijn-1941-fighter/PROVENANCE.md");
 
 /// Ids of the instrument packs shipped in the binary.
-pub const BUILTIN_INSTRUMENT_PACKS: [&str; 6] = [
+pub const BUILTIN_INSTRUMENT_PACKS: [&str; 7] = [
     "ga-analog-six-pack",
     "ijn-1941-bomber",
     "ijn-1941-fighter",
+    "luftwaffe-1940-fighter",
     "raf-1940-fighter",
     "usaaf-1943-fighter",
     "wp3d-orion",
@@ -88,6 +97,17 @@ pub fn builtin_instrument_pack_source(id: &str) -> Option<MemoryPackageSource> {
                 (syspack::INSTRUMENTS_ASSET, IJN_1941_FIGHTER_INSTRUMENTS),
                 ("artwork.json", IJN_1941_FIGHTER_ARTWORK),
                 ("PROVENANCE.md", IJN_1941_FIGHTER_PROVENANCE),
+            ],
+        )),
+        "luftwaffe-1940-fighter" => Some(MemoryPackageSource::from_embedded(
+            LUFTWAFFE_1940_FIGHTER_MANIFEST,
+            &[
+                (
+                    syspack::INSTRUMENTS_ASSET,
+                    LUFTWAFFE_1940_FIGHTER_INSTRUMENTS,
+                ),
+                ("artwork.json", LUFTWAFFE_1940_FIGHTER_ARTWORK),
+                ("PROVENANCE.md", LUFTWAFFE_1940_FIGHTER_PROVENANCE),
             ],
         )),
         "raf-1940-fighter" => Some(MemoryPackageSource::from_embedded(

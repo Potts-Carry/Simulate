@@ -20,6 +20,7 @@ mod status;
 mod tests;
 mod weather_tab;
 mod widget_id;
+pub mod word_wrap;
 mod world_tab;
 
 pub use palette::Palette;

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <model>
+      <livery>
+        <id type="string">black_12</id>
+        <name type="string">Black 12, Manston, 27 November 1940</name>
+        <variant type="string">Messerschmitt Bf 109 E-4</variant>
+        <serial_number type="string">4101</serial_number>
+        <tail_code type="string">12</tail_code>
+        <tactical_number type="string">12</tactical_number>
+        <unit type="string">I. (Jagd)/LG 2</unit>
+        <pilot type="string">Wolfgang Teumer</pilot>
+        <upper_surface_ana type="string">RLM 71 and RLM 02, assumed</upper_surface_ana>
+        <lower_surface_ana type="string">RLM 65, assumed</lower_surface_ana>
+        <flightgear_xml type="string">Models/Liveries/black_12.xml</flightgear_xml>
+        <upper_rgb type="string">0.05, 0.062, 0.04</upper_rgb>
+        <lower_rgb type="string">0.3, 0.4, 0.42</lower_rgb>
+        <accent_rgb type="string">0.7, 0.42, 0.012</accent_rgb>
+      </livery>
+    </model>
+  </sim>
+</PropertyList>

@@ -192,6 +192,10 @@ impl SurfaceGpu {
             .ok_or(RenderError::UnsupportedSurface {
                 adapter: adapter_name,
             })?;
+        // The default is whichever mode the driver lists first, which on some drivers does
+        // not wait for the display. The app draws again as soon as a frame is presented, so
+        // it needs a mode that waits. Every surface has this one.
+        config.present_mode = wgpu::PresentMode::Fifo;
         let capabilities = surface.get_capabilities(&adapter);
         if let Some(srgb) = capabilities.formats.iter().copied().find(|f| f.is_srgb()) {
             config.format = srgb;
