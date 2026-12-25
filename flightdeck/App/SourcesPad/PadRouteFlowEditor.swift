@@ -35,6 +35,10 @@ struct PadRouteFlowEditor: View {
         PadSection(title, note: length) {
             conditions
             inputField(waypoints)
+            PadRouteUnreadParts(text: unreadText, waypoints: waypoints) { part in
+                controller.applyFlightPlanAction(.removeUnreadPart(part), to: editingSlot)
+                notice = nil
+            }
             let matches = searchMatches
             if let notice {
                 message(notice)
@@ -122,11 +126,14 @@ struct PadRouteFlowEditor: View {
     }
 
     private func replaceSlotWaypoints(_ updated: [FlightPlanWaypoint]) {
-        if editingSlot == .active {
-            controller.replaceFlightPlanWaypoints(updated)
-        } else {
-            controller.mutateSlot(editingSlot, waypoints: updated)
-        }
+        controller.replaceWaypoints(of: editingSlot, with: updated)
+    }
+
+    /// The parts of the route text that no point stands for.
+    private var unreadText: UnreadRouteText {
+        editingSlot == .active
+            ? controller.flightPlanState.unread
+            : (controller.compiledRoute(for: editingSlot)?.unread ?? UnreadRouteText())
     }
 
     private func seedDraft() {
@@ -230,7 +237,7 @@ struct PadRouteFlowEditor: View {
             draft: $draft,
             onReorder: reorder,
             onDeleteAt: { delete(at: $0) },
-            onCommitTokens: commit,
+            onCommitTokens: { commit($0, typing: $1) },
             onArrowUp: { moveUp() },
             onArrowDown: { moveDown() },
             onTabComplete: completeWithTab,
@@ -296,9 +303,7 @@ struct PadRouteFlowEditor: View {
         if editingSlot == .active {
             controller.removeFlightPlanWaypoint(id: waypoints[index].id)
         } else {
-            var updated = waypoints
-            updated.remove(at: index)
-            controller.mutateSlot(editingSlot, waypoints: updated)
+            controller.applyFlightPlanAction(.removeWaypointAtIndex(index), to: editingSlot)
         }
         selectedIndex = nil
         if insertionIndex != Int.max {
@@ -328,12 +333,11 @@ struct PadRouteFlowEditor: View {
 
     private func reverse() {
         selectedIndex = nil
-        if editingSlot == .active {
-            _ = controller.reverseFlightPlanRoute()
-        } else {
-            controller.mutateSlot(editingSlot, waypoints: Array(slotWaypoints.reversed()))
-        }
+        let left = controller.reverseRoute(of: editingSlot)
         clampInsertionIndex(to: slotWaypoints.count)
+        notice = left.isEmpty
+            ? nil
+            : .caution("The reversed route does not have \(left.joined(separator: ", ")). Choose the procedures for this direction.")
     }
 
     private func clearOrAsk() {
@@ -352,7 +356,7 @@ struct PadRouteFlowEditor: View {
         if editingSlot == .active {
             controller.clearFlightPlan()
         } else {
-            controller.mutateSlot(editingSlot, waypoints: [])
+            controller.applyFlightPlanAction(.clearAll, to: editingSlot)
         }
     }
 
@@ -439,16 +443,16 @@ struct PadRouteFlowEditor: View {
     /// Completes the identifier first and adds the point when it is already complete.
     private func completeWithTab() {
         let matches = searchMatches
+        let words = RouteAsciiInput.words(from: draft)
         guard !matches.isEmpty else {
-            let words = RouteAsciiInput.words(from: draft)
             if !words.isEmpty { commit(words) }
             return
         }
         let match = matches[clampedHighlight(in: matches)]
-        if draft.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == match.identifier.uppercased() {
+        if words.last == match.identifier.uppercased() {
             take(match)
         } else {
-            draft = match.identifier
+            draft = FlightPlanRustBridge.routeFieldText(unread: words.dropLast(), open: match.identifier)
             highlightedMatchIndex = 0
             userNavigatedMatches = false
         }
@@ -458,12 +462,12 @@ struct PadRouteFlowEditor: View {
         let words = RouteAsciiInput.words(from: draft)
         let matches = searchMatches
         if !matches.isEmpty {
-            let onlyWord = words.count == 1 ? words[0] : ""
+            let typed = words.last ?? ""
             // An airway or a coordinate can look like the start of a point's name. A grid reference
             // with spaces is no word of a route, so the match that was found for it is taken.
-            let standsForItself = !onlyWord.isEmpty && !onlyWord.contains(" ") && (
-                RouteAsciiInput.parseCoordinate(onlyWord, isEarth: controller.primaryBody == .earth) != nil
-                    || (controller.primaryBody == .earth && Self.isAirway(onlyWord))
+            let standsForItself = !typed.isEmpty && !typed.contains(" ") && (
+                RouteAsciiInput.parseCoordinate(typed, isEarth: controller.primaryBody == .earth) != nil
+                    || (controller.primaryBody == .earth && Self.isAirway(typed))
             )
             if standsForItself, !userNavigatedMatches {
                 commit(words)
@@ -503,14 +507,16 @@ struct PadRouteFlowEditor: View {
 
     /// Adds a match at the insertion place, or puts it in the place of the selected point.
     private func take(_ point: NavigationPoint) {
-        let lastWord = RouteAsciiInput.words(from: draft).last ?? ""
+        let words = RouteAsciiInput.words(from: draft)
+        var unread = Array(words.dropLast())
         var added = FlightPlanWaypoint(point: point)
-        if let altitude = RouteAsciiInput.splitWaypointAndAltitude(lastWord).constraint {
+        if let altitude = RouteAsciiInput.splitWaypointAndAltitude(words.last ?? "").constraint {
             added.altitudeConstraint = altitude
             added.altitudeConstraintTag = altitude.conciseLabel
         }
-        var updated = slotWaypoints
-        if let selected = selectedIndex, updated.indices.contains(selected) {
+        let route = slotWaypoints
+        if let selected = selectedIndex, route.indices.contains(selected) {
+            var updated = route
             updated[selected] = FlightPlanWaypoint(
                 id: updated[selected].id,
                 point: point,
@@ -521,50 +527,40 @@ struct PadRouteFlowEditor: View {
             selectedIndex = nil
         } else {
             let place = effectiveInsertionIndex
-            updated.insert(added, at: place)
-            replaceSlotWaypoints(updated)
-            if insertionIndex != Int.max {
-                insertionIndex = place + 1 >= updated.count ? Int.max : place + 1
-            }
+            let read = controller.readRoute(.picked(added, after: unread, into: route, at: place))
+            replaceSlotWaypoints(read.waypoints)
+            moveInsertionIndex(from: place, by: slotWaypoints.count - route.count, count: slotWaypoints.count)
+            unread = read.unresolved
         }
-        draft = ""
+        draft = FlightPlanRustBridge.routeFieldText(unread: unread)
         notice = nil
+        if !unread.isEmpty { show(.caution(FlightPlanRustBridge.describeUnresolved(unread))) }
     }
 
-    private func commit(_ tokens: [String]) {
+    /// Reads finished words into the route. `open` is the word that is still being typed after them.
+    /// Returns the text that stays in the field.
+    @discardableResult
+    private func commit(_ tokens: [String], typing open: String = "") -> String {
         if controller.primaryBody == .earth, !controller.isEarthNavdataUsable,
            tokens.contains(where: { RouteAsciiInput.parseCoordinate($0, isEarth: true) == nil }) {
             show(.caution("Identifiers cannot be looked up without current navigation data. Coordinates can."))
-            return
+            return open
         }
 
         let place = effectiveInsertionIndex
         let previousCount = slotWaypoints.count
-        let unresolved: [String]
-        let expansion: String?
-        if editingSlot == .active {
-            let result = controller.insertRouteTokens(tokens, into: controller.flightPlanWaypoints, at: place)
-            controller.replaceFlightPlanWaypoints(result.route)
-            moveInsertionIndex(from: place, by: result.route.count - previousCount, count: result.route.count)
-            unresolved = result.unresolved
-            expansion = result.expandedNote
-        } else {
-            controller.appendTokens(tokens, to: editingSlot, at: insertionIndex == Int.max ? nil : place)
-            let count = slotWaypoints.count
-            moveInsertionIndex(from: place, by: count - previousCount, count: count)
-            let compiled = controller.compiledRoute(for: editingSlot)
-            unresolved = editingSlot == .standby
-                ? controller.standbyUnresolvedTokens
-                : (compiled?.unresolvedTokens ?? [])
-            expansion = compiled?.expandedNote
-        }
+        let read = controller.appendTokens(tokens, to: editingSlot, at: place)
+        let unresolved = read.unresolved
+        let count = slotWaypoints.count
+        moveInsertionIndex(from: place, by: count - previousCount, count: count)
 
-        draft = unresolved.joined(separator: " ")
+        let left = FlightPlanRustBridge.routeFieldText(unread: unresolved, open: open)
+        draft = left
         if unresolved.isEmpty {
             notice = nil
-            let sources = expansion.map { PadRouteWords.expanded($0, of: tokens) } ?? []
+            let sources = read.note.map { PadRouteWords.expanded($0, of: tokens) } ?? []
             if !sources.isEmpty {
-                let added = PadRouteWords.points(max(slotWaypoints.count - previousCount, 0))
+                let added = PadRouteWords.points(max(count - previousCount, 0))
                 show(.good("Added \(added) from \(sources.joined(separator: ", "))."))
             }
         } else if editingSlot == .active, controller.primaryBody == .earth, !controller.isCifpUsable,
@@ -576,6 +572,7 @@ struct PadRouteFlowEditor: View {
         } else {
             show(.caution(FlightPlanRustBridge.describeUnresolved(unresolved)))
         }
+        return left
     }
 
     private func moveInsertionIndex(from place: Int, by added: Int, count: Int) {

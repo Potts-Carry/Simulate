@@ -9,7 +9,7 @@ struct PadFilingStandbySection: View {
     let focus: FocusState<PadFilingField?>.Binding
 
     @State private var confirmsDiscard = false
-    @State private var nothingToPaste = false
+    @State private var pasteProblem: String?
 
     private static let fields: [PadFilingField] = [
         .standbyDeparture, .standbyRoute, .standbySpeed, .standbyLevel, .standbyDestination, .standbyTotalEet,
@@ -25,10 +25,10 @@ struct PadFilingStandbySection: View {
                 pasteRow
             }
         }
-        .alert("Nothing to paste", isPresented: $nothingToPaste) {
+        .alert("No amendment to paste", isPresented: hasPasteProblem) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Copy the amended route first, then paste it here.")
+            Text(pasteProblem ?? "")
         }
     }
 
@@ -92,12 +92,16 @@ struct PadFilingStandbySection: View {
             .buttonStyle(.bordered)
     }
 
+    private var hasPasteProblem: Binding<Bool> {
+        Binding { pasteProblem != nil } set: { if !$0 { pasteProblem = nil } }
+    }
+
     private var pasteRow: some View {
         PadActionRow(
             title: "Paste an ATC amendment",
             detail: state.record.standby == nil ? nil : "Replaces the standby route"
         ) {
-            nothingToPaste = !model.stageAmendment(UIPasteboard.general.string ?? "")
+            pasteProblem = model.stageAmendment(UIPasteboard.general.string ?? "")
         }
     }
 }

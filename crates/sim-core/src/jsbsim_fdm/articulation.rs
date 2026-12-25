@@ -2,6 +2,7 @@ use std::f64::consts::{PI, TAU};
 
 use crate::{ControlInputs, VehicleState};
 
+mod channels;
 mod cockpit;
 mod nodes;
 
@@ -9,7 +10,10 @@ pub(super) use nodes::ArticulationNodes;
 
 pub(super) use crate::airframe::DEFAULT_BLADE_ANGLE_DEG;
 use crate::airframe::{AirframeLights, CockpitControls, PropellerShaft};
-use crate::instrument_panel::{EngineGauges, InstrumentNeedles};
+use crate::instrument_panel::{EngineGauges, InstrumentNeedles, MAX_ENGINES};
+
+/// Maximum airframe doors whose opening state an airframe reports.
+pub const MAX_DOORS: usize = 8;
 
 const METRES_PER_FOOT: f64 = 0.3048;
 const KILOGRAMS_PER_POUND: f64 = 0.453_592_37;
@@ -90,10 +94,23 @@ pub struct AirframeArticulation {
     pub gear_wow: [bool; 3],
     /// Normalized landing-gear deployment (`1.0` fully extended, `0.0` fully retracted).
     pub gear_pos_norm: f64,
+    /// Optional per-leg landing-gear extension `[nose, left_main, right_main]` in `0..=1`.
+    /// When `None`, every leg follows [`Self::gear_pos_norm`].
+    pub gear_leg_pos_norm: Option<[f64; 3]>,
     /// Landing-gear strut compression `[nose, left_main, right_main]` in metres.
     pub gear_compression_m: [f64; 3],
     /// Integrated rolling wheel angles `[nose, left_main, right_main]` in `[0, 2π)` radians.
     pub wheel_phase_rad: [f64; 3],
+    /// Speed-brake / spoiler deployment, `0.0` stowed to `1.0` fully deployed.
+    pub speed_brake_norm: f64,
+    /// Movable horizontal stabilizer (tailplane) incidence angle in radians.
+    pub tailplane_rad: f64,
+    /// Thrust-reverser deployment per engine `[0..4]`, `0.0` stowed to `1.0` deployed.
+    pub reverser_norm: [f64; MAX_ENGINES],
+    /// Deterministically integrated turbine fan rotation phase per engine `[0..4]` in `[0, 2π)` radians.
+    pub fan_phase_rad: [f64; MAX_ENGINES],
+    /// Normalized door openings `[0..8]`, `0.0` shut to `1.0` fully open.
+    pub doors_norm: [f64; MAX_DOORS],
     /// The anti-collision beacon and landing light.
     pub lights: AirframeLights,
     /// Current gross mass including remaining fuel and payload in kilograms (`0.0` if unknown).
@@ -139,8 +156,14 @@ impl Default for AirframeArticulation {
             nosewheel_steer_rad: 0.0,
             gear_wow: [false; 3],
             gear_pos_norm: 1.0,
+            gear_leg_pos_norm: None,
             gear_compression_m: [0.0; 3],
             wheel_phase_rad: [0.0; 3],
+            speed_brake_norm: 0.0,
+            tailplane_rad: 0.0,
+            reverser_norm: [0.0; MAX_ENGINES],
+            fan_phase_rad: [0.0; MAX_ENGINES],
+            doors_norm: [0.0; MAX_DOORS],
             lights: AirframeLights::default(),
             gross_mass_kg: 0.0,
             cockpit: CockpitControls::default(),
@@ -161,6 +184,33 @@ impl AirframeArticulation {
     #[must_use]
     pub fn propeller_visual(&self, shutter_exposure_s: f64) -> PropellerVisualState {
         self.propeller_visual_for_engine(0, shutter_exposure_s)
+    }
+
+    /// Extension of landing-gear leg `leg` (`0` nose, `1` left main, `2` right main),
+    /// falling back to [`Self::gear_pos_norm`] when per-leg positions are absent.
+    #[must_use]
+    pub fn gear_leg_pos(&self, leg: usize) -> f64 {
+        self.gear_leg_pos_norm
+            .and_then(|legs| legs.get(leg).copied())
+            .unwrap_or(self.gear_pos_norm)
+    }
+
+    /// Thrust-reverser deployment for `engine` (`0..4`), `0.0` beyond capacity.
+    #[must_use]
+    pub fn reverser_for(&self, engine: usize) -> f64 {
+        self.reverser_norm.get(engine).copied().unwrap_or(0.0)
+    }
+
+    /// Integrated turbine fan rotation phase for `engine` (`0..4`) in radians, `0.0` beyond capacity.
+    #[must_use]
+    pub fn fan_phase_for(&self, engine: usize) -> f64 {
+        self.fan_phase_rad.get(engine).copied().unwrap_or(0.0)
+    }
+
+    /// Normalized opening of airframe door `index` (`0..8`), `0.0` beyond capacity.
+    #[must_use]
+    pub fn door(&self, index: usize) -> f64 {
+        self.doors_norm.get(index).copied().unwrap_or(0.0)
     }
 
     /// Propeller shaft state for `engine_index` (`0..4`), falling back to engine `0`.
@@ -301,6 +351,7 @@ impl AirframeArticulation {
 /// Gauges of a kinematic profile's single engine turning at `rpm`.
 fn kinematic_gauges(rpm: f64, fuel_flow_gph: f64) -> EngineGauges {
     let engine = crate::instrument_panel::EngineReadout {
+        running: rpm > 100.0,
         rpm,
         fuel_flow_gph,
         ..Default::default()

@@ -7,11 +7,17 @@
 //! [`identify_package_sensitivities`].
 
 mod ace_bridge;
+mod atmosphere;
 mod climb_time;
 mod cruise;
+mod descent;
 mod design;
+mod empirical;
 mod engines;
 mod glide;
+mod jet_results;
+mod jet_schema;
+mod landing;
 mod loading;
 mod markdown;
 mod mission;
@@ -22,6 +28,7 @@ mod sensitivity;
 mod solver;
 mod takeoff;
 mod trades;
+mod turbine;
 mod vtk;
 
 pub use ace_bridge::{
@@ -30,6 +37,11 @@ pub use ace_bridge::{
 };
 pub use climb_time::{BrakeReleaseStart, ClimbTimeBenchmark, ClimbTimeResult};
 pub use design::estimate_design_performance;
+pub use jet_results::{DescentResult, LandingResult, StaticThrustResult};
+pub use jet_schema::{
+    DescentBenchmark, LandingBenchmark, MissionProfileSpec, MissionSegmentKind, MissionSegmentSpec,
+    StaticThrustBenchmark,
+};
 pub use mission::{default_manual_mission_profiles, evaluate_mission_profile};
 pub use results::{
     CalibrationReport, ClimbResult, CruiseResult, DesignClimbPoint, DesignCruisePoint,
@@ -39,9 +51,8 @@ pub use results::{
 };
 pub use schema::{
     CalibrationSuite, CalibrationTolerances, ClimbBenchmark, CruiseBenchmark,
-    EmpiricalFlightSegment, EmpiricalSegmentMode, HandbookProperty, MissionProfileSpec,
-    MissionSegmentKind, MissionSegmentSpec, StallBenchmark, StaticRunupBenchmark, TailProfile,
-    TakeoffBenchmark,
+    EmpiricalFlightSegment, EmpiricalSegmentMode, HandbookProperty, StallBenchmark,
+    StaticRunupBenchmark, TailProfile, TakeoffBenchmark,
 };
 pub use trades::{
     DesignTradeCandidateResult, DesignTradeSpec, DesignTradeStudyReport, apply_design_trade,
@@ -76,7 +87,7 @@ pub fn evaluate_package_against(
 ) -> Result<CalibrationReport, PackError> {
     suite.validate()?;
     let raw = run_suite_with_overrides(package, suite, ParameterOverrides::default())?;
-    Ok(results::build_report(suite, raw))
+    Ok(jet_results::build_report(suite, raw))
 }
 
 /// Evaluates `package` alongside finite-difference Jacobian sensitivities and

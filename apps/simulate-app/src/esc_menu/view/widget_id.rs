@@ -439,6 +439,8 @@ pub enum CockpitOption {
     Cabin,
     /// Automatically recenter after touch release.
     Glance,
+    /// The flat page of the cockpit, in an aircraft with systems.
+    Page,
     /// Adapt the offline outside view to the measured display cadence.
     AdaptiveScenery,
     /// Display the interactive window's pacing overlay.

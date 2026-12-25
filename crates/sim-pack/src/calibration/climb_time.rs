@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::calibration::schema::{CalibrationSuite, TakeoffBenchmark};
 use crate::calibration::solver::{
-    ClimbPower, FPS_PER_KT, ParameterOverrides, fly_steady_climb_powered, handbook_fdm,
+    ClimbOptions, FPS_PER_KT, ParameterOverrides, fly_climb_with_options, handbook_fdm,
 };
 use crate::calibration::takeoff::fly_takeoff_from_brake_release;
 use crate::{LoadedSyspack, PackError};
@@ -97,6 +97,8 @@ impl ClimbTimeBenchmark {
 
 /// Widest altitude band between two rungs (`ft`).
 const MAX_RUNG_SPACING_FT: f64 = 1_500.0;
+/// Height at which the timed take-off hands over to the climb ladder (`ft`).
+const OBSTACLE_FT: f64 = 50.0;
 const G_FPS2: f64 = 32.174_049;
 /// Upper bound on rungs, far above any band a test report climbs.
 const MAX_RUNGS: u32 = 100;
@@ -117,9 +119,11 @@ pub(super) fn solve_climb_time(
 ) -> Result<ClimbTimeResult, PackError> {
     let band = bench.end_alt_ft - bench.start_alt_ft;
     let intervals = (band / MAX_RUNG_SPACING_FT).ceil().max(1.0);
-    let power = ClimbPower {
+    let power = ClimbOptions {
+        throttle: 1.0,
         map_hold_inhg: bench.target_map_inhg,
         rpm_hold: bench.target_rpm,
+        ..ClimbOptions::default()
     };
     let mut rungs = Vec::new();
     for k in (0..=MAX_RUNGS)
@@ -127,7 +131,7 @@ pub(super) fn solve_climb_time(
         .take_while(|k| *k <= intervals)
     {
         let alt_ft = bench.start_alt_ft + band * k / intervals;
-        let (_, ktas, rate_fpm, _) = fly_steady_climb_powered(
+        let (_, ktas, rate_fpm, _) = fly_climb_with_options(
             &mut handbook_fdm(package, suite)?,
             alt_ft,
             bench.gross_mass_kg,
@@ -155,6 +159,11 @@ pub(super) fn solve_climb_time(
             target_ground_roll_ft: 0.0,
             target_total_50ft_ft: 0.0,
             cg_fs_in: None,
+            screen_ft: OBSTACLE_FT,
+            isa_dev_c: 0.0,
+            throttle_norm: None,
+            retract_gear_after_liftoff: false,
+            engines_inoperative_after_kcas: None,
         };
         let run = fly_takeoff_from_brake_release(
             &mut handbook_fdm(package, suite)?,

@@ -1,4 +1,7 @@
-use super::{RouteTextSource, describe_unresolved_words, read_route_words, split_route_words};
+use super::{
+    RouteTextSource, describe_unresolved_words, edit_route_field, read_route_words,
+    route_field_text, split_route_words,
+};
 
 fn read(route: &str, source: RouteTextSource) -> Vec<(String, bool)> {
     let raw: Vec<String> = route.split_whitespace().map(str::to_owned).collect();
@@ -115,11 +118,28 @@ fn unresolved_words_say_what_to_do_about_a_grid_reference() {
         describe_unresolved_words(&words(&["XYZZY", "BAL180020"])),
         "Not found: XYZZY, BAL180020."
     );
+    assert_eq!(
+        describe_unresolved_words(&words(&["EWR", "LHR", "KEWR"])),
+        "Not found: EWR (did you mean KEWR?), LHR (did you mean EGLL?), KEWR."
+    );
     let open = describe_unresolved_words(&words(&["XYZZY", "TRUKN2", "V3", "BAL18002"]));
     assert!(
-        open.starts_with("Not found: XYZZY, V3, BAL18002. TRUKN2 does not fit the route yet."),
+        open.starts_with("Not found: XYZZY, BAL18002. V3 does not fit the route yet. An airway"),
         "{open}"
     );
+    assert!(
+        open.contains("TRUKN2 does not fit the route yet. A departure"),
+        "{open}"
+    );
+    for (word, is_airway) in [
+        ("J121", true),
+        ("UL607", true),
+        ("N51", false),
+        ("T08", false),
+    ] {
+        let note = describe_unresolved_words(&words(&[word]));
+        assert_eq!(note.contains("An airway needs"), is_airway, "{note}");
+    }
     let both = describe_unresolved_words(&words(&["XYZZY", "13TDE180020"]));
     assert!(
         both.starts_with("Not found: XYZZY. 13TDE180020 is an MGRS reference"),
@@ -130,4 +150,64 @@ fn unresolved_words_say_what_to_do_about_a_grid_reference() {
         two.starts_with("13TDE180020, B AL 180 020 are MGRS references"),
         "{two}"
     );
+}
+
+/// Types `text` letter by letter. `reads` says which words the route can take, given those before.
+fn type_into_field(text: &str, reads: impl Fn(&[String]) -> Vec<String>) -> (Vec<String>, String) {
+    let mut field = String::new();
+    let mut taken = Vec::new();
+    for letter in text.chars() {
+        field.push(letter);
+        let edit = edit_route_field(&field, letter.encode_utf8(&mut [0; 4]));
+        field = edit.open;
+        if !edit.finished.is_empty() {
+            let unread = reads(&edit.finished);
+            taken.extend(edit.finished.into_iter().filter(|w| !unread.contains(w)));
+            field = route_field_text(&unread, &field);
+        }
+    }
+    (taken, field)
+}
+
+#[test]
+fn a_word_that_waits_is_read_with_the_next_one() {
+    for waiting in ["TRUKN2", "V3", "UL607"] {
+        let alone = |words: &[String]| match words {
+            [only] if only == waiting => vec![only.clone()],
+            _ => Vec::new(),
+        };
+        let (taken, field) = type_into_field(&format!("KSFO {waiting} "), alone);
+        assert_eq!(
+            (taken.as_slice(), field),
+            (&["KSFO".to_owned()][..], format!("{waiting} "))
+        );
+        let (taken, field) = type_into_field(&format!("KSFO {waiting} ORRCA KDCA "), alone);
+        assert_eq!(taken, ["KSFO", waiting, "ORRCA", "KDCA"]);
+        assert_eq!(field, "");
+    }
+}
+
+#[test]
+fn the_pieces_of_a_grid_reference_are_typed_into_one() {
+    let whole = |words: &[String]| match words {
+        [only] if only == "13TDE180020" => Vec::new(),
+        _ => words.to_vec(),
+    };
+    let (taken, field) = type_into_field("13T DE 180 020 ", whole);
+    assert_eq!(taken, ["13TDE180020"]);
+    assert_eq!(field, "");
+}
+
+#[test]
+fn a_pasted_route_keeps_its_last_word_in_the_field() {
+    let edit = edit_route_field("KSFO DCT TRUKN2 ORRCA", "KSFO DCT TRUKN2 ORRCA");
+    assert_eq!(edit.finished, ["KSFO", "TRUKN2"]);
+    assert_eq!(
+        route_field_text(&["TRUKN2".to_owned()], &edit.open),
+        "TRUKN2 ORRCA"
+    );
+    assert_eq!(edit_route_field("TRUKN2 ORRC", "").open, "TRUKN2 ORRC");
+    let direct = edit_route_field("DCT ", " ");
+    assert_eq!((direct.finished.len(), direct.open.as_str()), (0, ""));
+    assert_eq!(edit_route_field("13T DE 180 020", " 020").finished, [""; 0]);
 }

@@ -1,10 +1,12 @@
 //! Pure deterministic flight-plan state machine, GeoJSON output, leg metrics, and constraint parsing.
 
+mod airway_leg;
 mod corridor;
 mod cross_point;
 mod mutations;
 mod procedure_points;
 mod reconcile;
+mod unread_text;
 
 pub mod actions;
 pub mod constraints;
@@ -32,8 +34,9 @@ pub use metrics::{
     destination_point_deg, great_circle_samples, magnetic_to_true_deg, true_to_magnetic_deg,
 };
 pub use models::{
-    ActiveHoldPattern, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
-    LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
+    ActiveHoldPattern, AirwayLeg, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
+    LoadedProcedureSelection, UnreadRoutePart, UnreadRouteText, UnreadRouteWord,
+    UnresolvedRoutePart, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
     WaypointTurnType,
 };
 pub(crate) use procedure_points::{
@@ -46,7 +49,8 @@ pub use profile::{
 };
 pub use reducer::{normalized_state, reduce};
 pub use route_words::{
-    RouteTextSource, RouteWord, describe_unresolved_words, read_route_words, split_route_words,
+    RouteFieldEdit, RouteTextSource, RouteWord, describe_unresolved_words, edit_route_field,
+    read_route_words, route_field_text, split_route_words,
 };
 pub use sequencing::{
     SequencingAction, SequencingDecision, SequencingInput, SequencingPoint, decide_sequencing,

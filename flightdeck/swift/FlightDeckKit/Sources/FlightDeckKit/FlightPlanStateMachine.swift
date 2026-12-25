@@ -77,6 +77,8 @@ public struct FlightPlanState: Equatable, Sendable {
     public var sequencingSuspended: Bool
     public var activeHold: ActiveHoldPattern?
     public var parallelOffsetNm: Double
+    /// Parts of the route text that no waypoint stands for.
+    public var unread: UnreadRouteText
     public var routeRevision: UInt64
     public var bodyRadiusMeters: Double
 
@@ -92,6 +94,7 @@ public struct FlightPlanState: Equatable, Sendable {
         sequencingSuspended: Bool = false,
         activeHold: ActiveHoldPattern? = nil,
         parallelOffsetNm: Double = 0.0,
+        unread: UnreadRouteText = UnreadRouteText(),
         routeRevision: UInt64 = 1,
         bodyRadiusMeters: Double = 6_371_008.8
     ) {
@@ -106,6 +109,7 @@ public struct FlightPlanState: Equatable, Sendable {
         self.sequencingSuspended = sequencingSuspended
         self.activeHold = activeHold
         self.parallelOffsetNm = parallelOffsetNm
+        self.unread = unread
         self.routeRevision = routeRevision
         self.bodyRadiusMeters = bodyRadiusMeters
         self = FlightPlanReducer.normalizedState(self)
@@ -123,6 +127,7 @@ public struct FlightPlanState: Equatable, Sendable {
         sequencingSuspended: Bool = false,
         activeHold: ActiveHoldPattern? = nil,
         parallelOffsetNm: Double = 0.0,
+        unread: UnreadRouteText = UnreadRouteText(),
         routeRevision: UInt64,
         bodyRadiusMeters: Double
     ) {
@@ -137,8 +142,14 @@ public struct FlightPlanState: Equatable, Sendable {
         self.sequencingSuspended = sequencingSuspended
         self.activeHold = activeHold
         self.parallelOffsetNm = parallelOffsetNm
+        self.unread = unread
         self.routeRevision = routeRevision
         self.bodyRadiusMeters = bodyRadiusMeters
+    }
+
+    /// A route that is not flown, such as the standby route.
+    init(route: [FlightPlanWaypoint], unread: UnreadRouteText, bodyRadiusMeters: Double) {
+        self.init(waypoints: route, unread: unread, bodyRadiusMeters: max(bodyRadiusMeters, 1_000.0))
     }
 
     public var origin: FlightPlanWaypoint? { waypoints.first }
@@ -224,7 +235,8 @@ public struct FlightPlanState: Equatable, Sendable {
             destinationRunway: destinationRunway,
             activeDepartureProcedure: activeDepartureProcedure,
             activeArrivalProcedure: activeArrivalProcedure,
-            activeApproachProcedure: activeApproachProcedure
+            activeApproachProcedure: activeApproachProcedure,
+            unread: unread
         )
     }
 }
@@ -236,8 +248,10 @@ public enum FlightPlanAction: Equatable, Sendable {
         destinationRunway: String? = nil,
         preferredActiveId: UUID? = nil,
         preferredActiveIndex: Int? = nil,
-        resetProcedures: Bool = false
+        resetProcedures: Bool = false,
+        unread: UnreadRouteText? = nil
     )
+    case removeUnreadPart(UnreadRouteText.Part)
     case appendWaypoint(FlightPlanWaypoint)
     case insertWaypoint(FlightPlanWaypoint, beforeWaypointId: UUID)
     case insertWaypointAtIndex(FlightPlanWaypoint, index: Int)

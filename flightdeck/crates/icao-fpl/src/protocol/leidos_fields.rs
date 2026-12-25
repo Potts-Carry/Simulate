@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::icao::{
     AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm, Field18, FlightRules, FlightType,
-    Item7AircraftId,
+    Item7AircraftId, RouteField,
 };
 use crate::plan::IcaoFlightPlan;
 use crate::plan::time_util::{CivilDateTime, civil_to_unix, unix_to_civil};
@@ -59,7 +59,7 @@ pub fn to_leidos_fields(plan: &IcaoFlightPlan, now_unix: i64) -> Map<String, Val
         CruisingLevel::VfrAltitudeHundredsFt(v) => ("altitudeVFRFL", v.to_string()),
     };
     put(alt_key, alt_val);
-    put("route", plan.route_raw.trim().to_owned());
+    put("route", filed_route(plan));
     if let Some(d) = &plan.destination {
         put("destination", d.as_str().to_owned());
     }
@@ -87,6 +87,14 @@ pub fn to_leidos_fields(plan: &IcaoFlightPlan, now_unix: i64) -> Map<String, Val
     put_item19(plan, &mut put);
     put("pilotData", plan.pilot_data.format_pilot_data());
     m
+}
+
+/// The route as Item 15 has it. One that cannot be read stays as entered, and is not filed.
+fn filed_route(plan: &IcaoFlightPlan) -> String {
+    RouteField::parse(&plan.route_raw).map_or_else(
+        |_| plan.route_raw.trim().to_owned(),
+        |route| route.to_filed_text(),
+    )
 }
 
 fn put_item19(plan: &IcaoFlightPlan, put: &mut impl FnMut(&str, String)) {
@@ -321,7 +329,8 @@ pub fn from_leidos_fields(icao: &Value, base: &IcaoFlightPlan) -> IcaoFlightPlan
     if let Some(d) = text(o, "flightDuration").and_then(|s| parse_duration(&s)) {
         p.total_eet = Some(d);
     }
-    if let Some(r) = text(o, "route") {
+    // The route that this crate wrote comes back with its direct legs. It is still the pilot's route.
+    if let Some(r) = text(o, "route").filter(|r| *r != filed_route(base)) {
         p.route_raw = r;
     }
     read_speed_level(o, &mut p);

@@ -2,17 +2,25 @@
 
 use std::collections::HashSet;
 
-use super::models::{FlightPlanState, FlightPlanWaypoint, LoadedProcedureSelection, WaypointKind};
+use super::airway_leg::drop_broken_legs;
+use super::models::{
+    FlightPlanState, FlightPlanWaypoint, LoadedProcedureSelection, UnreadRouteText, WaypointKind,
+};
+use super::mutations::is_same_point;
+use super::procedure_points::is_approach_point;
 
 pub(super) fn apply_replaced_waypoints(
     mut next: FlightPlanState,
     old_waypoints: &[FlightPlanWaypoint],
     old_active_index: usize,
-    updated: Vec<FlightPlanWaypoint>,
+    mut updated: Vec<FlightPlanWaypoint>,
     explicit_destination_runway: Option<&str>,
     preferred_active_id: Option<&str>,
     preferred_active_index: Option<usize>,
 ) -> FlightPlanState {
+    let before: Vec<&str> = old_waypoints.iter().map(|w| w.id.as_str()).collect();
+    next.unread.follow_edit(&before, &updated);
+    drop_repeated_points(&mut updated, &mut next.unread, next.body_radius_meters);
     next.active_waypoint_index = resolve_active_index(
         old_waypoints,
         old_active_index,
@@ -26,8 +34,65 @@ pub(super) fn apply_replaced_waypoints(
         reconcile_destination_runway(&mut next, &updated, explicit_destination_runway);
     }
     prune_absent_procedures(&mut next, &updated);
+    drop_broken_legs(&mut updated);
+    drop_early_truncation(&mut updated, next.unread.destination.is_none());
     next.waypoints = updated;
     next
+}
+
+/// The route does not fly from a point to that point, unless it stays there, or lands where it
+/// started without a point between. What stands between the two in the text keeps them apart.
+fn drop_repeated_points(
+    route: &mut Vec<FlightPlanWaypoint>,
+    unread: &mut UnreadRouteText,
+    radius_meters: f64,
+) {
+    if route.len() <= 2 {
+        return;
+    }
+    route.dedup_by(|repeated, point| {
+        let is_repeated = is_same_point(point, repeated, radius_meters)
+            && !is_approach_point(point)
+            && !is_approach_point(repeated)
+            && !modifiers(point).any(|word| word.starts_with("STAY"))
+            && unread.words_after(Some(&point.id)).next().is_none();
+        if is_repeated {
+            unread.follow_replacement(&repeated.id, &point.id);
+            take_changes(point, repeated);
+        }
+        is_repeated
+    });
+}
+
+/// Lets what changes at the second of two equal points change at the first.
+fn take_changes(point: &mut FlightPlanWaypoint, repeated: &mut FlightPlanWaypoint) {
+    if repeated.speed_level_change.is_some() {
+        point.speed_level_change = repeated.speed_level_change.take();
+    }
+    let changes = modifiers(repeated).filter(|word| *word != "DCT");
+    let all: Vec<&str> = modifiers(point).chain(changes).collect();
+    point.route_modifier = (!all.is_empty()).then(|| all.join(" "));
+}
+
+fn modifiers(point: &FlightPlanWaypoint) -> impl Iterator<Item = &str> {
+    let modifiers = point.route_modifier.as_deref().unwrap_or_default();
+    modifiers.split_whitespace()
+}
+
+/// `T` says that the text of the route stops there. A point that an edit put after it is part of
+/// the text all the same.
+fn drop_early_truncation(route: &mut [FlightPlanWaypoint], ends_at_point: bool) {
+    let points = route.iter_mut().rev().filter(|w| !is_approach_point(w));
+    for point in points.skip(1).skip(usize::from(ends_at_point)) {
+        let Some(modifiers) = point.route_modifier.take() else {
+            continue;
+        };
+        let kept: Vec<&str> = modifiers
+            .split_whitespace()
+            .filter(|word| *word != "T")
+            .collect();
+        point.route_modifier = (!kept.is_empty()).then(|| kept.join(" "));
+    }
 }
 
 fn resolve_active_index(
