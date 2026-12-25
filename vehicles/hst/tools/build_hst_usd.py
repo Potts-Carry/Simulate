@@ -2174,7 +2174,7 @@ def generate_usda() -> tuple[str, dict[str, tuple[str, TriMesh]]]:
 def main() -> None:
     OUT_USDA.parent.mkdir(parents=True, exist_ok=True)
     text, meshes = generate_usda()
-    OUT_USDA.write_text(text, encoding="utf-8")
+    OUT_USDA.write_text(text, encoding="utf-8", newline="\n")
     total_tris = sum(mesh.tri_count() for _, mesh in meshes.values())
     print(f"Wrote {OUT_USDA} ({len(text.encode('utf-8'))} bytes, {len(meshes)} meshes, {total_tris} triangles)")
 
