@@ -7,6 +7,7 @@ use super::*;
 
 mod ground;
 mod systems;
+mod turbines;
 mod weather;
 mod wired;
 

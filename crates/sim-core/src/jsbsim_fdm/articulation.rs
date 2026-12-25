@@ -301,6 +301,7 @@ impl AirframeArticulation {
 /// Gauges of a kinematic profile's single engine turning at `rpm`.
 fn kinematic_gauges(rpm: f64, fuel_flow_gph: f64) -> EngineGauges {
     let engine = crate::instrument_panel::EngineReadout {
+        running: rpm > 100.0,
         rpm,
         fuel_flow_gph,
         ..Default::default()
