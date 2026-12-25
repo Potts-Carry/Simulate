@@ -49,6 +49,9 @@ pub(super) struct SavedSystems {
     /// What the crew did with such a control since: it waits until the systems have seen
     /// where the control stands, so that a press shorter than their period is not lost.
     waiting: Vec<CrewAction>,
+    /// Mirror of actions queued in `port`, used to project upcoming positions before the
+    /// next physics tick without mutating `port`.
+    queued_preview: Vec<(SimInstant, CrewAction)>,
     /// The instant the flight model's next step begins at.
     at: SimInstant,
     /// Steps of the flight model before the systems' next step.
@@ -68,6 +71,7 @@ impl Clone for SavedSystems {
             faults: self.faults.clone(),
             fresh: self.fresh.clone(),
             waiting: self.waiting.clone(),
+            queued_preview: self.queued_preview.clone(),
             at: self.at,
             until_step: self.until_step,
             protection: self.protection,
@@ -163,6 +167,30 @@ impl Fitted {
         &self.live.positions
     }
 
+    /// Projected positions after replaying waiting actions and queued actions stamped
+    /// at or before `up_to`, without advancing the simulation. An action the cockpit
+    /// refuses moves nothing here, as it will move nothing when it is due.
+    #[must_use]
+    pub fn projected_positions(&self, up_to: SimInstant) -> Positions {
+        let mut projected = self.live.positions.clone();
+        for action in &self.live.waiting {
+            let _refused = self.cockpit.carry_out(&mut projected, action);
+        }
+        let mut due: Vec<(SimInstant, usize, &CrewAction)> = self
+            .live
+            .queued_preview
+            .iter()
+            .enumerate()
+            .filter(|(_, (at, _))| *at <= up_to)
+            .map(|(idx, (at, action))| (*at, idx, action))
+            .collect();
+        due.sort_by_key(|(at, idx, _)| (*at, *idx));
+        for (_, _, action) in due {
+            let _refused = self.cockpit.carry_out(&mut projected, action);
+        }
+        projected
+    }
+
     /// What an instructor can break, with what is broken now.
     #[must_use]
     pub fn faults(&self) -> Vec<Fault> {
@@ -206,6 +234,9 @@ impl Fitted {
     /// stands at a detent the systems have not seen yet waits for their next step.
     fn carry_out_due(&mut self) {
         let due = self.live.port.take_due(self.live.at);
+        self.live
+            .queued_preview
+            .retain(|(at, _)| *at > self.live.at);
         if due.is_empty() && self.live.waiting.is_empty() {
             return;
         }
@@ -342,6 +373,7 @@ impl PlantBlock {
                 faults: Vec::new(),
                 fresh: Vec::new(),
                 waiting: Vec::new(),
+                queued_preview: Vec::new(),
                 at: now,
                 until_step: 0,
                 protection: AntiIceControls::default(),
@@ -374,7 +406,10 @@ impl PlantBlock {
             return false;
         };
         match fitted.live.port.submit(at, action) {
-            Ok(()) => true,
+            Ok(()) => {
+                fitted.live.queued_preview.push((at, action));
+                true
+            }
             Err(err) => {
                 debug!(aircraft = %fitted.aircraft, %err, "the crew's action was not taken");
                 false

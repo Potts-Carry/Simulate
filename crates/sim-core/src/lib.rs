@@ -28,8 +28,7 @@ mod visual_harness;
 mod weather;
 
 pub use airframe::{
-    AirframeLights, CanopyOpening, CockpitControls, FlapSelector, IgnitionControls, MAX_DOORS,
-    PropellerShaft,
+    AirframeLights, CanopyOpening, CockpitControls, FlapSelector, IgnitionControls, PropellerShaft,
 };
 pub use block::{Block, BlockError};
 pub use camera_sensor::{
@@ -58,8 +57,8 @@ pub use instrument_panel::{
 };
 pub use jsbsim_fdm::{
     AirframeArticulation, EngineStartMode, EngineStatus, JSBSIM_DEFAULT_PERIOD, JsbsimFdmBlock,
-    JsbsimFdmConfig, JsbsimFdmSnapshot, MagnetoSwitch, PropellerVisualState, StartConditions,
-    SystemControls,
+    JsbsimFdmConfig, JsbsimFdmSnapshot, MAX_DOORS, MagnetoSwitch, PropellerVisualState,
+    StartConditions, SystemControls,
 };
 pub use kinematic::{KinematicInput, KinematicModel};
 pub use multi_vessel::{

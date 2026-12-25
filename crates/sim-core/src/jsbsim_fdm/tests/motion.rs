@@ -324,7 +324,7 @@ fn existing_piston_aircraft_keeps_neutral_defaults_for_new_channels() {
         art.fan_phase_rad,
         [0.0; crate::instrument_panel::MAX_ENGINES]
     );
-    assert_eq!(art.doors_norm, [0.0; crate::airframe::MAX_DOORS]);
+    assert_eq!(art.doors_norm, [0.0; crate::MAX_DOORS]);
 }
 
 #[test]

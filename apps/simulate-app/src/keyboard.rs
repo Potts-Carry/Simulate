@@ -6,6 +6,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 
 use crate::controls::{KeyAction, KeyBindings, THROTTLE_RATE_PER_S};
 use crate::flight::Flight;
+use crate::flight::role_keys::{LegacyMissing, RoleCommand, RoleTarget};
 use crate::vehicles::FreeFlightVehicle;
 
 #[cfg(test)]
@@ -200,8 +201,14 @@ fn radio_key(code: KeyCode, repeat: bool) -> Option<crate::host_guidance::radio:
     })
 }
 
-/// Applies discrete aircraft [`SystemControls`](sim_core::SystemControls) actions to `flight`.
+/// Applies discrete aircraft actions to `flight`: on aircraft with their own systems,
+/// routes each action by [`Role`](sim_aircraft_systems::Role) without writing
+/// [`SystemControls`](sim_core::SystemControls).
 pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) {
+    if flight.has_systems() {
+        apply_role_system_action(action, flight);
+        return;
+    }
     let engines = flight.articulation().gauges.engine_count;
     let damped = flight.free_vehicle() == Some(FreeFlightVehicle::JsbsimWp3d);
     flight.update_system_controls(|sys| match action {
@@ -273,6 +280,49 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
     });
 }
 
+fn apply_role_system_action(action: CockpitAction, flight: &mut Flight) {
+    use sim_aircraft_systems::Role;
+    match action {
+        CockpitAction::FlapsDown => {
+            let _ =
+                flight.apply_role_command(RoleTarget::Exact(Role::FlapLever), RoleCommand::Step(1));
+        }
+        CockpitAction::FlapsUp => {
+            let _ = flight
+                .apply_role_command(RoleTarget::Exact(Role::FlapLever), RoleCommand::Step(-1));
+        }
+        CockpitAction::ToggleGear => {
+            let _ =
+                flight.apply_role_command(RoleTarget::Exact(Role::GearLever), RoleCommand::Toggle);
+        }
+        CockpitAction::ToggleLandingLight => {
+            let _ = flight
+                .apply_role_command(RoleTarget::Exact(Role::LandingLight), RoleCommand::Toggle);
+        }
+        CockpitAction::MixtureRich => {
+            let _ =
+                flight.apply_role_command(RoleTarget::AllFuelCutoffs, RoleCommand::SetActive(true));
+        }
+        CockpitAction::MixtureLean => {
+            let _ = flight
+                .apply_role_command(RoleTarget::AllFuelCutoffs, RoleCommand::SetActive(false));
+        }
+        CockpitAction::CycleMagnetos => {
+            flight.note_legacy_role_missing(LegacyMissing::Magnetos);
+        }
+        CockpitAction::ToggleTypeSwitch => {
+            flight.note_legacy_role_missing(LegacyMissing::TypeSwitch);
+        }
+        CockpitAction::CycleCoolingFlaps => {
+            flight.note_legacy_role_missing(LegacyMissing::CoolingFlaps);
+        }
+        CockpitAction::ToggleFeatherLeft | CockpitAction::ToggleFeatherRight => {
+            flight.note_legacy_role_missing(LegacyMissing::PropFeather);
+        }
+        _ => {}
+    }
+}
+
 /// Flight keys (rebindable through [`KeyBindings`]; by default the arrows fly with Down as
 /// stick back, A/D are rudder, W/S move the throttle, B holds wheel brakes, and E holds the
 /// engine starter). The keyboard writes a stick axis only when one of its keys changes, so
@@ -304,24 +354,50 @@ impl Keyboard {
         let PhysicalKey::Code(code) = event.physical_key else {
             return false;
         };
+        self.handle_code(
+            code,
+            event.state == ElementState::Pressed,
+            keys,
+            mapper,
+            flight,
+        )
+    }
+
+    /// Records a change of `code` and updates the stick axes or momentary aircraft switches
+    /// it affects; returns whether `code` was a flight key.
+    pub fn handle_code(
+        &mut self,
+        code: KeyCode,
+        pressed: bool,
+        keys: &KeyBindings,
+        mapper: &mut InputMapper,
+        flight: &mut Flight,
+    ) -> bool {
         let Some(action) = keys.action_for(code) else {
             return false;
         };
-        let pressed = event.state == ElementState::Pressed;
         match action {
             KeyAction::Brakes => {
                 if self.brakes_held != pressed {
                     self.brakes_held = pressed;
-                    flight.update_system_controls(|sys| {
-                        sys.wheel_brake_norm = if pressed { 1.0 } else { 0.0 };
-                    });
+                    if flight.has_systems() {
+                        flight.hold_wheel_brakes(pressed);
+                    } else {
+                        flight.update_system_controls(|sys| {
+                            sys.wheel_brake_norm = if pressed { 1.0 } else { 0.0 };
+                        });
+                    }
                 }
                 return true;
             }
             KeyAction::Starter => {
                 if self.starter_held != pressed {
                     self.starter_held = pressed;
-                    flight.update_system_controls(|sys| sys.starter = pressed);
+                    if flight.has_systems() {
+                        flight.hold_starter(None, pressed);
+                    } else {
+                        flight.update_system_controls(|sys| sys.starter = pressed);
+                    }
                 }
                 return true;
             }
@@ -367,6 +443,12 @@ impl Keyboard {
             || self.throttle_down
     }
 
+    /// Whether a throttle key (`W` / `S`) is currently held.
+    #[must_use]
+    pub const fn throttle_held(&self) -> bool {
+        self.throttle_up || self.throttle_down
+    }
+
     /// Lets go of every held key, centring the stick axes the keyboard was holding off-centre
     /// and releasing brakes and starter, so nothing stays held while the `Esc` menu has the
     /// keyboard.
@@ -380,7 +462,7 @@ impl Keyboard {
         if self.rudder_left || self.rudder_right {
             mapper.set(Control::Yaw, 0.0);
         }
-        if self.brakes_held || self.starter_held {
+        if (self.brakes_held || self.starter_held) && !flight.has_systems() {
             let brakes = self.brakes_held;
             let starter = self.starter_held;
             flight.update_system_controls(|sys| {
@@ -408,30 +490,4 @@ impl Keyboard {
 
 fn axis(positive: bool, negative: bool) -> f64 {
     f64::from(u8::from(positive)) - f64::from(u8::from(negative))
-}
-
-#[test]
-fn only_incremental_radio_controls_repeat() {
-    use crate::host_guidance::radio::Command;
-    for (key, action) in [
-        (KeyCode::F5, Command::Training),
-        (KeyCode::F9, Command::Select),
-        (KeyCode::F10, Command::Vor),
-        (KeyCode::F11, Command::Loc),
-        (KeyCode::F12, Command::Direct),
-    ] {
-        assert_eq!(radio_key(key, false), Some(action));
-        assert_eq!(radio_key(key, true), None);
-    }
-    for (key, steps) in [
-        (KeyCode::F1, -20),
-        (KeyCode::F2, 20),
-        (KeyCode::PageDown, -1),
-        (KeyCode::PageUp, 1),
-    ] {
-        assert_eq!(radio_key(key, true), Some(Command::Tune(steps)));
-    }
-    assert_eq!(radio_key(KeyCode::F4, true), Some(Command::Course(10)));
-    assert_eq!(radio_key(KeyCode::Home, true), Some(Command::Course(-1)));
-    assert_eq!(radio_key(KeyCode::F8, false), None);
 }

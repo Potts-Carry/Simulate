@@ -5,8 +5,8 @@ use std::f64::consts::{PI, TAU};
 use jsbsim::{Fdm, NodeId};
 
 use super::AirframeArticulation;
+use super::MAX_DOORS;
 use crate::BlockError;
-use crate::airframe::MAX_DOORS;
 use crate::instrument_panel::MAX_ENGINES;
 use crate::jsbsim_fdm::fdm_error;
 

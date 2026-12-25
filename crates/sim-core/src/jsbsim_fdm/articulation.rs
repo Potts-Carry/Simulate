@@ -9,8 +9,11 @@ mod nodes;
 pub(super) use nodes::ArticulationNodes;
 
 pub(super) use crate::airframe::DEFAULT_BLADE_ANGLE_DEG;
-use crate::airframe::{AirframeLights, CockpitControls, MAX_DOORS, PropellerShaft};
+use crate::airframe::{AirframeLights, CockpitControls, PropellerShaft};
 use crate::instrument_panel::{EngineGauges, InstrumentNeedles, MAX_ENGINES};
+
+/// Maximum airframe doors whose opening state an airframe reports.
+pub const MAX_DOORS: usize = 8;
 
 const METRES_PER_FOOT: f64 = 0.3048;
 const KILOGRAMS_PER_POUND: f64 = 0.453_592_37;

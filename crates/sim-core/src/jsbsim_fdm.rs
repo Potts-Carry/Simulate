@@ -16,7 +16,7 @@ mod system;
 mod weather;
 mod wired;
 
-pub use articulation::{AirframeArticulation, PropellerVisualState};
+pub use articulation::{AirframeArticulation, MAX_DOORS, PropellerVisualState};
 use nodes::Nodes;
 pub use start::StartConditions;
 pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};

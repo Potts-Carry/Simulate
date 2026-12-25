@@ -4,9 +4,6 @@
 /// Blade pitch of a propeller at rest, degrees.
 pub(crate) const DEFAULT_BLADE_ANGLE_DEG: f64 = 22.0;
 
-/// Maximum airframe doors whose opening state an airframe reports.
-pub const MAX_DOORS: usize = 8;
-
 /// One propeller shaft's motion and pitch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PropellerShaft {

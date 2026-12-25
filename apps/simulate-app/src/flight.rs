@@ -44,6 +44,7 @@ mod presentation_tests;
 mod radio_sets;
 mod readouts;
 mod rewind;
+pub(crate) mod role_keys;
 #[cfg(test)]
 mod sensor_tests;
 mod sensors;

@@ -167,6 +167,8 @@ impl FlightApp {
             self.mapper.set(sim_input::Control::Throttle, t);
         }
         self.controls.sync_live(self.mapper.controls());
+        self.flight
+            .sync_role_axes(self.mapper.controls(), self.keyboard.throttle_held());
         if self.controls.take_look_reset() {
             self.look.reset();
             self.touch.clear_manual_look();

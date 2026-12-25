@@ -4,6 +4,7 @@ mod asked;
 mod crew;
 mod read;
 mod rewound;
+mod roles;
 
 use std::rc::Rc;
 
