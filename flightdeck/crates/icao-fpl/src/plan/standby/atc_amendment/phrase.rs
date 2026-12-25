@@ -4,7 +4,7 @@
 use super::level::{level, level_alone};
 use super::words::{FILED_BETWEEN, has_letter};
 use crate::clearance::{ClearanceLimit, FrequencyKhz, SquawkCode};
-use crate::icao::{CruisingLevel, RouteToken};
+use crate::icao::{CruisingLevel, RouteToken, is_procedure_name};
 
 /// What a phrase says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,7 +78,7 @@ pub(super) const VOCABULARY: &str = "ABLE ABOVE ACROSS ACTIVE ADVISE ADVISED AER
     IF ILS IN INFORMATION INITIAL INITIALLY INTERCEPT INTERSECTION IS JOIN LAND LEAVE LEFT LEVEL \
     LIMIT LOWER MAINT MAINTAIN MINS MINUTES MONITOR MSL NINE NINER NORTH NOT OF OFF ON ONE OR \
     ORBIT OUTBOUND OWN PASSING PLAN PLANNED POINT RADAR RADIAL RATE REACHING READ REJOIN RELEASE \
-    RELEASED REMAIN REMAINDER REMARKS REPORT REST RESUME RIGHT RNAV RUNWAY SEVEN SID SIX SOUTH \
+    RELEASED REMAIN REMAINDER REMARKS REPORT REST RESUME RIGHT RNAV RUNWAY RWY SEVEN SID SIX SOUTH \
     SPEED SQUAWK STAND STANDARD STANDBY STAR TAXI TEN THOUSAND THREE TIME TO TOWER TRACK TRANS \
     TRANSITION TURN TWO UNABLE UNCHANGED UNLESS UNTIL VECTOR VECTORS VOID WEST WHEN WIND WITH \
     WITHIN ZERO";
@@ -105,7 +105,7 @@ pub(super) fn phrase<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
 /// English words of up to seven letters pass for procedures by their spelling, so a longer name
 /// must have the digit that every published procedure has.
 pub(super) fn is_route_word(word: &str) -> bool {
-    if is_vocabulary(word) {
+    if is_vocabulary(word) || is_runway(word) {
         return false;
     }
     match RouteToken::parse(word) {
@@ -353,16 +353,17 @@ fn procedure<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
     }
 }
 
-/// Letters, a revision digit, and in many states a letter for the runway: `PORTT4`, `BIG2A`.
 fn is_published_name(name: &str) -> bool {
-    let unlettered = name
-        .strip_suffix(|c: char| c.is_ascii_uppercase())
-        .filter(|rest| rest.ends_with(|c: char| c.is_ascii_digit()))
-        .unwrap_or(name);
-    name.len() <= 7
-        && unlettered
-            .strip_suffix(|c: char| c.is_ascii_digit())
-            .is_some_and(|stem| stem.len() >= 3 && stem.bytes().all(|b| b.is_ascii_uppercase()))
+    name.len() <= 7 && is_procedure_name(name) && !is_runway(name)
+}
+
+/// `RWY22L` and `ILS4R`, which are said next to a procedure and are no part of a route.
+fn is_runway(word: &str) -> bool {
+    let number = ["RWY", "RW", "ILS", "LOC", "RNAV"]
+        .iter()
+        .find_map(|kind| word.strip_prefix(kind))
+        .map(|end| end.trim_end_matches(['L', 'R', 'C']));
+    number.is_some_and(|n| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// `PORTT FOUR` and `PORTT 4` as the published `PORTT4`.
