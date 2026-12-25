@@ -1,6 +1,7 @@
 //! ICAO Item 15 Route of Flight parser, validator, and formatter (A-09..A-14, Doc 4444).
 
 mod airway;
+mod direct_legs;
 mod parse;
 
 use core::fmt;
@@ -12,6 +13,7 @@ use crate::icao::location::is_valid_frd_with_min_fix;
 use crate::icao::speed_level::{CruisingLevel, CruisingSpeed};
 
 use airway::{is_ats_airway, is_identifier_or_proc, is_mtr};
+pub(crate) use direct_legs::is_procedure_name;
 use parse::{
     parse_crossing_radials, try_parse_cruise_climb, try_parse_speed_level_change, try_parse_stay,
 };
@@ -368,7 +370,7 @@ impl RouteField {
         }
     }
 
-    /// Canonical outbound ICAO Item 15 route string.
+    /// Canonical spelling of the route as it is written.
     #[must_use]
     pub fn to_icao(&self) -> String {
         self.tokens
