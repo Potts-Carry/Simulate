@@ -11,7 +11,7 @@ use crate::clearance::{
     ClearanceAvailability, ClearanceError, ClearanceFlight, ClearancePhase, DepartureClearance,
     GrantedRoute, PlanChange, RequestWindow, RequestWindowPolicy,
 };
-use crate::plan::{AirwayPoints, FlightPlanRecord};
+use crate::plan::{FlightPlanRecord, RouteData};
 
 /// What the desk knows about one flight's clearance. Belongs to one filing: refiling restarts the
 /// revision numbers, so it needs a new desk.
@@ -185,7 +185,7 @@ impl ClearanceDesk {
             .map_or_else(Vec::new, |held| self.flight.changes_since(held))
     }
 
-    /// Applies `event` at `now_unix`. `airways` resolves the route of a clearance that arrives.
+    /// Applies `event` at `now_unix`. `data` resolves the route of a clearance that arrives.
     ///
     /// # Errors
     ///
@@ -194,7 +194,7 @@ impl ClearanceDesk {
         &self,
         event: ClearanceEvent,
         now_unix: i64,
-        airways: &AirwayPoints<'_>,
+        data: &dyn RouteData,
     ) -> Result<Self, ClearanceError> {
         let mut next = self.clone();
         match event {
@@ -204,7 +204,7 @@ impl ClearanceDesk {
                 availability,
             } => next.set_availability(&departure, availability),
             ClearanceEvent::Requested => next.start_request(now_unix)?,
-            ClearanceEvent::ClearanceReceived { clearance } => next.receive(*clearance, airways)?,
+            ClearanceEvent::ClearanceReceived { clearance } => next.receive(*clearance, data)?,
             ClearanceEvent::RequestFailed { reason, retryable } => {
                 next.fail_request(RequestFailure { reason, retryable })?;
             }
@@ -257,7 +257,7 @@ impl ClearanceDesk {
     fn receive(
         &mut self,
         clearance: DepartureClearance,
-        airways: &AirwayPoints<'_>,
+        data: &dyn RouteData,
     ) -> Result<(), ClearanceError> {
         self.flight.check_addressed(&clearance)?;
         let held = self
@@ -299,7 +299,7 @@ impl ClearanceDesk {
         });
         self.request = None;
         self.held = Some(HeldClearance {
-            route: GrantedRoute::of(&clearance, &issued_for, airways),
+            route: GrantedRoute::of(&clearance, &issued_for, data),
             clearance,
             issued_for,
             acknowledged_at_unix: None,

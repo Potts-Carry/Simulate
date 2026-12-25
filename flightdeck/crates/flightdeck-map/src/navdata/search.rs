@@ -2,6 +2,7 @@
 //! and viewport-aware effective-distance ranking.
 
 mod coords;
+mod designator;
 mod radials;
 mod route_point;
 
