@@ -15,6 +15,11 @@ use super::protocol::{RemoteCommand, RemoteTelemetry};
 pub const DEFAULT_REMOTE_CONTROL_PORT: u16 = 45991;
 /// Maximum buffered line size accepted per client before discarding.
 const MAX_LINE_BYTES: usize = 4096;
+/// How long one look for commands waits on a client that sends none.
+const READ_WAIT: Duration = Duration::from_millis(100);
+/// How long the simulation waits on a client that no longer takes its telemetry. The client
+/// is dropped then.
+const WRITE_WAIT: Duration = Duration::from_millis(10);
 
 /// Non-blocking TCP + UDP remote-control listener feeding [`RemoteCommand`]s
 /// into the simulation loop and broadcasting [`RemoteTelemetry`] lines.
@@ -138,8 +143,9 @@ fn spawn_tcp_accept(
         while !stop.load(std::sync::atomic::Ordering::Acquire) {
             match listener.accept() {
                 Ok((stream, peer)) => {
-                    if let Err(err) = stream.set_nodelay(true) {
-                        debug!(%err, "failed to set TCP_NODELAY");
+                    if let Err(err) = wait_on_client(&stream) {
+                        debug!(%err, %peer, "remote-control TCP client not usable");
+                        continue;
                     }
                     if let Ok(reader) = stream.try_clone() {
                         if let Ok(mut guard) = clients.lock() {
@@ -164,15 +170,21 @@ fn spawn_tcp_accept(
     })
 }
 
+/// Has reads and writes on the accepted `stream` wait, each for its own time. On Windows it
+/// comes as non-blocking as its listener, and a reader would go round without a pause.
+pub(super) fn wait_on_client(stream: &TcpStream) -> io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(READ_WAIT))?;
+    stream.set_write_timeout(Some(WRITE_WAIT))?;
+    stream.set_nodelay(true)
+}
+
 fn read_tcp_client(
     mut stream: TcpStream,
     peer: SocketAddr,
     tx: Sender<RemoteCommand>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 ) {
-    if let Err(err) = stream.set_read_timeout(Some(Duration::from_millis(100))) {
-        debug!(%err, %peer, "failed to set remote-control read timeout");
-    }
     let mut accum = Vec::with_capacity(512);
     let mut chunk = [0_u8; 512];
     while !stop.load(std::sync::atomic::Ordering::Acquire) {
@@ -239,6 +251,11 @@ fn spawn_udp_reader(
                 }
                 Err(ref err) if err.kind() == io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(5));
+                }
+                // On Windows, telemetry sent to a client that has gone comes back as this.
+                // The next client can still send commands.
+                Err(ref err) if err.kind() == io::ErrorKind::ConnectionReset => {
+                    debug!(%err, "a remote-control UDP client has gone");
                 }
                 Err(err) => {
                     warn!(%err, "remote-control UDP receive error");
