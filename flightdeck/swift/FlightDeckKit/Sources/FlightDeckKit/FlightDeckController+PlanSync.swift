@@ -299,20 +299,25 @@ extension FlightDeckController {
             && compileFlightPlan(record: record).active.waypoints.contains(where: isTarget)
     }
 
-    /// Converts a reduced `FlightPlanState` from map/FPL actions into an authoritative `FlightPlanRecord` commit.
-    internal func commitPlanFromReducedState(_ state: FlightPlanState, recordUndo: Bool) {
-        let nowUnix = Int64(Date().timeIntervalSince1970)
-        var record = ensureOrBuildAuthoritativeRecord(nowUnix: nowUnix)
-        let before = record.plan
+    /// Writes the route of `state` with its ends as ICAO text into `plan`.
+    func write(_ state: FlightPlanState, into plan: inout IcaoFlightPlan) {
         let formatted = FlightPlanRustBridge.formatIcaoRoute(
             waypoints: state.waypoints,
             depProc: state.activeDepartureProcedure,
             arrProc: state.activeArrivalProcedure,
             unread: state.unread
         )
-        record.plan.departure = Self.aerodrome(formatted.departure, before: before.departure)
-        record.plan.destination = Self.aerodrome(formatted.destination, before: before.destination)
-        record.plan.routeRaw = state.waypoints.isEmpty ? "" : formatted.routeRaw
+        plan.departure = Self.aerodrome(formatted.departure, before: plan.departure)
+        plan.destination = Self.aerodrome(formatted.destination, before: plan.destination)
+        plan.routeRaw = state.waypoints.isEmpty ? "" : formatted.routeRaw
+    }
+
+    /// Converts a reduced `FlightPlanState` from map/FPL actions into an authoritative `FlightPlanRecord` commit.
+    internal func commitPlanFromReducedState(_ state: FlightPlanState, recordUndo: Bool) {
+        let nowUnix = Int64(Date().timeIntervalSince1970)
+        var record = ensureOrBuildAuthoritativeRecord(nowUnix: nowUnix)
+        let before = record.plan
+        write(state, into: &record.plan)
         applyCruisePerf(into: &record, before: before, distanceNm: computeTotalDistanceNm(waypoints: state.waypoints))
 
         record.navExtensions.destinationRunway = state.destinationRunway
@@ -360,6 +365,16 @@ extension FlightDeckController {
         guard edited.mutated else { return false }
         write(edited.state, to: slot)
         return true
+    }
+
+    /// Turns the route of `slot` around. Returns the badges of the procedures that it does not have
+    /// any more, because they are flown one way only.
+    @discardableResult
+    public func reverseRoute(of slot: PlanSlotId) -> [String] {
+        let badges = waypoints(for: slot).map(\.airwayOrProcedureTag)
+        guard applyFlightPlanAction(.reverseRoute, to: slot) else { return [] }
+        var kept = Set(waypoints(for: slot).map(\.airwayOrProcedureTag)).union([""])
+        return badges.filter { kept.insert($0).inserted }
     }
 
     /// Writes an edited route as ICAO text into the standby plan or an alternate.

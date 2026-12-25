@@ -611,12 +611,6 @@ extension FlightDeckController {
         applyFlightPlanAction(.replaceWaypoint(id: id, with: FlightPlanWaypoint(point: point)))
     }
 
-    /// Reverses waypoint order atomically, clearing directional SID/STAR/Approach procedures and resetting active leg.
-    @discardableResult
-    public func reverseFlightPlanRoute() -> Bool {
-        applyFlightPlanAction(.reverseRoute)
-    }
-
     /// Activates Direct-To guidance to the waypoint identified by `waypointId`.
     public func activateDirectTo(waypointId: UUID) {
         if applyFlightPlanAction(.activateLeg(toWaypointId: waypointId)) {

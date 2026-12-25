@@ -333,12 +333,11 @@ struct PadRouteFlowEditor: View {
 
     private func reverse() {
         selectedIndex = nil
-        if editingSlot == .active {
-            _ = controller.reverseFlightPlanRoute()
-        } else {
-            controller.applyFlightPlanAction(.reverseRoute, to: editingSlot)
-        }
+        let left = controller.reverseRoute(of: editingSlot)
         clampInsertionIndex(to: slotWaypoints.count)
+        notice = left.isEmpty
+            ? nil
+            : .caution("The reversed route does not have \(left.joined(separator: ", ")). Choose the procedures for this direction.")
     }
 
     private func clearOrAsk() {

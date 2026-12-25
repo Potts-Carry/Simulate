@@ -7,7 +7,9 @@ use super::models::{
     FlightPlanState, FlightPlanWaypoint, LoadedProcedureSelection, WaypointAltitudeConstraint,
     WaypointKind, WaypointTurnDirection, WaypointTurnType,
 };
-use super::procedure_points::{is_approach_point, remove_arrival, remove_departure};
+use super::procedure_points::{
+    dissolve_procedures, is_approach_point, remove_arrival, remove_departure,
+};
 use super::reconcile::{
     apply_replaced_waypoints, clear_arr_appr_if_mismatch, clear_dep_if_mismatch,
     clear_mismatched_endpoint_procs,
@@ -116,11 +118,9 @@ pub(super) fn handle_reverse_route(
     next.active_approach_procedure = None;
     next.direct_to_origin = None;
     next.direct_to_intercept_deg = None;
-    // A departure and an arrival are flown one way only.
+    // Procedures are flown one way only.
     let mut route = before.waypoints.clone();
-    route.retain(|w| !is_approach_point(w));
-    remove_departure(&mut route);
-    remove_arrival(&mut route);
+    dissolve_procedures(&mut route);
     drop_broken_legs(&mut route);
     let ids: Vec<&str> = before.waypoints.iter().map(|w| w.id.as_str()).collect();
     next.unread.follow_edit(&ids, &route);

@@ -59,6 +59,42 @@ struct UnreadRoutePartsTests {
         #expect(ctrl.compiledRoute(for: slot)?.unresolvedTokens == ["UL612"])
     }
 
+    @Test("An alternate route and a new draft keep them, too")
+    func wordsStayInAlternatesAndDrafts() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let draft = try ctrl.createFlightPlanDraftFromActiveRoute()
+        #expect(draft.plan.routeRaw == Self.filed)
+        #expect(draft.plan.destination == .airportIdentifier("KTEB"))
+
+        var record = try #require(ctrl.authoritativePlanRecord)
+        record.plan.alternate1 = .airportIdentifier("KILG")
+        record.alternate1Route = AlternateRoutePlan(destination: .airportIdentifier("KILG"), routeRaw: "SBJ UL612 MXE")
+        ctrl.commitAuthoritativePlan(record, preserveRuntimeActiveId: true)
+        ctrl.appendTokens(["DQO"], to: .alternate1, at: ctrl.waypoints(for: .alternate1).count - 1)
+        #expect(text(ctrl, .alternate1) == "SBJ UL612 MXE DQO")
+        #expect(ctrl.compiledRoute(for: .alternate1)?.unresolvedTokens == ["UL612"])
+    }
+
+    @Test("A reversed route names the procedures that it does not have any more", arguments: [PlanSlotId.active, .standby])
+    func reversedRoute(_ slot: PlanSlotId) throws {
+        let (ctrl, dir) = try makeController(route: "SBJ V3 MXE")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let arrival = try #require(ctrl.availableCifpProcedures(forAirport: "KTEB", kind: .star).first {
+            !$0.enrouteOrFeederTransitions.isEmpty
+        })
+        let entry = try #require(arrival.enrouteOrFeederTransitions.first)
+        var record = try #require(ctrl.authoritativePlanRecord)
+        record.plan.routeRaw = "SBJ V3 MXE DCT \(entry.ident) \(arrival.procedureIdent)"
+        ctrl.commitAuthoritativePlan(record, preserveRuntimeActiveId: false)
+        ctrl.duplicateActiveToStandby()
+        #expect(ctrl.compiledRoute(for: slot)?.unresolvedTokens == [])
+
+        #expect(ctrl.reverseRoute(of: slot) == [arrival.shortBadge])
+        #expect(ctrl.reverseRoute(of: slot) == [])
+        #expect(text(ctrl, slot)?.contains("SBJ V3 MXE") == true)
+    }
+
     @Test("An aerodrome without a location indicator stays the end of the flight")
     func aerodromeWithoutIndicator() throws {
         let (ctrl, dir) = try makeController(route: "SBJ V3 MXE", destination: .zzzz)
