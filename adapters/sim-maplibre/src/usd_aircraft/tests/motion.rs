@@ -73,7 +73,11 @@ def Xform "Craft"
     };
     let tailplane = joint_mat(DVec3::new(0.0, 1.0, 0.2), DVec3::new(0.96, 0.28, 0.0), 0.15);
     let elevator = DMat4::from_rotation_x(0.35);
-    let tab = joint_mat(DVec3::new(0.0, -0.4, 0.05), DVec3::new(0.92, -0.39, 0.0), -0.15);
+    let tab = joint_mat(
+        DVec3::new(0.0, -0.4, 0.05),
+        DVec3::new(0.92, -0.39, 0.0),
+        -0.15,
+    );
     let rest = DMat4::from_translation(DVec3::new(0.0, -5.0, 1.0));
 
     let with_tab = pose(&asset, &art, "/ElevatorWithTab").unwrap();
@@ -143,7 +147,8 @@ def Xform "Craft"
     }
 }
 "#;
-    let asset = UsdAircraftAsset::from_usd_bytes("surfaces.usda", usda.as_bytes().to_vec()).unwrap();
+    let asset =
+        UsdAircraftAsset::from_usd_bytes("surfaces.usda", usda.as_bytes().to_vec()).unwrap();
     let art = AirframeArticulation {
         flap_deg: 20.0,
         left_aileron_rad: 0.25,

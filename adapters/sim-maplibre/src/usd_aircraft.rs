@@ -438,10 +438,14 @@ impl UsdAircraftAsset {
 }
 
 fn part_gear_leg(part: &UsdMeshPart) -> Option<usize> {
-    if let Some(leg) = part.control_joints.iter().find_map(|joint| match joint.channel {
-        ControlChannel::GearLegPosition(leg) => Some(leg),
-        _ => None,
-    }) {
+    if let Some(leg) = part
+        .control_joints
+        .iter()
+        .find_map(|joint| match joint.channel {
+            ControlChannel::GearLegPosition(leg) => Some(leg),
+            _ => None,
+        })
+    {
         return Some(leg);
     }
     match part.role {

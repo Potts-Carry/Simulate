@@ -377,9 +377,7 @@ fn reverser_scales_angle_by_declared_max_angle_before_pi_fallback() {
             ],
         )
         .unwrap();
-    block
-        .hold_wired(&[Some(full_angle), Some(1.0)])
-        .unwrap();
+    block.hold_wired(&[Some(full_angle), Some(1.0)]).unwrap();
     run(&mut block, 2, cruise());
     let art = block.articulation();
     assert!((art.reverser_for(0) - 1.0).abs() < 1e-12);
