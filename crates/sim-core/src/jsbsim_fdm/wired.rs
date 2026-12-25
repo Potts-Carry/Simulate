@@ -142,6 +142,14 @@ impl Wiring {
         ))
     }
 
+    /// Whether `node` is in the set list and currently has a held value.
+    pub(super) fn is_held(&self, values: &WiredValues, node: NodeId) -> bool {
+        self.set
+            .iter()
+            .zip(&values.held)
+            .any(|(seen, held)| *seen == node && held.is_some())
+    }
+
     /// Writes every value held, in the order of the properties to set. A property the
     /// model does not let be written is refused by name.
     pub(super) fn write_held(&self, fdm: &mut Fdm, values: &WiredValues) -> Result<(), BlockError> {

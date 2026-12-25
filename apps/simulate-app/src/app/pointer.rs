@@ -1,7 +1,7 @@
 //! Mouse routing: with the hub open, its widgets and its live 3D preview; with the hub
-//! closed, the cockpit's EFB.
+//! closed, the flat page of the cockpit when it is open, and else the cockpit's EFB.
 
-use winit::event::MouseScrollDelta;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::event_loop::ActiveEventLoop;
 
 use super::FlightApp;
@@ -47,6 +47,13 @@ pub enum PointerDrag {
     },
     /// Something on the panel of installed avionics, which knows what the cursor has hold of.
     Panel,
+    /// Something on the flat page of the cockpit, which knows it too.
+    Page,
+    /// A 3D cockpit control held by the left mouse button.
+    Cockpit3d {
+        /// Cursor at the last move.
+        last: [f64; 2],
+    },
 }
 
 impl FlightApp {
@@ -89,25 +96,48 @@ impl FlightApp {
                 });
             }
             Some(PointerDrag::Panel) => self.panel_dragged(position),
+            Some(PointerDrag::Page) => self.page_dragged(position),
+            Some(PointerDrag::Cockpit3d { last }) => {
+                self.cockpit_3d_dragged(last, position);
+                self.hub.drag = Some(PointerDrag::Cockpit3d { last: position });
+            }
             None => {}
         }
         self.cursor_px = position;
         if self.esc_menu.is_open() {
             let view = self.hub_view();
             self.esc_menu.hover_at(position, &view);
+        } else if self.hub.drag.is_none() {
+            self.cockpit_3d_hover(position);
+        }
+    }
+
+    pub(super) fn mouse_input(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        button: MouseButton,
+        state: ElementState,
+    ) {
+        match (button, state) {
+            (MouseButton::Left, ElementState::Pressed) => self.mouse_pressed(event_loop),
+            (MouseButton::Left, ElementState::Released) => self.mouse_released(),
+            (MouseButton::Right, ElementState::Pressed) => self.cockpit_3d_guard_pressed(),
+            (MouseButton::Right, ElementState::Released) => self.cockpit_3d_guard_released(),
+            _ => {}
         }
     }
 
     pub(super) fn mouse_pressed(&mut self, event_loop: &ActiveEventLoop) {
         if !self.esc_menu.is_open() {
-            if self.warmup_pressed() {
+            if self.warmup_pressed() || self.page_pressed() {
                 return;
             }
-            if !self.efb_pressed()
-                && !self.panel_pressed()
-                && self.efb_workspace.ad_hoc.pick_mode.is_world_3d()
-            {
-                self.world_3d_pick_pressed();
+            if !self.efb_pressed() && !self.panel_pressed() {
+                if self.efb_workspace.ad_hoc.pick_mode.is_world_3d() {
+                    self.world_3d_pick_pressed();
+                } else {
+                    let _taken = self.cockpit_3d_pressed();
+                }
             }
             return;
         }
@@ -133,6 +163,8 @@ impl FlightApp {
     pub(super) fn mouse_released(&mut self) {
         match self.hub.drag.take() {
             Some(PointerDrag::Panel) => self.panel_released(),
+            Some(PointerDrag::Page) => self.page_released(),
+            Some(PointerDrag::Cockpit3d { .. }) => self.cockpit_3d_released(),
             Some(PointerDrag::Globe { origin, .. }) if self.esc_menu.is_open() => {
                 self.release_globe(origin, self.cursor_px);
             }
@@ -154,7 +186,10 @@ impl FlightApp {
             MouseScrollDelta::PixelDelta(p) => -p.y / WHEEL_PIXELS_PER_ROW,
         };
         if !self.esc_menu.is_open() {
-            let _taken = self.efb_wheel(rows) || self.panel_wheel(rows);
+            let _taken = self.page_wheel(rows)
+                || self.efb_wheel(rows)
+                || self.panel_wheel(rows)
+                || self.cockpit_3d_wheel(rows);
             return;
         }
         if self.cursor_in_preview() {

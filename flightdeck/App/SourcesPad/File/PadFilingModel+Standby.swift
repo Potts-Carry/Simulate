@@ -6,24 +6,18 @@ extension PadFilingModel {
         showStandby()
     }
 
-    /// Puts a route received from ATC into standby. Returns false when `text` is empty.
-    func stageAmendment(_ text: String) -> Bool {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let record else { return false }
-        let amendment = FplBridge.parseAtcAmendment(
-            raw: text, activeDeparture: record.plan.departure?.icaoString,
-            activeDestination: record.plan.destination?.icaoString
-        )
-        var plan = record.plan
-        plan.routeRaw = amendment?.routeRaw ?? text.uppercased()
-        if let level = amendment?.cruisingLevel { plan.cruisingLevel = level }
-        send(.stageStandby(
-            plan: plan, source: .atcAmendment, label: "ATC amendment", note: "Pasted from the clipboard"
-        ))
-        if let departure = amendment?.departure { send(.setStandbyDeparture(departure)) }
-        if let destination = amendment?.destination { send(.setStandbyDestination(destination)) }
+    /// Puts what ATC sent into standby. Returns why it could not, or nil.
+    func stageAmendment(_ text: String) -> String? {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let record else {
+            return "Copy the amended route first, then paste it here."
+        }
+        do {
+            send(try controller.atcAmendment(in: text, for: record).action)
+        } catch {
+            return error.localizedDescription
+        }
         showStandby()
-        return true
+        return nil
     }
 
     /// Plans the way to an alternate as the standby route, so the active route stays in use.

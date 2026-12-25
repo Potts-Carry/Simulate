@@ -107,8 +107,7 @@ extension FlightDeckController {
         }
 
         let distanceNm = computeTotalDistanceNm(waypoints: wps)
-        let ktas = max(Self.approxKnots(from: speed), 1.0)
-        _ = level
+        let ktas = max(PlannedCruise(speed: speed, level: level)?.knots ?? plannedCruiseKtas, 1.0)
         let eteMins: Int? = distanceNm > 0.01 ? max(Int((distanceNm / ktas * 60.0).rounded()), 1) : nil
         let fuelGal: Double? = (eteMins != nil && plannedFuelFlowGph > 0.0)
             ? (Double(eteMins ?? 0) / 60.0) * plannedFuelFlowGph
@@ -179,7 +178,7 @@ extension FlightDeckController {
 
         if let pre = precompiledActiveState {
             let activeDistance = computeTotalDistanceNm(waypoints: pre.waypoints)
-            let ktas = max(Self.approxKnots(from: updated.plan.cruisingSpeed), 1.0)
+            let ktas = max(PlannedCruise(writtenIn: updated.plan)?.knots ?? plannedCruiseKtas, 1.0)
             let eteMins: Int? = activeDistance > 0.01 ? max(Int((activeDistance / ktas * 60.0).rounded()), 1) : nil
             let fuelGal: Double? = (eteMins != nil && plannedFuelFlowGph > 0.0)
                 ? (Double(eteMins ?? 0) / 60.0) * plannedFuelFlowGph
@@ -524,10 +523,13 @@ extension FlightDeckController {
         commitAuthoritativePlan(record, recordUndo: false, preserveRuntimeActiveId: false)
     }
 
-    /// Updates cruise speed, level, and EET on `authoritativePlanRecord`.
-    public func syncCruisePerformanceToActiveRecord() {
+    /// Updates cruise speed, level, and EET on `authoritativePlanRecord`. A level of `VFR` gives way
+    /// only to an altitude that the pilot has just chosen.
+    public func syncCruisePerformanceToActiveRecord(isAltitudeChosen: Bool = false) {
         guard primaryBody == .earth, var record = authoritativePlanRecord else { return }
-        applyCruisePerf(into: &record, before: record.plan, distanceNm: totalFlightPlanDistanceNm)
+        applyCruisePerf(
+            into: &record, before: record.plan, distanceNm: totalFlightPlanDistanceNm, isAltitudeChosen: isAltitudeChosen
+        )
         record.updatedAtUnix = Int64(Date().timeIntervalSince1970)
         commitAuthoritativePlan(record, recordUndo: true, preserveRuntimeActiveId: true)
     }
@@ -667,7 +669,7 @@ extension FlightDeckController {
                     pendingModifier = appendModifier(pendingModifier, "DCT")
                     idx += 1
                     continue
-                case .flightRuleChange, .stay:
+                case .flightRuleChange, .stay, .truncated:
                     let mod = parsedToken.canonical
                     if !updated.isEmpty {
                         let lastIdx = updated.count - 1
@@ -970,14 +972,11 @@ extension FlightDeckController {
 
     /// Files speed and level as planned. The time en route is estimated again when the flight has
     /// changed, and is otherwise left as it is, because the pilot may have entered it.
-    private func applyCruisePerf(into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double) {
-        record.plan.cruisingSpeed = .knots(UInt16(clamping: max(Int(plannedCruiseKtas.rounded()), 1)))
-        let altFt = max(plannedCruiseAltitudeFt, 0)
-        if altFt >= 18_000 {
-            record.plan.cruisingLevel = .flightLevel(UInt16(clamping: altFt / 100))
-        } else if altFt > 0 {
-            record.plan.cruisingLevel = .altitudeHundredsFt(UInt16(clamping: max(altFt / 100, 1)))
-        }
+    private func applyCruisePerf(
+        into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double, isAltitudeChosen: Bool = false
+    ) {
+        PlannedCruise(knots: plannedCruiseKtas, altitudeFt: plannedCruiseAltitudeFt)
+            .write(into: &record.plan, isAltitudeChosen: isAltitudeChosen)
         if case let .filed(meta) = record.filing, record.plan.isSameFlight(as: meta.lastSyncedSnapshot) {
             // Going back to the flight that was filed also goes back to its time.
             if !record.plan.isSameFlight(as: before) { record.plan.totalEet = meta.lastSyncedSnapshot.totalEet }
@@ -1015,23 +1014,9 @@ extension FlightDeckController {
     }
 
     private func applyCruiseFromIcaoPlan(_ plan: IcaoFlightPlan) {
-        plannedCruiseKtas = Self.approxKnots(from: plan.cruisingSpeed)
-        switch plan.cruisingLevel {
-        case let .altitudeHundredsFt(h), let .flightLevel(h), let .vfrAltitudeHundredsFt(h):
-            plannedCruiseAltitudeFt = Int(h) * 100
-        case let .metricTens(m), let .standardMetricTens(m):
-            plannedCruiseAltitudeFt = Int((Double(m) * 32.8084).rounded())
-        case .vfr:
-            break
-        }
-    }
-
-    private static func approxKnots(from speed: CruisingSpeed) -> Double {
-        switch speed {
-        case let .knots(kt): return Double(kt)
-        case let .kilometersPerHour(kph): return (Double(kph) / 1.852).rounded()
-        case let .mach(mach): return Double(mach) * 5.76
-        }
+        guard let written = PlannedCruise(writtenIn: plan) else { return }
+        plannedCruiseKtas = written.knots
+        if let altitude = written.altitudeFt { plannedCruiseAltitudeFt = altitude }
     }
 
     private static func parseAerodromeLocation(_ raw: String?) -> AerodromeLocation? {

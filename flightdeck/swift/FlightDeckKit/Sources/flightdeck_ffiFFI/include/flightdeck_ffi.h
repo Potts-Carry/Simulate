@@ -660,15 +660,15 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
 FlightDeckByteBuffer flightdeck_fpl_read_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_show_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_form_text_unit_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_planned_cruise_json(const char *written_json);
+FlightDeckByteBuffer flightdeck_fpl_write_cruise_json(const char *replanned_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
-FlightDeckByteBuffer flightdeck_fpl_parse_atc_amendment_json(
-    const uint8_t *raw_ptr,
-    size_t raw_len,
-    const uint8_t *dep_ptr,
-    size_t dep_len,
-    const uint8_t *dest_ptr,
-    size_t dest_len
-);
+typedef struct FlightDeckCifpDb FlightDeckCifpDb;
+/* airways: NULL when no CIFP database is open; a route then joins the filed one only at its points. */
+FlightDeckByteBuffer flightdeck_fpl_read_atc_amendment_json(const FlightDeckCifpDb *airways,
+                                                            const uint8_t *text_ptr,
+                                                            size_t text_len,
+                                                            const char *record_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
 /* route_geometry_json: the points of the plan that is sent. NULL refuses to file, amend or activate. */
@@ -691,7 +691,9 @@ FlightDeckByteBuffer flightdeck_fpl_plan_list_view_json(const char *plans_json,
                                                         int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_clearance_desk_open_json(const char *record_json,
                                                              int64_t now_unix);
-FlightDeckByteBuffer flightdeck_fpl_clearance_desk_reduce_json(const char *state_json,
+/* airways: as in flightdeck_fpl_read_atc_amendment_json. */
+FlightDeckByteBuffer flightdeck_fpl_clearance_desk_reduce_json(const FlightDeckCifpDb *airways,
+                                                               const char *state_json,
                                                                const char *event_json,
                                                                int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_clearance_load_standby_json(const char *state_json,
@@ -878,8 +880,6 @@ typedef struct FlightDeckSequencingDecision {
 } FlightDeckSequencingDecision;
 
 FlightDeckSequencingDecision flightdeck_decide_sequencing(FlightDeckSequencingInput input);
-
-typedef struct FlightDeckCifpDb FlightDeckCifpDb;
 
 FlightDeckCifpDb *flightdeck_cifp_open_file(const char *path_utf8);
 FlightDeckCifpDb *flightdeck_cifp_open_bytes(const uint8_t *data_ptr, size_t data_len);
