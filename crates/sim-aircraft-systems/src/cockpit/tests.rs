@@ -429,3 +429,4 @@ fn role_queries_find_single_multiple_and_missing_roles_in_order() {
 }
 
 mod check;
+mod endless;
