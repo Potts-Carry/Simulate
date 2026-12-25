@@ -146,6 +146,8 @@ pub struct CockpitControls {
     pub parking_brake_norm: f64,
     /// Continuous flap handle position, 0 (up) to 1 (full).
     pub flap_handle_norm: f64,
+    /// Speed-brake lever/switch command position, 0 (retracted) to 1 (extended).
+    pub speed_brake_lever_norm: f64,
     /// Reading light swivel from its vertical rest toward the panel, 0 to 1.
     pub map_light_aim_norm: f64,
     /// Front bow handles [left, right], 0 against the bow to 1 swung down.
@@ -217,6 +219,7 @@ impl Default for CockpitControls {
             brake_norm: [0.0; 2],
             parking_brake_norm: 0.0,
             flap_handle_norm: 0.0,
+            speed_brake_lever_norm: 0.0,
             map_light_aim_norm: 0.,
             hatch_latch_norm: [0.; 2],
             canopy: CanopyOpening {

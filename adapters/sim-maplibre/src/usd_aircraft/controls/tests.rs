@@ -345,6 +345,7 @@ fn generic_motion_channel_tokens_and_matrices_resolve() {
         ("gear_position_left", ControlChannel::GearLegPosition(1)),
         ("gear_position_right", ControlChannel::GearLegPosition(2)),
         ("speed_brake", ControlChannel::SpeedBrake),
+        ("speed_brake_lever", ControlChannel::SpeedBrakeLever),
         ("reverser_left", ControlChannel::Reverser(0)),
         ("reverser_right", ControlChannel::Reverser(1)),
         ("reverser_2", ControlChannel::Reverser(2)),
@@ -385,6 +386,7 @@ fn generic_motion_channel_tokens_and_matrices_resolve() {
             brake_norm: [0.25, 0.75],
             parking_brake_norm: 1.0,
             flap_handle_norm: 0.6,
+            speed_brake_lever_norm: 0.9,
             ..CockpitControls::default()
         },
         ..AirframeArticulation::default()
@@ -406,6 +408,7 @@ fn generic_motion_channel_tokens_and_matrices_resolve() {
     assert!((moved(ControlChannel::GearLegPosition(1)) - 0.5).abs() < 1e-12);
     assert!((moved(ControlChannel::GearLegPosition(2)) - 1.0).abs() < 1e-12);
     assert!((moved(ControlChannel::SpeedBrake) - 0.75).abs() < 1e-12);
+    assert!((moved(ControlChannel::SpeedBrakeLever) - 0.9).abs() < 1e-12);
     assert!((moved(ControlChannel::Tailplane) - 0.02).abs() < 1e-12);
     assert!((moved(ControlChannel::Reverser(1)) - 0.8).abs() < 1e-12);
     assert!((moved(ControlChannel::FanPhase(0)) - 1.1).abs() < 1e-12);

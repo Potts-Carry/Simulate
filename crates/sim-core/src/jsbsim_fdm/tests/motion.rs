@@ -314,6 +314,7 @@ fn existing_piston_aircraft_keeps_neutral_defaults_for_new_channels() {
         [1.0; 3]
     );
     assert_eq!(art.speed_brake_norm, 0.0);
+    assert_eq!(art.cockpit.speed_brake_lever_norm, 0.0);
     assert_eq!(art.tailplane_rad, 0.0);
     assert_eq!(
         art.reverser_norm,
@@ -383,4 +384,29 @@ fn reverser_scales_angle_by_declared_max_angle_before_pi_fallback() {
     let art = block.articulation();
     assert!((art.reverser_for(0) - 1.0).abs() < 1e-12);
     assert!((art.reverser_for(1) - 0.5).abs() < 1e-12);
+}
+
+#[test]
+fn cockpit_levers_follow_commands_independently_of_surface_positions() {
+    let mut block = motion_block(EngineStartMode::Running);
+    block
+        .wire(
+            &[],
+            &[
+                "fcs/speedbrake-cmd-norm".to_owned(),
+                "fcs/speedbrake-pos-norm".to_owned(),
+            ],
+        )
+        .unwrap();
+    block.hold_wired(&[Some(1.0), Some(0.25)]).unwrap();
+    block.set_system_controls(SystemControls {
+        flaps_norm: 0.8,
+        ..SystemControls::running_defaults()
+    });
+    run(&mut block, 2, cruise());
+    let art = block.articulation();
+    assert!((art.cockpit.speed_brake_lever_norm - 1.0).abs() < 1e-12);
+    assert!((art.speed_brake_norm - 0.25).abs() < 1e-12);
+    assert!((art.cockpit.flap_handle_norm - 0.8).abs() < 1e-12);
+    assert!(art.flap_deg.abs() < 1e-12);
 }

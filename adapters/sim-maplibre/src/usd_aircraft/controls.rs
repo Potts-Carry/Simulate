@@ -41,6 +41,8 @@ pub enum ControlChannel {
     FlapAngle,
     /// Speed-brake / spoiler deployment, 0 stowed to 1 deployed.
     SpeedBrake,
+    /// Speed-brake lever/switch command, 0 retracted to 1 extended.
+    SpeedBrakeLever,
     /// Movable horizontal stabilizer (tailplane) incidence, radians.
     Tailplane,
     /// Thrust-reverser deployment for one engine (`0..4`), 0 stowed to 1 deployed.
@@ -147,6 +149,7 @@ impl ControlChannel {
             Some(("gear", "lever")) => Self::GearLever,
             Some(("gear", leg)) => Self::GearLegPosition(gear_leg_index(leg)?),
             Some(("speed", "brake")) => Self::SpeedBrake,
+            Some(("speed", "brake_lever")) => Self::SpeedBrakeLever,
             Some(("door", door)) => Self::Door(door_index(door)?),
             Some(("brake", side)) => Self::Brake(side_index(side)?),
             Some(("parking", "brake")) => Self::ParkingBrake,
@@ -187,6 +190,7 @@ impl ControlChannel {
                 FlapSelector::Down => 3.0,
             },
             Self::FlapHandle => cockpit.flap_handle_norm.clamp(0.0, 1.0),
+            Self::SpeedBrakeLever => cockpit.speed_brake_lever_norm.clamp(0.0, 1.0),
             Self::Brake(i) => pick(&cockpit.brake_norm, i).clamp(0.0, 1.0),
             Self::ParkingBrake => cockpit.parking_brake_norm.clamp(0.0, 1.0),
             Self::GearPosition
