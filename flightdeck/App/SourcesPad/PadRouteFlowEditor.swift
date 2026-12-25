@@ -230,7 +230,7 @@ struct PadRouteFlowEditor: View {
             draft: $draft,
             onReorder: reorder,
             onDeleteAt: { delete(at: $0) },
-            onCommitTokens: commit,
+            onCommitTokens: { commit($0, typing: $1) },
             onArrowUp: { moveUp() },
             onArrowDown: { moveDown() },
             onTabComplete: completeWithTab,
@@ -439,16 +439,16 @@ struct PadRouteFlowEditor: View {
     /// Completes the identifier first and adds the point when it is already complete.
     private func completeWithTab() {
         let matches = searchMatches
+        let words = RouteAsciiInput.words(from: draft)
         guard !matches.isEmpty else {
-            let words = RouteAsciiInput.words(from: draft)
             if !words.isEmpty { commit(words) }
             return
         }
         let match = matches[clampedHighlight(in: matches)]
-        if draft.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == match.identifier.uppercased() {
+        if words.last == match.identifier.uppercased() {
             take(match)
         } else {
-            draft = match.identifier
+            draft = FlightPlanRustBridge.routeFieldText(unread: words.dropLast(), open: match.identifier)
             highlightedMatchIndex = 0
             userNavigatedMatches = false
         }
@@ -458,12 +458,12 @@ struct PadRouteFlowEditor: View {
         let words = RouteAsciiInput.words(from: draft)
         let matches = searchMatches
         if !matches.isEmpty {
-            let onlyWord = words.count == 1 ? words[0] : ""
+            let typed = words.last ?? ""
             // An airway or a coordinate can look like the start of a point's name. A grid reference
             // with spaces is no word of a route, so the match that was found for it is taken.
-            let standsForItself = !onlyWord.isEmpty && !onlyWord.contains(" ") && (
-                RouteAsciiInput.parseCoordinate(onlyWord, isEarth: controller.primaryBody == .earth) != nil
-                    || (controller.primaryBody == .earth && Self.isAirway(onlyWord))
+            let standsForItself = !typed.isEmpty && !typed.contains(" ") && (
+                RouteAsciiInput.parseCoordinate(typed, isEarth: controller.primaryBody == .earth) != nil
+                    || (controller.primaryBody == .earth && Self.isAirway(typed))
             )
             if standsForItself, !userNavigatedMatches {
                 commit(words)
@@ -503,14 +503,16 @@ struct PadRouteFlowEditor: View {
 
     /// Adds a match at the insertion place, or puts it in the place of the selected point.
     private func take(_ point: NavigationPoint) {
-        let lastWord = RouteAsciiInput.words(from: draft).last ?? ""
+        let words = RouteAsciiInput.words(from: draft)
+        var unread = Array(words.dropLast())
         var added = FlightPlanWaypoint(point: point)
-        if let altitude = RouteAsciiInput.splitWaypointAndAltitude(lastWord).constraint {
+        if let altitude = RouteAsciiInput.splitWaypointAndAltitude(words.last ?? "").constraint {
             added.altitudeConstraint = altitude
             added.altitudeConstraintTag = altitude.conciseLabel
         }
-        var updated = slotWaypoints
-        if let selected = selectedIndex, updated.indices.contains(selected) {
+        let route = slotWaypoints
+        if let selected = selectedIndex, route.indices.contains(selected) {
+            var updated = route
             updated[selected] = FlightPlanWaypoint(
                 id: updated[selected].id,
                 point: point,
@@ -521,21 +523,24 @@ struct PadRouteFlowEditor: View {
             selectedIndex = nil
         } else {
             let place = effectiveInsertionIndex
-            updated.insert(added, at: place)
-            replaceSlotWaypoints(updated)
-            if insertionIndex != Int.max {
-                insertionIndex = place + 1 >= updated.count ? Int.max : place + 1
-            }
+            let read = controller.insertPickedPoint(added, after: unread, into: route, at: place)
+            replaceSlotWaypoints(read.route)
+            moveInsertionIndex(from: place, by: read.route.count - route.count, count: read.route.count)
+            unread = read.unresolved
         }
-        draft = ""
+        draft = FlightPlanRustBridge.routeFieldText(unread: unread)
         notice = nil
+        if !unread.isEmpty { show(.caution(FlightPlanRustBridge.describeUnresolved(unread))) }
     }
 
-    private func commit(_ tokens: [String]) {
+    /// Reads finished words into the route. `open` is the word that is still being typed after them.
+    /// Returns the text that stays in the field.
+    @discardableResult
+    private func commit(_ tokens: [String], typing open: String = "") -> String {
         if controller.primaryBody == .earth, !controller.isEarthNavdataUsable,
            tokens.contains(where: { RouteAsciiInput.parseCoordinate($0, isEarth: true) == nil }) {
             show(.caution("Identifiers cannot be looked up without current navigation data. Coordinates can."))
-            return
+            return open
         }
 
         let place = effectiveInsertionIndex
@@ -559,7 +564,8 @@ struct PadRouteFlowEditor: View {
             expansion = compiled?.expandedNote
         }
 
-        draft = unresolved.joined(separator: " ")
+        let left = FlightPlanRustBridge.routeFieldText(unread: unresolved, open: open)
+        draft = left
         if unresolved.isEmpty {
             notice = nil
             let sources = expansion.map { PadRouteWords.expanded($0, of: tokens) } ?? []
@@ -576,6 +582,7 @@ struct PadRouteFlowEditor: View {
         } else {
             show(.caution(FlightPlanRustBridge.describeUnresolved(unresolved)))
         }
+        return left
     }
 
     private func moveInsertionIndex(from place: Int, by added: Int, count: Int) {

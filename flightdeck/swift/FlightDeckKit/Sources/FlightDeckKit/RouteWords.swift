@@ -16,7 +16,32 @@ struct RouteWord: Decodable, Equatable {
     let isRefused: Bool
 }
 
+/// What an edit of a route field leaves to do.
+public struct RouteFieldEdit: Decodable, Equatable, Sendable {
+    /// The words the edit finished, which are read into the route now.
+    public let finished: [String]
+    /// The text that stays in the field.
+    public let open: String
+}
+
 extension FlightPlanRustBridge {
+    /// Reads an edit of a route field that put `inserted` into it and made it `text`.
+    public static func editRouteField(_ text: String, inserted: String) -> RouteFieldEdit {
+        let data = text.withCString { text in
+            inserted.withCString { takeBuffer(flightdeck_edit_route_field_json(text, $0)) }
+        }
+        return (try? decoder.decode(RouteFieldEdit.self, from: data)) ?? RouteFieldEdit(finished: [], open: text)
+    }
+
+    /// The text of a route field after its finished words were read: the words that were not read, and
+    /// the one that is still being typed.
+    public static func routeFieldText(unread: [String], open: String = "") -> String {
+        guard !unread.isEmpty, let json = encodeUtf8(unread) else { return open }
+        return json.withCString { json in
+            open.withCString { text(flightdeck_route_field_text(json, $0)) }
+        }
+    }
+
     /// Splits what stands in a route field into the words that are added one by one.
     static func splitRouteWords(_ text: String) -> [String] {
         let data = text.withCString { takeBuffer(flightdeck_split_route_words_json($0)) }
