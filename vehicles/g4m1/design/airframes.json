@@ -13,9 +13,99 @@
     "ja-wikipedia-incident": "JA Wikipedia 海軍甲事件 https://ja.wikipedia.org/wiki/海軍甲事件",
     "kitabatake": "http://kitabatake.world.coocan.jp/rikukaigun32.html",
     "awm-rel01198": "Australian War Memorial REL/01198 control horn https://www.awm.gov.au/collection/C114448",
-    "j-aircraft-colours": "j-aircraft IJNAF colours FAQ (general 1944 standard, not airframe-specific) https://j-aircraft.com/faq/IJNAF_Colors.htm"
+    "j-aircraft-colours": "j-aircraft IJNAF colours FAQ (general 1944 standard, not airframe-specific) https://j-aircraft.com/faq/IJNAF_Colors.htm",
+    "commons-k324": "G4M1 K-324 and others in flight, Wikimedia Commons https://commons.wikimedia.org/wiki/File:G4M-50s.jpg",
+    "oni-232": "US Navy ONI 232, Japanese Military Aircraft, Betty pages: https://ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/"
   },
   "airframes": [
+    {
+      "tail_code": "K-324",
+      "construction_number": null,
+      "unit": "Kanoya Kokutai",
+      "event": "Photographed in flight with others of the unit",
+      "built": {
+        "value": "unknown; early production by its features",
+        "source": [
+          "commons-k324"
+        ]
+      },
+      "default_variant": "g4m1",
+      "default_variant_basis": "INFERRED from the absence of propeller spinners, which came in summer 1942 (EN Wikipedia), about when Kasei 15 replaced Kasei 11 (Aug 1942). No engine record was found",
+      "modelled": "usd/g4m1_k324.usda",
+      "modelled_because": "One clear photograph shows the whole intact aircraft: its code, fin stripe, fuselage band, blisters, masts and tail cone together. It agrees with the ONI 232 drawing and with the calibrated Kasei 11 variant. T1-323 and T1-326 are known from wreckage, and their tail cone, underside and engine mark are unresolved",
+      "known": [
+        {
+          "feature": "tail_number",
+          "value": "K-324, white, on the fin ahead of the rudder",
+          "source": "commons-k324",
+          "basis": "visible in the photograph"
+        },
+        {
+          "feature": "fin_stripe",
+          "value": "thin white stripe across the fin near the tip",
+          "source": "commons-k324",
+          "basis": "visible in the photograph"
+        },
+        {
+          "feature": "fuselage_band",
+          "value": "narrow white band ahead of the tailplane",
+          "source": "commons-k324",
+          "basis": "visible in the photograph"
+        },
+        {
+          "feature": "propeller_spinners",
+          "value": false,
+          "source": "commons-k324",
+          "basis": "visible in the photograph"
+        },
+        {
+          "feature": "tail_gun_cone",
+          "value": "full glazed cone, not cut away",
+          "source": "commons-k324",
+          "basis": "visible in the photograph"
+        },
+        {
+          "feature": "waist_guns",
+          "value": "egg-shaped blisters",
+          "source": "commons-k324",
+          "basis": "visible in the photograph"
+        }
+      ],
+      "inferred": [
+        {
+          "feature": "engine_mark",
+          "value": "Kasei 11",
+          "basis": "no spinners"
+        }
+      ],
+      "unresolved": [
+        {
+          "feature": "hinomaru",
+          "basis": "none can be made out on the wing or fuselage, even in contrast-stretched crops; not drawn"
+        },
+        {
+          "feature": "underside_colour",
+          "basis": "not visible"
+        },
+        {
+          "feature": "green_standard",
+          "basis": "black-and-white photograph; RGB is approximate"
+        },
+        {
+          "feature": "rudder_mark",
+          "basis": "a small light mark on the rudder is unreadable; not drawn"
+        },
+        {
+          "feature": "starboard_code",
+          "basis": "only the left side is photographed; the right side repeats it"
+        },
+        {
+          "feature": "stencils",
+          "basis": "none readable; not drawn"
+        }
+      ],
+      "unit_basis": "Commons category of the photograph; no unit record was found"
+    },
     {
       "tail_code": "T1-323",
       "construction_number": "2656",

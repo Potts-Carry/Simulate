@@ -139,7 +139,7 @@
     "lateral-directional derivatives",
     "inertias (Roskam radii of gyration)",
     "CG at 25 % MAC",
-    "landing-gear geometry and springs",
+    "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 266.7 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json",
     "pitot-static position",
     "lift slope and clean CLmax 1.40 (thin-airfoil slope with AR correction)",
     "mixture control (auto-rich hold)"
@@ -163,5 +163,6 @@
     "CG range, oil capacity",
     "landing speed and take-off run with conditions",
     "supercharger change altitude"
-  ]
+  ],
+  "exterior": "The drawn shape has its own records: outline.json (drawing pixels), shape.json (every other dimension with its basis), photo-match.json (cameras, residuals), livery-k324.json."
 }

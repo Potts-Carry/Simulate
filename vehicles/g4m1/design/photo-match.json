@@ -1,0 +1,1413 @@
+{
+ "note": "How photographs set the shape. First a joint fit solved one camera per photograph with a few corrections to the ONI 232 shape, each held to the drawing by a prior. Then the finished mesh was re-solved photograph by photograph, with some points held out. Positions are metres, x right, y forward, z up, about the drawn origin. Residuals are model minus photograph, in pixels.",
+ "limits": [
+  "The held points in the second step were also in the joint fit, so they test the mesh and each camera alone, not independent evidence. Leave-one-out values show how far each correction depends on one photograph.",
+  "Every photograph is of a different airframe; production differences are not separated from errors.",
+  "Lens distortion is not modelled. K-324 is a cropped print and its principal point may lie off centre.",
+  "Museum of Flight 10480 shows a G4M2 and was not used. 10479 (tail 351) was read but not solved; its shadows hide too many points."
+ ],
+ "joint_fit": {
+  "units": "metres, degrees for dih",
+  "corrections": {
+   "mast_x": {
+    "value": -0.332,
+    "sigma": 0.039,
+    "drawing_prior_sigma": 0.4,
+    "leave_one_out": {
+     "k324": -0.353,
+     "m10477": -0.248,
+     "m10478": -0.238,
+     "m10481": -0.317
+    }
+   },
+   "mast_f_y": {
+    "value": -0.227,
+    "sigma": 0.067,
+    "drawing_prior_sigma": 0.1,
+    "leave_one_out": {
+     "k324": -0.151,
+     "m10477": -0.217,
+     "m10478": -0.177,
+     "m10481": -0.195
+    }
+   },
+   "mast_f_top": {
+    "value": -0.195,
+    "sigma": 0.035,
+    "drawing_prior_sigma": 0.3,
+    "leave_one_out": {
+     "k324": -0.257,
+     "m10477": -0.17,
+     "m10478": -0.109,
+     "m10481": -0.217
+    }
+   },
+   "mast_d_x": {
+    "value": -0.353,
+    "sigma": 0.043,
+    "drawing_prior_sigma": 0.4,
+    "leave_one_out": {
+     "k324": -0.333,
+     "m10477": -0.271,
+     "m10478": -0.319,
+     "m10481": -0.383
+    }
+   },
+   "mast_d_y": {
+    "value": 0.015,
+    "sigma": 0.047,
+    "drawing_prior_sigma": 0.1,
+    "leave_one_out": {
+     "k324": 0.075,
+     "m10477": 0.074,
+     "m10478": 0.011,
+     "m10481": 0.03
+    }
+   },
+   "mast_d_top": {
+    "value": -0.352,
+    "sigma": 0.029,
+    "drawing_prior_sigma": 0.3,
+    "leave_one_out": {
+     "k324": -0.396,
+     "m10477": -0.34,
+     "m10478": -0.314,
+     "m10481": -0.342
+    }
+   },
+   "loop_y": {
+    "value": -0.017,
+    "sigma": 0.048,
+    "drawing_prior_sigma": 0.15,
+    "leave_one_out": {
+     "k324": 0.064,
+     "m10477": -0.02,
+     "m10478": -0.055,
+     "m10481": 0.012
+    }
+   },
+   "loop_z": {
+    "value": -0.216,
+    "sigma": 0.027,
+    "drawing_prior_sigma": 0.2,
+    "leave_one_out": {
+     "k324": -0.261,
+     "m10477": -0.178,
+     "m10478": -0.153,
+     "m10481": -0.213
+    }
+   },
+   "fin_y": {
+    "value": -0.19,
+    "sigma": 0.065,
+    "drawing_prior_sigma": 0.15,
+    "leave_one_out": {
+     "k324": -0.041,
+     "m10477": -0.152,
+     "m10478": -0.19,
+     "m10481": -0.176
+    }
+   },
+   "fin_z": {
+    "value": -0.168,
+    "sigma": 0.024,
+    "drawing_prior_sigma": 0.15,
+    "leave_one_out": {
+     "k324": -0.197,
+     "m10477": -0.189,
+     "m10478": -0.177,
+     "m10481": -0.149
+    }
+   },
+   "rud_y": {
+    "value": -0.404,
+    "sigma": 0.076,
+    "drawing_prior_sigma": 0.15,
+    "leave_one_out": {
+     "k324": -0.241,
+     "m10477": -0.355,
+     "m10478": -0.397,
+     "m10481": -0.351
+    }
+   },
+   "stab_y": {
+    "value": -0.744,
+    "sigma": 0.074,
+    "drawing_prior_sigma": 0.25,
+    "leave_one_out": {
+     "k324": -0.41,
+     "m10477": -0.706,
+     "m10478": -0.762,
+     "m10481": -0.715
+    }
+   },
+   "stab_z": {
+    "value": -0.063,
+    "sigma": 0.024,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": -0.142,
+     "m10477": -0.059,
+     "m10478": -0.043,
+     "m10481": -0.052
+    }
+   },
+   "stab_span": {
+    "value": 0.25,
+    "sigma": 0.061,
+    "drawing_prior_sigma": 0.15,
+    "leave_one_out": {
+     "k324": 0.399,
+     "m10477": 0.217,
+     "m10478": 0.129,
+     "m10481": 0.238
+    }
+   },
+   "wing_y": {
+    "value": 0.375,
+    "sigma": 0.089,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": 0.245,
+     "m10477": 0.367,
+     "m10478": 0.351,
+     "m10481": 0.351
+    }
+   },
+   "wing_z": {
+    "value": -0.226,
+    "sigma": 0.039,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": -0.171,
+     "m10477": -0.198,
+     "m10478": -0.186,
+     "m10481": -0.206
+    }
+   },
+   "dih": {
+    "value": 0.659,
+    "sigma": 0.234,
+    "drawing_prior_sigma": 0.7,
+    "leave_one_out": {
+     "k324": 0.196,
+     "m10477": 0.81,
+     "m10478": 0.832,
+     "m10481": 0.508
+    }
+   },
+   "tail_y": {
+    "value": -0.221,
+    "sigma": 0.085,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": -0.133,
+     "m10477": -0.174,
+     "m10478": -0.201,
+     "m10481": -0.138
+    }
+   },
+   "tw_y": {
+    "value": -0.299,
+    "sigma": 0.072,
+    "drawing_prior_sigma": 0.2,
+    "leave_one_out": {
+     "k324": -0.195,
+     "m10477": -0.373,
+     "m10478": -0.24,
+     "m10481": -0.195
+    }
+   },
+   "tw_z": {
+    "value": 0.129,
+    "sigma": 0.028,
+    "drawing_prior_sigma": 0.2,
+    "leave_one_out": {
+     "k324": 0.122,
+     "m10477": 0.157,
+     "m10478": 0.144,
+     "m10481": 0.144
+    }
+   },
+   "nac_x": {
+    "value": 0.02,
+    "sigma": 0.088,
+    "drawing_prior_sigma": 0.1,
+    "leave_one_out": {
+     "k324": 0.007,
+     "m10477": 0.02,
+     "m10478": -0.014,
+     "m10481": 0.018
+    }
+   },
+   "nac_y": {
+    "value": 0.027,
+    "sigma": 0.082,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": 0.07,
+     "m10477": -0.014,
+     "m10478": 0.0,
+     "m10481": 0.038
+    }
+   },
+   "nac_z": {
+    "value": 0.044,
+    "sigma": 0.034,
+    "drawing_prior_sigma": 0.1,
+    "leave_one_out": {
+     "k324": -0.0,
+     "m10477": 0.137,
+     "m10478": -0.025,
+     "m10481": 0.04
+    }
+   },
+   "hub_y": {
+    "value": -0.188,
+    "sigma": 0.103,
+    "drawing_prior_sigma": 0.2,
+    "leave_one_out": {
+     "k324": -0.131,
+     "m10477": 0.0,
+     "m10478": -0.189,
+     "m10481": -0.172
+    }
+   },
+   "wh_y": {
+    "value": -0.228,
+    "sigma": 0.049,
+    "drawing_prior_sigma": 0.4,
+    "leave_one_out": {
+     "k324": -0.165,
+     "m10477": -0.289,
+     "m10478": -0.209,
+     "m10481": -0.214
+    }
+   },
+   "wh_z": {
+    "value": 0.035,
+    "sigma": 0.031,
+    "drawing_prior_sigma": 0.4,
+    "leave_one_out": {
+     "k324": -0.001,
+     "m10477": 0.116,
+     "m10478": -0.002,
+     "m10481": 0.036
+    }
+   },
+   "wh_x": {
+    "value": 0.014,
+    "sigma": 0.057,
+    "drawing_prior_sigma": 0.2,
+    "leave_one_out": {
+     "k324": 0.033,
+     "m10477": -0.003,
+     "m10478": -0.083,
+     "m10481": 0.019
+    }
+   },
+   "waist_y": {
+    "value": -0.06,
+    "sigma": 0.054,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": 0.027,
+     "m10477": -0.018,
+     "m10478": -0.066,
+     "m10481": -0.043
+    }
+   },
+   "waist_z": {
+    "value": -0.072,
+    "sigma": 0.027,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": -0.109,
+     "m10477": -0.028,
+     "m10478": -0.064,
+     "m10481": -0.075
+    }
+   },
+   "ws_y": {
+    "value": -0.156,
+    "sigma": 0.062,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": -0.087,
+     "m10477": -0.247,
+     "m10478": -0.044,
+     "m10481": -0.134
+    }
+   },
+   "ws_z": {
+    "value": -0.047,
+    "sigma": 0.038,
+    "drawing_prior_sigma": 0.12,
+    "leave_one_out": {
+     "k324": -0.078,
+     "m10477": 0.063,
+     "m10478": -0.142,
+     "m10481": -0.045
+    }
+   }
+  }
+ },
+ "photographs": [
+  {
+   "id": "k324",
+   "page": "https://commons.wikimedia.org/wiki/File:G4M-50s.jpg",
+   "licence": "Public domain (Commons: PD-Japan-oldphoto)",
+   "file_sha256": "5faf9223a9662ad44892c1247713e81d8718a47658c16e0d38643cb1a922c46c",
+   "size_px": [
+    1005,
+    597
+   ],
+   "gear": "up",
+   "picks_px": {
+    "mast_f_base": [
+     177,
+     133
+    ],
+    "mast_f_top": [
+     175,
+     87
+    ],
+    "mast_d_top": [
+     340.5,
+     104
+    ],
+    "wing_corner_r": [
+     570,
+     74
+    ],
+    "stabtip_r": [
+     797,
+     180
+    ],
+    "tail_tip": [
+     809,
+     250
+    ],
+    "fin_root": [
+     626,
+     181
+    ],
+    "rudder_foot": [
+     774,
+     217
+    ],
+    "fin_top": [
+     721,
+     93.5
+    ],
+    "dorsal_rear": [
+     374,
+     137
+    ],
+    "loop": [
+     308.5,
+     108
+    ],
+    "waist_f_l": [
+     430,
+     192
+    ],
+    "waist_r_l": [
+     468,
+     203
+    ]
+   },
+   "line_picks": [
+    {
+     "through": [
+      "stab_te_a_l",
+      "stab_te_b_l"
+     ],
+     "points": [
+      [
+       730,
+       234
+      ],
+      [
+       685,
+       258
+      ]
+     ]
+    },
+    {
+     "through": [
+      "stab_le_a_l",
+      "stab_le_b_l"
+     ],
+     "points": [
+      [
+       650,
+       222
+      ],
+      [
+       641,
+       243
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_le_a",
+      "fin_le_b"
+     ],
+     "points": [
+      [
+       697,
+       107
+      ],
+      [
+       640,
+       167
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_te_a",
+      "rudder_foot"
+     ],
+     "points": [
+      [
+       758,
+       130
+      ],
+      [
+       769,
+       185
+      ]
+     ]
+    },
+    {
+     "through": [
+      "wing_le_a_r",
+      "wing_le_b_r"
+     ],
+     "points": [
+      [
+       420,
+       126
+      ],
+      [
+       530,
+       78
+      ]
+     ]
+    },
+    {
+     "through": [
+      "wing_te_a_r",
+      "wing_te_b_r"
+     ],
+     "points": [
+      [
+       505,
+       147
+      ],
+      [
+       558,
+       87
+      ]
+     ]
+    },
+    {
+     "through": [
+      "wing_le_a_l",
+      "wing_le_b_l"
+     ],
+     "points": [
+      [
+       70,
+       233
+      ],
+      [
+       140,
+       214
+      ]
+     ]
+    },
+    {
+     "through": [
+      "wing_te_a_l",
+      "wing_te_b_l"
+     ],
+     "points": [
+      [
+       100,
+       250
+      ],
+      [
+       210,
+       240
+      ]
+     ]
+    }
+   ],
+   "eye_m": [
+    -46.49,
+    -28.79,
+    13.73
+   ],
+   "focal_px": 2084.0,
+   "rms_px": 3.15,
+   "mm_per_px": 27.1,
+   "fit": {
+    "mast_f_base": {
+     "dx_dy_px": [
+      2.6,
+      1.7
+     ],
+     "m": 0.085,
+     "sigma_px": 3.4
+    },
+    "wing_corner_r": {
+     "dx_dy_px": [
+      -1.6,
+      -1.3
+     ],
+     "m": 0.066,
+     "sigma_px": 3.8
+    },
+    "stabtip_r": {
+     "dx_dy_px": [
+      1.5,
+      3.2
+     ],
+     "m": 0.092,
+     "sigma_px": 2.6
+    },
+    "tail_tip": {
+     "dx_dy_px": [
+      -0.8,
+      -1.8
+     ],
+     "m": 0.047,
+     "sigma_px": 2.7
+    },
+    "fin_root": {
+     "dx_dy_px": [
+      3.2,
+      1.0
+     ],
+     "m": 0.085,
+     "sigma_px": 2.2
+    },
+    "rudder_foot": {
+     "dx_dy_px": [
+      -0.1,
+      3.0
+     ],
+     "m": 0.074,
+     "sigma_px": 2.2
+    },
+    "fin_top": {
+     "dx_dy_px": [
+      -2.4,
+      -3.5
+     ],
+     "m": 0.101,
+     "sigma_px": 2.4
+    },
+    "loop": {
+     "dx_dy_px": [
+      -2.4,
+      -2.3
+     ],
+     "m": 0.09,
+     "sigma_px": 2.6
+    }
+   },
+   "hold": {
+    "mast_f_top": {
+     "dx_dy_px": [
+      1.8,
+      -1.7
+     ],
+     "m": 0.067,
+     "sigma_px": 3.3
+    },
+    "mast_d_top": {
+     "dx_dy_px": [
+      -6.2,
+      -1.8
+     ],
+     "m": 0.169,
+     "sigma_px": 2.8
+    },
+    "dorsal_rear": {
+     "dx_dy_px": [
+      -11.4,
+      0.4
+     ],
+     "m": 0.302,
+     "sigma_px": 2.6
+    },
+    "waist_f_l": {
+     "dx_dy_px": [
+      -1.3,
+      -4.0
+     ],
+     "m": 0.108,
+     "sigma_px": 2.9
+    },
+    "waist_r_l": {
+     "dx_dy_px": [
+      -7.9,
+      0.4
+     ],
+     "m": 0.202,
+     "sigma_px": 2.8
+    }
+   }
+  },
+  {
+   "id": "m10477",
+   "page": "https://digitalcollections.museumofflight.org/nodes/view/10477",
+   "licence": "Rights reserved per the archive page; used for measurement only, not redistributed",
+   "file_sha256": "035d85e4fbdb902a229ef8a568659099b7a55079f68c166ffb28ad20b027aeab",
+   "size_px": [
+    1224,
+    855
+   ],
+   "gear": "down",
+   "picks_px": {
+    "mast_f_base": [
+     966,
+     382
+    ],
+    "mast_f_top": [
+     963,
+     333
+    ],
+    "mast_d_top": [
+     714,
+     348
+    ],
+    "fin_top": [
+     212,
+     320
+    ],
+    "fin_root": [
+     340,
+     427
+    ],
+    "rudder_foot": [
+     148,
+     460
+    ],
+    "loop": [
+     776,
+     357
+    ],
+    "nose_tip": [
+     1047,
+     419
+    ],
+    "waist_f_r": [
+     589,
+     447
+    ],
+    "waist_r_r": [
+     528,
+     457
+    ],
+    "tailwheel": [
+     337,
+     543
+    ],
+    "wheel_r": [
+     811,
+     532
+    ],
+    "wheel_l": [
+     758,
+     525
+    ],
+    "windscreen_base": [
+     918,
+     386
+    ],
+    "hub_r": [
+     963,
+     440
+    ]
+   },
+   "line_picks": [
+    {
+     "through": [
+      "fin_le_a",
+      "fin_le_b"
+     ],
+     "points": [
+      [
+       250,
+       349
+      ],
+      [
+       325,
+       413
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_te_a",
+      "rudder_foot"
+     ],
+     "points": [
+      [
+       166,
+       365
+      ],
+      [
+       152,
+       435
+      ]
+     ]
+    }
+   ],
+   "eye_m": [
+    38.7,
+    -7.68,
+    1.24
+   ],
+   "focal_px": 1845.3,
+   "rms_px": 3.72,
+   "mm_per_px": 21.4,
+   "fit": {
+    "mast_f_base": {
+     "dx_dy_px": [
+      -0.2,
+      -2.1
+     ],
+     "m": 0.046,
+     "sigma_px": 4.1
+    },
+    "fin_top": {
+     "dx_dy_px": [
+      2.1,
+      -2.1
+     ],
+     "m": 0.061,
+     "sigma_px": 2.7
+    },
+    "fin_root": {
+     "dx_dy_px": [
+      -5.9,
+      0.3
+     ],
+     "m": 0.123,
+     "sigma_px": 2.0
+    },
+    "rudder_foot": {
+     "dx_dy_px": [
+      -2.1,
+      -0.2
+     ],
+     "m": 0.043,
+     "sigma_px": 2.8
+    },
+    "loop": {
+     "dx_dy_px": [
+      1.3,
+      3.2
+     ],
+     "m": 0.073,
+     "sigma_px": 2.5
+    },
+    "waist_f_r": {
+     "dx_dy_px": [
+      -1.6,
+      -0.2
+     ],
+     "m": 0.033,
+     "sigma_px": 2.4
+    },
+    "waist_r_r": {
+     "dx_dy_px": [
+      0.1,
+      3.9
+     ],
+     "m": 0.08,
+     "sigma_px": 2.8
+    },
+    "tailwheel": {
+     "dx_dy_px": [
+      6.2,
+      -1.2
+     ],
+     "m": 0.131,
+     "sigma_px": 2.3
+    },
+    "wheel_r": {
+     "dx_dy_px": [
+      0.1,
+      -1.5
+     ],
+     "m": 0.03,
+     "sigma_px": 4.3
+    }
+   },
+   "hold": {
+    "mast_f_top": {
+     "dx_dy_px": [
+      1.6,
+      3.7
+     ],
+     "m": 0.087,
+     "sigma_px": 4.1
+    },
+    "mast_d_top": {
+     "dx_dy_px": [
+      4.1,
+      3.7
+     ],
+     "m": 0.119,
+     "sigma_px": 2.7
+    },
+    "nose_tip": {
+     "dx_dy_px": [
+      2.8,
+      3.2
+     ],
+     "m": 0.093,
+     "sigma_px": 4.6
+    },
+    "wheel_l": {
+     "dx_dy_px": [
+      6.9,
+      7.9
+     ],
+     "m": 0.24,
+     "sigma_px": 6.5
+    },
+    "windscreen_base": {
+     "dx_dy_px": [
+      4.0,
+      10.7
+     ],
+     "m": 0.246,
+     "sigma_px": 3.3
+    },
+    "hub_r": {
+     "dx_dy_px": [
+      -1.7,
+      0.1
+     ],
+     "m": 0.034,
+     "sigma_px": 7.9
+    }
+   }
+  },
+  {
+   "id": "m10478",
+   "page": "https://digitalcollections.museumofflight.org/nodes/view/10478",
+   "licence": "Rights reserved per the archive page; used for measurement only, not redistributed",
+   "file_sha256": "807ecff91bc856afc2df109f3513a619336714485dc9ad6423b3599aff3ceae5",
+   "size_px": [
+    1250,
+    736
+   ],
+   "gear": "down",
+   "picks_px": {
+    "mast_f_base": [
+     1045,
+     332
+    ],
+    "mast_f_top": [
+     1041.5,
+     258
+    ],
+    "wing_corner_r": [
+     88,
+     326
+    ],
+    "fin_top": [
+     317,
+     298
+    ],
+    "stabtip_r": [
+     94,
+     451
+    ],
+    "loop": [
+     805,
+     304
+    ],
+    "tailwheel": [
+     393,
+     540
+    ],
+    "cowl_r": [
+     828,
+     404
+    ],
+    "wheel_r": [
+     679,
+     531
+    ],
+    "wheel_l": [
+     911,
+     530
+    ],
+    "windscreen_base": [
+     958,
+     322
+    ],
+    "rudder_foot": [
+     274,
+     444
+    ]
+   },
+   "line_picks": [
+    {
+     "through": [
+      "wing_te_a_r",
+      "wing_te_b_r"
+     ],
+     "points": [
+      [
+       110,
+       331
+      ],
+      [
+       270,
+       373
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_te_a",
+      "rudder_foot"
+     ],
+     "points": [
+      [
+       282,
+       380
+      ],
+      [
+       276,
+       430
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_le_a",
+      "fin_le_b"
+     ],
+     "points": [
+      [
+       336,
+       315
+      ],
+      [
+       353,
+       337
+      ]
+     ]
+    }
+   ],
+   "eye_m": [
+    29.45,
+    23.36,
+    -3.31
+   ],
+   "focal_px": 2359.1,
+   "rms_px": 2.77,
+   "mm_per_px": 16.0,
+   "fit": {
+    "mast_f_base": {
+     "dx_dy_px": [
+      -1.8,
+      -0.9
+     ],
+     "m": 0.029,
+     "sigma_px": 2.7
+    },
+    "wing_corner_r": {
+     "dx_dy_px": [
+      -0.5,
+      0.7
+     ],
+     "m": 0.011,
+     "sigma_px": 3.5
+    },
+    "fin_top": {
+     "dx_dy_px": [
+      1.3,
+      0.2
+     ],
+     "m": 0.025,
+     "sigma_px": 2.3
+    },
+    "stabtip_r": {
+     "dx_dy_px": [
+      -0.2,
+      1.5
+     ],
+     "m": 0.027,
+     "sigma_px": 2.2
+    },
+    "loop": {
+     "dx_dy_px": [
+      4.0,
+      2.3
+     ],
+     "m": 0.073,
+     "sigma_px": 2.1
+    },
+    "tailwheel": {
+     "dx_dy_px": [
+      -4.6,
+      0.1
+     ],
+     "m": 0.084,
+     "sigma_px": 2.1
+    },
+    "wheel_r": {
+     "dx_dy_px": [
+      0.5,
+      -2.4
+     ],
+     "m": 0.037,
+     "sigma_px": 2.1
+    },
+    "rudder_foot": {
+     "dx_dy_px": [
+      1.4,
+      -1.5
+     ],
+     "m": 0.04,
+     "sigma_px": 2.0
+    }
+   },
+   "hold": {
+    "mast_f_top": {
+     "dx_dy_px": [
+      0.8,
+      5.5
+     ],
+     "m": 0.082,
+     "sigma_px": 2.7
+    },
+    "cowl_r": {
+     "dx_dy_px": [
+      3.5,
+      -5.2
+     ],
+     "m": 0.089,
+     "sigma_px": 3.2
+    },
+    "wheel_l": {
+     "dx_dy_px": [
+      -3.4,
+      -1.8
+     ],
+     "m": 0.064,
+     "sigma_px": 3.7
+    },
+    "windscreen_base": {
+     "dx_dy_px": [
+      -4.1,
+      -0.6
+     ],
+     "m": 0.062,
+     "sigma_px": 2.4
+    }
+   }
+  },
+  {
+   "id": "m10481",
+   "page": "https://digitalcollections.museumofflight.org/nodes/view/10481",
+   "licence": "Rights reserved per the archive page; used for measurement only, not redistributed",
+   "file_sha256": "01d186aa29ed170fd4589c539d1dd2380568cbe407d8f349087cd75bf8f299ea",
+   "size_px": [
+    1190,
+    880
+   ],
+   "gear": "up",
+   "picks_px": {
+    "mast_f_base": [
+     529,
+     196
+    ],
+    "mast_f_top": [
+     532.5,
+     144
+    ],
+    "mast_d_top": [
+     637,
+     187.5
+    ],
+    "loop": [
+     624.5,
+     190
+    ],
+    "fin_top": [
+     955,
+     241
+    ],
+    "fin_root": [
+     851,
+     337
+    ],
+    "rudder_foot": [
+     990,
+     428
+    ],
+    "tail_tip": [
+     1024,
+     487
+    ],
+    "tailwheel": [
+     849,
+     468
+    ],
+    "wing_corner_r": [
+     1080,
+     238
+    ],
+    "dorsal_rear": [
+     668,
+     230
+    ]
+   },
+   "line_picks": [
+    {
+     "through": [
+      "wing_te_a_r",
+      "wing_te_b_r"
+     ],
+     "points": [
+      [
+       990,
+       263
+      ],
+      [
+       1060,
+       243
+      ]
+     ]
+    },
+    {
+     "through": [
+      "wing_le_a_r",
+      "wing_le_b_r"
+     ],
+     "points": [
+      [
+       810,
+       246
+      ],
+      [
+       1000,
+       232
+      ]
+     ]
+    },
+    {
+     "through": [
+      "wing_te_a_l",
+      "wing_te_b_l"
+     ],
+     "points": [
+      [
+       545,
+       317
+      ],
+      [
+       615,
+       328
+      ]
+     ]
+    },
+    {
+     "through": [
+      "stab_te_a_r",
+      "stab_te_b_r"
+     ],
+     "points": [
+      [
+       1000,
+       428
+      ],
+      [
+       1090,
+       419
+      ]
+     ]
+    },
+    {
+     "through": [
+      "stab_le_a_r",
+      "stab_le_b_r"
+     ],
+     "points": [
+      [
+       1000,
+       391
+      ],
+      [
+       1090,
+       395
+      ]
+     ]
+    },
+    {
+     "through": [
+      "stab_te_a_l",
+      "stab_te_b_l"
+     ],
+     "points": [
+      [
+       925,
+       434
+      ],
+      [
+       815,
+       438
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_le_a",
+      "fin_le_b"
+     ],
+     "points": [
+      [
+       925,
+       258
+      ],
+      [
+       865,
+       320
+      ]
+     ]
+    },
+    {
+     "through": [
+      "fin_te_a",
+      "rudder_foot"
+     ],
+     "points": [
+      [
+       987,
+       300
+      ],
+      [
+       989,
+       390
+      ]
+     ]
+    }
+   ],
+   "eye_m": [
+    -18.17,
+    -32.34,
+    9.05
+   ],
+   "focal_px": 1668.1,
+   "rms_px": 2.64,
+   "mm_per_px": 22.9,
+   "fit": {
+    "mast_f_base": {
+     "dx_dy_px": [
+      -0.0,
+      0.4
+     ],
+     "m": 0.009,
+     "sigma_px": 3.0
+    },
+    "loop": {
+     "dx_dy_px": [
+      0.8,
+      -1.1
+     ],
+     "m": 0.031,
+     "sigma_px": 2.3
+    },
+    "fin_root": {
+     "dx_dy_px": [
+      -1.2,
+      1.1
+     ],
+     "m": 0.03,
+     "sigma_px": 2.2
+    },
+    "rudder_foot": {
+     "dx_dy_px": [
+      -1.1,
+      3.9
+     ],
+     "m": 0.067,
+     "sigma_px": 2.2
+    },
+    "tail_tip": {
+     "dx_dy_px": [
+      2.8,
+      -4.1
+     ],
+     "m": 0.08,
+     "sigma_px": 2.7
+    },
+    "tailwheel": {
+     "dx_dy_px": [
+      -1.6,
+      -0.2
+     ],
+     "m": 0.03,
+     "sigma_px": 2.0
+    },
+    "wing_corner_r": {
+     "dx_dy_px": [
+      0.3,
+      0.0
+     ],
+     "m": 0.009,
+     "sigma_px": 3.7
+    }
+   },
+   "hold": {
+    "mast_f_top": {
+     "dx_dy_px": [
+      -0.3,
+      -3.7
+     ],
+     "m": 0.092,
+     "sigma_px": 3.0
+    },
+    "mast_d_top": {
+     "dx_dy_px": [
+      -2.8,
+      -1.5
+     ],
+     "m": 0.07,
+     "sigma_px": 2.3
+    },
+    "fin_top": {
+     "dx_dy_px": [
+      -6.8,
+      0.1
+     ],
+     "m": 0.112,
+     "sigma_px": 3.7
+    },
+    "dorsal_rear": {
+     "dx_dy_px": [
+      -3.2,
+      -3.8
+     ],
+     "m": 0.107,
+     "sigma_px": 2.2
+    }
+   }
+  }
+ ]
+}

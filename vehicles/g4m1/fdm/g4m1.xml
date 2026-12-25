@@ -35,9 +35,9 @@
             <z>   0.0 </z>
         </location>
         <location name="EYEPOINT" unit="IN">
-            <x> 150.0 </x>
-            <y> -16.0 </y>
-            <z>  40.0 </z>
+            <x> 168.7 </x>
+            <y> -16.5 </y>
+            <z>  42.5 </z>
         </location>
         <location name="VRP" unit="IN">
             <x> 283.0 </x>
@@ -89,15 +89,19 @@
         </pointmass>
     </mass_balance>
 
-    <!-- Conventional gear with mains retracting into the nacelles and a tail wheel. Positions and
-         spring rates are estimated (no gear data in the sources); they give a ~6 deg three-point
-         attitude and a propeller tip clearance of about 1 ft. -->
+    <!-- Conventional gear with mains retracting into the nacelles and a tail wheel. The main wheel
+         track, the heights and the tail wheel are the drawn model's (design/photo-match.json, fitted to
+         photographs of parked aircraft, loading unknown), with the static spring deflection at 9,500 kg
+         taken off the loaded tyre bottoms. The main wheels' station is still ESTIMATED: the photographs
+         put it at 266.7 in, 27 in farther aft, but there the aircraft noses over when the take-off test
+         holds full power on the brakes with the centre of gravity at 25 % of the chord. Spring rates are
+         estimated. -->
     <ground_reactions>
         <contact type="BOGEY" name="LEFT_MAIN">
             <location unit="IN">
                 <x> 240.0 </x>
-                <y> -138.0 </y>
-                <z> -95.0 </z>
+                <y> -118.1 </y>
+                <z> -97.5 </z>
             </location>
             <static_friction> 0.80 </static_friction>
             <dynamic_friction> 0.50 </dynamic_friction>
@@ -112,8 +116,8 @@
         <contact type="BOGEY" name="RIGHT_MAIN">
             <location unit="IN">
                 <x> 240.0 </x>
-                <y> 138.0 </y>
-                <z> -95.0 </z>
+                <y> 118.1 </y>
+                <z> -97.5 </z>
             </location>
             <static_friction> 0.80 </static_friction>
             <dynamic_friction> 0.50 </dynamic_friction>
@@ -127,9 +131,9 @@
         </contact>
         <contact type="BOGEY" name="TAIL">
             <location unit="IN">
-                <x> 700.0 </x>
+                <x> 639.2 </x>
                 <y>   0.0 </y>
-                <z> -40.0 </z>
+                <z> -60.4 </z>
             </location>
             <static_friction> 0.80 </static_friction>
             <dynamic_friction> 0.50 </dynamic_friction>
