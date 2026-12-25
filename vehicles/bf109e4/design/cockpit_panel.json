@@ -1,0 +1,575 @@
+{
+ "note": "Instrument panels of the Bf 109 E. Pixels of plate p.240 of the parts list, 1429 x 2021, x right and y down as the pilot sees them. The plate shows the two panels apart; scale.joint_note says how they join.",
+ "sources": {
+  "ersatzteil": "Bf 109 E Ersatzteilliste, January 1941, plates PDF pp.240 and 244, Betriebsgeraete 109.911: positions, outlines, equipment numbers and most scales. The list warns that its plates are not to scale; the holes agree with the manual's Anlage 6 sheet 2.",
+  "manual": "Betriebs- und Ruestanleitung, PDF p.30 Abb. 26 and p.78 Anlage 6 sheet 2: names of the instruments, lower panel arrangement, gear handles and hand pump.",
+  "rae-fig3": "RAE photograph of the cockpit of E-3 W.Nr 1304, 1940, with two British test instruments added at the top: seat, stick, pedals, side equipment, and black dials with white print. Its lower panel is an earlier pattern.",
+  "1190": "Photograph of the cockpit of E-3 or E-4 W.Nr 1190 under restoration; all rights reserved, looked at only: black panel, grey sides, clock at the top, ring colours."
+ },
+ "scale": {
+  "metres_per_px": 0.00072,
+  "large_case_m": 0.085,
+  "small_case_m": 0.058,
+  "clock_case_m": 0.064,
+  "face_share_of_case": 0.86,
+  "basis": "derived: the mounting holes on the manual's sheet are 101 and 79 pixels, taken as the 80 mm hole of large Luftwaffe instruments, which gives a lower panel 805 mm wide; 1,117 plate pixels at the same width give 0.72 mm. The 80 mm is ASSUMED from the instrument class, not read on a source",
+  "joint_note": "the lower panel's top edge stands 6 mm below the upper panel's lower edge; ESTIMATE from Abb. 26"
+ },
+ "centre_line_px": {
+  "upper": 677.0,
+  "lower": 688.0
+ },
+ "upper_outline_px": [
+  [
+   240.0,
+   800.0
+  ],
+  [
+   332.5,
+   802.5
+  ],
+  [
+   336.0,
+   872.5
+  ],
+  [
+   347.5,
+   885.0
+  ],
+  [
+   1007.5,
+   885.0
+  ],
+  [
+   1017.5,
+   872.5
+  ],
+  [
+   1021.0,
+   808.5
+  ],
+  [
+   1112.5,
+   805.0
+  ],
+  [
+   950.0,
+   591.0
+  ],
+  [
+   920.0,
+   590.0
+  ],
+  [
+   896.0,
+   557.5
+  ],
+  [
+   847.5,
+   541.5
+  ],
+  [
+   786.0,
+   533.5
+  ],
+  [
+   781.5,
+   657.5
+  ],
+  [
+   696.0,
+   657.5
+  ],
+  [
+   691.0,
+   528.0
+  ],
+  [
+   600.0,
+   529.0
+  ],
+  [
+   530.0,
+   537.5
+  ],
+  [
+   462.5,
+   552.5
+  ],
+  [
+   440.0,
+   586.5
+  ],
+  [
+   400.0,
+   587.5
+  ]
+ ],
+ "lower_outline_px": [
+  [
+   131.2,
+   1426.2
+  ],
+  [
+   295.0,
+   1427.5
+  ],
+  [
+   323.1,
+   1403.8
+  ],
+  [
+   338.8,
+   1360.0
+  ],
+  [
+   382.5,
+   1327.5
+  ],
+  [
+   1001.2,
+   1328.8
+  ],
+  [
+   1041.9,
+   1347.5
+  ],
+  [
+   1063.8,
+   1391.2
+  ],
+  [
+   1082.5,
+   1430.6
+  ],
+  [
+   1246.2,
+   1431.9
+  ],
+  [
+   1210.6,
+   1256.2
+  ],
+  [
+   1181.2,
+   1263.1
+  ],
+  [
+   1155.0,
+   1163.1
+  ],
+  [
+   1184.4,
+   1153.8
+  ],
+  [
+   1150.0,
+   1047.5
+  ],
+  [
+   1113.8,
+   1045.6
+  ],
+  [
+   1057.5,
+   1094.4
+  ],
+  [
+   363.8,
+   1096.2
+  ],
+  [
+   335.6,
+   1122.5
+  ],
+  [
+   307.5,
+   1177.5
+  ],
+  [
+   196.2,
+   1178.8
+  ]
+ ],
+ "holes": [
+  {
+   "slot": "clock",
+   "at_px": [
+    611.5,
+    587.0
+   ],
+   "size": "clock",
+   "instrument": "clock",
+   "fl": "Fl 23885"
+  },
+  {
+   "slot": "altimeter",
+   "at_px": [
+    477.0,
+    694.5
+   ],
+   "size": "large",
+   "print": "altimeter_face",
+   "fl": "Fl 22320",
+   "note": "printed face without a hand: one turn is about eleven kilometres, which the shared altimeter cannot show"
+  },
+  {
+   "slot": "compass",
+   "at_px": [
+    611.0,
+    695.0
+   ],
+   "size": "large",
+   "instrument": "magnetic_compass",
+   "fl": "Fl 23211"
+  },
+  {
+   "slot": "boost",
+   "at_px": [
+    844.5,
+    696.0
+   ],
+   "size": "large",
+   "instrument": "manifold_pressure",
+   "fl": "Fl 20550"
+  },
+  {
+   "slot": "airspeed",
+   "at_px": [
+    474.0,
+    822.5
+   ],
+   "size": "large",
+   "instrument": "airspeed",
+   "fl": "Fl 22231"
+  },
+  {
+   "slot": "turn",
+   "at_px": [
+    608.5,
+    822.5
+   ],
+   "size": "large",
+   "instrument": "turn_and_bank",
+   "fl": "Fl 22402"
+  },
+  {
+   "slot": "tachometer",
+   "at_px": [
+    844.5,
+    824.0
+   ],
+   "size": "large",
+   "instrument": "tachometer",
+   "fl": "Fl 20222-3"
+  },
+  {
+   "slot": "propeller_pitch",
+   "at_px": [
+    958.5,
+    827.0
+   ],
+   "size": "small",
+   "fl": "Fl 18503-2",
+   "note": "pitch indicator; the simulator has no blade-angle dial, so the face is blank"
+  },
+  {
+   "slot": "dimmer",
+   "at_px": [
+    552.5,
+    1151.2
+   ],
+   "size": "small",
+   "control": true,
+   "fl": "Fl 32401-2"
+  },
+  {
+   "slot": "empty",
+   "at_px": [
+    647.5,
+    1150.6
+   ],
+   "size": "small",
+   "note": "hole without an instrument in the plate and in the manual"
+  },
+  {
+   "slot": "pressures",
+   "at_px": [
+    746.9,
+    1150.6
+   ],
+   "size": "small",
+   "instrument": "pressure_pair",
+   "fl": "Fl 20512-2"
+  },
+  {
+   "slot": "gear_lamps",
+   "at_px": [
+    845.6,
+    1150.6
+   ],
+   "size": "small",
+   "lamps": [
+    [
+     -24,
+     -32
+    ],
+    [
+     23,
+     -32
+    ],
+    [
+     -24,
+     20
+    ],
+    [
+     23,
+     20
+    ]
+   ],
+   "fl": "Fl 32526"
+  },
+  {
+   "slot": "fuel",
+   "at_px": [
+    649.4,
+    1261.2
+   ],
+   "size": "small",
+   "instrument": "fuel_quantity",
+   "fl": "Fl 20723"
+  },
+  {
+   "slot": "oil_temperature",
+   "at_px": [
+    748.1,
+    1261.2
+   ],
+   "size": "small",
+   "instrument": "oil_temperature",
+   "fl": "Fl 20343"
+  },
+  {
+   "slot": "coolant",
+   "at_px": [
+    845.6,
+    1261.2
+   ],
+   "size": "small",
+   "instrument": "coolant_temperature",
+   "fl": "Fl 20342-2"
+  }
+ ],
+ "scale_angles": {
+  "basis": "fitted: angles clockwise from twelve o'clock, read from the printed numbers on the plate; a number stands beside its mark, so single angles are good to about 8 degrees",
+  "airspeed_kmh": {
+   "130": 194,
+   "200": 239.5,
+   "300": 306,
+   "400": 360,
+   "500": 412,
+   "600": 469,
+   "700": 497,
+   "750": 520
+  },
+  "altimeter_km": {
+   "0": 183,
+   "1": 237,
+   "2": 279,
+   "3": 322,
+   "4": 382,
+   "5": 413,
+   "6": 439,
+   "7": 465,
+   "8": 494,
+   "9": 513
+  },
+  "boost_ata": {
+   "0.5": 195,
+   "1.0": 360,
+   "1.5": 525
+  },
+  "boost_note": "even 33 degrees for each 0.1 ata; the ten numbers read 198, 222, 256, 291, 319, 358, 392, 421 (1.2), 491 (1.4) and 524",
+  "tachometer_rpm": {
+   "600": 205,
+   "3600": 522.4
+  },
+  "tachometer_note": "even 10.58 degrees for each 100 rpm, least squares on nine numbers, largest error 18 degrees at 1,400",
+  "fuel_pressure_kgcm2": {
+   "0": 212,
+   "2": 333
+  },
+  "oil_pressure_print": {
+   "0": 148,
+   "10": 27,
+   "note": "runs anticlockwise, which the shared gauges cannot do: numbers without a hand"
+  },
+  "fuel_litres": {
+   "0": 295,
+   "400": 422
+  },
+  "fuel_note": "even; numbers read 327 (100), 358 (200) and 391 (300). The hand of the real gauge turns about a point below the middle of the face",
+  "oil_temperature_c": {
+   "0": 303,
+   "40": 330,
+   "80": 375.5,
+   "120": 410
+  },
+  "coolant_temperature_c": {
+   "0": 308,
+   "60": 357,
+   "90": 389,
+   "120": 415
+  }
+ },
+ "plates_px": {
+  "flap_notice": [
+   [
+    446.0,
+    586.0
+   ],
+   [
+    554.0,
+    633.0
+   ]
+  ],
+  "ignition_switch": [
+   [
+    356.5,
+    694.0
+   ],
+   [
+    397.5,
+    772.5
+   ]
+  ],
+  "ignition_handle": [
+   [
+    352.5,
+    773.5
+   ],
+   [
+    402.0,
+    804.0
+   ]
+  ],
+  "pitot_heat": [
+   [
+    341.0,
+    819.0
+   ],
+   [
+    409.5,
+    847.0
+   ]
+  ],
+  "deviation_table": [
+   [
+    921.5,
+    635.0
+   ],
+   [
+    967.5,
+    771.0
+   ]
+  ],
+  "small_notice": [
+   [
+    608.8,
+    1196.2
+   ],
+   [
+    658.1,
+    1215.6
+   ]
+  ],
+  "propeller_switch": [
+   [
+    709,
+    795
+   ],
+   [
+    747,
+    857
+   ]
+  ],
+  "gear_indicator": [
+   [
+    1091.9,
+    1241.2
+   ],
+   [
+    1135.6,
+    1330.0
+   ]
+  ],
+  "pump_slot": [
+   [
+    1090.6,
+    1080.0
+   ],
+   [
+    1118.1,
+    1185.6
+   ]
+  ],
+  "gun_panel": [
+   [
+    343.8,
+    1191.2
+   ],
+   [
+    526.2,
+    1298.8
+   ]
+  ],
+  "left_plate": [
+   [
+    196.9,
+    1265.0
+   ],
+   [
+    307.5,
+    1376.2
+   ]
+  ]
+ },
+ "knobs_px": {
+  "main_switch": [
+   328.5,
+   762.5
+  ],
+  "sight_socket": [
+   728.5,
+   705.0
+  ],
+  "low_fuel_lamp": [
+   700.6,
+   1203.8
+  ],
+  "signal": [
+   570.0,
+   1262.5
+  ],
+  "gear_down": [
+   966.2,
+   1174.4
+  ],
+  "gear_up": [
+   967.5,
+   1228.8
+  ],
+  "gear_emergency": [
+   967.5,
+   1285.6
+  ]
+ },
+ "notes": [
+  "propeller_switch is on the manual's sheet and in Abb. 26 but not on the plate; the place is carried over from the sheet",
+  "report 102/4 says W.Nr 4101 had an automatic propeller control with a notice; how it looked is unknown, so no notice is drawn"
+ ],
+ "unknown": [
+  "what the oval opening and the square opening of the lower panel carried in W.Nr 4101",
+  "which Revi sight W.Nr 4101 carried"
+ ]
+}
