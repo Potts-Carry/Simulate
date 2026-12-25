@@ -361,6 +361,7 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
                 probe: CloudProbe, optical_depth: f32) -> OpticalStep {
     let coarse = probe.material;
     let opacity = 1.0 - exp(-coarse.x * span);
+
     if (optical_depth <= REFINE_START) {
         return OpticalStep(coarse, dist, opacity, width, probe.relief);
     }
@@ -486,15 +487,15 @@ fn trace_clouds(in: FullscreenOut) -> CloudRay {
     let blocked = CloudRay(clear.color, -1.0, 0.0);
     let rd = normalize(world_from_uv_depth(in.uv, 1.0));
     let depth = cloud_occluder(in.uv);
-    var end = max(155000.0, u_atmo.observer_and_time.x * 1.5);
+    let height = u_atmo.observer_and_time.x;
+    var end = min(max(STORM_SIGHT_M, height * 1.5), sea_distance(rd.z));
     if (depth > 0.0) {
         end = min(end, length(world_from_uv_depth(in.uv, depth)));
         if (end < 6.0) { return blocked; }
     }
     let light = lighting(rd);
-    let ice = cirrus(rd, end, light);
-    let horizon = max(92000.0, u_atmo.observer_and_time.x * 1.45);
-    var path = volume_range(rd, min(end, horizon));
+    let ice = cirrus(rd, min(end, max(155000.0, height * 1.5)), light);
+    var path = volume_range(rd, end, max(92000.0, height * 1.45));
     if (path.count == 0u) {
         if (depth > 0.0 && ice.color.a >= 1.0) { return blocked; }
         return ice;
