@@ -34,6 +34,8 @@ members = [
     "crates/sim-atmosphere",
     "crates/sim-avionics-bay",
     "crates/sim-bodies",
+    "crates/sim-cockpit-3d",
+    "crates/sim-cockpit-page",
     "crates/sim-devices",
     "crates/sim-effects",
     "crates/sim-emso",
@@ -99,6 +101,8 @@ sim-avionics-bay = { path = "crates/sim-avionics-bay" }
 sim-aviate = { path = "adapters/sim-aviate" }
 sim-bodies = { path = "crates/sim-bodies" }
 sim-chain-trial = { path = "adapters/sim-chain-trial" }
+sim-cockpit-3d = { path = "crates/sim-cockpit-3d" }
+sim-cockpit-page = { path = "crates/sim-cockpit-page" }
 sim-flight-chain = { path = "adapters/sim-flight-chain" }
 flightdeck-briefing = { path = "flightdeck/crates/flightdeck-briefing" }
 flightdeck-link = { path = "flightdeck/crates/flightdeck-link" }

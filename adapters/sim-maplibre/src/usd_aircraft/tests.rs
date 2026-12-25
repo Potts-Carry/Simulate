@@ -6,6 +6,7 @@ use super::*;
 
 mod c172s;
 mod livery;
+mod motion;
 
 #[test]
 fn aircraft_beacon_and_landing_light_switch_off_independently()

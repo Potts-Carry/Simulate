@@ -214,6 +214,7 @@ impl FlightApp {
                     .is_none_or(crate::cockpit_rig::CockpitRig::shows_cockpit_interior),
                 glance: self.touch.automatic_return(),
                 storm_radars: self.flight.radar_controls(),
+                flat_page: self.cockpit_page_open(),
                 jammer: self.flight.jammer(),
             },
             scenery: self.hub.scenery,
@@ -251,6 +252,7 @@ impl FlightApp {
     /// Counts down the takeover hint, restarting it while the pilot moves the controls of a
     /// scripted scenario.
     pub(super) fn update_takeover_hint(&mut self, elapsed_s: f64) {
+        self.flight.tick_role_notice(elapsed_s);
         let live = self.mapper.controls();
         let deflected = [Control::Roll, Control::Pitch, Control::Yaw]
             .into_iter()
@@ -285,13 +287,17 @@ impl FlightApp {
         let live = self.controls.live();
         let chrome = self.efb_chrome();
         let space = self.flight.space_hud_chrome();
+        let control_hint = self.cockpit_3d_hint().map(str::to_owned);
         let hint = self
             .efb_workspace
             .ad_hoc
             .pick_mode
             .banner_prompt()
             .or_else(|| self.radio_hint())
-            .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
+            .or_else(|| self.flight.role_notice())
+            .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT))
+            .or(control_hint.as_deref());
+        let page = self.cockpit_page_picture();
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();
         let performance = self
@@ -307,7 +313,7 @@ impl FlightApp {
                 return;
             };
             let content = overlay_content_for_menu(
-                (view.as_ref(), &self.esc_menu),
+                (view.as_ref(), &self.esc_menu, page.as_ref()),
                 hint,
                 chrome.as_ref(),
                 space.as_ref(),
@@ -343,7 +349,7 @@ impl FlightApp {
         match command {
             MenuCommand::Rate(rate) => self.set_rate(rate.time_scale()),
             MenuCommand::Layout(layout) => self.set_layout(event_loop, layout),
-            MenuCommand::ToggleCockpit(option) => self.toggle_cockpit(option),
+            MenuCommand::ToggleCockpit(option) => return self.toggle_cockpit(option),
             MenuCommand::Scenery(mode) => self.set_scenery(mode),
             other if let Some(close) = self.apply_google_command(other) => return close,
             MenuCommand::Atmosphere(step) if self.flight.weather_selected() => {

@@ -6558,6 +6558,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-cockpit-3d"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "serde",
+ "serde_json",
+ "sim-aircraft-systems",
+ "sim-core",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim-cockpit-page"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "indicate-instrument-glyphs",
+ "indicate-instrument-raster",
+ "indicate-instrument-scene",
+ "sim-aircraft-systems",
+ "sim-core",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim-core"
 version = "0.1.0"
 dependencies = [
@@ -7316,6 +7341,8 @@ dependencies = [
  "sim-avionics-bay",
  "sim-bodies",
  "sim-chain-trial",
+ "sim-cockpit-3d",
+ "sim-cockpit-page",
  "sim-core",
  "sim-flight-chain",
  "sim-flock",

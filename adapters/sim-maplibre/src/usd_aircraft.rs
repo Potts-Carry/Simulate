@@ -15,6 +15,7 @@ mod controls;
 mod dials;
 mod export;
 mod finish;
+mod gear;
 mod joints;
 mod livery_compose;
 mod livery_loader;
@@ -378,13 +379,24 @@ impl UsdAircraftAsset {
         camera_role: SlotCameraRole,
         shutter_s: f64,
     ) -> Vec<UsdPartDraw> {
+        self.evaluate_draws_with_poses(articulation, camera_role, shutter_s, |_| None)
+    }
+
+    /// [`Self::evaluate_draws_exposed`] applying optional USD airframe-frame delta transforms
+    /// from `pose_override(part_index)` in place of `sim:control*` joint evaluation.
+    pub(crate) fn evaluate_draws_with_poses(
+        &self,
+        articulation: &AirframeArticulation,
+        camera_role: SlotCameraRole,
+        shutter_s: f64,
+        pose_override: impl Fn(usize) -> Option<DMat4>,
+    ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
         let mut draws = Vec::with_capacity(self.parts.len());
         // Keep the unpowered lens visible by reflection alone. The electrical
         // controls scale emission from zero to the existing full-power levels.
         let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
         let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
-        let gear_stowed = articulation.gear_pos_norm < 0.03;
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
@@ -395,7 +407,7 @@ impl UsdAircraftAsset {
             {
                 continue;
             }
-            if gear_stowed && is_retracting_gear(part.role) {
+            if gear::gear_part_stowed(part, articulation) {
                 continue;
             }
             let engine_idx = joints::engine_index_for_path(&part.prim_path);
@@ -410,7 +422,9 @@ impl UsdAircraftAsset {
             if opacity <= 0.005 {
                 continue;
             }
-            let part_to_aircraft = if joints::part_may_articulate(part) {
+            let part_to_aircraft = if let Some(delta) = pose_override(part_index) {
+                mount_vib * delta * part.rest_to_aircraft
+            } else if joints::part_may_articulate(part) {
                 mount_vib * part.rest_to_aircraft * joints::joint_delta_matrix(part, articulation)
             } else {
                 mount_vib * part.rest_to_aircraft
@@ -436,22 +450,6 @@ impl UsdAircraftAsset {
         }
         draws
     }
-}
-
-const fn is_retracting_gear(role: PartRole) -> bool {
-    matches!(
-        role,
-        PartRole::GearStruts
-            | PartRole::SpringLeft
-            | PartRole::SpringRight
-            | PartRole::NoseWheel
-            | PartRole::NoseFork
-            | PartRole::BrakeLeft
-            | PartRole::BrakeRight
-            | PartRole::WheelLeft
-            | PartRole::WheelRight
-            | PartRole::LandingLight
-    )
 }
 
 fn lamp_emission(power: f64, peak: f32) -> f32 {

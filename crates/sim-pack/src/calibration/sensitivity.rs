@@ -1,9 +1,8 @@
 //! Finite-difference Jacobian sensitivity evaluation and damped Gauss-Newton
 //! parameter-identification (`(J^T W J + λ I) Δθ = -J^T W r`) solver.
 
-use crate::calibration::results::{
-    ParameterAdjustment, RawSuiteEvaluation, SensitivityReport, build_report,
-};
+use crate::calibration::jet_results::build_report;
+use crate::calibration::results::{ParameterAdjustment, RawSuiteEvaluation, SensitivityReport};
 use crate::calibration::schema::CalibrationSuite;
 use crate::calibration::solver::{ParameterOverrides, run_suite_with_overrides};
 use crate::{LoadedSyspack, PackError};

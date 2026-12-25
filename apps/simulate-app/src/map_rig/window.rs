@@ -34,6 +34,7 @@ impl MapLibreRig {
         &mut self,
         input: &MapFrameInput<'_>,
         own_eye: bool,
+        poses_changed: bool,
     ) -> Result<TruthSlotMask, AppSimError> {
         self.truth_shown = input.supervisor.viewport_mode() != OperatorViewportMode::ChartMap;
         let size = crate::app::surface_scale::fit_scenery(self.otw_px(), input.scenery_pixels);
@@ -41,7 +42,8 @@ impl MapLibreRig {
         // A new baseline (e.g. the normal 30 Hz cap) forces a fresh image.
         // Adaptive rung changes already wait for a scheduled fresh draw.
         let reset = resize || input.reset_scenery_history;
-        let otw = self.truth_shown && !own_eye && (reset || !self.retain_window(input));
+        let otw =
+            self.truth_shown && !own_eye && (reset || poses_changed || !self.retain_window(input));
         if (otw || own_eye) && reset {
             if resize {
                 let [w, h] = size;
@@ -100,6 +102,7 @@ impl MapLibreRig {
         let mode = input.supervisor.viewport_mode();
         let exposure = input.sensor_exposures.last();
         self.sync_ownship_visual(input)?;
+        let poses_changed = self.sync_cockpit_3d_poses()?;
         let (cam_body, cam_spec) = input
             .supervisor
             .active_virtual_camera_on_body(input.profile);
@@ -108,7 +111,7 @@ impl MapLibreRig {
         let own_eye = self.truth_shown
             && mode == OperatorViewportMode::SensorAperture
             && cam_spec.airframe.is_operator_eye();
-        let mask = self.window_mask(input, own_eye)?;
+        let mask = self.window_mask(input, own_eye, poses_changed)?;
         let view_px = own_eye.then(|| self.truth.otw_size());
         self.truth.set_operator_view(view_px)?;
         let exposure = exposure.filter(|_| mask.sensor && !own_eye);
@@ -137,7 +140,12 @@ impl MapLibreRig {
         let window_role = if mode == OperatorViewportMode::SensorAperture {
             sensor_role
         } else {
-            aircraft::window_camera_role(mode, self.ownship_visual, input.show_cockpit_interior)
+            aircraft::window_camera_role_for(
+                mode,
+                self.ownship_visual,
+                input.show_cockpit_interior,
+                self.has_cockpit_3d(),
+            )
         };
         let polar_runway = input.supervisor.active_landing_runway(input.profile);
         input.apply_runway_lighting(&mut self.truth, polar_runway.as_ref());
@@ -164,5 +172,21 @@ impl MapLibreRig {
             self.last_sensor_stamp = stamps.sensor;
         }
         Ok(window)
+    }
+
+    fn sync_cockpit_3d_poses(&mut self) -> Result<bool, AppSimError> {
+        if self.cockpit_3d_revision == self.cockpit_3d_drawn_revision {
+            return Ok(false);
+        }
+        if self.cockpit_3d_prim_paths.is_empty() {
+            self.truth.clear_ownship_cockpit_poses()?;
+        } else {
+            self.truth.set_ownship_cockpit_poses(
+                &self.cockpit_3d_prim_paths,
+                &self.cockpit_3d_transforms,
+            )?;
+        }
+        self.cockpit_3d_drawn_revision = self.cockpit_3d_revision;
+        Ok(true)
     }
 }
