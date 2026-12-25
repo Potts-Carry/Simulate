@@ -20,6 +20,8 @@ use crate::usd_aircraft::{PartSurface, UsdMeshPart};
 const BORDER_PX: u32 = 16;
 /// Side of the part of a picture that one face shows, pixels.
 const TILE_PX: u32 = LIVE_FACE_PX - 2 * BORDER_PX;
+/// Bytes in a row of a face.
+const ROW_BYTES: usize = LIVE_FACE_PX as usize * 4;
 /// Faces that one atlas holds within an 8K texture.
 const MOST_FACES: usize = ((8192 / FACE_PX) * (8192 / FACE_PX)) as usize;
 
@@ -32,6 +34,11 @@ pub(crate) type Tile = ([u32; 2], Vec<u8>);
 /// Name of the screen drawn on the part at `prim_path`.
 fn screen_name(prim_path: &str) -> Option<&str> {
     prim_path.strip_suffix("/print")?.rsplit('/').next()
+}
+
+/// Name of the screen that the face drawn on the part at `prim_path` belongs to.
+pub(crate) fn screen_of_face(prim_path: &str) -> Option<&str> {
+    screen_name(prim_path)?.rsplitn(3, '_').nth(2)
 }
 
 /// The pixels, first and last, that face `tile` shows along a side of `length`.
@@ -143,16 +150,24 @@ pub(crate) fn faces_of(
             .saturating_sub(BORDER_PX)
             .min(side - 1) as usize
     };
+    let last = LIVE_FACE_PX - 1;
     let mut faces = Vec::new();
     for row in 0..height.div_ceil(TILE_PX) {
         for column in 0..width.div_ceil(TILE_PX) {
             let mut face = Vec::with_capacity((LIVE_FACE_PX * LIVE_FACE_PX * 4) as usize);
             for y in 0..LIVE_FACE_PX {
                 let line = rows.get(within(row, y, height)).ok_or_else(refused)?;
-                for x in 0..LIVE_FACE_PX {
-                    let texel = line.get(within(column, x, width)).ok_or_else(refused)?;
-                    face.extend_from_slice(texel);
-                }
+                let [from, to] = [0, last].map(|x| within(column, x, width));
+                let shown = line.get(from..=to).ok_or_else(refused)?;
+                let (Some(first), Some(end)) = (shown.first(), shown.last()) else {
+                    return Err(refused());
+                };
+                // Past the picture's left and right edge its outermost pixels go on.
+                let before = if column == 0 { BORDER_PX as usize } else { 0 };
+                let full = face.len() + ROW_BYTES;
+                face.extend(first.repeat(before));
+                face.extend_from_slice(shown.as_flattened());
+                face.extend(end.repeat(full.saturating_sub(face.len()) / 4));
             }
             faces.push(([column, row], face));
         }
