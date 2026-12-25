@@ -1,0 +1,49 @@
+name: Windows
+
+# The other jobs run on Linux. This one is too slow for every pull request, and a cache of its
+# own would push theirs out of the repository's cache, so it runs once a day without one.
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Debug information would fill the disk of the runner.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install protoc
+        env:
+          PROTOC_ZIP: protoc-36.2-win64.zip
+          PROTOC_SHA256: f0c128dc0d8492eceece83bb459a4c0e316764b929ffbf1aa416357fd644edd3
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/protocolbuffers/protobuf/releases/download/v36.2/$PROTOC_ZIP"
+          echo "$PROTOC_SHA256  $PROTOC_ZIP" | sha256sum --check
+          7z x -bso0 -oprotoc "$PROTOC_ZIP"
+          cygpath -w "$PWD/protoc/bin" >> "$GITHUB_PATH"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Workspace tests
+        run: cargo test --workspace --all-targets --locked --no-fail-fast
