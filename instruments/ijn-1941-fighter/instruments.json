@@ -1,0 +1,772 @@
+{
+  "instruments": [
+    {
+      "id": "airspeed",
+      "name": "Airspeed indicator, Navy Model 3 pattern (Tanaka), 40 to 300 kt in two rounds",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Airspeed": {
+          "units": "Knots",
+          "scale": [
+            {
+              "value": 40.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 50.0,
+              "angle_deg": 14.8
+            },
+            {
+              "value": 60.0,
+              "angle_deg": 32.5
+            },
+            {
+              "value": 70.0,
+              "angle_deg": 53.2
+            },
+            {
+              "value": 80.0,
+              "angle_deg": 76.1
+            },
+            {
+              "value": 90.0,
+              "angle_deg": 101.0
+            },
+            {
+              "value": 100.0,
+              "angle_deg": 129.1
+            },
+            {
+              "value": 110.0,
+              "angle_deg": 154.3
+            },
+            {
+              "value": 120.0,
+              "angle_deg": 184.7
+            },
+            {
+              "value": 130.0,
+              "angle_deg": 213.0
+            },
+            {
+              "value": 140.0,
+              "angle_deg": 242.1
+            },
+            {
+              "value": 150.0,
+              "angle_deg": 269.1
+            },
+            {
+              "value": 160.0,
+              "angle_deg": 301.1
+            },
+            {
+              "value": 200.0,
+              "angle_deg": 415.9
+            },
+            {
+              "value": 250.0,
+              "angle_deg": 539.3
+            },
+            {
+              "value": 300.0,
+              "angle_deg": 640.3
+            }
+          ]
+        }
+      },
+      "dial": {
+        "reference_deg": 208.4,
+        "face_diameter_m": 0.0688,
+        "graduations": [
+          {
+            "from": 40,
+            "to": 160,
+            "every": 2,
+            "major": false
+          },
+          {
+            "from": 40,
+            "to": 160,
+            "every": 10,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 40,
+            "text": "4"
+          },
+          {
+            "value": 60,
+            "text": "6"
+          },
+          {
+            "value": 80,
+            "text": "8"
+          },
+          {
+            "value": 100,
+            "text": "10"
+          },
+          {
+            "value": 120,
+            "text": "12"
+          },
+          {
+            "value": 140,
+            "text": "14"
+          },
+          {
+            "value": 160,
+            "text": "16"
+          }
+        ],
+        "luminous": true
+      }
+    },
+    {
+      "id": "rate_of_climb",
+      "name": "Rate of climb indicator, 10 m/s up and down",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "VerticalSpeed": {
+          "units": "MetresPerSecond",
+          "scale": [
+            {
+              "value": -10,
+              "angle_deg": 0
+            },
+            {
+              "value": 0,
+              "angle_deg": 180
+            },
+            {
+              "value": 10,
+              "angle_deg": 360
+            }
+          ],
+          "leak_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": 90,
+        "face_diameter_m": 0.0688,
+        "graduations": [
+          {
+            "from": -10,
+            "to": 10,
+            "every": 1,
+            "major": false
+          },
+          {
+            "from": -10,
+            "to": 10,
+            "every": 5,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 5,
+            "text": "5"
+          },
+          {
+            "value": -5,
+            "text": "5"
+          },
+          {
+            "value": 10,
+            "text": "10"
+          }
+        ],
+        "luminous": true
+      }
+    },
+    {
+      "id": "manifold_pressure",
+      "name": "Manifold pressure gauge, Navy Model 2 pattern (Tanaka), -45 to +25 cm of mercury about 760 mm",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "engine[0].manifold_pressure",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "PressureGauge": {
+          "units": "InchesOfMercury",
+          "scale": [
+            {
+              "value": 12.20472,
+              "angle_deg": -360.0
+            },
+            {
+              "value": 29.92126,
+              "angle_deg": -157.5
+            },
+            {
+              "value": 39.76378,
+              "angle_deg": -45.0
+            }
+          ],
+          "line_tau_s": 0.2
+        }
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 29.92126,
+            "to": 39.76378,
+            "colour": "Red"
+          }
+        }
+      ],
+      "dial": {
+        "reference_deg": 157.5,
+        "face_diameter_m": 0.0688,
+        "graduations": [
+          {
+            "from": 12.20472,
+            "to": 39.76378,
+            "every": 0.393701,
+            "major": false
+          },
+          {
+            "from": 12.20472,
+            "to": 39.76378,
+            "every": 1.968504,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 14.17323,
+            "text": "40"
+          },
+          {
+            "value": 18.11024,
+            "text": "30"
+          },
+          {
+            "value": 22.04724,
+            "text": "20"
+          },
+          {
+            "value": 25.98425,
+            "text": "10"
+          },
+          {
+            "value": 29.92126,
+            "text": "0"
+          },
+          {
+            "value": 33.85827,
+            "text": "10"
+          },
+          {
+            "value": 37.79528,
+            "text": "20"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "-",
+            "at": [
+              -0.22,
+              -0.42
+            ],
+            "size": 0.16
+          },
+          {
+            "text": "+",
+            "at": [
+              0.22,
+              -0.42
+            ],
+            "size": 0.16
+          }
+        ]
+      }
+    },
+    {
+      "id": "tachometer",
+      "name": "Tachometer, 500 to 3,500 rpm in two rounds",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "engine[0].rpm",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Tachometer": {
+          "units": "RevolutionsPerMinute",
+          "scale": [
+            {
+              "value": 500,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 1500,
+              "angle_deg": 180.0
+            },
+            {
+              "value": 2500,
+              "angle_deg": 360.0
+            },
+            {
+              "value": 3500,
+              "angle_deg": 540.0
+            }
+          ],
+          "drag_cup_tau_s": 0.3
+        }
+      },
+      "dial": {
+        "reference_deg": 180,
+        "face_diameter_m": 0.0688,
+        "graduations": [
+          {
+            "from": 500,
+            "to": 2400,
+            "every": 100,
+            "major": false
+          },
+          {
+            "from": 500,
+            "to": 2000,
+            "every": 500,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 500,
+            "text": "5"
+          },
+          {
+            "value": 1000,
+            "text": "10"
+          },
+          {
+            "value": 1500,
+            "text": "15"
+          },
+          {
+            "value": 2000,
+            "text": "20"
+          }
+        ],
+        "luminous": true
+      }
+    },
+    {
+      "id": "pressure_pair",
+      "name": "Double pressure gauge: 0 to 10 on the left and 0 to 0.5 on the right, oil pressure in kgf/cm2 on the left, fuel pressure print on the right",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.059
+        }
+      },
+      "source": "engine[0].oil_pressure",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 182
+            },
+            {
+              "value": 71.1165,
+              "angle_deg": 260
+            },
+            {
+              "value": 142.233,
+              "angle_deg": 334
+            }
+          ],
+          "line_tau_s": 0.2
+        }
+      },
+      "dial": {
+        "reference_deg": 0,
+        "face_diameter_m": 0.05074,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 142.233,
+            "every": 14.2233,
+            "major": false
+          },
+          {
+            "from": 0.0,
+            "to": 142.233,
+            "every": 71.1165,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 71.1165,
+            "text": "5"
+          },
+          {
+            "value": 142.233,
+            "text": "10"
+          }
+        ],
+        "luminous": true,
+        "ring_centre": [
+          -0.21,
+          0.04
+        ],
+        "ring_radius": 0.71,
+        "legends": [
+          {
+            "text": "1",
+            "at": [
+              0.5341,
+              0.4208
+            ],
+            "size": 0.13
+          },
+          {
+            "text": "2",
+            "at": [
+              0.6943,
+              0.1643
+            ],
+            "size": 0.13
+          },
+          {
+            "text": "3",
+            "at": [
+              0.6836,
+              -0.1203
+            ],
+            "size": 0.13
+          },
+          {
+            "text": "4",
+            "at": [
+              0.4968,
+              -0.3696
+            ],
+            "size": 0.13
+          },
+          {
+            "text": "5",
+            "at": [
+              0.2318,
+              -0.4595
+            ],
+            "size": 0.13
+          }
+        ]
+      }
+    },
+    {
+      "id": "oil_temperature",
+      "name": "Oil temperature gauge, 30 to 110 C",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.059
+        }
+      },
+      "source": "engine[0].oil_temperature",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 30.0,
+              "angle_deg": 229.7
+            },
+            {
+              "value": 40.0,
+              "angle_deg": 247.7
+            },
+            {
+              "value": 50.0,
+              "angle_deg": 270.4
+            },
+            {
+              "value": 60.0,
+              "angle_deg": 295.7
+            },
+            {
+              "value": 70.0,
+              "angle_deg": 325.8
+            },
+            {
+              "value": 80.0,
+              "angle_deg": 369.6
+            },
+            {
+              "value": 90.0,
+              "angle_deg": 409.6
+            },
+            {
+              "value": 100.0,
+              "angle_deg": 450
+            },
+            {
+              "value": 110.0,
+              "angle_deg": 497.8
+            }
+          ],
+          "bulb_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": 0,
+        "face_diameter_m": 0.05074,
+        "graduations": [
+          {
+            "from": 30,
+            "to": 110,
+            "every": 5,
+            "major": false
+          },
+          {
+            "from": 30,
+            "to": 110,
+            "every": 10,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 40,
+            "text": "40"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 80,
+            "text": "80"
+          },
+          {
+            "value": 100,
+            "text": "100"
+          },
+          {
+            "value": 110,
+            "text": "110"
+          }
+        ],
+        "luminous": true
+      }
+    },
+    {
+      "id": "gyro_horizon",
+      "name": "Artificial horizon",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "system.attitude",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "GyroHorizon"
+        }
+      }
+    },
+    {
+      "id": "turn_and_bank",
+      "name": "Turn and bank indicator",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "system.turn",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "TurnAndBank"
+        }
+      }
+    },
+    {
+      "id": "magnetic_compass",
+      "name": "Liquid compass with a course ring",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "system.magnetic_heading",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "MagneticCompass"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "name": "Aircraft clock in a spring mount",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.059
+        }
+      },
+      "source": "system.clock",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "Clock"
+        }
+      }
+    }
+  ],
+  "layout": [
+    {
+      "slot": "clock",
+      "instrument": "clock",
+      "offset_m": [
+        -0.08543,
+        0.00092
+      ]
+    },
+    {
+      "slot": "airspeed",
+      "instrument": "airspeed",
+      "offset_m": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "slot": "rate_of_climb",
+      "instrument": "rate_of_climb",
+      "offset_m": [
+        0.23727,
+        -0.00089
+      ]
+    },
+    {
+      "slot": "pressure_pair",
+      "instrument": "pressure_pair",
+      "offset_m": [
+        0.32058,
+        -0.00092
+      ]
+    },
+    {
+      "slot": "tachometer",
+      "instrument": "tachometer",
+      "offset_m": [
+        0.40456,
+        -0.0012
+      ]
+    },
+    {
+      "slot": "manifold_pressure",
+      "instrument": "manifold_pressure",
+      "offset_m": [
+        0.40437,
+        -0.09152
+      ]
+    },
+    {
+      "slot": "oil_temperature",
+      "instrument": "oil_temperature",
+      "offset_m": [
+        0.32061,
+        -0.09174
+      ]
+    },
+    {
+      "slot": "compass",
+      "instrument": "magnetic_compass",
+      "offset_m": [
+        0.11824,
+        -0.00602
+      ]
+    },
+    {
+      "slot": "gyro_horizon",
+      "instrument": "gyro_horizon",
+      "offset_m": [
+        0.07259,
+        0.13156
+      ]
+    },
+    {
+      "slot": "turn_and_bank",
+      "instrument": "turn_and_bank",
+      "offset_m": [
+        0.16452,
+        0.13156
+      ]
+    }
+  ],
+  "typefaces": [
+    {
+      "id": "us-ms33558",
+      "version": "1.0.0",
+      "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"
+    }
+  ]
+}

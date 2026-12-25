@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "id": "ijn-1941-fighter",
+  "name": "Imperial Japanese Navy carrier fighter panel, 1941 to 1943 (A6M)",
+  "version": "0.1.0",
+  "kind": "InstrumentPack",
+  "assets": {
+    "PROVENANCE.md": {
+      "sha256": "2fff6a75c184f1979260189334a6b1c65261c77d47b2098c5bb598d192a65183",
+      "size_bytes": 3048
+    },
+    "artwork.json": {
+      "sha256": "a63c7215c46b1ecd173b78f90c8c6f684113649cc0e4b55b1dd8648c181a1114",
+      "size_bytes": 1707
+    },
+    "instruments.json": {
+      "sha256": "ea1bdf428c376415857405ec078f1a9ed1f5759f44d7d90af41e12b6a104d491",
+      "size_bytes": 16040
+    }
+  },
+  "components": [
+    {
+      "key": "panel",
+      "name": "Instrument cases on the panel plane",
+      "parent": null,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 4.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": "None",
+  "devices": []
+}
