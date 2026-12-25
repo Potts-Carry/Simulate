@@ -39,6 +39,8 @@ pub(crate) use window::WindowFrame;
 mod tests;
 
 pub(crate) use cockpit_screens::HandedScreens;
+#[cfg(test)]
+pub(crate) use cockpit_screens::glass_of;
 pub use device_tier::TierChoice;
 pub use efb::{EfbAirport, EfbCommand, EfbStatus};
 pub use frame_input::MapFrameInput;

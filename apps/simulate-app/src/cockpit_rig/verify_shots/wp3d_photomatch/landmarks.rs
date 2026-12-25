@@ -40,6 +40,12 @@ const EXTERIOR_QUERIES: &[Query] = &[
         [0.0, 1.0, 0.0],
     ),
     q(
+        "gust_probe_tip_n42rf",
+        "/Probes/NoseGustProbeN42rfTip",
+        Side::Any,
+        [0.0, 1.0, 0.0],
+    ),
+    q(
         "port_wingtip_probe_tip",
         "/Probes/PortWingtipGustProbeTip",
         Side::Left,
@@ -265,6 +271,7 @@ pub(super) fn wp3d_feature_points() -> Vec<(&'static str, DVec3)> {
             "windshield_center_top"
                 | "port_wingtip_probe_tip"
                 | "gust_probe_tip"
+                | "gust_probe_tip_n42rf"
                 | "sfmr_pod_stbd"
                 | "port_underwing_pylon"
         ) && let Some(at) = find_query(&prims, query)

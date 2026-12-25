@@ -190,7 +190,7 @@ fn add_intake_guide_vanes(spec: &NacelleSpec, vanes: &mut MeshBuilder) {
     // 10 radial compressor inlet guide vanes bridging hub to duct wall.
     for i in 0..10_u32 {
         let a = TAU * i as f32 / 10.0;
-        let dir = Vec3::new(a.cos() * 0.31, 0.0, a.sin() * 0.25);
+        let dir = Vec3::new(a.cos() * 0.31, 0.0, a.sin() * 0.155);
         let p0 = centre + dir * 0.24;
         let p1 = centre + dir * 0.98;
         let mid = 0.5 * (p0 + p1);

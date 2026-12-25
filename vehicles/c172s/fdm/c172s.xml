@@ -252,6 +252,10 @@
     <!-- Wheel speed fairings: the POH speeds assume them (about 2 kt); N642SP flies
          without them, so a handbook test card sets this to 1. -->
     <property value="0"> systems/wheel-fairings-installed </property>
+    <!-- Optional linkage input in degrees, right positive. Keep direct pedal
+         steering when no linkage is connected (172S POH section 7, PDF 174). -->
+    <property value="0"> systems/nosewheel-linked </property>
+    <property value="0"> systems/nosewheel-deg </property>
     <!-- Control travel: elevator 28 up / 23 down, ailerons 20 up / 15 down (their
          mean, as one surface), rudder 16 each way. -->
     <channel name="Pitch">
@@ -282,12 +286,28 @@
         <range> <min> -0.2793 </min> <max> 0.2793 </max> </range>
         <output>fcs/rudder-pos-rad</output>
       </aerosurface_scale>
+      <switch name="fcs/direct-pedals">
+        <default value="1"/>
+        <test logic="AND" value="0"> systems/nosewheel-linked NE 0 </test>
+      </switch>
+    </channel>
+    <channel name="Pedal steering" execute="fcs/direct-pedals">
       <!-- JSBSim's positive rudder yaws the nose left and its positive steering
            turns right, so the pedal linkage reverses the sign. -->
       <pure_gain name="fcs/nose-wheel-steering">
         <input>fcs/rudder-cmd-norm</input>
         <gain> -1.0 </gain>
         <output>fcs/steer-cmd-norm</output>
+      </pure_gain>
+    </channel>
+    <!-- A connected system supplies the complete sprung wheel angle including
+         brake-assisted travel. Only one channel sets the wheel in a step. -->
+    <channel name="Linked steering" execute="systems/nosewheel-linked">
+      <pure_gain name="fcs/linked-steering">
+        <input>systems/nosewheel-deg</input>
+        <gain> 1 </gain>
+        <clipto> <min> -30 </min> <max> 30 </max> </clipto>
+        <output>fcs/steer-pos-deg</output>
       </pure_gain>
     </channel>
     <channel name="Flaps">

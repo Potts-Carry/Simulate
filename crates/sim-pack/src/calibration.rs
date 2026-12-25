@@ -8,6 +8,7 @@
 
 mod ace_bridge;
 mod atmosphere;
+mod climb_time;
 mod cruise;
 mod descent;
 mod design;
@@ -34,6 +35,7 @@ pub use ace_bridge::{
     AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, build_ace_feedback_report,
     write_syspack_with_manual_assets,
 };
+pub use climb_time::{BrakeReleaseStart, ClimbTimeBenchmark, ClimbTimeResult};
 pub use design::estimate_design_performance;
 pub use jet_results::{DescentResult, LandingResult, StaticThrustResult};
 pub use jet_schema::{

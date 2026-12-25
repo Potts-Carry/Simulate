@@ -83,6 +83,7 @@ pub(super) fn build_report(suite: &CalibrationSuite, raw: RawSuiteEvaluation) ->
         && raw.static_thrust.is_none_or(|st| st.passed)
         && raw.stalls.iter().all(|s| s.passed)
         && raw.climbs.iter().all(|c| c.passed)
+        && raw.climb_times.iter().all(|c| c.passed)
         && raw.cruises.iter().all(|c| c.passed)
         && raw.empirical.iter().all(|e| e.passed)
         && raw.takeoffs.iter().all(|t| t.passed)
@@ -97,6 +98,7 @@ pub(super) fn build_report(suite: &CalibrationSuite, raw: RawSuiteEvaluation) ->
         static_thrust: raw.static_thrust,
         stalls: raw.stalls,
         climbs: raw.climbs,
+        climb_times: raw.climb_times,
         cruises: raw.cruises,
         empirical_segments: raw.empirical,
         takeoffs: raw.takeoffs,

@@ -17,7 +17,7 @@ use crate::stations::{
 /// Builds all external antennas, dorsal HF wires, AVAPS chutes, air-data probes, beacons, and wicks.
 pub(crate) fn hardware_prims() -> Vec<Wp3dMeshPrim> {
     vec![
-        build_dorsal_hf_mast(),
+        build_dorsal_hf_standoffs(),
         build_dorsal_hf_wires(),
         build_dorsal_antennas_and_satcom(),
         build_fin_uhf_antenna(),
@@ -34,37 +34,24 @@ pub(crate) fn hardware_prims() -> Vec<Wp3dMeshPrim> {
 /// across).
 pub const HF_WIRE_RADIUS_M: f32 = 0.0032;
 
-/// Head of the dorsal HF mast at `FS 337`.
-fn hf_mast_head() -> Vec3 {
-    station_to_m(337.0, 0.0, 227.5)
-}
-
-/// Both ends of the HF wire on `side`: the mast's spreader and the vertical fin tip.
+/// Both ends of the HF wire on `side`: a low stand-off beside the crown (`FS 447`, triangulated
+/// from `ext_02`, `ext_03`, and `ext_04`) and the vertical fin tip.
 fn hf_wire_ends(side: f32) -> [Vec3; 2] {
     [
-        station_to_m(337.0 + 22.0 * side, side * 2.0, 226.5 - 2.0 * side),
-        station_to_m(1171.0, side * 1.2, 397.0),
+        station_to_m(447.0, side * 10.0, 220.0),
+        station_to_m(1171.0, side * 1.2, 400.0),
     ]
 }
 
-/// The mast of the twin dorsal HF wires at `FS 335`, with their spreaders and insulators.
-fn build_dorsal_hf_mast() -> Wp3dMeshPrim {
+/// The stand-offs of the twin dorsal HF wires, with the insulators at both ends.
+fn build_dorsal_hf_standoffs() -> Wp3dMeshPrim {
     let mut mesh = MeshBuilder::new();
-    // Forward swept dorsal mast at FS 335.
-    let base = sculpted_fuselage_point(331.0, 0.0) - Vec3::Z * 0.02;
-    let top = hf_mast_head();
-    let mast_rings = [
-        aerofoil(base + Vec3::Y * 0.08, Vec3::NEG_Y * 0.16, Vec3::X * 0.022),
-        aerofoil(top + Vec3::Y * 0.05, Vec3::NEG_Y * 0.10, Vec3::X * 0.015),
-    ];
-    mesh.loft(&mast_rings, true, Inside::Axis);
-
     for side in [-1.0_f32, 1.0] {
         let [p0, p1] = hf_wire_ends(side);
-        // Short spreader bar & ceramic stand-off insulators at both ends.
-        mesh.tube(top, p0, 0.003, 0.003, 8);
-        mesh.ellipsoid(p0.lerp(p1, 0.025), Vec3::new(0.007, 0.030, 0.007), 10, 8);
-        mesh.ellipsoid(p0.lerp(p1, 0.975), Vec3::new(0.007, 0.030, 0.007), 10, 8);
+        let foot = sculpted_fuselage_point(444.0, side * 0.147) - Vec3::Z * 0.01;
+        mesh.tube(foot, p0, 0.012, 0.008, 10);
+        mesh.ellipsoid(p0.lerp(p1, 0.012), Vec3::new(0.012, 0.060, 0.012), 10, 8);
+        mesh.ellipsoid(p0.lerp(p1, 0.985), Vec3::new(0.010, 0.050, 0.010), 10, 8);
     }
     fixed(
         "/Wp3d/Hardware/DorsalHfWiresHardware",
@@ -74,8 +61,8 @@ fn build_dorsal_hf_mast() -> Wp3dMeshPrim {
     )
 }
 
-/// Iconic twin dorsal HF wire antennas running from the forward fuselage mast (`FS 335`)
-/// to near the vertical fin tip (`FS 1171, WL 397`) with gentle catenary sag.
+/// Iconic twin dorsal HF wire antennas running from their stand-offs (`FS 447`)
+/// to near the vertical fin tip (`FS 1171, WL 400`) with gentle catenary sag.
 fn build_dorsal_hf_wires() -> Wp3dMeshPrim {
     let mut mesh = MeshBuilder::new();
     for side in [-1.0_f32, 1.0] {
@@ -124,8 +111,13 @@ fn build_dorsal_antennas_and_satcom() -> Wp3dMeshPrim {
     let gps_c = station_to_m(522.0, 0.0, 217.8);
     mesh.ellipsoid(gps_c, Vec3::new(in_m(5.0), in_m(9.5), in_m(5.2)), 18, 10);
 
-    // Forward (`FS 300`, `14" H`) and aft (`FS 873`, `9" H`) swept white dorsal VHF blades.
-    for &(fs, h_in, chord_in) in &[(300.0_f32, 14.0_f32, 11.0_f32), (873.0, 9.5, 6.5)] {
+    // Swept white dorsal blades: the tall forward one and the small stub behind it are
+    // triangulated from `ext_02`, `ext_03`, and `ext_04`.
+    for &(fs, h_in, chord_in) in &[
+        (337.0_f32, 18.5_f32, 11.0_f32),
+        (367.0, 6.0, 3.5),
+        (873.0, 9.5, 6.5),
+    ] {
         add_swept_blade(&mut mesh, fs, 216.5, h_in, chord_in, 1.0);
     }
 

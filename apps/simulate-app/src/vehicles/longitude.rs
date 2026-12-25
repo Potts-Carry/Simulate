@@ -45,6 +45,7 @@ mod tests {
     use sim_maplibre::PartSurface;
 
     use super::*;
+    use crate::map_rig::glass_of;
 
     /// Every screen in the package's notes is one the host draws, and shows square pixels.
     #[test]
@@ -88,6 +89,16 @@ mod tests {
                 "{screen} is not noted at {size}"
             );
             assert!(faces.contains_key(screen));
+            let glass = glass_of(&asset, screen).unwrap();
+            let [origin, right, down] = [glass.top_left, glass.top_right, glass.bottom_left];
+            assert!(right.x > origin.x, "{screen} is mirrored");
+            let shape = right.distance(origin) / down.distance(origin);
+            let pixels = f64::from(wide) / f64::from(high);
+            assert!((shape / pixels - 1.0).abs() < 0.01, "{screen}: {shape}");
+            for corner in [origin, right, down, right + down - origin] {
+                let mut faces = asset.live_screen_corners(screen);
+                assert!(faces.any(|at| at.distance(corner) < 1e-4), "{screen}");
+            }
         }
         assert_eq!(faces["pfd_left"], 2);
         assert_eq!(faces["gtc_pedestal_left"], 1);

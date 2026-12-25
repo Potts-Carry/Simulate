@@ -38,7 +38,7 @@ impl UsdAircraftAsset {
         };
         let layers = collect_usd_layers(pack);
         let donor = occlusion_donor(pack);
-        Self::compose_layers_with_donor(root, layers, pack.instrument_pack(), donor.as_deref())
+        Self::compose_layers_with_donor(root, layers, Some(pack), donor.as_deref())
     }
 
     /// Composes an [`sim_pack::ExternalLiveryBundle`] (either pre-projected `.usda` text or a
@@ -71,12 +71,7 @@ impl UsdAircraftAsset {
         layers.push((livery_file, AssetBuffer::from(livery_usda.into_bytes())));
         layers.push((root_file.clone(), AssetBuffer::from(root_usda.into_bytes())));
         let donor = occlusion_donor(pack);
-        Self::compose_layers_with_donor(
-            &root_file,
-            layers,
-            pack.instrument_pack(),
-            donor.as_deref(),
-        )
+        Self::compose_layers_with_donor(&root_file, layers, Some(pack), donor.as_deref())
     }
 
     /// Composes either a built-in or runtime-imported livery `livery_id` on `variant`.

@@ -6,14 +6,14 @@
       "rule": "prim_box_centre",
       "prim_path": "/Wp3d/PropDisc2"
     },
-    "structural_up_in": 126.8,
-    "source": "NASA 548-HDBK-0001 Fig 2-2 & Sec 2.2.11: inboard engine (#2/#3) thrust line WL 126.8 in (inboard prop ground clearance 21.86 in above static ground line)"
+    "structural_up_in": 131.9,
+    "source": "NASA 548-HDBK-0001 Fig 2-2 & Sec 2.2.11: inboard engine (#2/#3) thrust line WL 131.9 in (inboard prop ground clearance 21.86 in above static ground line)"
   },
   "landmarks": [
     {
       "name": "inboard propeller disc (#2)",
       "station_in": 427.0,
-      "source": "NASA 548-HDBK-0001 Fig 2-2 & wp3d_general_arrangement.json: port inboard Engine #2 Hamilton Standard 54H60-77 propeller disc plane at FS 427.0 in, BL -187.0 in, WL 126.8 in",
+      "source": "NASA 548-HDBK-0001 Fig 2-2 & wp3d_general_arrangement.json: port inboard Engine #2 Hamilton Standard 54H60-77 propeller disc plane at FS 427.0 in, BL -187.0 in, WL 131.9 in",
       "feature": {
         "rule": "prim_box_centre",
         "prim_path": "/Wp3d/PropDisc2"

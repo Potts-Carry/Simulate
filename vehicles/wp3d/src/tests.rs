@@ -3,8 +3,10 @@
 
 mod enclosure;
 mod facing;
+mod gear_doors;
 mod gear_sweep;
 mod interior_clearance;
+mod measured_parts;
 mod silhouette;
 mod skin_livery;
 mod surfaces;
@@ -104,7 +106,13 @@ fn assert_prop_and_radome_callouts(r: &crate::Wp3dBlueprintCalibrationReport) {
             spec.prop_name
         );
     }
-    assert!(r.inboard_prop_ground_clearance_in > 16.0 && r.inboard_prop_ground_clearance_in < 24.0);
+    // Fig 2-2 callouts: 1 ft 9.86 in and 3 ft 0.5 in over the three-point static ground line.
+    let clearance = (
+        r.inboard_prop_ground_clearance_in,
+        r.outboard_prop_ground_clearance_in,
+    );
+    assert!((clearance.0 - 21.86).abs() < 0.3, "inboard {clearance:?}");
+    assert!((clearance.1 - 36.50).abs() < 0.3, "outboard {clearance:?}");
     let step = r.outboard_prop_ground_clearance_in - r.inboard_prop_ground_clearance_in;
     assert!((step - 14.60).abs() < 0.3, "prop dihedral step {step}");
     for (name, actual, expected, tol) in [
@@ -146,7 +154,7 @@ fn station_conversions_round_trip_and_match_datum() {
     for (fs, bl, wl) in [
         (NOSE_APEX_FS_IN, 0.0, 134.0),
         (265.0, -187.0, 43.2),
-        (621.0, 357.2, 141.4),
+        (621.0, 357.2, 146.5),
         (WP3D_TDR_TIP_FS_IN, 0.0, 182.0),
     ] {
         let p = station_to_m(fs, bl, wl);
@@ -225,7 +233,7 @@ fn interior_contract_and_package_manifest_defaults_work() {
         panic!("invalid syspack.json");
     };
     assert_eq!(manifest["id"], "wp3d");
-    let Ok(stage) = wp3d_usda() else {
+    let Ok(stage) = wp3d_usda(crate::Wp3dLivery::N43rf) else {
         panic!("wp3d_usda failed");
     };
     assert!(stage.contains("defaultPrim = \"Wp3d\"") && stage.contains("upAxis = \"Z\""));
