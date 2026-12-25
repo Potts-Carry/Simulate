@@ -1,0 +1,77 @@
+{
+  "card": "performance/poh_benchmarks.json (A&AEE trials of Spitfire II P7280, 1940)",
+  "status": "failing",
+  "passing": [
+    "Gear and flaps up, power off",
+    "Gear and flaps down, power off",
+    "climb 20000 ft",
+    "climb 26000 ft",
+    "climb 30000 ft",
+    "climb 1000 ft flap open",
+    "climb 5000 ft flap open",
+    "climb 10000 ft flap open",
+    "climb 12800 ft flap open",
+    "climb 20000 ft flap open",
+    "climb 26000 ft flap open",
+    "climb 30000 ft flap open",
+    "level 1000 ft",
+    "level 5000 ft",
+    "level 10000 ft",
+    "level 15000 ft",
+    "level 17550 ft",
+    "level 20000 ft",
+    "level 23000 ft",
+    "level 26000 ft",
+    "level 30000 ft"
+  ],
+  "failing": [
+    "climb 1000 ft",
+    "climb 5000 ft",
+    "climb 10000 ft",
+    "climb 12800 ft",
+    "Take-off, flaps up, zero wind"
+  ],
+  "failing_checks": [
+    "take-off run in 9.5 s"
+  ],
+  "take_off_run_s": {
+    "trials": 9.5,
+    "model": 15.3
+  },
+  "known_table_steps": [],
+  "residuals": {
+    "stall_kcas_rmse_kt": 0.35,
+    "climb_rmse_fpm": 328.6,
+    "climb_flap_open_rmse_fpm": 204.2,
+    "level_rmse_ktas": 3.31
+  },
+  "note": "Residuals are model less trial: knots for stalls and speeds, ft/min for climbs, feet to 50 ft for the take-off. Tolerances: 4 kt, 10 kt, 350 ft/min and 15 %. Independent evidence is limited: the engine is fitted to its certificate, one drag constant and the engine friction to the level speeds, and the stalls share NACA's lift peaks with the extrapolated position error. The climbs and the take-off were not fitted. The trials climbed at 2,850 rpm and do not state the radiator flap. The card climbs with the flap at minimum drag, and its four rows up to 12,800 ft are too good by 369 to 472 ft/min and fail. With the flap open, as the Pilot's Notes have it for take-off, all seven climbs pass, still up to 311 ft/min too good. The take-off fails: it is too long and lifts off at 86 kt, not at the assumed 80. Likely causes are the thrust of partly stalled blades and the lift in the propeller wash, both estimates, and the 9 degrees to which the card's pilot rotates. No constant was changed to hide a failure. See design/flight_model.json.",
+  "row_residuals": {
+    "Gear and flaps up, power off": 0.4,
+    "Gear and flaps down, power off": 0.2,
+    "climb 1000 ft": 369.2,
+    "climb 5000 ft": 441.6,
+    "climb 10000 ft": 472.0,
+    "climb 12800 ft": 375.2,
+    "climb 20000 ft": 178.2,
+    "climb 26000 ft": 116.8,
+    "climb 30000 ft": 124.3,
+    "climb 1000 ft flap open": 228.0,
+    "climb 5000 ft flap open": 291.7,
+    "climb 10000 ft flap open": 310.7,
+    "climb 12800 ft flap open": 233.7,
+    "climb 20000 ft flap open": 54.5,
+    "climb 26000 ft flap open": 7.3,
+    "climb 30000 ft flap open": 26.8,
+    "level 1000 ft": -3.3,
+    "level 5000 ft": -2.7,
+    "level 10000 ft": 0.1,
+    "level 15000 ft": -1.7,
+    "level 17550 ft": -0.2,
+    "level 20000 ft": -0.0,
+    "level 23000 ft": -0.7,
+    "level 26000 ft": -2.6,
+    "level 30000 ft": -8.4,
+    "Take-off, flaps up, zero wind": 484.4
+  }
+}

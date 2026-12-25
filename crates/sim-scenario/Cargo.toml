@@ -18,7 +18,7 @@ web-lazy-hangar = ["sim-hst/web-lazy-hangar"]
 [dependencies]
 flightbag = { workspace = true }
 libm = { workspace = true }
-sim-apollo = { workspace = true }
+sim-apollo = { workspace = true, features = ["packages"] }
 sim-atmosphere = { workspace = true }
 sim-bodies = { workspace = true }
 sim-devices = { workspace = true }
@@ -26,12 +26,12 @@ sim-geo = { workspace = true }
 sim-hst = { workspace = true }
 mbd-core = { workspace = true }
 sim-orbital = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, features = ["jsbsim"] }
 sim-raketa = { workspace = true }
 sim-render = { workspace = true, optional = true }
 sim-scenery = { workspace = true }
 sim-spacetime = { workspace = true }
-sim-core = { workspace = true }
+sim-core = { workspace = true, features = ["jsbsim"] }
 world = { workspace = true }
 glam = { workspace = true }
 thiserror = { workspace = true }

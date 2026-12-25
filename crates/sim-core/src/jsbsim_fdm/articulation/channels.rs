@@ -4,11 +4,9 @@ use std::f64::consts::{PI, TAU};
 
 use jsbsim::{Fdm, NodeId};
 
-use super::AirframeArticulation;
-use super::MAX_DOORS;
-use crate::BlockError;
 use crate::instrument_panel::MAX_ENGINES;
 use crate::jsbsim_fdm::fdm_error;
+use crate::{AirframeArticulation, BlockError, MAX_DOORS};
 
 /// Nominal 100 % turbine fan shaft speed used to integrate visual fan rotation phase from N1.
 const NOMINAL_FAN_RPM: f64 = 6_000.0;

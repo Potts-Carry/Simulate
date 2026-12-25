@@ -696,11 +696,13 @@ final class XrCompositorRenderer: @unchecked Sendable {
             let anchorLon: Double
             let anchorAltM: Double
             let worldFromScene: simd_float4x4
+            let symbolUpWorld: SIMD3<Float>?
             if let vrPlacement {
                 anchorLat = vrPlacement.anchorLatDeg
                 anchorLon = vrPlacement.anchorLonDeg
                 anchorAltM = vrPlacement.anchorAltM
                 worldFromScene = vrPlacement.worldFromSceneEnu
+                symbolUpWorld = cabinUpWorld
             } else {
                 anchorLat = flightFrame?.ownship.latitudeDeg ?? 0.0
                 anchorLon = flightFrame?.ownship.longitudeDeg ?? 0.0
@@ -708,6 +710,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 var translate = matrix_identity_float4x4
                 translate.columns.3 = SIMD4<Float>(headOrigin.x, headOrigin.y, headOrigin.z, 1.0)
                 worldFromScene = translate * simd_float4x4(qArkitFromScene) * XrVrPlanningCamera.sceneFromEnuMatrix
+                symbolUpWorld = nil
             }
             renderedPass1 = encodeMapLibrePass(
                 map: activeMap,
@@ -715,6 +718,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 drawable: drawable,
                 headMatrix: headMatrix,
                 worldFromScene: worldFromScene,
+                symbolUpWorld: symbolUpWorld,
                 anchorLat: anchorLat,
                 anchorLon: anchorLon,
                 anchorAltM: anchorAltM,
@@ -777,6 +781,8 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     drawable: drawable,
                     headMatrix: headMatrix,
                     worldFromScene: placement.worldFromSceneEnu,
+                    // The top of the globe's face before a hand twists or tips it.
+                    symbolUpWorld: qSsiFaceUnrotated.act(SIMD3<Float>(0, 0, -1)),
                     anchorLat: ssiFrame.centerLatDeg,
                     anchorLon: ssiFrame.centerLonDeg,
                     anchorAltM: ssiFrame.centerAltM,
@@ -973,12 +979,16 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }
     }
 
+    /// Draws `map` for every eye. Its words stand up to `symbolUpWorld`, a direction in the
+    /// ARKit world for a map that is an object there, or to the ground where the eye looks
+    /// (`nil`) for a viewer inside the full-size world.
     private func encodeMapLibrePass(
         map: OpaquePointer,
         targets: XrEyeTargets,
         drawable: LayerRenderer.Drawable,
         headMatrix: simd_float4x4,
         worldFromScene: simd_float4x4,
+        symbolUpWorld: SIMD3<Float>?,
         anchorLat: Double,
         anchorLon: Double,
         anchorAltM: Double,
@@ -989,6 +999,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
         guard let colors = targets.colors(for: drawable, device: device, fixedSize: fixedTargetSize) else { return false }
         let depths = targets.depths()
         var sceneMatrix = worldFromScene
+        let symbolUp = symbolUpWorld ?? .zero
 
         let depthRange = drawable.depthRange
         let defaultNear = depthRange.y
@@ -1038,7 +1049,11 @@ final class XrCompositorRenderer: @unchecked Sendable {
                             anchor_latitude: anchorLat,
                             anchor_longitude: anchorLon,
                             anchor_altitude_meters: anchorAltM,
-                            world_from_scene: sceneFloats
+                            world_from_scene: sceneFloats,
+                            symbol_up: symbolUpWorld == nil
+                                ? MAPLIBRE_VISIONOS_SYMBOL_UP_GROUND
+                                : MAPLIBRE_VISIONOS_SYMBOL_UP_TOWARD,
+                            symbol_up_direction: (symbolUp.x, symbolUp.y, symbolUp.z)
                         )
                         var eyes = drawable.views.indices.map { index -> MaplibreVisionOSEye in
                             let colorTex = colors[index]

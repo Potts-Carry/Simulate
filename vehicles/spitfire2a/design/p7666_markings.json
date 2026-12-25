@@ -1,0 +1,38 @@
+{
+ "airframe": "P7666, EB-Z, No. 41 Squadron, January 1941",
+ "source": "w02 laid on the model with tools/unwrap_photos.py; w03 for the crest. Station s and height z in metres, wing marks as span x and station s. About 15 mm on the hull, 50 mm on the wing.",
+ "codes": {
+  "E": {"basis": "read", "s": [3.87, 4.385], "z": [-0.335, 0.335], "stroke": 0.1, "bar_s": 4.28, "bar_z": [-0.045, 0.04]},
+  "B": {"basis": "left edge and height read; the rest is behind the pilot and estimated", "s": [4.555, 5.07], "z": [-0.335, 0.335]},
+  "Z": {"basis": "read", "outline": [[6.24, 0.465], [6.725, 0.465], [6.73, 0.375], [6.405, -0.15], [6.8, -0.15], [6.8, -0.245], [6.285, -0.245], [6.285, -0.135], [6.61, 0.37], [6.24, 0.37]]}
+ },
+ "codes_starboard": {
+  "basis": "INFERRED: no photograph shows this side of P7666. Three wartime Mk IIa from starboard (P7290 AF-V, P7665 YT-L, P7443 XE-K) and P7350 as EB-G all have the squadron letters aft of the roundel and the aircraft letter forward. Shapes from the port side, E and B narrowed to fit between roundel and band as on P7290",
+  "E": {"left_s": 7.15, "narrow": 0.91, "up": 0.09},
+  "B": {"left_s": 6.58, "narrow": 0.91, "up": 0.08},
+  "Z": {"left_s": 5.08, "narrow": 1.0, "up": -0.11}
+ },
+ "lettering": {
+  "basis": "read; letter shapes simplified to even strokes with serifs",
+  "words": [
+   {"text": "OBSERVER", "z": [-0.095, -0.011], "letters": [[2.503, 2.585], [2.598, 2.653], [2.664, 2.702], [2.716, 2.762], [2.775, 2.833], [2.84, 2.902], [2.912, 2.958], [2.972, 3.033]]},
+   {"text": "CORPS", "z": [-0.087, -0.003], "letters": [[3.097, 3.162], [3.168, 3.25], [3.263, 3.318], [3.332, 3.38], [3.388, 3.424]]}
+  ]
+ },
+ "victory_marks": {"basis": "read", "centres": [[3.35, 0.25], [3.44, 0.25]], "arm": 0.026, "stroke": 0.011, "turn_deg": 40},
+ "crest": {"basis": "ring read; the picture inside is drawn only as far as it can be made out and its colours are unknown", "s": 2.05, "z": -0.16, "radius": 0.155, "inner_radius": 0.095},
+ "serial": {"basis": "P, 7 and the first 6 read; the rest under the Sky band, evenly spaced", "text": "P7666", "s": 6.688, "z": 0.068, "pitch": 0.155},
+ "band": {"basis": "read, 18 in as ordered in November 1940", "s": [7.18, 7.625]},
+ "hull_roundel": {"basis": "read, 35 in Type A1", "s": 5.61, "z": 0.21, "radii": [0.0635, 0.1905, 0.3175, 0.4445]},
+ "fin_flash": {"basis": "read; the front edge of the red is faint", "edges": [8.015, 8.21, 8.405, 8.585], "z": [0.46, 1.345]},
+ "wing_roundel_upper": {"basis": "red centre read on the port wing, 56 in Type B; the blue edge is faint", "x": 3.54, "s": 2.62, "radii": [0.284, 0.711]},
+ "wing_roundel_lower": {"basis": "ASSUMED: not visible in w02 or w03. Position from P7350 (m09), Type A, yellow ring on the black port wing", "x": 3.7, "s": 2.7, "radii": [0.127, 0.381, 0.635, 0.7]},
+ "port_wing_underside": "ASSUMED black (Night): ordered in late November 1940 with the Sky band and spinner, which w02 shows, and withdrawn in April 1941. Not visible in w02 or w03.",
+ "left_out": [
+  "stencils and maintenance lettering: not legible",
+  "details and colours of the crest picture",
+  "gun port patches: none can be made out",
+  "wear, exhaust stains and fading"
+ ],
+ "inferred": ["starboard code letters: see codes_starboard", "starboard serial, roundel, fin flash and band: standard on both sides, w01 and w05 show their places"]
+}

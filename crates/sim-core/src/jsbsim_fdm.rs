@@ -4,7 +4,8 @@ use sim_geo::Geodetic;
 
 use crate::instrument_panel::MAX_ENGINES;
 use crate::{
-    Block, BlockError, ControlInputs, KinematicInput, TICKS_PER_SECOND, TickSpan, VehicleState,
+    AirframeArticulation, Block, BlockError, ControlInputs, EngineStartMode, EngineStatus,
+    KinematicInput, SystemControls, TICKS_PER_SECOND, TickSpan, VehicleState,
 };
 
 mod articulation;
@@ -16,10 +17,8 @@ mod system;
 mod weather;
 mod wired;
 
-pub use articulation::{AirframeArticulation, MAX_DOORS, PropellerVisualState};
 use nodes::Nodes;
 pub use start::StartConditions;
-pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
 use wired::{WiredValues, Wiring};
 
 #[cfg(test)]

@@ -135,6 +135,7 @@ impl Node for AtmosphereSkyNode {
             blit_bg,
             render_target,
             multisampling_texture.as_ref(),
+            !crate::usd_pass::resolves_scene(world),
         );
     }
 }
@@ -274,9 +275,10 @@ fn run_blit_to_target(
     bg: &wgpu::BindGroup,
     render_target: &wgpu::TextureView,
     multisampling_texture: Option<&Texture>,
+    resolve: bool,
 ) {
     let (view, resolve_target) = match multisampling_texture {
-        Some(tex) => (&**tex, Some(render_target)),
+        Some(tex) => (&**tex, resolve.then_some(render_target)),
         None => (render_target, None),
     };
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
