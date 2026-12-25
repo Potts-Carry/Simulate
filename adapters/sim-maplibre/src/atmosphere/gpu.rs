@@ -388,6 +388,7 @@ fn pack_uniform(
         weather_origin_and_domain(regional, anchor.lat_deg, anchor.lon_deg, r_earth);
     let qual = f32::from(weather.quality == AtmosphereQuality::High);
     let in_storm = frame.flight.storm_count > 0 || frame.flight.hurricane.active;
+    let cabin = f32::from(frame.eye_in_cabin);
 
     AtmosphereUniformGpu {
         curr_clip_from_enu: clip_from_enu.as_mat4().to_cols_array_2d(),
@@ -438,6 +439,6 @@ fn pack_uniform(
         field,
         surface_grid: crate::landcover::atlas::projection(&frame.stamp),
         maplibre_twilight,
-        eye: [1.0, super::field::flash_number(frame), 0.0, 0.0],
+        eye: [1.0, super::field::flash_number(frame), cabin, 0.0],
     }
 }

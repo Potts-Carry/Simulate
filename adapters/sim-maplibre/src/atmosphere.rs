@@ -221,6 +221,8 @@ pub(crate) struct SlotAtmosphereFrame {
     pub(crate) elapsed_s: f32,
     pub(crate) weather: AtmosphereWeatherParams,
     pub(crate) flight: sim_render::WeatherRenderFrame,
+    /// Whether the camera sits in the aircraft. Only then is a close surface the cabin.
+    pub(crate) eye_in_cabin: bool,
     pub(crate) atmosphere_enabled: bool,
     pub(crate) prev_clip_from_curr_enu: DMat4,
 }
