@@ -1247,6 +1247,12 @@ def Xform "G4m1"
             custom double sim:control0:perUnit = -1.3265
             custom double sim:control0:rest = 1
             custom bool sim:control0:slides = 0
+            custom token sim:control1:channel = "door_1"
+            custom double3 sim:control1:origin = (0, 0, 0)
+            custom double3 sim:control1:axis = (0, 0.9998, -0.0188)
+            custom double sim:control1:perUnit = -1.3265
+            custom double sim:control1:rest = 0
+            custom bool sim:control1:slides = 0
             matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (3.395, 0.696, -0.9780901, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]
         }
@@ -1270,6 +1276,12 @@ def Xform "G4m1"
             custom double sim:control0:perUnit = 1.3265
             custom double sim:control0:rest = 1
             custom bool sim:control0:slides = 0
+            custom token sim:control1:channel = "door_1"
+            custom double3 sim:control1:origin = (0, 0, 0)
+            custom double3 sim:control1:axis = (0, 0.9998, -0.0188)
+            custom double sim:control1:perUnit = 1.3265
+            custom double sim:control1:rest = 0
+            custom bool sim:control1:slides = 0
             matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (2.605, 0.696, -0.9780901, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]
         }
@@ -1423,6 +1435,12 @@ def Xform "G4m1"
             custom double sim:control0:perUnit = 1.3265
             custom double sim:control0:rest = 1
             custom bool sim:control0:slides = 0
+            custom token sim:control1:channel = "door_0"
+            custom double3 sim:control1:origin = (0, 0, 0)
+            custom double3 sim:control1:axis = (0, 0.9998, -0.0188)
+            custom double sim:control1:perUnit = 1.3265
+            custom double sim:control1:rest = 0
+            custom bool sim:control1:slides = 0
             matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (-3.395, 0.696, -0.9780901, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]
         }
@@ -1446,6 +1464,12 @@ def Xform "G4m1"
             custom double sim:control0:perUnit = -1.3265
             custom double sim:control0:rest = 1
             custom bool sim:control0:slides = 0
+            custom token sim:control1:channel = "door_0"
+            custom double3 sim:control1:origin = (0, 0, 0)
+            custom double3 sim:control1:axis = (0, 0.9998, -0.0188)
+            custom double sim:control1:perUnit = -1.3265
+            custom double sim:control1:rest = 0
+            custom bool sim:control1:slides = 0
             matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (-2.605, 0.696, -0.9780901, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]
         }

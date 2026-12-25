@@ -36,15 +36,28 @@ fn the_manifest_agrees_with_the_mass_jsbsim_flies() -> Result<(), Box<dyn std::e
 #[test]
 fn gear_units_follow_the_runtime_leg_order() -> Result<(), Box<dyn std::error::Error>> {
     let mut fdm = new_fdm(&builtin_g4m1_package()?)?;
-    fdm.set_property("gear/gear-pos-norm", 0.0)?;
     fdm.run_ic()?;
     let mut read = |unit: usize, what: &str| fdm.get_property(&format!("gear/unit[{unit}]/{what}"));
     assert!(read(0, "y-position")?.abs() < 1e-6);
     assert!(read(1, "y-position")? < -100.0);
     assert!(read(2, "y-position")? > 100.0);
-    assert!((read(0, "pos-norm")? - 1.0).abs() < 1e-6);
-    assert!(read(1, "pos-norm")? < 0.01);
-    assert!(read(2, "pos-norm")? < 0.01);
+    Ok(())
+}
+
+/// The gear doors wait for the wheel: they add nothing with the gear at either end
+/// and stay fully open until the legs are four fifths up.
+#[test]
+fn gear_doors_stay_open_until_the_wheel_is_past_them() -> Result<(), Box<dyn std::error::Error>> {
+    let mut fdm = new_fdm(&builtin_g4m1_package()?)?;
+    fdm.run_ic()?;
+    for (gear, opening) in [(1.0, 1.0), (0.5, 1.0), (0.2, 1.0), (0.05, 0.4), (0.0, 0.0)] {
+        fdm.set_property("gear/gear-pos-norm", gear)?;
+        fdm.run()?;
+        for side in 0..2 {
+            let held = fdm.get_property(&format!("systems/door[{side}]/pos-norm"))?;
+            assert!((gear + held - opening).abs() < 1e-6, "{gear}: {held}");
+        }
+    }
     Ok(())
 }
 

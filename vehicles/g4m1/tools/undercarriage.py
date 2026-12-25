@@ -53,7 +53,10 @@ def door(name, hand, f, edge):
         p.tube(inner[i, 0] - axis * 0.05, inner[i, 0] + axis * 0.05, 0.013, 10)
     turn = -np.sign(edge) * hand * np.radians(G["door_open_deg"])
     g.rotate(p, pivot, axis, turn)
-    p.origin, p.joints = pivot, [("gear_position_right" if hand > 0 else "gear_position_left", (0, 0, 0), tuple(axis), turn, 1.0)]
+    leg, hold = ("gear_position_right", "door_1") if hand > 0 else ("gear_position_left", "door_0")
+    # The door follows its leg, which alone suits a parked or a flying view. In transit the wheel
+    # would pass through it, so the flight model adds how far it is still held open past that.
+    p.origin, p.joints = pivot, [(leg, (0, 0, 0), tuple(axis), turn, 1.0), (hold, (0, 0, 0), tuple(axis), turn, 0.0)]
     return p
 
 

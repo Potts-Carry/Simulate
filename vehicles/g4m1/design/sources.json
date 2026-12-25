@@ -142,7 +142,8 @@
     "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 271.9 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json",
     "pitot-static position",
     "lift slope and clean CLmax 1.40 (thin-airfoil slope with AR correction)",
-    "mixture control (auto-rich hold)"
+    "mixture control (auto-rich hold)",
+    "main gear door sequence: doors fully open until the legs are 80 % up, shut over the rest; no source found, set so that the wheel (least gap 17 mm) and legs (27 mm) clear the doors over the whole travel"
   ],
   "fitted": [
     "zero-lift drag 0.0247 (Kasei 11 speeds)",

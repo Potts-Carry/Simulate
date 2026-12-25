@@ -305,6 +305,8 @@
     <system file="propeller1"/>
 
     <flight_control name="FCS: g4m1">
+        <property value="0">systems/door[0]/pos-norm</property>
+        <property value="0">systems/door[1]/pos-norm</property>
         <channel name="Pitch">
             <summer name="fcs/pitch-sum">
                 <input>fcs/elevator-cmd-norm</input>
@@ -374,6 +376,44 @@
                 </range>
                 <output>fcs/flap-pos-norm</output>
             </aerosurface_scale>
+        </channel>
+        <channel name="Main gear doors">
+            <!-- ESTIMATED sequence, no source found: the doors stay fully open until the wheel is
+                 80 % up, then close behind it, which is what the measured wheel and doors need to
+                 pass each other. The exterior turns each door by its leg's position plus this
+                 value, so it is 0 with the gear up and with the gear down. -->
+            <fcs_function name="fcs/left-gear-doors-held">
+                <function>
+                    <table>
+                        <independentVar lookup="row">gear/gear-pos-norm</independentVar>
+                        <tableData>
+                            0.00  0.00
+                            0.05  0.35
+                            0.10  0.55
+                            0.15  0.75
+                            0.20  0.80
+                            1.00  0.00
+                        </tableData>
+                    </table>
+                </function>
+                <output>systems/door[0]/pos-norm</output>
+            </fcs_function>
+            <fcs_function name="fcs/right-gear-doors-held">
+                <function>
+                    <table>
+                        <independentVar lookup="row">gear/gear-pos-norm</independentVar>
+                        <tableData>
+                            0.00  0.00
+                            0.05  0.35
+                            0.10  0.55
+                            0.15  0.75
+                            0.20  0.80
+                            1.00  0.00
+                        </tableData>
+                    </table>
+                </function>
+                <output>systems/door[1]/pos-norm</output>
+            </fcs_function>
         </channel>
     </flight_control>
 
