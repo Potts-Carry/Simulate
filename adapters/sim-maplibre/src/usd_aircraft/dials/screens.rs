@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use glam::{DVec3, Vec3};
+use glam::Vec3;
 
 use super::atlas::AtlasBuilder;
 use super::live::LIVE_FACE_PX;
@@ -25,17 +25,8 @@ const ROW_BYTES: usize = LIVE_FACE_PX as usize * 4;
 /// Faces that one atlas holds within an 8K texture.
 const MOST_FACES: usize = ((8192 / FACE_PX) * (8192 / FACE_PX)) as usize;
 
-/// An airframe's live screens by name.
-pub(crate) type LiveScreens = BTreeMap<String, LiveScreen>;
-
-/// One live screen of an airframe.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct LiveScreen {
-    /// The width and height of its picture, pixels.
-    pub(crate) size: [u32; 2],
-    /// The top left, top right and bottom left corner of its picture, aircraft frame.
-    pub(crate) corners: [DVec3; 3],
-}
+/// An airframe's live screens: the picture size of each, by name.
+pub(crate) type LiveScreens = BTreeMap<String, [u32; 2]>;
 
 /// A face's column and row on its screen, and its pixels.
 pub(crate) type Tile = ([u32; 2], Vec<u8>);
@@ -112,12 +103,7 @@ pub(crate) fn attach(
         if count == 0 || faces.len() + count > MOST_FACES {
             return Err(refused(path, "is empty or too large"));
         }
-        let place = |at: Vec3| screen.rest_to_aircraft.transform_point3(at.as_dvec3());
-        let placed = LiveScreen {
-            size: *size,
-            corners: corners.map(place),
-        };
-        named.insert(name.to_owned(), placed);
+        named.insert(name.to_owned(), *size);
         for row in 0..rows {
             faces.extend((0..columns).map(|column| tile_of(screen, corners, *size, [column, row])));
         }

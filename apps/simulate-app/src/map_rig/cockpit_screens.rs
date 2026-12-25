@@ -12,8 +12,11 @@ use super::{MapFrameInput, MapLibreRig};
 use crate::avionics_panel::{CockpitScreen, ScreenPicture, ScreenPlace};
 use crate::error::AppSimError;
 
+mod glass;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use glass::glass_of;
 
 /// Longest time of the flight that avionics may stand still behind a lit screen, seconds.
 const SILENT_S: f64 = 1.0;
@@ -230,17 +233,9 @@ impl MapLibreRig {
         let Some(asset) = self.truth.active_ownship_asset() else {
             return Vec::new();
         };
-        let glass_of = |name: &str| {
-            let [top_left, top_right, bottom_left] = asset.live_screen_frame(name)?;
-            Some(Glass {
-                top_left,
-                top_right,
-                bottom_left,
-            })
-        };
         let places = self.screen_places().into_iter();
         places
-            .filter_map(|place| Some((glass_of(&place.name)?, place)))
+            .filter_map(|place| Some((glass_of(&asset, &place.name)?, place)))
             .map(|(glass, place)| (place, glass))
             .collect()
     }
