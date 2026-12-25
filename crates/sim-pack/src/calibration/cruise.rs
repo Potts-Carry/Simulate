@@ -178,6 +178,7 @@ fn fly_level_cruise_with_options(
         target_mach: opts.target_mach,
         max_kcas: opts.max_kcas,
         governed: !turbine && has_governor(fdm)?,
+        turbine,
     };
     let out = integrate_cruise_hold(fdm, pressure_alt_ft, power, mix)?;
     restore_engine_tuning(fdm, base)?;
@@ -194,6 +195,7 @@ struct CruisePower {
     target_mach: Option<f64>,
     max_kcas: Option<f64>,
     governed: bool,
+    turbine: bool,
 }
 
 /// One settled level point: the means of its last 6 s block.
@@ -274,16 +276,7 @@ fn integrate_cruise_hold(
         previous_kt = kt;
     }
     let [
-        vt_fps,
-        rpm,
-        hp,
-        gph,
-        total_hp,
-        total_gph,
-        total_thrust_lbf,
-        mach,
-        n1,
-        pph,
+        vt_fps, rpm, hp, gph, total_hp, total_gph, total_thrust_lbf, mach, n1, pph,
     ] = block;
     Ok(LevelPoint {
         ktas: vt_fps / FPS_PER_KT,
@@ -352,6 +345,7 @@ impl CruiseControl {
             target_mach,
             max_kcas,
             governed,
+            ..
         } = self.power;
         let h_ft = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
         let h_dot = fdm.get_property("velocities/h-dot-fps").map_err(fdm_err)?;
@@ -375,7 +369,7 @@ impl CruiseControl {
                 self.thr_int = (self.thr_int + 0.0014 * err * DT_S).clamp(0.05, 1.0);
                 (self.thr_int + 0.0018 * err).clamp(0.05, 1.0)
             }
-            _ => fixed_throttle.unwrap_or(1.0).clamp(0.0, 1.0),
+            _ => fallback_throttle(&self.power),
         };
         if target_mach.is_some() || max_kcas.is_some() {
             let cap = self.speed_hold.step(fdm, target_mach, max_kcas)?;
@@ -391,11 +385,26 @@ impl CruiseControl {
     }
 }
 
+fn fallback_throttle(power: &CruisePower) -> f64 {
+    let default_thr = if power.turbine { 1.0 } else { 0.75 };
+    power.fixed_throttle.unwrap_or(default_thr).clamp(0.0, 1.0)
+}
+
 pub(super) fn step_wings_level(
     fdm: &mut Fdm,
     nose_up_cmd: f64,
     throttle: f64,
     mixture: f64,
+) -> Result<(), PackError> {
+    step_wings_level_live(fdm, nose_up_cmd, throttle, mixture, 0)
+}
+
+pub(super) fn step_wings_level_live(
+    fdm: &mut Fdm,
+    nose_up_cmd: f64,
+    throttle: f64,
+    mixture: f64,
+    inoperative: usize,
 ) -> Result<(), PackError> {
     let phi = fdm.get_property("attitude/phi-rad").map_err(fdm_err)?;
     let p = fdm.get_property("velocities/p-rad_sec").map_err(fdm_err)?;
@@ -413,7 +422,11 @@ pub(super) fn step_wings_level(
         (-1.5 * beta + 0.4 * r).clamp(-1.0, 1.0),
     )
     .map_err(fdm_err)?;
-    set_each_engine(fdm, "fcs/throttle-cmd-norm", throttle)?;
+    if inoperative == 0 {
+        set_each_engine(fdm, "fcs/throttle-cmd-norm", throttle)?;
+    } else {
+        crate::calibration::turbine::set_live_throttle(fdm, throttle, inoperative)?;
+    }
     set_each_engine(fdm, "fcs/mixture-cmd-norm", mixture)?;
     set_each_engine(fdm, "fcs/mixture-pos-norm", mixture)?;
     let _keep_running = fdm.run().map_err(fdm_err)?;
@@ -438,5 +451,25 @@ pub(super) fn get_opt(fdm: &mut Fdm, prop: &str) -> Result<Option<f64>, PackErro
 pub(super) fn fdm_err(err: jsbsim::Error) -> PackError {
     PackError::CalibrationRun {
         detail: err.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_turbine_default_throttle_is_0_75_and_turbine_is_1_0() {
+        let base = CruisePower {
+            target_rpm: None, fixed_throttle: None, map_hold_inhg: None,
+            target_n1_pct: None, target_mach: None, max_kcas: None,
+            governed: false, turbine: false,
+        };
+        assert!((fallback_throttle(&base) - 0.75).abs() < 1e-12);
+        assert!((fallback_throttle(&CruisePower { turbine: true, ..base }) - 1.0).abs() < 1e-12);
+        assert!(
+            (fallback_throttle(&CruisePower { fixed_throttle: Some(0.62), ..base }) - 0.62).abs()
+                < 1e-12
+        );
     }
 }

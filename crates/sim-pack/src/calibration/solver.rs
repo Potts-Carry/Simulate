@@ -6,7 +6,7 @@ use jsbsim::{Fdm, LoadOptions};
 use crate::calibration::atmosphere::{apply_atmosphere, ktas_from_kcas, schedule_kcas};
 use crate::calibration::cruise::{
     apply_engine_overrides, capture_base_engine_tuning, configure_mass_and_overrides, fdm_err,
-    get_opt, restore_engine_tuning, set_if_exists, solve_cruise, step_wings_level,
+    get_opt, restore_engine_tuning, set_if_exists, solve_cruise, step_wings_level_live,
 };
 use crate::calibration::descent::solve_descent;
 use crate::calibration::empirical::solve_empirical;
@@ -19,9 +19,7 @@ use crate::calibration::schema::{
     CalibrationSuite, ClimbBenchmark, StallBenchmark, StaticRunupBenchmark,
 };
 use crate::calibration::takeoff::solve_takeoff;
-use crate::calibration::turbine::{
-    N1Hold, prepare_engines, set_live_throttle, solve_static_thrust,
-};
+use crate::calibration::turbine::{N1Hold, prepare_engines, solve_static_thrust};
 use crate::{LoadedSyspack, PackError, PitotStaticCalibration};
 
 pub(super) const DT_S: f64 = 1.0 / 120.0;
@@ -455,10 +453,7 @@ fn integrate_climb_hold(
             (None, Some(n1)) => n1_hold.step(fdm, n1, opts.inoperative)?,
             (None, None) => opts.throttle,
         };
-        step_wings_level(fdm, nose_up, throttle, mixture)?;
-        if opts.inoperative > 0 {
-            set_live_throttle(fdm, throttle, opts.inoperative)?;
-        }
+        step_wings_level_live(fdm, nose_up, throttle, mixture, opts.inoperative)?;
         if step == CLIMB_WINDOW_START {
             h_start = energy_height_ft(fdm)?;
         }
