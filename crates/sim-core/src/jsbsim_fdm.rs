@@ -434,11 +434,19 @@ impl JsbsimFdmBlock {
         self.latest.output = output;
         self.latest.cg_structural_in = self.nodes.mass.sample(&mut self.fdm)?;
         self.latest.engine = self.nodes.system.engine_status(&mut self.fdm)?;
+        let gear_legs_held = self
+            .nodes
+            .articulation
+            .gear_unit_nodes()
+            .into_iter()
+            .flatten()
+            .any(|node| self.wiring.is_held(&self.latest.wired, node));
         self.latest.articulation = self.nodes.articulation.sample(
             &mut self.fdm,
             &self.latest.articulation,
             self.latest.system,
             dt_s,
+            gear_legs_held,
         )?;
         self.wiring.read_into(&mut self.fdm, &mut self.latest.wired)
     }

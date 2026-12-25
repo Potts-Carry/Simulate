@@ -90,12 +90,17 @@ impl MotionChannelNodes {
         })
     }
 
+    pub(super) fn gear_unit_nodes(&self) -> [Option<NodeId>; 3] {
+        self.gear_unit_pos_norm
+    }
+
     pub(super) fn sample(
         &self,
         fdm: &mut Fdm,
         prev: &AirframeArticulation,
         out: &mut AirframeArticulation,
         step_dt: f64,
+        gear_legs_held: bool,
     ) -> Result<(), BlockError> {
         let mut rd = |node: Option<NodeId>, fallback: f64| -> Result<f64, BlockError> {
             let value = match node {
@@ -111,9 +116,9 @@ impl MotionChannelNodes {
         let u2 = rd(g2, out.gear_pos_norm)?.clamp(0.0, 1.0);
         let any_off_full =
             (u0 - 1.0).abs() > 1e-6 || (u1 - 1.0).abs() > 1e-6 || (u2 - 1.0).abs() > 1e-6;
-        out.gear_leg_pos_norm =
-            (any_leg && (out.gear_pos_norm - 1.0).abs() <= 1e-6 && any_off_full)
-                .then_some([u0, u1, u2]);
+        let per_leg_active =
+            any_leg && (gear_legs_held || any_off_full || prev.gear_leg_pos_norm.is_some());
+        out.gear_leg_pos_norm = per_leg_active.then_some([u0, u1, u2]);
 
         out.speed_brake_norm = rd(self.speed_brake_norm, 0.0)?.clamp(0.0, 1.0);
         out.tailplane_rad = rd(self.tailplane_rad, 0.0)?;

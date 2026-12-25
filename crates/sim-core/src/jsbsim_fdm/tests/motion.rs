@@ -104,7 +104,7 @@ fn motion_block(engine_start: EngineStartMode) -> JsbsimFdmBlock {
 }
 
 #[test]
-fn per_leg_gear_positions_report_apart_only_while_uniform_gear_stays_down() {
+fn per_leg_gear_reports_hung_leg_and_held_equal_legs_while_common_position_moves() {
     let mut block = motion_block(EngineStartMode::Running);
     block
         .wire(
@@ -117,27 +117,99 @@ fn per_leg_gear_positions_report_apart_only_while_uniform_gear_stays_down() {
         )
         .unwrap();
 
-    // All legs down: per-leg override stays None and mirrors gear_pos_norm.
+    // Unheld and all down: per-leg override stays None and mirrors gear_pos_norm.
     run(&mut block, 2, cruise());
+    let snap_none = block.snapshot();
     assert_eq!(block.articulation().gear_leg_pos_norm, None);
     assert_eq!(block.articulation().gear_leg_pos(0), 1.0);
     assert_eq!(block.articulation().gear_leg_pos(1), 1.0);
     assert_eq!(block.articulation().gear_leg_pos(2), 1.0);
 
-    // Move legs independently while gear/gear-pos-norm stays at 1.0.
+    // Held legs all equal [1.0, 1.0, 1.0] still stay active while common position retracts.
     block
-        .hold_wired(&[Some(0.0), Some(0.4), Some(0.9)])
+        .hold_wired(&[Some(1.0), Some(1.0), Some(1.0)])
+        .unwrap();
+    block.set_system_controls(SystemControls {
+        gear_down: false,
+        ..SystemControls::running_defaults()
+    });
+    run(&mut block, 120, cruise());
+    let art_equal = block.articulation();
+    assert!(art_equal.gear_pos_norm < 0.9);
+    assert_eq!(art_equal.gear_leg_pos_norm, Some([1.0, 1.0, 1.0]));
+    assert_eq!(art_equal.gear_leg_pos(0), 1.0);
+
+    // A hung leg stays reported while the others move and common position is below 1.0.
+    block
+        .hold_wired(&[Some(1.0), Some(0.3), Some(0.3)])
         .unwrap();
     run(&mut block, 2, cruise());
-    let art = block.articulation();
-    assert_eq!(art.gear_pos_norm, 1.0);
-    assert_eq!(art.gear_leg_pos_norm, Some([0.0, 0.4, 0.9]));
-    assert_eq!(art.gear_leg_pos(0), 0.0);
-    assert_eq!(art.gear_leg_pos(1), 0.4);
-    assert_eq!(art.gear_leg_pos(2), 0.9);
-    assert_eq!(art.gear_leg_pos(3), 1.0);
+    let art_hung = block.articulation();
+    assert!(art_hung.gear_pos_norm < 0.9);
+    assert_eq!(art_hung.gear_leg_pos_norm, Some([1.0, 0.3, 0.3]));
+    assert_eq!(art_hung.gear_leg_pos(0), 1.0);
+    assert_eq!(art_hung.gear_leg_pos(1), 0.3);
+    assert_eq!(art_hung.gear_leg_pos(2), 0.3);
+    assert_eq!(art_hung.gear_leg_pos(3), art_hung.gear_pos_norm);
 
-    // Uniform retraction takes precedence over per-leg positions.
+    // Snapshot/restore preserves both inactive (None) and active (Some) states.
+    let snap_some = block.snapshot();
+    block.restore(&snap_none);
+    assert_eq!(block.articulation().gear_leg_pos_norm, None);
+    block.restore(&snap_some);
+    assert_eq!(
+        block.articulation().gear_leg_pos_norm,
+        Some([1.0, 0.3, 0.3])
+    );
+}
+
+#[test]
+fn unwired_xml_per_leg_gear_stays_active_during_transit_and_after_return_down() {
+    let channel = r#"    <channel name="per_leg_gear">
+      <pure_gain name="left_leg">
+        <input>gear/gear-pos-norm</input>
+        <gain>1.0</gain>
+        <output>gear/unit[1]/pos-norm</output>
+      </pure_gain>
+      <pure_gain name="right_leg">
+        <input>gear/gear-pos-norm</input>
+        <gain>1.0</gain>
+        <output>gear/unit[2]/pos-norm</output>
+      </pure_gain>
+    </channel>"#;
+    let mut block = motion_block_with_props(EngineStartMode::Running, channel);
+    run(&mut block, 2, cruise());
+    assert_eq!(block.articulation().gear_leg_pos_norm, None);
+
+    // Leg 0 hangs at 1.0 while legs 1 and 2 follow gear/gear-pos-norm downward.
+    block.set_system_controls(SystemControls {
+        gear_down: false,
+        ..SystemControls::running_defaults()
+    });
+    run(&mut block, 120, cruise());
+    let transit = block.articulation();
+    assert!(transit.gear_pos_norm < 0.9);
+    assert_eq!(
+        transit.gear_leg_pos_norm,
+        Some([1.0, transit.gear_pos_norm, transit.gear_pos_norm])
+    );
+
+    // Returning down keeps per-leg reporting active at [1.0, 1.0, 1.0].
+    block.set_system_controls(SystemControls {
+        gear_down: true,
+        ..SystemControls::running_defaults()
+    });
+    run(&mut block, 240, cruise());
+    let down = block.articulation();
+    assert!((down.gear_pos_norm - 1.0).abs() < 1e-9);
+    assert_eq!(down.gear_leg_pos_norm, Some([1.0, 1.0, 1.0]));
+}
+
+#[test]
+fn unwired_uniform_gear_stays_none_across_retraction() {
+    let mut block = motion_block(EngineStartMode::Running);
+    run(&mut block, 2, cruise());
+    assert_eq!(block.articulation().gear_leg_pos_norm, None);
     block.set_system_controls(SystemControls {
         gear_down: false,
         ..SystemControls::running_defaults()
@@ -147,6 +219,8 @@ fn per_leg_gear_positions_report_apart_only_while_uniform_gear_stays_down() {
     assert!(retracted.gear_pos_norm < 0.9);
     assert_eq!(retracted.gear_leg_pos_norm, None);
     assert_eq!(retracted.gear_leg_pos(0), retracted.gear_pos_norm);
+    assert_eq!(retracted.gear_leg_pos(1), retracted.gear_pos_norm);
+    assert_eq!(retracted.gear_leg_pos(2), retracted.gear_pos_norm);
 }
 
 #[test]
