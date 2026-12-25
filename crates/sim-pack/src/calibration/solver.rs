@@ -4,7 +4,8 @@
 use jsbsim::{Fdm, LoadOptions};
 
 use crate::calibration::atmosphere::{
-    apply_atmosphere, ktas_from_kcas, schedule_kcas, verify_atmosphere,
+    apply_atmosphere, energy_height_ft, ktas_from_kcas, schedule_accel_factor, schedule_kcas,
+    verify_atmosphere,
 };
 use crate::calibration::cruise::{
     apply_engine_overrides, capture_base_engine_tuning, configure_mass_and_overrides, fdm_err,
@@ -297,7 +298,6 @@ fn solve_climb(
     base_non_payload_lbs: f64,
     overrides: ParameterOverrides,
 ) -> Result<ClimbResult, PackError> {
-    let target_kcas = schedule_kcas(bench.climb_kcas, bench.climb_mach, bench.pressure_alt_ft);
     let opts = ClimbOptions {
         throttle: bench.throttle_norm.unwrap_or(1.0),
         target_n1_pct: bench.target_n1_pct,
@@ -306,12 +306,13 @@ fn solve_climb(
         inoperative: bench.engines_inoperative,
         isa_dev_c: bench.isa_dev_c,
         map_hold_inhg: bench.target_map_inhg,
+        climb_mach: bench.climb_mach,
     };
     let (sim_kcas, sim_ktas, sim_fpm, sim_rpm) = fly_climb_with_options(
         fdm,
         bench.pressure_alt_ft,
         bench.gross_mass_kg,
-        target_kcas,
+        bench.climb_kcas,
         bench.lean_best_power,
         base_non_payload_lbs,
         overrides,
@@ -348,6 +349,7 @@ struct ClimbOptions {
     inoperative: usize,
     isa_dev_c: f64,
     map_hold_inhg: Option<f64>,
+    climb_mach: Option<f64>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -369,6 +371,7 @@ pub(super) fn fly_steady_climb_kcas(
         inoperative: 0,
         isa_dev_c: 0.0,
         map_hold_inhg,
+        climb_mach: None,
     };
     fly_climb_with_options(
         fdm,
@@ -395,7 +398,8 @@ fn fly_climb_with_options(
 ) -> Result<(f64, f64, f64, f64), PackError> {
     let base = capture_base_engine_tuning(fdm)?;
     configure_mass_and_overrides(fdm, gross_mass_kg, base_non_payload_lbs, overrides)?;
-    let init_ktas = ktas_from_kcas(climb_kcas, pressure_alt_ft, opts.isa_dev_c);
+    let start_kcas = schedule_kcas(climb_kcas, opts.climb_mach, pressure_alt_ft);
+    let init_ktas = ktas_from_kcas(start_kcas, pressure_alt_ft, opts.isa_dev_c);
     for (prop, val) in [
         ("ic/h-sl-ft", (pressure_alt_ft - 120.0).max(20.0)),
         ("ic/terrain-elevation-ft", -2_000.0),
@@ -425,15 +429,17 @@ fn fly_climb_with_options(
             opts.throttle,
         )?
     };
-    let out = integrate_climb_hold(fdm, climb_kcas, mix, opts)?;
+    let out = integrate_climb_hold(fdm, pressure_alt_ft, climb_kcas, mix, turbine, opts)?;
     restore_engine_tuning(fdm, base)?;
     Ok(out)
 }
 
 fn integrate_climb_hold(
     fdm: &mut Fdm,
+    pressure_alt_ft: f64,
     climb_kcas: f64,
     mixture: f64,
+    turbine: bool,
     opts: ClimbOptions,
 ) -> Result<(f64, f64, f64, f64), PackError> {
     let mut map_hold = ManifoldPressureHold::new(opts.throttle);
@@ -447,7 +453,15 @@ fn integrate_climb_hold(
         let vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
         let vdot = (vc - prev_vc) / DT_S;
         prev_vc = vc;
-        let err = vc - climb_kcas;
+        let target_kcas = if opts.climb_mach.is_some() {
+            let p_alt = fdm
+                .get_property("atmosphere/pressure-altitude")
+                .map_err(fdm_err)?;
+            schedule_kcas(climb_kcas, opts.climb_mach, p_alt)
+        } else {
+            climb_kcas
+        };
+        let err = vc - target_kcas;
         int_err = (int_err + err * DT_S).clamp(-250.0, 250.0);
         let theta = fdm.get_property("attitude/theta-rad").map_err(fdm_err)?;
         let q = fdm.get_property("velocities/q-rad_sec").map_err(fdm_err)?;
@@ -475,16 +489,24 @@ fn integrate_climb_hold(
     }
     let h_end = energy_height_ft(fdm)?;
     let n = f64::from(samples.max(1));
-    let fpm = ((h_end - h_start) / (n * DT_S)) * 60.0;
+    let energy_fpm = ((h_end - h_start) / (n * DT_S)) * 60.0;
+    let fpm = if turbine {
+        // Divide by 1 + (V/g)*dV/dh along the climb schedule to convert energy-height
+        // rate to true-height climb rate dh/dt. Left off for propeller aircraft whose
+        // existing cards were fitted to the energy-height rate, omitting +0.97% (~3 fpm
+        // of 334) on C172S at 10,000 ft, +0.94% (~2 fpm of 257) on C172P at 10,000 ft,
+        // +7.0% (~130 fpm of 1988) on P-38G at 30,000 ft, and +8.5% (~93 fpm of 1185)
+        // on WP-3D at 20,000 ft.
+        energy_fpm
+            / schedule_accel_factor(
+                climb_kcas,
+                opts.climb_mach,
+                pressure_alt_ft,
+                opts.isa_dev_c,
+                true,
+            )
+    } else {
+        energy_fpm
+    };
     Ok((vc_sum / n, (vt_sum / n) / FPS_PER_KT, fpm, rpm_sum / n))
-}
-
-/// Energy height `h + V²/2g` (ft). Its rate is the steady climb rate the excess
-/// power supports, so a speed-for-height exchange still decaying in the measuring
-/// window (a heavy aircraft's long phugoid) does not bias the result.
-fn energy_height_ft(fdm: &mut Fdm) -> Result<f64, PackError> {
-    const G_FPS2: f64 = 32.174_049;
-    let h = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
-    let v = fdm.get_property("velocities/vt-fps").map_err(fdm_err)?;
-    Ok(h + v * v / (2.0 * G_FPS2))
 }

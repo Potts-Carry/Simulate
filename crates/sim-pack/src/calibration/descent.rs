@@ -5,7 +5,8 @@ use jsbsim::Fdm;
 
 use crate::PackError;
 use crate::calibration::atmosphere::{
-    apply_atmosphere, ktas_from_kcas, schedule_kcas, verify_atmosphere,
+    apply_atmosphere, energy_height_ft, ktas_from_kcas, schedule_accel_factor, schedule_kcas,
+    verify_atmosphere,
 };
 use crate::calibration::cruise::{configure_mass_and_overrides, fdm_err, set_if_exists};
 use crate::calibration::jet_results::DescentResult;
@@ -17,8 +18,6 @@ use crate::calibration::turbine::{prepare_engines, set_live_throttle};
 const DESCENT_STEPS: u32 = 7_200;
 /// Start of the steady-state averaging window (45 s).
 const DESCENT_WINDOW_START: u32 = 5_400;
-/// Standard gravity (ft/s²) for energy-height descent rate.
-const G_FPS2: f64 = 32.174_049;
 
 /// Flies `bench` holding the scheduled descent speed and measures steady sink
 /// rate (`ft/min`, positive downward) from energy height.
@@ -52,12 +51,13 @@ pub(super) fn solve_descent(
     set_if_exists(fdm, "gear/gear-pos-norm", 0.0)?;
     set_if_exists(fdm, "fcs/speedbrake-cmd-norm", bench.speed_brake_norm)?;
     set_if_exists(fdm, "fcs/speedbrake-pos-norm", bench.speed_brake_norm)?;
-    prepare_engines(fdm, bench.throttle_norm, 0)?;
+    let turbine = prepare_engines(fdm, bench.throttle_norm, 0)?;
     apply_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
     fdm.run_ic().map_err(fdm_err)?;
     verify_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
 
-    let (sim_kcas, sim_mach, sim_fpm) = fly_descent_hold(fdm, bench, target_kcas)?;
+    let (sim_kcas, sim_mach, sim_fpm, _actual_h_sink_fpm) =
+        fly_descent_hold(fdm, bench, turbine)?;
     let residual_fpm = sim_fpm - bench.target_fpm;
     let passed = if bench.min_fpm_only {
         sim_fpm >= bench.target_fpm - tol_fpm
@@ -79,17 +79,26 @@ pub(super) fn solve_descent(
 fn fly_descent_hold(
     fdm: &mut Fdm,
     bench: &DescentBenchmark,
-    target_kcas: f64,
-) -> Result<(f64, f64, f64), PackError> {
+    turbine: bool,
+) -> Result<(f64, f64, f64, f64), PackError> {
     let mut prev_vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
     let mut int_err = 0.0_f64;
     let mut h_start = 0.0_f64;
+    let mut h_geom_start = 0.0_f64;
     let (mut vc_sum, mut mach_sum) = (0.0_f64, 0.0_f64);
     let mut samples = 0_u32;
     for step in 0..DESCENT_STEPS {
         let vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
         let vdot = (vc - prev_vc) / DT_S;
         prev_vc = vc;
+        let target_kcas = if bench.descent_mach.is_some() {
+            let p_alt = fdm
+                .get_property("atmosphere/pressure-altitude")
+                .map_err(fdm_err)?;
+            schedule_kcas(bench.descent_kcas, bench.descent_mach, p_alt)
+        } else {
+            bench.descent_kcas
+        };
         let err = vc - target_kcas;
         int_err = (int_err + err * DT_S).clamp(-250.0, 250.0);
         let theta = fdm.get_property("attitude/theta-rad").map_err(fdm_err)?;
@@ -119,6 +128,7 @@ fn fly_descent_hold(
         let _keep = fdm.run().map_err(fdm_err)?;
         if step == DESCENT_WINDOW_START {
             h_start = energy_height_ft(fdm)?;
+            h_geom_start = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
         }
         if step > DESCENT_WINDOW_START {
             vc_sum += fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
@@ -127,13 +137,27 @@ fn fly_descent_hold(
         }
     }
     let h_end = energy_height_ft(fdm)?;
+    let h_geom_end = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
     let n = f64::from(samples.max(1));
-    let sink_fpm = ((h_start - h_end) / (n * DT_S)) * 60.0;
-    Ok((vc_sum / n, mach_sum / n, sink_fpm))
+    let energy_sink_fpm = ((h_start - h_end) / (n * DT_S)) * 60.0;
+    let sink_fpm = if turbine {
+        // Divide by 1 + (V/g)*dV/dh along the descent schedule to convert energy-height
+        // sink rate to true-height sink rate -dh/dt. Applied only to turbines; see
+        // integrate_climb_hold in solver.rs for the existing propeller cards.
+        energy_sink_fpm
+            / schedule_accel_factor(
+                bench.descent_kcas,
+                bench.descent_mach,
+                bench.pressure_alt_ft,
+                bench.isa_dev_c,
+                false,
+            )
+    } else {
+        energy_sink_fpm
+    };
+    let actual_h_sink_fpm = ((h_geom_start - h_geom_end) / (n * DT_S)) * 60.0;
+    Ok((vc_sum / n, mach_sum / n, sink_fpm, actual_h_sink_fpm))
 }
 
-fn energy_height_ft(fdm: &mut Fdm) -> Result<f64, PackError> {
-    let h = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
-    let v = fdm.get_property("velocities/vt-fps").map_err(fdm_err)?;
-    Ok(h + v * v / (2.0 * G_FPS2))
-}
+#[cfg(test)]
+mod tests;
