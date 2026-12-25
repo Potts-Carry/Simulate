@@ -31,6 +31,8 @@ const PHOTO_SHUTTER_S: f64 = 1.0 / 500.0;
 const GEAR_SETTLE_STEPS: usize = 160;
 /// Longest time given to the propellers to run down after the fuel is cut, in steps of `0.05 s`.
 const RUN_DOWN_STEPS: usize = 4_800;
+/// Airport of the parked photographs: flat ground, where no terrain stands before the camera.
+const PARKED_AIRPORT: &str = "KEDW";
 const MIN_EYE_ABOVE_WHEELS_M: f64 = 0.25;
 
 const MESH_TO_FRD: DMat3 = DMat3::from_cols(
@@ -181,7 +183,13 @@ fn pose_wp3d(h: &mut VerifyHarness, matched: &Wp3dMatch) -> Result<bool, AppSimE
     } else {
         SpawnMode::ShortFinal
     };
-    if let Some(diag) = h.rig.supervisor().diagram(AerodromeId::NewarkKewr).cloned() {
+    if parked {
+        let (index, record) = sim_scenery::builtin_airport_database()
+            .by_code(PARKED_AIRPORT)
+            .ok_or_else(|| shot_err(&PARKED_AIRPORT))?;
+        h.rig.supervisor_mut().set_free_airport(index, 0);
+        h.flight.spawn_at_airport_record(record, 0, mode)?;
+    } else if let Some(diag) = h.rig.supervisor().diagram(AerodromeId::NewarkKewr).cloned() {
         h.flight.spawn_at_aerodrome(&diag, 0, mode)?;
     }
     h.flight.select_livery("wp3d", photo.livery_id)?;
