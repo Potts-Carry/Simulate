@@ -1,0 +1,94 @@
+{
+  "type_designator": "Bf 109 E-4",
+  "reference_document": "Morgan and Morris, ARC R&M 2361 (RAE, September 1940), E-3 W.Nr 1304 at 5,580 lb, Fig 8: correction calculated for the pitot head under the port wing, with two flight points. EXTRAPOLATED below 75 and above 340 mph; the same curve is used with flaps down, where the report corrects 61 to 81 mph.",
+  "curves": [
+    {
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 53.0,
+          "kcas": 70.4
+        },
+        {
+          "kias": 65.2,
+          "kcas": 83.0
+        },
+        {
+          "kias": 86.9,
+          "kcas": 100.4
+        },
+        {
+          "kias": 108.6,
+          "kcas": 117.7
+        },
+        {
+          "kias": 130.3,
+          "kcas": 135.1
+        },
+        {
+          "kias": 156.4,
+          "kcas": 156.4
+        },
+        {
+          "kias": 173.8,
+          "kcas": 171.2
+        },
+        {
+          "kias": 217.2,
+          "kcas": 209.0
+        },
+        {
+          "kias": 260.7,
+          "kcas": 249.4
+        },
+        {
+          "kias": 295.5,
+          "kcas": 282.9
+        },
+        {
+          "kias": 417.1,
+          "kcas": 401.0
+        }
+      ]
+    },
+    {
+      "flap_deg": 42.0,
+      "flap_norm": 1.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 53.0,
+          "kcas": 70.4
+        },
+        {
+          "kias": 65.2,
+          "kcas": 83.0
+        },
+        {
+          "kias": 86.9,
+          "kcas": 100.4
+        },
+        {
+          "kias": 108.6,
+          "kcas": 117.7
+        },
+        {
+          "kias": 130.3,
+          "kcas": 135.1
+        },
+        {
+          "kias": 156.4,
+          "kcas": 156.4
+        }
+      ]
+    }
+  ]
+}
