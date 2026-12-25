@@ -173,8 +173,7 @@ impl BuiltinAirframe {
             Self::DEcjb => Some(c172p()?),
             Self::C172 | Self::Raketa => None,
         };
-        let instruments = package.and_then(sim_pack::LoadedSyspack::instrument_pack);
-        let mut asset = loader::load_aircraft(root, resolver, baked, instruments)?;
+        let mut asset = loader::load_aircraft(root, resolver, baked, package)?;
         if let Some(table) = self.cabin_light()?
             && !cabin_light::apply(&mut asset.parts, &table)
         {
