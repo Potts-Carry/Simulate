@@ -234,6 +234,8 @@ pub const MAX_ENGINES: usize = 4;
 /// What one engine's gauges read from the plant.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EngineReadout {
+    /// Whether the engine is running under its own combustion (`false` when off or cranking).
+    pub running: bool,
     /// Crankshaft speed, rpm.
     pub rpm: f64,
     /// Intake manifold absolute pressure, Pa.
@@ -252,8 +254,12 @@ pub struct EngineReadout {
     pub power_hp: f64,
     /// Inter-turbine temperature, °C (`0.0` on piston engines).
     pub itt_deg_c: f64,
-    /// Gas-generator speed, percent (`0.0` on piston engines).
+    /// Low-pressure spool speed, percent (`0.0` on piston engines): gas-generator speed on a
+    /// turboprop, fan speed on a turbofan.
     pub n1_pct: f64,
+    /// High-pressure spool speed, percent (`0.0` on piston and turboprop engines): core
+    /// (gas-generator) speed on a turbofan.
+    pub n2_pct: f64,
     /// Propeller shaft torque, lb·ft (`0.0` on piston engines).
     pub torque_ft_lb: f64,
 }
@@ -261,6 +267,7 @@ pub struct EngineReadout {
 impl Default for EngineReadout {
     fn default() -> Self {
         Self {
+            running: false,
             rpm: 0.0,
             manifold_pressure_pa: 101_325.0,
             fuel_flow_gph: 0.0,
@@ -271,6 +278,7 @@ impl Default for EngineReadout {
             power_hp: 0.0,
             itt_deg_c: 0.0,
             n1_pct: 0.0,
+            n2_pct: 0.0,
             torque_ft_lb: 0.0,
         }
     }

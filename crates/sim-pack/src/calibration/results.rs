@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::AirspeedEnvelope;
-use crate::calibration::schema::{CalibrationSuite, EmpiricalSegmentMode, TailProfile};
+use crate::calibration::jet_results::{DescentResult, LandingResult, StaticThrustResult};
+use crate::calibration::schema::{EmpiricalSegmentMode, TailProfile};
 
 /// Simulated outcome of one POH takeoff-distance benchmark.
 #[derive(Debug, Clone)]
@@ -28,6 +29,8 @@ pub struct TakeoffResult {
     pub target_lift_off_kcas: f64,
     /// The CG flown, fuselage station (`in`), when the card gives one.
     pub flown_cg_fs_in: Option<f64>,
+    /// Screen height used (`ft`).
+    pub screen_ft: f64,
     /// Whether both distances lie within `tolerances.takeoff_pct`.
     pub passed: bool,
 }
@@ -68,13 +71,20 @@ pub struct ClimbResult {
     pub sim_kcas: f64,
     /// Settled propeller speed (`RPM`, `0.0` on direct-drive non-propeller models).
     pub sim_rpm: f64,
-    /// Simulated steady rate of climb (`ft/min`).
+    /// Simulated steady rate of climb (`ft/min`). True-height rate along the
+    /// `(climb_kcas, climb_mach)` schedule for turbines; uncorrected energy-height
+    /// rate for propeller aircraft.
     pub sim_fpm: f64,
     /// Target POH rate of climb (`ft/min`).
     pub target_fpm: f64,
     /// Residual `sim_fpm - target_fpm` (`ft/min`).
     pub residual_fpm: f64,
-    /// Whether `|residual_fpm| <= tolerances.climb_fpm`.
+    /// Simulated climb gradient (`%`), `100 * sim_fpm / V_true`, using true
+    /// (geometric) height rather than pressure height (~`5%` larger on ISA+15).
+    pub sim_gradient_pct: f64,
+    /// Target climb gradient (`%`), when graded on gradient.
+    pub target_gradient_pct: Option<f64>,
+    /// Whether the climb met its `ft/min` or `%` gradient tolerance.
     pub passed: bool,
 }
 
@@ -103,7 +113,17 @@ pub struct CruiseResult {
     pub target_gph: Option<f64>,
     /// Residual `sim_gph - target_gph` (`gal/hr`), when applicable.
     pub residual_gph: Option<f64>,
-    /// Whether `KTAS`, `GPH`, and `%BHP` residuals all lie within suite tolerances.
+    /// Settled Mach number.
+    pub sim_mach: f64,
+    /// Settled mean live-engine fan speed (`N1`, %), when published.
+    pub sim_n1_pct: Option<f64>,
+    /// Simulated total fuel flow (`pph`, lb/hr), when published.
+    pub sim_pph: Option<f64>,
+    /// Target total fuel flow (`pph`), when specified.
+    pub target_pph: Option<f64>,
+    /// Residual `sim_pph - target_pph` (`pph`), when both exist.
+    pub residual_pph: Option<f64>,
+    /// Whether `KTAS`, `GPH`, `PPH`, and `%BHP` residuals all lie within suite tolerances.
     pub passed: bool,
 }
 
@@ -143,6 +163,8 @@ pub struct CalibrationReport {
     pub tail_profile: Option<TailProfile>,
     /// Static WOT ground runup `(sim_rpm, min_rpm, max_rpm, passed)`.
     pub static_runup: Option<(f64, f64, f64, bool)>,
+    /// Static turbine thrust runup result, when configured.
+    pub static_thrust: Option<StaticThrustResult>,
     /// Stall benchmark results across flap and bank settings.
     pub stalls: Vec<StallResult>,
     /// Full-throttle steady climb benchmark results.
@@ -153,6 +175,10 @@ pub struct CalibrationReport {
     pub empirical_segments: Vec<EmpiricalSegmentResult>,
     /// POH takeoff-distance results.
     pub takeoffs: Vec<TakeoffResult>,
+    /// Dry-runway landing-distance results.
+    pub landings: Vec<LandingResult>,
+    /// Steady descent-rate results.
+    pub descents: Vec<DescentResult>,
     /// Root-mean-square calibrated stall error (`kt`).
     pub stall_kcas_rmse_kt: f64,
     /// Root-mean-square indicated stall error (`kt`, `0.0` if no `PEC` targets).
@@ -163,6 +189,10 @@ pub struct CalibrationReport {
     pub cruise_rmse_ktas: f64,
     /// Root-mean-square cruise fuel-flow error (`gal/hr`).
     pub cruise_rmse_gph: f64,
+    /// Root-mean-square cruise mass fuel-flow error (`pph`).
+    pub cruise_rmse_pph: f64,
+    /// Root-mean-square descent sink-rate error (`ft/min`).
+    pub descent_rmse_fpm: f64,
     /// Root-mean-square empirical segment groundspeed error (`kt`).
     pub empirical_gs_rmse_kt: f64,
     /// Whether every configured check and benchmark passed within tolerance.
@@ -425,62 +455,12 @@ pub struct ReferenceGeometry {
 
 pub(super) struct RawSuiteEvaluation {
     pub static_rpm: Option<(f64, bool)>,
+    pub static_thrust: Option<StaticThrustResult>,
     pub stalls: Vec<StallResult>,
     pub climbs: Vec<ClimbResult>,
     pub cruises: Vec<CruiseResult>,
     pub empirical: Vec<EmpiricalSegmentResult>,
     pub takeoffs: Vec<TakeoffResult>,
-}
-
-pub(super) fn build_report(suite: &CalibrationSuite, raw: RawSuiteEvaluation) -> CalibrationReport {
-    let static_runup = match (&suite.static_runup, raw.static_rpm) {
-        (Some(spec), Some((rpm, ok))) => Some((rpm, spec.min_rpm, spec.max_rpm, ok)),
-        _ => None,
-    };
-    let stall_kcas_rmse_kt = rmse(raw.stalls.iter().map(|s| s.residual_kcas));
-    let stall_kias_rmse_kt = rmse(raw.stalls.iter().filter_map(|s| s.residual_kias));
-    let climb_rmse_fpm = rmse(raw.climbs.iter().map(|c| c.residual_fpm));
-    let cruise_rmse_ktas = rmse(raw.cruises.iter().map(|c| c.residual_ktas));
-    let cruise_rmse_gph = rmse(raw.cruises.iter().filter_map(|c| c.residual_gph));
-    let empirical_gs_rmse_kt = rmse(raw.empirical.iter().map(|e| e.residual_gs_kt));
-
-    let all_passed = static_runup.is_none_or(|(_, _, _, ok)| ok)
-        && raw.stalls.iter().all(|s| s.passed)
-        && raw.climbs.iter().all(|c| c.passed)
-        && raw.cruises.iter().all(|c| c.passed)
-        && raw.empirical.iter().all(|e| e.passed)
-        && raw.takeoffs.iter().all(|t| t.passed);
-
-    CalibrationReport {
-        type_designator: suite.type_designator.clone(),
-        reference_document: suite.reference_document.clone(),
-        tail_profile: suite.tail_profile.clone(),
-        static_runup,
-        stalls: raw.stalls,
-        climbs: raw.climbs,
-        cruises: raw.cruises,
-        empirical_segments: raw.empirical,
-        takeoffs: raw.takeoffs,
-        stall_kcas_rmse_kt,
-        stall_kias_rmse_kt,
-        climb_rmse_fpm,
-        cruise_rmse_ktas,
-        cruise_rmse_gph,
-        empirical_gs_rmse_kt,
-        all_passed,
-    }
-}
-
-fn rmse(iter: impl Iterator<Item = f64>) -> f64 {
-    let mut sq = 0.0;
-    let mut n = 0_u32;
-    for v in iter {
-        sq += v * v;
-        n = n.wrapping_add(1);
-    }
-    if n == 0 {
-        0.0
-    } else {
-        (sq / f64::from(n)).sqrt()
-    }
+    pub landings: Vec<LandingResult>,
+    pub descents: Vec<DescentResult>,
 }

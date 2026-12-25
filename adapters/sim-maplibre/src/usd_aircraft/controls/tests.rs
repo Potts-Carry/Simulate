@@ -335,3 +335,89 @@ fn four_engine_control_channels_and_prop_paths_resolve_independently() {
         );
     }
 }
+
+#[test]
+fn generic_motion_channel_tokens_resolve() {
+    for (token, channel) in [
+        ("tailplane", ControlChannel::Tailplane),
+        ("gear_position_nose", ControlChannel::GearLegPosition(0)),
+        ("gear_position_left", ControlChannel::GearLegPosition(1)),
+        ("gear_position_right", ControlChannel::GearLegPosition(2)),
+        ("speed_brake", ControlChannel::SpeedBrake),
+        ("speed_brake_lever", ControlChannel::SpeedBrakeLever),
+        ("reverser_left", ControlChannel::Reverser(0)),
+        ("reverser_right", ControlChannel::Reverser(1)),
+        ("reverser_2", ControlChannel::Reverser(2)),
+        ("fan_left", ControlChannel::FanPhase(0)),
+        ("fan_right", ControlChannel::FanPhase(1)),
+        ("fan_3", ControlChannel::FanPhase(3)),
+        ("door_cabin", ControlChannel::Door(0)),
+        ("door_emergency", ControlChannel::Door(1)),
+        ("door_nose_left", ControlChannel::Door(2)),
+        ("door_nose_right", ControlChannel::Door(3)),
+        ("door_aft_baggage", ControlChannel::Door(4)),
+        ("door_equipment", ControlChannel::Door(5)),
+        ("door_battery", ControlChannel::Door(6)),
+        ("door_7", ControlChannel::Door(7)),
+        ("tab_aileron", ControlChannel::Tab(0)),
+        ("tab_elevator", ControlChannel::Tab(1)),
+        ("tab_rudder", ControlChannel::Tab(2)),
+        ("brake_left", ControlChannel::Brake(0)),
+        ("brake_right", ControlChannel::Brake(1)),
+        ("parking_brake", ControlChannel::ParkingBrake),
+        ("flap_handle", ControlChannel::FlapHandle),
+    ] {
+        assert_eq!(ControlChannel::from_token(token), Some(channel), "{token}");
+    }
+    for unknown in ["gear_position_tail", "door_8", "tab_flap", "brake_2"] {
+        assert_eq!(ControlChannel::from_token(unknown), None, "{unknown}");
+    }
+}
+
+#[test]
+fn generic_motion_channel_matrices_resolve() {
+    use sim_core::AirframeArticulation;
+    let state = AirframeArticulation {
+        gear_leg_pos_norm: Some([0.25, 0.5, 1.0]),
+        speed_brake_norm: 0.75,
+        tailplane_rad: 0.02,
+        reverser_norm: [0.4, 0.8, 0.0, 0.0],
+        fan_phase_rad: [1.1, 2.2, 0.0, 0.0],
+        doors_norm: [1.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0],
+        cockpit: CockpitControls {
+            trim_norm: [0.1, -0.2, 0.3],
+            brake_norm: [0.25, 0.75],
+            parking_brake_norm: 1.0,
+            flap_handle_norm: 0.6,
+            speed_brake_lever_norm: 0.9,
+            ..CockpitControls::default()
+        },
+        ..AirframeArticulation::default()
+    };
+    let moved = |channel| {
+        let j = ControlJoint {
+            channel,
+            origin: DVec3::ZERO,
+            axis: DVec3::X,
+            per_unit: 1.0,
+            rest: 0.0,
+            slides: true,
+        };
+        super::control_matrix(&[j], &state)
+            .transform_point3(DVec3::ZERO)
+            .x
+    };
+    assert!((moved(ControlChannel::GearLegPosition(0)) - 0.25).abs() < 1e-12);
+    assert!((moved(ControlChannel::GearLegPosition(1)) - 0.5).abs() < 1e-12);
+    assert!((moved(ControlChannel::GearLegPosition(2)) - 1.0).abs() < 1e-12);
+    assert!((moved(ControlChannel::SpeedBrake) - 0.75).abs() < 1e-12);
+    assert!((moved(ControlChannel::SpeedBrakeLever) - 0.9).abs() < 1e-12);
+    assert!((moved(ControlChannel::Tailplane) - 0.02).abs() < 1e-12);
+    assert!((moved(ControlChannel::Reverser(1)) - 0.8).abs() < 1e-12);
+    assert!((moved(ControlChannel::FanPhase(0)) - 1.1).abs() < 1e-12);
+    assert!((moved(ControlChannel::Door(2)) - 0.5).abs() < 1e-12);
+    assert!((moved(ControlChannel::Tab(1)) - (-0.2)).abs() < 1e-12);
+    assert!((moved(ControlChannel::Brake(1)) - 0.75).abs() < 1e-12);
+    assert!((moved(ControlChannel::ParkingBrake) - 1.0).abs() < 1e-12);
+    assert!((moved(ControlChannel::FlapHandle) - 0.6).abs() < 1e-12);
+}

@@ -1,223 +1,143 @@
-//! Smart parser for pasted ATC clearances, PDCs, and route amendments.
+//! Reads clearances, PDCs, and route amendments that a pilot pastes or a data link delivers.
+
+mod level;
+mod phrase;
+mod reader;
+#[cfg(test)]
+mod tests;
+mod words;
 
 use serde::{Deserialize, Serialize};
 
-use crate::icao::CruisingLevel;
+use crate::icao::{AerodromeLocation, CruisingLevel};
+use crate::lifecycle::FilingState;
+use crate::plan::airways::AirwayPoints;
+use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
+use reader::Reader;
 
-/// Parsed fields extracted from a pasted ATC clearance, PDC, or reroute message.
+/// The flight an amendment is for. Its text leaves out what ATC already holds: `AS FILED` means
+/// this route, and the airports are the ones filed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FiledFlight<'a> {
+    /// Aircraft identification, which the text may be addressed to.
+    pub aircraft_id: Option<String>,
+    /// Departure airport.
+    pub departure: Option<&'a str>,
+    /// Destination airport.
+    pub destination: Option<&'a str>,
+    /// Item 15 route as Flight Service holds it.
+    pub route: &'a str,
+}
+
+impl<'a> FiledFlight<'a> {
+    /// The flight of `record`, with the route as last filed, or as planned while it is a draft.
+    #[must_use]
+    pub fn of(record: &'a FlightPlanRecord) -> Self {
+        let filed = match &record.filing {
+            FilingState::Filed(meta) => &meta.last_synced_snapshot,
+            FilingState::Draft => &record.plan,
+        };
+        Self {
+            aircraft_id: Some(record.plan.aircraft_id.item7_code()),
+            departure: record
+                .plan
+                .departure
+                .as_ref()
+                .map(AerodromeLocation::as_str),
+            destination: record
+                .plan
+                .destination
+                .as_ref()
+                .map(AerodromeLocation::as_str),
+            route: &filed.route_raw,
+        }
+    }
+}
+
+/// What the text of a clearance, PDC, or reroute changes in a flight plan.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParsedAtcAmendment {
-    /// Cleaned uppercase ICAO Item 15 route text.
+    /// Item 15 route; empty when the text does not mention the route.
     pub route_raw: String,
-    /// Optional cruising level parsed from clearance/altitude phrases or standalone tokens.
+    /// Level to plan for: the one to expect, or else the one to maintain.
     #[serde(default)]
     pub cruising_level: Option<CruisingLevel>,
-    /// Optional departure identifier if extracted.
+    /// Level to stop at on the way to a higher one.
+    #[serde(default)]
+    pub initial_level: Option<CruisingLevel>,
+    /// Departure, when the text names another one than the flight has.
     #[serde(default)]
     pub departure: Option<String>,
-    /// Optional changed destination identifier captured from `CLEARED TO <dest>`.
+    /// Destination, when the text names another one than the flight has.
     #[serde(default)]
     pub destination: Option<String>,
+    /// What a flight plan has no field for, as display text: the initial level, the frequency, the
+    /// transponder code.
+    #[serde(default)]
+    pub remarks: Vec<String>,
+    /// Words that were not understood, in the order of the text.
+    #[serde(default)]
+    pub unread: Vec<String>,
 }
 
-/// Parses a pasted ATC amendment, PDC, or reroute string into a clean uppercase Item 15 route
-/// and optional altitude/airport updates.
+impl ParsedAtcAmendment {
+    /// True when the text changes nothing in a flight plan.
+    #[must_use]
+    pub const fn changes_nothing(&self) -> bool {
+        self.route_raw.is_empty()
+            && self.cruising_level.is_none()
+            && self.departure.is_none()
+            && self.destination.is_none()
+    }
+
+    /// `plan` with the amendment. What the text does not mention stays as planned.
+    #[must_use]
+    pub fn applied_to(&self, plan: &IcaoFlightPlan) -> IcaoFlightPlan {
+        let mut amended = plan.clone();
+        if !self.route_raw.is_empty() {
+            amended.route_raw.clone_from(&self.route_raw);
+        }
+        if let Some(level) = self.cruising_level {
+            amended.cruising_level = level;
+        }
+        let place = |ident: &Option<String>| AerodromeLocation::parse(ident.as_deref()?).ok();
+        if let Some(departure) = place(&self.departure) {
+            amended.departure = Some(departure);
+        }
+        if let Some(destination) = place(&self.destination) {
+            amended.destination = Some(destination);
+        }
+        amended
+    }
+
+    /// One line for the standby slot: what the plan does not show, and what was not understood.
+    #[must_use]
+    pub fn note(&self) -> String {
+        let mut parts = vec!["Pasted from the clipboard".to_owned()];
+        parts.extend_from_slice(&self.remarks);
+        parts.extend(unread_text(&self.unread));
+        parts.join(" · ")
+    }
+}
+
+/// `Not read: …`, or `None` when every word was understood.
+pub(crate) fn unread_text(unread: &[String]) -> Option<String> {
+    (!unread.is_empty()).then(|| format!("Not read: {}", unread.join(", ")))
+}
+
+/// Reads the text of a clearance, PDC, or reroute for the flight `filed`.
 ///
-/// Strips common prefixes (`CLEARED TO <dest> VIA`, `ROUTE:`, `AMENDED ROUTE:`, `REROUTE:`),
-/// removes redundant leading departure / trailing destination airports matching the active plan
-/// (or captures a changed destination explicitly given after `CLEARED TO`), and extracts
-/// altitude tokens (`MAINTAIN FL240`, `CLIMB AND MAINTAIN 7000`, `DESCEND AND MAINTAIN 5000`,
-/// `FL240`, `A070`).
+/// The route comes back in Item 15 form without the airports. A part `AS FILED` is taken from the
+/// filed route, joined where the new words meet it; `airways` finds that place when it lies on an
+/// airway. A word that is not understood goes to [`ParsedAtcAmendment::unread`] and not into the
+/// route, together with the rest of its sentence when it starts an instruction. A word that is
+/// spelled like a point stays in the route, where a reader with navigation data can tell.
 #[must_use]
-pub fn parse_atc_amendment_clipboard(
-    raw: &str,
-    active_dep: Option<&str>,
-    active_dest: Option<&str>,
+pub fn read_atc_amendment(
+    text: &str,
+    filed: &FiledFlight<'_>,
+    airways: &AirwayPoints<'_>,
 ) -> ParsedAtcAmendment {
-    let active_dep_norm = normalize_opt_ident(active_dep);
-    let active_dest_norm = normalize_opt_ident(active_dest);
-    let tokens = tokenize_normalized(raw);
-    let (body_tokens, cleared_dest) = strip_leading_prefixes(&tokens);
-
-    let destination = cleared_dest
-        .as_deref()
-        .filter(|d| Some(*d) != active_dest_norm.as_deref())
-        .map(str::to_owned);
-
-    let (mut route_tokens, cruising_level) = extract_altitudes(body_tokens);
-
-    if let (Some(first), Some(dep)) = (route_tokens.first(), active_dep_norm.as_deref())
-        && first == dep
-    {
-        route_tokens.remove(0);
-    }
-
-    if let Some(last) = route_tokens.last()
-        && (Some(last.as_str()) == active_dest_norm.as_deref()
-            || Some(last.as_str()) == cleared_dest.as_deref())
-    {
-        route_tokens.pop();
-    }
-
-    ParsedAtcAmendment {
-        route_raw: route_tokens.join(" "),
-        cruising_level,
-        departure: None,
-        destination,
-    }
-}
-
-fn normalize_opt_ident(raw: Option<&str>) -> Option<String> {
-    raw.map(|s| s.trim().to_ascii_uppercase())
-        .filter(|s| !s.is_empty())
-}
-
-fn tokenize_normalized(raw: &str) -> Vec<String> {
-    raw.split_whitespace()
-        .map(|tok| {
-            tok.to_ascii_uppercase()
-                .trim_matches(|c: char| matches!(c, ',' | ';' | '.'))
-                .to_owned()
-        })
-        .filter(|tok| !tok.is_empty())
-        .collect()
-}
-
-fn strip_leading_prefixes(tokens: &[String]) -> (&[String], Option<String>) {
-    let mut rest = tokens;
-    let mut cleared_dest: Option<String> = None;
-
-    loop {
-        if let Some(after) = strip_label_prefix(rest) {
-            rest = after;
-            continue;
-        }
-        if rest.first().map(String::as_str) == Some("CLEARED")
-            && rest.get(1).map(String::as_str) == Some("TO")
-            && let Some(dest) = rest.get(2)
-            && is_airport_token(dest)
-        {
-            cleared_dest = Some(dest.clone());
-            let skip = if rest.get(3).map(String::as_str) == Some("VIA") {
-                4
-            } else {
-                3
-            };
-            rest = rest.get(skip..).unwrap_or(&[]);
-            continue;
-        }
-        break;
-    }
-
-    (rest, cleared_dest)
-}
-
-fn strip_label_prefix(tokens: &[String]) -> Option<&[String]> {
-    let first = tokens.first().map(String::as_str)?;
-    if matches!(first, "ROUTE:" | "REROUTE:" | "AMENDED:" | "PDC:") {
-        return tokens.get(1..);
-    }
-    if first == "AMENDED" && tokens.get(1).map(String::as_str) == Some("ROUTE:") {
-        return tokens.get(2..);
-    }
-    None
-}
-
-fn is_airport_token(tok: &str) -> bool {
-    (2..=5).contains(&tok.len()) && tok.bytes().all(|b| b.is_ascii_alphanumeric())
-}
-
-fn extract_altitudes(tokens: &[String]) -> (Vec<String>, Option<CruisingLevel>) {
-    let mut kept = Vec::with_capacity(tokens.len());
-    let mut level: Option<CruisingLevel> = None;
-    let mut idx: usize = 0;
-
-    while let Some(tok) = tokens.get(idx) {
-        if let Some((parsed_lvl, consumed)) = try_consume_maintain_phrase(tokens, idx) {
-            level = Some(parsed_lvl);
-            idx = idx.saturating_add(consumed);
-            continue;
-        }
-        if let Some(parsed_lvl) = parse_standalone_altitude_token(tok) {
-            level = Some(parsed_lvl);
-            idx = idx.wrapping_add(1);
-            continue;
-        }
-        kept.push(tok.clone());
-        idx = idx.wrapping_add(1);
-    }
-
-    (kept, level)
-}
-
-fn try_consume_maintain_phrase(tokens: &[String], idx: usize) -> Option<(CruisingLevel, usize)> {
-    let first = tokens.get(idx).map(String::as_str)?;
-    let offset = if matches!(first, "CLIMB" | "DESCEND")
-        && tokens.get(idx.saturating_add(1)).map(String::as_str) == Some("AND")
-        && tokens.get(idx.saturating_add(2)).map(String::as_str) == Some("MAINTAIN")
-    {
-        3
-    } else if first == "MAINTAIN" {
-        1
-    } else {
-        return None;
-    };
-    let alt_tok = tokens.get(idx.saturating_add(offset))?;
-    let lvl = parse_clearance_altitude(alt_tok)?;
-    let mut consumed = offset.saturating_add(1);
-    if tokens
-        .get(idx.saturating_add(consumed))
-        .is_some_and(|t| matches!(t.as_str(), "FT" | "FEET" | "MSL"))
-    {
-        consumed = consumed.saturating_add(1);
-    }
-    Some((lvl, consumed))
-}
-
-fn parse_clearance_altitude(raw: &str) -> Option<CruisingLevel> {
-    let cleaned: String = raw.chars().filter(|c| *c != ',' && *c != '.').collect();
-    if let Some(lvl) = parse_standalone_altitude_token(&cleaned) {
-        return Some(lvl);
-    }
-    if cleaned.bytes().all(|b| b.is_ascii_digit())
-        && let Ok(feet) = cleaned.parse::<i32>()
-        && (100..=99_900).contains(&feet)
-        && feet % 100 == 0
-    {
-        return Some(CruisingLevel::from_feet(feet));
-    }
-    None
-}
-
-fn parse_standalone_altitude_token(tok: &str) -> Option<CruisingLevel> {
-    if let Some(rest) = tok.strip_prefix("FL") {
-        if rest.len() == 3 && rest.bytes().all(|b| b.is_ascii_digit()) {
-            let val = rest.parse::<u16>().ok()?;
-            if (180..=999).contains(&val) {
-                return Some(CruisingLevel::FlightLevel(val));
-            }
-            if (1..=179).contains(&val) {
-                return Some(CruisingLevel::AltitudeHundredsFt(val));
-            }
-        }
-        return None;
-    }
-    if tok.len() == 4
-        && (tok.starts_with('A') || tok.starts_with('F'))
-        && tok
-            .get(1..)
-            .is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return CruisingLevel::parse(tok).ok();
-    }
-    if tok.len() == 5
-        && tok.starts_with('S')
-        && tok
-            .get(1..)
-            .is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return CruisingLevel::parse(tok).ok();
-    }
-    None
+    Reader::new(filed, airways).read(&words::words(text))
 }

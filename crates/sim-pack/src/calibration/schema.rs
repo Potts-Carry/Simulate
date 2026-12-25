@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::PackError;
 use crate::calibration::CALIBRATION_SUITE_ASSET;
+use crate::calibration::jet_schema::{
+    DescentBenchmark, LandingBenchmark, StaticThrustBenchmark, validate_extended_points,
+    validate_jet_points,
+};
 
 /// Tail-specific airframe, powerplant, avionics, and weight-and-balance metadata
 /// anchoring a reference package to an actual certificated aircraft (for example
@@ -49,6 +53,15 @@ pub struct CalibrationTolerances {
     /// Maximum takeoff-distance error, as a percentage of each POH distance.
     #[serde(default = "default_takeoff_pct")]
     pub takeoff_pct: f64,
+    /// Optional cruise mass fuel-flow error tolerance (`pph`, for turbines).
+    #[serde(default)]
+    pub cruise_pph: Option<f64>,
+    /// Optional landing-distance error tolerance (`%` of target distance).
+    #[serde(default)]
+    pub landing_pct: Option<f64>,
+    /// Optional descent sink-rate error tolerance (`ft/min`).
+    #[serde(default)]
+    pub descent_fpm: Option<f64>,
 }
 
 const fn default_takeoff_pct() -> f64 {
@@ -78,6 +91,25 @@ pub struct TakeoffBenchmark {
     /// suite's `fuselage_station_origin_in`.
     #[serde(default)]
     pub cg_fs_in: Option<f64>,
+    /// Screen height above the runway (`ft`; defaults to `50.0`, transport cards declare `35.0`).
+    #[serde(default = "default_takeoff_screen_ft")]
+    pub screen_ft: f64,
+    /// Deviation from ISA temperature (`°C`).
+    #[serde(default)]
+    pub isa_dev_c: f64,
+    /// Optional takeoff throttle setting `[0.0, 1.0]` (defaults to `1.0`).
+    #[serde(default)]
+    pub throttle_norm: Option<f64>,
+    /// Retract landing gear once airborne.
+    #[serde(default)]
+    pub retract_gear_after_liftoff: bool,
+    /// Optional calibrated airspeed (`KCAS`) at which engine 0 fails during takeoff.
+    #[serde(default)]
+    pub engines_inoperative_after_kcas: Option<f64>,
+}
+
+const fn default_takeoff_screen_ft() -> f64 {
+    50.0
 }
 
 /// Static full-throttle ground runup propeller RPM certification window (e.g. FAA TCDS `3A12`).
@@ -112,6 +144,9 @@ pub struct StallBenchmark {
     /// suite's `fuselage_station_origin_in`.
     #[serde(default)]
     pub cg_fs_in: Option<f64>,
+    /// Optional landing-gear position (`Some(true)` down, `Some(false)` up).
+    #[serde(default)]
+    pub gear_down: Option<bool>,
 }
 
 /// Full-throttle steady climb rate benchmark at a target climb airspeed and pressure altitude.
@@ -127,12 +162,42 @@ pub struct ClimbBenchmark {
     pub target_kias: f64,
     /// Whether mixture is leaned to POH best-power (`true` above `3,000 ft` or throughout).
     pub lean_best_power: bool,
-    /// Published POH rate of climb (`ft/min`).
+    /// Published POH rate of climb (`ft/min`). For turbines this is the steady
+    /// true-height (geometric) rate of climb on the `(climb_kcas, climb_mach)`
+    /// schedule (`(dH_e/dt) / (1 + (V/g) dV/dh)`). For propeller aircraft it
+    /// remains the uncorrected energy-height rate (`dH_e/dt`).
     pub target_fpm: f64,
     /// Manifold pressure the test held (`inHg`), for boosted engines whose climb
     /// power is a regulated manifold pressure rather than full throttle.
     #[serde(default)]
     pub target_map_inhg: Option<f64>,
+    /// Optional Mach cap forming a `CAS/Mach` crossover climb schedule.
+    #[serde(default)]
+    pub climb_mach: Option<f64>,
+    /// Optional climb throttle setting `[0.0, 1.0]` (defaults to `1.0`).
+    #[serde(default)]
+    pub throttle_norm: Option<f64>,
+    /// Optional target fan speed (`N1`, %) held by live engines.
+    #[serde(default)]
+    pub target_n1_pct: Option<f64>,
+    /// Normalized flap setting `[0.0, 1.0]` during the climb.
+    #[serde(default)]
+    pub flap_norm: f64,
+    /// Whether landing gear stays extended during the climb.
+    #[serde(default)]
+    pub gear_down: bool,
+    /// Number of engines (`0..N`) made inoperative for the climb.
+    #[serde(default)]
+    pub engines_inoperative: usize,
+    /// Deviation from ISA temperature (`°C`).
+    #[serde(default)]
+    pub isa_dev_c: f64,
+    /// Optional target climb gradient (`%`); graded instead of `target_fpm` when set.
+    /// Defined as `100 * (dh/dt) / V_true` using true (geometric) height, not
+    /// pressure height (on a day `+15 °C` above ISA, true height exceeds pressure
+    /// height by about `5%`).
+    #[serde(default)]
+    pub target_gradient_pct: Option<f64>,
 }
 
 /// Steady level cruise benchmark at a pressure altitude and target propeller RPM (or throttle).
@@ -157,6 +222,21 @@ pub struct CruiseBenchmark {
     /// throttle then holds this pressure while the governor holds `target_rpm`.
     #[serde(default)]
     pub target_map_inhg: Option<f64>,
+    /// Optional target or cap Mach number (`MMO` cap when combined with throttle/N1).
+    #[serde(default)]
+    pub target_mach: Option<f64>,
+    /// Optional maximum calibrated airspeed (`VMO` cap in `KCAS`).
+    #[serde(default)]
+    pub max_kcas: Option<f64>,
+    /// Optional target fan speed (`N1`, %) for turbine cruise ratings.
+    #[serde(default)]
+    pub target_n1_pct: Option<f64>,
+    /// Optional target total fuel flow (`pph`, lb/hr) across all engines.
+    #[serde(default)]
+    pub target_pph: Option<f64>,
+    /// Deviation from ISA temperature (`°C`).
+    #[serde(default)]
+    pub isa_dev_c: f64,
 }
 
 /// Operating mode of a recorded real-world flight segment replayed in closed loop.
@@ -233,6 +313,15 @@ pub struct CalibrationSuite {
     /// this tail no longer carries.
     #[serde(default)]
     pub handbook_configuration: Vec<HandbookProperty>,
+    /// Optional static ground thrust runup check for turbines.
+    #[serde(default)]
+    pub static_thrust: Option<StaticThrustBenchmark>,
+    /// Dry-runway landing-distance benchmarks.
+    #[serde(default)]
+    pub landing_points: Vec<LandingBenchmark>,
+    /// Steady descent-rate benchmarks.
+    #[serde(default)]
+    pub descent_points: Vec<DescentBenchmark>,
 }
 
 /// One model property and the value the handbook's airplane had.
@@ -277,6 +366,10 @@ impl CalibrationSuite {
             && self.climb_points.is_empty()
             && self.cruise_points.is_empty()
             && self.empirical_segments.is_empty()
+            && self.takeoff_points.is_empty()
+            && self.landing_points.is_empty()
+            && self.descent_points.is_empty()
+            && self.static_thrust.is_none()
         {
             return Err(invalid(
                 "calibration suite must contain at least one benchmark",
@@ -299,6 +392,7 @@ impl CalibrationSuite {
                 || s.gross_mass_kg <= 0.0
                 || !s.bank_deg.is_finite()
                 || !(0.0..75.0).contains(&s.bank_deg)
+                || !(0.0..=1.0).contains(&s.flap_norm)
                 || !s.target_kcas.is_finite()
                 || s.target_kcas <= 0.0
             {
@@ -326,10 +420,13 @@ impl CalibrationSuite {
                 || cr.gross_mass_kg <= 0.0
                 || !cr.target_ktas.is_finite()
                 || cr.target_ktas <= 0.0
-                || (cr.target_rpm.is_none() && cr.fixed_throttle.is_none())
+                || (cr.target_rpm.is_none()
+                    && cr.fixed_throttle.is_none()
+                    && cr.target_n1_pct.is_none()
+                    && cr.target_mach.is_none())
             {
                 return Err(invalid(
-                    "cruise benchmark requires finite positive mass/KTAS and target_rpm or fixed_throttle",
+                    "cruise benchmark requires finite positive mass/KTAS and a power or speed target",
                 ));
             }
         }
@@ -345,7 +442,17 @@ impl CalibrationSuite {
                 return Err(invalid("empirical flight segment has invalid parameters"));
             }
         }
-        Ok(())
+        validate_extended_points(
+            &self.tolerances,
+            &self.climb_points,
+            &self.cruise_points,
+            &self.takeoff_points,
+        )?;
+        validate_jet_points(
+            self.static_thrust.as_ref(),
+            &self.landing_points,
+            &self.descent_points,
+        )
     }
 }
 
@@ -354,84 +461,4 @@ fn invalid(detail: &str) -> PackError {
         path: CALIBRATION_SUITE_ASSET.to_owned(),
         detail: detail.to_owned(),
     }
-}
-
-/// Operational kind of a single segment in a [`MissionProfileSpec`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MissionSegmentKind {
-    /// Ground warmup, taxi, and takeoff roll.
-    WarmupTakeoff,
-    /// Climb from the current altitude to `target_alt_ft` at $V_Y(h)$.
-    Climb,
-    /// Level cruise at `target_alt_ft` for `distance_nm` (or solved action radius).
-    Cruise,
-    /// High-power penetration or low-level dash at `target_alt_ft`.
-    Dash,
-    /// Mid-mission expendable / cargo / store release at `target_alt_ft`.
-    PayloadDrop,
-    /// On-station endurance loiter at `target_alt_ft` for `duration_min`.
-    Loiter,
-    /// Controlled descent to `target_alt_ft`.
-    Descent,
-    /// Terminal IFR / VFR holding reserve at `target_alt_ft` for `duration_min`.
-    Reserve,
-}
-
-/// Specification of one segment in a [`MissionProfileSpec`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MissionSegmentSpec {
-    /// Segment identifier (e.g. `"outbound_hi_cruise"`, `"target_drop"`).
-    pub id: String,
-    /// Segment kind.
-    pub kind: MissionSegmentKind,
-    /// Operating or target pressure altitude (`ft`).
-    pub target_alt_ft: f64,
-    /// Fixed segment ground/air distance (`NM`), when applicable.
-    #[serde(default)]
-    pub distance_nm: f64,
-    /// Fixed segment duration (`min`), when applicable.
-    #[serde(default)]
-    pub duration_min: f64,
-    /// Throttle setting (`[0.0, 1.0]`).
-    #[serde(default = "default_throttle")]
-    pub throttle_norm: f64,
-    /// Explicit payload mass (`kg`) released during a [`MissionSegmentKind::PayloadDrop`].
-    #[serde(default)]
-    pub drop_mass_kg: Option<f64>,
-    /// Fraction (`[0.0, 1.0]`) of initial payload released during a [`MissionSegmentKind::PayloadDrop`].
-    #[serde(default)]
-    pub drop_fraction: Option<f64>,
-    /// Parasite drag change $\Delta C_{D0}$ applied from this segment onward.
-    #[serde(default)]
-    pub delta_cd0: f64,
-    /// Whether this segment scales with the solved mission Action Radius $R_{\text{action}}$.
-    #[serde(default)]
-    pub is_radius_leg: bool,
-}
-
-fn default_throttle() -> f64 {
-    0.75
-}
-
-/// Complete multi-segment mission profile specification for flight manual compilation.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MissionProfileSpec {
-    /// Profile identifier (e.g. `"hi_lo_drop_lo_hi"`).
-    pub id: String,
-    /// Human-readable profile title.
-    pub name: String,
-    /// Engineering description of the altitude/drop profile.
-    pub description: String,
-    /// Optional override for initial payload mass (`kg`).
-    #[serde(default)]
-    pub initial_payload_kg: Option<f64>,
-    /// Optional override for initial usable fuel mass (`kg`).
-    #[serde(default)]
-    pub initial_fuel_kg: Option<f64>,
-    /// When `true`, solves for the maximum Action Radius (`NM`) on `is_radius_leg` segments.
-    #[serde(default)]
-    pub solve_action_radius: bool,
-    /// Ordered mission segments from warmup to reserve.
-    pub segments: Vec<MissionSegmentSpec>,
 }

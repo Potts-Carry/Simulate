@@ -2,11 +2,13 @@
 
 use serde_json::{Value, json};
 
-use super::super::test_records::{DEPARTURE, T0, filed, json_arg, take_json};
+use super::super::test_records::{DEPARTURE, T0, filed, json_arg, take_json, v29_database};
 use super::{
     flightdeck_fpl_clearance_desk_open_json, flightdeck_fpl_clearance_desk_reduce_json,
     flightdeck_fpl_clearance_load_standby_json,
 };
+
+use crate::bridge::cifp::{FlightDeckCifpDb, flightdeck_cifp_free, flightdeck_cifp_open_bytes};
 
 const NOW: i64 = DEPARTURE - 20 * 60;
 
@@ -17,10 +19,14 @@ fn open() -> Value {
 }
 
 fn reduce(state: &Value, event: &Value) -> Value {
+    reduce_with(core::ptr::null(), state, event)
+}
+
+fn reduce_with(airways: *const FlightDeckCifpDb, state: &Value, event: &Value) -> Value {
     let (state, event) = (json_arg(state), json_arg(event));
-    // SAFETY: Valid C strings.
+    // SAFETY: Null or live database, and valid C strings.
     take_json(unsafe {
-        flightdeck_fpl_clearance_desk_reduce_json(state.as_ptr(), event.as_ptr(), NOW)
+        flightdeck_fpl_clearance_desk_reduce_json(airways, state.as_ptr(), event.as_ptr(), NOW)
     })
 }
 
@@ -100,4 +106,27 @@ fn malformed_input_is_an_error_envelope_naming_the_argument() {
     // SAFETY: Null is an allowed argument.
     let null = take_json(unsafe { flightdeck_fpl_clearance_desk_open_json(core::ptr::null(), T0) });
     assert_eq!(null["error"]["code"], "InvalidArgument");
+}
+
+#[test]
+fn a_transition_joins_the_filed_airway_with_the_open_database() {
+    let bytes = v29_database();
+    // SAFETY: The bytes are valid for their length.
+    let airways = unsafe { flightdeck_cifp_open_bytes(bytes.as_ptr(), bytes.len()) };
+    assert!(!airways.is_null());
+    let mut clearance = clearance();
+    clearance["route"] = json!({ "kind": "asFiled" });
+    clearance["sid"] = json!({ "name": "PORTT4", "transition": "BLARE" });
+    let received = json!({ "event": "clearanceReceived", "clearance": clearance });
+    let acknowledged = json!({ "event": "acknowledged", "revision": 1 });
+    let record = serde_json::to_value(filed()).unwrap();
+    for (database, route) in [
+        (airways.cast_const(), "PORTT4 BLARE V29 DQO"),
+        (core::ptr::null(), "PORTT4 BLARE ENO V29 DQO"),
+    ] {
+        let desk = reduce(&reduce_with(database, &open(), &received), &acknowledged);
+        assert_eq!(load(&desk, &record)["standby"]["plan"]["route_raw"], route);
+    }
+    // SAFETY: Opened above and freed once.
+    unsafe { flightdeck_cifp_free(airways) };
 }

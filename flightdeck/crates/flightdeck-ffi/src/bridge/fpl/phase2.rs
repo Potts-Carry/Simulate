@@ -65,14 +65,20 @@ pub unsafe extern "C" fn flightdeck_fpl_build_briefing_payload_json(
             web_user_name,
             include_ngb_type,
             now_unix,
-        } => build_route_briefing_payload(
+        } => match build_route_briefing_payload(
             &plan,
             corridor_width_nm,
             not_a_briefing,
             &web_user_name,
             include_ngb_type,
             now_unix,
-        ),
+        ) {
+            Ok(body) => body,
+            Err(issues) => {
+                let messages: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
+                return json_err("InvalidRoute", messages.join(" "));
+            }
+        },
         BriefingPayloadRequest::Area {
             fix_name,
             radius_nm,
@@ -439,3 +445,7 @@ pub unsafe extern "C" fn flightdeck_fpl_parse_comment_metadata_json(
     };
     json_ok(&parse_comment_metadata(raw))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests;
