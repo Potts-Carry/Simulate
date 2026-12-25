@@ -61,6 +61,13 @@ extension FlightDeckController {
         plateLibrary.matchingPlate(for: procedure)
     }
 
+    /// The published procedure that a plate shows.
+    public func procedure(shownOn plate: ProcedurePlateDescriptor) -> CifpProcedureSummary? {
+        CifpRustBridge.procedure(
+            shownOn: plate, in: availableCifpProcedures(forAirport: plate.airportIdent)
+        )
+    }
+
     /// Loads raw PDF bytes for full-screen `PDFKit` viewing from a downloaded plate archive.
     public func loadPlatePdfData(
         for descriptor: ProcedurePlateDescriptor,

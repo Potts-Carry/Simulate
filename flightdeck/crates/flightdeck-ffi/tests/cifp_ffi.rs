@@ -5,11 +5,12 @@ use std::ffi::CString;
 
 use flightdeck_ffi::{
     FlightDeckByteBuffer, FlightDeckCifpDb, flightdeck_byte_buffer_free,
-    flightdeck_cifp_airways_geojson, flightdeck_cifp_assemble_procedure_json,
-    flightdeck_cifp_expand_airway_json, flightdeck_cifp_free, flightdeck_cifp_lookup_airway_json,
-    flightdeck_cifp_metadata_json, flightdeck_cifp_open_bytes, flightdeck_cifp_open_file,
-    flightdeck_cifp_procedures_json, flightdeck_cifp_splice_procedure_json,
-    flightdeck_cifp_transition_legs_json, flightdeck_read_route_json, flightdeck_session_free,
+    flightdeck_chart_of_procedure_json, flightdeck_cifp_airways_geojson,
+    flightdeck_cifp_assemble_procedure_json, flightdeck_cifp_expand_airway_json,
+    flightdeck_cifp_free, flightdeck_cifp_lookup_airway_json, flightdeck_cifp_metadata_json,
+    flightdeck_cifp_open_bytes, flightdeck_cifp_open_file, flightdeck_cifp_procedures_json,
+    flightdeck_cifp_splice_procedure_json, flightdeck_cifp_transition_legs_json,
+    flightdeck_procedure_of_chart_json, flightdeck_read_route_json, flightdeck_session_free,
     flightdeck_session_new_on, flightdeck_unresolved_route_parts_json,
 };
 use serde_json::{Value, json};
@@ -278,4 +279,39 @@ fn a_route_is_read_along_its_arrival() {
     assert!(unsafe { take_utf8_and_free(refused) }.contains("InvalidArgument"));
     unsafe { flightdeck_session_free(session) };
     unsafe { flightdeck_cifp_free(db) };
+}
+
+#[test]
+fn a_chart_and_its_procedure_find_each_other() {
+    let ask = |ask: unsafe extern "C" fn(*const core::ffi::c_char) -> FlightDeckByteBuffer,
+               request: &Value|
+     -> Value {
+        let request = cstr(&request.to_string());
+        serde_json::from_str(&unsafe { take_utf8_and_free(ask(request.as_ptr())) }).unwrap()
+    };
+    let charts = json!([
+        { "kind": null, "title": "AIRPORT DIAGRAM", "codedIdent": "" },
+        { "kind": 2, "title": "ILS OR LOC RWY 04L", "codedIdent": "" },
+    ]);
+    let chart_of = |ident: &str| {
+        let procedure = json!({ "kind": 2, "ident": ident });
+        ask(
+            flightdeck_chart_of_procedure_json,
+            &json!({ "procedure": procedure, "charts": charts }),
+        )
+    };
+    assert_eq!(chart_of("I04L"), json!(1));
+    assert_eq!(chart_of("I04R"), Value::Null);
+
+    let procedures = json!([{ "kind": 0, "ident": "SKORR6" }, { "kind": 2, "ident": "I04L" }]);
+    let procedure_of = |chart: &Value| {
+        ask(
+            flightdeck_procedure_of_chart_json,
+            &json!({ "chart": chart, "procedures": procedures }),
+        )
+    };
+    assert_eq!(procedure_of(&charts[1]), json!(1));
+    assert_eq!(procedure_of(&charts[0]), Value::Null);
+    let refused = ask(flightdeck_chart_of_procedure_json, &json!({}));
+    assert_eq!(refused["error"]["code"], "ParseError");
 }
