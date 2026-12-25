@@ -1,0 +1,21 @@
+[package]
+name = "sim-avionics-panel"
+description = "What a maker's avionics implement to be seen and worked in the cockpit of Simulate, without the app itself"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Maps of the panel's own, drawn by the map engine of the app.
+maps = ["dep:sim-maplibre"]
+
+[dependencies]
+sim-avionics-bay = { workspace = true }
+sim-maplibre = { workspace = true, optional = true }
+sim-render = { workspace = true }
+wgpu = { workspace = true }
