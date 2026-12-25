@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "adapters/sim-aviate",
+    "adapters/sim-avionics-panel",
     "adapters/sim-chain-trial",
     "adapters/sim-flight-chain",
     "adapters/sim-indicate",
@@ -98,6 +99,7 @@ sim-analysis-contract = { path = "crates/sim-analysis-contract" }
 sim-atmosphere = { path = "crates/sim-atmosphere" }
 sim-aircraft-systems = { path = "crates/sim-aircraft-systems" }
 sim-avionics-bay = { path = "crates/sim-avionics-bay" }
+sim-avionics-panel = { path = "adapters/sim-avionics-panel" }
 sim-aviate = { path = "adapters/sim-aviate" }
 sim-bodies = { path = "crates/sim-bodies" }
 sim-chain-trial = { path = "adapters/sim-chain-trial" }

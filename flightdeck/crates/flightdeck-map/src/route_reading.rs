@@ -2,20 +2,21 @@
 //!
 //! Text comes from a pilot who types it, or from a flight plan. A pilot is helped along: an airline
 //! code finds its airport, and words that cannot be read yet stay in the field. The text of a flight
-//! plan is what somebody has filed or cleared. Only published designators count there, and every word
-//! without a point keeps its place.
+//! plan is what somebody has filed or cleared. Only published designators count there. In a route of
+//! its own, whoever wrote it, every word without a point keeps its place.
 
 mod ends;
 mod point_ids;
 mod reader;
 mod word_parts;
 
-use flightdeck_map::cifp::{CifpDatabase, RouteProcedureRequest};
-use flightdeck_map::flight_plan::{FlightPlanWaypoint, UnreadRouteText, WaypointKind};
-use flightdeck_map::great_circle_distance_m;
-use flightdeck_map::navdata::NavdataStore;
-use flightdeck_map::navdata::search::UserPoint;
+use crate::cifp::{CifpDatabase, RouteProcedureRequest};
+use crate::flight_plan::{FlightPlanWaypoint, RouteTextSource, UnreadRouteText, WaypointKind};
+use crate::great_circle_distance_m;
+use crate::navdata::NavdataStore;
+use crate::navdata::search::UserPoint;
 use flightdeck_ownship::planet::PlanetaryReference;
+use icao_fpl::exchange::ExchangeWaypoint;
 use serde::{Deserialize, Serialize};
 
 pub use point_ids::PointIds;
@@ -91,6 +92,16 @@ pub enum RouteText {
         /// The words.
         words: Vec<String>,
     },
+    /// A whole route that a pilot types, with its aerodromes at the ends if it has them.
+    Whole {
+        /// The words.
+        words: Vec<String>,
+    },
+    /// The points that a file lists.
+    Listed {
+        /// The points.
+        points: Vec<ExchangeWaypoint>,
+    },
 }
 
 /// What route text says.
@@ -99,7 +110,7 @@ pub enum RouteText {
 pub struct RouteReading {
     /// The whole route.
     pub waypoints: Vec<FlightPlanWaypoint>,
-    /// Parts of a flight plan that no point stands for, in their place.
+    /// Parts of a text of its own that no point stands for, in their place.
     pub unread: UnreadRouteText,
     /// Words that the pilot has to look at.
     pub unresolved: Vec<String>,
@@ -144,7 +155,13 @@ impl RouteSources<'_> {
                 departure.as_deref(),
                 destination.as_deref(),
             ),
-            RouteText::Pasted { words } => Reader::of_plan(self, request).read_pasted(words),
+            RouteText::Pasted { words } => {
+                Reader::of_plan(self, request).read_whole(words, RouteTextSource::FlightPlan)
+            }
+            RouteText::Whole { words } => {
+                Reader::of_route(self, request).read_whole(words, RouteTextSource::Typed)
+            }
+            RouteText::Listed { points } => Reader::of_route(self, request).read_listed(points),
         }
     }
 

@@ -4,8 +4,8 @@ use sim_geo::BodyEllipsoid;
 use sim_render::{DirectVectorDraw, OverlayQuad, ViewportRect};
 use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
+use super::SafeAreaInsets;
 use super::layout;
-use super::safe_area::SafeAreaInsets;
 use super::{CockpitRig, MFD_CHART_MAP, PFD_SVS_MAP};
 use crate::map_rig::MapLibreRig;
 
@@ -304,7 +304,11 @@ impl CockpitRig {
         });
         if self.dock_covered() {
             layers.over_quads.extend(self.installed_quads());
-        } else if self.shows_instruments() && self.sources.avionics && self.panels_apart.is_none() {
+        } else if !self.dock_unseen(earth)
+            && self.shows_instruments()
+            && self.sources.avionics
+            && self.panels_apart.is_none()
+        {
             self.push_instrument_layers(maps, mode, &mut layers);
         }
         layers.over_quads.extend(efb);

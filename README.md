@@ -15,13 +15,19 @@ bit for bit.
 ## Prerequisites
 
 - The Rust toolchain named in `rust-toolchain.toml`.
+- `protoc`, the Protocol Buffers compiler.
 - Network access to GitHub on the first build: the sibling repositories
   (Navigate, Indicate, Aviate, and the others in `Cargo.toml`) are git
   dependencies pinned to a commit `rev`, and Cargo fetches them itself.
   [Getting Started](book/src/getting-started.md) covers building against local
   checkouts of them instead.
-- For the browser build: [trunk](https://trunkrs.dev) and the
+- For the browser build and `scripts/ci.sh`: [trunk](https://trunkrs.dev) and the
   `wasm32-unknown-unknown` target.
+- For the browser build and the scripts in `scripts/`: Python 3.11 or later, as
+  `python3`.
+
+On Windows, first [install what the build needs](book/src/getting-started.md#windows).
+Then run the commands in this README and in the book in Git Bash.
 
 ## Quick start
 
@@ -105,6 +111,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-raketa` | `vehicles/raketa` | Raketa test rocket |
 | `sim-x500` | `vehicles/x500` | Holybro X500 V2 quadrotor package with a three-axis gimbal |
 | `sim-aviate` | `adapters/sim-aviate` | Aviate flight controller, in-process (Tier 0) and shared-memory (Tier 1) |
+| `sim-avionics-panel` | `adapters/sim-avionics-panel` | What a maker's avionics implement to be seen and worked in the cockpit, without the app itself; maps of their own are the feature `maps` |
 | `sim-chain-trial` | `adapters/sim-chain-trial` | A navigation trial on the vehicle's own control chain, stepped by its host: Navigate's sets navigate on the devices the flight controller reads |
 | `sim-flight-chain` | `adapters/sim-flight-chain` | The vehicle's own control chain: Pilotage's host core commands the Aviate flight controller of a simulated C172 in MAVLink |
 | `flightdeck-briefing` | `flightdeck/crates/flightdeck-briefing` | Deterministic NGB weather briefing parser, §5.7 severity grader, runway/GeoJSON anchoring, and tour validation |

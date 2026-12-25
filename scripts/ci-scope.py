@@ -22,7 +22,7 @@ NON_CARGO_TOML_SECTIONS = {"[workspace.lints]", "[profile.", "[workspace.package
 
 
 def git_lines(args: list[str]) -> list[str]:
-    proc = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    proc = subprocess.run(["git", *args], capture_output=True, encoding="utf-8", check=False)
     if proc.returncode != 0:
         return []
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
@@ -57,7 +57,7 @@ def load_workspace_graph(repo_root: Path) -> tuple[dict[str, str], dict[str, set
         subprocess.check_output(
             ["cargo", "metadata", "--format-version", "1", "--no-deps"],
             cwd=repo_root,
-            text=True,
+            encoding="utf-8",
         )
     )
     ws_ids = set(meta["workspace_members"])
@@ -112,13 +112,13 @@ def collect_cargo_toml_diff(base: str | None, toml_diff_file: str | None) -> str
         proc = subprocess.run(
             ["git", "diff", "-U0", f"{ref}...HEAD", "--", "Cargo.toml"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         if proc.returncode == 0 and proc.stdout:
             chunks.append(proc.stdout)
     for extra in (["diff", "-U0", "--", "Cargo.toml"], ["diff", "-U0", "--cached", "--", "Cargo.toml"]):
-        proc = subprocess.run(["git", *extra], capture_output=True, text=True, check=False)
+        proc = subprocess.run(["git", *extra], capture_output=True, encoding="utf-8", check=False)
         if proc.returncode == 0 and proc.stdout:
             chunks.append(proc.stdout)
     return "\n".join(chunks)

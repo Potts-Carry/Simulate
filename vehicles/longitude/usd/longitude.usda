@@ -1,0 +1,13 @@
+#usda 1.0
+(
+    defaultPrim = "Longitude"
+    doc = "Plain white demonstrator over longitude_airframe.usda."
+    metersPerUnit = 1
+    subLayers = [@longitude_airframe.usda@]
+    upAxis = "Z"
+)
+
+over "Longitude"
+{
+    string sim:tail = "DEMO"
+}

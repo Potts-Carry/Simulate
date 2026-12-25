@@ -374,18 +374,32 @@ extension FlightDeckController {
     }
 
     /// Replaces the active flight plan with an ordered sequence of identifiers or airway tokens
-    /// (`"KEWR"`, `"SBJ"`, `"V3"`, `"MXE"`, `"SBJ.V3.MXE"`, `"38.85N/77.04W"`, etc.).
-    public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) {
-        let reading = readRoute(.typed(codes))
+    /// (`"KEWR"`, `"SBJ"`, `"V3"`, `"MXE"`, `"SBJ.V3.MXE"`, `"38.85N/77.04W"`, etc.). Words that have
+    /// no point stay in the route text. Without any point the flight plan stays as it is.
+    @discardableResult
+    public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) -> RouteReading {
+        let reading = readRoute(.whole(codes))
+        guard !reading.waypoints.isEmpty else { return reading }
         _ = applyFlightPlanAction(
             .setWaypoints(
                 reading.waypoints,
                 destinationRunway: destinationRunway,
                 preferredActiveId: nil,
                 preferredActiveIndex: reading.waypoints.count >= 2 ? 1 : 0,
-                resetProcedures: true
+                resetProcedures: true,
+                unread: reading.unread
             )
         )
+        return reading
+    }
+
+    /// Plans a whole route that the pilot typed, and says what came of it.
+    public func planRoute(_ words: [String]) -> String {
+        let reading = setFlightPlanCodes(words)
+        let missing = FlightPlanRustBridge.describeUnresolved(reading.unresolved)
+        guard !reading.waypoints.isEmpty else { return "The flight plan has not changed. \(missing)" }
+        let loaded = "Route \(words.joined(separator: " → ")) loaded"
+        return missing.isEmpty ? loaded : "\(loaded). \(missing)"
     }
 
     // MARK: - CIFP Terminal Procedures (`SID` / `STAR` / `Approach`)

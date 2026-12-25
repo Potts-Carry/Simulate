@@ -50,8 +50,10 @@ git -C "$repo" commit -q -m checkout
 
 fail() { echo "FAIL: $*"; exit 1; }
 run() { SIBLINGS_DIR="$siblings" "$script" "$@" > "$scratch/out" 2>&1; }
+# A directory as the script writes it, which on Windows is not how the shell names it.
+full_path() { python3 -X utf8 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_posix())' "$1"; }
 
-expected="$(printf '[patch."%s"]\nfake-a = { path = "%s" }' "$url" "$(cd "$siblings/Fakerepo/crates/fake-a" && pwd -P)")"
+expected="$(printf '[patch."%s"]\nfake-a = { path = "%s" }' "$url" "$(full_path "$siblings/Fakerepo/crates/fake-a")")"
 
 run Fakerepo || fail "a named repository was refused: $(cat "$scratch/out")"
 [[ "$(tail -n +3 "$config")" == "$expected" ]] || fail "unexpected config: $(cat "$config")"
@@ -66,11 +68,12 @@ git -C "$repo" checkout -q Cargo.lock
 
 # A worktree elsewhere, named by a relative or `~` path.
 git -C "$siblings/Fakerepo" worktree add -q "$scratch/elsewhere/fake-wt"
-worktree="$(cd "$scratch/elsewhere/fake-wt/crates/fake-a" && pwd -P)"
+worktree="$(full_path "$scratch/elsewhere/fake-wt/crates/fake-a")"
 (cd "$scratch/elsewhere" && run Fakerepo=fake-wt) || fail "a relative directory was refused: $(cat "$scratch/out")"
 grep -q "path = \"$worktree\"" "$config" || fail "relative directory not used: $(cat "$config")"
 grep -q "Fakerepo builds from $(dirname "$(dirname "$worktree")")" "$scratch/out" || fail "path not printed: $(cat "$scratch/out")"
-HOME="$scratch/elsewhere" run 'Fakerepo=~/fake-wt' || fail "a ~ directory was refused: $(cat "$scratch/out")"
+# Python takes `~` from USERPROFILE on Windows.
+HOME="$scratch/elsewhere" USERPROFILE="$scratch/elsewhere" run 'Fakerepo=~/fake-wt' || fail "a ~ directory was refused: $(cat "$scratch/out")"
 grep -q "path = \"$worktree\"" "$config" || fail "~ directory not used: $(cat "$config")"
 run "Fakerepo=$repo" && fail "a directory without the patched crates was accepted"
 grep -q 'is not a Fakerepo checkout' "$scratch/out" || fail "wrong refusal: $(cat "$scratch/out")"

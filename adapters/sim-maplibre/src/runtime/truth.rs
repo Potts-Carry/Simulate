@@ -108,6 +108,16 @@ pub struct TruthSceneFrame<'a> {
     pub polar_runway: Option<&'a sim_scenery::LandingRunwayGeometry>,
 }
 
+impl TruthSceneFrame<'_> {
+    /// What the camera of `slot` sees of the ownship.
+    fn camera_role(&self, slot: ViewSlotId) -> SlotCameraRole {
+        self.ownship_camera_roles
+            .iter()
+            .find(|(role_slot, _)| *role_slot == slot)
+            .map_or(SlotCameraRole::External, |(_, role)| *role)
+    }
+}
+
 /// Simulator-only `HeadlessMap` world serving OTW, synthetic optical sensors, and virtual cameras.
 pub struct TruthSceneMap {
     runtime: SharedMapRuntime,
@@ -387,7 +397,8 @@ impl TruthSceneMap {
             // The optical slot has no atmosphere. Only the OTW eyes and an operator
             // view provide the scenery records used by foliage and water.
             if !self.is_optical(slot) {
-                self.record_atmosphere_slot(&mut otw_records, slot, size, stamp);
+                let role = frame.camera_role(slot);
+                self.record_atmosphere_slot(&mut otw_records, slot, size, stamp, role);
             }
             self.prev_slot_stamps.insert(slot, stamp);
             slots.push(ViewSlotEntry {
@@ -428,11 +439,7 @@ impl TruthSceneMap {
         stamp: &ConformalFrameStamp,
         frame: &TruthSceneFrame<'_>,
     ) -> SlotScene {
-        let ownship_role = frame
-            .ownship_camera_roles
-            .iter()
-            .find(|(role_slot, _)| *role_slot == slot)
-            .map_or(SlotCameraRole::External, |(_, role)| *role);
+        let ownship_role = frame.camera_role(slot);
         let (sun_enu, raw_daylight) = sun_in_anchor_enu(stamp, self.sun_ecef);
         let daylight = weather::attenuate_daylight(raw_daylight, self.weather);
         let sky = SkyLight::new_with_weather(

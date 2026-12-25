@@ -8,11 +8,12 @@ use super::{AIRCRAFT, Bench, BenchError};
 use crate::vehicles::FreeFlightVehicle;
 
 /// The aircraft the simulator comes with that a pilot flies by hand.
-const BUILT_IN: [FreeFlightVehicle; 4] = [
+const BUILT_IN: [FreeFlightVehicle; 5] = [
     FreeFlightVehicle::JsbsimC172,
     FreeFlightVehicle::JsbsimC172p,
     FreeFlightVehicle::JsbsimP38g,
     FreeFlightVehicle::JsbsimWp3d,
+    FreeFlightVehicle::JsbsimLongitude,
 ];
 
 impl Bench {

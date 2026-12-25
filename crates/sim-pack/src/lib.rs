@@ -26,8 +26,9 @@ pub use builtin::codec::inflate_zlib;
 pub use builtin::usd_layers as builtin_usd_layers;
 pub use builtin::{
     builtin_c172_package, builtin_c172_source, builtin_c172p_package, builtin_c172p_source,
-    builtin_c172s_package, builtin_c172s_source, builtin_p38g_package, builtin_p38g_source,
-    builtin_wp3d_package, builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
+    builtin_c172s_package, builtin_c172s_source, builtin_longitude_package,
+    builtin_longitude_source, builtin_p38g_package, builtin_p38g_source, builtin_wp3d_package,
+    builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
 };
 pub use calibration::{
     AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, CALIBRATION_SUITE_ASSET,

@@ -392,6 +392,26 @@ fn an_outline_pixel_gives_back_the_colour_of_the_wing() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn aircraft_skin_has_no_line_where_the_cabin_ends() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        POST_COMBINE_SHADER,
+        r"
+        if (cabin_share(1.0, 1.0) < 1.0 || cabin_share(20.0, 1.0) > 0.0) { return 1u; }
+        // The ray march holds no cloud for a surface closer than this.
+        if (cloud_share(6.0) > 0.0 || cloud_share(20.0) < 1.0) { return 2u; }
+        for (var i = 0; i < 200; i++) {
+            let near = 0.1 * f32(i);
+            // No skin is part of a cabin that the camera looks at from outside.
+            if (cabin_share(near, 0.0) > 0.0) { return 3u; }
+            let cabin = cabin_share(near, 1.0) - cabin_share(near + 0.1, 1.0);
+            let cloud = cloud_share(near + 0.1) - cloud_share(near);
+            if (abs(cabin) > 0.03 || abs(cloud) > 0.03) { return 4u; }
+        }
+        ",
+    )
+}
+
+#[test]
 fn bloom_uses_only_the_source_and_sampler() -> Result<(), String> {
     let (shader, _) = crate::tests::validate_shader(BLOOM_SHADER)?;
     assert_eq!(

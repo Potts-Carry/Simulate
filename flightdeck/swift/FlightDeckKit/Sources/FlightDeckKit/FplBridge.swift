@@ -756,11 +756,14 @@ public enum FplBridge {
     }
 
     /// Reads a clearance or route amendment as text against `record`, and returns the plan it gives.
-    /// Throws when the text amends nothing. `airways` lets a route join the filed one along an airway.
-    public static func readAtcAmendment(
+    /// Throws when the text amends nothing. The points of `session` tell the route from plain language,
+    /// and `airways` lets a route join the filed one along an airway.
+    static func readAtcAmendment(
         _ text: String,
         for record: FlightPlanRecord,
-        airways: CifpProcedureDatabase? = nil
+        session: OpaquePointer? = nil,
+        airways: CifpProcedureDatabase? = nil,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> AtcAmendmentReading {
         let recordJson = try encodeString(record)
         let bytes = Array(text.utf8)
@@ -769,7 +772,9 @@ public enum FplBridge {
             try readBuffer {
                 bytes.withUnsafeBufferPointer { text in
                     recordJson.withCString {
-                        flightdeck_fpl_read_atc_amendment_json(airways?.handle?.raw, text.baseAddress, text.count, $0)
+                        flightdeck_fpl_read_atc_amendment_json(
+                            session, airways?.handle?.raw, text.baseAddress, text.count, $0, nowUnix
+                        )
                     }
                 }
             }

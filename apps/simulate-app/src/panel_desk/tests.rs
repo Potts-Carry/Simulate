@@ -1,5 +1,6 @@
 //! Installed avionics beside the tablet and the keyboard, on a flight as the app flies it.
 
+mod cockpit_screens;
 mod display_only;
 mod on_screen;
 
