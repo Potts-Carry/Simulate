@@ -54,7 +54,7 @@ Create `vehicles/<my-aircraft>/fdm/<model>.xml` conforming to `<fdm_config versi
 Whenever you add or edit an asset under `vehicles/<my-aircraft>/` (`fdm/*.xml` or `performance/*.json`), update its `sha256` and `size_bytes` in `syspack.json`. You can refresh all asset digests in a package directory with a single Python command:
 
 ```sh
-python3 -c '
+python3 -X utf8 -c '
 import hashlib, json, pathlib, sys
 pkg = pathlib.Path(sys.argv[1])
 manifest_path = pkg / "syspack.json"
