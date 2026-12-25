@@ -1,5 +1,6 @@
 //! Complete ICAO flight plan model, draft provenance (A-15), and external sync reconciliation (D-01..D-03).
 
+pub mod airways;
 pub mod ats_message;
 mod changes;
 pub mod cruise;
@@ -26,6 +27,7 @@ use crate::vehicle::{
     WakeTurbulenceCategory,
 };
 
+pub use airways::{AirwayPoints, no_airways};
 pub use ats_message::AtsFlightPlanMessage;
 pub use cruise::{PlannedCruise, WrittenCruise};
 pub use dc_frz_call::DcFrzCall;

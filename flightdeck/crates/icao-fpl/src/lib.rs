@@ -41,11 +41,12 @@ pub use lifecycle::{
     apply_lifecycle_action,
 };
 pub use mock::MockFilingService;
-pub use plan::standby::{ParsedAtcAmendment, parse_atc_amendment_clipboard};
+pub use plan::standby::{FiledFlight, ParsedAtcAmendment, read_atc_amendment};
 pub use plan::{
-    AlternateRoutePlan, DcFrzCall, DepartureSchedule, ExactPosition, FlightPlanRecord,
-    IcaoFlightPlan, PlanId, PlanNavExtensions, PlanSlotId, PlannedCruise, ProcedureIntent,
-    RouteSlotSpec, StandbyPlanSlot, StandbySlotSource, WaypointNavOverride, WrittenCruise,
+    AirwayPoints, AlternateRoutePlan, DcFrzCall, DepartureSchedule, ExactPosition,
+    FlightPlanRecord, IcaoFlightPlan, PlanId, PlanNavExtensions, PlanSlotId, PlannedCruise,
+    ProcedureIntent, RouteSlotSpec, StandbyPlanSlot, StandbySlotSource, WaypointNavOverride,
+    WrittenCruise, no_airways,
 };
 pub use policy::{DcFrzRoute, DcFrzUse, FaaFssPolicy, FilingPolicy};
 pub use protocol::{

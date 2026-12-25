@@ -28,6 +28,7 @@ pub use comparison::{
 pub use desk::{ClearanceDesk, ClearanceEvent, HeldClearance, PreviousClearance};
 pub use error::{ClearanceError, ClearanceValueError};
 pub use flight::{ClearanceFlight, PlanChange, PlanOutline};
+pub(crate) use message::feet_text;
 #[cfg(feature = "viewmodel")]
 pub(crate) use message::zulu_text;
 pub use message::{
@@ -35,6 +36,6 @@ pub use message::{
     ReleaseRestrictions, SidAssignment, SquawkCode,
 };
 pub use phase::{ClearancePhase, ExpiryReason, IneligibleReason};
-pub use route::{ElementChange, RouteElement};
+pub use route::{ElementChange, GrantedRoute, RouteElement};
 pub use standby::load_into_standby;
 pub use window::{RequestWindow, RequestWindowPolicy, WindowPosition};

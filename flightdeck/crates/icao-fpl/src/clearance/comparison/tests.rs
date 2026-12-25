@@ -7,14 +7,20 @@ use crate::clearance::{
     AltitudeComparison, ClearanceField, ClearanceLimit, DepartureClearance, ElementChange,
     FiledPlanComparison, InitialClimb, RouteElement, SidAssignment, SquawkCode,
 };
+use crate::plan::test_records::v29;
+use crate::plan::{AirwayPoints, no_airways};
 
 fn against_filed(clearance: DepartureClearance) -> FiledPlanComparison {
+    compared_with(clearance, &no_airways)
+}
+
+fn compared_with(clearance: DepartureClearance, airways: &AirwayPoints<'_>) -> FiledPlanComparison {
     offered_desk()
-        .apply(received(clearance), IN_WINDOW)
+        .apply(received(clearance), IN_WINDOW, airways)
         .unwrap()
         .held()
         .unwrap()
-        .against_filed_plan()
+        .against_filed_plan(airways)
 }
 
 /// `+ARD` added, `-DQO` removed, bare text unchanged.
@@ -86,6 +92,35 @@ fn an_assigned_procedure_is_shown_even_when_the_rest_is_as_filed() {
 }
 
 #[test]
+fn a_transition_on_a_filed_airway_joins_it_there() {
+    let clearance = |transition| DepartureClearance {
+        sid: portt4(Some(transition)),
+        ..as_filed(1)
+    };
+    let route = |transition| marked(&compared_with(clearance(transition), &v29).route);
+    assert_eq!(route("BLARE"), "-ENO +PORTT4 +BLARE V29 DQO");
+    assert_eq!(route("SWANN"), "+PORTT4 +SWANN ENO V29 DQO");
+}
+
+#[test]
+fn the_points_of_a_filed_airway_are_as_filed() {
+    let spelled = rerouted(1, "ENO BLARE SMYRA DQO");
+    let comparison = compared_with(spelled.clone(), &v29);
+    assert!(comparison.is_as_filed);
+    assert_eq!(marked(&comparison.route), "ENO BLARE SMYRA DQO");
+    assert!(!against_filed(spelled).is_as_filed);
+    assert!(!compared_with(rerouted(1, "ENO SMYRA DQO"), &v29).is_as_filed);
+}
+
+#[test]
+fn a_clearance_with_words_not_read_is_never_as_filed() {
+    let comparison = against_filed(rerouted(1, "ENO V29 DQO. HOLD EAST OF DQO"));
+    assert_eq!(marked(&comparison.route), "ENO V29 DQO");
+    assert_eq!(comparison.unread, ["HOLD EAST OF DQO"]);
+    assert!(!comparison.is_as_filed);
+}
+
+#[test]
 fn altitude_and_limit_differences_are_reported() {
     let mut clearance = as_filed(1);
     clearance.expect_altitude = None;
@@ -124,9 +159,9 @@ fn a_revision_lists_every_changed_element_with_both_texts() {
     newer.release.void_time_unix = Some(IN_WINDOW + 3600);
     newer.departure_frequency_khz = None;
     let desk = accepted_desk(as_filed(1))
-        .apply(received(newer), IN_WINDOW)
+        .after(received(newer), IN_WINDOW)
         .unwrap();
-    let diff = desk.held().unwrap().against_previous().unwrap();
+    let diff = desk.held().unwrap().against_previous(&no_airways).unwrap();
     assert_eq!((diff.from_revision, diff.to_revision), (1, 2));
     assert!(diff.was_acknowledged);
     assert!(diff.route_changed);
