@@ -146,6 +146,7 @@ fn no_outside_view_of_a_parked_aircraft_lies_underground() -> Result<(), AppSimE
     let mut flight = Flight::new()?;
     for vehicle in [
         FreeFlightVehicle::JsbsimWp3d,
+        FreeFlightVehicle::JsbsimLongitude,
         FreeFlightVehicle::JsbsimP38g,
         FreeFlightVehicle::JsbsimC172,
     ] {

@@ -55,7 +55,7 @@ impl FlightApp {
             return;
         }
         for pack_id in ready {
-            if matches!(pack_id.as_str(), "c172p" | "x500")
+            if matches!(pack_id.as_str(), "c172p" | "x500" | "longitude")
                 && let Err(err) = self.flight.liveries_mut().hydrate_runtime_pack(&pack_id)
             {
                 warn!(pack_id = %pack_id, error = %err, "hydrating lazy hangar pack failed");
@@ -230,6 +230,7 @@ impl FlightApp {
             HangarModel::C172p => "c172p",
             HangarModel::P38g => "p38g",
             HangarModel::Wp3d => "wp3d",
+            HangarModel::Longitude => "longitude",
             HangarModel::X500 => "x500",
             HangarModel::LunarLander => "lunar_lander",
             HangarModel::Raketa => "raketa",

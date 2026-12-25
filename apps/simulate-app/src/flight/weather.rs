@@ -54,6 +54,7 @@ impl Flight {
             StartupVehicle::C172p => Ok(FreeFlightVehicle::JsbsimC172p),
             StartupVehicle::P38g => Ok(FreeFlightVehicle::JsbsimP38g),
             StartupVehicle::Wp3d => Ok(FreeFlightVehicle::JsbsimWp3d),
+            StartupVehicle::Longitude => Ok(FreeFlightVehicle::JsbsimLongitude),
             StartupVehicle::X500 => Ok(FreeFlightVehicle::AviateX500Direct),
             StartupVehicle::Tu160 => self
                 .liveries
