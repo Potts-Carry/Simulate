@@ -22,6 +22,7 @@ fn look(aim: &Aim, air: &dyn AtmosphereField, surface: &dyn RadarSurface) -> Vec
     let scene = RfScene {
         air,
         surface,
+        emitters: &[],
         utc: utc(),
     };
     trace(&TailSpec::wp3d_tail(), scene, aim).unwrap()

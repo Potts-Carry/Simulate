@@ -66,6 +66,7 @@ fn turn(air: &WeatherWorld, position: Geodetic) -> WeatherRadar {
         let scene = RfScene {
             air,
             surface: &NoGround,
+            emitters: &[],
             utc: utc(),
         };
         radar.advance(&platform, scene).unwrap();

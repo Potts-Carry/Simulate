@@ -86,6 +86,7 @@ impl Flight {
             npc_fleet: crate::npc_fleet::NpcFleet::default(),
             weather,
             radio: super::radio_sets::RadioSets::default(),
+            transmitters: super::transmitters::Transmitters::default(),
             page: Some(feed),
             bay: super::avionics_bay::AvionicsBay::default(),
             systems: super::aircraft_systems::SystemsCrew::default(),

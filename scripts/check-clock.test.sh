@@ -10,7 +10,9 @@ trap 'rm -rf "$scratch"' EXIT
 clean_tree() {
     rm -rf "$scratch/tree"
     mkdir -p "$scratch/tree/crates/sim-spacetime/src" "$scratch/tree/crates/sim-scenario/src" \
-        "$scratch/tree/crates/sim-core/src" "$scratch/tree/apps/a/src/tests"
+        "$scratch/tree/crates/sim-core/src" "$scratch/tree/crates/sim-gnss/src" \
+        "$scratch/tree/apps/a/src/tests"
+    printf 'const EPOCH_UNIX_S: f64 = 0.0;\n' > "$scratch/tree/crates/sim-gnss/src/constellation.rs"
     printf 'pub fn utc_at() {}\nconst UNIX_EPOCH_MJD: f64 = 40_587.0;\n' \
         > "$scratch/tree/crates/sim-spacetime/src/epoch.rs"
     printf 'const fn table() -> f64 { 1.0 }\nconst START_UTC_S: f64 = 0.0;\n' \
@@ -44,4 +46,6 @@ expect_reject "epoch constant" sh -c "printf 'const LANDING_EPOCH_UNIX_S: f64 = 
 expect_reject "utc constant" sh -c "printf 'const ENTRY_UTC_S: f64 = 1.0;\n' >> '$app'"
 expect_reject "utc_at in another sim-core file" \
     sh -c "printf 'fn utc_at() {}\n' > '$scratch/tree/crates/sim-core/src/other.rs'"
+expect_reject "another epoch beside the GPS slot table" \
+    sh -c "printf 'const START_EPOCH_UNIX_S: f64 = 1.0;\n' >> '$scratch/tree/crates/sim-gnss/src/constellation.rs'"
 echo "check-clock tests passed"

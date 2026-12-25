@@ -32,17 +32,20 @@ impl Broadcast {
     /// The powers of the squitters at the antenna are those of report ATC-42: 57 dBm less
     /// 3 dB of cable, and the 18.5 dBW a slow and low aircraft may do with. The receiver
     /// hears -79 dBm, a middling class of airborne set. No source gives the figures of the
-    /// drones; theirs are 100 mW and an ordinary telephone.
+    /// drones; theirs are 100 mW and an ordinary telephone. The width of either receiver and
+    /// the lead over other transmitters are assumed.
     const fn budget(self) -> LinkBudget {
-        let (frequency_hz, radiated_dbm, weakest_dbm) = match self {
-            Self::SquitterLarge => (1.090e9, 54.0, -79.0),
-            Self::SquitterLight => (1.090e9, 48.5, -79.0),
-            Self::DroneIdentification => (2.440e9, 20.0, -95.0),
+        let (frequency_hz, bandwidth_hz, radiated_dbm, weakest_dbm) = match self {
+            Self::SquitterLarge => (1.090e9, 6.0e6, 54.0, -79.0),
+            Self::SquitterLight => (1.090e9, 6.0e6, 48.5, -79.0),
+            Self::DroneIdentification => (2.440e9, 2.0e6, 20.0, -95.0),
         };
         LinkBudget {
             frequency_hz,
             radiated_dbm,
             weakest_dbm,
+            bandwidth_hz,
+            lead_db: 10.0,
         }
     }
 

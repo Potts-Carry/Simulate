@@ -6,7 +6,7 @@ use sim_rf::{RadarSurface, RfError};
 use sim_spacetime::TICKS_PER_SECOND;
 
 use super::*;
-use crate::fixtures::{Broken, Rain, Unmapped, dry, from_home_m, home, utc};
+use crate::fixtures::{Broken, Rain, Unmapped, dry, from_home_m, home, in_the_east, utc};
 
 fn instant(seconds: f64) -> SimInstant {
     SimInstant::from_ticks_u128((seconds * TICKS_PER_SECOND as f64).round() as u128)
@@ -32,6 +32,7 @@ fn scene<'a>(
     RfScene {
         air,
         surface,
+        emitters: &[],
         utc: utc().advanced_by(seconds),
     }
 }
@@ -295,4 +296,40 @@ fn a_failure_keeps_the_radials_painted_before_it() {
     ));
     assert_eq!(radar.radials().count(), 4);
     assert_eq!(sweep(&mut radar, [1.0]), 9);
+}
+
+/// Radio networks of a watt at 5 GHz draw such lines on real weather radars. The set takes the
+/// wave for echo and corrects it for range, so it brightens by 6 dB with every doubling. The
+/// aircraft is low, with the mast in its beam.
+#[test]
+fn a_transmitter_draws_a_line_toward_itself() {
+    let mut radar = radar(1);
+    let air = dry();
+    let network = [in_the_east(radar.spec().set.frequency_hz, 30.0)];
+    for t in [0.0, 29.95] {
+        let scene = RfScene {
+            emitters: &network,
+            ..scene(&air, &Unmapped, t)
+        };
+        let low = RadarPlatform {
+            position: home(1_000.0),
+            ..still(t)
+        };
+        radar.advance(&low, scene).unwrap();
+    }
+    let lit = |bearing: f64| {
+        let gates = &radar.radial_toward(bearing).unwrap().gates_dbz;
+        gates.iter().flatten().count() as f64 / gates.len() as f64
+    };
+    assert_eq!(lit(90.0), 1.0);
+    for bearing in [0.0, 70.0, 110.0, 270.0] {
+        assert!(lit(bearing) < 0.1, "{} at {bearing}", lit(bearing));
+    }
+    let near = |out_m: f64| {
+        let gates = &radar.radial_toward(90.0).unwrap();
+        let mean = (-8..=8).map(|n| gates.dbz_at(out_m + 400.0 * f64::from(n)).unwrap());
+        mean.sum::<f32>() / 17.0
+    };
+    let brighter = near(30.0e3) - near(15.0e3);
+    assert!((brighter - 6.0).abs() < 1.5, "{brighter} dB");
 }

@@ -9,7 +9,8 @@
 use core::f64::consts::{PI, TAU};
 
 use glam::DVec3;
-use sim_rf::{GateNoise, GroundTrack, RfScene, from_db, two_way_response};
+use sim_geo::LocalFrame;
+use sim_rf::{Antenna, GateNoise, GroundTrack, RfScene, from_db, to_db, two_way_response};
 use sim_spacetime::{SimInstant, TickSpan};
 
 use crate::{RadarError, RadarPlatform};
@@ -95,7 +96,13 @@ impl RadioAltimeter {
     ) -> Result<(), RadarError> {
         platform.require_finite()?;
         let noise = GateNoise::of_radial(self.seed, platform.at.ticks_u128());
-        let heard = leading_edge(&self.spec, &echoes(&self.spec, platform, scene)?, noise);
+        let jamming_w = jamming_w(&self.spec, platform, scene)?;
+        let heard = leading_edge(
+            &self.spec,
+            &echoes(&self.spec, platform, scene)?,
+            noise,
+            jamming_w,
+        );
         let height_m = heard.map(|range_m| range_m - self.spec.zero_range_m);
         if let Some(height_m) = height_m.filter(|height| *height <= self.spec.max_height_m) {
             self.track = Some(Track {
@@ -206,9 +213,38 @@ impl Look<'_> {
     }
 }
 
+/// Power from other transmitters entering the altimeter's receiver, watts.
+fn jamming_w(
+    spec: &AltimeterSpec,
+    platform: &RadarPlatform,
+    scene: RfScene<'_>,
+) -> Result<f64, RadarError> {
+    if scene.emitters.is_empty() {
+        return Ok(0.0);
+    }
+    let axis = LocalFrame::at(&platform.position).ned_to_ecef() * platform.ned(DVec3::Z);
+    let peak_gain_db = spec.antenna_gain_dbi - spec.cable_loss_db;
+    let received_mw = scene.interference_mw(
+        &Antenna::Aloft(platform.position),
+        &spec.band(),
+        spec.sensitivity_dbm,
+        peak_gain_db,
+        |toward| {
+            let off_deg = libm::acos(toward.dot(axis).clamp(-1.0, 1.0)).to_degrees();
+            0.5 * to_db(two_way_response(off_deg, spec.beamwidth_deg, 1.0e-3)) + peak_gain_db
+        },
+    )?;
+    Ok(1.0e-3 * received_mw)
+}
+
 /// The nearest range at which the echoes within one pulse reach the receiver's threshold.
-fn leading_edge(spec: &AltimeterSpec, echoes: &[Echo], noise: GateNoise) -> Option<f64> {
-    let threshold_w = from_db(spec.sensitivity_dbm - 30.0);
+fn leading_edge(
+    spec: &AltimeterSpec,
+    echoes: &[Echo],
+    noise: GateNoise,
+    jamming_w: f64,
+) -> Option<f64> {
+    let threshold_w = from_db(spec.sensitivity_dbm - 30.0) + jamming_w;
     let faded = noise.speckle(0, LOOKS);
     echoes.iter().find_map(|first| {
         let near_m = first.near_m;

@@ -27,6 +27,7 @@ struct FlightDeckKitTests {
         airacCode: String,
         validMidUtc: Date,
         pre28dValid56dUtc: Date,
+        after28dUtc: Date,
         allExpiredUtc: Date
     )? {
         guard let nasr = store.installedPacks.first(where: { $0.authority == .faaNasrWaypoints }) else {
@@ -53,7 +54,8 @@ struct FlightDeckKitTests {
             pre28dValid56d = nasr.effectiveUntilUtc.addingTimeInterval(14 * 86_400)
             allExpired = nasr.effectiveUntilUtc.addingTimeInterval(35 * 86_400)
         }
-        return (nasr.airacCode, validMid, pre28dValid56d, allExpired)
+        let after28d = nasr.effectiveUntilUtc.addingTimeInterval(86_400)
+        return (nasr.airacCode, validMid, pre28dValid56d, after28d, allExpired)
     }
 
     private static func makeActiveCycleStore(tempDir: URL) -> AeroDataPackStore {
@@ -608,11 +610,11 @@ struct FlightDeckKitTests {
         #expect(controller.pinPlateToMap(unbackedDesc, procedure: kispProc) == nil)
         #expect(controller.platePinProblem == .notDownloaded)
 
-        // 5. Advancing past 28-day AIRAC 2612 expiry (`2026-12-25T12:00:00Z`) suppresses `dtpp` & clears pinned map plate!
+        // 5. After the end of the 28-day cycle no d-TPP plate is used and the pinned one is cleared.
         _ = controller.pinPlateToMap(r22Plate)
         #expect(controller.pinnedMapPlate != nil)
-        let post28d = try #require(AiracCycleGrid.parseIso8601Utc("2026-12-25T12:00:00Z"))
-        store.setReferenceUtcOverride(post28d)
+        let dates = try #require(Self.bundledCycleDates(in: store))
+        store.setReferenceUtcOverride(dates.after28dUtc)
         _ = controller.stepFrame(nowMs: 1_000)
         #expect(!controller.isDtppUsable)
         #expect(controller.pinnedMapPlate == nil)
@@ -1742,9 +1744,8 @@ struct FlightDeckKitTests {
         #expect(picked.kind == .airport)
         #expect(!picked.runways.isEmpty)
 
-        // Advance past AIRAC 2612 expiration -> Rust navdata must fail closed everywhere.
-        let postExpiry = try #require(AiracCycleGrid.parseIso8601Utc("2026-12-25T12:00:00Z"))
-        store.setReferenceUtcOverride(postExpiry)
+        // After the end of the cycle Rust navdata must fail closed everywhere.
+        store.setReferenceUtcOverride(dates.after28dUtc)
         let expiredGeo = controller.aeroPointsGeoJson(
             minLat: 40.3,
             minLon: -75.0,
@@ -1992,7 +1993,7 @@ struct FlightDeckKitTests {
         #expect(afterRegionPack.filePath == secPack.filePath)
 
         // 3. Re-creating AeroDataPackStore from disk preserves downloaded cycles & prefetched 2026-12-24 rollover.
-        let reloadedStore = AeroDataPackStore(storeDirectory: storeDir)
+        let reloadedStore = AeroDataPackStore(storeDirectory: storeDir, referenceUtcOverride: evalUtc)
         let reloadedSec = try #require(reloadedStore.validity(for: .faaVfrSectional, at: evalUtc).activePack)
         #expect(!reloadedSec.isBundledSeed)
         #expect(reloadedSec.effectiveDate == "2026-10-29")
@@ -2069,7 +2070,7 @@ struct FlightDeckKitTests {
 
     private static func resolveOrSynthesizeSectionalPackSet(
         basePacks: ResolvedAeroPackSet,
-        referenceDates: (airacCode: String, validMidUtc: Date, pre28dValid56dUtc: Date, allExpiredUtc: Date),
+        referenceDates: (airacCode: String, validMidUtc: Date, pre28dValid56dUtc: Date, after28dUtc: Date, allExpiredUtc: Date),
         directory: URL
     ) throws -> (packs: ResolvedAeroPackSet, secPack: InstalledAeroPack, tier1Coord: String) {
         if let realSec = basePacks.vfrSectional {
@@ -2339,8 +2340,7 @@ struct FlightDeckKitTests {
         #expect(centerAlpha == 0)
 
         // Past CIFP cycle expiry -> enroute airways must fail closed.
-        let expiredUtc = try #require(AiracCycleGrid.parseIso8601Utc("2026-12-25T12:00:00Z"))
-        store.setReferenceUtcOverride(expiredUtc)
+        store.setReferenceUtcOverride(dates.after28dUtc)
         let expiredAirways = controller.enrouteAirwaysGeoJson(
             minLat: 40.0,
             minLon: -75.5,

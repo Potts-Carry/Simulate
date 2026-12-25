@@ -109,7 +109,8 @@ fn frames_of_any_length_and_a_rewind_read_the_same() {
 fn a_type_without_the_instrument_carries_no_altimeter() {
     let flight = Flight::new().expect("flight");
     assert_eq!(flight.free_vehicle(), Some(FreeFlightVehicle::JsbsimC172));
-    assert_eq!(flight.radio, RadioSets::default());
+    assert!(flight.radio.storm.is_none());
+    assert!(flight.radio.altimeter.is_none());
 }
 
 #[test]
