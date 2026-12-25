@@ -457,15 +457,18 @@ struct PadProcedurePickerCard: View {
             notice = .caution("\(procedure.humanTitle) has no points to add with these choices.")
             return
         }
-        let added = "Added \(procedure.humanTitle) at \(procedure.airportIdent), \(PadRouteWords.points(count))."
+        let missing = controller.activeCifpDatabase?.assemble(procedure, with: choice).missingPointsNote
+        let points = "Added \(procedure.humanTitle) at \(procedure.airportIdent), \(PadRouteWords.points(count))."
+        let added = [points, missing].compactMap { $0 }.joined(separator: " ")
+        let status: PadStatus = missing == nil ? .good : .caution
         var chartOnMap: PinnedMapPlate?
         if pinsChart, let chart, chart.supportsMapOverlay {
             chartOnMap = pinned(chart, of: procedure)
             notice = chartOnMap == nil
                 ? .caution("\(added) \(controller.platePinProblem?.words ?? "Its chart cannot be placed on the map.")")
-                : .good("\(added) Its chart is on the map.")
+                : PadRouteNotice(status: status, text: "\(added) Its chart is on the map.")
         } else {
-            notice = .good(added)
+            notice = PadRouteNotice(status: status, text: added)
         }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             openRow = nil

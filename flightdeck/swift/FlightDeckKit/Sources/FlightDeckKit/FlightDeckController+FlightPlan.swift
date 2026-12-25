@@ -399,7 +399,8 @@ extension FlightDeckController {
         let missing = FlightPlanRustBridge.describeUnresolved(reading.unresolved)
         guard !reading.waypoints.isEmpty else { return "The flight plan has not changed. \(missing)" }
         let loaded = "Route \(words.joined(separator: " → ")) loaded"
-        return missing.isEmpty ? loaded : "\(loaded). \(missing)"
+        let more = [missing, reading.missingPointsNote ?? ""].filter { !$0.isEmpty }
+        return more.isEmpty ? loaded : "\(loaded). \(more.joined(separator: " "))"
     }
 
     // MARK: - CIFP Terminal Procedures (`SID` / `STAR` / `Approach`)

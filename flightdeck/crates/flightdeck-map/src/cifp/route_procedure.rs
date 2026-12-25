@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::flight_plan::{FlightPlanWaypoint, WaypointKind, remove_arrival, remove_departure};
 
-use super::assemble::apply_partial_slices;
-use super::models::{AssembleProcedureRequest, CifpProcedureSummary, CifpTransitionSummary};
+use super::models::{CifpProcedureSummary, CifpTransitionSummary};
 use super::parser::CifpDatabase;
+use super::procedure_points::{ProcedurePoint, cut, missing_note, waypoints};
 use super::splice::{join_arrival, join_departure};
 
 /// Procedure family of a departure.
@@ -52,6 +52,8 @@ pub struct RouteProcedure {
     pub words_used: usize,
     /// Badge of the next point when radar vectors lead there from the departure.
     pub next_point_tag: Option<String>,
+    /// Which points of the procedure have no position and so are not in the route, in words.
+    pub missing_points_note: Option<String>,
 }
 
 impl CifpDatabase {
@@ -99,7 +101,9 @@ impl CifpDatabase {
                 && self.lookup_airway(name).is_some()
         });
         let next = next.filter(|_| airway.is_none());
-        let legs = self.legs_meeting(&procedure, next.as_deref());
+        let points = self.points_meeting(&procedure, next.as_deref());
+        let missing_points_note = missing_note(&points, &procedure.short_badge);
+        let legs = waypoints(points);
         if next.is_none() && (legs.is_empty() || has_transitions(&procedure)) {
             return None;
         }
@@ -130,6 +134,7 @@ impl CifpDatabase {
             title: badge,
             words_used,
             next_point_tag,
+            missing_points_note,
         })
     }
 
@@ -162,7 +167,9 @@ impl CifpDatabase {
         };
 
         let previous = start.checked_sub(1).and_then(|i| route.get(i));
-        let legs = self.legs_meeting(&procedure, previous.map(|w| w.ident.as_str()));
+        let points = self.points_meeting(&procedure, previous.map(|w| w.ident.as_str()));
+        let missing_points_note = missing_note(&points, &procedure.short_badge);
+        let legs = waypoints(points);
         if legs.is_empty() {
             return None;
         }
@@ -172,6 +179,7 @@ impl CifpDatabase {
             title: procedure.short_badge,
             words_used: 0,
             next_point_tag: None,
+            missing_points_note,
         })
     }
 
@@ -183,23 +191,23 @@ impl CifpDatabase {
 
     /// The points of a departure up to `point`, or of an arrival from there on. All of them when the
     /// procedure does not have that point.
-    fn legs_meeting(
+    fn points_meeting(
         &self,
         procedure: &CifpProcedureSummary,
         point: Option<&str>,
-    ) -> Vec<FlightPlanWaypoint> {
+    ) -> Vec<ProcedurePoint> {
         let transition = point.and_then(|p| self.transition_through(procedure, p));
-        let mut legs = self.assembled_legs(procedure, None, transition);
-        if legs.is_empty() && !has_transitions(procedure) {
-            legs = self.legs_of_every_runway(procedure);
+        let (_, mut points) = self.procedure_points(procedure, None, transition.as_deref(), false);
+        if points.is_empty() && !has_transitions(procedure) {
+            points = self.points_of_every_runway(procedure);
         }
         let (entry, exit) = if procedure.kind == SID {
             (None, point)
         } else {
             (point, None)
         };
-        apply_partial_slices(&mut legs, entry, exit);
-        legs
+        cut(&mut points, entry, exit);
+        points
     }
 
     /// The transition that it takes to pass `point`, if it takes one.
@@ -227,46 +235,28 @@ impl CifpDatabase {
 
     /// What the parts for all runways share, next to the airways. The route text does not say which
     /// runway is in use.
-    fn legs_of_every_runway(&self, procedure: &CifpProcedureSummary) -> Vec<FlightPlanWaypoint> {
+    fn points_of_every_runway(&self, procedure: &CifpProcedureSummary) -> Vec<ProcedurePoint> {
         let mut runways = procedure
             .transitions
             .iter()
             .filter(|t| t.phase == RUNWAY)
-            .map(|t| self.assembled_legs(procedure, Some(t.ident.clone()), None));
+            .map(|t| {
+                self.procedure_points(procedure, Some(&t.ident), None, false)
+                    .1
+            });
         let mut shared = runways.next().unwrap_or_default();
-        for legs in runways {
-            let is_same = |(a, b): &(&FlightPlanWaypoint, &FlightPlanWaypoint)| a.ident == b.ident;
+        for points in runways {
+            let is_same = |(a, b): &(&ProcedurePoint, &ProcedurePoint)| a.ident() == b.ident();
             if procedure.kind == SID {
-                let same = shared.iter().rev().zip(legs.iter().rev());
+                let same = shared.iter().rev().zip(points.iter().rev());
                 let count = same.take_while(is_same).count();
                 shared.drain(..shared.len().saturating_sub(count));
             } else {
-                let count = shared.iter().zip(&legs).take_while(is_same).count();
+                let count = shared.iter().zip(&points).take_while(is_same).count();
                 shared.truncate(count);
             }
         }
         shared
-    }
-
-    fn assembled_legs(
-        &self,
-        procedure: &CifpProcedureSummary,
-        runway: Option<String>,
-        transition: Option<String>,
-    ) -> Vec<FlightPlanWaypoint> {
-        self.assemble_procedure(&AssembleProcedureRequest {
-            airport_ident: procedure.airport_ident.clone(),
-            kind: procedure.kind,
-            procedure_ident: procedure.procedure_ident.clone(),
-            runway_transition_ident: runway,
-            enroute_or_feeder_transition_ident: transition,
-            is_vectors_to_final: false,
-            partial_start_fix_ident: None,
-            partial_exit_fix_ident: None,
-            include_missed_approach: false,
-        })
-        .map(|assembled| assembled.waypoints)
-        .unwrap_or_default()
     }
 }
 

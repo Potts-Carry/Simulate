@@ -239,6 +239,25 @@ fn a_route_is_read_along_its_arrival() {
     assert_eq!(arrival["waypoints"].as_array().map(Vec::len), Some(3));
     assert_eq!(arrival["unresolved"], json!([]));
 
+    assert_eq!(arrival["missingPointsNote"], Value::Null);
+
+    // The fifth byte behind the name says whether the point has a position.
+    let mut holed = data.clone();
+    let runway = holed.windows(8).position(|w| w == pad8("RW22L")).unwrap();
+    holed[runway + 12] = 0;
+    let holed = unsafe { flightdeck_cifp_open_bytes(holed.as_ptr(), holed.len()) };
+    assert!(!holed.is_null());
+    let note = "STAR ARDEN4 goes through RW22L, which has no position in the navigation data. The \
+                route leaves it out.";
+    assert_eq!(read(holed, "ARDEN4")["missingPointsNote"], note);
+    let request = json!({ "airportIdent": "KEWR", "kind": 1, "procedureIdent": "ARDEN4" });
+    let request = cstr(&request.to_string());
+    let reply = unsafe { flightdeck_cifp_assemble_procedure_json(holed, request.as_ptr()) };
+    let assembled: Value = serde_json::from_str(&unsafe { take_utf8_and_free(reply) }).unwrap();
+    assert_eq!(assembled["missingPointsNote"], note);
+    assert_eq!(assembled["waypoints"].as_array().map(Vec::len), Some(1));
+    unsafe { flightdeck_cifp_free(holed) };
+
     let alone = read(ptr::null(), "ARDEN4");
     assert_eq!(alone["waypoints"].as_array().map(Vec::len), Some(1));
     let unread = json!({

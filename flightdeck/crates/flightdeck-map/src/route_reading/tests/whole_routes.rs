@@ -5,7 +5,7 @@ use crate::flight_plan::{
 };
 use icao_fpl::exchange::ExchangeWaypoint;
 
-use super::fixture::{idents, read, state_of, written};
+use super::fixture::{idents, plan, read, state_of, written};
 use super::{RouteText, words};
 use crate::route_reading::RouteReading;
 
@@ -128,4 +128,34 @@ fn a_listed_name_that_no_flight_plan_can_have_is_not_looked_up() {
     ]);
     assert_eq!(idents(&reading.waypoints), "KQQA KQQB");
     assert_eq!(reading.unresolved, ["13TDE180020"]);
+}
+
+#[test]
+fn a_procedure_says_which_of_its_points_have_no_position() {
+    let typed_into = |route: &str| {
+        read(RouteText::Typed {
+            words: words("HOLED1"),
+            route: whole(route).waypoints,
+            place: 1,
+            departure: None,
+        })
+    };
+    for reading in [
+        whole("KQQA HOLED1 GATE SBJ KQQB"),
+        plan("KQQA | HOLED1 GATE SBJ | KQQB"),
+        typed_into("KQQA GATE SBJ KQQB"),
+    ] {
+        assert_eq!(idents(&reading.waypoints), "KQQA CLIMB GATE SBJ KQQB");
+        // Every word was read, so there is none to look at.
+        assert!(reading.unresolved.is_empty(), "{:?}", reading.unresolved);
+        assert_eq!(
+            reading.missing_points_note.as_deref(),
+            Some(
+                "SID HOLED1 goes through LOST, which has no position in the navigation data. The \
+                 route leaves it out."
+            )
+        );
+    }
+    let complete = whole("KQQA GOING2 GATE SBJ KQQB");
+    assert_eq!(complete.missing_points_note, None);
 }

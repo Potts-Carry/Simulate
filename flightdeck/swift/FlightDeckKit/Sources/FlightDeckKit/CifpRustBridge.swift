@@ -153,6 +153,7 @@ public enum CifpRustBridge {
         let vtfFafLatDeg: Double?
         let vtfFafLonDeg: Double?
         let vtfInboundCourseTrueDeg: Double?
+        let missingPointsNote: String?
     }
 
     private struct SpliceRequestDto: Encodable {
@@ -330,7 +331,8 @@ public enum CifpRustBridge {
             vtfFafIdent: dto.vtfFafIdent,
             vtfFafLatDeg: dto.vtfFafLatDeg,
             vtfFafLonDeg: dto.vtfFafLonDeg,
-            vtfInboundCourseTrueDeg: dto.vtfInboundCourseTrueDeg
+            vtfInboundCourseTrueDeg: dto.vtfInboundCourseTrueDeg,
+            missingPointsNote: dto.missingPointsNote
         )
     }
 
@@ -378,7 +380,8 @@ public enum CifpRustBridge {
             vtfFafIdent: nil,
             vtfFafLatDeg: nil,
             vtfFafLonDeg: nil,
-            vtfInboundCourseTrueDeg: nil
+            vtfInboundCourseTrueDeg: nil,
+            missingPointsNote: nil
         )
     }
 
