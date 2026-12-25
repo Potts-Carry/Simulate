@@ -417,24 +417,16 @@ extension FlightDeckController {
         let base = waypoints(for: slot)
         let place = index.flatMap { base.indices.contains($0) ? $0 : nil } ?? base.count
         let isAlternate = slot == .alternate1 || slot == .alternate2
-        let result = resolveRouteTokensInternal(
-            tokens,
-            from: .typed,
-            onto: Array(base[..<place]),
-            departureHint: isAlternate ? authoritativePlanRecord?.plan.destination?.icaoString : nil,
-            destinationHint: Self.destination(of: base[place...])
+        let result = insertRouteTokens(
+            tokens, into: base, at: place,
+            departureHint: isAlternate ? authoritativePlanRecord?.plan.destination?.icaoString : nil
         )
-        mutateSlot(slot, waypoints: result.updated + base[place...])
+        mutateSlot(slot, waypoints: result.route)
         if slot == .standby {
             standbyUnresolvedTokens = result.unresolved
         } else if slot == .active {
             activeRouteUnresolvedTokens = result.unresolved
         }
-    }
-
-    /// Where a route with these points at its end goes.
-    static func destination(of points: ArraySlice<FlightPlanWaypoint>) -> String? {
-        points.last { $0.kind == .airport }?.ident
     }
 
     /// Stages a diversion to `alternate1` or `alternate2` into `standby` without overwriting the active plan.

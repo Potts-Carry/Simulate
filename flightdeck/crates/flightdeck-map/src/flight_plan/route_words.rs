@@ -76,9 +76,17 @@ pub fn describe_unresolved_words(words: &[String]) -> String {
         .iter()
         .map(String::as_str)
         .partition(|word| holds_grid_reference(word));
+    let (open, missing): (Vec<&str>, Vec<&str>) = missing
+        .into_iter()
+        .partition(|word| is_procedure_name(word));
     let mut sentences = Vec::new();
     if !missing.is_empty() {
         sentences.push(format!("Not found: {}.", missing.join(", ")));
+    }
+    for name in open {
+        sentences.push(format!(
+            "{name} does not fit the route yet. A departure needs the point after it, and an arrival the point before it and the destination."
+        ));
     }
     if !grid.is_empty() {
         let (names, are) = match grid.as_slice() {
@@ -90,6 +98,14 @@ pub fn describe_unresolved_words(words: &[String]) -> String {
         ));
     }
     sentences.join(" ")
+}
+
+/// Whether a word is formed like the name of a departure or an arrival (`TRUKN2`, `TEB4`).
+fn is_procedure_name(word: &str) -> bool {
+    word.strip_suffix(|c: char| c.is_ascii_digit())
+        .is_some_and(|name| {
+            (3..=5).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_uppercase())
+        })
 }
 
 /// Whether a word is a cruising speed and level with nothing before them (`N0110A045`, `M082F350`).

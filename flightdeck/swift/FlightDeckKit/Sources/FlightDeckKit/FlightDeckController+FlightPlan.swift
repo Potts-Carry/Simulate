@@ -387,22 +387,43 @@ extension FlightDeckController {
     /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
     /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
     /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
-    ///
-    /// `rest` is the part of the route that comes after the tokens. It tells the destination, to which
-    /// an arrival belongs.
     public func appendRouteTokensWithCifp(
         _ rawTokens: [String],
         from source: RouteTextSource = .typed,
-        onto existing: [FlightPlanWaypoint],
-        before rest: ArraySlice<FlightPlanWaypoint> = []
+        onto existing: [FlightPlanWaypoint]
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
         resolveRouteTokensInternal(
             rawTokens,
             from: source,
             onto: existing,
             departureHint: nil,
-            destinationHint: Self.destination(of: rest)
+            destinationHint: nil
         )
+    }
+
+    /// Reads typed `tokens` into `route` at `place`. A departure or an arrival that is typed alone goes
+    /// to its own airport, wherever the cursor is.
+    public func insertRouteTokens(
+        _ tokens: [String],
+        into route: [FlightPlanWaypoint],
+        at place: Int,
+        departureHint: String? = nil
+    ) -> (route: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
+        if tokens.count == 1, place < route.count, let word = tokens.first,
+           let followed = activeCifpDatabase?.followRouteProcedure(
+               word, after: route, nextWords: [], departure: departureHint, destination: nil
+           ) {
+            return (followed.waypoints.map { $0.toSwift() }, [], "Expanded \(followed.title)")
+        }
+        let rest = route[place...]
+        let read = resolveRouteTokensInternal(
+            tokens,
+            from: .typed,
+            onto: Array(route[..<place]),
+            departureHint: departureHint,
+            destinationHint: rest.last { $0.kind == .airport }?.ident
+        )
+        return (read.updated + rest, read.unresolved, read.expandedNote)
     }
 
     internal func resolveSingleWaypointToken(

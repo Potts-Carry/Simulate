@@ -220,6 +220,32 @@ fn radar_vectors_lead_from_a_departure_to_the_next_point() {
 }
 
 #[test]
+fn a_departure_waits_for_the_point_where_it_ends() {
+    assert_eq!(follow("KAAA", "BASIC2"), None);
+    assert_eq!(follow("KAAA", "RADAR3"), None);
+    assert_eq!(followed("KAAA", "ALLRW1").0, "KAAA TWO END");
+}
+
+#[test]
+fn radar_vectors_lead_to_the_next_point_of_a_complete_route() {
+    for (word, idents_after) in [
+        ("RADAR3", "KAAA WEST KBBB"),
+        ("BASIC2", "KAAA CLIMB MID GATE ELSE KBBB"),
+    ] {
+        let next = if word == "RADAR3" { "WEST" } else { "ELSE" };
+        let route = follow(&format!("KAAA {next} KBBB"), word)
+            .unwrap()
+            .waypoints;
+        assert_eq!(idents(&route), idents_after);
+        let point = route.iter().find(|w| w.ident == next).unwrap();
+        assert_eq!(point.airway_or_procedure_tag, format!("SID {word}"));
+        assert!(point.joins_procedure);
+    }
+    let direct = follow("KAAA KBBB", "RADAR3").unwrap().waypoints;
+    assert_eq!(direct[1].airway_or_procedure_tag, "");
+}
+
+#[test]
 fn an_arrival_begins_at_the_point_before_it() {
     for (before, route) in [
         ("KAAA EAST", "KAAA EAST HALFE MEET DOWN LAST"),

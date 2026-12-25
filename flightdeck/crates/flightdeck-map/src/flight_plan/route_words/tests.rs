@@ -115,6 +115,11 @@ fn unresolved_words_say_what_to_do_about_a_grid_reference() {
         describe_unresolved_words(&words(&["XYZZY", "BAL180020"])),
         "Not found: XYZZY, BAL180020."
     );
+    let open = describe_unresolved_words(&words(&["XYZZY", "TRUKN2", "V3", "BAL18002"]));
+    assert!(
+        open.starts_with("Not found: XYZZY, V3, BAL18002. TRUKN2 does not fit the route yet."),
+        "{open}"
+    );
     let both = describe_unresolved_words(&words(&["XYZZY", "13TDE180020"]));
     assert!(
         both.starts_with("Not found: XYZZY. 13TDE180020 is an MGRS reference"),
