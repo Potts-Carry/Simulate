@@ -340,3 +340,46 @@ fn udp_endpoint_drops_a_stale_reply_and_keeps_the_fresh_one() {
         ms(300).duration_since(ms(0)).ticks()
     );
 }
+
+/// An endpoint whose peer has not opened its port yet, and that port.
+#[cfg(not(target_arch = "wasm32"))]
+fn udp_before_its_peer() -> (MavlinkHilUdpEndpoint, std::net::SocketAddr) {
+    let (ep, fc) = udp_pair(MavlinkHilConfig::default());
+    let port = fc.local_addr().unwrap();
+    drop(fc);
+    (ep, port)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn udp_endpoint_goes_on_until_its_peer_listens() {
+    use sim_core::ExternalEndpoint;
+    let (mut ep, port) = udp_before_its_peer();
+    let stim = sample_stimulus();
+    for _ in 0..3 {
+        ep.post(SimInstant::START, &stim).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(ep.try_receive().unwrap().is_none());
+    }
+    let fc = std::net::UdpSocket::bind(port).unwrap();
+    fc.connect(ep.local_addr().unwrap()).unwrap();
+    send_controls(&fc, 4_000, 0.6);
+    assert!(receive_blocking(&mut ep).is_some());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn blocking_udp_exchange_waits_for_a_peer_that_listens_later() {
+    use sim_core::ExternalEndpoint;
+    let (mut ep, port) = udp_before_its_peer();
+    let sim = ep.local_addr().unwrap();
+    let peer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let fc = std::net::UdpSocket::bind(port).unwrap();
+        fc.connect(sim).unwrap();
+        send_controls(&fc, 4_000, 0.6);
+    });
+    let got = ep.exchange_blocking(SimInstant::START, &sample_stimulus());
+    peer.join().unwrap();
+    assert_eq!(got.unwrap().time_usec, 4_000);
+}
