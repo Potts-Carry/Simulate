@@ -56,8 +56,8 @@ def propeller():
             piece.frame, piece.turns = shaft_frame(turn), (1, 0, 0)
         out += [part, cuff]
     # Above 330 rpm the simulator hides the solid blades, and its blur shader draws three blades only on a prim
-    # whose path contains "P38". Without this name the propeller would vanish in flight.
-    disc = Part("Propeller/DiscAsP38ThreeBlade", "propeller_disc", "Blade")
+    # whose path contains "3Blade".
+    disc = Part("Propeller/Disc3Blade", "propeller_disc", "Blade")
     around = [2 * math.pi * (k % 96) / 96 for k in range(97)]
     disc.grid([[(r * math.sin(a), HUB[1], r * math.cos(a)) for a in around] for r in (0.0001, RADIUS)], True)
     disc.uv = lambda p: (p[2] / RADIUS, -p[0] / RADIUS)  # the first blade stands up at rest and its angle grows backwards
