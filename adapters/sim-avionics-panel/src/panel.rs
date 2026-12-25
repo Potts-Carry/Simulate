@@ -5,7 +5,7 @@ use std::any::Any;
 use sim_avionics_bay::InstalledAvionics;
 use sim_render::OverlayQuad;
 
-use crate::{CockpitScreen, Finger, PanelFrame};
+use crate::{CockpitScreen, Finger, PanelFrame, ScreenTouch};
 
 /// The panel of one maker's avionics. It draws into textures of its own, which the app lays
 /// over the outside view in place of its docked instruments, and it works the avionics as
@@ -41,6 +41,22 @@ pub trait AvionicsPanel: Any {
     /// Follows `finger`, and does what it asks of the `avionics`. Returns whether the finger
     /// is on the panel or was put down there.
     fn touch(&mut self, avionics: &mut dyn InstalledAvionics, finger: Finger) -> bool;
+
+    /// Follows a finger on a screen of the drawn flight deck, and does what it asks of the
+    /// `avionics`. Returns whether the screen takes the finger as it is put down: only then is
+    /// the panel told where it goes and that it is lifted. A finger no screen takes is left to
+    /// the rest of the cockpit. What is returned for the other phases does not matter.
+    ///
+    /// Every finger that was taken ends with [`FingerPhase::Up`](crate::FingerPhase::Up) or
+    /// [`FingerPhase::Cancel`](crate::FingerPhase::Cancel), unless the avionics are switched
+    /// off or exchanged under it.
+    fn touch_screen(
+        &mut self,
+        _avionics: &mut dyn InstalledAvionics,
+        _touch: ScreenTouch<'_>,
+    ) -> bool {
+        false
+    }
 
     /// Turns the knob at the window's pixel `at_px` by `notches`, clockwise positive.
     /// Returns whether the panel is there.

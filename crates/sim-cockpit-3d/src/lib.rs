@@ -24,6 +24,7 @@
 
 mod error;
 mod geometry;
+mod glass;
 mod hands;
 mod pick;
 mod pose;
@@ -39,6 +40,7 @@ pub const CONTROLS_ASSET_PATH: &str = "cockpit/controls.json";
 
 pub use error::Cockpit3dError;
 pub use geometry::CockpitScene;
+pub use glass::{Glass, GlassHit};
 pub use hands::{PointerEvent, PointerSession};
 pub use pick::{HitTarget, PickHit, Ray};
 pub use pose::PoseBuffer;

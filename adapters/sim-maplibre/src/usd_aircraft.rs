@@ -301,7 +301,14 @@ impl UsdAircraftAsset {
     pub fn live_screens(&self) -> impl Iterator<Item = (&str, [u32; 2])> {
         self.live_screens
             .iter()
-            .map(|(name, size)| (name.as_str(), *size))
+            .map(|(name, screen)| (name.as_str(), screen.size))
+    }
+
+    /// The top left, top right and bottom left corner of the picture on the live screen
+    /// `name`, aircraft frame.
+    #[must_use]
+    pub fn live_screen_frame(&self, name: &str) -> Option<[DVec3; 3]> {
+        self.live_screens.get(name).map(|screen| screen.corners)
     }
 
     /// The corners of the faces that make up the live screen `name`, aircraft frame.

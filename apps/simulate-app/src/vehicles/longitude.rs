@@ -88,6 +88,12 @@ mod tests {
                 "{screen} is not noted at {size}"
             );
             assert!(faces.contains_key(screen));
+            let [origin, right, down] = asset.live_screen_frame(screen).unwrap();
+            assert!(right.x > origin.x, "{screen} is mirrored");
+            for corner in [origin, right, down, right + down - origin] {
+                let mut faces = asset.live_screen_corners(screen);
+                assert!(faces.any(|at| at.distance(corner) < 1e-4), "{screen}");
+            }
         }
         assert_eq!(faces["pfd_left"], 2);
         assert_eq!(faces["gtc_pedestal_left"], 1);

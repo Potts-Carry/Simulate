@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use glam::DVec3;
+use sim_cockpit_3d::Glass;
 use sim_core::SimInstant;
 use sim_scenario::OperatorViewportMode;
 use tracing::warn;
@@ -221,6 +222,26 @@ impl MapLibreRig {
                 name: name.to_owned(),
                 size_px,
             })
+            .collect()
+    }
+
+    /// The same screens, each with its glass in the aircraft frame of the drawn model.
+    pub(crate) fn screen_glasses(&self) -> Vec<(ScreenPlace, Glass)> {
+        let Some(asset) = self.truth.active_ownship_asset() else {
+            return Vec::new();
+        };
+        let glass_of = |name: &str| {
+            let [top_left, top_right, bottom_left] = asset.live_screen_frame(name)?;
+            Some(Glass {
+                top_left,
+                top_right,
+                bottom_left,
+            })
+        };
+        let places = self.screen_places().into_iter();
+        places
+            .filter_map(|place| Some((glass_of(&place.name)?, place)))
+            .map(|(glass, place)| (place, glass))
             .collect()
     }
 
