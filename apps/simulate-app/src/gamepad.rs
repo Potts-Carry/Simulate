@@ -5,6 +5,8 @@ use tracing::{info, warn};
 use crate::controls::{ControlPreset, ControlScheme, PadButton};
 use crate::esc_menu::MenuInput;
 
+mod numbered;
+
 /// Discrete flight/camera button actions emitted by the gamepad while the hub is closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PadAction {
@@ -178,7 +180,7 @@ fn pad_info(gilrs: &Gilrs, id: GamepadId) -> (Option<u16>, Option<u16>, bool) {
     (
         pad.vendor_id(),
         pad.product_id(),
-        !matches!(pad.mapping_source(), MappingSource::None),
+        layout(gilrs, id) == Layout::Standard,
     )
 }
 
@@ -230,8 +232,12 @@ pub const fn menu_input(button: Button, menu_open: bool) -> Option<MenuInput> {
 }
 
 fn layout(gilrs: &Gilrs, id: GamepadId) -> Layout {
-    match gilrs.gamepad(id).mapping_source() {
+    let pad = gilrs.gamepad(id);
+    match pad.mapping_source() {
         MappingSource::None => Layout::NonStandard,
+        MappingSource::Driver if numbered::is_numbered(pad.uuid(), cfg!(windows)) => {
+            Layout::NonStandard
+        }
         MappingSource::SdlMappings | MappingSource::Driver => Layout::Standard,
     }
 }
@@ -368,6 +374,9 @@ fn translate(
     button_triggers: &mut bool,
 ) -> Option<(AxisSource, f32)> {
     let standard = layout(gilrs, id) == Layout::Standard;
+    if !standard && cfg!(windows) {
+        return numbered::axis_moved(event);
+    }
     let macos = cfg!(target_os = "macos");
     match event {
         EventType::AxisChanged(axis, value, code) => {

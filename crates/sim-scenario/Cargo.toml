@@ -26,7 +26,7 @@ sim-geo = { workspace = true }
 sim-hst = { workspace = true }
 mbd-core = { workspace = true }
 sim-orbital = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, features = ["jsbsim"] }
 sim-raketa = { workspace = true }
 sim-render = { workspace = true, optional = true }
 sim-scenery = { workspace = true }

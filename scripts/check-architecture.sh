@@ -20,8 +20,8 @@
 #   5. Rejects process/legacy naming (`gate*`, `audit*`, `probe*`, `gmat*`) in test filenames
 #      and public APIs, as well as misleading `HaloSeed` / `target_l2_halo_orbit` aliases.
 #   6. Keeps the avionics crates free of the JSBSim flight model: built on their own,
-#      sim-avionics-bay, sim-avionics-panel and sim-indicate take sim-core without its
-#      `jsbsim` feature.
+#      sim-avionics-bay, sim-avionics-panel (with its maps too) and sim-indicate take
+#      sim-core and sim-pack without their `jsbsim` features.
 set -euo pipefail
 
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -186,20 +186,28 @@ if "sim-universe" in id_by_name:
         if req not in uni_closure:
             errors.append(f"`sim-universe` must depend on `{req}`")
 
-# Avionics read sim-core's time and state types, not its flight model. The closures above
-# come from the whole workspace, where the simulator switches `jsbsim` on for every member,
-# so this asks cargo for each crate alone.
-for crate in ("sim-avionics-bay", "sim-avionics-panel", "sim-indicate"):
+# Avionics read sim-core's time and state types, and their maps sim-pack's packages, but no
+# flight model. The closures above come from the whole workspace, where the simulator switches
+# `jsbsim` on for every member, so this asks cargo for each crate alone.
+for crate, features in (
+    ("sim-avionics-bay", ""),
+    ("sim-avionics-panel", ""),
+    ("sim-avionics-panel", "maps"),
+    ("sim-indicate", ""),
+):
     if crate not in id_by_name:
         errors.append(f"missing required workspace crate `{crate}`")
         continue
     tree = subprocess.check_output(
-        ["cargo", "tree", "--locked", "-p", crate, "-e", "normal", "--target", "all",
-         "--prefix", "none", "--format", "{p}"],
+        ["cargo", "tree", "--locked", "-p", crate, "--features", features, "-e", "normal",
+         "--target", "all", "--prefix", "none", "--format", "{p}"],
         text=True,
     )
     if any(line.split(" ")[0] == "jsbsim" for line in tree.splitlines()):
-        errors.append(f"`{crate}` must not depend on `jsbsim`; take sim-core without that feature")
+        built = f"`{crate}` with `{features}`" if features else f"`{crate}`"
+        errors.append(
+            f"{built} must not depend on `jsbsim`; take sim-core and sim-pack without that feature"
+        )
 
 if "sim-mission" in id_by_name:
     mis_closure = runtime_closure("sim-mission")

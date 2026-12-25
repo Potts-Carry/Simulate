@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::PackError;
-use crate::calibration::CALIBRATION_SUITE_ASSET;
+use crate::test_card::CALIBRATION_SUITE_ASSET;
 
 /// Static full-throttle (or rated-throttle) ground thrust runup check for turbines.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -193,10 +193,10 @@ pub(super) fn validate_jet_points(
 
 /// Validates extended fields on tolerances, climb, cruise, and takeoff benchmarks.
 pub(super) fn validate_extended_points(
-    tol: &crate::calibration::schema::CalibrationTolerances,
-    climbs: &[crate::calibration::schema::ClimbBenchmark],
-    cruises: &[crate::calibration::schema::CruiseBenchmark],
-    takeoffs: &[crate::calibration::schema::TakeoffBenchmark],
+    tol: &crate::test_card::schema::CalibrationTolerances,
+    climbs: &[crate::test_card::schema::ClimbBenchmark],
+    cruises: &[crate::test_card::schema::CruiseBenchmark],
+    takeoffs: &[crate::test_card::schema::TakeoffBenchmark],
 ) -> Result<(), PackError> {
     if !tol.takeoff_pct.is_finite()
         || tol.takeoff_pct <= 0.0
