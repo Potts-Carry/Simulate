@@ -1,0 +1,208 @@
+{
+  "type_designator": "Bf 109 E-4",
+  "reference_document": "NEIGHBOURING VARIANT: no trial of an E-4 was found. Speeds and climb: Messerschmitt, Baubeschreibung Me 109 mit DB 601 (E-3, 2,540 kg): guaranteed speeds within 5 %, climb times within 8 %. That E-3 has an earlier engine: 1,015 PS at sea level and 1,100 PS at 3,700 m, where the DB 601 A-1 with late supercharger of W.Nr 4101 gives 990 PS and 1,020 PS at 4,500 m. The two climb rows are mean rates over 0 to 3 km (3.0 min) and 3 to 6 km (3.3 min), flown at mid height at the manual's best climbing speed; the specification does not state the climb power, and 1.30 ata at 2,400 rpm is ASSUMED. The climb times are the six printed ones, from sea level and without the take-off, which the specification does not mention. The maker's own curve beside the print is faster low down: about 0.85, 1.7, 2.65, 3.7, 4.9 and 6.25 min (read by eye). Stalls: Morgan and Morris, ARC R&M 2361 (RAE, September 1940), E-3 W.Nr 1304 at 5,580 lb. Power shares are the handbook chart of the DB 601 A-1 (October 1940) against 1,020 PS. Trials of other E-1 and E-3 aircraft give 464 to 498 km/h at sea level and 564 to 572 km/h near 5 km; see design/sources.json.",
+  "rated_bhp": 1006.0,
+  "tail_profile": null,
+  "tolerances": {
+    "stall_kt": 4.0,
+    "climb_fpm": 262.0,
+    "cruise_ktas": 13.5,
+    "cruise_gph": 40.0,
+    "cruise_pct_bhp": 5.0,
+    "climb_time_pct": 8.0
+  },
+  "static_runup": null,
+  "stalls": [
+    {
+      "label": "E-3, gear and flaps up, power off",
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 2531.05,
+      "target_kias": 65.2,
+      "target_kcas": 83.0,
+      "gear_down": false
+    },
+    {
+      "label": "E-3, gear and flaps down, power off",
+      "flap_deg": 42.0,
+      "flap_norm": 1.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 2531.05,
+      "target_kias": 53.0,
+      "target_kcas": 70.4,
+      "gear_down": true
+    }
+  ],
+  "climb_points": [
+    {
+      "pressure_alt_ft": 4921.3,
+      "gross_mass_kg": 2540.0,
+      "climb_kcas": 134.5,
+      "target_kias": 129.6,
+      "lean_best_power": false,
+      "target_fpm": 3280.8,
+      "target_map_inhg": 37.65
+    },
+    {
+      "pressure_alt_ft": 14763.8,
+      "gross_mass_kg": 2540.0,
+      "climb_kcas": 125.0,
+      "target_kias": 117.7,
+      "lean_best_power": false,
+      "target_fpm": 2982.6,
+      "target_map_inhg": 37.65
+    }
+  ],
+  "climb_time_points": [
+    {
+      "label": "climb time to 1000 m",
+      "gross_mass_kg": 2540.0,
+      "start_alt_ft": 0.0,
+      "end_alt_ft": 3280.8,
+      "climb_kcas": 138.9,
+      "climb_kcas_per_1000ft": -0.926,
+      "target_map_inhg": 37.65,
+      "target_rpm": 2400.0,
+      "target_min": 1.0
+    },
+    {
+      "label": "climb time to 2000 m",
+      "gross_mass_kg": 2540.0,
+      "start_alt_ft": 0.0,
+      "end_alt_ft": 6561.7,
+      "climb_kcas": 138.9,
+      "climb_kcas_per_1000ft": -0.926,
+      "target_map_inhg": 37.65,
+      "target_rpm": 2400.0,
+      "target_min": 1.9
+    },
+    {
+      "label": "climb time to 3000 m",
+      "gross_mass_kg": 2540.0,
+      "start_alt_ft": 0.0,
+      "end_alt_ft": 9842.5,
+      "climb_kcas": 138.9,
+      "climb_kcas_per_1000ft": -0.926,
+      "target_map_inhg": 37.65,
+      "target_rpm": 2400.0,
+      "target_min": 3.0
+    },
+    {
+      "label": "climb time to 4000 m",
+      "gross_mass_kg": 2540.0,
+      "start_alt_ft": 0.0,
+      "end_alt_ft": 13123.4,
+      "climb_kcas": 138.9,
+      "climb_kcas_per_1000ft": -0.926,
+      "target_map_inhg": 37.65,
+      "target_rpm": 2400.0,
+      "target_min": 3.8
+    },
+    {
+      "label": "climb time to 5000 m",
+      "gross_mass_kg": 2540.0,
+      "start_alt_ft": 0.0,
+      "end_alt_ft": 16404.2,
+      "climb_kcas": 138.9,
+      "climb_kcas_per_1000ft": -0.926,
+      "target_map_inhg": 37.65,
+      "target_rpm": 2400.0,
+      "target_min": 4.9
+    },
+    {
+      "label": "climb time to 6000 m",
+      "gross_mass_kg": 2540.0,
+      "start_alt_ft": 0.0,
+      "end_alt_ft": 19685.0,
+      "climb_kcas": 138.9,
+      "climb_kcas_per_1000ft": -0.926,
+      "target_map_inhg": 37.65,
+      "target_rpm": 2400.0,
+      "target_min": 6.3
+    }
+  ],
+  "cruise_points": [
+    {
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": 97.1,
+      "target_ktas": 270.0,
+      "target_gph": null,
+      "target_map_inhg": 37.65
+    },
+    {
+      "pressure_alt_ft": 3280.8,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": 100.3,
+      "target_ktas": 275.4,
+      "target_gph": null,
+      "target_map_inhg": 37.65
+    },
+    {
+      "pressure_alt_ft": 6561.7,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": 103.6,
+      "target_ktas": 286.2,
+      "target_gph": null,
+      "target_map_inhg": 37.65
+    },
+    {
+      "pressure_alt_ft": 9842.5,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": 102.0,
+      "target_ktas": 291.6,
+      "target_gph": null,
+      "target_map_inhg": 37.65
+    },
+    {
+      "pressure_alt_ft": 13123.4,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": 100.4,
+      "target_ktas": 299.7,
+      "target_gph": null,
+      "target_map_inhg": 37.65
+    },
+    {
+      "pressure_alt_ft": 16404.2,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": 0.97,
+      "target_pct_bhp": null,
+      "target_ktas": 307.8,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 19685.0,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": 0.97,
+      "target_pct_bhp": null,
+      "target_ktas": 305.1,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 22965.9,
+      "gross_mass_kg": 2540.0,
+      "target_rpm": 2400.0,
+      "fixed_throttle": 0.97,
+      "target_pct_bhp": null,
+      "target_ktas": 302.4,
+      "target_gph": null,
+      "target_map_inhg": null
+    }
+  ],
+  "empirical_segments": []
+}

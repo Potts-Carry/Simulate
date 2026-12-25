@@ -1,0 +1,963 @@
+{
+ "airframe": {
+  "construction_number": "4101",
+  "type": "Bf 109 E-4",
+  "state": "as on 27 November 1940: black 12, clean, without bomb rack",
+  "frame": "tools: x right, y forward, z up, metres, y = 2.50 - s; s is metres aft of the spinner nose, z = 0 the propeller axis"
+ },
+ "dimensions": {
+  "span": {
+   "value": 9.9,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "baubeschreibung"
+    ]
+   },
+   "note": "E-3 specification; the E-4 differs in guns and windscreen, not in outline"
+  },
+  "length": {
+   "value": 8.76,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "baubeschreibung"
+    ]
+   },
+   "note": "E-3 specification; the E-4 differs in guns and windscreen, not in outline"
+  },
+  "height": {
+   "value": 2.45,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "baubeschreibung"
+    ]
+   },
+   "note": "E-3 specification; the E-4 differs in guns and windscreen, not in outline"
+  },
+  "wing_area_reference": {
+   "value": 16.4,
+   "unit": "m2",
+   "basis": {
+    "sourced": [
+     "baubeschreibung"
+    ]
+   },
+   "note": "the maker's reference area, for its own coefficients; the drawn wing has 16.12 m2 and stands 0.28 m2 below it, a conflict between the sources"
+  },
+  "wing_area_measured": {
+   "value": 174,
+   "unit": "ft2",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4. 16.17 m2; the drawn wing is compared with this one"
+  },
+  "propeller_diameter": {
+   "value": 3.1,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "10.2 ft; VDM 9-11081E in the manual"
+  },
+  "track": {
+   "value": 2.0,
+   "unit": "m",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361"
+     ],
+     "method": "scaled from the front view of Fig 1, +-0.06 m"
+    }
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  }
+ },
+ "wing": {
+  "rib_1_chord": {
+   "value": 2140.4,
+   "unit": "mm",
+   "basis": {
+    "derived": {
+     "from": [
+      "betriebs_ruest"
+     ],
+     "method": "956.2 + 1184.2 mm, nose to spar centre and spar centre to trailing edge"
+    }
+   }
+  },
+  "rib_stations": {
+   "value": [
+    0.615,
+    4.745
+   ],
+   "unit": "m",
+   "basis": {
+    "derived": {
+     "from": [
+      "levelling_plan"
+     ],
+     "method": "ribs 1 and 7 measured in the levelling plan"
+    }
+   }
+  },
+  "tip_chord": {
+   "value": 3.42,
+   "unit": "ft",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4. Set at rib 7, where the plan scales to 1.038 m; the report does not name the station"
+  },
+  "thickness_ratio": {
+   "value": [
+    0.148,
+    0.105
+   ],
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "root and tip; other sources give 14.2 and 11 %"
+  },
+  "camber": {
+   "value": 0.023,
+   "basis": {
+    "fitted": {
+     "to": "the three lower-surface heights of rib 1 in the levelling plan, within 4 mm"
+    }
+   }
+  },
+  "incidence": {
+   "value": "1 deg 42 min",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   },
+   "note": "tolerance 15 min; no twist is stated and none is drawn"
+  },
+  "dihedral": {
+   "value": 5.75,
+   "unit": "deg",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4. The solved gun port and tip corner agree within 0.01 m"
+  },
+  "sweep": {
+   "value": 0.073,
+   "unit": "m aft per m of span at the leading edge",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361"
+     ],
+     "method": "1 deg at the quarter chord with the chords above; the levelling plan scales to 0.072, RAE Fig 1 to 0.081"
+    }
+   }
+  },
+  "root_leading_edge": {
+   "value": [
+    1.87,
+    -0.34
+   ],
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "photo_solution GUN, TIPF and the lower edge of the cowling joint"
+    }
+   }
+  },
+  "tip_outline": {
+   "value": "TIP in tools/wing.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "manston and dg200_above for the nearly straight edge; the outermost point is half the span"
+    }
+   }
+  },
+  "slat": {
+   "value": [
+    0.462,
+    0.118
+   ],
+   "unit": "share of span and of chord",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "slat_gaps_rib_4": {
+   "value": [
+    72,
+    63,
+    18
+   ],
+   "unit": "mm",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   }
+  },
+  "slat_gaps_rib_6": {
+   "value": [
+    56,
+    45,
+    12
+   ],
+   "unit": "mm",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   }
+  },
+  "flap": {
+   "value": [
+    0.1425,
+    0.246,
+    0.518
+   ],
+   "unit": "share of area, chord, span",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "flap_travel": {
+   "value": [
+    20,
+    42
+   ],
+   "unit": "deg",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   },
+   "note": "take-off and full"
+  },
+  "aileron": {
+   "value": [
+    11.0,
+    0.235,
+    0.352
+   ],
+   "unit": "ft2, share of chord, share of span",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "aileron_travel_deg": {
+   "value": {
+    "up": 26.667,
+    "down": 13.333,
+    "up_flaps": 25.0,
+    "down_flaps": 15.667,
+    "droop": 12.5
+   },
+   "unit": "deg",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   }
+  },
+  "radiator": {
+   "value": [
+    0.705,
+    1.217,
+    2.965,
+    0.118
+   ],
+   "unit": "m: inner, outer, inlet station, depth",
+   "basis": {
+    "fitted": {
+     "to": "photo_solution RADI, RADO; section from RAE Fig 7"
+    }
+   }
+  },
+  "root_fairing": {
+   "value": "fillet in tools/wing.py",
+   "unit": "m",
+   "basis": {
+    "estimated": {
+     "method": "the plan draws it 0.6 m behind the trailing edge, stbd_side shows about 0.3 m; 0.40 m drawn"
+    }
+   }
+  }
+ },
+ "fuselage": {
+  "crest_and_keel": {
+   "value": "CREST, KEEL in tools/shape.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "silhouettes of stbd_side and dg200_flight on the plane x = 0; ahead of 1.8 m also RAE Fig 5"
+    }
+   }
+  },
+  "half_width": {
+   "value": "HALF in tools/shape.py",
+   "unit": "m",
+   "basis": {
+    "derived": {
+     "from": [
+      "levelling_plan",
+      "rm2361_figs"
+     ],
+     "method": "widths of the levelling plan, sections of RAE Fig 5"
+    }
+   },
+   "note": "photographs give up to 0.02 m more at the covers"
+  },
+  "sections": {
+   "value": "FORMS in tools/shape.py",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361_figs"
+     ],
+     "method": "half sections of RAE Fig 5 as shares of width and height"
+    }
+   }
+  },
+  "spinner": {
+   "value": "SPINNER in tools/shape.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "low_front, front_gear and stbd_side; RAE Fig 5"
+    }
+   }
+  },
+  "joints": {
+   "value": {
+    "cowl": 1.88,
+    "firewall_cover": 2.26,
+    "gun_cowl": 2.72
+   },
+   "unit": "m aft of the nose",
+   "basis": {
+    "fitted": {
+     "to": "photo_solution FPRU, FPRL, FPWS, EXR"
+    }
+   }
+  },
+  "oil_cooler": {
+   "value": "COOLER in tools/shape.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "front_gear, port_front_quarter, manston"
+    }
+   }
+  },
+  "intake": {
+   "value": "intake in tools/details.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "port_front_quarter, dg200_flight and manston: five corners meet within 20 mm"
+    }
+   },
+   "note": "port side only"
+  },
+  "windscreen_slope": {
+   "value": 55,
+   "unit": "deg",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "hood": {
+   "value": "tools/hood.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "photo_solution WSL, WST, RGL and the wartime photographs"
+    }
+   },
+   "note": "square type 109.101; the hood on the museum aircraft is a film dummy and is not used"
+  }
+ },
+ "tail": {
+  "tailplane_area": {
+   "value": [
+    24.46,
+    0.371
+   ],
+   "unit": "ft2, elevator share",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "fin_rudder_area": {
+   "value": [
+    12.61,
+    0.58
+   ],
+   "unit": "ft2, rudder share",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4. Whether the share counts the horn is not stated; the drawn rudder is smaller, see check_shape.py"
+  },
+  "tailplane_span": {
+   "value": 3.04,
+   "unit": "m",
+   "basis": {
+    "derived": {
+     "from": [
+      "levelling_plan"
+     ],
+     "method": "scaled from the levelling plan; RAE Fig 1 gives 3.055 m"
+    }
+   },
+   "note": "settled on the drawings. Left free, the photographs solve to 3.22 +-0.06 m; held at 3.045 m the fit costs 3 % more, front_gear agrees within its own error once the camera stands 0.4 m farther away, and only dg200_flight keeps 0.1 m. Free lens distortion does not explain it"
+  },
+  "tailplane_section": {
+   "value": 0.085,
+   "unit": "thickness ratio",
+   "basis": {
+    "assumed": {
+     "reason": "no section was found"
+    }
+   }
+  },
+  "fin_section": {
+   "value": 0.085,
+   "unit": "thickness ratio",
+   "basis": {
+    "assumed": {
+     "reason": "no section was found"
+    }
+   }
+  },
+  "outline": {
+   "value": "tools/tail.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "stbd_side and manston"
+    }
+   }
+  },
+  "tailplane_travel": {
+   "value": [
+    3,
+    -8
+   ],
+   "unit": "deg",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   }
+  },
+  "elevator_travel": {
+   "value": [
+    33,
+    34
+   ],
+   "unit": "deg up, down",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   },
+   "note": "at tailplane 0"
+  },
+  "rudder_travel": {
+   "value": 34,
+   "unit": "deg each way",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   }
+  }
+ },
+ "gear": {
+  "main_tyre": {
+   "value": [
+    650,
+    150
+   ],
+   "unit": "mm",
+   "basis": {
+    "sourced": [
+     "ersatzteil"
+    ]
+   },
+   "note": "kept on the parts list; tyres in the photographs measure 5 to 10 % smaller"
+  },
+  "tail_tyre": {
+   "value": [
+    290,
+    110
+   ],
+   "unit": "mm",
+   "basis": {
+    "sourced": [
+     "ersatzteil"
+    ]
+   }
+  },
+  "axle_and_pivot": {
+   "value": "AXLE, PIVOT in tools/details.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "front_gear leg axis, tyre and cover outlines on their planes; stbd_side for the stations"
+    }
+   },
+   "note": "legs lean 15.3 deg and wheels 4.9 deg in the front view; the struts stand extended, as the museum aircraft is on supports"
+  },
+  "strut_travel": {
+   "value": 224,
+   "unit": "mm",
+   "basis": {
+    "sourced": [
+     "betriebs_ruest"
+    ]
+   }
+  },
+  "covers": {
+   "value": "gear in tools/details.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "low_front, front_gear, port_front_quarter"
+    }
+   }
+  }
+ },
+ "propeller": {
+  "blade_outline": {
+   "value": "BLADE in tools/details.py",
+   "basis": {
+    "fitted": {
+     "to": "front_gear and a photograph of W.Nr 5587"
+    }
+   }
+  },
+  "blade_thickness": {
+   "value": "BLADE in tools/details.py",
+   "basis": {
+    "assumed": {
+     "reason": "no drawing of the VDM blade was found"
+    }
+   }
+  },
+  "blade_twist": {
+   "value": 2.35,
+   "unit": "m of pitch at the drawn setting",
+   "basis": {
+    "assumed": {
+     "reason": "constant geometric pitch, because no twist table was found"
+    }
+   }
+  },
+  "pitch_range": {
+   "value": [
+    22.5,
+    90
+   ],
+   "unit": "deg",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "reduction": {
+   "value": "14/9",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   }
+  }
+ },
+ "fittings": {
+  "pitot": {
+   "value": [
+    10.95,
+    18.35
+   ],
+   "unit": "ft from the centre line, in ahead of the leading edge",
+   "basis": {
+    "sourced": [
+     "rm2361"
+    ]
+   },
+   "note": "E-3 W.Nr 1304, not an E-4, port wing"
+  },
+  "mast": {
+   "value": [
+    4.16,
+    1.385
+   ],
+   "unit": "m, s and z of the tip",
+   "basis": {
+    "fitted": {
+     "to": "photo_solution MASTT, MASTB"
+    }
+   }
+  }
+ },
+ "openings": {
+  "wheel_well": {
+   "value": [
+    1.505,
+    2.42,
+    0.345,
+    1.85
+   ],
+   "unit": "m: centre x and s, radius, straight outer edge",
+   "basis": {
+    "fitted": {
+     "to": "dg200_flight and low_front"
+    }
+   },
+   "note": "the shape follows W.Nr 1190"
+  },
+  "blister": {
+   "value": "openings.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "low_front and W.Nr 1190"
+    }
+   },
+   "note": "the bulge under the cannon drum; its depth is estimated"
+  },
+  "cowl_joints_and_slots": {
+   "value": "openings.py",
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "stbd_side, stbd_front_quarter, port_front_quarter"
+    }
+   },
+   "note": "joints are drawn 4 mm wide, an estimate below the photographs' resolution"
+  },
+  "chute_cover": {
+   "value": "openings.py",
+   "unit": "m",
+   "basis": {
+    "estimated": {
+     "method": "place from the gun station; no photograph shows it sharply"
+    }
+   }
+  },
+  "lifting_tube": {
+   "value": [
+    7.054,
+    0.318
+   ],
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "stbd_side"
+    }
+   },
+   "note": "the port end is assumed to be alike"
+  },
+  "rear_fuselage": {
+   "value": "no joints drawn",
+   "basis": {
+    "assumed": {
+     "reason": "the photographs show none"
+    }
+   }
+  }
+ },
+ "moving": {
+  "gear_hinge": {
+   "value": {
+    "point": [
+     0.483,
+     2.165,
+     -0.491
+    ],
+    "axis": [
+     0.2408,
+     0.9351,
+     0.2602
+    ],
+    "swing_deg": 81.46
+   },
+   "unit": "m x, s, z",
+   "basis": {
+    "fitted": {
+     "to": "the lowered leg of the photo solve and the wheel well of dg200_flight"
+    }
+   },
+   "note": "the cover lies within 11 mm of the lower skin; no drawing of the hinge was found"
+  },
+  "strut_at_rest": {
+   "value": 0.06,
+   "unit": "m",
+   "basis": {
+    "derived": {
+     "from": [
+      "betriebs_ruest"
+     ],
+     "method": "224 mm at 4,700 kg taken as a straight line to the load of one leg"
+    }
+   },
+   "note": "the travel is sourced, the straight line is assumed"
+  },
+  "tail_strut_at_rest": {
+   "value": 0.05,
+   "unit": "m",
+   "basis": {
+    "estimated": {
+     "method": "no spring rate was found"
+    }
+   }
+  },
+  "slats": {
+   "value": [
+    [
+     2.46,
+     0.0753,
+     0.0175
+    ],
+    [
+     4.735,
+     0.05,
+     0.0115
+    ]
+   ],
+   "unit": "m: span, forward, down",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361_figs",
+      "betriebs_ruest"
+     ],
+     "method": "Fig 6, with the manual's 72 and 56 mm at ribs 4 and 6"
+    }
+   }
+  },
+  "radiator_flap": {
+   "value": 50.1,
+   "unit": "deg",
+   "basis": {
+    "derived": {
+     "from": [
+      "rm2361_figs"
+     ],
+     "method": "Fig 7, closed to open"
+    }
+   },
+   "note": "E-3 W.Nr 1304, not an E-4"
+  },
+  "tailplane_pivot": {
+   "value": 7.777,
+   "unit": "m aft of the nose",
+   "basis": {
+    "derived": {
+     "from": [
+      "ersatzteil"
+     ],
+     "method": "spar at five eighths of the fixed chord, parts list p. 74"
+    }
+   }
+  },
+  "hood": {
+   "value": 1.65,
+   "unit": "rad to starboard",
+   "basis": {
+    "assumed": {
+     "reason": "no opening angle was found"
+    }
+   }
+  }
+ },
+ "markings": {
+  "record": {
+   "value": "report 102/4 as given by the RAF Museum: black 12 outlined white, cowling and rudder yellow, spinner green with one white segment, no crest",
+   "basis": {
+    "sourced": [
+     "raf_4101"
+    ]
+   }
+  },
+  "cross_fuselage": {
+   "value": {
+    "middle": [
+     5.697,
+     0.345
+    ],
+    "length": 0.914,
+    "bar": 0.217,
+    "white": 0.122,
+    "edge": 0.024
+   },
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera; bars within 5 mm"
+    }
+   }
+  },
+  "number": {
+   "value": {
+    "middle_s": 4.4,
+    "height": 0.636,
+    "outline": 0.018
+   },
+   "unit": "m",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera"
+    }
+   },
+   "note": "the top of the 1 is hidden by damage and is assumed; the order on the starboard side is assumed"
+  },
+  "hakenkreuz": {
+   "value": {
+    "middle": [
+     7.807,
+     1.222
+    ],
+    "side": 0.283,
+    "border": 0.014
+   },
+   "unit": "m, s and z, on one corner",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera"
+    }
+   },
+   "note": "damaged in the photograph; its place and size are measured and it is drawn whole"
+  },
+  "cross_upper_wing": {
+   "value": {
+    "middle": [
+     2.8,
+     2.75
+    ],
+    "length": 1.0,
+    "bar": 0.25,
+    "white": 0.05,
+    "edge": 0.022
+   },
+   "unit": "m, x and s",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera; the spanwise sizes are foreshortened and good to 0.1 m"
+    }
+   }
+  },
+  "cross_lower_wing": {
+   "value": {
+    "middle": [
+     3.4,
+     2.72
+    ],
+    "length": 0.84,
+    "bar": 0.2,
+    "white": 0.11,
+    "edge": 0.022
+   },
+   "unit": "m, x and s",
+   "basis": {
+    "assumed": {
+     "reason": "no photograph shows it in German paint"
+    }
+   }
+  },
+  "fuel_triangle": {
+   "value": [
+    [
+     4.894,
+     0.721
+    ],
+    [
+     4.799,
+     0.568
+    ],
+    [
+     4.989,
+     0.568
+    ]
+   ],
+   "unit": "m, s and z",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera"
+    }
+   },
+   "note": "white outline on the port side; any figures inside cannot be read and none are drawn"
+  },
+  "patches": {
+   "value": "PATCHES and DECK in tools/paint.py",
+   "basis": {
+    "fitted": {
+     "to": "the Manston photograph: picks met with the drawn skin by the solved camera, dark areas placed by eye on the rectified side"
+    }
+   },
+   "note": "the edges between them are generated; the starboard side is assumed to be alike"
+  },
+  "colours": {
+   "value": "RLM 02, 65, 70, 71, 04",
+   "basis": {
+    "assumed": {
+     "reason": "the photograph is monochrome and no document names the paints"
+    }
+   }
+  },
+  "upper_wing_pattern": {
+   "value": "SPLINTER in tools/paint.py",
+   "basis": {
+    "assumed": {
+     "reason": "two tones are visible, but their edges are too foreshortened to measure"
+    }
+   }
+  },
+  "white_segment": {
+   "value": "one third, to starboard",
+   "basis": {
+    "assumed": {
+     "reason": "the record gives no size; the port side of the spinner shows none"
+    }
+   }
+  }
+ }
+}
