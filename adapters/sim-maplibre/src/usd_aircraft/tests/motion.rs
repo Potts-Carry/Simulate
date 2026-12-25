@@ -178,3 +178,92 @@ def Xform "Craft"
             .abs_diff_eq(rud_outer * rud_surf * rud_inner, 1e-10)
     );
 }
+
+#[test]
+fn stowed_gear_legs_are_omitted_independently_of_common_gear_position() {
+    let usda = r#"#usda 1.0
+(
+    defaultPrim = "Craft"
+)
+def Xform "Craft"
+{
+    def Cube "NoseWheel" { custom token sim:partRole = "nose_wheel" }
+    def Cube "WheelLeft" { custom token sim:partRole = "wheel_left" }
+    def Cube "WheelRight" { custom token sim:partRole = "wheel_right" }
+    def Cube "NoseStrut"
+    {
+        custom token sim:partRole = "gear_struts"
+        custom token sim:control0:channel = "gear_position_nose"
+        custom double3 sim:control0:origin = (0, 0, 0)
+        custom double3 sim:control0:axis = (1, 0, 0)
+        custom double sim:control0:perUnit = 1.0
+        custom double sim:control0:rest = 1.0
+        custom bool sim:control0:slides = false
+    }
+    def Cube "LeftStrut"
+    {
+        custom token sim:partRole = "gear_struts"
+        custom token sim:control0:channel = "gear_position_left"
+        custom double3 sim:control0:origin = (0, 0, 0)
+        custom double3 sim:control0:axis = (1, 0, 0)
+        custom double sim:control0:perUnit = 1.0
+        custom double sim:control0:rest = 1.0
+        custom bool sim:control0:slides = false
+    }
+    def Cube "NoseDoor"
+    {
+        custom token sim:partRole = "cabin_exterior"
+        custom token sim:control0:channel = "gear_position_nose"
+        custom double3 sim:control0:origin = (0, 0, 0)
+        custom double3 sim:control0:axis = (0, 1, 0)
+        custom double sim:control0:perUnit = 1.0
+        custom double sim:control0:rest = 1.0
+        custom bool sim:control0:slides = false
+    }
+}
+"#;
+    let asset = UsdAircraftAsset::from_usd_bytes("gear.usda", usda.as_bytes().to_vec()).unwrap();
+    let shown = |art: &AirframeArticulation, suffix: &str| pose(&asset, art, suffix).is_some();
+
+    let nose_stowed = AirframeArticulation {
+        gear_pos_norm: 1.0,
+        gear_leg_pos_norm: Some([0.0, 1.0, 1.0]),
+        ..AirframeArticulation::default()
+    };
+    assert!(!shown(&nose_stowed, "/NoseWheel"));
+    assert!(!shown(&nose_stowed, "/NoseStrut"));
+    assert!(shown(&nose_stowed, "/WheelLeft"));
+    assert!(shown(&nose_stowed, "/WheelRight"));
+    assert!(shown(&nose_stowed, "/LeftStrut"));
+    assert!(shown(&nose_stowed, "/NoseDoor"));
+
+    let nose_partial = AirframeArticulation {
+        gear_pos_norm: 1.0,
+        gear_leg_pos_norm: Some([0.05, 1.0, 1.0]),
+        ..AirframeArticulation::default()
+    };
+    assert!(shown(&nose_partial, "/NoseWheel"));
+
+    let all_stowed = AirframeArticulation {
+        gear_pos_norm: 1.0,
+        gear_leg_pos_norm: Some([0.0, 0.0, 0.0]),
+        ..AirframeArticulation::default()
+    };
+    assert!(!shown(&all_stowed, "/NoseWheel"));
+    assert!(!shown(&all_stowed, "/WheelLeft"));
+    assert!(!shown(&all_stowed, "/WheelRight"));
+    assert!(!shown(&all_stowed, "/NoseStrut"));
+    assert!(!shown(&all_stowed, "/LeftStrut"));
+    assert!(shown(&all_stowed, "/NoseDoor"));
+
+    let legacy_stowed = AirframeArticulation {
+        gear_pos_norm: 0.0,
+        gear_leg_pos_norm: None,
+        ..AirframeArticulation::default()
+    };
+    assert!(!shown(&legacy_stowed, "/NoseWheel"));
+    assert!(!shown(&legacy_stowed, "/WheelLeft"));
+    assert!(!shown(&legacy_stowed, "/WheelRight"));
+    assert!(!shown(&legacy_stowed, "/NoseStrut"));
+    assert!(!shown(&legacy_stowed, "/LeftStrut"));
+}

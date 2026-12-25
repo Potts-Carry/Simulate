@@ -384,7 +384,6 @@ impl UsdAircraftAsset {
         // controls scale emission from zero to the existing full-power levels.
         let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
         let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
-        let gear_stowed = articulation.gear_pos_norm < 0.03;
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
@@ -395,7 +394,7 @@ impl UsdAircraftAsset {
             {
                 continue;
             }
-            if gear_stowed && is_retracting_gear(part.role) {
+            if gear_part_stowed(part, articulation) {
                 continue;
             }
             let engine_idx = joints::engine_index_for_path(&part.prim_path);
@@ -436,6 +435,35 @@ impl UsdAircraftAsset {
         }
         draws
     }
+}
+
+fn part_gear_leg(part: &UsdMeshPart) -> Option<usize> {
+    if let Some(leg) = part.control_joints.iter().find_map(|joint| match joint.channel {
+        ControlChannel::GearLegPosition(leg) => Some(leg),
+        _ => None,
+    }) {
+        return Some(leg);
+    }
+    match part.role {
+        PartRole::NoseWheel | PartRole::NoseFork => Some(0),
+        PartRole::SpringLeft | PartRole::WheelLeft | PartRole::BrakeLeft => Some(1),
+        PartRole::SpringRight | PartRole::WheelRight | PartRole::BrakeRight => Some(2),
+        _ => None,
+    }
+}
+
+fn gear_part_stowed(part: &UsdMeshPart, articulation: &AirframeArticulation) -> bool {
+    if !is_retracting_gear(part.role) {
+        return false;
+    }
+    let pos = if let Some(leg) = part_gear_leg(part) {
+        articulation.gear_leg_pos(leg)
+    } else if let Some([nose, left, right]) = articulation.gear_leg_pos_norm {
+        nose.max(left).max(right)
+    } else {
+        articulation.gear_pos_norm
+    };
+    pos < 0.03
 }
 
 const fn is_retracting_gear(role: PartRole) -> bool {
