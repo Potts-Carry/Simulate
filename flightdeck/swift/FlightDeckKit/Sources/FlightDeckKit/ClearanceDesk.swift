@@ -197,7 +197,7 @@ public struct ClearanceRejection: Decodable, Sendable, Equatable {
 }
 
 /// Everything the clearance screen shows, computed in Rust. Changes only through
-/// `ClearanceDeskState.applying(_:nowUnix:)`.
+/// `FlightDeckController.clearanceDesk(_:applying:)`.
 public struct ClearanceDeskState: Sendable, Equatable {
     private struct View: Decodable, Sendable, Equatable {
         var phase: ClearancePhase
@@ -263,10 +263,11 @@ public struct ClearanceDeskState: Sendable, Equatable {
     }
 
     /// The state after `event`. An event the desk refuses leaves the clearance as it was and sets
-    /// `rejection`; this throws only when the call itself fails. `airways` lets a cleared route
-    /// join the filed one along an airway.
-    public func applying(
+    /// `rejection`; this throws only when the call itself fails. The points of `session` tell a
+    /// cleared route from plain language, and `airways` lets it join the filed one along an airway.
+    func applying(
         _ event: ClearanceEvent,
+        session: OpaquePointer?,
         airways: CifpProcedureDatabase?,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> ClearanceDeskState {
@@ -277,7 +278,9 @@ public struct ClearanceDeskState: Sendable, Equatable {
             try reply {
                 stateJson.withCString { state in
                     eventJson.withCString { event in
-                        flightdeck_fpl_clearance_desk_reduce_json(airways?.handle?.raw, state, event, nowUnix)
+                        flightdeck_fpl_clearance_desk_reduce_json(
+                            session, airways?.handle?.raw, state, event, nowUnix
+                        )
                     }
                 }
             }

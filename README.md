@@ -111,6 +111,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-raketa` | `vehicles/raketa` | Raketa test rocket |
 | `sim-x500` | `vehicles/x500` | Holybro X500 V2 quadrotor package with a three-axis gimbal |
 | `sim-aviate` | `adapters/sim-aviate` | Aviate flight controller, in-process (Tier 0) and shared-memory (Tier 1) |
+| `sim-avionics-panel` | `adapters/sim-avionics-panel` | What a maker's avionics implement to be seen and worked in the cockpit, without the app itself; maps of their own are the feature `maps` |
 | `sim-chain-trial` | `adapters/sim-chain-trial` | A navigation trial on the vehicle's own control chain, stepped by its host: Navigate's sets navigate on the devices the flight controller reads |
 | `sim-flight-chain` | `adapters/sim-flight-chain` | The vehicle's own control chain: Pilotage's host core commands the Aviate flight controller of a simulated C172 in MAVLink |
 | `flightdeck-briefing` | `flightdeck/crates/flightdeck-briefing` | Deterministic NGB weather briefing parser, §5.7 severity grader, runway/GeoJSON anchoring, and tour validation |

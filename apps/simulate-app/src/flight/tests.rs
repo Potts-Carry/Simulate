@@ -357,7 +357,9 @@ fn resolved_airspeed_envelope_matches_active_vehicle_and_omits_rotary_or_spacecr
     assert_eq!(c172.vg_kt, Some(68.0));
     assert_eq!(c172.vref_kt, Some(61.0));
     let va_c172 = c172.va_kt.expect("C172 Va");
-    assert!((va_c172 - 102.9).abs() < 0.25, "loaded Va={va_c172}");
+    // 105 kt at 2550 lb, falling with the square root of the mass.
+    let va_loaded = 105.0 * (2_430.746_8_f32 / 2_550.0).sqrt();
+    assert!((va_c172 - va_loaded).abs() < 0.25, "loaded Va={va_c172}");
 
     flight
         .select_vehicle(FreeFlightVehicle::JsbsimP38g)

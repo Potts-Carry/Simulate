@@ -1574,6 +1574,7 @@ dependencies = [
  "geoconvert",
  "glam 0.33.12",
  "i_overlay",
+ "icao-fpl",
  "indicate-instrument-hud",
  "indicate-instrument-state",
  "libm",
@@ -6523,6 +6524,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-avionics-panel"
+version = "0.1.0"
+dependencies = [
+ "sim-avionics-bay",
+ "sim-maplibre",
+ "sim-render",
+ "wgpu",
+]
+
+[[package]]
 name = "sim-bodies"
 version = "0.1.0"
 dependencies = [
@@ -7339,6 +7350,7 @@ dependencies = [
  "sim-atmosphere",
  "sim-aviate",
  "sim-avionics-bay",
+ "sim-avionics-panel",
  "sim-bodies",
  "sim-chain-trial",
  "sim-cockpit-3d",

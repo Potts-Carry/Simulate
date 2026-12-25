@@ -30,10 +30,6 @@ impl SafeAreaInsets {
 
     /// The insets a host reports as `[left, top, right, bottom]` lengths, in the same
     /// unit as the window's `[width, height]`.
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        allow(dead_code, reason = "only a browser reports insets")
-    )]
     #[must_use]
     pub fn from_lengths([left, top, right, bottom]: [f64; 4], [width, height]: [f64; 2]) -> Self {
         let fraction = |length: f64, extent: f64| {

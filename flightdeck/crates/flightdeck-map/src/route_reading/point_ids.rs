@@ -1,6 +1,6 @@
 //! Ids for the points that a reading brings into a route.
 
-use flightdeck_map::flight_plan::FlightPlanWaypoint;
+use crate::flight_plan::FlightPlanWaypoint;
 use serde::{Deserialize, Serialize};
 
 /// Hands out UUIDs that follow one another, starting from a random one that the caller gives.
@@ -9,6 +9,12 @@ use serde::{Deserialize, Serialize};
 pub struct PointIds(u128);
 
 impl PointIds {
+    /// Ids for the points of a caller that numbers them, starting at `first`.
+    #[must_use]
+    pub const fn numbered_from(first: u32) -> Self {
+        Self(first as u128)
+    }
+
     /// Reads the UUID to start from, or returns `None` when the text is not one.
     #[must_use]
     pub fn starting_at(uuid: &str) -> Option<Self> {

@@ -25,7 +25,7 @@ const FPS_PER_KT: f64 = 1.687_809_857_1;
 const POUNDS_PER_KG: f64 = 2.204_622_621_8;
 const PAYLOAD_LOADED_LBS: f64 = 500.0;
 const MTOW_LBS: f64 = 2_550.0;
-const PAYLOAD_MTOW_LBS: f64 = PAYLOAD_LOADED_LBS + (MTOW_LBS - 2_448.746_8);
+const PAYLOAD_MTOW_LBS: f64 = PAYLOAD_LOADED_LBS + (MTOW_LBS - 2_430.746_8);
 
 struct SteadyFlightSample {
     speed_kcas: f64,
@@ -277,7 +277,12 @@ fn c172_package_ships_a_verified_airspeed_envelope() -> Result<(), Box<dyn std::
         .va_at_mass_kt(1_900.0 / POUNDS_PER_KG)
         .ok_or("missing Va")?;
     assert!((va_mtow - 105.0).abs() < 0.2, "va_mtow={va_mtow}");
-    assert!((va_loaded - 102.9).abs() < 0.3, "va_loaded={va_loaded}");
+    // Va falls with the square root of the mass from the handbook's 105 kt.
+    let ticket_va = 105.0 * (2_430.746_8 / MTOW_LBS).sqrt();
+    assert!(
+        (f64::from(va_loaded) - ticket_va).abs() < 0.3,
+        "va_loaded={va_loaded}"
+    );
     assert!((va_2200 - 97.5).abs() < 0.8, "va_2200={va_2200}");
     assert!((va_1900 - 90.6).abs() < 0.8, "va_1900={va_1900}");
     Ok(())

@@ -4,13 +4,14 @@
 
 use core::ffi::c_char;
 
+use flightdeck_core::FlightDeckSession;
 use icao_fpl::FlightPlanRecord;
 use icao_fpl::clearance::{ClearanceEvent, RequestWindowPolicy, load_into_standby};
 use icao_fpl::viewmodel::ClearanceDeskState;
 
-use super::{json_err, json_ok, read_json};
+use super::{json_err, json_ok, read_json, route_data};
 use crate::bridge::FlightDeckByteBuffer;
-use crate::bridge::cifp::{FlightDeckCifpDb, airway_points};
+use crate::bridge::cifp::FlightDeckCifpDb;
 
 /// Opens the clearance desk of a flight plan and returns its `ClearanceDeskState` JSON.
 ///
@@ -36,6 +37,7 @@ pub unsafe extern "C" fn flightdeck_fpl_clearance_desk_open_json(
 
 /// Applies one `ClearanceEvent` to a `ClearanceDeskState` and returns the next state.
 ///
+/// `session` has the points that tell a point of the route from plain language, and may be null.
 /// `airways` finds where a clearance joins the filed route between two of its points; null when no
 /// navigation data is loaded.
 ///
@@ -44,10 +46,11 @@ pub unsafe extern "C" fn flightdeck_fpl_clearance_desk_open_json(
 ///
 /// # Safety
 ///
-/// `airways` must be null or a live pointer returned by `flightdeck_cifp_open_*`. The others must be
-/// null or valid NUL-terminated UTF-8 C strings.
+/// `session` must be null or a valid [`FlightDeckSession`] pointer, and `airways` null or a live
+/// pointer returned by `flightdeck_cifp_open_*`. The others must be null or valid NUL-terminated UTF-8 C strings.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flightdeck_fpl_clearance_desk_reduce_json(
+    session: *const FlightDeckSession,
     airways: *const FlightDeckCifpDb,
     state_json: *const c_char,
     event_json: *const c_char,
@@ -64,7 +67,8 @@ pub unsafe extern "C" fn flightdeck_fpl_clearance_desk_reduce_json(
         Err(reply) => return reply,
     };
     // SAFETY: Guaranteed by the caller.
-    json_ok(&state.reduce(event, now_unix, &unsafe { airway_points(airways) }))
+    let data = unsafe { route_data(session, airways, now_unix) };
+    json_ok(&state.reduce(event, now_unix, &data))
 }
 
 /// Stages the accepted clearance in the standby slot of a flight plan and returns the updated

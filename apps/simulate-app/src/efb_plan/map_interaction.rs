@@ -6,7 +6,7 @@ use flightdeck_map::route_editor::{
 };
 use sim_maplibre::FixId;
 
-use super::tokens::{RouteToken, RouteTokenKind, parse_single_token};
+use super::tokens::{RouteToken, RouteTokenKind, known_place};
 use super::{EfbTab, EfbWorkspace};
 use crate::esc_menu::catalog::HubCatalog;
 
@@ -29,7 +29,7 @@ impl EfbWorkspace {
         }
         let id = self.alloc_fix_id();
         let tok = snapped_airport
-            .and_then(|code| parse_single_token(code, id, catalog))
+            .and_then(|code| known_place(code, id, catalog))
             .unwrap_or_else(|| make_map_pin(id, lat_deg, lon_deg));
         let label = tok.ident();
         let insert_at = leg_index.wrapping_add(1).min(self.tokens.len());
@@ -89,7 +89,7 @@ impl EfbWorkspace {
             && let Some(code) = picked_airport
         {
             let id = self.alloc_fix_id();
-            if let Some(tok) = parse_single_token(code, id, catalog) {
+            if let Some(tok) = known_place(code, id, catalog) {
                 if let Some(pos) = self.tokens.iter().position(|t| t.ident() == tok.ident()) {
                     self.selected_chip = Some(pos);
                     self.tab = EfbTab::Route;

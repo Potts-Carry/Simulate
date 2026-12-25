@@ -17,23 +17,6 @@ pub struct FlightDeckCifpDb {
     pub(super) db: CifpDatabase,
 }
 
-/// Looks up the points of an airway from one point to another, both included, in the database of
-/// `handle`. Without a database no airway is known.
-///
-/// # Safety
-///
-/// `handle` must be null or a live pointer returned by `flightdeck_cifp_open_*`.
-pub(super) unsafe fn airway_points<'a>(
-    handle: *const FlightDeckCifpDb,
-) -> impl Fn(&str, &str, &str) -> Option<Vec<String>> + 'a {
-    // SAFETY: Guaranteed by the caller.
-    let inner = unsafe { handle.as_ref::<'a>() };
-    move |airway, from, to| {
-        let points = inner?.db.expand_airway(airway, from, to, true)?;
-        Some(points.into_iter().map(|point| point.ident).collect())
-    }
-}
-
 /// Opens and validates a `FBCIFP01` binary file from disk, returning `null` if missing or corrupt.
 ///
 /// # Safety

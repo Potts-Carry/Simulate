@@ -5,7 +5,7 @@
 use sim_maplibre::FixId;
 use sim_scenery::MATHIAS_RUST_1987_WAYPOINTS;
 
-use super::tokens::{RouteToken, RouteTokenKind, parse_single_token};
+use super::tokens::{RouteToken, RouteTokenKind, known_place};
 use crate::esc_menu::catalog::HubCatalog;
 
 /// Identifier of a 1-click EFB mission preset card (`PRESETS` tab).
@@ -97,7 +97,7 @@ fn alloc_id(next_id: &mut u32) -> FixId {
 
 fn build_mathias_rust_tokens(next_id: &mut u32, catalog: &HubCatalog) -> Vec<RouteToken> {
     let mut out = Vec::with_capacity(MATHIAS_RUST_1987_WAYPOINTS.len().saturating_add(2));
-    if let Some(mut efhf) = parse_single_token("EFHF/18", alloc_id(next_id), catalog) {
+    if let Some(mut efhf) = known_place("EFHF/18", alloc_id(next_id), catalog) {
         efhf.altitude_ft = Some(1_500);
         out.push(efhf);
     }
@@ -123,7 +123,7 @@ fn build_mathias_rust_tokens(next_id: &mut u32, catalog: &HubCatalog) -> Vec<Rou
             hold: None,
         });
     }
-    if let Some(mut zmrs) = parse_single_token("ZMRS/33", alloc_id(next_id), catalog) {
+    if let Some(mut zmrs) = known_place("ZMRS/33", alloc_id(next_id), catalog) {
         zmrs.altitude_ft = Some(420);
         zmrs.fly_over = true;
         out.push(zmrs);
@@ -142,7 +142,7 @@ fn parse_token_list(
         .iter()
         .enumerate()
         .filter_map(|(i, raw)| {
-            let mut tok = parse_single_token(raw, alloc_id(next_id), catalog)?;
+            let mut tok = known_place(raw, alloc_id(next_id), catalog)?;
             if i > 0 && i < last_idx {
                 tok.altitude_ft = cruise_ft;
             }

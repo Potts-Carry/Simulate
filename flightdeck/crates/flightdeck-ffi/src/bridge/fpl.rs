@@ -9,6 +9,7 @@ pub mod phase2;
 #[cfg(feature = "staging-env")]
 pub mod preview;
 pub mod protocol;
+mod route_data;
 pub mod standby;
 pub mod store;
 #[cfg(test)]
@@ -31,6 +32,7 @@ use serde_json::json;
 
 use super::FlightDeckByteBuffer;
 use frz::RouteGeometry;
+use route_data::route_data;
 
 pub use clearance::{
     flightdeck_fpl_clearance_desk_open_json, flightdeck_fpl_clearance_desk_reduce_json,

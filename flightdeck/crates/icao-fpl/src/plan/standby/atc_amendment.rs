@@ -2,6 +2,7 @@
 
 mod level;
 mod phrase;
+mod plain_words;
 mod reader;
 #[cfg(test)]
 mod tests;
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::icao::{AerodromeLocation, CruisingLevel};
 use crate::lifecycle::FilingState;
-use crate::plan::airways::AirwayPoints;
+use crate::plan::airways::RouteData;
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
 use reader::Reader;
 
@@ -129,15 +130,15 @@ pub(crate) fn unread_text(unread: &[String]) -> Option<String> {
 /// Reads the text of a clearance, PDC, or reroute for the flight `filed`.
 ///
 /// The route comes back in Item 15 form without the airports. A part `AS FILED` is taken from the
-/// filed route, joined where the new words meet it; `airways` finds that place when it lies on an
+/// filed route, joined where the new words meet it; `data` finds that place when it lies on an
 /// airway. A word that is not understood goes to [`ParsedAtcAmendment::unread`] and not into the
-/// route, together with the rest of its sentence when it starts an instruction. A word that is
-/// spelled like a point stays in the route, where a reader with navigation data can tell.
+/// route, together with the rest of its sentence when it starts an instruction. So does a word that is
+/// spelled like a point, when `data` does not know it and no route goes on there.
 #[must_use]
 pub fn read_atc_amendment(
     text: &str,
     filed: &FiledFlight<'_>,
-    airways: &AirwayPoints<'_>,
+    data: &dyn RouteData,
 ) -> ParsedAtcAmendment {
-    Reader::new(filed, airways).read(&words::words(text))
+    Reader::new(filed, data).read(&words::words(text))
 }
