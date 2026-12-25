@@ -11,6 +11,7 @@ use crate::jsbsim_fdm::fdm_error;
 /// aircraft; resolved once so a step does no path lookups.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::jsbsim_fdm) struct SystemNodes {
+    four_throttles: bool,
     throttle_0: Option<NodeId>,
     throttle_aux: [Option<NodeId>; 3],
     magnetos: Option<NodeId>,
@@ -52,12 +53,14 @@ impl SystemNodes {
                 node(&format!("propulsion/engine[3]/{quantity}"))?,
             ])
         };
+        let fourth = node("fcs/throttle-cmd-norm[3]")?;
         Ok(Self {
+            four_throttles: fourth.is_some(),
             throttle_0: node("fcs/throttle-cmd-norm")?,
             throttle_aux: [
                 node("fcs/throttle-cmd-norm[1]")?,
                 node("fcs/throttle-cmd-norm[2]")?,
-                node("fcs/throttle-cmd-norm[3]")?,
+                fourth,
             ],
             magnetos: node("propulsion/magneto_cmd")?,
             starter: node("propulsion/starter_cmd")?,
@@ -149,6 +152,30 @@ impl SystemNodes {
     /// The property that names the engine which starter and cutoff commands reach.
     pub(in crate::jsbsim_fdm) const fn engine_selector(&self) -> Option<NodeId> {
         self.active_engine
+    }
+
+    /// Filter this tick's command destinations, never the saved node map. Releasing
+    /// a hold restores the ordinary control on the very next step.
+    pub(in crate::jsbsim_fdm) fn unclaimed(mut self, held: impl Fn(NodeId) -> bool) -> Self {
+        for destination in [
+            &mut self.throttle_0,
+            &mut self.mixture,
+            &mut self.starter,
+            &mut self.magnetos,
+            &mut self.flaps,
+            &mut self.brake_left,
+            &mut self.brake_right,
+        ]
+        .into_iter()
+        .chain(&mut self.trim)
+        .chain(&mut self.throttle_aux)
+        .chain(&mut self.mixture_aux)
+        {
+            if destination.is_some_and(&held) {
+                *destination = None;
+            }
+        }
+        self
     }
 
     /// Writes auxiliary throttles, latched system controls, and slews `gear/gear-pos-norm`.
@@ -308,10 +335,8 @@ impl SystemNodes {
     /// The side's setting that engine 1 follows: the port side's inboard engine of four, or the
     /// starboard engine of two.
     fn second_engine_side(&self, [left, right]: [f64; 2]) -> f64 {
-        match self.throttle_aux {
-            [_, _, Some(_)] => left,
-            _ => right,
-        }
+        // A temporary hold on throttle four cannot change engine two's side.
+        if self.four_throttles { left } else { right }
     }
 
     fn write_aux_engine_controls(

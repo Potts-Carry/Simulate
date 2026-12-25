@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 use glam::Vec3;
 
 use super::windshield_spec::{
-    NOSE_RADOME_AFT_FS, TDR_COLLAR_FS, sculpted_fuselage_normal, sculpted_fuselage_point,
+    TDR_COLLAR_FS, nose_radome_aft_fs, sculpted_fuselage_normal, sculpted_fuselage_point,
 };
 use crate::drawing::{
     LF_RADOME_BOTTOM_WL_IN, LF_RADOME_FS_IN, LF_RADOME_HALF_HEIGHT_IN, LF_RADOME_HALF_WIDTH_IN,
@@ -34,8 +34,8 @@ fn build_nose_radome_hardware() -> Wp3dMeshPrim {
     let mut seam_pts: Vec<Vec3> = (0..=segs)
         .map(|i| {
             let th = -PI + TAU * i as f32 / segs as f32;
-            let p = sculpted_fuselage_point(NOSE_RADOME_AFT_FS, th);
-            let n = sculpted_fuselage_normal(NOSE_RADOME_AFT_FS, th);
+            let p = sculpted_fuselage_point(nose_radome_aft_fs(th), th);
+            let n = sculpted_fuselage_normal(nose_radome_aft_fs(th), th);
             p + n * 0.002
         })
         .collect();
@@ -45,8 +45,8 @@ fn build_nose_radome_hardware() -> Wp3dMeshPrim {
     mesh.conduit(&seam_pts, 0.0045, 8);
 
     for th in [-0.72 * PI, -0.35 * PI, 0.35 * PI, 0.72 * PI] {
-        let p = sculpted_fuselage_point(NOSE_RADOME_AFT_FS, th);
-        let n = sculpted_fuselage_normal(NOSE_RADOME_AFT_FS, th);
+        let p = sculpted_fuselage_point(nose_radome_aft_fs(th), th);
+        let n = sculpted_fuselage_normal(nose_radome_aft_fs(th), th);
         let tan = Vec3::Y.cross(n).normalize_or(Vec3::Z);
         mesh.casting(
             p + n * 0.006,
@@ -60,7 +60,7 @@ fn build_nose_radome_hardware() -> Wp3dMeshPrim {
     for th in [-0.62 * PI, -0.22 * PI, 0.22 * PI, 0.62 * PI] {
         let strip: Vec<Vec3> = (0..=10)
             .map(|i| {
-                let fs = 114.0 + (NOSE_RADOME_AFT_FS - 114.0) * (i as f32 / 10.0);
+                let fs = 114.0 + (nose_radome_aft_fs(th) - 114.0) * (i as f32 / 10.0);
                 let p = sculpted_fuselage_point(fs, th);
                 let n = sculpted_fuselage_normal(fs, th);
                 p + n * 0.003

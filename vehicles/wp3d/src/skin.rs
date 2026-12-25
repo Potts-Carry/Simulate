@@ -38,14 +38,34 @@ pub enum Wp3dLivery {
     N42rf,
 }
 
+/// Path prefixes of the parts fitted to `N42RF` alone.
+const N42RF_ONLY: [&str; 4] = [
+    "/Wp3d/Probes/NoseGustProbeN42rf",
+    "/Wp3d/MissionPods/PortCloudPhysics",
+    "/Wp3d/MissionPods/PortPms",
+    "/Wp3d/MissionPods/Sfmr",
+];
+
+/// Path prefixes of the parts fitted to `N43RF` alone.
+const N43RF_ONLY: [&str; 3] = [
+    "/Wp3d/Probes/NoseGustProbeN43rf",
+    "/Wp3d/Probes/NoseGustProbeTip",
+    "/Wp3d/MissionPods/PortRootPod",
+];
+
 impl Wp3dLivery {
-    /// Whether this airframe carries the prim at `prim_path`: only N42RF is photographed with
-    /// the under-wing cloud-physics pylon and its canisters (`ext_06`, absent in `ext_09`).
+    /// Whether this airframe carries the prim at `prim_path`. The two aircraft are fitted
+    /// differently: `N42RF` has the shorter nose boom, the cloud-physics pylon and the starboard
+    /// radiometer pod (`ext_02`, `ext_03`, `ext_06`); `N43RF` has the longer boom and the box pod
+    /// under the port wing root, and clear wing where the other pod would hang (`ext_05`, NOAA
+    /// 2019 take-off, `7943727`).
     #[must_use]
     pub fn carries(self, prim_path: &str) -> bool {
-        let cloud_physics = prim_path.starts_with("/Wp3d/MissionPods/PortCloudPhysics")
-            || prim_path.starts_with("/Wp3d/MissionPods/PortPms");
-        self == Self::N42rf || !cloud_physics
+        let among = |own: &[&str]| own.iter().any(|start| prim_path.starts_with(start));
+        match self {
+            Self::N43rf => !among(&N42RF_ONLY),
+            Self::N42rf => !among(&N43RF_ONLY),
+        }
     }
 
     /// Resolves a catalog livery id (`"n43rf"`, `"n42rf"`).

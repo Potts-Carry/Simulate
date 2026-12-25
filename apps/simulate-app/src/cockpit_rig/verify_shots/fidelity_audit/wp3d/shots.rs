@@ -73,13 +73,15 @@ pub(super) const MACRO_AIRBORNE_SHOTS: &[Shot] = &[
         [-7.0, 0.8, 0.35],
         42.0,
     ),
-    shot(
-        "starboard_sfmr_and_titles",
-        [5.0, -0.3, -0.6],
-        [7.6, -5.5, -1.8],
-        46.0,
-    ),
 ];
+
+/// Airborne macro close-up of the pod that only `n42rf` carries (`midday_sun`, gear up).
+pub(super) const MACRO_N42RF_SHOTS: &[Shot] = &[shot(
+    "starboard_sfmr_and_titles",
+    [5.0, -0.3, -0.6],
+    [7.6, -5.5, -1.8],
+    46.0,
+)];
 
 /// Parked exterior macro close-ups (`n43rf`, `midday_sun`, gear down & flaps deployed).
 pub(super) const MACRO_PARKED_SHOTS: &[Shot] = &[

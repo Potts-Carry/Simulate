@@ -6,11 +6,11 @@
   "kind": "FixedWing",
   "assets": {
     "geometry/landmarks.json": {
-      "sha256": "0f3c3a260627a38914c4482c352004c3c23107041b23325c8b88ca8e39fafa9f",
+      "sha256": "f299a190188138af1e89c429582eddb348d3ce05bddd2a63d0e03dd7fcdcd9d1",
       "size_bytes": 2316
     },
     "fdm/wp3d.xml": {
-      "sha256": "2b9c520b3518011cc7f640d428de57bd67eb116c980a061a06af7cc73320e7cc",
+      "sha256": "d9131c0bf2296220b7f258bce8eb91737a3ec4ff0a85d16c7482dc6884d0a037",
       "size_bytes": 110938
     },
     "performance/airspeed_envelope.json": {
