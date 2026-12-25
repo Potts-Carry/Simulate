@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "id": "raf-1940-fighter",
+  "name": "RAF fighter panel, 1940 (Spitfire Mk IIa)",
+  "version": "0.1.0",
+  "kind": "InstrumentPack",
+  "assets": {
+    "PROVENANCE.md": {
+      "sha256": "ba814e38e066cad1b80a781176c3a87c13914797129228a4f0d1a83760fb9c08",
+      "size_bytes": 1941
+    },
+    "artwork.json": {
+      "sha256": "ca2644b5950ac80f2e199d05f06400b47bbb7ccd618f563737a4eced1ea0d189",
+      "size_bytes": 3947
+    },
+    "instruments.json": {
+      "sha256": "0f7894b8d21f040e38069f44d6630b2afe008696217a048cf7437a9650afc5a9",
+      "size_bytes": 26094
+    }
+  },
+  "components": [
+    {
+      "key": "panel",
+      "name": "Instrument cases on the panel plane",
+      "parent": null,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 4.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": "None",
+  "devices": []
+}

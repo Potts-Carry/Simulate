@@ -1,0 +1,1279 @@
+{
+  "instruments": [
+    {
+      "id": "airspeed",
+      "name": "Air speed indicator, 60 to 480 mph on two turns",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.084
+        }
+      },
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Airspeed": {
+          "units": "MilesPerHour",
+          "scale": [
+            {
+              "value": 60.0,
+              "angle_deg": 0
+            },
+            {
+              "value": 80.0,
+              "angle_deg": 21
+            },
+            {
+              "value": 100.0,
+              "angle_deg": 40
+            },
+            {
+              "value": 120.0,
+              "angle_deg": 62
+            },
+            {
+              "value": 140.0,
+              "angle_deg": 89
+            },
+            {
+              "value": 160.0,
+              "angle_deg": 118
+            },
+            {
+              "value": 200.0,
+              "angle_deg": 169
+            },
+            {
+              "value": 220.0,
+              "angle_deg": 196
+            },
+            {
+              "value": 240.0,
+              "angle_deg": 222
+            },
+            {
+              "value": 260.0,
+              "angle_deg": 249
+            },
+            {
+              "value": 280.0,
+              "angle_deg": 280
+            },
+            {
+              "value": 300.0,
+              "angle_deg": 312
+            },
+            {
+              "value": 360.0,
+              "angle_deg": 413
+            },
+            {
+              "value": 400.0,
+              "angle_deg": 479
+            },
+            {
+              "value": 440.0,
+              "angle_deg": 539
+            },
+            {
+              "value": 480.0,
+              "angle_deg": 602
+            }
+          ]
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 216,
+        "face_diameter_m": 0.07056,
+        "graduations": [
+          {
+            "from": 60.0,
+            "to": 480.0,
+            "every": 10.0,
+            "major": false
+          },
+          {
+            "from": 60.0,
+            "to": 480.0,
+            "every": 20.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 60.0,
+            "text": "6"
+          },
+          {
+            "value": 80.0,
+            "text": "8"
+          },
+          {
+            "value": 100.0,
+            "text": "10"
+          },
+          {
+            "value": 120.0,
+            "text": "12"
+          },
+          {
+            "value": 140.0,
+            "text": "14"
+          },
+          {
+            "value": 160.0,
+            "text": "16"
+          },
+          {
+            "value": 180.0,
+            "text": "18"
+          },
+          {
+            "value": 200.0,
+            "text": "20"
+          },
+          {
+            "value": 220.0,
+            "text": "22"
+          },
+          {
+            "value": 240.0,
+            "text": "24"
+          },
+          {
+            "value": 260.0,
+            "text": "26"
+          },
+          {
+            "value": 280.0,
+            "text": "28"
+          },
+          {
+            "value": 320.0,
+            "text": "32"
+          },
+          {
+            "value": 360.0,
+            "text": "36"
+          },
+          {
+            "value": 400.0,
+            "text": "40"
+          },
+          {
+            "value": 440.0,
+            "text": "44"
+          },
+          {
+            "value": 480.0,
+            "text": "48"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "AIR",
+            "at": [
+              0.0,
+              -0.22
+            ],
+            "size": 0.13
+          },
+          {
+            "text": "MPH",
+            "at": [
+              0.0,
+              0.24
+            ],
+            "size": 0.13
+          }
+        ]
+      }
+    },
+    {
+      "id": "altimeter",
+      "name": "Sensitive altimeter with three hands, 0 to 35,000 ft",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.084
+        }
+      },
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Altimeter": {
+          "units": "Feet",
+          "kollsman": {
+            "units": "Hectopascals",
+            "min": 900.0,
+            "max": 1050.0
+          },
+          "aneroid_tau_s": 0.3,
+          "range": [
+            -1000.0,
+            35000.0
+          ]
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 0.0,
+        "face_diameter_m": 0.07056,
+        "luminous": true,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 980,
+            "every": 20,
+            "major": false
+          },
+          {
+            "from": 0,
+            "to": 900,
+            "every": 100,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 100,
+            "text": "1"
+          },
+          {
+            "value": 200,
+            "text": "2"
+          },
+          {
+            "value": 300,
+            "text": "3"
+          },
+          {
+            "value": 400,
+            "text": "4"
+          },
+          {
+            "value": 600,
+            "text": "6"
+          },
+          {
+            "value": 700,
+            "text": "7"
+          },
+          {
+            "value": 800,
+            "text": "8"
+          },
+          {
+            "value": 900,
+            "text": "9"
+          }
+        ],
+        "legends": [
+          {
+            "text": "ALT",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.15
+          }
+        ]
+      }
+    },
+    {
+      "id": "rate_of_climb",
+      "name": "Rate of climb indicator, 4,000 ft/min up and down",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.084
+        }
+      },
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "VerticalSpeed": {
+          "units": "FeetPerMinute",
+          "leak_tau_s": 7.0,
+          "scale": [
+            {
+              "value": -4000.0,
+              "angle_deg": -140
+            },
+            {
+              "value": -3000.0,
+              "angle_deg": -95
+            },
+            {
+              "value": -2000.0,
+              "angle_deg": -47
+            },
+            {
+              "value": -1000.0,
+              "angle_deg": -21
+            },
+            {
+              "value": 0.0,
+              "angle_deg": 0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 21
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 47
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 95
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 140
+            }
+          ]
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": -90.0,
+        "face_diameter_m": 0.07056,
+        "graduations": [
+          {
+            "from": -4000.0,
+            "to": 4000.0,
+            "every": 500.0,
+            "major": false
+          },
+          {
+            "from": -4000.0,
+            "to": 4000.0,
+            "every": 1000.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": -4000.0,
+            "text": "4"
+          },
+          {
+            "value": -3000.0,
+            "text": "3"
+          },
+          {
+            "value": -2000.0,
+            "text": "2"
+          },
+          {
+            "value": -1000.0,
+            "text": "1"
+          },
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 1000.0,
+            "text": "1"
+          },
+          {
+            "value": 2000.0,
+            "text": "2"
+          },
+          {
+            "value": 3000.0,
+            "text": "3"
+          },
+          {
+            "value": 4000.0,
+            "text": "4"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "CLIMB",
+            "at": [
+              0.0,
+              -0.2
+            ],
+            "size": 0.14
+          }
+        ]
+      }
+    },
+    {
+      "id": "tachometer",
+      "name": "Engine speed indicator, 1,800 to 4,000 rpm",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.088
+        }
+      },
+      "source": "engine[0].rpm",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Tachometer": {
+          "units": "RevolutionsPerMinute",
+          "scale": [
+            {
+              "value": 1800.0,
+              "angle_deg": 0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 28
+            },
+            {
+              "value": 2200.0,
+              "angle_deg": 58
+            },
+            {
+              "value": 2400.0,
+              "angle_deg": 91
+            },
+            {
+              "value": 2600.0,
+              "angle_deg": 119
+            },
+            {
+              "value": 2800.0,
+              "angle_deg": 151
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 177
+            },
+            {
+              "value": 3200.0,
+              "angle_deg": 199
+            },
+            {
+              "value": 3400.0,
+              "angle_deg": 222
+            },
+            {
+              "value": 3600.0,
+              "angle_deg": 246
+            },
+            {
+              "value": 3800.0,
+              "angle_deg": 264
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 286
+            }
+          ],
+          "drag_cup_tau_s": 0.3
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 235,
+        "face_diameter_m": 0.07392,
+        "graduations": [
+          {
+            "from": 1800.0,
+            "to": 4000.0,
+            "every": 50.0,
+            "major": false
+          },
+          {
+            "from": 1800.0,
+            "to": 4000.0,
+            "every": 200.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 1800.0,
+            "text": "18"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          },
+          {
+            "value": 2200.0,
+            "text": "22"
+          },
+          {
+            "value": 2400.0,
+            "text": "24"
+          },
+          {
+            "value": 2600.0,
+            "text": "26"
+          },
+          {
+            "value": 2800.0,
+            "text": "28"
+          },
+          {
+            "value": 3000.0,
+            "text": "30"
+          },
+          {
+            "value": 3200.0,
+            "text": "32"
+          },
+          {
+            "value": 3400.0,
+            "text": "34"
+          },
+          {
+            "value": 3600.0,
+            "text": "36"
+          },
+          {
+            "value": 3800.0,
+            "text": "38"
+          },
+          {
+            "value": 4000.0,
+            "text": "40"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "RPM",
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "size": 0.13
+          }
+        ]
+      }
+    },
+    {
+      "id": "boost",
+      "name": "Boost gauge, 8 lb/sq in below to 16 above the standard atmosphere",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.074
+        }
+      },
+      "source": "engine[0].manifold_pressure",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "PressureGauge": {
+          "units": "Kilopascals",
+          "scale": [
+            {
+              "value": 46.16694,
+              "angle_deg": 0
+            },
+            {
+              "value": 73.74597,
+              "angle_deg": 43
+            },
+            {
+              "value": 101.325,
+              "angle_deg": 86
+            },
+            {
+              "value": 128.90403,
+              "angle_deg": 129
+            },
+            {
+              "value": 156.48306,
+              "angle_deg": 173
+            },
+            {
+              "value": 184.06208,
+              "angle_deg": 216
+            },
+            {
+              "value": 211.64111,
+              "angle_deg": 259
+            }
+          ],
+          "line_tau_s": 0.2
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": -86,
+        "face_diameter_m": 0.06216,
+        "graduations": [
+          {
+            "from": 46.16694,
+            "to": 211.64111,
+            "every": 6.894757,
+            "major": false
+          },
+          {
+            "from": 46.16694,
+            "to": 211.64111,
+            "every": 27.579028,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 46.16694,
+            "text": "8"
+          },
+          {
+            "value": 73.74597,
+            "text": "4"
+          },
+          {
+            "value": 101.325,
+            "text": "0"
+          },
+          {
+            "value": 128.90403,
+            "text": "4"
+          },
+          {
+            "value": 156.48306,
+            "text": "8"
+          },
+          {
+            "value": 184.06208,
+            "text": "12"
+          },
+          {
+            "value": 211.64111,
+            "text": "16"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "BOOST",
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "size": 0.15
+          },
+          {
+            "text": "LB/SQ IN",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.11
+          }
+        ]
+      }
+    },
+    {
+      "id": "oil_temperature",
+      "name": "Oil inlet temperature gauge",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.064
+        }
+      },
+      "source": "engine[0].oil_temperature",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0
+            },
+            {
+              "value": 20.0,
+              "angle_deg": 41
+            },
+            {
+              "value": 40.0,
+              "angle_deg": 89
+            },
+            {
+              "value": 60.0,
+              "angle_deg": 143
+            },
+            {
+              "value": 80.0,
+              "angle_deg": 218
+            },
+            {
+              "value": 100.0,
+              "angle_deg": 303
+            }
+          ],
+          "bulb_tau_s": 4.0
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 229,
+        "face_diameter_m": 0.05376,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 100.0,
+            "every": 10.0,
+            "major": false
+          },
+          {
+            "from": 0.0,
+            "to": 100.0,
+            "every": 20.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 20.0,
+            "text": "20"
+          },
+          {
+            "value": 40.0,
+            "text": "40"
+          },
+          {
+            "value": 60.0,
+            "text": "60"
+          },
+          {
+            "value": 80.0,
+            "text": "80"
+          },
+          {
+            "value": 100.0,
+            "text": "100"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "OIL",
+            "at": [
+              0.0,
+              -0.25
+            ],
+            "size": 0.17
+          },
+          {
+            "text": "TEMP",
+            "at": [
+              0.0,
+              0.28
+            ],
+            "size": 0.17
+          }
+        ]
+      }
+    },
+    {
+      "id": "radiator_temperature",
+      "name": "Radiator outlet temperature gauge",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.064
+        }
+      },
+      "source": "engine[0].coolant_temperature",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 40.0,
+              "angle_deg": 0
+            },
+            {
+              "value": 60.0,
+              "angle_deg": 24
+            },
+            {
+              "value": 80.0,
+              "angle_deg": 58
+            },
+            {
+              "value": 100.0,
+              "angle_deg": 119
+            },
+            {
+              "value": 120.0,
+              "angle_deg": 191
+            },
+            {
+              "value": 140.0,
+              "angle_deg": 312
+            }
+          ],
+          "bulb_tau_s": 4.0
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 214,
+        "face_diameter_m": 0.05376,
+        "graduations": [
+          {
+            "from": 40.0,
+            "to": 140.0,
+            "every": 10.0,
+            "major": false
+          },
+          {
+            "from": 40.0,
+            "to": 140.0,
+            "every": 20.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 40.0,
+            "text": "40"
+          },
+          {
+            "value": 60.0,
+            "text": "60"
+          },
+          {
+            "value": 80.0,
+            "text": "80"
+          },
+          {
+            "value": 100.0,
+            "text": "100"
+          },
+          {
+            "value": 120.0,
+            "text": "120"
+          },
+          {
+            "value": 140.0,
+            "text": "140"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "RAD",
+            "at": [
+              0.0,
+              -0.25
+            ],
+            "size": 0.17
+          },
+          {
+            "text": "TEMP",
+            "at": [
+              0.0,
+              0.28
+            ],
+            "size": 0.17
+          }
+        ]
+      }
+    },
+    {
+      "id": "fuel_contents",
+      "name": "Fuel contents gauge of the lower tank, 0 to 37 gallons",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.08
+        }
+      },
+      "source": "system.fuel.front_right",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0
+            },
+            {
+              "value": 6.00475,
+              "angle_deg": 16
+            },
+            {
+              "value": 12.0095,
+              "angle_deg": 30
+            },
+            {
+              "value": 24.019,
+              "angle_deg": 63
+            },
+            {
+              "value": 36.0285,
+              "angle_deg": 93
+            },
+            {
+              "value": 44.43515,
+              "angle_deg": 120
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 300,
+        "face_diameter_m": 0.0672,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 44.43515,
+            "every": 6.00475,
+            "major": false
+          },
+          {
+            "from": 0.0,
+            "to": 44.43515,
+            "every": 12.0095,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 12.0095,
+            "text": "10"
+          },
+          {
+            "value": 24.019,
+            "text": "20"
+          },
+          {
+            "value": 36.0285,
+            "text": "30"
+          },
+          {
+            "value": 44.43515,
+            "text": "37"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "GALLONS",
+            "at": [
+              0.0,
+              0.12
+            ],
+            "size": 0.14
+          },
+          {
+            "text": "FUEL",
+            "at": [
+              0.0,
+              0.34
+            ],
+            "size": 0.14
+          }
+        ]
+      }
+    },
+    {
+      "id": "gyro_horizon",
+      "name": "Artificial horizon",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.1
+        }
+      },
+      "source": "system.attitude",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "GyroHorizon"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "directional_gyro",
+      "name": "Direction indicator",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.084
+        }
+      },
+      "source": "system.heading",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "DirectionalGyro"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "turn_and_bank",
+      "name": "Turning indicator",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.1
+        }
+      },
+      "source": "system.turn",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "TurnAndBank"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "magnetic_compass",
+      "name": "Compass on its bracket under the panel",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.11
+        }
+      },
+      "source": "system.magnetic_heading",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "MagneticCompass"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "name": "Clock",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.084
+        }
+      },
+      "source": "system.clock",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "Clock"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    }
+  ],
+  "layout": [
+    {
+      "slot": "airspeed",
+      "instrument": "airspeed",
+      "offset_m": [
+        -0.10292,
+        0.09213
+      ]
+    },
+    {
+      "slot": "horizon",
+      "instrument": "gyro_horizon",
+      "offset_m": [
+        -0.00581,
+        0.09711
+      ]
+    },
+    {
+      "slot": "climb",
+      "instrument": "rate_of_climb",
+      "offset_m": [
+        0.09296,
+        0.09296
+      ]
+    },
+    {
+      "slot": "altimeter",
+      "instrument": "altimeter",
+      "offset_m": [
+        -0.10707,
+        0.00166
+      ]
+    },
+    {
+      "slot": "gyro",
+      "instrument": "directional_gyro",
+      "offset_m": [
+        -0.0083,
+        -0.00581
+      ]
+    },
+    {
+      "slot": "turn",
+      "instrument": "turn_and_bank",
+      "offset_m": [
+        0.09628,
+        -0.00332
+      ]
+    },
+    {
+      "slot": "tachometer",
+      "instrument": "tachometer",
+      "offset_m": [
+        0.23157,
+        0.09711
+      ]
+    },
+    {
+      "slot": "boost",
+      "instrument": "boost",
+      "offset_m": [
+        0.29714,
+        0.01909
+      ]
+    },
+    {
+      "slot": "oil_temperature",
+      "instrument": "oil_temperature",
+      "offset_m": [
+        0.25979,
+        -0.05229
+      ]
+    },
+    {
+      "slot": "radiator",
+      "instrument": "radiator_temperature",
+      "offset_m": [
+        0.33532,
+        -0.05727
+      ]
+    },
+    {
+      "slot": "fuel",
+      "instrument": "fuel_contents",
+      "offset_m": [
+        0.30378,
+        -0.12201
+      ]
+    },
+    {
+      "slot": "clock",
+      "instrument": "clock",
+      "offset_m": [
+        -0.30295,
+        -0.00996
+      ]
+    },
+    {
+      "slot": "compass",
+      "instrument": "magnetic_compass",
+      "offset_m": [
+        0.0,
+        -0.23
+      ]
+    }
+  ],
+  "typefaces": [
+    {
+      "id": "us-ms33558",
+      "version": "1.0.0",
+      "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"
+    }
+  ]
+}
