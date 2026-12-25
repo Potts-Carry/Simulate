@@ -149,6 +149,9 @@ impl Drop for WeatherPassGpu {
 
 #[derive(Default)]
 pub(super) struct WeatherPassState {
+    /// Whether to build the pipelines with the first frame, behind the loading screen,
+    /// instead of when the weather first turns, which stops the picture in flight.
+    pub(super) early: bool,
     pub(super) gpu: Option<WeatherPassGpu>,
 }
 
@@ -169,7 +172,7 @@ pub(super) fn prepare(ctx: &mut MapContext, draws: &SlotWeatherDraws) {
     let Some(state) = ctx.world.resources.get_mut::<WeatherPassState>() else {
         return;
     };
-    if is_clear && state.gpu.is_none() {
+    if is_clear && state.gpu.is_none() && !state.early {
         return;
     }
     let Renderer {
