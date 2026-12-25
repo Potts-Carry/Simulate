@@ -311,9 +311,13 @@ impl TouchFlightState {
         }
         let target_brake = allow_flight && self.brakes_held;
         if target_brake != self.brakes_applied {
-            flight.update_system_controls(|sys| {
-                sys.wheel_brake_norm = if target_brake { 1.0 } else { 0.0 };
-            });
+            if flight.has_systems() {
+                flight.hold_wheel_brakes(target_brake);
+            } else {
+                flight.update_system_controls(|sys| {
+                    sys.wheel_brake_norm = if target_brake { 1.0 } else { 0.0 };
+                });
+            }
             self.brakes_applied = target_brake;
             if target_brake {
                 controls.note_touch();

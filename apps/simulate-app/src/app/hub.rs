@@ -251,6 +251,7 @@ impl FlightApp {
     /// Counts down the takeover hint, restarting it while the pilot moves the controls of a
     /// scripted scenario.
     pub(super) fn update_takeover_hint(&mut self, elapsed_s: f64) {
+        self.flight.tick_role_notice(elapsed_s);
         let live = self.mapper.controls();
         let deflected = [Control::Roll, Control::Pitch, Control::Yaw]
             .into_iter()
@@ -291,6 +292,7 @@ impl FlightApp {
             .pick_mode
             .banner_prompt()
             .or_else(|| self.radio_hint())
+            .or_else(|| self.flight.role_notice())
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();

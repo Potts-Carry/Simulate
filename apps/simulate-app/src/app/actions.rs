@@ -347,6 +347,16 @@ impl FlightApp {
         }
     }
 
+    /// Releases all held keyboard, touch, and cockpit controls when window focus is lost.
+    pub(super) fn release_on_focus_loss(&mut self) {
+        self.keyboard
+            .release_all(&mut self.mapper, &mut self.flight);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(cockpit) = &self.touch_cockpit {
+            cockpit.release_all(&mut self.mapper, &mut self.flight);
+        }
+    }
+
     pub(super) fn handle_menu_input(&mut self, event_loop: &ActiveEventLoop, input: MenuInput) {
         let view = self.hub_view();
         let outcome = self.esc_menu.handle(input, &view, &self.catalog);

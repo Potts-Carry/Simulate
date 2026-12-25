@@ -3,6 +3,7 @@
 mod asked;
 mod read;
 mod rewound;
+mod roles;
 
 use std::rc::Rc;
 

@@ -12,16 +12,22 @@ mod tests;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sim_aircraft_systems::{ControlId, FlightStart, Place, Standing};
+use sim_aircraft_systems::{ControlId, FlightStart, Place, Role, Standing};
 use sim_avionics_bay::{Fault, Signal};
-use sim_core::{ControlWork, CrewAction, EngineStartMode, SimInstant};
+use sim_core::{
+    AntiIceControls, ControlInputs, ControlWork, CrewAction, EngineStartMode, SimInstant,
+};
 use tracing::info;
 
 use super::Flight;
 use super::mode::{FreeSpawn, Mode};
 use super::plant_block::{Fitted, PlantBlock, SystemsError};
+use super::role_keys::{AxisChannel, LegacyMissing, RoleCommand, RoleDriver, RoleTarget};
 use crate::equipment::SystemsMakers;
 use crate::error::AppSimError;
+
+/// Seconds a role-dispatch notice (guard refusal or missing control) stays on screen.
+const ROLE_NOTICE_HOLD_S: f64 = 4.0;
 
 /// What chance in an aircraft's systems is drawn from. It is the same in every flight, so
 /// that a flight repeats.
@@ -33,6 +39,10 @@ pub(super) struct SystemsCrew {
     makers: SystemsMakers,
     /// The controls a finger or a key holds at a place that springs back.
     hands: BTreeSet<ControlId>,
+    /// Role-based keyboard, button, and axis routing state.
+    roles: RoleDriver,
+    /// Timed pilot notice emitted when a role control is guarded or missing.
+    role_notice: Option<(String, f64)>,
 }
 
 fn release_of(control: ControlId) -> CrewAction {
@@ -179,13 +189,6 @@ impl Flight {
     /// What the crew does in the cockpit, from the aircraft's next step on: the action is
     /// stamped for that step and queued in the aircraft. `false`, and nothing queued, in
     /// an aircraft without systems.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        allow(
-            dead_code,
-            reason = "the bench works the cockpit, on native; keys and touch follow with the roles"
-        )
-    )]
     pub fn work(&mut self, action: CrewAction) -> bool {
         self.work_at(self.now(), action)
     }
@@ -233,10 +236,195 @@ impl Flight {
         }
     }
 
+    /// Whether the aircraft flown has its own systems installed.
+    #[must_use]
+    pub fn has_systems(&self) -> bool {
+        self.fitted().is_some()
+    }
+
+    /// Current pilot notice from role-based input dispatch, if any.
+    #[must_use]
+    pub fn role_notice(&self) -> Option<&str> {
+        self.systems
+            .role_notice
+            .as_ref()
+            .map(|(text, _)| text.as_str())
+    }
+
+    /// Counts down the active role-dispatch notice by `elapsed_s` seconds.
+    pub fn tick_role_notice(&mut self, elapsed_s: f64) {
+        if let Some((_, left)) = self.systems.role_notice.as_mut() {
+            *left -= elapsed_s.max(0.0);
+            if *left <= 0.0 {
+                self.systems.role_notice = None;
+            }
+        }
+    }
+
+    fn show_role_notice(&mut self, notice: Option<String>) {
+        if let Some(text) = notice {
+            info!(notice = %text, "role control notice");
+            self.systems.role_notice = Some((text, ROLE_NOTICE_HOLD_S));
+        }
+    }
+
+    /// Marks whether a mouse or touch pointer currently holds cockpit control `control`.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "called by 3D cockpit pointer integration")
+    )]
+    pub fn set_pointer_held(&mut self, control: ControlId, held: bool) {
+        self.systems.roles.set_pointer_held(control, held);
+    }
+
+    /// Clears all active pointer holds on cockpit controls.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "called by 3D cockpit pointer integration")
+    )]
+    pub fn clear_pointer_held(&mut self) {
+        self.systems.roles.clear_pointer_held();
+    }
+
+    /// Routes `command` to every cockpit control matching `target`, returning whether any
+    /// matched control stands active afterward.
+    pub fn apply_role_command(&mut self, target: RoleTarget, command: RoleCommand) -> bool {
+        let now = self.now();
+        let Some(fitted) = self.fitted() else {
+            return false;
+        };
+        let projected = fitted.projected_positions(now);
+        let outcome = self
+            .systems
+            .roles
+            .apply(fitted.cockpit(), &projected, target, command);
+        self.show_role_notice(outcome.notice);
+        for action in outcome.actions {
+            let _ = self.work(action);
+        }
+        outcome.active_after.unwrap_or(false)
+    }
+
+    /// Records a legacy key press that has no corresponding [`Role`] on systems aircraft.
+    pub fn note_legacy_role_missing(&mut self, missing: LegacyMissing) {
+        if !self.has_systems() {
+            return;
+        }
+        let notice = self.systems.roles.missing_legacy(missing);
+        self.show_role_notice(notice);
+    }
+
+    /// Synchronizes primary flight axes and combined throttle with role-mapped controls.
+    pub fn sync_role_axes(&mut self, controls: ControlInputs, throttle_explicit: bool) {
+        let now = self.now();
+        let Some(fitted) = self.fitted() else {
+            return;
+        };
+        let projected = fitted.projected_positions(now);
+        let outcome = self.systems.roles.sync_flight_axes(
+            fitted.cockpit(),
+            &projected,
+            controls,
+            throttle_explicit,
+        );
+        self.show_role_notice(outcome.notice);
+        for action in outcome.actions {
+            let _ = self.work(action);
+        }
+    }
+
+    /// Sets all thrust levers (`None`) or a single engine's thrust lever (`Some(engine)`).
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "entry point for per-engine throttle controls")
+    )]
+    pub fn set_thrust_lever(&mut self, engine: Option<u8>, norm: f64, explicit: bool) {
+        let channel = engine.map_or(AxisChannel::ThrustAll, AxisChannel::ThrustEngine);
+        let _ = self.apply_role_command(
+            channel.target(),
+            RoleCommand::Axis {
+                channel,
+                norm,
+                explicit,
+            },
+        );
+    }
+
+    /// Holds or releases the wheel brake control(s) on an aircraft with systems.
+    pub fn hold_wheel_brakes(&mut self, pressed: bool) {
+        let _ = self.apply_role_command(
+            RoleTarget::Exact(Role::WheelBrake),
+            RoleCommand::Hold(pressed),
+        );
+    }
+
+    /// Sets the continuous wheel brake pedal axis (`0..=1`) on an aircraft with systems.
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "entry point for continuous wheel brake pedal axes"
+        )
+    )]
+    pub fn set_wheel_brake_axis(&mut self, norm: f64, explicit: bool) {
+        let _ = self.apply_role_command(
+            RoleTarget::Exact(Role::WheelBrake),
+            RoleCommand::Axis {
+                channel: AxisChannel::WheelBrake,
+                norm,
+                explicit,
+            },
+        );
+    }
+
+    /// Holds or releases all starters (`None`) or one engine's starter (`Some(engine)`).
+    pub fn hold_starter(&mut self, engine: Option<u8>, pressed: bool) {
+        let target = engine.map_or(RoleTarget::AllStarters, |n| {
+            RoleTarget::Exact(Role::Starter(n))
+        });
+        let _ = self.apply_role_command(target, RoleCommand::Hold(pressed));
+    }
+
+    /// Reads the projected active states of role-mapped anti-ice controls.
+    pub(crate) fn role_anti_ice_states(&self) -> AntiIceControls {
+        let now = self.now();
+        let Some(fitted) = self.fitted() else {
+            return AntiIceControls::default();
+        };
+        let projected = fitted.projected_positions(now);
+        let pitot_heat = RoleDriver::any_active(
+            fitted.cockpit(),
+            &projected,
+            RoleTarget::Exact(Role::PitotHeat),
+        );
+        let airframe_deice = RoleDriver::any_active(
+            fitted.cockpit(),
+            &projected,
+            RoleTarget::Exact(Role::AirframeDeice),
+        );
+        AntiIceControls {
+            pitot_heat,
+            carb_heat: false,
+            airframe_deice,
+            prop_deice: airframe_deice,
+            windshield_heat: airframe_deice,
+        }
+    }
+
     /// Takes every hand off the cockpit, as when a touch is cancelled, the window loses
     /// its focus or a menu takes the keys: every control that a hand held, or that stands
     /// at a place that springs back, is let go at the aircraft's next step.
     pub fn take_hands_off(&mut self) {
+        let now = self.now();
+        let role_releases = self.fitted().map_or_else(Vec::new, |fitted| {
+            let projected = fitted.projected_positions(now);
+            self.systems
+                .roles
+                .release_all_held(fitted.cockpit(), &projected)
+        });
+        for action in role_releases {
+            let _ = self.work(action);
+        }
         let mut loose = std::mem::take(&mut self.systems.hands);
         if let Some(fitted) = self.fitted() {
             loose.extend(fitted.cockpit().held(fitted.positions()));
@@ -252,17 +440,26 @@ impl Flight {
         let Some(fitted) = self.fitted() else {
             return;
         };
+        let role_releases = self
+            .systems
+            .roles
+            .release_unheld_after_rewind(fitted.cockpit(), fitted.positions());
         let held = fitted.cockpit().held(fitted.positions());
         let loose: Vec<ControlId> = held
             .into_iter()
             .filter(|control| !self.systems.hands.contains(control))
             .collect();
+        for action in role_releases {
+            let _ = self.work(action);
+        }
         self.release(loose);
     }
 
     /// A new flight has no hand on anything.
     pub(super) fn forget_hands(&mut self) {
         self.systems.hands.clear();
+        self.systems.roles.reset();
+        self.systems.role_notice = None;
     }
 
     fn release(&mut self, controls: impl IntoIterator<Item = ControlId>) {
