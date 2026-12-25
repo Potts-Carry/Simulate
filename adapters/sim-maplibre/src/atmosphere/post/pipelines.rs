@@ -412,6 +412,33 @@ fn aircraft_skin_has_no_line_where_the_cabin_ends() -> Result<(), Box<dyn std::e
 }
 
 #[test]
+fn a_shadow_on_bright_ground_has_no_bright_rim() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        POST_COMBINE_SHADER,
+        r"
+        var grounds = array<vec3<f32>, 3>(
+            vec3<f32>(0.9, 0.88, 0.84), vec3<f32>(1.6, 1.5, 1.4), vec3<f32>(0.4, 0.35, 0.3),
+        );
+        for (var g = 0; g < 3; g++) {
+            let ground = grounds[g];
+            let blit = min(ground / (1.0 + max(ground - 0.85, vec3<f32>(0.0)) * 0.45), vec3<f32>(1.0));
+            // From the open ground through the penumbra into the shadow.
+            for (var i = 0; i <= 20; i++) {
+                let shade = 1.0 - 0.035 * f32(i);
+                let seen = ground_light(blit * shade, ground, false);
+                if (any(abs(seen - ground * shade) > vec3<f32>(2e-3))) { return 1u; }
+            }
+        }
+        // Paint of another colour is not a shadow, and neither is an aircraft in front.
+        let red = vec3<f32>(0.5, 0.05, 0.05);
+        if (any(abs(ground_light(red, grounds[1], false) - red) > vec3<f32>(1e-4))) { return 2u; }
+        let grey = vec3<f32>(0.5);
+        if (any(abs(ground_light(grey, vec3<f32>(1.6), true) - grey) > vec3<f32>(1e-4))) { return 3u; }
+        ",
+    )
+}
+
+#[test]
 fn bloom_uses_only_the_source_and_sampler() -> Result<(), String> {
     let (shader, _) = crate::tests::validate_shader(BLOOM_SHADER)?;
     assert_eq!(

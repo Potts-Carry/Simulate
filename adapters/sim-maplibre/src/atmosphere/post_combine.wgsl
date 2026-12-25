@@ -302,30 +302,38 @@ fn storm_bolt(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     return bolt_light(rd, pixel, limit) * vec3<f32>(0.78, 0.84, 1.0);
 }
 
+// The blit compressed the highlights of the ground. Undo that where the blit is still visible,
+// also through a shadow laid over it: a shadow only scales the blit, so its rim would show as a
+// bright outline if it lost the restored light.
+fn ground_light(linear: vec3<f32>, pre_water: vec3<f32>, foreground: bool) -> vec3<f32> {
+    let lum = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let downstream_hdr = linear * (1.0 + 0.55 * smoothstep(0.75, 1.0, lum));
+    if (foreground) { return downstream_hdr; }
+    let pre_blit = pre_water / (vec3<f32>(1.0) + max(pre_water - vec3<f32>(0.85), vec3<f32>(0.0)) * 0.45);
+    let blit = clamp(pre_blit, vec3<f32>(0.0), vec3<f32>(1.0));
+    let shade = clamp(dot(linear, blit) / max(dot(blit, blit), 1e-8), 0.0, 1.0);
+    let shaded = blit * shade;
+    // Scale the colour tolerance by local luminance so dark night cockpits
+    // never match dark night terrain behind them.
+    let ref_lum = max(
+        max(shaded.r, max(shaded.g, shaded.b)),
+        max(linear.r, max(linear.g, linear.b)),
+    );
+    let tol = clamp(ref_lum * 0.12, 0.0005, 0.006);
+    let untouched = 1.0 - smoothstep(tol, tol * 3.0, length(linear - shaded));
+    return mix(downstream_hdr, pre_water * shade, untouched);
+}
+
 // Light from the surface at one pixel and from the cloud in front of it.
 fn surface_light(at: vec2<f32>, raw: vec3<f32>, dt: f32, ds: f32) -> vec3<f32> {
     let uv = at / u_atmo.viewport_and_flags.xy;
     let linear = srgb_to_linear(raw);
     let pw_px = exact_coord(at, textureDimensions(scene_pre_water));
     let pre_water = max(textureLoad(scene_pre_water, pw_px, 0).rgb, vec3<f32>(0.0));
-    let pre_blit = pre_water / (vec3<f32>(1.0) + max(pre_water - vec3<f32>(0.85), vec3<f32>(0.0)) * 0.45);
     let has_clouds = u_atmo.field.up.w > 0.5;
-    // Only restore unclipped highlights where the blit is still visible and no
-    // closer foreground geometry (cockpit, aircraft, 3D tiles) wrote depth.
-    // Scale the colour tolerance by local luminance so dark night cockpits
-    // never match dark night terrain behind them.
+    // Closer geometry (cockpit, aircraft, 3D tiles) wrote depth over the ground.
     let foreground = ds > dt * 1.001 + 1e-6;
-    let pre_clamped = clamp(pre_blit, vec3<f32>(0.0), vec3<f32>(1.0));
-    let error = length(linear - pre_clamped);
-    let ref_lum = max(
-        max(pre_clamped.r, max(pre_clamped.g, pre_clamped.b)),
-        max(linear.r, max(linear.g, linear.b)),
-    );
-    let tol = clamp(ref_lum * 0.12, 0.0005, 0.006);
-    let untouched = select(1.0 - smoothstep(tol, tol * 3.0, error), 0.0, foreground);
-    let lum = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let downstream_hdr = linear * (1.0 + 0.55 * smoothstep(0.75, 1.0, lum));
-    var color = mix(downstream_hdr, pre_water, untouched);
+    var color = ground_light(linear, pre_water, foreground);
     let d_full = max(dt, ds);
 
     if (has_clouds && ds > 1.2 * dt) {
