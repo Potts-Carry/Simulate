@@ -358,7 +358,7 @@ fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio
     if disc {
         if part.prim_path.contains("Wp3d") || part.prim_path.contains("4Blade") {
             3.8
-        } else if part.prim_path.contains("P38") {
+        } else if part.prim_path.contains("P38") || part.prim_path.contains("3Blade") {
             3.0
         } else {
             2.0

@@ -1068,7 +1068,7 @@ def Xform "G4m1"
             matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (3, 3.181, -0.27, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]
         }
-        def Mesh "DiscAsP38ThreeBlade" (
+        def Mesh "Disc3Blade" (
             prepend apiSchemas = ["MaterialBindingAPI"]
         )
         {
@@ -1128,7 +1128,7 @@ def Xform "G4m1"
             matrix4d xformOp:transform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (-3, 3.181, -0.27, 1) )
             uniform token[] xformOpOrder = ["xformOp:transform"]
         }
-        def Mesh "DiscAsP38ThreeBlade" (
+        def Mesh "Disc3Blade" (
             prepend apiSchemas = ["MaterialBindingAPI"]
         )
         {
