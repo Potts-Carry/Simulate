@@ -15,6 +15,9 @@ use grid::{Block, Patch, Source, unit};
 const WORLD_CELLS: i64 = (1 << WATER_TILE_ZOOM) * COVER_SIDE as i64;
 const RANGE_M: f64 = 1_580.0;
 const DETAILED_M: f32 = 460.0;
+/// Blocks surveyed in one frame. A new elevation tile can ask for every block
+/// in range at once, several hundred, which would hold up the frame.
+const SURVEYS_PER_FRAME: usize = 16;
 pub(super) const VISIBLE_GROUPS: usize = 8;
 
 #[repr(C)]
@@ -158,6 +161,20 @@ impl View {
         (clip.x.abs() <= clip.w + extent.x && clip.y.abs() <= clip.w + extent.y).then_some(clip.w)
     }
 
+    /// Whether `root` can accept a point of this sphere. It never refuses a
+    /// sphere with such a point, so whole blocks are skipped without a change
+    /// to the picture or to the shadows.
+    fn reaches(&self, centre: DVec3, radius: f64) -> bool {
+        let offset = centre - self.origin;
+        if offset.length() > RANGE_M + radius {
+            return false;
+        }
+        let p = (self.local * offset).as_vec3();
+        let clip = self.clip * (p + Vec3::Z * 7.0).extend(1.0);
+        let margin = self.margin * (radius as f32 + 0.1) + clip.w + 98.0;
+        clip.x.abs() < margin.x && clip.y.abs() < margin.y
+    }
+
     fn root(&self, globe: DVec3) -> Option<Vec3> {
         let offset = globe - self.origin;
         if offset.length_squared() > RANGE_M * RANGE_M {
@@ -194,6 +211,23 @@ impl Instances {
             return;
         }
         let view = View::new(stamp);
+        self.survey(&view, tileset, cover, tiles);
+        self.patches
+            .retain(|_, patch| self.frame.wrapping_sub(patch.touched) < 3);
+        let focal_px = 0.5 * height_px as f32 * view.clip.row(1).truncate().length();
+        self.gather(&view, sun, focal_px);
+    }
+
+    /// Bring the blocks in range up to date, the nearest first and a few each
+    /// frame. A block whose ground changed keeps its trees until its turn.
+    fn survey(
+        &mut self,
+        view: &View,
+        tileset: &crate::landcover::TileSet,
+        cover: &TerrainCoverageIndex,
+        tiles: &Tiles,
+    ) {
+        let mut waiting = Vec::new();
         let [x, y] = view.grid.map(|p| p.floor() as i64);
         let r = view.radius_cells;
         for tile in cover.rendered_tiles() {
@@ -228,29 +262,32 @@ impl Instances {
                     else {
                         continue;
                     };
-                    let source = Source {
-                        cover_tile,
-                        ground: &ground,
-                    };
-                    let patch = self
-                        .patches
-                        .entry(block)
-                        .or_insert_with(|| Patch::survey(block, &source));
-                    if !patch.matches(&source) {
-                        *patch = Patch::survey(block, &source);
+                    let source = Source { cover_tile, ground };
+                    if let Some(patch) = self.patches.get_mut(&block) {
+                        patch.touched = self.frame;
+                        if patch.matches(&source) {
+                            continue;
+                        }
                     }
-                    patch.touched = self.frame;
+                    let [dx, dy] = [gx + side / 2 - x, gy + side / 2 - y];
+                    waiting.push((dx * dx + dy * dy, block, source));
                 }
             }
         }
-        self.patches
-            .retain(|_, patch| self.frame.wrapping_sub(patch.touched) < 3);
-        let focal_px = 0.5 * height_px as f32 * view.clip.row(1).truncate().length();
-        self.gather(&view, sun, focal_px);
+        for (block, source) in nearest(waiting, SURVEYS_PER_FRAME) {
+            let mut patch = Patch::survey(block, &source);
+            patch.touched = self.frame;
+            self.patches.insert(block, patch);
+        }
     }
 
     fn gather(&mut self, view: &View, sun: Vec3, focal_px: f32) {
-        for patch in self.patches.values().filter(|p| p.touched == self.frame) {
+        let shown = self.patches.values().filter(|patch| {
+            patch.touched == self.frame
+                && !patch.objects.is_empty()
+                && view.reaches(patch.centre, patch.reach)
+        });
+        for patch in shown {
             for root in &patch.objects {
                 let Some(p) = view.root(root.position) else {
                     continue;
@@ -311,6 +348,15 @@ impl Instances {
     }
 }
 
+/// The `count` blocks closest to the eye; the block itself settles a tie.
+fn nearest<T>(mut waiting: Vec<(i64, Block, T)>, count: usize) -> impl Iterator<Item = (Block, T)> {
+    waiting.sort_unstable_by_key(|&(distance, block, _)| (distance, block));
+    waiting
+        .into_iter()
+        .take(count)
+        .map(|(_, block, source)| (block, source))
+}
+
 /// The orthonormal projection in atmosphere/sunlight.wgsl. A caster
 /// outside the sun map cannot affect the terrain or another tree.
 fn inside_sun_map(centre: Vec3, radius: f32, sun: Vec3) -> bool {
@@ -344,6 +390,62 @@ mod tests {
         tree.angle = std::f32::consts::PI;
         assert!(tree.medium(300.0, 300.0, 1200.0));
         assert!(!tree.medium(300.0, 190.0, 1200.0));
+    }
+
+    #[test]
+    fn nearest_blocks_are_surveyed_first_and_no_more_than_the_limit() {
+        let block = |x| Block { x, y: 0, size: 32 };
+        let waiting = vec![
+            (9, block(0), 'a'),
+            (1, block(64), 'b'),
+            (4, block(96), 'c'),
+            (1, block(32), 'd'),
+        ];
+        let order: Vec<_> = nearest(waiting, 3).map(|(_, name)| name).collect();
+        assert_eq!(order, ['d', 'b', 'c']);
+        assert_eq!(nearest(vec![(1, block(0), 'a')], 3).count(), 1);
+    }
+
+    #[test]
+    fn a_skipped_block_holds_no_root_that_the_view_accepts() {
+        let clip = glam::Mat4::perspective_infinite_reverse_rh(0.8, 1.6, 0.1)
+            * glam::Mat4::look_to_rh(Vec3::ZERO, Vec3::new(0.6, 0.77, -0.2), Vec3::Z);
+        let depth = clip.row(3).truncate();
+        let plane = |axis| {
+            let v = clip.row(axis).truncate();
+            (depth + v).length().max((depth - v).length())
+        };
+        let view = View {
+            origin: DVec3::ZERO,
+            local: DMat3::IDENTITY,
+            clip,
+            margin: glam::Vec2::new(plane(0), plane(1)),
+            grid: [0.; 2],
+            radius: 6371000.0,
+            radius_cells: 1,
+        };
+        let radius = 108.0;
+        let (mut skipped, mut kept) = (0_usize, 0_usize);
+        for (i, j) in (-13..=13).flat_map(|i| (-13..=13).map(move |j| (i, j))) {
+            let centre = DVec3::new(f64::from(i) * 153.0, f64::from(j) * 153.0, -120.0);
+            if view.reaches(centre, radius) {
+                kept = kept.wrapping_add(1);
+                continue;
+            }
+            skipped = skipped.wrapping_add(1);
+            for step in 0..64_u8 {
+                let angle = f64::from(step) * std::f64::consts::TAU / 64.0;
+                for tilt in [-0.7_f64, 0.0, 0.7] {
+                    let spoke = DVec3::new(
+                        angle.cos() * tilt.cos(),
+                        angle.sin() * tilt.cos(),
+                        tilt.sin(),
+                    );
+                    assert!(view.root(centre + spoke * radius).is_none());
+                }
+            }
+        }
+        assert!(kept > 0 && skipped > kept);
     }
 
     #[test]
