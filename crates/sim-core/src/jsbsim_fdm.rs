@@ -9,6 +9,7 @@ use crate::{
 mod articulation;
 mod ground;
 mod mass;
+mod start;
 mod system;
 mod weather;
 mod wired;
@@ -16,6 +17,7 @@ mod wired;
 use articulation::ArticulationNodes;
 pub use articulation::{AirframeArticulation, PropellerVisualState};
 use mass::MassNodes;
+pub use start::StartConditions;
 use system::SystemNodes;
 pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
 use weather::WeatherNodes;
@@ -210,7 +212,7 @@ impl JsbsimFdmBlock {
     /// real terrain belongs in [`Self::new_on_terrain`]: moving the ground
     /// afterwards cannot undo the gear forces the initial conditions saw.
     pub fn new(config: &JsbsimFdmConfig<'_>) -> Result<Self, BlockError> {
-        Self::build(config, None)
+        Self::build(config, None, &StartConditions::default())
     }
 
     /// [`Self::new`] with the ground at `terrain_elevation_m` above the WGS84
@@ -220,19 +222,13 @@ impl JsbsimFdmBlock {
         config: &JsbsimFdmConfig<'_>,
         terrain_elevation_m: f64,
     ) -> Result<Self, BlockError> {
-        if !terrain_elevation_m.is_finite() {
-            return Err(BlockError::InputOutOfRange {
-                block: BLOCK,
-                input: "terrain_elevation_m",
-                detail: format!("{terrain_elevation_m} is not finite"),
-            });
-        }
-        Self::build(config, Some(terrain_elevation_m))
+        Self::new_on_terrain_with_start(config, terrain_elevation_m, &StartConditions::default())
     }
 
     fn build(
         config: &JsbsimFdmConfig<'_>,
         terrain_elevation_m: Option<f64>,
+        start: &StartConditions,
     ) -> Result<Self, BlockError> {
         if config.period == TickSpan::ZERO {
             return Err(BlockError::InputOutOfRange {
@@ -241,6 +237,7 @@ impl JsbsimFdmBlock {
                 detail: "a zero period never advances".to_owned(),
             });
         }
+        start.validate()?;
         let mut fdm = Fdm::with_options(LoadOptions::new().with_strict(true)).map_err(fdm_error)?;
         fdm.set_dt(config.period.as_seconds());
         fdm.load_model(config.resolver, config.aircraft_path, config.model)
@@ -269,11 +266,12 @@ impl JsbsimFdmBlock {
                 .map_err(fdm_error)?;
         }
         let mut nodes = Nodes::resolve(&fdm)?;
-        let system = match config.engine_start {
+        let system = start.apply_to_system(match config.engine_start {
             EngineStartMode::ColdAndDark => SystemControls::cold_and_dark(),
             EngineStartMode::Running => SystemControls::running_defaults(),
-        };
+        });
         nodes.system.write_and_sync_gear(&mut fdm, system)?;
+        start.apply_to_fdm(&mut fdm)?;
         if config.engine_start == EngineStartMode::Running {
             nodes.system.set_running(&mut fdm)?;
         }

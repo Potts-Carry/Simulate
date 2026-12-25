@@ -1,5 +1,4 @@
-//! Simulation core: integer master clock, [`Block`] contract, multi-rate scheduling, dynamics,
-//! Dryden turbulence, HITL bridges, mounted cameras, and visual-navigation evaluation harness.
+//! Simulation core: master clock, [`Block`] contract, scheduling, dynamics, sensors, and harness.
 
 mod airframe;
 pub mod analog;
@@ -58,7 +57,8 @@ pub use instrument_panel::{
 };
 pub use jsbsim_fdm::{
     AirframeArticulation, EngineStartMode, EngineStatus, JSBSIM_DEFAULT_PERIOD, JsbsimFdmBlock,
-    JsbsimFdmConfig, JsbsimFdmSnapshot, MagnetoSwitch, PropellerVisualState, SystemControls,
+    JsbsimFdmConfig, JsbsimFdmSnapshot, MagnetoSwitch, PropellerVisualState, StartConditions,
+    SystemControls,
 };
 pub use kinematic::{KinematicInput, KinematicModel};
 pub use multi_vessel::{
