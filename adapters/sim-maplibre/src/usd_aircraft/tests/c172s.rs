@@ -304,40 +304,43 @@ fn the_spring_ends_follow_the_axles_and_stay_in_the_sill() -> Result<(), TestErr
 
 #[test]
 fn right_elevator_trim_tab_articulates_in_the_elevator_frame() -> Result<(), TestError> {
-    let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
-    let neutral = AirframeArticulation::default();
-    let el_rest = pose(&asset, &neutral, "/Elevator/Surface")?;
-    let tab_rest = pose(&asset, &neutral, "/Elevator/TrimTab/Surface")?;
-    assert!(el_rest.abs_diff_eq(tab_rest, 1e-8));
-    let art = AirframeArticulation {
-        elevator_rad: 0.20,
-        trim_tab_rad: [0., 0.18, 0.],
-        ..neutral
-    };
-    let el_moved = pose(&asset, &art, "/Elevator/Surface")?;
-    let tab_moved = pose(&asset, &art, "/Elevator/TrimTab/Surface")?;
-    assert!(!el_moved.abs_diff_eq(tab_moved, 1e-3));
-    let tab_part = asset
-        .parts()
-        .iter()
-        .find(|p| p.prim_path.ends_with("/Elevator/TrimTab/Surface"))
-        .ok_or("missing Elevator/TrimTab/Surface")?;
-    let joint = tab_part
-        .control_joints
-        .first()
-        .ok_or("missing TrimTab joint")?;
-    // The hinge line stays attached to the elevator while the tab's aft edge deflects opposite.
-    assert!(
-        el_moved
-            .transform_point3(joint.origin)
-            .abs_diff_eq(tab_moved.transform_point3(joint.origin), 1e-6)
-    );
-    let te = joint.origin - DVec3::Y * 0.10;
-    let dz = (tab_moved.transform_point3(te) - el_moved.transform_point3(te)).z;
-    assert!(
-        dz > 0.015,
-        "positive pitch trim should deflect tab TE up: dz={dz}"
-    );
+    for airframe in [BuiltinAirframe::N642sp, BuiltinAirframe::DEcjb] {
+        let asset = UsdAircraftAsset::builtin(airframe)?;
+        let neutral = AirframeArticulation::default();
+        let el_rest = pose(&asset, &neutral, "/Elevator/Surface")?;
+        let tab_rest = pose(&asset, &neutral, "/Elevator/TrimTab/Surface")?;
+        assert!(el_rest.abs_diff_eq(tab_rest, 1e-8), "{airframe:?}");
+        let art = AirframeArticulation {
+            elevator_rad: 0.20,
+            trim_tab_rad: [0., 0.18, 0.],
+            ..neutral
+        };
+        let el_moved = pose(&asset, &art, "/Elevator/Surface")?;
+        let tab_moved = pose(&asset, &art, "/Elevator/TrimTab/Surface")?;
+        assert!(!el_moved.abs_diff_eq(tab_moved, 1e-3), "{airframe:?}");
+        let tab_part = asset
+            .parts()
+            .iter()
+            .find(|p| p.prim_path.ends_with("/Elevator/TrimTab/Surface"))
+            .ok_or("missing Elevator/TrimTab/Surface")?;
+        let joint = tab_part
+            .control_joints
+            .first()
+            .ok_or("missing TrimTab joint")?;
+        // The hinge line stays attached to the elevator while the tab's aft edge deflects opposite.
+        assert!(
+            el_moved
+                .transform_point3(joint.origin)
+                .abs_diff_eq(tab_moved.transform_point3(joint.origin), 1e-6),
+            "{airframe:?}"
+        );
+        let te = joint.origin - DVec3::Y * 0.10;
+        let dz = (tab_moved.transform_point3(te) - el_moved.transform_point3(te)).z;
+        assert!(
+            dz > 0.015,
+            "{airframe:?}: positive pitch trim should deflect tab TE up: dz={dz}"
+        );
+    }
     Ok(())
 }
 

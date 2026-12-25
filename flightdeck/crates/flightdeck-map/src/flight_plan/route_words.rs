@@ -39,6 +39,58 @@ pub fn split_route_words(text: &str) -> Vec<String> {
     join_grid_references(words)
 }
 
+/// What an edit of a route field leaves to do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RouteFieldEdit {
+    /// The words the edit finished, which are read into the route now.
+    pub finished: Vec<String>,
+    /// The text that stays in the field.
+    pub open: String,
+}
+
+/// Reads an edit of a route field that put `inserted` into it and made it `text`.
+///
+/// Only a space that is typed or pasted finishes words. The field can hold spaces from before, after
+/// words that wait for the next one.
+#[must_use]
+pub fn edit_route_field(text: &str, inserted: &str) -> RouteFieldEdit {
+    if !inserted.contains(char::is_whitespace) {
+        return RouteFieldEdit {
+            finished: Vec::new(),
+            open: text.to_owned(),
+        };
+    }
+    let mut finished = split_route_words(text);
+    let open = if text.ends_with(char::is_whitespace) {
+        None
+    } else {
+        finished.pop()
+    };
+    RouteFieldEdit {
+        finished,
+        open: open.unwrap_or_default(),
+    }
+}
+
+/// The text of a route field after its finished words were read: the words that were `unread`, and
+/// the `open` one that is still being typed.
+///
+/// A space follows a word that waits for the next one, because the pilot goes on with that. None
+/// follows other words: a mistake is corrected at its end, and the pieces of a grid reference are
+/// typed into one.
+#[must_use]
+pub fn route_field_text(unread: &[String], open: &str) -> String {
+    let mut text = unread.join(" ");
+    if unread
+        .last()
+        .is_some_and(|word| !open.is_empty() || waits_for_next_word(word))
+    {
+        text.push(' ');
+    }
+    text.push_str(open);
+    text
+}
+
 /// Splits route text into the words that are looked up, with airways written in one word
 /// (`SBJ.V3.MXE`) taken apart.
 ///
@@ -67,6 +119,19 @@ pub fn read_route_words(raw: &[String], source: RouteTextSource) -> Vec<RouteWor
         .collect()
 }
 
+/// The word, with the airport that has it as its airline code. A flight plan names airports by their
+/// published designators only.
+fn with_likely_airport(word: &str) -> String {
+    flightbag_airports::builtin()
+        .by_code(word)
+        .map(|(_, airport)| airport.ids.primary.as_str())
+        .filter(|designator| !designator.eq_ignore_ascii_case(word))
+        .map_or_else(
+            || word.to_owned(),
+            |designator| format!("{word} (did you mean {designator}?)"),
+        )
+}
+
 /// Says which words of a route have no position, and what to do about grid references.
 ///
 /// Returns an empty text when there are none.
@@ -76,14 +141,22 @@ pub fn describe_unresolved_words(words: &[String]) -> String {
         .iter()
         .map(String::as_str)
         .partition(|word| holds_grid_reference(word));
-    let (open, missing): (Vec<&str>, Vec<&str>) = missing
+    let (procedures, missing): (Vec<&str>, Vec<&str>) = missing
         .into_iter()
         .partition(|word| is_procedure_name(word));
+    let (airways, missing): (Vec<&str>, Vec<&str>) =
+        missing.into_iter().partition(|word| is_airway_name(word));
     let mut sentences = Vec::new();
     if !missing.is_empty() {
+        let missing: Vec<String> = missing.into_iter().map(with_likely_airport).collect();
         sentences.push(format!("Not found: {}.", missing.join(", ")));
     }
-    for name in open {
+    for name in airways {
+        sentences.push(format!(
+            "{name} does not fit the route yet. An airway needs the point where the route joins it and the point where the route leaves it."
+        ));
+    }
+    for name in procedures {
         sentences.push(format!(
             "{name} does not fit the route yet. A departure needs the point after it, and an arrival the point before it and the destination."
         ));
@@ -106,6 +179,29 @@ fn is_procedure_name(word: &str) -> bool {
         .is_some_and(|name| {
             (3..=5).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_uppercase())
         })
+}
+
+/// Whether a word is formed like an airway (`V3`, `J121`, `UL607`).
+///
+/// One letter with two digits is also an airport (`N51`), so only the letters of the airways of the
+/// United States count there.
+fn is_airway_name(word: &str) -> bool {
+    let digits = word.trim_start_matches(|c: char| c.is_ascii_uppercase());
+    let letters = word.strip_suffix(digits).unwrap_or_default();
+    digits.bytes().all(|b| b.is_ascii_digit())
+        && match digits.len() {
+            1 | 2 => matches!(letters, "V" | "J" | "Q"),
+            3 => letters.len() == 1 || (letters.len() == 2 && letters.starts_with('U')),
+            _ => false,
+        }
+}
+
+/// Whether a word says how to get to the next one: a departure, an arrival or an airway.
+///
+/// The pieces of a grid reference start with digits or have none.
+fn waits_for_next_word(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_uppercase())
+        && word.ends_with(|c: char| c.is_ascii_digit())
 }
 
 /// Whether a word is a cruising speed and level with nothing before them (`N0110A045`, `M082F350`).

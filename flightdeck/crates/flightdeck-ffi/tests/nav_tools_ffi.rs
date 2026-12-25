@@ -234,6 +234,16 @@ fn route_words_reach_the_host() {
     let nothing = value(unsafe { flightdeck_split_route_words_json(ptr::null()) });
     assert_eq!(nothing, json!([]));
 
+    let (field, space) = (cstr("KSFO TRUKN2 "), cstr(" "));
+    let edit = unsafe { flightdeck_edit_route_field_json(field.as_ptr(), space.as_ptr()) };
+    let expected = json!({ "finished": ["KSFO", "TRUKN2"], "open": "" });
+    assert_eq!(value(edit), expected);
+    let unread = cstr(&json!(["TRUKN2"]).to_string());
+    let left = text(unsafe { flightdeck_route_field_text(unread.as_ptr(), ptr::null()) });
+    assert_eq!(left, "TRUKN2 ");
+    let refused = value(unsafe { flightdeck_route_field_text(ptr::null(), ptr::null()) });
+    assert_eq!(refused["error"]["code"], "InvalidArgument");
+
     let missing = cstr(&json!(["XYZZY"]).to_string());
     let note = text(unsafe { flightdeck_describe_unresolved_words(missing.as_ptr()) });
     assert_eq!(note, "Not found: XYZZY.");

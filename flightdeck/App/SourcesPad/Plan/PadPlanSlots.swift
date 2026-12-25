@@ -103,22 +103,11 @@ struct PadPlanSlotMenu: View {
             problem = "Copy the amended route first, then paste it here."
             return
         }
-        let plan = controller.authoritativePlanRecord?.plan
-        let departure = plan?.departure?.icaoString
-        let destination = plan?.destination?.icaoString
-        let amendment = FplBridge.parseAtcAmendment(
-            raw: text, activeDeparture: departure, activeDestination: destination
-        )
-        controller.stageStandbyRoute(
-            departure: amendment?.departure ?? departure,
-            routeRaw: amendment?.routeRaw ?? text,
-            destination: amendment?.destination ?? destination,
-            cruisingLevel: amendment?.cruisingLevel,
-            source: .atcAmendment,
-            label: "ATC amendment",
-            note: "Pasted from the clipboard"
-        )
-        controller.activeFplEditingSlot = .standby
+        do {
+            try controller.stageAtcAmendment(text)
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 
     private func addAlternate() {
@@ -148,8 +137,12 @@ struct PadPlanStandbySection: View {
                 Text(line).font(.padBody).padRow()
                 PadDivider()
             }
-            ForEach(controller.standbyUnresolvedTokens, id: \.self) { token in
-                PadStatusLabel(status: .caution, text: "\(token) is not a known point").padRow()
+            if let note = standby.note, !note.isEmpty {
+                Text(note).font(.padNote).foregroundStyle(.secondary).padRow()
+                PadDivider()
+            }
+            if let unknown = controller.compiledRoute(for: .standby)?.unresolvedTokens, !unknown.isEmpty {
+                PadStatusLabel(status: .caution, text: FlightPlanRustBridge.describeUnresolved(unknown)).padRow()
                 PadDivider()
             }
             HStack(spacing: PadStyle.Space.medium) {

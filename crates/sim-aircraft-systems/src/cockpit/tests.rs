@@ -391,4 +391,41 @@ fn a_wire_that_was_broken_is_not_shut_again() {
     assert!(positions.standing(switch).unwrap().guard_open);
 }
 
+#[test]
+fn role_queries_find_single_multiple_and_missing_roles_in_order() {
+    let mut cockpit = cockpit();
+    cockpit.panels[0].controls[0].role = Some(Role::LandingLight);
+    cockpit.panels[0].controls[1].role = Some(Role::LandingLight);
+    cockpit.panels[0].controls[3].role = Some(Role::ThrustLever(0));
+    cockpit.panels[0].controls[4].role = Some(Role::WheelBrake);
+
+    let lights: Vec<_> = cockpit
+        .by_role(Role::LandingLight)
+        .map(|(_, c)| c.id.as_str())
+        .collect();
+    assert_eq!(lights, ["battery", "start"]);
+
+    let brake: Vec<_> = cockpit
+        .by_role(Role::WheelBrake)
+        .map(|(_, c)| c.id.as_str())
+        .collect();
+    assert_eq!(brake, ["knob"]);
+
+    assert_eq!(cockpit.by_role(Role::Pitch).count(), 0);
+
+    let all: Vec<_> = cockpit
+        .controls_with_role()
+        .map(|(_, c, role)| (c.id.as_str(), role))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            ("battery", Role::LandingLight),
+            ("start", Role::LandingLight),
+            ("lever", Role::ThrustLever(0)),
+            ("knob", Role::WheelBrake),
+        ]
+    );
+}
+
 mod check;

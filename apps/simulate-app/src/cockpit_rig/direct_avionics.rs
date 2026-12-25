@@ -233,6 +233,12 @@ impl CockpitRig {
         self.safe_area = insets;
     }
 
+    /// The window edges the system covers.
+    #[must_use]
+    pub const fn safe_area(&self) -> SafeAreaInsets {
+        self.safe_area
+    }
+
     /// Shows or hides 3D cockpit control geometry (yoke/stick/column) in interior cameras.
     #[cfg_attr(
         not(target_arch = "wasm32"),

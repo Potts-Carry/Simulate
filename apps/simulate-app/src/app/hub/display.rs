@@ -5,32 +5,38 @@ use crate::cockpit_rig::Performance;
 use crate::esc_menu::view::CockpitOption;
 
 impl FlightApp {
-    /// Apply the selected Flight tab toggle without changing simulation time.
-    pub(super) fn toggle_cockpit(&mut self, option: CockpitOption) {
+    /// Apply the selected Flight tab toggle without changing simulation time. Returns
+    /// whether the hub closes, to show what it opened.
+    pub(super) fn toggle_cockpit(&mut self, option: CockpitOption) -> bool {
+        if option == CockpitOption::Page {
+            self.toggle_cockpit_page();
+            return self.cockpit_page.is_open();
+        }
         match (option, self.cockpit_rig.as_mut()) {
             (CockpitOption::AdaptiveScenery, _) => {
                 self.hub.presentation.adaptive = !self.hub.presentation.adaptive;
-                return;
+                return false;
             }
             (CockpitOption::PerformanceOverlay, _) => {
                 self.hub.presentation.overlay = !self.hub.presentation.overlay;
-                return;
+                return false;
             }
             (CockpitOption::Glance, _) => {
                 self.touch.toggle_glance();
                 self.look.reset();
-                return;
+                return false;
             }
-            (_, None) => return,
+            (CockpitOption::Page, _) | (_, None) => return false,
             (CockpitOption::Cabin, Some(rig)) => {
                 rig.toggle_cockpit_interior();
-                return;
+                return false;
             }
             (CockpitOption::Pfd, Some(rig)) => rig.toggle_pfd(),
             (CockpitOption::Hsi, Some(rig)) => rig.toggle_hsi(),
             (CockpitOption::Hud, Some(rig)) => rig.toggle_conformal_hud(),
         };
         self.sync_hub_layout();
+        false
     }
 
     /// Last interactive measurements for the paused Earth flight.

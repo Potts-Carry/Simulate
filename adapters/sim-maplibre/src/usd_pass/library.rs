@@ -117,6 +117,7 @@ pub(crate) struct AircraftLibrary {
     next_custom_gen: u32,
     next_traffic_id: u32,
     live_faces: BTreeMap<String, LiveFace>,
+    cockpit_poses: super::cockpit_poses::OwnshipCockpitPoses,
 }
 
 /// The library shared between a scene and its render-graph prepare system.
@@ -133,6 +134,7 @@ impl AircraftLibrary {
             next_custom_gen: 0,
             next_traffic_id: 0,
             live_faces: BTreeMap::new(),
+            cockpit_poses: super::cockpit_poses::OwnshipCockpitPoses::default(),
         }
     }
 
@@ -176,6 +178,7 @@ impl AircraftLibrary {
         }
         self.ownship = kind;
         self.custom_ownship_key = None;
+        self.rebind_cockpit_poses();
         Ok(())
     }
 
@@ -200,6 +203,77 @@ impl AircraftLibrary {
         let key = AssetKey::CustomOwnship(self.next_custom_gen);
         self.procedural.insert(key, asset);
         self.custom_ownship_key = Some(key);
+        self.rebind_cockpit_poses();
+    }
+
+    fn rebind_cockpit_poses(&mut self) {
+        let key = self.asset_for(true).map(|(key, _)| key);
+        let asset = key.and_then(|key| match key {
+            AssetKey::Scene => Some((key, self.scene.as_ref())),
+            other => self
+                .procedural
+                .get(&other)
+                .map(|asset| (key, asset.as_ref())),
+        });
+        self.cockpit_poses.rebind(asset);
+    }
+
+    /// Updates per-prim ownship cockpit-control delta transforms without rebuilding meshes.
+    pub(crate) fn set_ownship_cockpit_poses(
+        &mut self,
+        prim_paths: &[String],
+        transforms: &[glam::DMat4],
+    ) {
+        let key = self.asset_for(true).map(|(key, _)| key);
+        let asset = key.and_then(|key| match key {
+            AssetKey::Scene => Some((key, self.scene.as_ref())),
+            other => self
+                .procedural
+                .get(&other)
+                .map(|asset| (key, asset.as_ref())),
+        });
+        self.cockpit_poses.set_poses(asset, prim_paths, transforms);
+    }
+
+    /// Clears all ownship cockpit-control pose overrides.
+    pub(crate) fn clear_ownship_cockpit_poses(&mut self) {
+        self.cockpit_poses.clear();
+    }
+
+    /// Returns the USD airframe-frame delta override for `part_index` on `asset_key`.
+    pub(crate) fn ownship_cockpit_delta(
+        &self,
+        asset_key: AssetKey,
+        part_index: usize,
+    ) -> Option<glam::DMat4> {
+        self.cockpit_poses.delta_for_part(asset_key, part_index)
+    }
+
+    /// Evaluates draws for one aircraft instance, applying ownship 3D cockpit pose overrides.
+    pub(crate) fn evaluate_instance_draws(
+        &self,
+        asset_key: AssetKey,
+        asset: &UsdAircraftAsset,
+        instance: &super::AircraftInstance,
+        role: crate::SlotCameraRole,
+        shutter_s: f64,
+    ) -> Vec<crate::UsdPartDraw> {
+        if instance.ownship {
+            asset.evaluate_draws_with_poses(&instance.articulation, role, shutter_s, |idx| {
+                self.ownship_cockpit_delta(asset_key, idx)
+            })
+        } else {
+            asset.evaluate_draws_exposed(&instance.articulation, role, shutter_s)
+        }
+    }
+
+    /// Whether `part_index` on `asset_key` has an active cockpit pose override.
+    pub(crate) fn ownship_has_cockpit_override(
+        &self,
+        asset_key: AssetKey,
+        part_index: usize,
+    ) -> bool {
+        self.cockpit_poses.has_override(asset_key, part_index)
     }
 
     /// Active ownship [`UsdAircraftAsset`] reference, if visible.

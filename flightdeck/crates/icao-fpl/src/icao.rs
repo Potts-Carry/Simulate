@@ -16,6 +16,7 @@ pub use colors::{normalize_colors, validate_colors};
 pub use field18::Field18;
 pub use field19::{DurationHm, SupplementaryInfo};
 pub use location::{AerodromeLocation, LocationError};
+pub(crate) use route::is_procedure_name;
 pub use route::{RouteField, RouteRuleIndicator, RouteToken};
 pub use speed_level::{CruisingLevel, CruisingSpeed};
 

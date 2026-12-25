@@ -76,8 +76,10 @@ extension FlightDeckController {
             }
         }
 
-        let resolved = resolveIcaoRouteToWaypoints(departure: dep, routeRaw: routeRaw, destination: dest)
-        var wps = resolved.waypoints
+        let reading = readRoute(.flightPlan(departure: dep, route: routeRaw, destination: dest))
+        var route = FlightPlanState(
+            route: reading.waypoints, unread: reading.unread, bodyRadiusMeters: bodyParameters.renderRadiusMeters
+        )
         var depProc: LoadedProcedureSelection?
         var arrProc: LoadedProcedureSelection?
         var appProc: LoadedProcedureSelection?
@@ -85,30 +87,19 @@ extension FlightDeckController {
         if slot == .active {
             let ext = record.navExtensions
             if let db = activeCifpDatabase {
-                if let intent = ext.sid {
-                    let applied = spliceProcedureIntent(intent, kind: .sid, onto: wps, using: db)
-                    wps = applied.waypoints
-                    depProc = applied.selection
-                }
-                if let intent = ext.star {
-                    let applied = spliceProcedureIntent(intent, kind: .star, onto: wps, using: db)
-                    wps = applied.waypoints
-                    arrProc = applied.selection
-                }
-                if let intent = ext.approach {
-                    let applied = spliceProcedureIntent(intent, kind: .approach, onto: wps, using: db)
-                    wps = applied.waypoints
-                    appProc = applied.selection
-                }
+                depProc = ext.sid.flatMap { spliceProcedureIntent($0, kind: .sid, into: &route, using: db) }
+                arrProc = ext.star.flatMap { spliceProcedureIntent($0, kind: .star, into: &route, using: db) }
+                appProc = ext.approach.flatMap { spliceProcedureIntent($0, kind: .approach, into: &route, using: db) }
             }
             if !ext.waypointOverrides.isEmpty {
-                wps = FlightPlanRustBridge.applyWaypointOverrides(ext.waypointOverrides, onto: wps)
+                route.waypoints = FlightPlanRustBridge.applyWaypointOverrides(
+                    ext.waypointOverrides, onto: route.waypoints
+                )
             }
         }
 
-        let distanceNm = computeTotalDistanceNm(waypoints: wps)
-        let ktas = max(Self.approxKnots(from: speed), 1.0)
-        _ = level
+        let distanceNm = computeTotalDistanceNm(waypoints: route.waypoints)
+        let ktas = max(PlannedCruise(speed: speed, level: level)?.knots ?? plannedCruiseKtas, 1.0)
         let eteMins: Int? = distanceNm > 0.01 ? max(Int((distanceNm / ktas * 60.0).rounded()), 1) : nil
         let fuelGal: Double? = (eteMins != nil && plannedFuelFlowGph > 0.0)
             ? (Double(eteMins ?? 0) / 60.0) * plannedFuelFlowGph
@@ -116,9 +107,9 @@ extension FlightDeckController {
 
         return CompiledRoute(
             slot: slot,
-            waypoints: wps,
-            unresolvedTokens: resolved.unresolved,
-            expandedNote: resolved.expandedNote,
+            waypoints: route.waypoints,
+            unread: route.unread,
+            expandedNote: reading.note,
             totalDistanceNm: distanceNm,
             estimatedEteMinutes: eteMins,
             estimatedFuelGal: fuelGal,
@@ -179,7 +170,7 @@ extension FlightDeckController {
 
         if let pre = precompiledActiveState {
             let activeDistance = computeTotalDistanceNm(waypoints: pre.waypoints)
-            let ktas = max(Self.approxKnots(from: updated.plan.cruisingSpeed), 1.0)
+            let ktas = max(PlannedCruise(writtenIn: updated.plan)?.knots ?? plannedCruiseKtas, 1.0)
             let eteMins: Int? = activeDistance > 0.01 ? max(Int((activeDistance / ktas * 60.0).rounded()), 1) : nil
             let fuelGal: Double? = (eteMins != nil && plannedFuelFlowGph > 0.0)
                 ? (Double(eteMins ?? 0) / 60.0) * plannedFuelFlowGph
@@ -187,7 +178,7 @@ extension FlightDeckController {
             activeRoute = CompiledRoute(
                 slot: .active,
                 waypoints: pre.waypoints,
-                unresolvedTokens: [],
+                unread: pre.unread,
                 expandedNote: nil,
                 totalDistanceNm: activeDistance,
                 estimatedEteMinutes: eteMins,
@@ -246,6 +237,7 @@ extension FlightDeckController {
                 sequencingSuspended: keepRuntime ? flightPlanState.sequencingSuspended : false,
                 activeHold: keepRuntime ? flightPlanState.activeHold : nil,
                 parallelOffsetNm: keepRuntime ? flightPlanState.parallelOffsetNm : 0.0,
+                unread: activeRoute.unread,
                 routeRevision: flightPlanState.routeRevision &+ 1,
                 bodyRadiusMeters: max(bodyParameters.renderRadiusMeters, 1_000.0)
             )
@@ -272,9 +264,7 @@ extension FlightDeckController {
         activeDepartureProcedure = nextState.activeDepartureProcedure
         activeArrivalProcedure = nextState.activeArrivalProcedure
         activeApproachProcedure = nextState.activeApproachProcedure
-        activeRouteUnresolvedTokens = activeRoute.unresolvedTokens
         standbyPreviewWaypoints = compiledRaw.standby?.waypoints ?? []
-        standbyUnresolvedTokens = compiledRaw.standby?.unresolvedTokens ?? []
         applyCruiseFromIcaoPlan(updated.plan)
         syncFlightPlanToSession()
         if flightPlanRouteSummary != previousRouteSummary {
@@ -309,19 +299,25 @@ extension FlightDeckController {
             && compileFlightPlan(record: record).active.waypoints.contains(where: isTarget)
     }
 
+    /// Writes the route of `state` with its ends as ICAO text into `plan`.
+    func write(_ state: FlightPlanState, into plan: inout IcaoFlightPlan) {
+        let formatted = FlightPlanRustBridge.formatIcaoRoute(
+            waypoints: state.waypoints,
+            depProc: state.activeDepartureProcedure,
+            arrProc: state.activeArrivalProcedure,
+            unread: state.unread
+        )
+        plan.departure = Self.aerodrome(formatted.departure, before: plan.departure)
+        plan.destination = Self.aerodrome(formatted.destination, before: plan.destination)
+        plan.routeRaw = state.waypoints.isEmpty ? "" : formatted.routeRaw
+    }
+
     /// Converts a reduced `FlightPlanState` from map/FPL actions into an authoritative `FlightPlanRecord` commit.
     internal func commitPlanFromReducedState(_ state: FlightPlanState, recordUndo: Bool) {
         let nowUnix = Int64(Date().timeIntervalSince1970)
         var record = ensureOrBuildAuthoritativeRecord(nowUnix: nowUnix)
         let before = record.plan
-        let formatted = FlightPlanRustBridge.formatIcaoRoute(
-            waypoints: state.waypoints,
-            depProc: state.activeDepartureProcedure,
-            arrProc: state.activeArrivalProcedure
-        )
-        record.plan.departure = Self.parseAerodromeLocation(formatted.departure)
-        record.plan.destination = Self.parseAerodromeLocation(formatted.destination)
-        record.plan.routeRaw = state.waypoints.isEmpty ? "" : formatted.routeRaw
+        write(state, into: &record.plan)
         applyCruisePerf(into: &record, before: before, distanceNm: computeTotalDistanceNm(waypoints: state.waypoints))
 
         record.navExtensions.destinationRunway = state.destinationRunway
@@ -355,77 +351,100 @@ extension FlightDeckController {
         return reduced
     }
 
-    /// Replaces waypoints for `slot`, formatting back to canonical ICAO Item 15 text on `authoritativePlanRecord`.
-    public func mutateSlot(_ slot: PlanSlotId, waypoints: [FlightPlanWaypoint]) {
+    /// Edits the route of `slot`. An edit does the same to every slot.
+    @discardableResult
+    public func applyFlightPlanAction(_ action: FlightPlanAction, to slot: PlanSlotId) -> Bool {
+        guard slot != .active else { return applyFlightPlanAction(action) }
+        let compiled = compiledRoute(for: slot)
+        let route = FlightPlanState(
+            route: compiled?.waypoints ?? [],
+            unread: compiled?.unread ?? UnreadRouteText(),
+            bodyRadiusMeters: bodyParameters.renderRadiusMeters
+        )
+        let edited = FlightPlanReducer.reduce(route, action: action)
+        guard edited.mutated else { return false }
+        write(edited.state, to: slot)
+        return true
+    }
+
+    /// Turns the route of `slot` around. Returns the badges of the procedures that it does not have
+    /// any more, because they are flown one way only.
+    @discardableResult
+    public func reverseRoute(of slot: PlanSlotId) -> [String] {
+        let badges = waypoints(for: slot).map(\.airwayOrProcedureTag)
+        guard applyFlightPlanAction(.reverseRoute, to: slot) else { return [] }
+        var kept = Set(waypoints(for: slot).map(\.airwayOrProcedureTag)).union([""])
+        return badges.filter { kept.insert($0).inserted }
+    }
+
+    /// Writes an edited route as ICAO text into the standby plan or an alternate.
+    private func write(_ route: FlightPlanState, to slot: PlanSlotId) {
         let nowUnix = Int64(Date().timeIntervalSince1970)
         var record = ensureOrBuildAuthoritativeRecord(nowUnix: nowUnix)
-        let formatted = FlightPlanRustBridge.formatIcaoRoute(waypoints: waypoints)
+        let formatted = FlightPlanRustBridge.formatIcaoRoute(waypoints: route.waypoints, unread: route.unread)
+        let alternate = { (known: AerodromeLocation?, old: AlternateRoutePlan?) -> AlternateRoutePlan? in
+            guard let destination = Self.aerodrome(formatted.destination, before: known) ?? known ?? old?.destination
+            else { return nil }
+            return AlternateRoutePlan(
+                destination: destination,
+                routeRaw: formatted.routeRaw,
+                cruisingLevel: old?.cruisingLevel,
+                cruisingSpeed: old?.cruisingSpeed
+            )
+        }
 
         switch slot {
         case .active:
-            record.plan.departure = Self.parseAerodromeLocation(formatted.departure)
-            record.plan.destination = Self.parseAerodromeLocation(formatted.destination)
-            record.plan.routeRaw = waypoints.isEmpty ? "" : formatted.routeRaw
-            record.navExtensions.waypointOverrides = FlightPlanRustBridge.extractWaypointOverrides(from: waypoints)
+            return
         case .standby:
-            var slotObj = record.standby ?? StandbyPlanSlot(
+            var standby = record.standby ?? StandbyPlanSlot(
                 plan: record.plan,
                 source: .pilotDraft,
                 label: "Standby Route",
                 note: nil,
                 updatedAtUnix: nowUnix
             )
-            slotObj.plan.departure = Self.parseAerodromeLocation(formatted.departure)
-            slotObj.plan.destination = Self.parseAerodromeLocation(formatted.destination)
-            slotObj.plan.routeRaw = formatted.routeRaw
-            slotObj.updatedAtUnix = nowUnix
-            record.standby = slotObj
-            showStandbyOnMap = !waypoints.isEmpty
+            standby.plan.departure = Self.aerodrome(formatted.departure, before: standby.plan.departure)
+            standby.plan.destination = Self.aerodrome(formatted.destination, before: standby.plan.destination)
+            standby.plan.routeRaw = formatted.routeRaw
+            standby.updatedAtUnix = nowUnix
+            record.standby = standby
+            showStandbyOnMap = !route.waypoints.isEmpty
         case .alternate1:
-            let dest = Self.parseAerodromeLocation(formatted.destination)
-                ?? record.plan.alternate1
-                ?? record.alternate1Route?.destination
-            guard let dest else { return }
-            record.plan.alternate1 = dest
-            record.alternate1Route = AlternateRoutePlan(
-                destination: dest,
-                routeRaw: formatted.routeRaw,
-                cruisingLevel: record.alternate1Route?.cruisingLevel,
-                cruisingSpeed: record.alternate1Route?.cruisingSpeed
-            )
+            guard let edited = alternate(record.plan.alternate1, record.alternate1Route) else { return }
+            record.plan.alternate1 = edited.destination
+            record.alternate1Route = edited
             showAlternatesOnMap = true
         case .alternate2:
-            let dest = Self.parseAerodromeLocation(formatted.destination)
-                ?? record.plan.alternate2
-                ?? record.alternate2Route?.destination
-            guard let dest else { return }
-            record.plan.alternate2 = dest
-            record.alternate2Route = AlternateRoutePlan(
-                destination: dest,
-                routeRaw: formatted.routeRaw,
-                cruisingLevel: record.alternate2Route?.cruisingLevel,
-                cruisingSpeed: record.alternate2Route?.cruisingSpeed
-            )
+            guard let edited = alternate(record.plan.alternate2, record.alternate2Route) else { return }
+            record.plan.alternate2 = edited.destination
+            record.alternate2Route = edited
             showAlternatesOnMap = true
         }
         record.updatedAtUnix = nowUnix
         commitAuthoritativePlan(record, recordUndo: true, preserveRuntimeActiveId: true)
     }
 
-    /// Resolves and inserts `tokens` into `slot` (appending when `index` is `nil`).
-    public func appendTokens(_ tokens: [String], to slot: PlanSlotId, at index: Int? = nil) {
-        let base = waypoints(for: slot)
-        let place = index.flatMap { base.indices.contains($0) ? $0 : nil } ?? base.count
+    /// Reads typed `tokens` into the route of `slot` before its point at `index`, or at its end.
+    @discardableResult
+    public func appendTokens(_ tokens: [String], to slot: PlanSlotId, at index: Int? = nil) -> RouteReading {
         let isAlternate = slot == .alternate1 || slot == .alternate2
-        let result = insertRouteTokens(
-            tokens, into: base, at: place,
-            departureHint: isAlternate ? authoritativePlanRecord?.plan.destination?.icaoString : nil
-        )
-        mutateSlot(slot, waypoints: result.route)
-        if slot == .standby {
-            standbyUnresolvedTokens = result.unresolved
-        } else if slot == .active {
-            activeRouteUnresolvedTokens = result.unresolved
+        let reading = readRoute(.typed(
+            tokens,
+            into: slot == .active ? flightPlanWaypoints : waypoints(for: slot),
+            at: index,
+            departure: isAlternate ? authoritativePlanRecord?.plan.destination?.icaoString : nil
+        ))
+        replaceWaypoints(of: slot, with: reading.waypoints)
+        return reading
+    }
+
+    /// Replaces the points of `slot` and keeps the words of its text that no point stands for.
+    public func replaceWaypoints(of slot: PlanSlotId, with waypoints: [FlightPlanWaypoint]) {
+        if slot == .active {
+            replaceFlightPlanWaypoints(waypoints)
+        } else {
+            applyFlightPlanAction(.setWaypoints(waypoints), to: slot)
         }
     }
 
@@ -524,10 +543,13 @@ extension FlightDeckController {
         commitAuthoritativePlan(record, recordUndo: false, preserveRuntimeActiveId: false)
     }
 
-    /// Updates cruise speed, level, and EET on `authoritativePlanRecord`.
-    public func syncCruisePerformanceToActiveRecord() {
+    /// Updates cruise speed, level, and EET on `authoritativePlanRecord`. A level of `VFR` gives way
+    /// only to an altitude that the pilot has just chosen.
+    public func syncCruisePerformanceToActiveRecord(isAltitudeChosen: Bool = false) {
         guard primaryBody == .earth, var record = authoritativePlanRecord else { return }
-        applyCruisePerf(into: &record, before: record.plan, distanceNm: totalFlightPlanDistanceNm)
+        applyCruisePerf(
+            into: &record, before: record.plan, distanceNm: totalFlightPlanDistanceNm, isAltitudeChosen: isAltitudeChosen
+        )
         record.updatedAtUnix = Int64(Date().timeIntervalSince1970)
         commitAuthoritativePlan(record, recordUndo: true, preserveRuntimeActiveId: true)
     }
@@ -571,16 +593,6 @@ extension FlightDeckController {
         bumpRouteOverlayRevision()
     }
 
-    /// Replaces standby waypoints (convenience wrapper over `mutateSlot(.standby, waypoints:)`).
-    public func updateStandbyWaypoints(_ waypoints: [FlightPlanWaypoint]) {
-        mutateSlot(.standby, waypoints: waypoints)
-    }
-
-    /// Resolves and inserts `tokens` into standby (convenience wrapper over `appendTokens(_:to:at:)`).
-    public func appendTokensToStandby(_ tokens: [String], at index: Int? = nil) {
-        appendTokens(tokens, to: .standby, at: index)
-    }
-
     /// Promotes the standby plan into active (enforcing C-18 flight-rules lock when filed) and clears standby.
     public func promoteStandbyToActive() {
         guard activeFlightPlanRecord?.standby != nil else { return }
@@ -604,194 +616,7 @@ extension FlightDeckController {
         bumpRouteOverlayRevision()
     }
 
-    // MARK: - Complete ICAO Item 15 Route Resolution
-
-    /// Resolves an ICAO flight-plan triple `(departure, routeRaw, destination)` into ordered waypoints,
-    /// preserving canonical FRD, crossing-radial, ICAO/ARINC coordinate, speed/level, and modifier tokens.
-    public func resolveIcaoRouteToWaypoints(
-        departure: String?,
-        routeRaw: String,
-        destination: String?
-    ) -> (waypoints: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        var rawTokens: [String] = []
-        let depTrim = departure?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !depTrim.isEmpty && depTrim.uppercased() != "ZZZZ" && depTrim.uppercased() != "AFIL" {
-            rawTokens.append(depTrim)
-        }
-        rawTokens.append(contentsOf: routeRaw.split(whereSeparator: { $0.isWhitespace }).map(String.init))
-        let destTrim = destination?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !destTrim.isEmpty && destTrim.uppercased() != "ZZZZ" && destTrim.uppercased() != "AFIL" {
-            rawTokens.append(destTrim)
-        }
-        let result = resolveRouteTokensInternal(
-            rawTokens,
-            from: .flightPlan,
-            onto: [],
-            departureHint: depTrim.isEmpty ? nil : depTrim.uppercased(),
-            destinationHint: destTrim.isEmpty ? nil : destTrim.uppercased()
-        )
-        return (result.updated, result.unresolved, result.expandedNote)
-    }
-
-    internal func resolveRouteTokensInternal(
-        _ rawTokens: [String],
-        from source: RouteTextSource,
-        onto existing: [FlightPlanWaypoint],
-        departureHint: String?,
-        destinationHint: String?
-    ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        let words = FlightPlanRustBridge.readRouteWords(rawTokens, from: source)
-        let flatTokens = words.map(\.text)
-        var updated = existing
-        var unresolved: [String] = []
-        var expandedSummaries: [String] = []
-        var pendingModifier: String?
-        var nextPointTag: String?
-        let cifpDb = activeCifpDatabase
-
-        var idx = 0
-        while idx < flatTokens.count {
-            let rawToken = flatTokens[idx]
-            if words[idx].isRefused {
-                unresolved.append(rawToken)
-                idx += 1
-                continue
-            }
-            let altSplit = RouteAsciiInput.splitWaypointAndAltitude(rawToken)
-            let tokenBody = altSplit.baseIdent
-            let parsedToken = (try? FplBridge.parseIcaoRoute(tokenBody))?.tokens.first
-
-            if let parsedToken {
-                switch parsedToken {
-                case .direct:
-                    pendingModifier = appendModifier(pendingModifier, "DCT")
-                    idx += 1
-                    continue
-                case .flightRuleChange, .stay:
-                    let mod = parsedToken.canonical
-                    if !updated.isEmpty {
-                        let lastIdx = updated.count - 1
-                        updated[lastIdx].routeModifier = appendModifier(updated[lastIdx].routeModifier, mod)
-                    } else {
-                        pendingModifier = appendModifier(pendingModifier, mod)
-                    }
-                    idx += 1
-                    continue
-                default:
-                    break
-                }
-            } else if tokenBody.uppercased() == "DCT" {
-                pendingModifier = appendModifier(pendingModifier, "DCT")
-                idx += 1
-                continue
-            }
-            let departureTag = nextPointTag
-            nextPointTag = nil
-
-            if let db = cifpDb,
-               let entryWp = updated.last,
-               idx + 1 < flatTokens.count,
-               db.lookupAirway(tokenBody) != nil {
-                let nextRaw = flatTokens[idx + 1]
-                let nextAltSplit = RouteAsciiInput.splitWaypointAndAltitude(nextRaw)
-                let nextParsed = (try? FplBridge.parseIcaoRoute(nextAltSplit.baseIdent))?.tokens.first
-                let nextIsAirway = db.lookupAirway(nextAltSplit.baseIdent) != nil
-
-                if nextIsAirway,
-                   let junction = db.findAirwayJunction(
-                       airwayA: tokenBody,
-                       airwayB: nextAltSplit.baseIdent,
-                       near: (entryWp.latitudeDeg, entryWp.longitudeDeg)
-                   ),
-                   let expanded = db.expandAirway(routeIdent: tokenBody, from: entryWp.ident, to: junction, includeEntry: false),
-                   !expanded.isEmpty {
-                    let enriched = expanded.map { enrichCifpWaypoint($0) }
-                    updated.append(contentsOf: enriched)
-                    expandedSummaries.append("\(tokenBody) (\(enriched.count) fixes → \(junction))")
-                    pendingModifier = nil
-                    idx += 1
-                    continue
-                }
-
-                let exitParts = extractBasePointAndSlc(parsed: nextParsed, fallback: nextAltSplit.baseIdent)
-                if let expanded = db.expandAirway(routeIdent: tokenBody, from: entryWp.ident, to: exitParts.baseIdent, includeEntry: false),
-                   !expanded.isEmpty {
-                    let enriched = expanded.map { enrichCifpWaypoint($0) }
-                    updated.append(contentsOf: enriched)
-                    applyChanges(in: nextRaw, to: &updated)
-                    expandedSummaries.append("\(tokenBody) (\(enriched.count) fixes → \(exitParts.baseIdent))")
-                    pendingModifier = nil
-                    idx += 2
-                    continue
-                }
-            }
-
-            if let followed = cifpDb?.followRouteProcedure(
-                tokenBody,
-                after: updated,
-                nextWords: Array(flatTokens[(idx + 1)...]),
-                departure: departureHint,
-                destination: destinationHint
-            ) {
-                updated = followed.waypoints.map { $0.toSwift() }
-                expandedSummaries.append(followed.title)
-                pendingModifier = nil
-                nextPointTag = followed.nextPointTag
-                idx += followed.wordsUsed
-                if followed.wordsUsed > 0 {
-                    applyChanges(in: flatTokens[idx], to: &updated)
-                }
-                idx += 1
-                continue
-            }
-
-            let ref = updated.last
-            if var wp = resolveParsedPointToken(
-                rawToken: rawToken,
-                baseBody: tokenBody,
-                parsed: parsedToken,
-                altitudeConstraint: altSplit.constraint,
-                near: ref
-            ) {
-                if let mod = pendingModifier {
-                    wp.routeModifier = appendModifier(wp.routeModifier, mod)
-                    pendingModifier = nil
-                }
-                if let departureTag, wp.kind != .airport {
-                    wp.airwayOrProcedureTag = departureTag
-                    wp.joinsProcedure = true
-                }
-                let prevKey = updated.last?.icaoDefinition ?? updated.last?.ident
-                let nextKey = wp.icaoDefinition ?? wp.ident
-                if prevKey != nextKey {
-                    updated.append(wp)
-                }
-            } else {
-                unresolved.append(rawToken)
-            }
-            idx += 1
-        }
-
-        let note = expandedSummaries.isEmpty ? nil : "Expanded " + expandedSummaries.joined(separator: ", ")
-        return (updated, unresolved, note)
-    }
-
     // MARK: - Private Helpers
-
-    /// Sets the speed, level and altitude that `word` gives its point on the last point of `route`.
-    private func applyChanges(in word: String, to route: inout [FlightPlanWaypoint]) {
-        guard let last = route.indices.last else { return }
-        let split = RouteAsciiInput.splitWaypointAndAltitude(word)
-        let parsed = (try? FplBridge.parseIcaoRoute(split.baseIdent))?.tokens.first
-        if let change = extractBasePointAndSlc(parsed: parsed, fallback: split.baseIdent).speedLevelChange {
-            route[last].speedLevelChange = change
-        }
-        if let altitude = split.constraint {
-            route[last].altitudeConstraint = altitude
-            route[last].altitudeConstraintTag = altitude.conciseLabel
-            recordPanelWaypointMetadata(route[last])
-        }
-    }
 
     private func ensureOrBuildAuthoritativeRecord(nowUnix: Int64) -> FlightPlanRecord {
         if let existing = activeFlightPlanRecord {
@@ -828,70 +653,17 @@ extension FlightDeckController {
         )
     }
 
-    private func resolveParsedPointToken(
-        rawToken: String,
-        baseBody: String,
-        parsed: ParsedIcaoRouteToken?,
-        altitudeConstraint: WaypointAltitudeConstraint?,
-        near reference: FlightPlanWaypoint?
-    ) -> FlightPlanWaypoint? {
-        guard let parsed else {
-            return resolveSingleWaypointToken(rawToken, near: reference)
-        }
-        let parts = extractBasePointAndSlc(parsed: parsed, fallback: baseBody)
-        guard var wp = resolveSingleWaypointToken(parts.baseIdent, near: reference) else {
-            return nil
-        }
-        // A position whose text a route cannot hold, such as a grid reference, is written as ICAO does.
-        let isForeignText = FlightPlanRustBridge.parseCoordinate(parts.baseIdent, isEarth: primaryBody == .earth)
-            .map { !$0.isRouteText } ?? false
-        if !isForeignText, parts.preservesIcaoDefinition || (wp.kind == .coordinate && wp.region == "COORD") {
-            wp.ident = parts.baseIdent
-            wp.icaoDefinition = parts.baseIdent
-        }
-        if let slc = parts.speedLevelChange {
-            wp.speedLevelChange = slc
-        }
-        if let alt = altitudeConstraint {
-            wp.altitudeConstraint = alt
-            wp.altitudeConstraintTag = alt.conciseLabel
-            recordPanelWaypointMetadata(wp)
-        }
-        return wp
-    }
-
-    private func extractBasePointAndSlc(
-        parsed: ParsedIcaoRouteToken?,
-        fallback: String
-    ) -> (baseIdent: String, speedLevelChange: String?, preservesIcaoDefinition: Bool) {
-        guard let parsed else {
-            return (fallback, nil, false)
-        }
-        switch parsed {
-        case let .speedLevelChange(point, speed, level):
-            let inner = extractBasePointAndSlc(parsed: point, fallback: point.canonical)
-            return (inner.baseIdent, "\(speed.icaoString)\(level.icaoString)", inner.preservesIcaoDefinition)
-        case let .cruiseClimb(point, speed, lowerLevel, upperLevel):
-            let inner = extractBasePointAndSlc(parsed: point, fallback: point.canonical)
-            let upper = upperLevel?.icaoString ?? "PLUS"
-            return (inner.baseIdent, "C/\(speed.icaoString)\(lowerLevel.icaoString)\(upper)", inner.preservesIcaoDefinition)
-        case .frd, .crossingRadials, .latLonDegMin, .latLonOptMin, .latLonDms:
-            return (parsed.canonical, nil, true)
-        default:
-            return (parsed.canonical, nil, false)
-        }
-    }
-
+    /// Puts a loaded procedure into `route`, or returns nil when it is not published any more.
     private func spliceProcedureIntent(
         _ intent: ProcedureIntent,
         kind: CifpProcedureKind,
-        onto waypoints: [FlightPlanWaypoint],
+        into route: inout FlightPlanState,
         using db: CifpProcedureDatabase
-    ) -> (waypoints: [FlightPlanWaypoint], selection: LoadedProcedureSelection?) {
+    ) -> LoadedProcedureSelection? {
         guard let proc = db.procedures(forAirport: intent.airportIdent, kind: kind).first(where: {
             $0.procedureIdent.caseInsensitiveCompare(intent.procedureIdent) == .orderedSame
         }) else {
-            return (waypoints, nil)
+            return nil
         }
         let assembled = db.assembleProcedure(
             for: proc,
@@ -900,15 +672,16 @@ extension FlightDeckController {
             isVectorsToFinal: intent.isVectorsToFinal,
             includeMissedApproach: intent.includeMissedApproach
         )
-        guard !assembled.waypoints.isEmpty else { return (waypoints, nil) }
+        guard !assembled.waypoints.isEmpty else { return nil }
         let spliced = CifpRustBridge.spliceProcedureWaypoints(
-            currentWaypoints: waypoints,
+            currentWaypoints: route.waypoints,
             procedure: proc,
             rawLegs: assembled.waypoints,
             airportWaypoint: nil,
             keepsEnds: true
         )
-        let sel = LoadedProcedureSelection(
+        route = FlightPlanReducer.reduce(route, action: .setWaypoints(spliced.waypoints)).state
+        return LoadedProcedureSelection(
             kind: proc.kind,
             airportIdent: proc.airportIdent,
             procedureIdent: proc.procedureIdent,
@@ -925,7 +698,6 @@ extension FlightDeckController {
             vtfFafLonDeg: assembled.vtfFafLonDeg,
             vtfInboundCourseTrueDeg: assembled.vtfInboundCourseTrueDeg
         )
-        return (spliced.waypoints, sel)
     }
 
     private static func toProcedureIntent(_ sel: LoadedProcedureSelection) -> ProcedureIntent {
@@ -957,27 +729,13 @@ extension FlightDeckController {
         return sumM / 1_852.0
     }
 
-    private func appendModifier(_ existing: String?, _ addition: String) -> String {
-        guard let existing = existing?.trimmingCharacters(in: .whitespacesAndNewlines), !existing.isEmpty else {
-            return addition
-        }
-        let tokens = existing.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        if tokens.last == addition {
-            return existing
-        }
-        return "\(existing) \(addition)"
-    }
-
     /// Files speed and level as planned. The time en route is estimated again when the flight has
     /// changed, and is otherwise left as it is, because the pilot may have entered it.
-    private func applyCruisePerf(into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double) {
-        record.plan.cruisingSpeed = .knots(UInt16(clamping: max(Int(plannedCruiseKtas.rounded()), 1)))
-        let altFt = max(plannedCruiseAltitudeFt, 0)
-        if altFt >= 18_000 {
-            record.plan.cruisingLevel = .flightLevel(UInt16(clamping: altFt / 100))
-        } else if altFt > 0 {
-            record.plan.cruisingLevel = .altitudeHundredsFt(UInt16(clamping: max(altFt / 100, 1)))
-        }
+    private func applyCruisePerf(
+        into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double, isAltitudeChosen: Bool = false
+    ) {
+        PlannedCruise(knots: plannedCruiseKtas, altitudeFt: plannedCruiseAltitudeFt)
+            .write(into: &record.plan, isAltitudeChosen: isAltitudeChosen)
         if case let .filed(meta) = record.filing, record.plan.isSameFlight(as: meta.lastSyncedSnapshot) {
             // Going back to the flight that was filed also goes back to its time.
             if !record.plan.isSameFlight(as: before) { record.plan.totalEet = meta.lastSyncedSnapshot.totalEet }
@@ -1015,23 +773,15 @@ extension FlightDeckController {
     }
 
     private func applyCruiseFromIcaoPlan(_ plan: IcaoFlightPlan) {
-        plannedCruiseKtas = Self.approxKnots(from: plan.cruisingSpeed)
-        switch plan.cruisingLevel {
-        case let .altitudeHundredsFt(h), let .flightLevel(h), let .vfrAltitudeHundredsFt(h):
-            plannedCruiseAltitudeFt = Int(h) * 100
-        case let .metricTens(m), let .standardMetricTens(m):
-            plannedCruiseAltitudeFt = Int((Double(m) * 32.8084).rounded())
-        case .vfr:
-            break
-        }
+        guard let written = PlannedCruise(writtenIn: plan) else { return }
+        plannedCruiseKtas = written.knots
+        if let altitude = written.altitudeFt { plannedCruiseAltitudeFt = altitude }
     }
 
-    private static func approxKnots(from speed: CruisingSpeed) -> Double {
-        switch speed {
-        case let .knots(kt): return Double(kt)
-        case let .kilometersPerHour(kph): return (Double(kph) / 1.852).rounded()
-        case let .mach(mach): return Double(mach) * 5.76
-        }
+    /// The aerodrome that an edited route starts or ends at: the one from before when the text for it
+    /// is still the same.
+    private static func aerodrome(_ text: String?, before: AerodromeLocation?) -> AerodromeLocation? {
+        before?.icaoString == text ? before : parseAerodromeLocation(text)
     }
 
     private static func parseAerodromeLocation(_ raw: String?) -> AerodromeLocation? {

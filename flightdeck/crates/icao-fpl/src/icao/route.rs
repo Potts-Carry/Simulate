@@ -1,6 +1,7 @@
 //! ICAO Item 15 Route of Flight parser, validator, and formatter (A-09..A-14, Doc 4444).
 
 mod airway;
+mod direct_legs;
 mod parse;
 
 use core::fmt;
@@ -12,6 +13,7 @@ use crate::icao::location::is_valid_frd_with_min_fix;
 use crate::icao::speed_level::{CruisingLevel, CruisingSpeed};
 
 use airway::{is_ats_airway, is_identifier_or_proc, is_mtr};
+pub(crate) use direct_legs::is_procedure_name;
 use parse::{
     parse_crossing_radials, try_parse_cruise_climb, try_parse_speed_level_change, try_parse_stay,
 };
@@ -115,7 +117,8 @@ pub enum RouteToken {
     },
     /// US/FAA, ICAO Annex 11 ATS route, or organized track (`V3`, `J80`, `Q75`, `UL612`, `NATA`, `N480`).
     Airway(String),
-    /// Military Training Route (`AR`/`IR`/`VR`/`SR` + 2..=4 alnum from a digit on).
+    /// Military Training Route (`AR`/`IR`/`VR`/`SR` + 2..=4 alnum from a digit on), or an airway with
+    /// such a name, as `AR11`.
     Mtr(String),
     /// Combined speed and level change at a point (`<point>/<speed><level>`, A-14).
     SpeedLevelChange {
@@ -146,6 +149,8 @@ pub enum RouteToken {
         /// Stay duration formatted as 4-digit `HHMM` (`0001..=2359`).
         duration_hhmm: String,
     },
+    /// The route is truncated at the point before (`T`, Doc 4444 Appendix 3, field 15 c5).
+    Truncated,
 }
 
 impl RouteToken {
@@ -163,8 +168,10 @@ impl RouteToken {
                 "Route token cannot be empty.",
             ));
         }
-        if s == "DCT" {
-            return Ok(Self::Direct);
+        match s.as_str() {
+            "DCT" => return Ok(Self::Direct),
+            "T" => return Ok(Self::Truncated),
+            _ => {}
         }
         if let Some(climb) = try_parse_cruise_climb(&s)? {
             return Ok(climb);
@@ -222,6 +229,7 @@ impl RouteToken {
     pub fn to_icao(&self) -> String {
         match self {
             Self::Direct => "DCT".to_owned(),
+            Self::Truncated => "T".to_owned(),
             Self::Identifier(s) | Self::Frd(s) | Self::Airway(s) | Self::Mtr(s) => s.clone(),
             Self::LatLonDegMin { canonical } => canonical.clone(),
             Self::LatLonOptMin { raw } | Self::LatLonDms { raw } => raw.clone(),
@@ -271,6 +279,20 @@ impl RouteToken {
             }
             _ => self.to_icao(),
         }
+    }
+
+    /// Every level the token asks for.
+    pub fn levels(&self) -> impl Iterator<Item = CruisingLevel> {
+        let (first, second) = match self {
+            Self::SpeedLevelChange { level, .. } => (Some(*level), None),
+            Self::CruiseClimb {
+                lower_level,
+                upper_level,
+                ..
+            } => (Some(*lower_level), *upper_level),
+            _ => (None, None),
+        };
+        first.into_iter().chain(second)
     }
 
     /// Returns `true` if the token is a fix/point (not `DCT`, airway, MTR, rule indicator, or `STAY`).
@@ -332,7 +354,7 @@ impl RouteField {
                 Err(err) => issues.push(err),
             }
         }
-        validate_mtr_brackets(&tokens, &mut issues);
+        validate_truncation(&tokens, &mut issues);
         let field = Self { tokens };
         if field.to_icao().len() > 558 {
             issues.push(ValidationIssue::error(
@@ -348,7 +370,7 @@ impl RouteField {
         }
     }
 
-    /// Canonical outbound ICAO Item 15 route string.
+    /// Canonical spelling of the route as it is written.
     #[must_use]
     pub fn to_icao(&self) -> String {
         self.tokens
@@ -364,7 +386,14 @@ impl RouteField {
         let s = self
             .tokens
             .iter()
-            .filter(|t| !matches!(t, RouteToken::FlightRuleChange(_) | RouteToken::Stay { .. }))
+            .filter(|t| {
+                !matches!(
+                    t,
+                    RouteToken::FlightRuleChange(_)
+                        | RouteToken::Stay { .. }
+                        | RouteToken::Truncated
+                )
+            })
             .map(RouteToken::point_only_for_navlog)
             .collect::<Vec<_>>()
             .join(" ");
@@ -378,25 +407,20 @@ impl RouteField {
     }
 }
 
-fn validate_mtr_brackets(tokens: &[RouteToken], issues: &mut Vec<ValidationIssue>) {
-    for (idx, tok) in tokens.iter().enumerate() {
-        if let RouteToken::Mtr(mtr) = tok {
-            let has_entry = idx > 0
-                && tokens
-                    .get(idx.saturating_sub(1))
-                    .is_some_and(RouteToken::is_fix_or_point);
-            let has_exit = tokens
-                .get(idx.saturating_add(1))
-                .is_some_and(RouteToken::is_fix_or_point);
-            if !has_entry || !has_exit {
-                issues.push(ValidationIssue::error(
-                    ValidationField::Route,
-                    "mtr_missing_entry_or_exit",
-                    format!(
-                        "Military Training Route '{mtr}' must have an entry fix before it and an exit fix after it."
-                    ),
-                ));
-            }
-        }
+/// `T` ends the route at the point it follows.
+fn validate_truncation(tokens: &[RouteToken], issues: &mut Vec<ValidationIssue>) {
+    let Some(at) = tokens.iter().position(|t| *t == RouteToken::Truncated) else {
+        return;
+    };
+    let follows_a_point = at
+        .checked_sub(1)
+        .and_then(|before| tokens.get(before))
+        .is_some_and(RouteToken::is_fix_or_point);
+    if !follows_a_point || at.saturating_add(1) != tokens.len() {
+        issues.push(ValidationIssue::error(
+            ValidationField::Route,
+            "misplaced_truncation",
+            "T ends a route that is cut off at the point before it, so nothing may follow it.",
+        ));
     }
 }

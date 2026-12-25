@@ -151,6 +151,8 @@ public struct ClearanceFiledComparison: Decodable, Sendable, Equatable {
     public var altitude: ClearanceAltitudeComparison
     /// The clearance limit, when it is not the filed destination.
     public var changedLimit: ClearanceLimit?
+    /// Words of the cleared route that were not understood. The pilot has to read them.
+    public var unread: [String]
 }
 
 /// The clearance against the revision it replaced.
@@ -261,20 +263,26 @@ public struct ClearanceDeskState: Sendable, Equatable {
     }
 
     /// The state after `event`. An event the desk refuses leaves the clearance as it was and sets
-    /// `rejection`; this throws only when the call itself fails.
+    /// `rejection`; this throws only when the call itself fails. `airways` lets a cleared route
+    /// join the filed one along an airway.
     public func applying(
         _ event: ClearanceEvent,
+        airways: CifpProcedureDatabase?,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> ClearanceDeskState {
         let stateJson = String(decoding: json, as: UTF8.self)
         let eventJson = try jsonString(event)
-        return try ClearanceDeskState(json: try reply {
-            stateJson.withCString { state in
-                eventJson.withCString { event in
-                    flightdeck_fpl_clearance_desk_reduce_json(state, event, nowUnix)
+        // Keeps the database open during the call.
+        let reduced = try withExtendedLifetime(airways) {
+            try reply {
+                stateJson.withCString { state in
+                    eventJson.withCString { event in
+                        flightdeck_fpl_clearance_desk_reduce_json(airways?.handle?.raw, state, event, nowUnix)
+                    }
                 }
             }
-        })
+        }
+        return try ClearanceDeskState(json: reduced)
     }
 
     /// Returns `record` with the accepted clearance staged in its standby slot. The active plan is

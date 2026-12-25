@@ -87,7 +87,7 @@ fn stable_feature_id(key: &str) -> u64 {
     (hash & 0x001F_FFFF_FFFF_FFFF) | 1
 }
 
-fn feature_key(feat: &ClassifiedNavFeature) -> String {
+pub(super) fn feature_key(feat: &ClassifiedNavFeature) -> String {
     format!(
         "{}:{}:{}:{}:{}",
         feat.kind.as_str(),

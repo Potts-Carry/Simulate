@@ -1,7 +1,9 @@
 //! GPU side of the hub: a `4×` MSAA premultiplied vector target the size of the window.
 
+use sim_cockpit_page::Drawing;
 use sim_render::{VectorScenePass, VectorTarget};
 
+use super::cockpit_page::{DrawnPage, tessellate_page};
 use super::flight_chrome::{
     LoadingChrome, tessellate_attribution_overlay, tessellate_flight_chrome,
 };
@@ -35,6 +37,14 @@ pub enum OverlayContent<'a> {
     },
     /// A one-line banner over the flight.
     Banner(&'a str),
+    /// The flat page of the cockpit over the whole view, with the required Google 3D Tiles
+    /// attribution above it.
+    CockpitPage {
+        /// The picture of the page.
+        drawing: &'a Drawing,
+        /// Active provider copyright attribution.
+        attribution: Option<&'a str>,
+    },
     /// In-flight chrome: the optional takeover banner, the EFB's bezel and buttons, the
     /// spaceflight HUD overlay, top-left Google attribution, and scenery warmup progress card.
     FlightChrome {
@@ -93,6 +103,8 @@ pub struct MenuOverlay {
     target: Option<VectorTarget>,
     shown: bool,
     cached_chrome: Option<CachedFlightChrome>,
+    /// The page of the cockpit that is on the target now.
+    drawn_page: Option<DrawnPage>,
 }
 
 impl MenuOverlay {
@@ -104,6 +116,7 @@ impl MenuOverlay {
             target: None,
             shown: false,
             cached_chrome: None,
+            drawn_page: None,
         }
     }
 
@@ -115,8 +128,28 @@ impl MenuOverlay {
         content: OverlayContent<'_>,
         surface_px: [u32; 2],
     ) -> Result<(), AppSimError> {
+        let surface_px = surface_px.map(|v| v.max(1));
+        if let OverlayContent::CockpitPage {
+            drawing,
+            attribution,
+        } = content
+        {
+            self.cached_chrome = None;
+            return self.render_page((device, queue), drawing, attribution, surface_px);
+        }
+        self.drawn_page = None;
+        self.render_hub(device, queue, content, surface_px)
+    }
+
+    /// Redraws the hub, or what is over the flight while it is closed.
+    fn render_hub(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        content: OverlayContent<'_>,
+        [w, h]: [u32; 2],
+    ) -> Result<(), AppSimError> {
         self.shown = false;
-        let [w, h] = surface_px.map(|v| v.max(1));
         if let OverlayContent::FlightChrome {
             banner,
             efb,
@@ -168,7 +201,9 @@ impl MenuOverlay {
         }
         self.cached_chrome = None;
         let vertices = match content {
-            OverlayContent::Hidden | OverlayContent::FlightChrome { .. } => return Ok(()),
+            OverlayContent::Hidden
+            | OverlayContent::FlightChrome { .. }
+            | OverlayContent::CockpitPage { .. } => return Ok(()),
             OverlayContent::Hub { view, highlights } => tessellate_hub(view, highlights, [w, h])?,
             OverlayContent::HubWithAttribution {
                 view,
@@ -184,6 +219,29 @@ impl MenuOverlay {
             OverlayContent::Banner(text) => tessellate_banner(text, [w, h])?,
         };
         self.encode_target(device, queue, [w, h], &vertices)
+    }
+
+    /// Shows the page of the cockpit, and draws it only when it has changed.
+    fn render_page(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        drawing: &Drawing,
+        attribution: Option<&str>,
+        surface_px: [u32; 2],
+    ) -> Result<(), AppSimError> {
+        self.shown = false;
+        let drawn = self.drawn_page.as_ref();
+        if self.target.is_some()
+            && drawn.is_some_and(|drawn| drawn.is_of(drawing, attribution, surface_px))
+        {
+            self.shown = true;
+            return Ok(());
+        }
+        let vertices = tessellate_page(drawing, attribution, surface_px)?;
+        self.drawn_page = None;
+        self.encode_target(device, queue, surface_px, &vertices)?;
+        self.drawn_page = Some(DrawnPage::new(drawing, attribution, surface_px));
+        Ok(())
     }
 
     fn encode_target(

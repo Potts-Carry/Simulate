@@ -1,5 +1,6 @@
 //! Zero-leakage Google Photorealistic 3D Tiles BYOK controls, paste handling, and attribution.
 
+use sim_cockpit_page::Drawing;
 use sim_maplibre::{GoogleTilesConfig, GoogleTilesStatus, HostGpu, SecretString};
 use sim_render::Renderer;
 use tracing::info;
@@ -28,7 +29,7 @@ pub fn host_gpu(renderer: &Renderer) -> HostGpu {
 }
 
 pub(super) fn overlay_content_for_menu<'a>(
-    (view, menu): (Option<&'a HubView>, &EscMenu),
+    (view, menu, page): (Option<&'a HubView>, &EscMenu, Option<&'a Drawing>),
     hint: Option<&'a str>,
     chrome: Option<&'a EfbChrome>,
     space: Option<&'a SpaceHudChrome>,
@@ -36,6 +37,12 @@ pub(super) fn overlay_content_for_menu<'a>(
     loading: Option<&'a LoadingChrome>,
     performance: Option<crate::cockpit_rig::Performance>,
 ) -> OverlayContent<'a> {
+    if let (None, Some(drawing)) = (view, page) {
+        return OverlayContent::CockpitPage {
+            drawing,
+            attribution,
+        };
+    }
     match (view, hint, chrome, space, attribution, loading, performance) {
         (Some(view), .., attribution @ Some(_), _, _) => OverlayContent::HubWithAttribution {
             view,
@@ -77,7 +84,7 @@ impl FlightApp {
 
     /// Top-left Google copyright caption when OTW 3D Tiles are actively enabled and streaming,
     /// backed by a [`sim_maplibre::AttributionProof`] when non-empty.
-    pub(super) fn google_3dtiles_attribution(&self) -> Option<String> {
+    pub(in super::super) fn google_3dtiles_attribution(&self) -> Option<String> {
         if !self.google_key_active() || self.hub.scenery != SceneryMode::Online {
             return None;
         }

@@ -82,10 +82,11 @@ impl TruthSceneMap {
         eye.aircraft.articulation.instrument_needles = needles;
         let mut draws = pack_slot_draws(&library, &[eye.aircraft], None, &view);
         draws.retain(|d| {
-            asset.parts().get(d.part_index).is_some_and(|p| {
-                p.role.is_cabin()
-                    || (p.role == crate::PartRole::CabinGlass && !d.exterior_windshield)
-            })
+            library.ownship_has_cockpit_override(key, d.part_index)
+                || asset.parts().get(d.part_index).is_some_and(|p| {
+                    p.role.is_cabin()
+                        || (p.role == crate::PartRole::CabinGlass && !d.exterior_windshield)
+                })
         });
         let host = self.runtime.host_gpu();
         let device = &host.device;

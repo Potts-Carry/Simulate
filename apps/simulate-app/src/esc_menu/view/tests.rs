@@ -302,3 +302,22 @@ fn glance_and_hud_have_separate_controls() {
         );
     }
 }
+
+#[test]
+fn only_an_aircraft_with_systems_has_the_button_of_the_flat_page() {
+    let page = WidgetId::ToggleCockpit(super::CockpitOption::Page);
+    let mut hub = Hub::opened();
+    assert!(hub.view().find(page).is_none());
+    for open in [false, true] {
+        hub.status.cockpit.flat_page = Some(open);
+        let view = hub.view();
+        assert!(
+            view.find(page)
+                .is_some_and(|widget| widget.active == open && !widget.clipped)
+        );
+    }
+    assert_eq!(
+        hub.click(page),
+        MenuOutcome::Command(MenuCommand::ToggleCockpit(super::CockpitOption::Page))
+    );
+}
