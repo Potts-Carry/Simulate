@@ -56,8 +56,7 @@ pub(super) fn solve_descent(
     fdm.run_ic().map_err(fdm_err)?;
     verify_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
 
-    let (sim_kcas, sim_mach, sim_fpm, _actual_h_sink_fpm) =
-        fly_descent_hold(fdm, bench, turbine)?;
+    let (sim_kcas, sim_mach, sim_fpm, _actual_h_sink_fpm) = fly_descent_hold(fdm, bench, turbine)?;
     let residual_fpm = sim_fpm - bench.target_fpm;
     let passed = if bench.min_fpm_only {
         sim_fpm >= bench.target_fpm - tol_fpm
@@ -106,26 +105,7 @@ fn fly_descent_hold(
         let wanted_theta =
             (-0.08 + 0.008 * err + 0.002 * int_err + 0.004 * vdot).clamp(-0.45, 0.20);
         let nose_up = ((wanted_theta - theta) * 2.5 - 1.2 * q).clamp(-1.0, 1.0);
-        let phi = fdm.get_property("attitude/phi-rad").map_err(fdm_err)?;
-        let p = fdm.get_property("velocities/p-rad_sec").map_err(fdm_err)?;
-        let beta = fdm.get_property("aero/beta-rad").map_err(fdm_err)?;
-        let r = fdm.get_property("velocities/r-rad_sec").map_err(fdm_err)?;
-        fdm.set_property("fcs/elevator-cmd-norm", -nose_up)
-            .map_err(fdm_err)?;
-        fdm.set_property(
-            "fcs/aileron-cmd-norm",
-            (-2.0 * phi - 0.5 * p).clamp(-1.0, 1.0),
-        )
-        .map_err(fdm_err)?;
-        fdm.set_property(
-            "fcs/rudder-cmd-norm",
-            (-1.5 * beta + 0.4 * r).clamp(-1.0, 1.0),
-        )
-        .map_err(fdm_err)?;
-        set_if_exists(fdm, "fcs/speedbrake-cmd-norm", bench.speed_brake_norm)?;
-        set_if_exists(fdm, "fcs/speedbrake-pos-norm", bench.speed_brake_norm)?;
-        set_live_throttle(fdm, bench.throttle_norm, 0)?;
-        let _keep = fdm.run().map_err(fdm_err)?;
+        step_descent_frame(fdm, bench, nose_up)?;
         if step == DESCENT_WINDOW_START {
             h_start = energy_height_ft(fdm)?;
             h_geom_start = fdm.get_property("position/h-sl-ft").map_err(fdm_err)?;
@@ -157,6 +137,34 @@ fn fly_descent_hold(
     };
     let actual_h_sink_fpm = ((h_geom_start - h_geom_end) / (n * DT_S)) * 60.0;
     Ok((vc_sum / n, mach_sum / n, sink_fpm, actual_h_sink_fpm))
+}
+
+fn step_descent_frame(
+    fdm: &mut Fdm,
+    bench: &DescentBenchmark,
+    nose_up: f64,
+) -> Result<(), PackError> {
+    let phi = fdm.get_property("attitude/phi-rad").map_err(fdm_err)?;
+    let p = fdm.get_property("velocities/p-rad_sec").map_err(fdm_err)?;
+    let beta = fdm.get_property("aero/beta-rad").map_err(fdm_err)?;
+    let r = fdm.get_property("velocities/r-rad_sec").map_err(fdm_err)?;
+    fdm.set_property("fcs/elevator-cmd-norm", -nose_up)
+        .map_err(fdm_err)?;
+    fdm.set_property(
+        "fcs/aileron-cmd-norm",
+        (-2.0 * phi - 0.5 * p).clamp(-1.0, 1.0),
+    )
+    .map_err(fdm_err)?;
+    fdm.set_property(
+        "fcs/rudder-cmd-norm",
+        (-1.5 * beta + 0.4 * r).clamp(-1.0, 1.0),
+    )
+    .map_err(fdm_err)?;
+    set_if_exists(fdm, "fcs/speedbrake-cmd-norm", bench.speed_brake_norm)?;
+    set_if_exists(fdm, "fcs/speedbrake-pos-norm", bench.speed_brake_norm)?;
+    set_live_throttle(fdm, bench.throttle_norm, 0)?;
+    let _keep = fdm.run().map_err(fdm_err)?;
+    Ok(())
 }
 
 #[cfg(test)]

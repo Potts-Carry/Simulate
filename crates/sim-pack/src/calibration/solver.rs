@@ -13,14 +13,12 @@ use crate::calibration::cruise::{
 };
 use crate::calibration::descent::solve_descent;
 use crate::calibration::empirical::solve_empirical;
-use crate::calibration::engines::ManifoldPressureHold;
+use crate::calibration::engines::{ManifoldPressureHold, solve_static_runup};
 use crate::calibration::landing::solve_landing;
 use crate::calibration::loading::{cg_target, load_point};
 use crate::calibration::mixture::{MixtureProcedure, set_mixture};
 use crate::calibration::results::{ClimbResult, RawSuiteEvaluation, StallResult};
-use crate::calibration::schema::{
-    CalibrationSuite, ClimbBenchmark, StallBenchmark, StaticRunupBenchmark,
-};
+use crate::calibration::schema::{CalibrationSuite, ClimbBenchmark, StallBenchmark};
 use crate::calibration::takeoff::solve_takeoff;
 use crate::calibration::turbine::{N1Hold, is_turbine, prepare_engines, solve_static_thrust};
 use crate::{LoadedSyspack, PackError, PitotStaticCalibration};
@@ -168,49 +166,6 @@ pub(super) fn probe_non_payload_lbs(fdm: &mut Fdm) -> Result<f64, PackError> {
     let total_lbs = fdm.get_property("inertia/weight-lbs").map_err(fdm_err)?;
     let pm_lbs = get_opt(fdm, "inertia/pointmass-weight-lbs[0]")?.unwrap_or(0.0);
     Ok((total_lbs - pm_lbs).max(1.0))
-}
-
-fn solve_static_runup(
-    fdm: &mut Fdm,
-    runup: &StaticRunupBenchmark,
-    overrides: ParameterOverrides,
-) -> Result<f64, PackError> {
-    let base = capture_base_engine_tuning(fdm)?;
-    // The POH static run-up is a full-rich, full-throttle check.
-    let mix = 1.0;
-    for (prop, val) in [
-        ("ic/h-sl-ft", runup.pressure_alt_ft + 4.265),
-        ("ic/terrain-elevation-ft", runup.pressure_alt_ft),
-        ("ic/vt-fps", 0.0),
-        ("ic/alpha-deg", 0.0),
-        ("ic/theta-deg", 0.0),
-    ] {
-        fdm.set_property(prop, val).map_err(fdm_err)?;
-    }
-    set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
-    set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
-    set_if_exists(fdm, "fcs/mixture-cmd-norm", mix)?;
-    set_if_exists(fdm, "fcs/mixture-pos-norm", mix)?;
-    set_if_exists(fdm, "propulsion/magneto_cmd", 3.0)?;
-    set_if_exists(fdm, "propulsion/set-running", -1.0)?;
-    fdm.set_property("fcs/throttle-cmd-norm", 1.0)
-        .map_err(fdm_err)?;
-    fdm.run_ic().map_err(fdm_err)?;
-    apply_engine_overrides(fdm, base, overrides)?;
-    for _ in 0..480_u32 {
-        set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
-        set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
-        fdm.set_property("fcs/throttle-cmd-norm", 1.0)
-            .map_err(fdm_err)?;
-        if !fdm.run().map_err(fdm_err)? {
-            break;
-        }
-    }
-    set_if_exists(fdm, "fcs/left-brake-cmd-norm", 0.0)?;
-    set_if_exists(fdm, "fcs/right-brake-cmd-norm", 0.0)?;
-    let rpm = get_opt(fdm, "propulsion/engine[0]/propeller-rpm")?.unwrap_or(0.0);
-    restore_engine_tuning(fdm, base)?;
-    Ok(rpm)
 }
 
 fn solve_stall(

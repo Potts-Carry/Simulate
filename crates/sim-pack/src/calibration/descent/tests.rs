@@ -110,13 +110,9 @@ fn twin_jet_descent_rate_matches_actual_height_lost() {
     };
     let (mut fdm, turbine) = setup_twin_jet(&bench);
     assert!(turbine);
-    let (sim_kcas, sim_mach, sim_fpm, actual_h_sink_fpm) =
+    let (_sim_kcas, _sim_mach, sim_fpm, actual_h_sink_fpm) =
         fly_descent_hold(&mut fdm, &bench, turbine).unwrap();
     let rel_err = (sim_fpm - actual_h_sink_fpm) / actual_h_sink_fpm;
-    println!(
-        "same 15 s window: kcas={sim_kcas:.2} mach={sim_mach:.4} reported={sim_fpm:.1} actual_h={actual_h_sink_fpm:.1} rel_err={:+.2}%",
-        rel_err * 100.0
-    );
     // 5% bound on the 15 s window covers ~3.5% residual speed swing (+0.57 kt
     // in 15 s) plus ~1% bracket drift between 30,000 ft and ~28,565 ft midpoint.
     // Without the acceleration factor this same check fails at +33.52%.
@@ -128,12 +124,8 @@ fn twin_jet_descent_rate_matches_actual_height_lost() {
 
     // Over 45..90 s (damping out the residual speed swing) error drops under 2%.
     let (mut fdm_ext, _) = setup_twin_jet(&bench);
-    let (raw_e, corrected, geom_sink) = fly_extended_window(&mut fdm_ext, &bench);
+    let (_raw_e, corrected, geom_sink) = fly_extended_window(&mut fdm_ext, &bench);
     let ext_err = (corrected - geom_sink) / geom_sink;
-    println!(
-        "extended 45 s window: raw_e={raw_e:.1} corrected={corrected:.1} geom={geom_sink:.1} rel_err={:+.2}%",
-        ext_err * 100.0
-    );
     assert!(
         ext_err.abs() <= 0.02,
         "45 s window: corrected {corrected:.1} vs geom {geom_sink:.1} (err={:+.2}%)",

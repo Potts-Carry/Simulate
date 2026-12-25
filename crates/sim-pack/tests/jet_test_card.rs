@@ -54,8 +54,8 @@ fn jet_card_json() -> Value {
             { "label": "Landing flap gear down", "flap_deg": 35.0, "flap_norm": 1.0, "bank_deg": 0.0, "gross_mass_kg": 7711.0, "target_kias": null, "target_kcas": 93.0, "gear_down": true }
         ],
         "climb_points": [
-            { "pressure_alt_ft": 10000.0, "gross_mass_kg": 7711.0, "climb_kcas": 220.0, "target_kias": 220.0, "lean_best_power": false, "target_fpm": 4450.0, "climb_mach": 0.65, "target_n1_pct": 92.0 },
-            { "pressure_alt_ft": 0.0, "gross_mass_kg": 7711.0, "climb_kcas": 125.0, "target_kias": 125.0, "lean_best_power": false, "target_fpm": 1250.0, "flap_norm": 0.43, "gear_down": true, "engines_inoperative": 1, "isa_dev_c": 15.0, "target_gradient_pct": 9.5 }
+            { "pressure_alt_ft": 10000.0, "gross_mass_kg": 7711.0, "climb_kcas": 220.0, "target_kias": 220.0, "lean_best_power": false, "target_fpm": 4100.0, "climb_mach": 0.65, "target_n1_pct": 92.0 },
+            { "pressure_alt_ft": 0.0, "gross_mass_kg": 7711.0, "climb_kcas": 125.0, "target_kias": 125.0, "lean_best_power": false, "target_fpm": 1220.0, "flap_norm": 0.43, "gear_down": true, "engines_inoperative": 1, "isa_dev_c": 15.0, "target_gradient_pct": 9.3 }
         ],
         "cruise_points": [
             { "pressure_alt_ft": 35000.0, "gross_mass_kg": 7711.0, "target_rpm": null, "fixed_throttle": null, "target_pct_bhp": null, "target_ktas": 415.0, "target_gph": null, "target_mach": 0.72, "target_pph": 1125.0 },
@@ -68,8 +68,8 @@ fn jet_card_json() -> Value {
             { "label": "Dry SL landing with speed brakes", "pressure_alt_ft": 0.0, "gross_mass_kg": 7711.0, "flap_norm": 1.0, "vref_kcas": 115.0, "screen_ft": 50.0, "brake_delay_s": 1.0, "use_speed_brakes": true, "target_total_ft": 2100.0 }
         ],
         "descent_points": [
-            { "label": "Clean idle descent FL300", "pressure_alt_ft": 30000.0, "gross_mass_kg": 7711.0, "descent_kcas": 260.0, "descent_mach": 0.70, "throttle_norm": 0.0, "speed_brake_norm": 0.0, "target_fpm": 2500.0, "min_fpm_only": true },
-            { "label": "Speed-brake idle descent FL300", "pressure_alt_ft": 30000.0, "gross_mass_kg": 7711.0, "descent_kcas": 260.0, "descent_mach": 0.70, "throttle_norm": 0.0, "speed_brake_norm": 1.0, "target_fpm": 4000.0, "min_fpm_only": true }
+            { "label": "Clean idle descent FL300", "pressure_alt_ft": 30000.0, "gross_mass_kg": 7711.0, "descent_kcas": 260.0, "descent_mach": 0.70, "throttle_norm": 0.0, "speed_brake_norm": 0.0, "target_fpm": 2990.0, "min_fpm_only": true },
+            { "label": "Speed-brake idle descent FL300", "pressure_alt_ft": 30000.0, "gross_mass_kg": 7711.0, "descent_kcas": 260.0, "descent_mach": 0.70, "throttle_norm": 0.0, "speed_brake_norm": 1.0, "target_fpm": 6950.0, "min_fpm_only": true }
         ],
         "empirical_segments": []
     })
@@ -286,16 +286,82 @@ fn assert_each_jet_regime_fails_alone(
 
 #[test]
 fn invalid_jet_benchmarks_are_rejected_by_validation() {
-    let mut card = jet_card_json();
-    card["static_thrust"]["min_thrust_lbf"] = json!(5000.0);
-    card["static_thrust"]["max_thrust_lbf"] = json!(4000.0);
-    assert!(CalibrationSuite::from_json_bytes(&serde_json::to_vec(&card).unwrap()).is_err());
+    let base: CalibrationSuite = serde_json::from_value(jet_card_json()).unwrap();
+    assert!(base.validate().is_ok());
 
-    let mut card = jet_card_json();
-    card["landing_points"][0]["screen_ft"] = json!(0.0);
-    assert!(CalibrationSuite::from_json_bytes(&serde_json::to_vec(&card).unwrap()).is_err());
+    let mut c = base.clone();
+    c.static_thrust.as_mut().unwrap().min_thrust_lbf = 5000.0;
+    c.static_thrust.as_mut().unwrap().max_thrust_lbf = 4000.0;
+    assert!(c.validate().is_err());
 
-    let mut card = jet_card_json();
-    card["descent_points"][0]["speed_brake_norm"] = json!(1.5);
-    assert!(CalibrationSuite::from_json_bytes(&serde_json::to_vec(&card).unwrap()).is_err());
+    let mut c = base.clone();
+    c.static_thrust.as_mut().unwrap().pressure_alt_ft = f64::NAN;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.static_thrust.as_mut().unwrap().isa_dev_c = f64::INFINITY;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.static_thrust.as_mut().unwrap().min_n1_pct = Some(105.0);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.static_thrust.as_mut().unwrap().max_n1_pct = Some(125.0);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.static_thrust.as_mut().unwrap().min_n1_pct = Some(f64::NAN);
+    assert!(c.validate().is_err());
+
+    let mut c = base.clone();
+    c.landing_points[0].screen_ft = 0.0;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.landing_points[0].flap_norm = 1.2;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.landing_points[0].pressure_alt_ft = f64::NAN;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.landing_points[0].isa_dev_c = 150.0;
+    assert!(c.validate().is_err());
+
+    let mut c = base.clone();
+    c.descent_points[0].speed_brake_norm = 1.5;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.descent_points[0].descent_mach = Some(1.0);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.descent_points[0].descent_mach = Some(f64::NAN);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.descent_points[0].isa_dev_c = f64::NAN;
+    assert!(c.validate().is_err());
+
+    let mut c = base.clone();
+    c.climb_points[0].flap_norm = -0.1;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.climb_points[0].climb_mach = Some(0.0);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.climb_points[0].throttle_norm = Some(1.1);
+    assert!(c.validate().is_err());
+
+    let mut c = base.clone();
+    c.cruise_points[0].target_pph = Some(0.0);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.cruise_points[0].max_kcas = Some(-10.0);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.takeoff_points[0].screen_ft = f64::NAN;
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.takeoff_points[0].engines_inoperative_after_kcas = Some(f64::INFINITY);
+    assert!(c.validate().is_err());
+    let mut c = base.clone();
+    c.tolerances.descent_fpm = Some(0.0);
+    assert!(c.validate().is_err());
+    let mut c = base;
+    c.stalls[0].flap_norm = 1.5;
+    assert!(c.validate().is_err());
 }
