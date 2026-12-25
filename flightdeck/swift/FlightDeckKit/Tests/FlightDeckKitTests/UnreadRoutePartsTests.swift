@@ -136,4 +136,49 @@ struct UnreadRoutePartsTests {
         #expect(plan.destination == .airportIdentifier("KXXZ"))
         #expect(ctrl.routeGeometry(of: try #require(ctrl.authoritativePlanRecord)).unresolved == result.unresolvedTokens)
     }
+
+    @Test("A route typed into the search keeps the words that are not known, and names them")
+    func plannedRoute() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let said = ctrl.planRoute(["KEWR", "SBJ", "XYZZY", "V3", "MXE", "KDOV"])
+        #expect(said.contains("Not found: XYZZY."))
+        #expect(ctrl.flightPlanState.unread.unresolved.map(\.text) == ["XYZZY", "V3"])
+        #expect(ctrl.authoritativePlanRecord?.plan.routeRaw == "SBJ XYZZY V3 MXE")
+
+        let known = ctrl.planRoute(["EWR", "SBJ", "DOV"])
+        #expect(known == "Route EWR → SBJ → DOV loaded")
+        #expect(ctrl.flightPlanState.unread.unresolved.isEmpty)
+    }
+
+    @Test("Words that are no route leave the flight plan as it is")
+    func searchWordsAreNoRoute() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        _ = ctrl.planRoute(["KEWR", "SBJ", "KDOV"])
+        let before = ctrl.flightPlanWaypoints
+        let said = ctrl.planRoute(["NEVER", "HEARD"])
+        #expect(said.contains("has not changed") && said.contains("NEVER, HEARD"))
+        #expect(ctrl.flightPlanWaypoints == before)
+    }
+
+    @Test("A flight plan file keeps the points that are not known")
+    func importedFile() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let point = { (name: String, type: String) in
+            "<route-point><waypoint-identifier>\(name)</waypoint-identifier><waypoint-type>\(type)</waypoint-type></route-point>"
+        }
+        let file = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <flight-plan xmlns="http://www8.garmin.com/xmlschemas/FlightPlan/v1"><route><route-name>TEST</route-name>
+        \(point("KEWR", "AIRPORT"))\(point("SBJ", "VOR"))\(point("XYZZY", "INT"))\(point("KDOV", "AIRPORT"))
+        </route></flight-plan>
+        """
+        let result = ctrl.importExternalFlightPlan(data: Data(file.utf8))
+        #expect(result.succeeded && !result.isComplete)
+        #expect(result.unresolvedTokens == ["XYZZY"])
+        #expect(ctrl.flightPlanWaypoints.map(\.ident) == ["KEWR", "SBJ", "KDOV"])
+        #expect(ctrl.authoritativePlanRecord?.plan.routeRaw == "SBJ XYZZY")
+    }
 }

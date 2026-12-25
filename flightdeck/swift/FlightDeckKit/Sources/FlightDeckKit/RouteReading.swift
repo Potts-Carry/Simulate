@@ -11,13 +11,17 @@ public enum RouteText: Sendable {
     case flightPlan(departure: String?, route: String, destination: String?)
     /// A route in one piece, with its aerodromes at the ends if it has them.
     case pasted([String])
+    /// A whole route that a pilot types, with its aerodromes at the ends if it has them.
+    case whole([String])
+    /// The points that a file lists.
+    case listed([ExchangeWaypointDto])
 }
 
 /// What route text says.
 public struct RouteReading: Sendable {
     /// The whole route.
     public var waypoints: [FlightPlanWaypoint] = []
-    /// Parts of a flight plan that no point stands for, in their place.
+    /// Parts of a text of its own that no point stands for, in their place.
     public var unread = UnreadRouteText()
     /// Words that the pilot has to look at.
     public var unresolved: [String] = []
@@ -116,8 +120,8 @@ extension FlightDeckController {
         let (words, route): ([String], [FlightPlanWaypoint]) = switch text {
         case let .typed(words, route, _, _): (words, route)
         case let .picked(_, words, route, _): (words, route)
-        case let .pasted(words): (words, [])
-        case .flightPlan: ([], [])
+        case let .pasted(words), let .whole(words): (words, [])
+        case .flightPlan, .listed: ([], [])
         }
         guard words.contains(where: { $0.contains("@") }) else { return }
         let known = Set(route.map(\.id))
@@ -160,7 +164,7 @@ private struct RouteReadRequest: Encodable {
 
 extension RouteText: Encodable {
     private enum CodingKeys: String, CodingKey {
-        case source, words, route, place, departure, point, destination
+        case source, words, route, place, departure, point, points, destination
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -184,6 +188,12 @@ extension RouteText: Encodable {
         case let .pasted(words):
             try fields.encode("pasted", forKey: .source)
             try fields.encode(words, forKey: .words)
+        case let .whole(words):
+            try fields.encode("whole", forKey: .source)
+            try fields.encode(words, forKey: .words)
+        case let .listed(points):
+            try fields.encode("listed", forKey: .source)
+            try fields.encode(points, forKey: .points)
         }
     }
 
