@@ -1,0 +1,1127 @@
+{
+ "note": "Pixel picks from period drawings. Every number under 'px' is an image pixel (x right, y down, origin top-left) read by eye on an enlarged grid, about 0.5 px (11 mm) for sharp edges and 1.5 px where halftone or shading hides the edge. tools/shape.py converts them; nothing here is already in metres unless its key ends in _m.",
+ "frame": {
+  "origin": "y = 0 at the flight model's aerodynamic reference, 283 in (7.1882 m) aft of the nose; x = 0 on the centreline; z = 0 at side-view row 604, about the fuselage's widest waterline",
+  "axes": "x right, y forward, z up, metres",
+  "basis": "assumed convention"
+ },
+ "scans": {
+  "side": {
+   "file": "oni232_betty1.jpg",
+   "sha256": "2c4e054d741588a32bee695c3d9f497bddc54193be6fe4fc17413bbb60787f29",
+   "url": "https://ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/img/Betty-1.jpg",
+   "document": "US Navy ONI 232 (1943), public domain",
+   "nose_px": 1069.0,
+   "tail_px": 161.0,
+   "axis_row_px": 604.0,
+   "scale": "19.97 m published length over 908 px = 21.99 mm/px"
+  },
+  "front": {
+   "file": "oni232_betty1.jpg",
+   "sha256": "2c4e054d741588a32bee695c3d9f497bddc54193be6fe4fc17413bbb60787f29",
+   "centre_px": 599.5,
+   "axis_row_px": 192.0,
+   "tips_px": [
+    24,
+    1170
+   ],
+   "scale": "24.88 m published span over 1146 px = 21.71 mm/px"
+  },
+  "plan": {
+   "file": "oni232_betty2.jpg",
+   "sha256": "cae4e19c918841086ee9fd4da359cf0f35ea298b81c218deb90a8bd350e82238",
+   "url": "https://ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/img/Betty-2.jpg",
+   "nose_px": 740.0,
+   "tail_px": 22.0,
+   "centre_row_px": 474.5,
+   "tip_rows_px": [
+    23,
+    920
+   ],
+   "scale": "19.97 m over 718 px = 27.81 mm/px along; 24.88 m over 897 px = 27.74 mm/px across"
+  },
+  "poster": {
+   "file": "ARP-106.jpg",
+   "sha256": "e0f1ddbb0a0b3f341df8abb07405d1d60b179d96dc575659fc073d09bcab0d26",
+   "url": "https://archive.org/details/ARP-106",
+   "document": "US Naval Aviation Training Division recognition poster, January 1943, public domain",
+   "use": "independent check of the ONI drawing, and the glazing pattern"
+  }
+ },
+ "drawing_disagreements": [
+  {
+   "what": "dihedral, mid-thickness line from fuselage side to tip",
+   "oni_deg": 6.4,
+   "poster_deg": 5.4,
+   "note": "ONI's break at the nacelle is absent from the poster and from the photographs"
+  },
+  {
+   "what": "fuselage depth without canopy",
+   "oni_m": 2.62,
+   "poster_m": 2.7,
+   "published_m": "about 2.5 (JA Wikipedia)"
+  },
+  {
+   "what": "fuselage width",
+   "oni_m": 1.9,
+   "published_m": "about 2.0 (JA Wikipedia)"
+  },
+  {
+   "what": "fin top above fuselage bottom",
+   "oni_side_m": 4.98,
+   "oni_front_m": 5.1,
+   "poster_side_m": 5.27,
+   "poster_front_m": 5.87
+  },
+  {
+   "what": "nacelle offset from centreline",
+   "oni_front_m": 3.01,
+   "oni_plan_m": 3.08,
+   "poster_m": 2.93
+  }
+ ],
+ "fuselage": {
+  "basis": "read",
+  "px": {
+   "top": [
+    [
+     1069,
+     606
+    ],
+    [
+     1068,
+     600.5
+    ],
+    [
+     1064,
+     594
+    ],
+    [
+     1060,
+     590
+    ],
+    [
+     1050,
+     584
+    ],
+    [
+     1040,
+     579
+    ],
+    [
+     1030,
+     574
+    ],
+    [
+     1020,
+     570
+    ],
+    [
+     1010,
+     567
+    ],
+    [
+     1000,
+     565
+    ],
+    [
+     990,
+     562.5
+    ],
+    [
+     980,
+     560.5
+    ],
+    [
+     970,
+     559
+    ],
+    [
+     960,
+     557
+    ],
+    [
+     950,
+     555.5
+    ],
+    [
+     940,
+     554
+    ],
+    [
+     937,
+     553
+    ],
+    [
+     930,
+     549.5
+    ],
+    [
+     920,
+     541
+    ],
+    [
+     910,
+     534.5
+    ],
+    [
+     905,
+     532
+    ],
+    [
+     900,
+     530.5
+    ],
+    [
+     890,
+     529
+    ],
+    [
+     880,
+     528.5
+    ],
+    [
+     840,
+     528.5
+    ],
+    [
+     805,
+     528.5
+    ],
+    [
+     765,
+     528.5
+    ],
+    [
+     750,
+     531
+    ],
+    [
+     730,
+     534.5
+    ],
+    [
+     710,
+     538
+    ],
+    [
+     690,
+     541
+    ],
+    [
+     650,
+     541.5
+    ],
+    [
+     620,
+     542.5
+    ],
+    [
+     600,
+     543
+    ],
+    [
+     560,
+     545
+    ],
+    [
+     520,
+     546.5
+    ],
+    [
+     390,
+     552.5
+    ],
+    [
+     350,
+     557
+    ],
+    [
+     300,
+     564
+    ],
+    [
+     250,
+     571.5
+    ],
+    [
+     216,
+     577
+    ],
+    [
+     200,
+     579.5
+    ],
+    [
+     190,
+     583
+    ],
+    [
+     180,
+     587.5
+    ],
+    [
+     170,
+     594
+    ],
+    [
+     165,
+     599
+    ],
+    [
+     162,
+     603
+    ],
+    [
+     161,
+     605
+    ]
+   ],
+   "bottom": [
+    [
+     1069,
+     606
+    ],
+    [
+     1068,
+     612.5
+    ],
+    [
+     1064,
+     617
+    ],
+    [
+     1060,
+     620.5
+    ],
+    [
+     1050,
+     627
+    ],
+    [
+     1040,
+     632
+    ],
+    [
+     1030,
+     635.5
+    ],
+    [
+     1020,
+     638.5
+    ],
+    [
+     1010,
+     641
+    ],
+    [
+     1000,
+     643.5
+    ],
+    [
+     980,
+     648
+    ],
+    [
+     960,
+     651.5
+    ],
+    [
+     940,
+     655
+    ],
+    [
+     920,
+     657.5
+    ],
+    [
+     900,
+     660
+    ],
+    [
+     880,
+     661
+    ],
+    [
+     860,
+     662.5
+    ],
+    [
+     820,
+     664
+    ],
+    [
+     780,
+     664
+    ],
+    [
+     740,
+     663.5
+    ],
+    [
+     660,
+     663
+    ],
+    [
+     620,
+     662.5
+    ],
+    [
+     580,
+     662
+    ],
+    [
+     540,
+     661
+    ],
+    [
+     470,
+     658.5
+    ],
+    [
+     400,
+     655.5
+    ],
+    [
+     350,
+     653.5
+    ],
+    [
+     320,
+     651
+    ],
+    [
+     300,
+     650
+    ],
+    [
+     280,
+     648
+    ],
+    [
+     260,
+     645.5
+    ],
+    [
+     240,
+     642.5
+    ],
+    [
+     230,
+     641
+    ],
+    [
+     220,
+     638.5
+    ],
+    [
+     210,
+     635
+    ],
+    [
+     200,
+     632
+    ],
+    [
+     190,
+     628
+    ],
+    [
+     180,
+     624
+    ],
+    [
+     170,
+     617
+    ],
+    [
+     165,
+     613
+    ],
+    [
+     162,
+     608
+    ],
+    [
+     161,
+     605
+    ]
+   ],
+   "widest_row": [
+    [
+     1069,
+     606
+    ],
+    [
+     1040,
+     604.5
+    ],
+    [
+     1000,
+     603
+    ],
+    [
+     900,
+     602
+    ],
+    [
+     300,
+     602
+    ],
+    [
+     200,
+     603.5
+    ],
+    [
+     161,
+     605
+    ]
+   ],
+   "half_width_plan": [
+    [
+     740,
+     0
+    ],
+    [
+     738,
+     6.5
+    ],
+    [
+     735,
+     11
+    ],
+    [
+     730,
+     14.5
+    ],
+    [
+     720,
+     18.7
+    ],
+    [
+     710,
+     22
+    ],
+    [
+     700,
+     24.7
+    ],
+    [
+     690,
+     26.5
+    ],
+    [
+     680,
+     27.8
+    ],
+    [
+     670,
+     29.2
+    ],
+    [
+     650,
+     31.5
+    ],
+    [
+     630,
+     32.8
+    ],
+    [
+     600,
+     33.6
+    ],
+    [
+     560,
+     34.2
+    ],
+    [
+     400,
+     34.0
+    ],
+    [
+     300,
+     33.5
+    ],
+    [
+     240,
+     32.5
+    ],
+    [
+     200,
+     31.2
+    ],
+    [
+     172,
+     29.4
+    ],
+    [
+     130,
+     27.7
+    ],
+    [
+     90,
+     26
+    ],
+    [
+     80,
+     24.9
+    ],
+    [
+     70,
+     23.3
+    ],
+    [
+     60,
+     21.2
+    ],
+    [
+     50,
+     18
+    ],
+    [
+     40,
+     14
+    ],
+    [
+     30,
+     9.2
+    ],
+    [
+     25,
+     5.5
+    ],
+    [
+     22,
+     0
+    ]
+   ]
+  },
+  "section": {
+   "upper_exponent": 2.0,
+   "lower_exponent": 2.2,
+   "basis": "fitted to seven half-widths of the ONI front view, largest miss 1.2 px (26 mm)"
+  }
+ },
+ "fin": {
+  "basis": "read",
+  "px": {
+   "leading": [
+    [
+     390,
+     552.5
+    ],
+    [
+     375,
+     548
+    ],
+    [
+     360,
+     531
+    ],
+    [
+     350,
+     520
+    ],
+    [
+     340,
+     508
+    ],
+    [
+     330,
+     497
+    ],
+    [
+     320,
+     483
+    ],
+    [
+     310,
+     470
+    ],
+    [
+     300,
+     458
+    ],
+    [
+     293,
+     450
+    ],
+    [
+     288,
+     445
+    ],
+    [
+     282,
+     440
+    ],
+    [
+     276,
+     437.5
+    ],
+    [
+     270,
+     436.8
+    ]
+   ],
+   "trailing": [
+    [
+     270,
+     436.8
+    ],
+    [
+     260,
+     438
+    ],
+    [
+     254,
+     441
+    ],
+    [
+     248,
+     445
+    ],
+    [
+     244,
+     449.5
+    ],
+    [
+     241,
+     458
+    ],
+    [
+     235,
+     480
+    ],
+    [
+     228,
+     500
+    ],
+    [
+     221,
+     530
+    ],
+    [
+     214,
+     560
+    ],
+    [
+     210,
+     571
+    ]
+   ],
+   "rudder_hinge": [
+    [
+     259.5,
+     448
+    ],
+    [
+     258,
+     568
+    ]
+   ]
+  }
+ },
+ "tailplane": {
+  "basis": "read",
+  "px": {
+   "leading": [
+    [
+     172,
+     29
+    ],
+    [
+     160,
+     82
+    ],
+    [
+     150,
+     124
+    ],
+    [
+     141,
+     144
+    ],
+    [
+     138,
+     156
+    ],
+    [
+     133,
+     164
+    ],
+    [
+     125,
+     171
+    ],
+    [
+     118,
+     173.3
+    ]
+   ],
+   "trailing": [
+    [
+     90,
+     25
+    ],
+    [
+     95,
+     95
+    ],
+    [
+     98,
+     130
+    ],
+    [
+     100,
+     150
+    ],
+    [
+     101.5,
+     157
+    ],
+    [
+     106,
+     167
+    ],
+    [
+     113,
+     172.3
+    ],
+    [
+     118,
+     173.3
+    ]
+   ],
+   "elevator_hinge_col": 118,
+   "elevator_root_row": 23,
+   "height_row_side": 580,
+   "note": "rows are distances from the centreline"
+  }
+ },
+ "wing": {
+  "basis": "read, then corrected to the published taper 1:4 and area",
+  "px": {
+   "leading_line": [
+    [
+     540,
+     37.5
+    ],
+    [
+     490,
+     424.5
+    ]
+   ],
+   "trailing_line": [
+    [
+     368,
+     42.5
+    ],
+    [
+     430,
+     419.5
+    ]
+   ],
+   "tip_leading": [
+    [
+     490,
+     424.5
+    ],
+    [
+     487,
+     436.5
+    ],
+    [
+     482,
+     444.5
+    ],
+    [
+     475,
+     449.5
+    ],
+    [
+     466,
+     451.5
+    ]
+   ],
+   "tip_trailing": [
+    [
+     466,
+     451.5
+    ],
+    [
+     460,
+     450.5
+    ],
+    [
+     450,
+     445.5
+    ],
+    [
+     441,
+     439.5
+    ],
+    [
+     434,
+     434.5
+    ],
+    [
+     430,
+     419.5
+    ]
+   ],
+   "hinge": [
+    [
+     403,
+     76.5
+    ],
+    [
+     445,
+     444.5
+    ]
+   ],
+   "joint_row": 216.5,
+   "flap_inner_row": 42.5,
+   "front_root_mid_row": 198,
+   "front_tip_mid_row": 138,
+   "note": "second numbers are distances from the centreline"
+  }
+ },
+ "nacelle": {
+  "basis": "read",
+  "px": {
+   "front_centres": [
+    [
+     461.5,
+     204
+    ],
+    [
+     738.5,
+     204
+    ]
+   ],
+   "front_diameter": 76,
+   "plan_centre_row": 111,
+   "side_cowl_front": 915,
+   "plan_cowl_front": 616,
+   "side_cowl_rear": 861,
+   "side_flap_rear": 848,
+   "side_top_row": 580,
+   "side_bottom_row": 650,
+   "plan_tail": 460,
+   "side_underside": [
+    [
+     860,
+     650
+    ],
+    [
+     800,
+     650
+    ],
+    [
+     740,
+     647
+    ],
+    [
+     700,
+     640
+    ],
+    [
+     670,
+     625
+    ],
+    [
+     655,
+     612
+    ]
+   ],
+   "opening_diameter": 44,
+   "plan_shaft_front": 632
+  }
+ },
+ "blisters": {
+  "dorsal": {
+   "basis": "read",
+   "px": {
+    "side_top": [
+     [
+      690,
+      541
+     ],
+     [
+      700,
+      533
+     ],
+     [
+      710,
+      528
+     ],
+     [
+      720,
+      523
+     ],
+     [
+      730,
+      520
+     ],
+     [
+      740,
+      518.5
+     ],
+     [
+      750,
+      518
+     ],
+     [
+      757,
+      519.5
+     ],
+     [
+      763,
+      523
+     ],
+     [
+      767,
+      528
+     ]
+    ],
+    "plan_ends": [
+     441,
+     502
+    ],
+    "plan_half_width": 21.2,
+    "frames_side": [
+     718,
+     734.5
+    ]
+   }
+  },
+  "waist": {
+   "basis": "read",
+   "px": {
+    "side_ends": [
+     544,
+     603
+    ],
+    "side_rows": [
+     571.5,
+     609
+    ],
+    "side_widest_col": 583,
+    "plan_protrusion": 13,
+    "frames_side": [
+     562,
+     580
+    ],
+    "frame_row": 583
+   }
+  }
+ },
+ "glazing": {
+  "basis": "read",
+  "px": {
+   "canopy_frames_side": [
+    805,
+    829,
+    855,
+    879,
+    904
+   ],
+   "windscreen_base_side": [
+    [
+     937,
+     553
+    ],
+    [
+     939,
+     568
+    ]
+   ],
+   "canopy_rows_side": [
+    565,
+    543,
+    535
+   ],
+   "nose_ring_cols_side": [
+    1041.5,
+    1053
+   ],
+   "tail_ring_cols_side": [
+    209.5,
+    188
+   ],
+   "nose_windows_side": [
+    [
+     974,
+     990,
+     588,
+     596
+    ],
+    [
+     993,
+     1007,
+     588,
+     596
+    ],
+    [
+     973,
+     989,
+     619,
+     628.5
+    ],
+    [
+     993,
+     1007,
+     617,
+     626
+    ]
+   ],
+   "tail_windows_side": [
+    [
+     217,
+     227,
+     586,
+     591.5
+    ]
+   ]
+  }
+ },
+ "fittings": {
+  "basis": "read",
+  "px": {
+   "mast_forward": {
+    "side_col": 997,
+    "side_rows": [
+     504,
+     570
+    ],
+    "front_col": 580
+   },
+   "mast_dorsal": {
+    "side_col": 735,
+    "side_rows": [
+     490,
+     528
+    ],
+    "front_col": 574
+   },
+   "loop": {
+    "side_centre": [
+     795,
+     511.5
+    ],
+    "radius": 13
+   },
+   "tail_wheel": {
+    "side_centre": [
+     366,
+     669
+    ],
+    "radius": 10,
+    "leg_top": [
+     371,
+     654
+    ]
+   }
+  }
+ }
+}
