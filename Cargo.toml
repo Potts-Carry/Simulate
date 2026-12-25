@@ -34,6 +34,7 @@ members = [
     "crates/sim-atmosphere",
     "crates/sim-avionics-bay",
     "crates/sim-bodies",
+    "crates/sim-cockpit-3d",
     "crates/sim-devices",
     "crates/sim-effects",
     "crates/sim-emso",
