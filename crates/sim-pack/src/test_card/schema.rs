@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::PackError;
-use crate::calibration::CALIBRATION_SUITE_ASSET;
-use crate::calibration::climb_time::ClimbTimeBenchmark;
-use crate::calibration::jet_schema::{
+use crate::test_card::CALIBRATION_SUITE_ASSET;
+use crate::test_card::climb_time::ClimbTimeBenchmark;
+use crate::test_card::jet_schema::{
     DescentBenchmark, LandingBenchmark, StaticThrustBenchmark, validate_extended_points,
     validate_jet_points,
 };

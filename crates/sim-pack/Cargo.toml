@@ -9,17 +9,20 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = []
+default = ["jsbsim"]
+# The JSBSim flight model: the files a package hands it and the test flights of
+# `calibration`. Without it a package still loads, with its test card.
+jsbsim = ["dep:jsbsim", "sim-core/jsbsim"]
 web-lazy-hangar = []
 
 [dependencies]
 flate2 = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-devices = { workspace = true }
-sim-core = { workspace = true, features = ["jsbsim"] }
+sim-core = { workspace = true }
 sim-geo = { workspace = true }
 glam = { workspace = true }
-jsbsim = { workspace = true }
+jsbsim = { workspace = true, optional = true }
 mbd-core = { workspace = true }
 mbd-design = { workspace = true }
 mbd-multibody = { workspace = true }

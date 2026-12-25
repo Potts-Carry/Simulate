@@ -1,10 +1,13 @@
 use std::ops::Deref;
 
+#[cfg(feature = "jsbsim")]
 use jsbsim::MemoryResolver;
 use syspack::{InstrumentPackDocument, MountedDeviceSpec, PackageSource, VerifiedSyspack};
 
 use crate::instruments::{pitot_static_device, resolve_pinned_pack};
-use crate::parts::{BuiltinParts, InstalledPart, PartLibrary, jsbsim_part_files, resolve_parts};
+#[cfg(feature = "jsbsim")]
+use crate::parts::jsbsim_part_files;
+use crate::parts::{BuiltinParts, InstalledPart, PartLibrary, resolve_parts};
 use crate::{
     AIRSPEED_ENVELOPE_ASSET, AirspeedEnvelope, CALIBRATION_SUITE_ASSET, CAMERA_VIEWS_ASSET,
     CalibrationSuite, CameraViewSet, ExternalLiveryBundle, LIVERY_CATALOG_ASSET, LiveryCatalog,
@@ -17,7 +20,7 @@ mod multibody;
 
 pub use devices::{CotsDevice, MountedCotsDevice, PackageCamera};
 
-#[cfg(test)]
+#[cfg(all(test, feature = "jsbsim"))]
 mod tests;
 
 /// A verified system package bound to this simulator: everything a
@@ -236,7 +239,7 @@ impl LoadedSyspack {
         crate::views::jsbsim_eyepoint_structural_in(xml)
     }
 
-    /// The aircraft directory and model name a [`sim_core::JsbsimFdmConfig`]
+    /// The aircraft directory and model name a `JsbsimFdmConfig`
     /// needs.
     pub fn jsbsim_model(&self) -> Result<(&str, &str), PackError> {
         Ok(self.verified.jsbsim_model()?)
@@ -261,6 +264,7 @@ impl LoadedSyspack {
     /// installed part's documents where the aircraft's `file=` references find
     /// them, so a [`sim_core::JsbsimFdmBlock`] flies the package with no file
     /// system. A part may not shadow one of the aircraft's own files.
+    #[cfg(feature = "jsbsim")]
     pub fn build_jsbsim_resolver(&self) -> Result<MemoryResolver, PackError> {
         let mut files = MemoryResolver::new();
         let own = self.jsbsim_files()?;

@@ -5,6 +5,7 @@ use syspack::SyspackError;
 #[derive(Debug, thiserror::Error)]
 pub enum PackError {
     /// An `ace-rs` design could not be read or compared with a package.
+    #[cfg(feature = "jsbsim")]
     #[error(transparent)]
     AceBridge(#[from] crate::calibration::AceBridgeError),
     /// The package itself did not verify, or does not hold what was asked of

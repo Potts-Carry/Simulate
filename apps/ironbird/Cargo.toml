@@ -25,7 +25,7 @@ sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }
 sim-core = { workspace = true, features = ["jsbsim"] }
 sim-geo = { workspace = true }
-sim-pack = { workspace = true }
+sim-pack = { workspace = true, features = ["jsbsim"] }
 sim-xil = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
