@@ -114,6 +114,110 @@
       }
     },
     {
+      "id": "altimeter",
+      "name": "Altimeter Fl 22320, fine hand, 1 km to the turn",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.085
+        }
+      },
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.7
+      },
+      "kind": {
+        "Altimeter": {
+          "units": "Metres",
+          "kollsman": {
+            "units": "Hectopascals",
+            "min": 950.0,
+            "max": 1050.0
+          },
+          "aneroid_tau_s": 0.3,
+          "range": [
+            -500.0,
+            10000.0
+          ]
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
+      "dial": {
+        "reference_deg": 180.0,
+        "face_diameter_m": 0.0731,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 990,
+            "every": 10,
+            "major": false
+          },
+          {
+            "from": 0,
+            "to": 900,
+            "every": 100,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 100,
+            "text": "0.1"
+          },
+          {
+            "value": 200,
+            "text": "0.2"
+          },
+          {
+            "value": 300,
+            "text": "0.3"
+          },
+          {
+            "value": 400,
+            "text": "0.4"
+          },
+          {
+            "value": 600,
+            "text": "0.6"
+          },
+          {
+            "value": 700,
+            "text": "0.7"
+          },
+          {
+            "value": 800,
+            "text": "0.8"
+          },
+          {
+            "value": 900,
+            "text": "0.9"
+          }
+        ],
+        "luminous": true,
+        "legends": [
+          {
+            "text": "km",
+            "at": [
+              0.0,
+              0.36
+            ],
+            "size": 0.16
+          }
+        ],
+        "pointers": [
+          {
+            "shape": "Baton",
+            "length": 0.87,
+            "width": 0.07
+          }
+        ]
+      }
+    },
+    {
       "id": "manifold_pressure",
       "name": "Boost gauge Fl 20550, 0.5 to 1.5 ata",
       "bezel": {
@@ -765,6 +869,14 @@
       "offset_m": [
         -0.04716,
         0.16956
+      ]
+    },
+    {
+      "slot": "altimeter",
+      "instrument": "altimeter",
+      "offset_m": [
+        -0.144,
+        0.09216
       ]
     },
     {

@@ -3322,9 +3322,9 @@ def Xform "BF109E4"
                     )
                 }
             }
-            def Xform "altimeter_face"
+            def Xform "altimeter"
             {
-                def Mesh "print" (
+                def Mesh "altimeter" (
                     prepend apiSchemas = ["MaterialBindingAPI"]
                 )
                 {

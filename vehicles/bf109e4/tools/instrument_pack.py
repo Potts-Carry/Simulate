@@ -56,13 +56,23 @@ def spot(angle, radius):
     return [round(radius * math.sin(math.radians(angle)), 4), round(-radius * math.cos(math.radians(angle)), 4)]
 
 
-def altimeter_face():
-    """The altimeter's print: 0 to 9 km clockwise from the bottom."""
-    table = pairs("altimeter_km")
-    return {"paper": [16, 16, 16], "ink": [214, 224, 178],
-            "arcs": [{"centre": [0.0, 0.0], "radius": 0.94, "degrees": [a, b], "steps": 10, "major_every": 5, "lengths": [0.06, 0.12], "widths": [0.012, 0.024]}
-                     for (_, a), (_, b) in zip(table, table[1:])],
-            "labels": [{"at": spot(a, 0.68), "height": 0.17, "text": f"{v:g}"} for v, a in table]}
+def altimeter():
+    """The altimeter: tenths of a kilometre clockwise from the bottom, and one hand that turns once in a kilometre."""
+    angles, hand = ANGLES["altimeter"], ANGLES["altimeter"]["hand"]
+    face = {"reference_deg": angles["zero_deg"], "face_diameter_m": round(LARGE * FACE, 5),
+            "graduations": [{"from": 0, "to": 990, "every": 10, "major": False}, {"from": 0, "to": 900, "every": 100, "major": True}],
+            # 0.5 gives way to the pressure window and 0 to the window of the whole kilometres
+            "numerals": [{"value": v, "text": f"0.{v // 100}"} for v in range(100, 1000, 100) if v != 500], "luminous": True,
+            "legends": [{"text": "km", "at": [0.0, 0.36], "size": 0.16}], "pointers": [{"shape": "Baton", **hand}]}
+    # The lag is ASSUMED. The subscale satisfies the schema; artwork() takes its window away.
+    return instrument("altimeter", "Altimeter Fl 22320, fine hand, 1 km to the turn", LARGE, "pitot_static.pitot_static",
+                      {"Altimeter": {"units": "Metres", "kollsman": {"units": "Hectopascals", "min": 950.0, "max": 1050.0}, "aneroid_tau_s": 0.3, "range": [-500.0, 10000.0]}}, face)
+
+
+def artwork():
+    """What the pack's schema cannot say: the altimeter has one hand, and where its scale is printed."""
+    return {"profiles": [{"slots": ["altimeter"], "single_hand": ANGLES["altimeter"]["metres_per_turn"],
+                          "rings": [{"numerals": [0.68, 0.17], "ticks": [[0.89, 0.96, 0.012], [0.84, 0.96, 0.036]]}]}]}
 
 
 def instruments():
@@ -75,6 +85,7 @@ def instruments():
     return [
         instrument("airspeed", "Airspeed indicator Fl 22231, 130 to 750 km/h", LARGE, "pitot_static.pitot_static", {"Airspeed": {"units": "KilometresPerHour", "scale": points("airspeed_kmh")}},
                    dial("airspeed_kmh", 10, 50, (200, 300, 400, 500, 600, 700), LARGE)),
+        altimeter(),
         instrument("manifold_pressure", "Boost gauge Fl 20550, 0.5 to 1.5 ata", LARGE, "engine[0].manifold_pressure",
                    {"PressureGauge": {"units": "Kilopascals", "scale": points("boost_ata", bar), "line_tau_s": 0.2}},
                    dial("boost_ata", 0.02, 0.1, [round(0.5 + k / 10, 1) for k in range(11)], LARGE, bar)),
@@ -119,7 +130,7 @@ def main():
     layout = [{"slot": row["slot"], "instrument": row["instrument"], "offset_m": offset(row)} for row in PANEL["holes"] if row.get("instrument")]
     put("instruments.json", {"instruments": instruments(), "layout": layout, "typefaces": [
         {"id": "us-ms33558", "version": "1.0.0", "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"}]})  # stand-in: no DIN instrument face is shipped
-    put("artwork.json", {"fixed": {"altimeter_face": altimeter_face()}})
+    put("artwork.json", artwork())
     assets = {}
     for name in ("PROVENANCE.md", "artwork.json", "instruments.json"):
         data = (OUT / name).read_bytes()

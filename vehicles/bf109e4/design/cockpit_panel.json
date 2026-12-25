@@ -1,6 +1,7 @@
 {
  "note": "Instrument panels of the Bf 109 E. Pixels of plate p.240 of the parts list, 1429 x 2021, x right and y down as the pilot sees them. The plate shows the two panels apart; scale.joint_note says how they join.",
  "sources": {
+  "fl-22320": "RLM Flugueberwachungsgeraete data sheet Fl 22320, R. Fuess, Fein- und Grobhoehenmesser 17 c, March 1938, folder 637: dial, case and range. Scan at https://forum.il2sturmovik.com/topic/3439-hohenmesser-fl-22320/",
   "ersatzteil": "Bf 109 E Ersatzteilliste, January 1941, plates PDF pp.240 and 244, Betriebsgeraete 109.911: positions, outlines, equipment numbers and most scales. The list warns that its plates are not to scale; the holes agree with the manual's Anlage 6 sheet 2.",
   "manual": "Betriebs- und Ruestanleitung, PDF p.30 Abb. 26 and p.78 Anlage 6 sheet 2: names of the instruments, lower panel arrangement, gear handles and hand pump.",
   "rae-fig3": "RAE photograph of the cockpit of E-3 W.Nr 1304, 1940, with two British test instruments added at the top: seat, stick, pedals, side equipment, and black dials with white print. Its lower panel is an earlier pattern.",
@@ -12,7 +13,7 @@
   "small_case_m": 0.058,
   "clock_case_m": 0.064,
   "face_share_of_case": 0.86,
-  "basis": "derived: the mounting holes on the manual's sheet are 101 and 79 pixels, taken as the 80 mm hole of large Luftwaffe instruments, which gives a lower panel 805 mm wide; 1,117 plate pixels at the same width give 0.72 mm. The 80 mm is ASSUMED from the instrument class, not read on a source",
+  "basis": "derived: the mounting holes on the manual's sheet are 101 and 79 pixels, taken as the 80 mm hole of large Luftwaffe instruments, which gives a lower panel 805 mm wide; 1,117 plate pixels at the same width give 0.72 mm. The RLM data sheet of the altimeter Fl 22320 gives its case as 79.4 mm, which supports the 80 mm",
   "joint_note": "the lower panel's top edge stands 6 mm below the upper panel's lower edge; ESTIMATE from Abb. 26"
  },
  "centre_line_px": {
@@ -209,9 +210,9 @@
     694.5
    ],
    "size": "large",
-   "print": "altimeter_face",
+   "instrument": "altimeter",
    "fl": "Fl 22320",
-   "note": "printed face without a hand: one turn is about eleven kilometres, which the shared altimeter cannot show"
+   "note": "the window with the whole kilometres is missing: the shared altimeter has none"
   },
   {
    "slot": "compass",
@@ -372,17 +373,14 @@
    "700": 497,
    "750": 520
   },
-  "altimeter_km": {
-   "0": 183,
-   "1": 237,
-   "2": 279,
-   "3": 322,
-   "4": 382,
-   "5": 413,
-   "6": 439,
-   "7": 465,
-   "8": 494,
-   "9": 513
+  "altimeter": {
+   "zero_deg": 180.0,
+   "metres_per_turn": 1000.0,
+   "hand": {
+    "length": 0.87,
+    "width": 0.07
+   },
+   "note": "RLM data sheet Fl 22320, March 1938: fine and coarse altimeter, 10 x 1 = 10 km, numbers 0.1 to 0.9 km with the zero below. The plate of the parts list prints 0 to 9 evenly round the dial, which was first misread as about eleven kilometres to the turn"
   },
   "boost_ata": {
    "0.5": 195,
