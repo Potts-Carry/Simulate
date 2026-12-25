@@ -134,11 +134,8 @@ fn lowest_planned_ft(plan: &IcaoFlightPlan) -> i32 {
             route
                 .tokens
                 .iter()
-                .filter_map(|token| match token {
-                    RouteToken::SpeedLevelChange { level, .. } => Some(level.approx_feet()),
-                    RouteToken::CruiseClimb { lower_level, .. } => Some(lower_level.approx_feet()),
-                    _ => None,
-                })
+                .flat_map(RouteToken::levels)
+                .map(|level| level.approx_feet())
                 .fold(cruise, i32::min)
         })
         .unwrap_or(cruise)

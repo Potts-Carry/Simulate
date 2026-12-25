@@ -2,6 +2,7 @@
 
 pub mod ats_message;
 mod changes;
+pub mod cruise;
 pub mod dc_frz_call;
 pub mod extensions;
 pub mod merge;
@@ -26,6 +27,7 @@ use crate::vehicle::{
 };
 
 pub use ats_message::AtsFlightPlanMessage;
+pub use cruise::{PlannedCruise, WrittenCruise};
 pub use dc_frz_call::DcFrzCall;
 pub use extensions::{
     AlternateRoutePlan, ExactPosition, PlanNavExtensions, PlanSlotId, ProcedureIntent,
