@@ -10,13 +10,11 @@ mod point_ids;
 mod reader;
 mod word_parts;
 
-use flightdeck_map::cifp::{CifpDatabase, RouteProcedureRequest};
-use flightdeck_map::flight_plan::{
-    FlightPlanWaypoint, RouteTextSource, UnreadRouteText, WaypointKind,
-};
-use flightdeck_map::great_circle_distance_m;
-use flightdeck_map::navdata::NavdataStore;
-use flightdeck_map::navdata::search::UserPoint;
+use crate::cifp::{CifpDatabase, RouteProcedureRequest};
+use crate::flight_plan::{FlightPlanWaypoint, RouteTextSource, UnreadRouteText, WaypointKind};
+use crate::great_circle_distance_m;
+use crate::navdata::NavdataStore;
+use crate::navdata::search::UserPoint;
 use flightdeck_ownship::planet::PlanetaryReference;
 use icao_fpl::exchange::ExchangeWaypoint;
 use serde::{Deserialize, Serialize};

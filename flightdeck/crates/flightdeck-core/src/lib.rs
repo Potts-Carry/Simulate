@@ -9,7 +9,6 @@ pub mod instruments;
 pub mod kml;
 pub mod layers;
 pub mod plan_overrides;
-pub mod route_reading;
 pub mod session;
 pub mod ssi;
 pub mod user_repo;
@@ -64,7 +63,6 @@ pub use instruments::{
 pub use kml::{KmlFlightTrack, KmlReplayStatus, KmlTrackPoint};
 pub use layers::LayerConfiguration;
 pub use plan_overrides::{apply_waypoint_overrides, extract_waypoint_overrides};
-pub use route_reading::{RouteReadRequest, RouteReading, RouteText};
 pub use session::{FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode};
 pub use ssi::{
     SsiAirspaceRing, SsiClipShape, SsiClipVolume, SsiIntent, SsiMode, SsiOwnshipMarker,

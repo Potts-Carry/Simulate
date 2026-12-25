@@ -1,6 +1,6 @@
 //! Routes in one piece that no flight plan holds: typed by a pilot, or listed in a file.
 
-use flightdeck_map::flight_plan::{
+use crate::flight_plan::{
     WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection, WaypointTurnType,
 };
 use icao_fpl::exchange::ExchangeWaypoint;

@@ -15,7 +15,8 @@ use sim_core::{ControlInputs, VehicleState};
 use sim_scenario::SimTimeScale;
 
 use crate::avionics_panel::{AvionicsPanel, Finger};
-use crate::efb_plan::{EfbWorkspace, parse_single_token};
+use crate::efb_plan::EfbWorkspace;
+use crate::efb_plan::tokens::known_place;
 use crate::equipment::Equipment;
 use crate::error::AppSimError;
 use crate::esc_menu::HubCatalog;
@@ -231,7 +232,7 @@ impl Bench {
         self.tablet.tokens.clear();
         for ident in idents {
             let id = self.tablet.alloc_fix_id();
-            let token = parse_single_token(ident, id, &self.catalog);
+            let token = known_place(ident, id, &self.catalog);
             self.tablet.tokens.extend(token);
         }
     }

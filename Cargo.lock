@@ -1574,6 +1574,7 @@ dependencies = [
  "geoconvert",
  "glam 0.33.12",
  "i_overlay",
+ "icao-fpl",
  "indicate-instrument-hud",
  "indicate-instrument-state",
  "libm",

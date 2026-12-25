@@ -1,5 +1,5 @@
 //! Modernized web `#v=2` Route & Presets Editor (`EFB`) mounted on the link-plan surface,
-//! sharing [`crate::efb_plan`]'s chip model, omni-search parser, holds, and `EFHF -> ZMRS`
+//! sharing [`crate::efb_plan`]'s chip model, route text reader, holds, and `EFHF -> ZMRS`
 //! presets so editing or switching routes on the web page takes one click.
 
 use std::cell::RefCell;
@@ -14,7 +14,7 @@ use super::progress_surface::{ProgressSurface, attribute};
 use super::section::append;
 use crate::efb_plan::navlog::{build_simulation_link_legs, import_simulation_link_fragment};
 use crate::efb_plan::tokens::{HoldSpec, HoldTurn};
-use crate::efb_plan::{ChipBadge, EfbPresetId, RouteToken, parse_single_token};
+use crate::efb_plan::{ChipBadge, EfbPresetId, RouteToken, read_typed_route};
 use crate::esc_menu::HubCatalog;
 use crate::world_surface::WorldSurfaceHandle;
 
@@ -253,33 +253,18 @@ fn refresh_chips(state: &Rc<RefCell<WebEditorState>>) {
 }
 
 fn submit_input(st: &mut WebEditorState) {
-    let raw = st.input_el.value();
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    let text = st.input_el.value();
+    if text.trim().is_empty() {
         return;
     }
-    let mut added = 0usize;
-    let mut insert_at = st
+    let place = st
         .selected
-        .map_or(st.tokens.len(), |s| s.wrapping_add(1).min(st.tokens.len()));
-    for part in trimmed.split_whitespace() {
-        let id = sim_maplibre::FixId(st.next_id);
-        st.next_id = st.next_id.wrapping_add(1);
-        if let Some(tok) = parse_single_token(part, id, &st.catalog) {
-            st.tokens.insert(insert_at, tok);
-            st.selected = Some(insert_at);
-            insert_at = insert_at.wrapping_add(1);
-            added = added.wrapping_add(1);
-        }
-    }
-    if added > 0 {
-        st.input_el.set_value("");
-        st.status_el
-            .set_text_content(Some(&format!("Added {added} fix(es).")));
-    } else {
-        st.status_el
-            .set_text_content(Some(&format!("No airport or fix matching '{trimmed}'.")));
-    }
+        .map_or(st.tokens.len(), |selected| selected.wrapping_add(1));
+    let typed = read_typed_route(&text, &st.tokens, place, &st.catalog, &mut st.next_id);
+    st.tokens = typed.tokens;
+    st.selected = typed.last_new.or(st.selected);
+    st.input_el.set_value(&typed.open_text);
+    st.status_el.set_text_content(Some(&typed.status));
 }
 
 fn move_selected(st: &mut WebEditorState, dir: i8) {
