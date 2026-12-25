@@ -6,8 +6,8 @@
   "kind": "FixedWing",
   "assets": {
     "design/airframes.json": {
-      "sha256": "211213ac82ed125d7bc368861dcd913dc612c5ffa5f5747d2f1e6a9a19057100",
-      "size_bytes": 15265
+      "sha256": "03174f8c0c3961d90a40ad7c20e47e7d153ba7ad00b25d4eeaf4480c3d0dddd6",
+      "size_bytes": 16333
     },
     "design/configuration/kasei15.json": {
       "sha256": "73b96a3062008d7717e632a2c4016204b5608bb4b0474e478b66c6cb615b7350",
@@ -18,8 +18,8 @@
       "size_bytes": 8270
     },
     "fdm/g4m1.xml": {
-      "sha256": "4b89eed60ce098d924b56423aefc690230c63a4cb25a2a7cf7ae00eb6c29f30b",
-      "size_bytes": 33080
+      "sha256": "a30ba1e81803b7fd88ea7d104c4f4b457c8ea2a62310143cdd16065bd6a895a9",
+      "size_bytes": 33848
     },
     "performance/kasei15/poh_benchmarks.json": {
       "sha256": "4ac8abdcc3991ac3c6451f37b4eeafe9e03588484ce56934797d1f2945f21a66",
@@ -352,5 +352,10 @@
       "version": "1.0.0",
       "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
     }
-  ]
+  ],
+  "instrument_pack": {
+    "id": "ijn-1941-bomber",
+    "version": "0.1.0",
+    "manifest_sha256": "81df6bcdf45447595b851dafa2500caeea8e912d9c93bd550192f49ec7ab4b9b"
+  }
 }

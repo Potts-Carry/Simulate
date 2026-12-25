@@ -56,6 +56,36 @@
    "value": 0.09,
    "basis": "estimated",
    "source": "three to four pixels wide in the photograph"
+  },
+  "fuselage_disc_station": {
+   "value": 13.27,
+   "basis": "derived",
+   "source": "not visible on K-324; INFERRED from K-357 of the same unit (Commons File:G4M-30.jpg), back-projected through its solved camera, 24 mm per pixel; the same camera puts that aircraft's band at 14.65, K-324's is at 14.62"
+  },
+  "fuselage_disc_z": {
+   "value": 0.0,
+   "basis": "derived",
+   "source": "not visible on K-324; INFERRED from K-357 of the same unit (Commons File:G4M-30.jpg), back-projected through its solved camera, 24 mm per pixel; the same camera puts that aircraft's band at 14.65, K-324's is at 14.62"
+  },
+  "fuselage_disc_diameter": {
+   "value": 1.4,
+   "basis": "derived",
+   "source": "not visible on K-324; INFERRED from K-357 of the same unit (Commons File:G4M-30.jpg), back-projected through its solved camera, 24 mm per pixel; the same camera puts that aircraft's band at 14.65, K-324's is at 14.62; 1.41 m along the body, 1.38 m in height"
+  },
+  "wing_disc_span": {
+   "value": 9.93,
+   "basis": "derived",
+   "source": "not visible on K-324; INFERRED from R2-386 (Commons, Mitsubishi G4M-34), whose left underwing disc was back-projected through its solved camera, 32 mm per pixel; the upper side and the right wing are assumed to match"
+  },
+  "wing_disc_station": {
+   "value": 7.09,
+   "basis": "fitted",
+   "source": "not visible on K-324; INFERRED from R2-386 (Commons, Mitsubishi G4M-34), whose left underwing disc was back-projected through its solved camera, 32 mm per pixel; the upper side and the right wing are assumed to match; read 7.20, moved forward so that the disc clears the aileron as it does on the photograph"
+  },
+  "wing_disc_diameter": {
+   "value": 1.2,
+   "basis": "derived",
+   "source": "not visible on K-324; INFERRED from R2-386 (Commons, Mitsubishi G4M-34), whose left underwing disc was back-projected through its solved camera, 32 mm per pixel; the upper side and the right wing are assumed to match; read 1.08 m along the span and 1.41 m along the chord, so good to about 0.15 m"
   }
  }
 }

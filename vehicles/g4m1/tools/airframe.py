@@ -31,6 +31,7 @@ MATERIALS = {
     "EngineCase": ((0.30, 0.31, 0.32), 0.6, 0.5, 1), "Chrome": ((0.62, 0.63, 0.64), 0.95, 0.18, 1), "PanelLine": ((0.05, 0.055, 0.05), 0.0, 0.8, 1),
     "Exhaust": ((0.17, 0.12, 0.10), 0.5, 0.7, 1), "Dark": ((0.04, 0.04, 0.04), 0.0, 0.8, 1), "Gunmetal": ((0.06, 0.06, 0.07), 0.7, 0.45, 1),
     "PropBlade": ((0.45, 0.46, 0.47), 0.8, 0.35, 1), "PropHub": ((0.38, 0.39, 0.40), 0.8, 0.45, 1), "MarkingWhite": ((0.78, 0.77, 0.73), 0.0, 0.6, 1),
+    "MarkingRed": ((0.42, 0.035, 0.03), 0.0, 0.6, 1),
 }
 LIVERY = {"Upper": (0.085, 0.115, 0.075), "Lower": (0.085, 0.115, 0.075), "Cowl": (0.035, 0.037, 0.038)}
 
@@ -61,13 +62,14 @@ def mesh(part, up=False):
     t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
     p, n = key[:, :3], key[:, 3:]
     name = part.path.split("/")[-1]
-    q = ["", "", ""]
     out = [f'def Mesh "{name}" (', '    prepend apiSchemas = ["MaterialBindingAPI"]', ")", "{",
            f"    float3[] extent = [{tup(p.min(0))}, {tup(p.max(0))}]", "    uniform bool doubleSided = 1",
            f"    int[] faceVertexCounts = [{', '.join(['3'] * len(t))}]", f"    int[] faceVertexIndices = [{', '.join(map(str, t.ravel()))}]",
            f"    rel material:binding = </G4m1/Looks/{part.material}>",
            f"    normal3f[] normals = [{', '.join(map(tup, n))}] (", '        interpolation = "vertex"', "    )",
            f"    point3f[] points = [{', '.join(map(tup, p))}]", '    uniform token subdivisionScheme = "none"']
+    if part.uv:
+        out += [f"    texCoord2f[] primvars:st = [{', '.join(map(tup, part.uv(p)))}] (", '        interpolation = "vertex"', "    )"]
     if part.role:
         out.append(f'    custom token sim:partRole = "{part.role}"')
     if "hinge" in part.attrs:
@@ -85,19 +87,25 @@ def mesh(part, up=False):
 
 
 def tree(parts, up=False):
-    """Groups parts by folder into Xform prims."""
-    groups, count = {}, 0
+    """Nests parts by folder in Xform prims, folders in order of first use."""
+    root, count = {}, 0
     for p in parts:
-        groups.setdefault(p.path.split("/")[0], []).append(p)
-    out = []
-    for name, members in groups.items():
-        out += [f'def Xform "{name}"', "{"]
-        for p in members:
-            lines, n = mesh(p, up)
+        *folders, name = p.path.split("/")
+        at = root
+        for folder in folders:
+            at = at.setdefault(folder, {})
+        at[name] = p
+
+    def emit(name, node):
+        nonlocal count
+        if not isinstance(node, dict):
+            lines, n = mesh(node, up)
             count += n
-            out += ["    " + q for q in lines]
-        out.append("}")
-    return out, count
+            return lines
+        inner = [f"    {line}" for key, child in node.items() for line in emit(key, child)]
+        return [f'def Xform "{name}"', "{", *inner, "}"]
+
+    return [line for name, node in root.items() for line in emit(name, node)], count
 
 
 def looks(which, over=False):

@@ -148,7 +148,13 @@ def blade_rows(r_tip):
 
 
 def propeller(name, hand, c):
-    """Three-blade propeller without a spinner, in a frame on the shaft."""
+    """Three-blade propeller without a spinner, in a frame on the shaft, and the disc its blur is drawn on.
+
+    Above 330 rpm the runtime hides the blades and draws the blur, whose texture coordinates span
+    the unit disc about the hub with a blade along +u at rest. It picks the number of blades by
+    the prim's path: two, or three for a path with `P38`. Hence the disc's name; the shape of the
+    blur is that aircraft's Curtiss blade, not this one.
+    """
     at = c - Y * DIM["propeller_station"]
     blades = Part(f"Prop{name}/Blades", "propeller_blades", "PropBlade", origin=at)
     hub = Part(f"Prop{name}/Hub", "propeller_spinner", "PropHub", origin=at)
@@ -161,4 +167,8 @@ def propeller(name, hand, c):
         r = rows[..., :1] * tan + rows[..., 1:2] * Y + rows[..., 2:] * out + at
         blades.grid(r, outward=r.mean(1))
         blades.face(r[-1][:-1], out)
-    return [blades, hub]
+    disc, a = Part(f"Prop{name}/DiscAsP38ThreeBlade", "propeller_disc", "PropBlade", origin=at), np.linspace(0, 2 * np.pi, 97)
+    radius, turn = DIM["propeller_diameter"] / 2, np.radians(90 - DIM["propeller_phase_deg"])
+    disc.face(at + radius * np.stack([np.cos(a), 0 * a, np.sin(a)], -1), Y)
+    disc.uv = lambda p: np.stack([p[:, 0] * np.cos(turn) + p[:, 2] * np.sin(turn), p[:, 2] * np.cos(turn) - p[:, 0] * np.sin(turn)], -1) / radius
+    return [blades, hub, disc]

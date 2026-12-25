@@ -77,27 +77,111 @@ def belly_lines():
 
 
 # ---------------------------------------------------------------- markings
-def quad_strip(part, f, sign, line, width, lift=0.004, n=14):
-    """A stroke between two points of a surface's (u, v) metres plane; f maps metres to 3D."""
-    a, b = np.array(line, float)
-    d = (b - a) / np.linalg.norm(b - a)
-    side = np.array([-d[1], d[0]]) * width / 2
-    t = np.linspace(0, 1, n)[:, None]
-    mid = a + (b - a) * t
-    e = np.array([f(*(mid + side * k).T) for k in (-1, 0, 1)]).transpose(1, 0, 2)
-    normal = np.cross(e[-1, 1] - e[0, 1], e[0, 2] - e[0, 0])
-    normal = normal / np.linalg.norm(normal) * sign
-    if normal[0] * sign < 0:
-        normal = -normal
-    part.grid(e + normal * lift, outward=e.mean((0, 1)) - normal)
+MITRE = 2.5  # longest joint, in half strokes
 
 
-GLYPHS = {  # strokes in a unit cell, x 0..1 along the reading direction, y 0..1 up; shapes follow the photograph
-    "K": [((0.08, 0), (0.08, 1)), ((0.08, 0.42), (0.86, 1)), ((0.34, 0.60), (0.92, 0))],
-    "-": [((0.05, 0.5), (0.95, 0.5))],
-    "3": [((0.04, 0.95), (0.92, 0.95)), ((0.92, 0.95), (0.46, 0.60)), ((0.46, 0.60), (0.88, 0.42)), ((0.88, 0.42), (0.88, 0.14)), ((0.88, 0.14), (0.60, 0.04)), ((0.60, 0.04), (0.24, 0.05)), ((0.24, 0.05), (0.04, 0.20))],
-    "2": [((0.05, 0.78), (0.25, 0.96)), ((0.25, 0.96), (0.70, 0.96)), ((0.70, 0.96), (0.90, 0.78)), ((0.90, 0.78), (0.80, 0.52)), ((0.80, 0.52), (0.08, 0.06)), ((0.05, 0.05), (0.95, 0.05))],
-    "4": [((0.74, 0), (0.74, 1)), ((0.70, 0.98), (0.06, 0.30)), ((0.04, 0.28), (1.0, 0.28))]}
+def arc(cx, cy, r, a0, a1, n=17):
+    """Points on a circle between two angles in degrees, counted from +x toward +y."""
+    a = np.radians(np.linspace(a0, a1, n))
+    return list(zip(cx + r * np.cos(a), cy + r * np.sin(a)))
+
+
+def ribbon(line, width):
+    """Quads along a polyline with mitred joints; a joint sharper than the limit is bevelled."""
+    p = np.asarray(line, float)
+    d = np.diff(p, axis=0)
+    n = np.stack([-d[:, 1], d[:, 0]], -1) / np.linalg.norm(d, axis=1, keepdims=True)
+    m = np.vstack([n[:1], n[:-1] + n[1:], n[-1:]])
+    m /= np.linalg.norm(m, axis=1, keepdims=True)
+    reach = 1 / np.maximum((m * np.vstack([n[:1], n])).sum(1), 0.05)
+    quads, w = [], width / 2
+    for i in range(len(d)):
+        ends = [m[k] * reach[k] if reach[k] < MITRE else n[i] for k in (i, i + 1)]
+        quads.append([p[i] - w * ends[0], p[i + 1] - w * ends[1], p[i + 1] + w * ends[1], p[i] + w * ends[0]])
+    for i in np.nonzero(reach > MITRE)[0]:  # bevel on both sides of a sharp joint
+        quads += [[p[i], p[i] + h * w * n[i - 1], p[i] + h * w * n[i]] for h in (1, -1)]
+    return quads
+
+
+def clipped(poly, wide, high):
+    """The part of a convex polygon inside the letter's cell."""
+    for axis, limit, keep in ((0, 0.0, 1), (0, wide, -1), (1, 0.0, 1), (1, high, -1)):
+        out = []
+        for p, q in zip(poly, [*poly[1:], poly[0]]):
+            a, b = keep * (p[axis] - limit), keep * (q[axis] - limit)
+            if a >= 0:
+                out.append(p)
+            if a * b < 0:
+                out.append(p + (q - p) * a / (a - b))
+        poly = out
+        if len(poly) < 3:
+            return []
+    return poly
+
+
+def glyph(c, w, h, t):
+    """Strokes of one character in its cell, metres: letters w wide and h high with strokes t wide.
+
+    The skeletons follow the photograph as far as its 27 mm pixels show; the round bowls and the
+    square ends on the cap and base lines are the plain sign-writer's form, which is ASSUMED.
+    """
+    k, r = t / 2, 0.24 * h
+    if c == "K":
+        slope = np.array([w - k, h]) - np.array([k, 0.36 * h])
+        leg = np.array([k, 0.36 * h]) + slope * 0.30
+        return [[(k, -h), (k, 2 * h)], [(k, 0.36 * h), (w - k, h), (w - k + slope[0], h + slope[1])], [tuple(leg), (w - k, 0), tuple(2 * np.array([w - k, 0]) - leg)]]
+    if c == "-":
+        return [[(-w, h / 2), (2 * w, h / 2)]]
+    if c == "3":
+        waist = 2 * r + k
+        return [[(-w, h - k), (w - 1.3 * k, h - k), (0.46 * w, waist), *arc(w - k - r, r + k, r, 90, -150)]]
+    if c == "2":
+        bowl = arc(w / 2, h - k - (w / 2 - k), w / 2 - k, 170, -35)
+        return [[*bowl, (k, k), (k - 0.4 * w, k - 0.55 * w)], [(-w, k), (2 * w, k)]]
+    if c == "4":
+        x, y = 0.74 * w, 0.28 * h
+        top = np.array([x, h - 0.4 * k])
+        foot = np.array([1.1 * k, y])
+        return [[(x, -h), (x, 2 * h)], [tuple(top + (top - foot) * 0.4), tuple(foot), (2 * w, y)]]
+    raise ValueError(f"no letterform for {c!r}")
+
+
+def letter(part, skin, sign, place, polygons):
+    """Lays flat polygons of a letter on a fin side, all lifted by the same amount."""
+    for poly in polygons:
+        uv = np.array([place(p) for p in poly])
+        points = skin(uv[:, 0], uv[:, 1])
+        n = np.cross(points[1] - points[0], points[2] - points[0])
+        n = n * np.sign(n[0] * sign) / np.linalg.norm(n)
+        part.add(points + n * 0.004, np.tile(n, (len(points), 1)), [(0, i, i + 1) for i in range(1, len(points) - 1)])
+
+
+def disc_rings(radius, n=64):
+    """Offsets of a disc's points in rings from its centre outward."""
+    a = np.linspace(0, 2 * np.pi, n + 1)
+    return [(q * radius * np.cos(a), q * radius * np.sin(a)) for q in np.linspace(0.001, 1, 9)]
+
+
+def insignia(v):
+    """Plain red discs on both fuselage sides and above and below both wings.
+
+    INFERRED, not visible on K-324: see design/livery-k324.json. The wing disc stops at the
+    hinge line, so the aileron carries none of it.
+    """
+    body, wing = Part("Markings/FuselageHinomaru", None, "MarkingRed"), Part("Markings/WingHinomaru", None, "MarkingRed")
+    s0, z0, r = v["fuselage_disc_station"], v["fuselage_disc_z"], v["fuselage_disc_diameter"] / 2
+    for hand in (1, -1):
+        rows = [[g.body(s0 + ds, g.at_z(s0 + ds, z0 + dz, hand), 0.004) for ds, dz in zip(*ring)] for ring in disc_rings(r)]
+        body.grid(rows, outward=at(0, s0, z0))
+        lift = g.Lift(g.wing_place(hand), g.wing_tc, g.wing_chord, g.camber)
+        for face in (1, -1):
+            def point(ds, dy):
+                q = v["wing_disc_span"] + dy
+                u = (v["wing_disc_station"] + ds - g.wing_le(q)) / g.wing_chord(q)
+                return lift.point(q, float(u), face) + Z * face * 0.004
+            rows = [[point(ds, dy) for ds, dy in zip(*ring)] for ring in disc_rings(v["wing_disc_diameter"] / 2)]
+            wing.grid(rows, outward=np.mean(rows[0], 0) - Z * face)
+    return [body, wing]
 
 
 def cut(part, point, normal):
@@ -124,9 +208,9 @@ def cut(part, point, normal):
 
 
 def markings(spec):
-    """White code, fin stripe and fuselage band; both sides, placed by design/livery-k324.json."""
-    out = []
+    """White code, fin stripe and fuselage band, and red discs, placed by design/livery-k324.json."""
     v = {k: q["value"] for k, q in spec["placement"].items()}
+    out = insignia(v)
     band = Part("Markings/FuselageBand", None, "MarkingWhite")
     f = lambda s, a: g.body(s, a, 0.004)
     s0, s1 = v["band_station"] - v["band_width"] / 2, v["band_station"] + v["band_width"] / 2
@@ -157,9 +241,9 @@ def markings(spec):
         start = v["code_front_station"] if hand < 0 else v["code_front_station"] + total
         step = 1 if hand < 0 else -1
         for c, wide in zip(spec["code"], widths):
-            for a, b in GLYPHS[c]:
-                line = [(start + step * p * wide, v["code_z"] + (q - 0.5) * h) for p, q in (a, b)]
-                quad_strip(code, skin, hand, line, v["code_stroke"], n=4)
+            place = lambda p, start=start: (start + step * p[0], v["code_z"] - h / 2 + p[1])
+            cells = [clipped(np.array(q), wide, h) for line in glyph(c, wide, h, v["code_stroke"]) for q in ribbon(line, v["code_stroke"])]
+            letter(code, skin, hand, place, [q for q in cells if len(q) > 2])
             start += step * (wide + gap)
         for whole in (stripe, code):  # the pieces aft of the hinge turn with the rudder
             moving, fixed = cut(whole, rudder.origin, aft)

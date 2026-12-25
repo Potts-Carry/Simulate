@@ -376,6 +376,7 @@ def wings():
     """Both wings: fixed panel, flap, aileron and root fillet."""
     out = []
     y_flap, y_joint, y_ail = W["flap_inner_row"] * KY, W["joint_row"] * KY, DIM["aileron_outer_y"]
+    slit = DIM["flap_aileron_gap"] / 2
     for hand, name in ((1, "Right"), (-1, "Left")):
         lift = Lift(wing_place(hand), wing_tc, wing_chord, camber)
         panel = Part(f"Wing/{name}Panel", "wing_structure", "Upper")
@@ -383,8 +384,8 @@ def wings():
         lift.fixed(panel, np.linspace(y_flap, y_ail, 24), wing_hinge)
         k = 1 - (1 - np.linspace(0, 1, 16)) ** 2
         lift.solid(panel, y_ail + (HALF_SPAN - 1e-3 - y_ail) * k)
-        flap = moved(f"Wing/{name}Flap", f"flap_{name.lower()}", "Upper", lift, np.linspace(y_flap + 0.01, y_joint - 0.015, 12), wing_hinge, hand < 0)
-        ail = moved(f"Wing/{name}Aileron", f"aileron_{name.lower()}", "Upper", lift, np.linspace(y_joint + 0.015, y_ail - 0.01, 12), wing_hinge, hand < 0)
+        flap = moved(f"Wing/{name}Flap", f"flap_{name.lower()}", "Upper", lift, np.linspace(y_flap + 0.01, y_joint - slit, 12), wing_hinge, hand < 0)
+        ail = moved(f"Wing/{name}Aileron", f"aileron_{name.lower()}", "Upper", lift, np.linspace(y_joint + slit, y_ail - 0.01, 12), wing_hinge, hand < 0)
         out += [panel, flap, ail, _fillet(name, hand, lift)]
     return out
 

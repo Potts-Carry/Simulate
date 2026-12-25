@@ -13,6 +13,17 @@ from surface import Part
 X, Y, Z = np.eye(3)
 at = lambda x, s, z: np.array([x, g.S0 - s, z], float)
 FLOOR = -0.12
+# Holes of the panel as (x, z). Arrangement ESTIMATED: dials either side of a middle bay.
+_SIDE = ((0.225, 0.755), (0.315, 0.715), (0.405, 0.69), (0.225, 0.655), (0.315, 0.62), (0.405, 0.595), (0.495, 0.60), (0.225, 0.555), (0.315, 0.525), (0.405, 0.50), (0.495, 0.505))
+LARGE = [(h * x, z) for h in (-1, 1) for x, z in _SIDE]
+SMALL = [(-0.07, 0.645), (0.02, 0.645), (0.11, 0.645), (0.02, 0.795), (-0.08, 0.50), (0.06, 0.50)]
+# The dials the simulator drives: slot to instrument of instruments/ijn-1941-bomber and hole.
+# Which hole held which gauge is ASSUMED; every other hole is blank because nothing identifies it.
+LIVE = {slot: (key, *hole) for slot, key, hole in (
+    ("airspeed", "airspeed", LARGE[2]), ("altimeter", "altimeter", LARGE[1]), ("rate_of_climb", "rate_of_climb", LARGE[6]),
+    ("gyro_horizon", "gyro_horizon", LARGE[5]), ("turn_and_bank", "turn_and_bank", LARGE[4]), ("compass", "magnetic_compass", LARGE[9]),
+    ("boost_left", "manifold_pressure_0", LARGE[0]), ("boost_right", "manifold_pressure_1", LARGE[11]),
+    ("tachometer_left", "tachometer_0", LARGE[3]), ("tachometer_right", "tachometer_1", LARGE[14]), ("clock", "clock", SMALL[3]))}
 
 
 def hoop(part, centre, u, v, r, thick, a0=0.0, a1=2 * np.pi, n=33):
@@ -87,6 +98,25 @@ def structure():
     return [walls, floor]
 
 
+def dials(ps):
+    """Bezels, blank faces for the holes nothing identifies, and a face to print on for each live dial."""
+    rims, blank, out = Part("Cabin/DialRims", "cabin_interior", "Metal"), Part("Cabin/BlankDials", "cabin_interior", "DialFace"), []
+    names = {(x, z): f"{slot}/{key}" for slot, (key, x, z) in LIVE.items()}
+    for hole, r in [(q, 0.0344) for q in LARGE] + [(q, 0.030) for q in SMALL]:
+        base = at(hole[0], ps + 0.012, hole[1])
+        rims.turned(base, -Y, [(0, r), (0, r + 0.0056), (0.009, r + 0.0046), (0.009, r - 0.001), (0.003, r - 0.001)], 32)
+        centre, a = base - Y * 0.004, np.linspace(0, 2 * np.pi, 49)
+        rim = centre + r * (np.cos(a)[:, None] * X + np.sin(a)[:, None] * Z)
+        if hole not in names:
+            blank.face(rim, -Y)
+            continue
+        face = Part(f"Cabin/Instruments/{names[hole]}", "display_surface", "DialFace", origin=centre)
+        face.face(rim, -Y)
+        face.uv = lambda p, r=r: np.stack([0.5 + p[:, 0] / (2 * r), 0.5 - p[:, 2] / (2 * r)], -1)
+        out.append(face)
+    return [rims, blank, *out]
+
+
 def cockpit():
     """Seats, panel, pedestal, control columns and pedals of the two pilots, and the stations behind."""
     seats = Part("Cabin/Seats", "cabin_interior", "Seat")
@@ -100,21 +130,7 @@ def cockpit():
     hood = np.array([[at(x * 1.02, ps - 0.10 + q, z + 0.012) for x, z in arch[1:-1]] for q in (0.0, 0.17)])
     panel.grid(hood, outward=at(0, ps, 0.2))
     face.box(at(0.02, ps + 0.011, 0.655), (0.27, 0.004, 0.19))
-    dials, ticks, rims = Part("Cabin/Dials", "cabin_interior", "DialFace"), Part("Cabin/DialMarks", "cabin_interior", "DialMark"), Part("Cabin/DialRims", "cabin_interior", "Metal")
-    spots = [(h * x, z, 0.036) for h in (1, -1) for x, z in ((0.225, 0.755), (0.315, 0.715), (0.405, 0.69), (0.225, 0.655), (0.315, 0.62), (0.405, 0.595), (0.495, 0.60),
-                                                             (0.225, 0.555), (0.315, 0.525), (0.405, 0.50), (0.495, 0.505))]
-    spots += [(x, z, 0.030) for x, z in ((-0.07, 0.645), (0.02, 0.645), (0.11, 0.645), (0.02, 0.795), (-0.08, 0.50), (0.06, 0.50))]
-    for x, z, r in spots:
-        base = at(x, ps + 0.012, z)
-        dials.turned(base, -Y, [(0, r), (0.004, r), (0.004, 0)], 24)
-        rims.turned(base, -Y, [(0, r), (0, r + 0.005), (0.009, r + 0.004), (0.009, r - 0.001), (0.004, r - 0.001)], 24)
-        for k in range(8):
-            q = np.pi * 2 * k / 8
-            d = np.sin(q) * X + np.cos(q) * Z
-            ticks.box(base - Y * 0.0045 + d * r * 0.80, (0.002, 0.001, r * 0.22), [np.cross(Y, d), Y, d])
-        q = np.radians(-120 + (x * 700 + z * 900) % 240)
-        d = np.sin(q) * X + np.cos(q) * Z
-        ticks.box(base - Y * 0.005 + d * r * 0.32, (0.0025, 0.001, r * 0.66), [np.cross(Y, d), Y, d])
+    instruments = dials(ps)
     pedestal, levers = Part("Cabin/Pedestal", "cabin_interior", "PanelBlack"), Part("Cabin/Levers", "cabin_interior", "Metal")
     pedestal.box(at(0, ps + 0.22, 0.14), (0.26, 0.40, 0.52)), pedestal.box(at(0, ps + 0.17, 0.425), (0.24, 0.26, 0.05))
     for i, x in enumerate((-0.09, -0.055, -0.02, 0.02, 0.055, 0.09)):
@@ -122,7 +138,7 @@ def cockpit():
         levers.tube(a, b, 0.006, 8), levers.turned(b - Z * 0.012, Z, [(0, 0), (0, 0.010), (0.012, 0.016), (0.026, 0.010), (0.028, 0)], 12)
     beam = Part("Cabin/RoofBeam", "cabin_interior", "Interior")
     beam.box(at(0, 4.75, float(g.TOP(4.75)) - 0.055), (0.13, 1.95, 0.05)), beam.box(at(0, 4.05, float(g.TOP(4.05)) - 0.115), (0.26, 0.30, 0.09))
-    out = [*structure(), seats, panel, face, dials, ticks, rims, pedestal, levers, beam]
+    out = [*structure(), seats, panel, face, *instruments, pedestal, levers, beam]
     pedals = Part("Cabin/Pedals", "cabin_interior", "Metal")
     for x, side in ((-0.40, "Left"), (0.40, "Right")):
         foot = at(x, 3.52, FLOOR)

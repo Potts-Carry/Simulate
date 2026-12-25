@@ -452,6 +452,11 @@
    "value": 0.28,
    "basis": "derived",
    "source": "K-324 fin outline back-projected through its solved camera: at the top the trailing edge lies ahead of the ONI outline; fades to nothing 0.7 m lower"
+  },
+  "flap_aileron_gap": {
+   "value": 0.01,
+   "basis": "estimated",
+   "source": "no slit is resolved between flap and aileron on K-324 (27 mm per pixel) or R2-386 (32 mm per pixel) against the sky; an earlier 30 mm would show"
   }
  }
 }

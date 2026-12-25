@@ -15,6 +15,7 @@ class Part:
         self.origin = np.array(origin, float)
         self.axes = np.eye(3) if axes is None else np.array(axes, float)  # rows: local x, y, z
         self.joints, self.attrs = list(joints), dict(attrs or {})
+        self.uv = None  # maps points of the local frame to texture coordinates
         self.points, self.normals, self.triangles = [], [], []
 
     def add(self, points, normals, triangles):

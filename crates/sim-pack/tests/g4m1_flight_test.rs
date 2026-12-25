@@ -21,7 +21,8 @@ fn new_fdm(package: &LoadedSyspack) -> Result<Fdm, Box<dyn std::error::Error>> {
 fn the_manifest_agrees_with_the_mass_jsbsim_flies() -> Result<(), Box<dyn std::error::Error>> {
     let package = builtin_g4m1_package()?;
     assert_eq!(package.manifest().id, "g4m1");
-    assert!(package.instrument_pack().is_none());
+    let pack = package.instrument_pack().ok_or("the bomber panel")?;
+    assert!(pack.instrument("tachometer_1").is_some());
     assert!(package.pitot_static_device("pitot_static").is_some());
     let pounds = package.tree().mass_properties()?.total_mass_kg / 0.453_592_37;
     let mut fdm = new_fdm(&package)?;
@@ -41,6 +42,22 @@ fn gear_units_follow_the_runtime_leg_order() -> Result<(), Box<dyn std::error::E
     assert!(read(0, "y-position")?.abs() < 1e-6);
     assert!(read(1, "y-position")? < -100.0);
     assert!(read(2, "y-position")? > 100.0);
+    Ok(())
+}
+
+/// The legs report the common gear position; left to JSBSim they would stay at 1.
+#[test]
+fn both_main_legs_follow_the_gear_position() -> Result<(), Box<dyn std::error::Error>> {
+    let mut fdm = new_fdm(&builtin_g4m1_package()?)?;
+    fdm.run_ic()?;
+    for gear in [1.0, 0.4, 0.0, 1.0] {
+        fdm.set_property("gear/gear-pos-norm", gear)?;
+        fdm.run()?;
+        for leg in 1..3 {
+            let position = fdm.get_property(&format!("gear/unit[{leg}]/pos-norm"))?;
+            assert!((position - gear).abs() < 1e-6, "leg {leg}: {position}");
+        }
+    }
     Ok(())
 }
 

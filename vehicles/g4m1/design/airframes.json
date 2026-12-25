@@ -15,7 +15,9 @@
     "awm-rel01198": "Australian War Memorial REL/01198 control horn https://www.awm.gov.au/collection/C114448",
     "j-aircraft-colours": "j-aircraft IJNAF colours FAQ (general 1944 standard, not airframe-specific) https://j-aircraft.com/faq/IJNAF_Colors.htm",
     "commons-k324": "G4M1 K-324 and others in flight, Wikimedia Commons https://commons.wikimedia.org/wiki/File:G4M-50s.jpg",
-    "oni-232": "US Navy ONI 232, Japanese Military Aircraft, Betty pages: https://ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/"
+    "oni-232": "US Navy ONI 232, Japanese Military Aircraft, Betty pages: https://ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/",
+    "commons-k357": "G4M1 K-357 in flight, Wikimedia Commons https://commons.wikimedia.org/wiki/File:G4M-30.jpg",
+    "commons-r2386": "G4M1 R2-386 in flight, Wikimedia Commons https://commons.wikimedia.org/wiki/File:Mitsubishi_G4M-34s.jpg"
   },
   "airframes": [
     {
@@ -76,13 +78,28 @@
           "feature": "engine_mark",
           "value": "Kasei 11",
           "basis": "no spinners"
+        },
+        {
+          "feature": "hinomaru",
+          "value": "plain red discs without a white ring on both fuselage sides and above and below both wings",
+          "source": [
+            "commons-k357",
+            "commons-r2386"
+          ],
+          "basis": "NOT VISIBLE on K-324: its photograph shows no disc on wing or fuselage even contrast-stretched, but dark red and dark green can look alike on black-and-white film. Drawn because the other whole G4M1s photographed carry them wherever the place can be seen, among them K-357 of the same unit, whose fuselage disc has no white ring. Fuselage disc measured on K-357, wing disc on R2-386's left underside; the upper wing and the right side are assumed to match. Period practice puts the disc in these six places. To take them out, drop the call of insignia() in tools/details.py"
+        },
+        {
+          "feature": "fixed_tail_wheel",
+          "value": "not retractable",
+          "source": [
+            "commons-k324",
+            "commons-k357",
+            "commons-r2386"
+          ],
+          "basis": "down in flight on K-357, R2-386 and the aircraft beside K-324, all with the main wheels up"
         }
       ],
       "unresolved": [
-        {
-          "feature": "hinomaru",
-          "basis": "none can be made out on the wing or fuselage, even in contrast-stretched crops; not drawn. K-357 of the same Commons category (File:G4M-30.jpg) carries a dark fuselage disc without a white ring between the waist blister and the band, so K-324 may have had one hidden by low contrast"
-        },
         {
           "feature": "data_plate",
           "basis": "321, 360 and R2-386 show a light rectangle, about 0.36 m by 0.25 m, on the left side below the tailplane root; on K-324 the tailplane hides that place; not drawn"

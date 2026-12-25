@@ -14,16 +14,16 @@
       "size_bytes": 1111
     },
     "design/airframes.json": {
-      "sha256": "211213ac82ed125d7bc368861dcd913dc612c5ffa5f5747d2f1e6a9a19057100",
-      "size_bytes": 15265
+      "sha256": "03174f8c0c3961d90a40ad7c20e47e7d153ba7ad00b25d4eeaf4480c3d0dddd6",
+      "size_bytes": 16333
     },
     "design/configuration/kasei11.json": {
       "sha256": "1fe16e48627392c799fd747ae6f1a94a600cff02b29ddf4c60d134d1acd60c4b",
       "size_bytes": 2776
     },
     "design/livery-k324.json": {
-      "sha256": "54fcd10c7599fa6395f958cbb9f31665273cacdfe8306cdb71d43f2a08ae3170",
-      "size_bytes": 2765
+      "sha256": "45d93fbbaeb243bf722236491a33b2955430bf4b6688b4fa9183f65a8d53c118",
+      "size_bytes": 4797
     },
     "design/outline.json": {
       "sha256": "7b2617bf28780ed8ee4ee5164e101e58adc0f4dd2acce076dc92d507581e9eb9",
@@ -34,16 +34,16 @@
       "size_bytes": 24393
     },
     "design/shape.json": {
-      "sha256": "f2c801bb25dc9c0c23d9f1f5fe787543e7dee9b614ec6e88c3619408c00249db",
-      "size_bytes": 15624
+      "sha256": "0ff9d9dc610dc58185aa2bd80016abdfea166a1887e7eec4632e9bd7ee39e36b",
+      "size_bytes": 15856
     },
     "design/sources.json": {
       "sha256": "3b853b58b95e1f4ab38cf632c42860c5be017cd190fe76338118eac16a47f581",
       "size_bytes": 8270
     },
     "fdm/g4m1.xml": {
-      "sha256": "4b89eed60ce098d924b56423aefc690230c63a4cb25a2a7cf7ae00eb6c29f30b",
-      "size_bytes": 33080
+      "sha256": "a30ba1e81803b7fd88ea7d104c4f4b457c8ea2a62310143cdd16065bd6a895a9",
+      "size_bytes": 33848
     },
     "g4m1-set.xml": {
       "sha256": "7104bf4eafc42d70df0a71c8626271f69bef76b25dfec21010b1e4708fbca3e2",
@@ -62,12 +62,12 @@
       "size_bytes": 1200
     },
     "usd/g4m1_airframe.usda": {
-      "sha256": "81c8b4df8a6f252e13a07d60e288894d417f2a2f3a8725a8a84b873c845eba05",
-      "size_bytes": 18761682
+      "sha256": "52fdf9ac8d31bed6147a604315dbdd0da61a2fb5a91b4f2631210afa787bfc00",
+      "size_bytes": 18434061
     },
     "usd/g4m1_k324.usda": {
-      "sha256": "50883063c515748be4dbafafda5176af94cc252987b821f9273f2583e76d58ea",
-      "size_bytes": 68249
+      "sha256": "47a2f4d563ae79ea78d2a152a3969de7827df48057cfc359589dc15238d4e24d",
+      "size_bytes": 368090
     },
     "views/cameras.json": {
       "sha256": "af2487c68beee1a76b78e1ba33be87278d7bc22fc0d3064018893a586ac944c9",
@@ -396,5 +396,10 @@
       "version": "1.0.0",
       "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
     }
-  ]
+  ],
+  "instrument_pack": {
+    "id": "ijn-1941-bomber",
+    "version": "0.1.0",
+    "manifest_sha256": "81df6bcdf45447595b851dafa2500caeea8e912d9c93bd550192f49ec7ab4b9b"
+  }
 }

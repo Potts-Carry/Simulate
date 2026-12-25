@@ -380,6 +380,21 @@
                 <output>fcs/flap-pos-norm</output>
             </aerosurface_scale>
         </channel>
+        <channel name="Main gear legs">
+            <!-- Each main leg reports its own position. JSBSim leaves these at 1 unless they are
+                 written, and the fixed tail wheel has none, so the exterior would otherwise see the
+                 main legs stay down. Both legs follow the common gear position. -->
+            <pure_gain name="fcs/left-gear-leg">
+                <input>gear/gear-pos-norm</input>
+                <gain>1.0</gain>
+                <output>gear/unit[1]/pos-norm</output>
+            </pure_gain>
+            <pure_gain name="fcs/right-gear-leg">
+                <input>gear/gear-pos-norm</input>
+                <gain>1.0</gain>
+                <output>gear/unit[2]/pos-norm</output>
+            </pure_gain>
+        </channel>
         <channel name="Main gear doors">
             <!-- ESTIMATED sequence, no source found: the doors stay fully open until the wheel is
                  80 % up, then close behind it, which is what the measured wheel and doors need to
