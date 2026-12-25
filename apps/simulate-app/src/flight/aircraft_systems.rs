@@ -22,7 +22,9 @@ use tracing::info;
 use super::Flight;
 use super::mode::{FreeSpawn, Mode};
 use super::plant_block::{Fitted, PlantBlock, SystemsError};
-use super::role_keys::{AxisChannel, LegacyMissing, RoleCommand, RoleDriver, RoleTarget};
+use super::role_keys::{
+    AxisChannel, LegacyMissing, RoleCommand, RoleDriver, RoleOutcome, RoleTarget,
+};
 use crate::equipment::SystemsMakers;
 use crate::error::AppSimError;
 
@@ -290,14 +292,25 @@ impl Flight {
     /// matched control stands active afterward.
     pub fn apply_role_command(&mut self, target: RoleTarget, command: RoleCommand) -> bool {
         let now = self.now();
-        let Some(fitted) = self.fitted() else {
-            return false;
-        };
-        let projected = fitted.projected_positions(now);
-        let outcome = self
-            .systems
-            .roles
-            .apply(fitted.cockpit(), &projected, target, command);
+        let outcome = self.ask_roles(|roles, fitted| {
+            let projected = fitted.projected_positions(now);
+            roles.apply(fitted.cockpit(), &projected, target, command)
+        });
+        outcome.is_some_and(|outcome| self.carry_out_roles(outcome))
+    }
+
+    /// What `ask` makes of the routing of the keys and the systems flown with; `None` in
+    /// an aircraft without systems. The routing is taken out of the flight meanwhile.
+    fn ask_roles<T>(&mut self, ask: impl FnOnce(&mut RoleDriver, &Fitted) -> T) -> Option<T> {
+        let mut roles = std::mem::take(&mut self.systems.roles);
+        let answer = self.fitted().map(|fitted| ask(&mut roles, fitted));
+        self.systems.roles = roles;
+        answer
+    }
+
+    /// Works what the routing asked for and shows its notice; returns whether a control
+    /// it was asked for stands active then.
+    fn carry_out_roles(&mut self, outcome: RoleOutcome) -> bool {
         self.show_role_notice(outcome.notice);
         for action in outcome.actions {
             let _ = self.work(action);
@@ -317,19 +330,12 @@ impl Flight {
     /// Synchronizes primary flight axes and combined throttle with role-mapped controls.
     pub fn sync_role_axes(&mut self, controls: ControlInputs, throttle_explicit: bool) {
         let now = self.now();
-        let Some(fitted) = self.fitted() else {
-            return;
-        };
-        let projected = fitted.projected_positions(now);
-        let outcome = self.systems.roles.sync_flight_axes(
-            fitted.cockpit(),
-            &projected,
-            controls,
-            throttle_explicit,
-        );
-        self.show_role_notice(outcome.notice);
-        for action in outcome.actions {
-            let _ = self.work(action);
+        let outcome = self.ask_roles(|roles, fitted| {
+            let projected = fitted.projected_positions(now);
+            roles.sync_flight_axes(fitted.cockpit(), &projected, controls, throttle_explicit)
+        });
+        if let Some(outcome) = outcome {
+            self.carry_out_roles(outcome);
         }
     }
 
@@ -416,13 +422,11 @@ impl Flight {
     /// at a place that springs back, is let go at the aircraft's next step.
     pub fn take_hands_off(&mut self) {
         let now = self.now();
-        let role_releases = self.fitted().map_or_else(Vec::new, |fitted| {
+        let role_releases = self.ask_roles(|roles, fitted| {
             let projected = fitted.projected_positions(now);
-            self.systems
-                .roles
-                .release_all_held(fitted.cockpit(), &projected)
+            roles.release_all_held(fitted.cockpit(), &projected)
         });
-        for action in role_releases {
+        for action in role_releases.into_iter().flatten() {
             let _ = self.work(action);
         }
         let mut loose = std::mem::take(&mut self.systems.hands);
@@ -437,19 +441,18 @@ impl Flight {
     /// control that no hand holds now is let go at the aircraft's next step. What was
     /// restored is not changed, so a flight that a hand is still on repeats bit for bit.
     pub(super) fn release_unheld(&mut self) {
+        let role_releases = self.ask_roles(|roles, fitted| {
+            roles.release_unheld_after_rewind(fitted.cockpit(), fitted.positions())
+        });
         let Some(fitted) = self.fitted() else {
             return;
         };
-        let role_releases = self
-            .systems
-            .roles
-            .release_unheld_after_rewind(fitted.cockpit(), fitted.positions());
         let held = fitted.cockpit().held(fitted.positions());
         let loose: Vec<ControlId> = held
             .into_iter()
             .filter(|control| !self.systems.hands.contains(control))
             .collect();
-        for action in role_releases {
+        for action in role_releases.into_iter().flatten() {
             let _ = self.work(action);
         }
         self.release(loose);
