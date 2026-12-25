@@ -27,7 +27,7 @@ const CRUISE_ALPHA_RAD: f64 = 0.05;
 /// Full rich there cannot hold cruise, and a pilot leans for that reason.
 const CRUISE_MIXTURE: f64 = 0.7;
 const AIRFRAME_FUEL_KG: f64 = 114.0;
-const LOADED_MASS_KG: f64 = 1_110.732_985;
+const LOADED_MASS_KG: f64 = 1_102.568_283_025_4;
 
 #[cfg(test)]
 fn start() -> Geodetic {
@@ -326,4 +326,31 @@ fn a_tampered_aircraft_is_caught_by_its_digest() {
         LoadedSyspack::load(&truncated),
         Err(PackError::Syspack(SyspackError::AssetSizeMismatch { .. }))
     ));
+}
+
+/// The scale ticket includes trapped fuel. Exercise JSBSim's actual mass summation
+/// so that a matching mistake in the component tree cannot mask double counting.
+#[test]
+fn trapped_fuel_reconstructs_the_scale_ticket() {
+    let package = builtin_c172_package().unwrap();
+    let files = package.build_jsbsim_resolver().unwrap();
+    let (dir, model) = package.jsbsim_model().unwrap();
+    let mut fdm = Fdm::with_options(LoadOptions::new().with_strict(true)).unwrap();
+    fdm.load_model(&files, dir, model).unwrap();
+    fdm.run_ic().unwrap();
+    let loaded = fdm.get_property("inertia/weight-lbs").unwrap();
+    assert!((loaded - 2_430.746_8).abs() < 1e-6, "{loaded}");
+    for i in 0..3 {
+        fdm.set_property(&format!("inertia/pointmass-weight-lbs[{i}]"), 0.0)
+            .unwrap();
+    }
+    for i in 0..2 {
+        fdm.set_property(&format!("propulsion/tank[{i}]/contents-lbs"), 9.0)
+            .unwrap();
+    }
+    fdm.run_ic().unwrap();
+    let weight = fdm.get_property("inertia/weight-lbs").unwrap();
+    let station = fdm.get_property("inertia/cg-x-in").unwrap() - 78.8787;
+    assert!((weight - 1_697.42).abs() < 1e-6, "{weight}");
+    assert!((station - 40.26).abs() < 1e-6, "{station}");
 }
