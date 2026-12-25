@@ -11,6 +11,7 @@ DESIGN = pathlib.Path(__file__).resolve().parent.parent / "design"
 OUTLINES = json.loads((DESIGN / "outlines.json").read_text(encoding="utf-8"))
 ORIGIN_S = 2.5  # inside the wing, ahead of the likely centre of gravity
 SPAN, TAIL_SPAN = 11.252, 3.2004  # 36 ft 11 in and 10 ft 6 in, NACA WR L-334 Fig. 4
+WING_START = 0.26  # inside the belly seam; the footwell lies between the panels
 FLAP, AILERON = (0.332, 2.788), (2.806, 4.86)  # solved flap and aileron corners
 FLAP_HINGE = ((0.329, 4.107), (2.778, 3.823))  # x and s, solved
 AILERON_HINGE = ((2.813, 3.580), (4.860, 3.270))
@@ -155,16 +156,9 @@ def hull_side(s, shrink=0.0):
     return out
 
 
-def hull_ring(s, hole=False, shrink=0.0):
-    """Closed section; with `hole` the part above the sill is pressed down to a floor."""
+def hull_ring(s, shrink=0.0):
+    """Closed section."""
     side = hull_side(s, shrink)
-    if hole:
-        x, z = side[UPPER]
-        floor = z - 0.03 if s < 3.60 else (-0.36 if s < 4.26 else 0.25)  # ESTIMATE until the cockpit is built
-        lip = x - 0.014
-        side[UPPER - 1], side[UPPER - 2] = (lip, z), (lip, floor)
-        for k in range(UPPER - 2):
-            side[k] = (lip * k / (UPPER - 2), floor)
     ring = [world(x, s, z) for x, z in side] + [world(-x, s, z) for x, z in side[-2::-1]]
     return ring
 
@@ -176,12 +170,14 @@ def spread(a, b, step):
 
 
 def fuselage():
-    """Hull from the spinner to the rudder post, open under the canopy."""
+    """Hull from the spinner to the rudder post, open under the canopy, and the lining that closes the opening from inside."""
+    import cockpit
+
     hull = Part("Fuselage/Hull", "cabin_exterior", "Skin")
     rows = [hull_ring(0.668, shrink=0.03), hull_ring(0.655, shrink=0.012)] + [hull_ring(s) for s in (0.655, 0.67, 0.69, 0.71, 0.74, 0.77)] + [hull_ring(s) for s in spread(0.8, DECK[0], 0.07)]
     first = len(rows)
     stations = spread(DECK[0], 3.60 - 1e-5, 0.05) + spread(3.60 + 1e-5, 4.256, 0.06) + spread(4.262, DECK[1], 0.06)
-    rows += [hull_ring(s, hole=True) for s in stations]
+    rows += [hull_ring(s) for s in stations]
     last = len(rows)
     rows += [hull_ring(s) for s in spread(DECK[1], 8.585, 0.08)]
     width = len(rows[0]) - 1
@@ -195,7 +191,9 @@ def fuselage():
         return None
 
     hull.solid(rows, True, zone)
-    return hull
+    kept = [(t, hull.zone.get(k)) for k, t in enumerate(hull.t) if hull.zone.get(k) != "Cockpit"]
+    hull.t, hull.zone, hull.open = [t for t, _ in kept], {k: paint for k, (_, paint) in enumerate(kept) if paint}, True
+    return [orient(hull), cockpit.lining(stations)]
 
 
 def camber(u):
@@ -264,11 +262,11 @@ def wing(side):
     """Fixed panel, aileron and split flap of one side."""
     word, flip = ("Right" if side > 0 else "Left"), side > 0
     panel = Part(f"Wing/{word}Panel", "wing_structure", "Skin")
-    xs = sorted(set(spread(0.0, 4.5, 0.09)) | {5.626 * math.sin(math.pi / 2 * i / 60) for i in range(35, 60)} | {5.6235, *FLAP, *AILERON})
+    xs = sorted(set(spread(WING_START, 4.5, 0.09)) | {5.626 * math.sin(math.pi / 2 * i / 60) for i in range(35, 60)} | {5.6235, *FLAP, *AILERON})
     rows = []
     for x in xs:
         for near in (-1e-5, 1e-5):
-            at = max(x + near, 0.0)
+            at = x + near
             kind = "notch" if FLAP[0] < at < FLAP[1] else ("cut" if AILERON[0] < at < AILERON[1] else "whole")
             row = wing_ring(min(at, 5.6255), side, kind)
             if near > 0 or x in FLAP + AILERON:  # both sides of an end wall, so that it stands upright
@@ -370,13 +368,15 @@ def orient(part, first=0):
 def build(spinner="spinner_wartime", gear=True):
     """Every exterior part."""
     import canopy
+    import cockpit
     import details
     import fillet
     import paint
     import skin_lines
     import wells
 
-    skins = skin_lines.engrave([orient(p) for p in [fuselage()] + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin()])
+    hull, lining = fuselage()
+    skins = skin_lines.engrave([orient(p) for p in [hull] + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin()])
     for panel, side in ((p, 1 if "Right" in p.name else -1) for p in skins if p.name.endswith("Panel")):
         wells.cut(panel, side)
-    return paint.camouflage(skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build(spinner, gear))
+    return paint.camouflage(skins + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build(spinner, gear)) + [lining] + cockpit.build()

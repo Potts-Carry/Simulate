@@ -158,6 +158,8 @@ def assets():
 
 def manifest():
     """The manifest over every file the package ships."""
+    with open(os.path.join(ROOT, "..", "..", "instruments", "raf-1940-fighter", "syspack.json"), "rb") as f:
+        pack = f.read()
     zero = [[0.0] * 3 for _ in range(3)]
     s0, z0 = fm.tare_at()
     base = frd(s0, 0, z0)
@@ -178,6 +180,7 @@ def manifest():
     pitot = [round(a - b, 5) for a, b in zip((tip[1], tip[0], -tip[2]), base)]
     put("syspack.json", {
         "schema_version": 3, "id": "spitfire2a", "name": "Supermarine Spitfire Mk IIa", "version": "0.1.0", "kind": "FixedWing",
+        "instrument_pack": {"id": "raf-1940-fighter", "version": json.loads(pack)["version"], "manifest_sha256": hashlib.sha256(pack).hexdigest()},
         "assets": assets(), "components": components,
         "dynamics": {"JsbsimXml": {"aircraft_dir": "aircraft", "model_name": "spitfire2a", "entry_asset": "fdm/spitfire2a.xml", "virtual_path": "aircraft/spitfire2a/spitfire2a.xml", "additional_assets": []}},
         "controls": {"has_magnetos": True, "has_starter": True, "has_mixture": True, "has_prop_pitch": True, "has_fuel_cutoff": True,

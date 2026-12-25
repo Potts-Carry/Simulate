@@ -4,6 +4,11 @@
   "name": "Supermarine Spitfire Mk IIa",
   "version": "0.1.0",
   "kind": "FixedWing",
+  "instrument_pack": {
+    "id": "raf-1940-fighter",
+    "version": "0.1.0",
+    "manifest_sha256": "d1b88a9b2a829dc2289479f0475cdcb9fc31ef16c9426f07c37f8d54a91a5415"
+  },
   "assets": {
     "Liveries/catalog.json": {
       "sha256": "c3df2e2676f397638153ff425244ade9db97e0b49bea7f6a4a9341e4fcf01f8f",
@@ -38,12 +43,12 @@
       "size_bytes": 533
     },
     "usd/spitfire2a_airframe.usda": {
-      "sha256": "8e5d4285b8b43d6df8a7b24ed7b54e81b44d5cff7c835a33dab05eb3a975843c",
-      "size_bytes": 8723405
+      "sha256": "b7ac08c19b48ae8abcc363c04abc2b30bcf37205d06560e053f4990ae290e926",
+      "size_bytes": 10223485
     },
     "usd/spitfire2a_p7666.usda": {
-      "sha256": "6ba480c70dfb8a9260f365c4dfa29cee75d9a975e717b4b3d54ac3c0cb32c0a4",
-      "size_bytes": 3706171
+      "sha256": "1b015b84533216dffb92ce9f5dc4785b213d77ede719ec63c9ab57141c4b5193",
+      "size_bytes": 3634449
     },
     "views/cameras.json": {
       "sha256": "9912b949aaecdf77bafb9464d9b6bfeffb0a2bce50cc4fcd0a319dcbf7781d8f",

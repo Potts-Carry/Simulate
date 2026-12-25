@@ -40,7 +40,9 @@ def build(side):
             floor = (inner, max(under - 0.01, wing_at(max(inner, 0.0), s, -1) + 0.006))
         else:
             floor = (min(inner, out - 0.03), under - 0.03 * min(1.0, (5.451 - s) / 0.4))
-        ring = arc + [(out - 0.004, under), floor, (min(x, floor[0] + 0.02) - 0.02, z)]
+        # the hidden back follows the hull, because the cockpit is just inside it
+        back = [(hull_x(s, h) - 0.018, h) for h in (floor[1] + (z - floor[1]) * k / 8 for k in range(1, 8))]
+        ring = arc + [(out - 0.004, under), floor] + back + [(x - 0.018, z)]
         rows.append([world(side * a, s, b) for a, b in ring + ring[:1]])
     part.solid(rows, side > 0, lambda i, j: "SkinLower" if j == 15 and stations[i] >= AFT else None)
     return orient(part)

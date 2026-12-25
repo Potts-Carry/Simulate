@@ -170,3 +170,82 @@ fn the_propeller_turns_clockwise_from_the_cockpit() -> Checked {
     assert!((turned - STEP_RAD).abs() < 1e-3, "turned {turned}");
     Ok(())
 }
+
+/// Every dial and printed face of the panel is drawn, and each driven dial has a hand or card that moves.
+#[test]
+fn every_dial_of_the_panel_is_drawn_and_moves() -> Checked {
+    let package = package()?;
+    let pack = package.instrument_pack().ok_or("no instrument pack")?;
+    let asset = UsdAircraftAsset::from_syspack_livery(&package, "p7666")?;
+    for entry in &pack.layout {
+        let face = format!("/Cockpit/Instruments/{}/{}", entry.slot, entry.instrument);
+        let parts = || asset.parts().iter().filter(|p| p.prim_path.contains(&face));
+        assert!(parts().next().is_some(), "{face} is not drawn");
+        assert!(
+            parts().any(|p| p.needle_channel.is_some()),
+            "{face} has no hand"
+        );
+    }
+    Ok(())
+}
+
+/// Stick, pedals, throttle and undercarriage lever move the drawn parts, each in its real sense.
+#[test]
+fn the_controls_follow_the_pilot() -> Checked {
+    let asset = UsdAircraftAsset::from_syspack_livery(&package()?, "p7666")?;
+    let rest = AirframeArticulation::default();
+    let shift = |state: &AirframeArticulation, name: &str| -> Result<DVec3, Box<dyn Error>> {
+        let centre = |s: &AirframeArticulation| {
+            asset
+                .evaluate_draws(s, SlotCameraRole::PilotEye)
+                .iter()
+                .filter_map(|d| Some((asset.parts().get(d.part_index)?, d)))
+                .find(|(p, _)| p.prim_path.contains(name))
+                .and_then(|(p, d)| {
+                    let count = f64::from(u32::try_from(p.vertices.len()).ok()?);
+                    let sum: DVec3 = p
+                        .vertices
+                        .iter()
+                        .map(|v| Vec3::from(v.position).as_dvec3())
+                        .sum();
+                    Some(d.part_to_aircraft.transform_point3(sum / count))
+                })
+                .ok_or_else(|| format!("{name} is not drawn"))
+        };
+        Ok(centre(state)? - centre(&rest)?)
+    };
+    let mut state = AirframeArticulation::default();
+    state.cockpit.pitch_norm = 1.0;
+    state.cockpit.yaw_norm = 1.0;
+    let grip = shift(&state, "/Cockpit/SpadeGrip")?;
+    assert!(grip.y < -0.08, "stick back moves the grip by {grip}");
+    let (left, right) = (
+        shift(&state, "/Cockpit/PedalLeft")?,
+        shift(&state, "/Cockpit/PedalRight")?,
+    );
+    assert!(left.y < -0.05 && right.y > 0.05, "pedals {left}, {right}");
+    let mut banked = AirframeArticulation::default();
+    banked.cockpit.roll_norm = 1.0;
+    assert!(shift(&banked, "/Cockpit/SpadeGrip")?.x > 0.03);
+    // Only the spade turns sideways; the column below its joint stays.
+    assert!(shift(&banked, "/Cockpit/ColumnCables")?.length() < 1e-6);
+    let mut open = AirframeArticulation::default();
+    let mut shut = AirframeArticulation::default();
+    open.cockpit.throttle_norm = [1.0; 2];
+    shut.cockpit.throttle_norm = [0.0; 2];
+    let pushed = shift(&open, "/Cockpit/ThrottleKnob")? - shift(&shut, "/Cockpit/ThrottleKnob")?;
+    assert!(pushed.y > 0.10, "throttle moves by {pushed}");
+    let (mut down, mut up) = (
+        AirframeArticulation::default(),
+        AirframeArticulation::default(),
+    );
+    down.cockpit.gear_lever_down = true;
+    up.cockpit.gear_lever_down = false;
+    let raised =
+        shift(&up, "/Cockpit/UndercarriageGrip")? - shift(&down, "/Cockpit/UndercarriageGrip")?;
+    assert!(
+        raised.length() > 0.10,
+        "undercarriage lever moves by {raised}"
+    );
+    Ok(())
+}

@@ -24,6 +24,12 @@ def main():
     """Prints one line per check."""
     failed = False
     parts = shape.build()
+    whole = shape.Part("Hull and lining", "cabin_exterior", "Skin")
+    for piece in shape.fuselage():  # each has the opening's edge; together they must close
+        base = len(whole.v)
+        whole.v += piece.v
+        whole.t += [tuple(base + i for i in t) for t in piece.t]
+    parts.insert(0, whole)
     for part in parts:
         gaps, volume = leaks(part)
         bad = part.role != "cabin_glass" and not getattr(part, "open", False) and (gaps > 0 or volume <= 0)
