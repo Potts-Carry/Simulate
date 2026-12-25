@@ -32,7 +32,7 @@ def own_motion(role, prim, state):
     """Motion a part has by its role."""
     x, pick = (1, 0, 0), lambda name: state.get(name, 0.0)
     if role in ("propeller_blades", "propeller_spinner"):
-        spin = turn((0, 1, 0), -pick("phase"))
+        spin = turn((0, 1, 0), pick("phase"))
         return spin @ turn(x, math.radians(state.get("blade_deg", 24.0) - 24.0)) if role == "propeller_blades" else spin
     if role in ("flap_left", "flap_right"):
         return turn(x, math.radians(pick("flap_deg")))

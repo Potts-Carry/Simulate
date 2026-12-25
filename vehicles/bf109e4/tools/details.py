@@ -21,10 +21,10 @@ TAIL_AXLE = (0.0, 7.75, -0.030)  # PHOTO TW
 
 
 def shaft_frame(turn):
-    """Axes of a rotating part: X along the blade, Y aft along the shaft. The simulator turns a propeller
-    about -Y, which is clockwise seen from the cockpit only with Y pointing aft."""
+    """Axes of a rotating part: X along the blade, Y forward along the shaft. The simulator turns a clockwise propeller
+    about +Y (since "Turn clockwise propellers the right way"; before it, about -Y)."""
     x = (math.sin(turn), 0.0, math.cos(turn))
-    return x, (0.0, -1.0, 0.0), cross(x, (0.0, -1.0, 0.0)), HUB
+    return x, (0.0, 1.0, 0.0), cross(x, (0.0, 1.0, 0.0)), HUB
 
 
 def propeller():
@@ -55,11 +55,12 @@ def propeller():
         for piece in (part, cuff):
             piece.frame, piece.turns = shaft_frame(turn), (1, 0, 0)
         out += [part, cuff]
-    # The shader draws the blur of three blades only on a prim whose path holds this name.
+    # Above 330 rpm the simulator hides the solid blades, and its blur shader draws three blades only on a prim
+    # whose path contains "P38". Without this name the propeller would vanish in flight.
     disc = Part("Propeller/DiscAsP38ThreeBlade", "propeller_disc", "Blade")
     around = [2 * math.pi * (k % 96) / 96 for k in range(97)]
     disc.grid([[(r * math.sin(a), HUB[1], r * math.cos(a)) for a in around] for r in (0.0001, RADIUS)], True)
-    disc.uv = lambda p: (p[2] / RADIUS, p[0] / RADIUS)
+    disc.uv = lambda p: (p[2] / RADIUS, -p[0] / RADIUS)  # the first blade stands up at rest and its angle grows backwards
     return out + [disc]
 
 
