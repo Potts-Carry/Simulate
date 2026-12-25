@@ -62,6 +62,9 @@ fn levels_are_read_as_pilots_and_the_icao_form_write_them() {
         ("F190", "F190"),
         ("FL210", "F210"),
         ("fl 210", "F210"),
+        ("FL050", "F050"),
+        ("F085", "F085"),
+        ("A190", "A190"),
         ("190", "F190"),
         ("M0230", "M0230"),
         ("S1230", "S1230"),
@@ -71,7 +74,7 @@ fn levels_are_read_as_pilots_and_the_icao_form_write_them() {
             assert_eq!(value(text, kind).as_deref(), Some(icao), "{text}");
         }
     }
-    for text in ["0", "5", "A5", "5,550", "FL050", "F100", "M230", "high"] {
+    for text in ["0", "5", "A5", "5,550", "F000", "A000", "M230", "high"] {
         assert_eq!(value(text, FormTextKind::Level), None, "{text}");
     }
 }
@@ -79,8 +82,8 @@ fn levels_are_read_as_pilots_and_the_icao_form_write_them() {
 #[test]
 fn a_level_that_cannot_be_used_says_what_to_write() {
     let problem = |text: &str| problem(text, FormTextKind::LevelOrVfrAltitude);
-    assert!(problem("F100").contains("Below 18,000 ft"));
-    assert!(problem("A180").contains("a flight level"));
+    assert!(problem("F000").contains("above 0"));
+    assert!(problem("A000").contains("100 ft or more"));
     assert!(problem("VFR/000").contains("as in VFR/055"));
     assert!(problem("M3049").contains("M3048"));
     assert!(problem("high").contains("a flight level, as in FL210, or VFR"));

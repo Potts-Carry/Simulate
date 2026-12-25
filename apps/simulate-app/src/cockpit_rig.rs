@@ -22,7 +22,6 @@ mod layout;
 mod page_map;
 mod panels_apart;
 mod presentation;
-mod safe_area;
 mod sensor_demand;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
@@ -35,8 +34,8 @@ mod verify_shots;
 pub use direct_avionics::CockpitViewMode;
 use layout::InstrumentDockStyle;
 pub(crate) use presentation::{Performance, PresentationSettings};
-pub use safe_area::SafeAreaInsets;
 pub(crate) use sensor_demand::SensorRenderPolicy;
+pub use sim_avionics_panel::SafeAreaInsets;
 #[cfg(any(target_arch = "wasm32", test))]
 pub use touch_anchors::TouchAnchors;
 
@@ -71,7 +70,7 @@ pub struct CockpitRig {
     /// surface; `None` docks them over it.
     panels_apart: Option<[u32; 2]>,
     dock_style: InstrumentDockStyle,
-    safe_area: safe_area::SafeAreaInsets,
+    safe_area: SafeAreaInsets,
     direct_avionics: bool,
     /// Whether this is a handheld's own cockpit, which the page's touch overlay lies over:
     /// the instruments form the left column, and the overlay folds the corner map.
@@ -192,7 +191,7 @@ impl CockpitRig {
             } else {
                 InstrumentDockStyle::BottomRow
             },
-            safe_area: safe_area::SafeAreaInsets::NONE,
+            safe_area: SafeAreaInsets::NONE,
             direct_avionics: handheld,
             handheld: handheld && !page_view,
             allow_efb_solo: false,
@@ -306,6 +305,25 @@ impl CockpitRig {
     pub fn invalidate_chart(&mut self) {
         if let Some(maps) = self.maps.as_mut() {
             maps.invalidate_charts();
+        }
+    }
+
+    /// Forwards per-prim ownship 3D cockpit delta transforms to the map rig.
+    pub fn set_cockpit_3d_poses(
+        &mut self,
+        prim_paths: &[String],
+        transforms: &[glam::DMat4],
+        revision: u64,
+    ) {
+        if let Some(maps) = self.maps.as_mut() {
+            maps.set_ownship_cockpit_poses(prim_paths, transforms, revision);
+        }
+    }
+
+    /// Clears ownship 3D cockpit pose overrides on the map rig.
+    pub fn clear_cockpit_3d_poses(&mut self) {
+        if let Some(maps) = self.maps.as_mut() {
+            maps.clear_ownship_cockpit_poses();
         }
     }
 

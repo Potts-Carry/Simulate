@@ -81,11 +81,17 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
     match part.role {
         PartRole::PropellerSpinner | PartRole::PropellerBlades => propeller_joint_matrix(part, art),
         PartRole::FlapLeft | PartRole::FlapRight => {
-            DMat4::from_rotation_x(art.flap_deg.to_radians())
+            surface_with_joints(DMat4::from_rotation_x(art.flap_deg.to_radians()), part, art)
         }
-        PartRole::AileronLeft => DMat4::from_rotation_x(art.left_aileron_rad),
-        PartRole::AileronRight => DMat4::from_rotation_x(art.right_aileron_rad),
-        PartRole::Elevator => elevator_joint_matrix(part, art),
+        PartRole::AileronLeft => {
+            surface_with_joints(DMat4::from_rotation_x(art.left_aileron_rad), part, art)
+        }
+        PartRole::AileronRight => {
+            surface_with_joints(DMat4::from_rotation_x(art.right_aileron_rad), part, art)
+        }
+        PartRole::Elevator => {
+            surface_with_joints(DMat4::from_rotation_x(art.elevator_rad), part, art)
+        }
         PartRole::RuddervatorLeft => DMat4::from_rotation_x(art.elevator_rad - art.rudder_rad),
         PartRole::RuddervatorRight => DMat4::from_rotation_x(art.elevator_rad + art.rudder_rad),
         PartRole::Rudder => {
@@ -94,7 +100,10 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
                 .custom_hinge_axis
                 .unwrap_or(default_axis)
                 .normalize_or_zero();
-            DMat4::from_axis_angle(axis, -art.rudder_rad)
+            surface_with_joints(DMat4::from_axis_angle(axis, -art.rudder_rad), part, art)
+        }
+        PartRole::GearStruts if !part.control_joints.is_empty() => {
+            controls::control_matrix(&part.control_joints, art)
         }
         PartRole::LandingLight | PartRole::GearStruts if is_retracting_lamp(part, retract) => {
             DMat4::from_translation(DVec3::new(0.0, 0.0, retract * 0.08))
@@ -103,28 +112,13 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         PartRole::GearStruts if retract > 1e-4 => {
             DMat4::from_translation(DVec3::new(0.0, -retract * 0.45, retract * 1.15))
         }
-        PartRole::SpringLeft => spring_leg(part, comp_left),
-        PartRole::SpringRight => spring_leg(part, comp_right),
+        PartRole::SpringLeft => spring_leg_with_joints(part, comp_left, art),
+        PartRole::SpringRight => spring_leg_with_joints(part, comp_right, art),
         PartRole::NoseWheel | PartRole::NoseFork => {
-            let spin = if part.role == PartRole::NoseWheel {
-                spin_nose
-            } else {
-                0.0
-            };
-            DMat4::from_translation(DVec3::new(0.0, -retract * 0.72, comp_nose + retract * 1.16))
-                * DMat4::from_rotation_x(-retract * 1.35)
-                * DMat4::from_rotation_z(-art.nosewheel_steer_rad)
-                * DMat4::from_rotation_x(-spin)
+            nose_gear_matrix(part, art, comp_nose, spin_nose)
         }
         PartRole::WheelLeft | PartRole::WheelRight | PartRole::BrakeLeft | PartRole::BrakeRight => {
-            let (comp, spin) = match part.role {
-                PartRole::WheelLeft => (comp_left, spin_left),
-                PartRole::WheelRight => (comp_right, spin_right),
-                PartRole::BrakeLeft => (comp_left, 0.0),
-                _ => (comp_right, 0.0),
-            };
-            let t = DVec3::new(0.0, -retract * 0.78, comp + retract * 1.22);
-            DMat4::from_translation(t) * DMat4::from_rotation_x(-retract * 1.35 - spin)
+            main_gear_matrix(part, art, [comp_left, comp_right], [spin_left, spin_right])
         }
         PartRole::InstrumentNeedle | PartRole::InstrumentDrum | PartRole::InstrumentCard => {
             dials::moving_part_matrix(part, &art.instrument_needles)
@@ -133,8 +127,12 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
             .pose(&art.instrument_needles.analog)
             .map_or(DMat4::IDENTITY, plate_motion),
         PartRole::CockpitControl => controls::control_matrix(&part.control_joints, art),
-        // Glazing and printed placards can share the motion of their support.
-        PartRole::CabinGlass | PartRole::CabinExterior | PartRole::DisplaySurface
+        // Glazing, exterior panels, wing hardware, and placards may carry control joints.
+        PartRole::CabinGlass
+        | PartRole::CabinExterior
+        | PartRole::CabinInterior
+        | PartRole::WingHardware
+        | PartRole::DisplaySurface
             if !part.control_joints.is_empty() =>
         {
             controls::control_matrix(&part.control_joints, art)
@@ -149,19 +147,107 @@ fn is_retracting_lamp(part: &UsdMeshPart, retract: f64) -> bool {
             || part.prim_path == "/P38g/Lights/LandingLightHousing")
 }
 
-fn elevator_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
-    let parent = DMat4::from_rotation_x(art.elevator_rad);
-    let Some(t) = part.control_joints.first() else {
-        return parent;
-    };
-    if t.channel != controls::ControlChannel::Trim(1) {
-        return parent;
+fn surface_with_joints(surface: DMat4, part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+    if part.control_joints.is_empty() {
+        return surface;
     }
-    let delta = art.trim_tab_rad[1] * t.per_unit.signum();
-    parent
-        * DMat4::from_translation(t.origin)
-        * DMat4::from_axis_angle(t.axis.normalize_or_zero(), delta)
-        * DMat4::from_translation(-t.origin)
+    let split = part
+        .control_joints
+        .iter()
+        .position(|j| {
+            matches!(
+                j.channel,
+                controls::ControlChannel::Tab(_) | controls::ControlChannel::Trim(_)
+            )
+        })
+        .unwrap_or(part.control_joints.len());
+    let Some((outer, inner)) = part.control_joints.split_at_checked(split) else {
+        return surface;
+    };
+    let placed = if outer.is_empty() {
+        surface
+    } else {
+        controls::control_matrix(outer, art) * surface
+    };
+    if inner.is_empty() {
+        return placed;
+    }
+    surface_tab_matrix(placed, inner, art)
+}
+
+fn surface_tab_matrix(
+    placed: DMat4,
+    joints: &[controls::ControlJoint],
+    art: &AirframeArticulation,
+) -> DMat4 {
+    if joints.len() == 1
+        && let Some(t) = joints.first()
+        && !t.slides
+        && let controls::ControlChannel::Trim(i) = t.channel
+        && (t.per_unit.abs() - 1.0).abs() < 1e-9
+    {
+        let delta = art.trim_tab_rad.get(i).copied().unwrap_or(0.0) * t.per_unit.signum();
+        return placed
+            * DMat4::from_translation(t.origin)
+            * DMat4::from_axis_angle(t.axis.normalize_or_zero(), delta)
+            * DMat4::from_translation(-t.origin);
+    }
+    placed * controls::control_matrix(joints, art)
+}
+
+fn spring_leg_with_joints(part: &UsdMeshPart, comp: f64, art: &AirframeArticulation) -> DMat4 {
+    let leg = spring_leg(part, comp);
+    if part.control_joints.is_empty() {
+        leg
+    } else {
+        controls::control_matrix(&part.control_joints, art) * leg
+    }
+}
+
+fn nose_gear_matrix(
+    part: &UsdMeshPart,
+    art: &AirframeArticulation,
+    comp_nose: f64,
+    spin_nose: f64,
+) -> DMat4 {
+    let spin = if part.role == PartRole::NoseWheel {
+        spin_nose
+    } else {
+        0.0
+    };
+    if !part.control_joints.is_empty() {
+        return controls::control_matrix(&part.control_joints, art)
+            * DMat4::from_translation(DVec3::Z * comp_nose)
+            * DMat4::from_rotation_z(-art.nosewheel_steer_rad)
+            * DMat4::from_rotation_x(-spin);
+    }
+    let retract = (1.0 - art.gear_leg_pos(0).clamp(0.0, 1.0)).max(0.0);
+    DMat4::from_translation(DVec3::new(0.0, -retract * 0.72, comp_nose + retract * 1.16))
+        * DMat4::from_rotation_x(-retract * 1.35)
+        * DMat4::from_rotation_z(-art.nosewheel_steer_rad)
+        * DMat4::from_rotation_x(-spin)
+}
+
+fn main_gear_matrix(
+    part: &UsdMeshPart,
+    art: &AirframeArticulation,
+    [comp_left, comp_right]: [f64; 2],
+    [spin_left, spin_right]: [f64; 2],
+) -> DMat4 {
+    let (leg, comp, spin) = match part.role {
+        PartRole::WheelLeft => (1, comp_left, spin_left),
+        PartRole::WheelRight => (2, comp_right, spin_right),
+        PartRole::BrakeLeft => (1, comp_left, 0.0),
+        _ => (2, comp_right, 0.0),
+    };
+    if !part.control_joints.is_empty() {
+        return controls::control_matrix(&part.control_joints, art)
+            * DMat4::from_translation(DVec3::Z * comp)
+            * DMat4::from_rotation_x(-spin);
+    }
+    let retract = (1.0 - art.gear_leg_pos(leg).clamp(0.0, 1.0)).max(0.0);
+    let t = DVec3::new(0.0, -retract * 0.78, comp + retract * 1.22);
+    DMat4::from_translation(t) * DMat4::from_rotation_x(-retract * 1.35 - spin)
 }
 
 fn plate_motion(p: sim_indicate::analog::Pose) -> DMat4 {
@@ -212,6 +298,11 @@ pub(super) fn engine_index_for_path(path: &str) -> usize {
     }
 }
 
+/// `1` where the part's shaft (local `+Y`) points forward, `-1` on a pusher facing aft.
+pub(super) fn shaft_sign(part: &UsdMeshPart) -> f64 {
+    part.rest_to_aircraft.y_axis.y.signum()
+}
+
 fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
     if part.prim_path.starts_with("/X500/Rotors/") {
         let spin_sign = part
@@ -220,7 +311,6 @@ fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMa
         return DMat4::from_rotation_y(spin_sign * art.propeller_phase_rad);
     }
     let shaft = art.propeller_shaft(engine_index_for_path(&part.prim_path));
-    let s = shaft.sense;
     let ph = shaft.phase_rad;
     let deg = shaft.blade_angle_deg;
     if part.prim_path.starts_with("/P38g/") {
@@ -251,7 +341,8 @@ fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMa
             _ => spin,
         };
     }
-    let spin = DMat4::from_rotation_y(-s * ph);
+    // The phase already carries the shaft's sense: it grows on a clockwise propeller.
+    let spin = DMat4::from_rotation_y(shaft_sign(part) * ph);
     if part.role == PartRole::PropellerBlades
         && part.custom_hinge_axis.is_some_and(|a| a.x.abs() > 0.9)
     {

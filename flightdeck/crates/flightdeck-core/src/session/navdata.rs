@@ -2,10 +2,12 @@
 //! for [`super::FlightDeckSession`].
 
 use super::FlightDeckSession;
+use flightdeck_map::cifp::CifpDatabase;
 use flightdeck_map::navdata::symbology::AeroChartStyle;
 use flightdeck_map::navdata::{
     AeroViewportQuery, MapStylePresetId, NavdataCycleWindow, ResolvedMapStyleConfig,
 };
+use flightdeck_map::route_reading::{RouteReadRequest, RouteReading, RouteSources};
 
 impl FlightDeckSession {
     /// Installs and parses a `SIMWPT01`/`SIMWPT02` binary buffer under strict UTC AIRAC cycle bounds.
@@ -62,6 +64,21 @@ impl FlightDeckSession {
                 navdata_filter: Some(resolved.navdata),
             },
         )
+    }
+
+    /// Reads route text into points, along the airways and procedures of `procedures`.
+    #[must_use]
+    pub fn read_route(
+        &self,
+        procedures: Option<&CifpDatabase>,
+        request: &RouteReadRequest,
+    ) -> RouteReading {
+        RouteSources {
+            navdata: &self.navdata,
+            procedures,
+            planet: self.planet,
+        }
+        .read(request)
     }
 
     /// Picks the nearest visible nav point within `max_radius_m` of `(lat_deg, lon_deg)`.

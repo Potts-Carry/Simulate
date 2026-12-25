@@ -1,6 +1,7 @@
 //! Audit Group A (A-01 through A-16) form coverage and field syntax tests.
 
 use icao_fpl::briefing_payload::build_route_briefing_payload;
+use icao_fpl::error::ValidationField;
 use icao_fpl::icao::{
     AerodromeLocation, CruisingLevel, CruisingSpeed, Field18, FlightRules, FlightType, RouteField,
     RouteToken,
@@ -208,8 +209,22 @@ fn a09_a10_a11_a12_a13_a14_route_tokens_and_navlog_exclusion() {
     draft.plan.departure = Some(AerodromeLocation::parse("KDOV").unwrap());
     draft.plan.destination = Some(AerodromeLocation::parse("KBOS").unwrap());
     draft.plan.route_raw = "SBJ V3 MSN/N0150A095".to_owned();
-    let payload = build_route_briefing_payload(&draft.plan, 25, false, "", true, 1_700_000_000);
+    let payload =
+        build_route_briefing_payload(&draft.plan, 25, false, "", true, 1_700_000_000).unwrap();
     assert_eq!(payload["route"], "SBJ V3 MSN");
+
+    draft.plan.route_raw = String::new();
+    let direct =
+        build_route_briefing_payload(&draft.plan, 25, false, "", true, 1_700_000_000).unwrap();
+    assert_eq!(direct["route"], "DCT");
+
+    // A briefing for another route than the one written would be worse than none.
+    draft.plan.route_raw = "SBJ V3 SOMEWHERE!".to_owned();
+    let refused =
+        build_route_briefing_payload(&draft.plan, 25, false, "", true, 1_700_000_000).unwrap_err();
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].field, ValidationField::Route);
+    assert!(refused[0].message.contains("SOMEWHERE!"));
 }
 
 #[test]

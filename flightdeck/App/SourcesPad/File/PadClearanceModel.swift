@@ -95,8 +95,10 @@ final class PadClearanceModel {
         guard let next else { return }
         let saved = key.flatMap { PadClearanceStore(controller: controller).desk(for: $0) }
         do {
-            desk = try saved.map { try $0.applying(.flightPlanChanged(next)).applying(.tick) }
-                ?? ClearanceDeskState(opening: next)
+            desk = try saved.map {
+                let replanned = try controller.clearanceDesk($0, applying: .flightPlanChanged(next))
+                return try controller.clearanceDesk(replanned, applying: .tick)
+            } ?? ClearanceDeskState(opening: next)
         } catch {
             // A desk saved by another version may no longer be usable. The service has the truth.
             desk = try? ClearanceDeskState(opening: next)
@@ -139,7 +141,7 @@ final class PadClearanceModel {
     private func apply(_ event: ClearanceEvent) {
         guard let desk else { return }
         do {
-            self.desk = try desk.applying(event)
+            self.desk = try controller.clearanceDesk(desk, applying: event)
         } catch {
             failure = "The clearance could not be updated: \(error.localizedDescription)"
             return

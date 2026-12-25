@@ -15,6 +15,7 @@ mod controls;
 mod dials;
 mod export;
 mod finish;
+mod gear;
 mod joints;
 mod livery_compose;
 mod livery_loader;
@@ -33,7 +34,7 @@ pub use builtin::BuiltinAirframe;
 use builtin::embedded_c172_usdc;
 pub use cabin_light::WindowLight;
 pub use controls::{ControlChannel, ControlJoint};
-pub(crate) use dials::{BANDS, LiveFace, live_place};
+pub(crate) use dials::{BANDS, LiveFace, faces_of, live_place};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{Relief, SootStreak, SurfaceDetail};
@@ -183,6 +184,7 @@ pub struct UsdAircraftAsset {
     lowest_z_m: f32,
     skin: Option<Arc<SkinTextures>>,
     display_atlas: Option<Arc<DisplayAtlas>>,
+    live_screens: dials::LiveScreens,
     uv_flood_lamp_m: Option<DVec3>,
     enclosed_cabin: bool,
 }
@@ -217,12 +219,12 @@ impl UsdAircraftAsset {
         Self::compose_layers(root, layers, None)
     }
 
-    /// The package supplies validated instrument bindings for the stage's
+    /// The package supplies validated instrument bindings and dial artwork for the stage's
     /// display surfaces. A bare stage has no authority to choose a pack.
     fn compose_layers_with_donor(
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
-        instruments: Option<&sim_pack::InstrumentPackDocument>,
+        package: Option<&sim_pack::LoadedSyspack>,
         donor: Option<&UsdAircraftAsset>,
     ) -> Result<Self, MapAdapterError> {
         let mut resolver = EmbeddedUsdResolver::default();
@@ -234,16 +236,16 @@ impl UsdAircraftAsset {
             resolver,
             None,
             donor,
-            instruments,
+            package,
         )
     }
 
     fn compose_layers(
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
-        instruments: Option<&sim_pack::InstrumentPackDocument>,
+        package: Option<&sim_pack::LoadedSyspack>,
     ) -> Result<Self, MapAdapterError> {
-        Self::compose_layers_with_donor(root, layers, instruments, None)
+        Self::compose_layers_with_donor(root, layers, package, None)
     }
 
     pub(crate) fn from_parts(parts: Vec<UsdMeshPart>) -> Self {
@@ -255,6 +257,7 @@ impl UsdAircraftAsset {
             lowest_z_m,
             skin: None,
             display_atlas: None,
+            live_screens: Default::default(),
             uv_flood_lamp_m: None,
             enclosed_cabin: false,
         }
@@ -291,6 +294,29 @@ impl UsdAircraftAsset {
     #[must_use]
     pub fn uv_flood_lamp_m(&self) -> Option<DVec3> {
         self.uv_flood_lamp_m
+    }
+
+    /// The screens a host draws on, by name, with the width and height of each picture in
+    /// pixels.
+    pub fn live_screens(&self) -> impl Iterator<Item = (&str, [u32; 2])> {
+        self.live_screens
+            .iter()
+            .map(|(name, size)| (name.as_str(), *size))
+    }
+
+    /// The corners of the faces that make up the live screen `name`, aircraft frame.
+    pub fn live_screen_corners(&self, name: &str) -> impl Iterator<Item = DVec3> {
+        let faces = self.parts.iter().filter(move |part| {
+            matches!(part.surface, PartSurface::Screen { .. })
+                && dials::screen_of_face(&part.prim_path) == Some(name)
+        });
+        faces.flat_map(|part| {
+            let place = |vertex: &UsdMeshVertex| {
+                let at = glam::Vec3::from(vertex.position).as_dvec3();
+                part.rest_to_aircraft.transform_point3(at)
+            };
+            part.vertices.iter().map(place)
+        })
     }
 
     /// The printed faces its [`PartSurface::Display`] parts sample.
@@ -378,13 +404,24 @@ impl UsdAircraftAsset {
         camera_role: SlotCameraRole,
         shutter_s: f64,
     ) -> Vec<UsdPartDraw> {
+        self.evaluate_draws_with_poses(articulation, camera_role, shutter_s, |_| None)
+    }
+
+    /// [`Self::evaluate_draws_exposed`] applying optional USD airframe-frame delta transforms
+    /// from `pose_override(part_index)` in place of `sim:control*` joint evaluation.
+    pub(crate) fn evaluate_draws_with_poses(
+        &self,
+        articulation: &AirframeArticulation,
+        camera_role: SlotCameraRole,
+        shutter_s: f64,
+        pose_override: impl Fn(usize) -> Option<DMat4>,
+    ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
         let mut draws = Vec::with_capacity(self.parts.len());
         // Keep the unpowered lens visible by reflection alone. The electrical
         // controls scale emission from zero to the existing full-power levels.
         let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
         let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
-        let gear_stowed = articulation.gear_pos_norm < 0.03;
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
@@ -395,7 +432,7 @@ impl UsdAircraftAsset {
             {
                 continue;
             }
-            if gear_stowed && is_retracting_gear(part.role) {
+            if gear::gear_part_stowed(part, articulation) {
                 continue;
             }
             let engine_idx = joints::engine_index_for_path(&part.prim_path);
@@ -410,7 +447,9 @@ impl UsdAircraftAsset {
             if opacity <= 0.005 {
                 continue;
             }
-            let part_to_aircraft = if joints::part_may_articulate(part) {
+            let part_to_aircraft = if let Some(delta) = pose_override(part_index) {
+                mount_vib * delta * part.rest_to_aircraft
+            } else if joints::part_may_articulate(part) {
                 mount_vib * part.rest_to_aircraft * joints::joint_delta_matrix(part, articulation)
             } else {
                 mount_vib * part.rest_to_aircraft
@@ -421,11 +460,9 @@ impl UsdAircraftAsset {
                 opacity,
                 emissive_scale,
                 // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc
-                    && (part.prim_path.starts_with("/P38g/")
-                        || part.prim_path.starts_with("/Wp3d/"))
-                {
-                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
+                prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
+                    let phase = joints::shaft_sign(part) as f32 * prop_vis.phase_rad;
+                    (-phase).rem_euclid(std::f32::consts::TAU)
                 } else {
                     prop_vis.phase_rad
                 },
@@ -436,22 +473,6 @@ impl UsdAircraftAsset {
         }
         draws
     }
-}
-
-const fn is_retracting_gear(role: PartRole) -> bool {
-    matches!(
-        role,
-        PartRole::GearStruts
-            | PartRole::SpringLeft
-            | PartRole::SpringRight
-            | PartRole::NoseWheel
-            | PartRole::NoseFork
-            | PartRole::BrakeLeft
-            | PartRole::BrakeRight
-            | PartRole::WheelLeft
-            | PartRole::WheelRight
-            | PartRole::LandingLight
-    )
 }
 
 fn lamp_emission(power: f64, peak: f32) -> f32 {

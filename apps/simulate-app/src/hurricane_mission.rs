@@ -84,6 +84,7 @@ const fn penetration_speed_m_s(vehicle: StartupVehicle) -> f64 {
         StartupVehicle::C172s | StartupVehicle::C172p | StartupVehicle::X500 => 50.0,
         StartupVehicle::P38g => 105.0,
         StartupVehicle::Wp3d => 108.0,
+        StartupVehicle::Longitude => 120.0,
         StartupVehicle::Tu95ms => 125.0,
         StartupVehicle::Tu160 => 140.0,
     }

@@ -14,7 +14,7 @@ use indicate_instrument_scene::Rgba8;
 use sim_maplibre::{EfbBasemap, EfbDisplayMode};
 use sim_render::ViewportRect;
 
-use super::safe_area::SafeAreaInsets;
+use super::SafeAreaInsets;
 use crate::map_rig::{EfbCommand, EfbStatus};
 
 /// Map width over height.

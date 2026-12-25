@@ -38,6 +38,7 @@ impl CalibrationReport {
         self.append_runup_and_stalls(&mut out);
         self.append_climb_and_cruise(&mut out);
         self.append_takeoffs(&mut out);
+        self.append_jet_sections(&mut out);
         out
     }
 
@@ -158,6 +159,57 @@ impl CalibrationReport {
                     t.sim_lift_off_kcas,
                     t.target_lift_off_kcas,
                     pass_str(t.passed)
+                ));
+            }
+        }
+    }
+
+    fn append_jet_sections(&self, out: &mut String) {
+        if let Some(st) = self.static_thrust {
+            let n1 = st
+                .sim_n1_pct
+                .map_or_else(|| "-".to_owned(), |v| format!("{v:.1}%"));
+            out.push_str(&format!(
+                "\n## Static Thrust Runup\n- Simulated Thrust: **`{:.0} lbf`** (allowed `{:.0}–{:.0} lbf`, N1 `{n1}`, `{}`)\n",
+                st.sim_thrust_lbf,
+                st.min_thrust_lbf,
+                st.max_thrust_lbf,
+                pass_str(st.passed)
+            ));
+        }
+        if !self.landings.is_empty() {
+            out.push_str(
+                "\n## Landing Distance\n| Condition | CG (FS in) | Screen (ft) | Air (ft) | Sim total (ft) | Target (ft) | TD (KCAS) | Status |\n|---|---:|---:|---:|---:|---:|---:|:---:|\n",
+            );
+            for l in &self.landings {
+                out.push_str(&format!(
+                    "| {} | {} | {:.0} | {:.0} | {:.0} | {:.0} | {:.1} | {} |\n",
+                    l.label,
+                    cg_str(l.flown_cg_fs_in),
+                    l.screen_ft,
+                    l.sim_air_ft,
+                    l.sim_total_ft,
+                    l.target_total_ft,
+                    l.sim_touchdown_kcas,
+                    pass_str(l.passed)
+                ));
+            }
+        }
+        if !self.descents.is_empty() {
+            out.push_str(
+                "\n## Steady Descent Rate\n| Condition | Alt (ft) | KCAS | Mach | Sim sink (fpm) | Target (fpm) | Residual (fpm) | Status |\n|---|---:|---:|---:|---:|---:|---:|:---:|\n",
+            );
+            for d in &self.descents {
+                out.push_str(&format!(
+                    "| {} | {:.0} | {:.1} | {:.3} | {:.0} | {:.0} | {:+.0} | {} |\n",
+                    d.label,
+                    d.pressure_alt_ft,
+                    d.sim_kcas,
+                    d.sim_mach,
+                    d.sim_fpm,
+                    d.target_fpm,
+                    d.residual_fpm,
+                    pass_str(d.passed)
                 ));
             }
         }

@@ -2,13 +2,19 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::error::ValidationIssue;
 use crate::icao::{DurationHm, RouteField, normalize_alnum};
 use crate::plan::{IcaoFlightPlan, time_util::unix_to_civil};
 use crate::vehicle::UserVehicle;
 
 /// Builds a Flight Service route briefing request JSON object directly from an [`IcaoFlightPlan`],
 /// stripping any Item 15 `/<speed><level>` route modifiers per audit criterion A-14.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns the [`ValidationIssue`]s of a route that cannot be read. A briefing along another route,
+/// such as the direct one, would leave out what lies along this one. A plan without a route is
+/// direct.
 pub fn build_route_briefing_payload(
     plan: &IcaoFlightPlan,
     corridor_width_nm: u16,
@@ -16,12 +22,14 @@ pub fn build_route_briefing_payload(
     web_user_name: &str,
     include_ngb_type: bool,
     now_unix: i64,
-) -> Value {
+) -> Result<Value, Vec<ValidationIssue>> {
+    let route = if plan.route_raw.trim().is_empty() {
+        "DCT".to_owned()
+    } else {
+        RouteField::parse(&plan.route_raw)?.for_navlog_or_briefing()
+    };
     let dep = plan.departure.as_ref().map_or("ZZZZ", |d| d.as_str());
     let dest = plan.destination.as_ref().map_or("ZZZZ", |d| d.as_str());
-    let route_str = RouteField::parse(&plan.route_raw)
-        .map(|r| r.for_navlog_or_briefing())
-        .unwrap_or_else(|_| "DCT".to_owned());
     let dep_utc = plan
         .departure_schedule
         .departure_utc_unix
@@ -45,7 +53,7 @@ pub fn build_route_briefing_payload(
     body.insert("destination".to_owned(), Value::String(dest.to_owned()));
     body.insert("departureInstant".to_owned(), Value::String(dep_iso));
     body.insert("flightDuration".to_owned(), Value::String(duration_iso));
-    body.insert("route".to_owned(), Value::String(route_str));
+    body.insert("route".to_owned(), Value::String(route));
     body.insert(
         "altitude".to_owned(),
         json!({"kind": "feet", "value": plan.cruising_level.approx_feet()}),
@@ -73,7 +81,7 @@ pub fn build_route_briefing_payload(
     if include_ngb_type {
         body.insert("briefingType".to_owned(), Value::String("NGB".to_owned()));
     }
-    Value::Object(body)
+    Ok(Value::Object(body))
 }
 
 /// Builds a Flight Service area briefing request JSON object from a [`UserVehicle`].

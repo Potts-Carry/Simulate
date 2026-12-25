@@ -376,7 +376,10 @@ impl LiverySession {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn register_external_meta(&mut self, aircraft_id: &str, default_id: Option<&str>) {
-        if matches!(aircraft_id, "c172s" | "c172p" | "p38g" | "x500" | "wp3d") {
+        if matches!(
+            aircraft_id,
+            "c172s" | "c172p" | "p38g" | "x500" | "wp3d" | "longitude"
+        ) {
             return;
         }
         let Some(variant) = self.registry.variant(aircraft_id) else {

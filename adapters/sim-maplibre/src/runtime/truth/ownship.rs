@@ -61,6 +61,31 @@ impl TruthSceneMap {
         library.redraw_live_face(name, first_row, rgba)
     }
 
+    /// Redraws ownship's screen `name` with an sRGB picture of `size` pixels, the size that
+    /// [`UsdAircraftAsset::live_screens`] gives for it. Only bands that changed are uploaded.
+    /// Fails when ownship has no such screen, or has it at another size.
+    pub fn redraw_ownship_screen(
+        &mut self,
+        name: &str,
+        size: [u32; 2],
+        rgba: &[u8],
+    ) -> Result<(), MapAdapterError> {
+        let carried = self
+            .active_ownship_asset()
+            .is_some_and(|asset| asset.live_screens().any(|screen| screen == (name, size)));
+        if !carried {
+            return Err(MapAdapterError::NoSuchLiveScreen {
+                name: name.to_owned(),
+                width: size[0],
+                height: size[1],
+            });
+        }
+        for ([column, row], face) in crate::usd_aircraft::faces_of(size, rgba)? {
+            self.redraw_ownship_face(&format!("{name}_{column}_{row}"), 0, &face)?;
+        }
+        Ok(())
+    }
+
     /// Registers a non-ownship OpenUSD airframe for traffic or ground NPCs, returning its handle.
     pub fn register_traffic_model(
         &mut self,
@@ -109,5 +134,34 @@ impl TruthSceneMap {
     /// propeller smears over; the eye's by default.
     pub fn set_shutter_exposure_s(&mut self, shutter_s: f64) {
         self.shutter_s = shutter_s;
+    }
+
+    /// Updates per-prim ownship cockpit-control delta transforms (in USD airframe rest
+    /// coordinates) on the existing draw path without rebuilding meshes.
+    pub fn set_ownship_cockpit_poses(
+        &mut self,
+        prim_paths: &[String],
+        transforms: &[glam::DMat4],
+    ) -> Result<(), MapAdapterError> {
+        let mut library =
+            self.aircraft_library
+                .try_borrow_mut()
+                .map_err(|_| MapAdapterError::OpenUsd {
+                    detail: "ownship airframe library is in use by a frame".to_owned(),
+                })?;
+        library.set_ownship_cockpit_poses(prim_paths, transforms);
+        Ok(())
+    }
+
+    /// Clears all ownship cockpit-control delta transform overrides.
+    pub fn clear_ownship_cockpit_poses(&mut self) -> Result<(), MapAdapterError> {
+        let mut library =
+            self.aircraft_library
+                .try_borrow_mut()
+                .map_err(|_| MapAdapterError::OpenUsd {
+                    detail: "ownship airframe library is in use by a frame".to_owned(),
+                })?;
+        library.clear_ownship_cockpit_poses();
+        Ok(())
     }
 }

@@ -242,3 +242,45 @@ fn orbit_turns_wraps_and_clamps() {
     orbit.zoom_by(-1.0);
     assert!(orbit.zoom <= 4.0 && orbit.zoom > 0.0);
 }
+
+/// A solid part carries its own grain pitch and only a propeller disc its shutter blur, as in
+/// the in-world pass: the blur read as a grain pitch mottles every painted surface.
+#[test]
+fn solid_parts_carry_their_grain_pitch_and_discs_their_blur() {
+    const GRAIN_BYTES: std::ops::Range<usize> = 168..172;
+    let running = AirframeArticulation {
+        engine_running: true,
+        propeller_rpm: 2_400.0,
+        ..AirframeArticulation::default()
+    };
+    let (mut solids, mut discs) = (0, 0);
+    for (name, asset) in builtins() {
+        let rig = orbit::StudioRig::frame(&fixed_orbit(), orbit::Bounds::default(), 1.6);
+        let draws = asset.evaluate_draws(&running, crate::SlotCameraRole::External);
+        for packed in scene::pack_draws(&asset, &running, &rig) {
+            let bytes = packed.uniform[GRAIN_BYTES].try_into().unwrap();
+            let draw = draws
+                .iter()
+                .find(|draw| draw.part_index == packed.part_index)
+                .unwrap();
+            let part = &asset.parts()[packed.part_index];
+            let expected = if draw.is_prop_disc {
+                discs += 1;
+                draw.shutter_blur_rad
+            } else {
+                solids += 1;
+                part.detail.grain_pitch_m
+            };
+            assert_eq!(
+                f32::from_le_bytes(bytes),
+                expected,
+                "{name}: {}",
+                part.prim_path
+            );
+        }
+    }
+    assert!(
+        solids > 0 && discs > 0,
+        "{solids} solid parts, {discs} discs"
+    );
+}

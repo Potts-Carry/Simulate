@@ -5,6 +5,7 @@
 //! of a flight's state: the makers, and which controls a finger or a key holds down at this
 //! moment, which no rewind changes.
 
+mod by_role;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod tests;
@@ -14,12 +15,14 @@ use std::sync::Arc;
 
 use sim_aircraft_systems::{ControlId, FlightStart, Place, Standing};
 use sim_avionics_bay::{Fault, Signal};
+use sim_cockpit_page::{CockpitView, Flown};
 use sim_core::{ControlWork, CrewAction, EngineStartMode, SimInstant};
 use tracing::info;
 
 use super::Flight;
 use super::mode::{FreeSpawn, Mode};
 use super::plant_block::{Fitted, PlantBlock, SystemsError};
+use super::role_keys::RoleDriver;
 use crate::equipment::SystemsMakers;
 use crate::error::AppSimError;
 
@@ -33,6 +36,12 @@ pub(super) struct SystemsCrew {
     makers: SystemsMakers,
     /// The controls a finger or a key holds at a place that springs back.
     hands: BTreeSet<ControlId>,
+    /// How many flights have begun.
+    flights: u64,
+    /// Role-based keyboard, button, and axis routing state.
+    roles: RoleDriver,
+    /// Timed pilot notice emitted when a role control is guarded or missing.
+    role_notice: Option<(String, f64)>,
 }
 
 fn release_of(control: ControlId) -> CrewAction {
@@ -98,9 +107,11 @@ impl Flight {
             airborne: !matches!(spawn, FreeSpawn::Ground { .. }),
             seed: SYSTEMS_SEED,
         };
-        let installation = maker
-            .install(aircraft, &start)
-            .map_err(|err| SystemsError::from(err).refuses(aircraft))?;
+        let installation = match self.tail_for(aircraft) {
+            Some(tail) => maker.install_for_tail(&tail, &start),
+            None => maker.install(aircraft, &start),
+        }
+        .map_err(|err| SystemsError::from(err).refuses(aircraft))?;
         let now = session.physics_time();
         session.block_mut().fit(aircraft, installation, now)?;
         info!(aircraft, "installed the systems of the aircraft");
@@ -156,6 +167,26 @@ impl Flight {
         self.fitted()?.signal(name)
     }
 
+    /// The cockpit of the aircraft flown as its last step left it, to be drawn and worked,
+    /// with its checklists; `None` in an aircraft without systems. Another flight begins
+    /// with every start and restart and with every aircraft taken, and none when a flight
+    /// is taken back in its history.
+    #[must_use]
+    pub fn cockpit_flown(&self) -> Option<Flown<'_>> {
+        let fitted = self.fitted()?;
+        Some(Flown {
+            flight: self.systems.flights,
+            view: CockpitView {
+                cockpit: fitted.cockpit(),
+                positions: fitted.positions(),
+                signals: fitted.told_names(),
+                told: fitted.told(),
+            },
+            lists: fitted.checklists(),
+            now: self.now(),
+        })
+    }
+
     /// Every signal the systems of the aircraft flown tell, for the avionics switched on
     /// in it; none in an aircraft without systems.
     pub(super) fn told_names(&self) -> Arc<[Signal]> {
@@ -184,13 +215,6 @@ impl Flight {
     /// What the crew does in the cockpit, from the aircraft's next step on: the action is
     /// stamped for that step and queued in the aircraft. `false`, and nothing queued, in
     /// an aircraft without systems.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        allow(
-            dead_code,
-            reason = "the bench works the cockpit, on native; keys and touch follow with the roles"
-        )
-    )]
     pub fn work(&mut self, action: CrewAction) -> bool {
         self.work_at(self.now(), action)
     }
@@ -242,6 +266,14 @@ impl Flight {
     /// its focus or a menu takes the keys: every control that a hand held, or that stands
     /// at a place that springs back, is let go at the aircraft's next step.
     pub fn take_hands_off(&mut self) {
+        let now = self.now();
+        let role_releases = self.ask_roles(|roles, fitted| {
+            let projected = fitted.projected_positions(now);
+            roles.release_all_held(fitted.cockpit(), &projected)
+        });
+        for action in role_releases.into_iter().flatten() {
+            let _ = self.work(action);
+        }
         let mut loose = std::mem::take(&mut self.systems.hands);
         if let Some(fitted) = self.fitted() {
             loose.extend(fitted.cockpit().held(fitted.positions()));
@@ -254,6 +286,9 @@ impl Flight {
     /// control that no hand holds now is let go at the aircraft's next step. What was
     /// restored is not changed, so a flight that a hand is still on repeats bit for bit.
     pub(super) fn release_unheld(&mut self) {
+        let role_releases = self.ask_roles(|roles, fitted| {
+            roles.release_unheld_after_rewind(fitted.cockpit(), fitted.positions())
+        });
         let Some(fitted) = self.fitted() else {
             return;
         };
@@ -262,12 +297,18 @@ impl Flight {
             .into_iter()
             .filter(|control| !self.systems.hands.contains(control))
             .collect();
+        for action in role_releases.into_iter().flatten() {
+            let _ = self.work(action);
+        }
         self.release(loose);
     }
 
     /// A new flight has no hand on anything.
     pub(super) fn forget_hands(&mut self) {
         self.systems.hands.clear();
+        self.systems.flights = self.systems.flights.wrapping_add(1);
+        self.systems.roles.reset();
+        self.systems.role_notice = None;
     }
 
     fn release(&mut self, controls: impl IntoIterator<Item = ControlId>) {

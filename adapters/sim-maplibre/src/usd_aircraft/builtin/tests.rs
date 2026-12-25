@@ -122,6 +122,8 @@ fn a_shipped_wp3d_occlusion_table_matches_a_fresh_bake() {
     let advice = "run regenerate_wp3d_light_tables if the mesh or the bake changed";
     let table = include_bytes!("data/wp3d.ao");
     assert!(occlusion::apply_baked(&mut parts, table), "{advice}");
+    // The parts of the other tail are not there to cast a shadow on this one.
+    parts.retain(|part| sim_wp3d::Wp3dLivery::default().carries(&part.prim_path));
     // A whole bake of this airframe takes minutes on a build server.
     let checked = occlusion::spot_check(&parts, 97);
     assert!(checked.len() > 10_000, "{}", checked.len());
@@ -203,7 +205,15 @@ fn regenerate_wp3d_light_tables() {
     let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
         .unwrap()
         .0;
-    occlusion::bake(&mut parts);
+    // Each tail is baked without the other's parts. The shared ones keep the default tail's shade.
+    for livery in [sim_wp3d::Wp3dLivery::N42rf, sim_wp3d::Wp3dLivery::N43rf] {
+        let carried = |part: &UsdMeshPart| livery.carries(&part.prim_path);
+        let mut own: Vec<_> = parts.iter().filter(|p| carried(p)).cloned().collect();
+        occlusion::bake(&mut own);
+        for (part, baked) in parts.iter_mut().filter(|p| carried(p)).zip(own) {
+            *part = baked;
+        }
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/usd_aircraft/builtin/data");
     let table = occlusion::baked_table_compact(&parts);
     std::fs::write(dir.join("wp3d.ao"), table).unwrap();

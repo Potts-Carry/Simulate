@@ -2,8 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use super::airway_leg::AirwayLeg;
+pub use super::unread_text::{
+    UnreadRoutePart, UnreadRouteText, UnreadRouteWord, UnresolvedRoutePart,
+};
+
 /// Navigation point classification across Earth (`FAA NASR` / `ICAO`) and off-world reference bodies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WaypointKind {
     /// Airport (`apt`).
     #[serde(rename = "airport")]
@@ -24,6 +29,7 @@ pub enum WaypointKind {
     #[serde(rename = "ndb")]
     Ndb,
     /// Enroute / terminal fix.
+    #[default]
     #[serde(rename = "fix")]
     Fix,
     /// VFR reporting point.
@@ -203,7 +209,7 @@ pub struct LoadedProcedureSelection {
 }
 
 /// Ordered waypoint in the flight plan state (`FlightPlanState`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightPlanWaypoint {
     /// Stable UUID string preserving identity across edits.
@@ -266,6 +272,9 @@ pub struct FlightPlanWaypoint {
     /// stays when the procedure goes.
     #[serde(default)]
     pub joins_procedure: bool,
+    /// The airway that leads here from the point before.
+    #[serde(default)]
+    pub airway_leg: Option<AirwayLeg>,
 }
 
 impl FlightPlanWaypoint {
@@ -307,6 +316,9 @@ pub struct FlightPlanUndoSnapshot {
     /// Active approach procedure selection.
     #[serde(default)]
     pub active_approach_procedure: Option<LoadedProcedureSelection>,
+    /// Parts of the route text without a point.
+    #[serde(default)]
+    pub unread: UnreadRouteText,
 }
 
 /// Active published or pilot-entered holding pattern overlaid on the map.
@@ -364,6 +376,9 @@ pub struct FlightPlanState {
     /// Lateral parallel offset in nautical miles (`-20.0..=20.0`; `0.0` = off).
     #[serde(default)]
     pub parallel_offset_nm: f64,
+    /// Parts of the route text without a point.
+    #[serde(default)]
+    pub unread: UnreadRouteText,
     /// Monotonic edit revision incremented on structural or visible changes.
     pub route_revision: u64,
     /// Planetary body mean render radius in metres.

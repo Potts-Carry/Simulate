@@ -1966,6 +1966,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setAlternate1Route(String)
     case setAlternate2Route(String)
     case divertToAlternate(PlanSlotId, fromPpos: String? = nil)
+    case takeImportedFlight(ImportedFlight)
     case markDcFrzTextSent
     case confirmDcFrzCall
     case clearDcFrzCall
@@ -1973,7 +1974,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
         case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent
-        case plan, source, label, note, slot, surveillance
+        case plan, flight, source, label, note, slot, surveillance
         case comNav = "com_nav"
         case authGate = "auth_gate"
         case aircraftId = "aircraft_id"
@@ -2108,6 +2109,8 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("divertToAlternate", forKey: .action)
             try c.encode(slot, forKey: .slot)
             try c.encodeIfPresent(fromPpos, forKey: .fromPpos)
+        case let .takeImportedFlight(v):
+            try c.encode("takeImportedFlight", forKey: .action); try c.encode(v, forKey: .flight)
         case .markDcFrzTextSent:
             try c.encode("markDcFrzTextSent", forKey: .action)
         case .confirmDcFrzCall:
@@ -2170,24 +2173,27 @@ public struct FlightPlanListView: Codable, Sendable, Equatable {
     public var items: [FlightPlanListItemView]
 }
 
-/// Structured output parsed from a pasted PDC or ATC amendment clipboard string.
-public struct ParsedAtcAmendment: Codable, Equatable, Sendable {
+/// What a clearance or route amendment says, as read from its text.
+public struct ParsedAtcAmendment: Decodable, Equatable, Sendable {
+    /// Empty when the text leaves the route alone.
     public var routeRaw: String
     public var cruisingLevel: CruisingLevel?
+    /// The level to keep at first, when the text gives one apart from the cruising level.
+    public var initialLevel: CruisingLevel?
     public var departure: String?
     public var destination: String?
+    /// What the text says beside route and level, one line each.
+    public var remarks: [String]
+    /// Words that were not understood. The pilot has to read them.
+    public var unread: [String]
+}
 
-    public init(
-        routeRaw: String,
-        cruisingLevel: CruisingLevel? = nil,
-        departure: String? = nil,
-        destination: String? = nil
-    ) {
-        self.routeRaw = routeRaw
-        self.cruisingLevel = cruisingLevel
-        self.departure = departure
-        self.destination = destination
-    }
+/// An amendment and what it makes of the plan it was read for.
+public struct AtcAmendmentReading: Decodable, Equatable, Sendable {
+    public var amendment: ParsedAtcAmendment
+    public var plan: IcaoFlightPlan
+    /// The note for the standby plan, with the initial level and the words not read.
+    public var note: String
 }
 
 // MARK: - Phase 2 Exchange & Connext DTOs
@@ -2207,6 +2213,10 @@ public struct ParsedExchangeRouteDto: Codable, Sendable, Equatable {
     public var routeName: String
     public var tokens: [String]
     public var explicitWaypoints: [ExchangeWaypointDto]?
+    /// What the text says besides its route. A file or a panel gives only the route.
+    public var flight: ImportedFlight?
+    /// `flight` in words.
+    public var flightNote: String?
 }
 
 public struct ExportWaypointDto: Encodable, Sendable {

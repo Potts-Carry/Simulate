@@ -210,6 +210,12 @@ struct PadPlanBriefingRow: View {
                         .font(.padNote)
                         .foregroundStyle(.secondary)
                 }
+                if let unread = controller.compiledRoute(for: .active)?.unresolvedTokens, !unread.isEmpty {
+                    PadStatusLabel(
+                        status: .caution,
+                        text: "The briefing follows the points of the route. It leaves out \(unread.joined(separator: ", "))."
+                    )
+                }
             }
             Spacer(minLength: PadStyle.Space.medium)
             if controller.isFetchingBriefing {

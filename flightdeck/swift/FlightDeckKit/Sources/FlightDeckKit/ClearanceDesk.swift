@@ -151,6 +151,8 @@ public struct ClearanceFiledComparison: Decodable, Sendable, Equatable {
     public var altitude: ClearanceAltitudeComparison
     /// The clearance limit, when it is not the filed destination.
     public var changedLimit: ClearanceLimit?
+    /// Words of the cleared route that were not understood. The pilot has to read them.
+    public var unread: [String]
 }
 
 /// The clearance against the revision it replaced.
@@ -195,7 +197,7 @@ public struct ClearanceRejection: Decodable, Sendable, Equatable {
 }
 
 /// Everything the clearance screen shows, computed in Rust. Changes only through
-/// `ClearanceDeskState.applying(_:nowUnix:)`.
+/// `FlightDeckController.clearanceDesk(_:applying:)`.
 public struct ClearanceDeskState: Sendable, Equatable {
     private struct View: Decodable, Sendable, Equatable {
         var phase: ClearancePhase
@@ -261,20 +263,29 @@ public struct ClearanceDeskState: Sendable, Equatable {
     }
 
     /// The state after `event`. An event the desk refuses leaves the clearance as it was and sets
-    /// `rejection`; this throws only when the call itself fails.
-    public func applying(
+    /// `rejection`; this throws only when the call itself fails. The points of `session` tell a
+    /// cleared route from plain language, and `airways` lets it join the filed one along an airway.
+    func applying(
         _ event: ClearanceEvent,
+        session: OpaquePointer?,
+        airways: CifpProcedureDatabase?,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) throws -> ClearanceDeskState {
         let stateJson = String(decoding: json, as: UTF8.self)
         let eventJson = try jsonString(event)
-        return try ClearanceDeskState(json: try reply {
-            stateJson.withCString { state in
-                eventJson.withCString { event in
-                    flightdeck_fpl_clearance_desk_reduce_json(state, event, nowUnix)
+        // Keeps the database open during the call.
+        let reduced = try withExtendedLifetime(airways) {
+            try reply {
+                stateJson.withCString { state in
+                    eventJson.withCString { event in
+                        flightdeck_fpl_clearance_desk_reduce_json(
+                            session, airways?.handle?.raw, state, event, nowUnix
+                        )
+                    }
                 }
             }
-        })
+        }
+        return try ClearanceDeskState(json: reduced)
     }
 
     /// Returns `record` with the accepted clearance staged in its standby slot. The active plan is

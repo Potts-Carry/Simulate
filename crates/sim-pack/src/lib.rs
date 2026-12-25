@@ -26,17 +26,19 @@ pub use builtin::codec::inflate_zlib;
 pub use builtin::usd_layers as builtin_usd_layers;
 pub use builtin::{
     builtin_c172_package, builtin_c172_source, builtin_c172p_package, builtin_c172p_source,
-    builtin_c172s_package, builtin_c172s_source, builtin_p38g_package, builtin_p38g_source,
-    builtin_wp3d_package, builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
+    builtin_c172s_package, builtin_c172s_source, builtin_longitude_package,
+    builtin_longitude_source, builtin_p38g_package, builtin_p38g_source, builtin_wp3d_package,
+    builtin_wp3d_source, builtin_x500_package, builtin_x500_source,
 };
 pub use calibration::{
     AceBridgeError, AceFeedbackReport, AceFeedbackRow, AceVehicleInputs, CALIBRATION_SUITE_ASSET,
     CalibrationReport, CalibrationSuite, CalibrationTolerances, ClimbBenchmark, CruiseBenchmark,
-    DesignClimbPoint, DesignCruisePoint, DesignPerformanceReport, DesignTradeCandidateResult,
-    DesignTradeSpec, DesignTradeStudyReport, EmpiricalFlightSegment, EmpiricalSegmentMode,
-    GlideSample, HandbookProperty, MissionProfileResult, MissionProfileSpec, MissionSegmentKind,
-    MissionSegmentResult, MissionSegmentSpec, PayloadRangePoint, ReferenceGeometry,
-    SensitivityReport, StallBenchmark, StaticRunupBenchmark, TailProfile, TakeoffBenchmark,
+    DescentBenchmark, DescentResult, DesignClimbPoint, DesignCruisePoint, DesignPerformanceReport,
+    DesignTradeCandidateResult, DesignTradeSpec, DesignTradeStudyReport, EmpiricalFlightSegment,
+    EmpiricalSegmentMode, GlideSample, HandbookProperty, LandingBenchmark, LandingResult,
+    MissionProfileResult, MissionProfileSpec, MissionSegmentKind, MissionSegmentResult,
+    MissionSegmentSpec, PayloadRangePoint, ReferenceGeometry, SensitivityReport, StallBenchmark,
+    StaticRunupBenchmark, StaticThrustBenchmark, StaticThrustResult, TailProfile, TakeoffBenchmark,
     TakeoffResult, apply_design_trade, build_ace_feedback_report, default_design_trades,
     default_manual_mission_profiles, estimate_design_performance, evaluate_mission_profile,
     evaluate_package, evaluate_package_against, identify_package_sensitivities,

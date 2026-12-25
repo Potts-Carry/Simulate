@@ -22,9 +22,9 @@ const MAP_CLICK_SLOP_PX: f64 = 6.0;
 
 impl FlightApp {
     /// The EFB's chrome while the hub is closed and the EFB is shown, unless a page's map
-    /// takes the EFB's commands.
+    /// takes the EFB's commands or the flat page of the cockpit lies over it.
     pub(super) fn efb_chrome(&self) -> Option<EfbChrome> {
-        if self.esc_menu.is_open() {
+        if self.esc_menu.is_open() || self.cockpit_page_in_sight() {
             return None;
         }
         let rig = self
@@ -104,7 +104,7 @@ impl FlightApp {
         }
         match event.physical_key {
             PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
-                if self.efb_workspace.submit_omni_tokens(&self.catalog) > 0 {
+                if self.efb_workspace.submit_omni_tokens(&self.catalog) {
                     self.sync_efb_route_to_rig();
                 }
                 return true;

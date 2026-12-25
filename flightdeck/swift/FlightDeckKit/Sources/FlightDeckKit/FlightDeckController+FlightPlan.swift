@@ -308,7 +308,7 @@ extension FlightDeckController {
             return false
         case .setWaypoints, .appendWaypoint, .insertWaypoint, .insertWaypointAtIndex,
              .replaceWaypoint, .updateWaypointMetadata, .removeWaypoint, .removeWaypointAtIndex,
-             .crossPointAtBearing, .setTimeOnTarget, .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
+             .removeUnreadPart, .crossPointAtBearing, .setTimeOnTarget, .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
             return true
         }
     }
@@ -351,9 +351,12 @@ extension FlightDeckController {
         return applyFlightPlanAction(.restoreSnapshot(next), recordUndo: false)
     }
 
+    /// Replaces the points of the active route. `unread` belongs to a new route text. Without it the
+    /// words of the present text that have no point keep their place.
     public func replaceFlightPlanWaypoints(
         _ updated: [FlightPlanWaypoint],
-        destinationRunway: String? = nil
+        destinationRunway: String? = nil,
+        unread: UnreadRouteText? = nil
     ) {
         let previousActiveId: UUID? = (activeWaypointIndex >= 0 && activeWaypointIndex < flightPlanWaypoints.count)
             ? flightPlanWaypoints[activeWaypointIndex].id
@@ -364,102 +367,39 @@ extension FlightDeckController {
                 destinationRunway: destinationRunway,
                 preferredActiveId: previousActiveId,
                 preferredActiveIndex: nil,
-                resetProcedures: false
+                resetProcedures: false,
+                unread: unread
             )
         )
     }
 
     /// Replaces the active flight plan with an ordered sequence of identifiers or airway tokens
-    /// (`"KEWR"`, `"SBJ"`, `"V3"`, `"MXE"`, `"SBJ.V3.MXE"`, `"38.85N/77.04W"`, etc.).
-    public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) {
-        let result = appendRouteTokensWithCifp(codes, onto: [])
+    /// (`"KEWR"`, `"SBJ"`, `"V3"`, `"MXE"`, `"SBJ.V3.MXE"`, `"38.85N/77.04W"`, etc.). Words that have
+    /// no point stay in the route text. Without any point the flight plan stays as it is.
+    @discardableResult
+    public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) -> RouteReading {
+        let reading = readRoute(.whole(codes))
+        guard !reading.waypoints.isEmpty else { return reading }
         _ = applyFlightPlanAction(
             .setWaypoints(
-                result.updated,
+                reading.waypoints,
                 destinationRunway: destinationRunway,
                 preferredActiveId: nil,
-                preferredActiveIndex: result.updated.count >= 2 ? 1 : 0,
-                resetProcedures: true
+                preferredActiveIndex: reading.waypoints.count >= 2 ? 1 : 0,
+                resetProcedures: true,
+                unread: reading.unread
             )
         )
+        return reading
     }
 
-    /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
-    /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
-    /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
-    ///
-    /// `rest` is the part of the route that comes after the tokens. It tells the destination, to which
-    /// an arrival belongs.
-    public func appendRouteTokensWithCifp(
-        _ rawTokens: [String],
-        from source: RouteTextSource = .typed,
-        onto existing: [FlightPlanWaypoint],
-        before rest: ArraySlice<FlightPlanWaypoint> = []
-    ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        resolveRouteTokensInternal(
-            rawTokens,
-            from: source,
-            onto: existing,
-            departureHint: nil,
-            destinationHint: Self.destination(of: rest)
-        )
-    }
-
-    internal func resolveSingleWaypointToken(
-        _ rawToken: String,
-        near reference: FlightPlanWaypoint?
-    ) -> FlightPlanWaypoint? {
-        let split = RouteAsciiInput.splitWaypointAndAltitude(rawToken)
-        let token = split.baseIdent
-        var resolvedWp: FlightPlanWaypoint?
-
-        if let pt = resolveNavigationIdentifier(token, near: reference)
-            ?? searchNavigationPoints(token, near: reference, limit: 1).first(where: { $0.identifier == token }) {
-            resolvedWp = FlightPlanWaypoint(point: pt)
-        } else if isEarthNavdataUsable, let apt = lookupAirport(token) {
-            resolvedWp = FlightPlanWaypoint(
-                pointKey: "apt:\(apt.code)",
-                ident: apt.code,
-                kind: .airport,
-                name: apt.municipality.isEmpty ? apt.name : "\(apt.name) · \(apt.municipality)",
-                region: "",
-                latitudeDeg: apt.latitudeDeg,
-                longitudeDeg: apt.longitudeDeg,
-                altitudeDatumM: apt.elevationDatumM,
-                runways: apt.runways
-            )
-        }
-        if var wp = resolvedWp, let alt = split.constraint {
-            wp.altitudeConstraint = alt
-            wp.altitudeConstraintTag = alt.conciseLabel
-            recordPanelWaypointMetadata(wp)
-            return wp
-        }
-        return resolvedWp
-    }
-
-    internal func enrichCifpWaypoint(_ wp: FlightPlanWaypoint) -> FlightPlanWaypoint {
-        guard isEarthNavdataUsable,
-              let resolved = resolveNavigationIdentifier(wp.ident, near: wp) else {
-            return wp
-        }
-        let distM = RouteLegMetrics.between(
-            lat1Deg: wp.latitudeDeg,
-            lon1Deg: wp.longitudeDeg,
-            lat2Deg: resolved.latitudeDeg,
-            lon2Deg: resolved.longitudeDeg,
-            radiusMeters: bodyParameters.renderRadiusMeters
-        ).distanceMeters
-        guard distM <= 5_000.0 else { return wp }
-        var enriched = wp
-        enriched.kind = resolved.kind
-        if wp.airwayOrProcedureTag.isEmpty || wp.name.hasPrefix("Airway ") {
-            enriched.name = resolved.name
-        }
-        if enriched.region.isEmpty {
-            enriched.region = resolved.region
-        }
-        return enriched
+    /// Plans a whole route that the pilot typed, and says what came of it.
+    public func planRoute(_ words: [String]) -> String {
+        let reading = setFlightPlanCodes(words)
+        let missing = FlightPlanRustBridge.describeUnresolved(reading.unresolved)
+        guard !reading.waypoints.isEmpty else { return "The flight plan has not changed. \(missing)" }
+        let loaded = "Route \(words.joined(separator: " → ")) loaded"
+        return missing.isEmpty ? loaded : "\(loaded). \(missing)"
     }
 
     // MARK: - CIFP Terminal Procedures (`SID` / `STAR` / `Approach`)
@@ -505,12 +445,12 @@ extension FlightDeckController {
 
         var aptFallback: FlightPlanWaypoint?
         if procedure.kind == .sid && !flightPlanWaypoints.contains(where: { $0.kind == .airport }) {
-            aptFallback = resolveSingleWaypointToken(procedure.airportIdent, near: nil)
+            aptFallback = readRoute(.typed([procedure.airportIdent])).waypoints.first
         } else if procedure.kind == .approach
             && !flightPlanWaypoints.contains(where: {
                 $0.kind == .airport && ($0.ident == procedure.airportIdent || "K" + $0.ident == procedure.airportIdent)
             }) {
-            aptFallback = resolveSingleWaypointToken(procedure.airportIdent, near: flightPlanWaypoints.last)
+            aptFallback = readRoute(.typed([procedure.airportIdent])).waypoints.first
         }
 
         let spliced = CifpRustBridge.spliceProcedureWaypoints(
@@ -683,12 +623,6 @@ extension FlightDeckController {
     @discardableResult
     public func replaceFlightPlanWaypoint(id: UUID, with point: NavigationPoint) -> Bool {
         applyFlightPlanAction(.replaceWaypoint(id: id, with: FlightPlanWaypoint(point: point)))
-    }
-
-    /// Reverses waypoint order atomically, clearing directional SID/STAR/Approach procedures and resetting active leg.
-    @discardableResult
-    public func reverseFlightPlanRoute() -> Bool {
-        applyFlightPlanAction(.reverseRoute)
     }
 
     /// Activates Direct-To guidance to the waypoint identified by `waypointId`.

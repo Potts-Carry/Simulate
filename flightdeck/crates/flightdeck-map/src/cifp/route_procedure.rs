@@ -67,6 +67,7 @@ impl CifpDatabase {
     }
 
     /// A departure belongs to the airport right before it, or else to the first one of the route.
+    /// One that may lead to several points is not followed before the next point is known.
     fn follow_departure(&self, request: &RouteProcedureRequest) -> Option<RouteProcedure> {
         let mut route = request.waypoints.clone();
         let is_airport = |w: &FlightPlanWaypoint| w.kind == WaypointKind::Airport;
@@ -92,14 +93,37 @@ impl CifpDatabase {
             Some(point) => (Some(point.ident.clone()), 0),
             None => next_point(&request.next_words),
         };
+        let airway = next.clone().filter(|name| {
+            start == route.len()
+                && words < request.next_words.len()
+                && self.lookup_airway(name).is_some()
+        });
+        let next = next.filter(|_| airway.is_none());
         let legs = self.legs_meeting(&procedure, next.as_deref());
+        if next.is_none() && (legs.is_empty() || has_transitions(&procedure)) {
+            return None;
+        }
+        if let (Some(airway), Some(last)) = (&airway, legs.last())
+            && !self.airway_passes(airway, &last.ident)
+        {
+            return None;
+        }
+        // Nothing would show the departure on its way to an airport.
+        if legs.is_empty() && route.get(start).is_some_and(is_airport) {
+            return None;
+        }
         let ends_at_next = legs.last().is_some_and(|last| {
             next.as_deref()
                 .is_some_and(|n| last.ident.eq_ignore_ascii_case(n))
         });
         let words_used = if ends_at_next { words } else { 0 };
         let badge = procedure.short_badge;
-        let next_point_tag = (words_used == 0 && start == route.len()).then(|| badge.clone());
+        let next_point_tag =
+            (words_used == 0 && start == route.len() && next.is_some()).then(|| badge.clone());
+        if !ends_at_next && let Some(point) = route.get_mut(start).filter(|w| !is_airport(w)) {
+            point.airway_or_procedure_tag.clone_from(&badge);
+            point.joins_procedure = true;
+        }
         join_departure(&mut route, start, &badge, legs);
         Some(RouteProcedure {
             waypoints: route,
@@ -165,9 +189,8 @@ impl CifpDatabase {
         point: Option<&str>,
     ) -> Vec<FlightPlanWaypoint> {
         let transition = point.and_then(|p| self.transition_through(procedure, p));
-        let has_transitions = procedure.transitions.iter().any(|t| t.phase == ENROUTE);
         let mut legs = self.assembled_legs(procedure, None, transition);
-        if legs.is_empty() && !has_transitions {
+        if legs.is_empty() && !has_transitions(procedure) {
             legs = self.legs_of_every_runway(procedure);
         }
         let (entry, exit) = if procedure.kind == SID {
@@ -245,6 +268,11 @@ impl CifpDatabase {
         .map(|assembled| assembled.waypoints)
         .unwrap_or_default()
     }
+}
+
+/// Whether the procedure joins the airways at more than one point.
+fn has_transitions(procedure: &CifpProcedureSummary) -> bool {
+    procedure.transitions.iter().any(|t| t.phase == ENROUTE)
 }
 
 /// The first point that the words name, and how many words it takes to name it.

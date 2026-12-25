@@ -294,6 +294,7 @@ impl Default for MenuStatus {
                 show_cockpit_interior: true,
                 glance: true,
                 storm_radars: None,
+                flat_page: None,
                 jammer: None,
             },
             scenery: SceneryMode::Online,
@@ -326,6 +327,9 @@ pub struct CockpitStatus {
     pub glance: bool,
     /// The storm radars' panels, on a type that carries them.
     pub storm_radars: Option<crate::flight::StormRadarControls>,
+    /// Whether the flat page of the cockpit is open, on an aircraft whose systems give it
+    /// one.
+    pub flat_page: Option<bool>,
     /// The jammer set up around an aircraft whose receivers one can spoil.
     pub jammer: Option<crate::flight::Jammer>,
 }

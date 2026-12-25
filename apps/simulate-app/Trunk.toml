@@ -18,4 +18,5 @@ command_arguments = ["../../flightdeck/scripts/stage-airspace.py", "--web"]
 [[hooks]]
 stage = "post_build"
 command = "python3"
-command_arguments = ["../../scripts/stage-hangar.py", "--web"]
+# UTF-8, because it prints a path that the code page of Windows may not cover.
+command_arguments = ["-X", "utf8", "../../scripts/stage-hangar.py", "--web"]

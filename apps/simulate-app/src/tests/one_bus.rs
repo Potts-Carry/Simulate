@@ -3,7 +3,12 @@
 //! with the button that tests it.
 
 pub(crate) mod hangar;
+mod roles;
 pub(crate) mod steady;
+
+pub(crate) use roles::{
+    GEAR, IDLE_DEG, LANDING_LIGHT, STARTER_L, THROTTLE_L, THROTTLE_R, TO_DEG, WHEEL_BRAKE,
+};
 
 use std::sync::Arc;
 
@@ -219,18 +224,20 @@ fn cockpit() -> Cockpit {
         least: 0.0,
         most: 32.0,
     };
+    let mut controls = vec![
+        control(BATTERY, ControlKind::Toggle, two("off", "on")),
+        control(FLAP_BREAKER, ControlKind::Breaker, breaker),
+        button,
+        flaps,
+        heat,
+        control(DISCONNECT, ControlKind::Button, springs()),
+    ];
+    controls.extend(roles::extra_controls());
     Cockpit {
         panels: vec![Panel {
             id: "main".to_owned(),
             title: "Main panel".to_owned(),
-            controls: vec![
-                control(BATTERY, ControlKind::Toggle, two("off", "on")),
-                control(FLAP_BREAKER, ControlKind::Breaker, breaker),
-                button,
-                flaps,
-                heat,
-                control(DISCONNECT, ControlKind::Button, springs()),
-            ],
+            controls,
             indicators: vec![
                 indicator("voltmeter", voltmeter, BUS_VOLTS),
                 indicator("flap_motor_lamp", motor_lamp, FLAP_MOTOR),
@@ -310,11 +317,12 @@ impl SystemsMaker for OneBusMaker {
         };
         let mut positions = cockpit.at_rest();
         if start.engines == EngineStartMode::Running {
-            // An aircraft that runs has its battery on.
+            // An aircraft that runs has its battery on and its thrust levers at idle.
             let on = ControlWork::ToDetent(1);
             cockpit
                 .work(&mut positions, plan.battery, on)
                 .map_err(cannot)?;
+            roles::start_running(&cockpit, &mut positions).map_err(cannot)?;
         }
         let mut read = vec![FLAP_POSITION_PROPERTY.to_owned()];
         read.extend(self.reads_besides.map(str::to_owned));

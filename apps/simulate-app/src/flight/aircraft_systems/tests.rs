@@ -1,8 +1,11 @@
 //! An aircraft's systems on a whole flight.
 
 mod asked;
+mod chain;
+mod crew;
 mod read;
 mod rewound;
+mod roles;
 
 use std::rc::Rc;
 
@@ -306,15 +309,14 @@ fn a_maker_equips_the_aircraft_it_builds_and_no_other() {
     flight.take_hands_off();
     fly(&mut flight, 0.25, 0.25);
 
-    // The Cessna 172 flies on a flight chain, whose model has no properties to read and
-    // hold by name.
+    // The other built-in variant uses the same flight chain.
     flight
         .select_vehicle(FreeFlightVehicle::JsbsimC172p)
         .unwrap();
     let maker = OneBusMaker::of("c172p").stepping_every(flight.mode.period());
-    let refused = flight.equip_systems(vec![Rc::new(maker)]).unwrap_err();
-    let fault = fault_of(&refused);
-    assert!(matches!(fault, SystemsError::NoModel), "{fault}");
+    flight.equip_systems(vec![Rc::new(maker)]).unwrap();
+    assert!(flight.control_called(BATTERY).is_some());
+    assert!(flight.signal(BUS_VOLTS).is_some());
 }
 
 #[test]
@@ -378,4 +380,39 @@ fn a_press_shorter_than_a_step_of_the_systems_is_not_lost() {
     assert_eq!(flight.signal(PRESSES), Some(2.0));
     assert_eq!(detent(&flight, TEST_BUTTON), 0);
     assert_eq!(flight.signal(TEST_LAMP), Some(0.0));
+}
+
+#[test]
+fn systems_receive_the_selected_tail_when_a_flight_begins() {
+    use sim_aircraft_systems::{Installation, SystemsMaker, Tail};
+
+    struct Probe;
+    impl SystemsMaker for Probe {
+        fn builds(&self, aircraft: &str) -> bool {
+            aircraft == "c172s"
+        }
+
+        fn install(&self, _: &str, _: &FlightStart) -> Result<Installation, InstallationError> {
+            panic!("a selected livery should reach the maker")
+        }
+
+        fn install_for_tail(
+            &self,
+            tail: &Tail<'_>,
+            _: &FlightStart,
+        ) -> Result<Installation, InstallationError> {
+            Err(InstallationError::Maker(format!(
+                "{}/{}/{}",
+                tail.aircraft, tail.livery, tail.registration
+            )))
+        }
+    }
+
+    for livery in ["n172sp", "n642sp"] {
+        let mut flight = Flight::new().unwrap();
+        flight.select_livery("c172s", livery).unwrap();
+        let error = flight.equip_systems(vec![Rc::new(Probe)]).unwrap_err();
+        let wanted = format!("c172s/{livery}/{}", livery.to_uppercase());
+        assert!(chain(&error).contains(&wanted), "{error}");
+    }
 }

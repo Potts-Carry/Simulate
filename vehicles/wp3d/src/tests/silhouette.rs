@@ -82,7 +82,6 @@ impl View {
             "/MissionPods/",
             "/Hardware/",
             "/Wipers/",
-            "FowlerCanoes",
             "FowlerRail",
             "Hinges",
             "NavLight",

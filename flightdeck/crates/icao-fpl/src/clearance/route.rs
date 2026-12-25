@@ -6,7 +6,8 @@ use crate::clearance::{
     ClearanceFlight, ClearanceLimit, ClearedRoute, DepartureClearance, SidAssignment,
 };
 use crate::icao::RouteToken;
-use crate::plan::standby::parse_atc_amendment_clipboard;
+use crate::plan::airways::{RouteData, continue_as_filed, spelled_out};
+use crate::plan::standby::{FiledFlight, read_atc_amendment};
 
 /// What happened to one route element between two routes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,66 +31,81 @@ pub struct RouteElement {
     pub change: ElementChange,
 }
 
-/// Item 15 route text the clearance grants, resolved against the plan it was issued for.
-pub(super) fn cleared_route(
-    clearance: &DepartureClearance,
-    issued_for: &ClearanceFlight,
-) -> String {
-    let mut route = match &clearance.route {
-        ClearedRoute::AsFiled => words(&issued_for.filed.route),
-        ClearedRoute::FullRoute { route_text } => {
-            // A limit that is a fix belongs to the route; only an airport repeats the destination.
-            let destination = match &clearance.clearance_limit {
-                ClearanceLimit::Airport { ident } => Some(ident.as_str()),
-                ClearanceLimit::Fix { .. } => issued_for.plan.destination.as_deref(),
-            };
-            let parsed =
-                parse_atc_amendment_clipboard(route_text, Some(&clearance.departure), destination);
-            words(&parsed.route_raw)
-        }
-    };
-    if let Some(sid) = &clearance.sid {
-        fly_departure_procedure(&mut route, sid, clearance.route == ClearedRoute::AsFiled);
-    }
-    route.join(" ")
+/// The route that a clearance grants, worked out when it arrives.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrantedRoute {
+    /// Item 15 text, from the assigned departure procedure on.
+    pub text: String,
+    /// Words of the route clearance that were not understood.
+    pub unread: Vec<String>,
 }
 
-/// Puts the assigned procedure in front of the route.
-///
-/// "SID, transition, then as filed" joins the filed route at the transition, and replaces a filed
-/// procedure, so filed elements before the join are not flown. A full route clearance is already
-/// the whole route and loses nothing.
-fn fly_departure_procedure(route: &mut Vec<String>, sid: &SidAssignment, as_filed: bool) {
-    let name = sid.name.trim().to_ascii_uppercase();
-    route.retain(|word| *word != name);
-    if as_filed {
-        while route
-            .first()
-            .is_some_and(|word| word == "DCT" || is_procedure_name(word))
-        {
-            route.remove(0);
+impl GrantedRoute {
+    /// Resolves the route of `clearance` against the flight it was issued for. `data` finds
+    /// where a transition meets the filed route between two of its points.
+    pub(super) fn of(
+        clearance: &DepartureClearance,
+        issued_for: &ClearanceFlight,
+        data: &dyn RouteData,
+    ) -> Self {
+        match &clearance.route {
+            ClearedRoute::AsFiled => {
+                let mut route = clearance.sid.as_ref().map_or_else(Vec::new, sid_words);
+                continue_as_filed(&mut route, &words(&issued_for.filed.route), data);
+                Self {
+                    text: route.join(" "),
+                    unread: Vec::new(),
+                }
+            }
+            ClearedRoute::FullRoute { route_text } => {
+                // A limit that is a fix belongs to the route; only an airport repeats the
+                // destination.
+                let destination = match &clearance.clearance_limit {
+                    ClearanceLimit::Airport { ident } => Some(ident.as_str()),
+                    ClearanceLimit::Fix { .. } => issued_for.plan.destination.as_deref(),
+                };
+                let flight = FiledFlight {
+                    aircraft_id: Some(clearance.callsign.clone()),
+                    departure: Some(&clearance.departure),
+                    destination,
+                    route: &issued_for.filed.route,
+                };
+                let read = read_atc_amendment(route_text, &flight, data);
+                let mut route = words(&read.route_raw);
+                if let Some(sid) = &clearance.sid {
+                    put_in_front(&mut route, sid);
+                }
+                Self {
+                    text: route.join(" "),
+                    unread: read.unread,
+                }
+            }
         }
     }
-    let transition = sid
-        .transition
-        .as_deref()
-        .map(|t| t.trim().to_ascii_uppercase())
-        .filter(|t| !t.is_empty());
-    if let Some(transition) = transition {
-        match route.iter().position(|word| *word == transition) {
-            Some(at) if as_filed => drop(route.drain(..at)),
-            Some(_) => {}
-            None => route.insert(0, transition),
-        }
-    }
-    route.insert(0, name);
 }
 
-/// Published procedures are filed as letters followed by a revision digit (`PORTT4`). No airway,
-/// fix, or navaid is spelled with three or more letters and one final digit.
-fn is_procedure_name(word: &str) -> bool {
-    word.strip_suffix(|c: char| c.is_ascii_digit())
-        .is_some_and(|stem| stem.len() >= 3 && stem.bytes().all(|b| b.is_ascii_uppercase()))
+/// The procedure, and its transition if one is assigned.
+fn sid_words(sid: &SidAssignment) -> Vec<String> {
+    [Some(sid.name.as_str()), sid.transition.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(|word| word.trim().to_ascii_uppercase())
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Puts the assigned procedure in front of a full route clearance, which is already the whole
+/// route and loses nothing.
+fn put_in_front(route: &mut Vec<String>, sid: &SidAssignment) {
+    for (order, word) in sid_words(sid).into_iter().enumerate().rev() {
+        if order == 0 {
+            route.retain(|other| *other != word);
+        } else if route.contains(&word) {
+            continue;
+        }
+        route.insert(0, word);
+    }
 }
 
 /// Route text split into uppercase words.
@@ -110,9 +126,17 @@ pub(super) fn elements(route: &str) -> Vec<String> {
         .collect()
 }
 
-/// Merges two routes into one list in flying order, marking what was added and removed.
-pub(super) fn diff_routes(old: &str, new: &str) -> Vec<RouteElement> {
+/// Merges two routes into one list in flying order, marking what was added and removed. Two texts
+/// for the same way, one with an airway and one with its points, do not differ.
+pub(super) fn diff_routes(old: &str, new: &str, data: &dyn RouteData) -> Vec<RouteElement> {
     let (old, new) = (elements(old), elements(new));
+    if spelled_out(&old, data) == spelled_out(&new, data) {
+        let unchanged = |text| RouteElement {
+            text,
+            change: ElementChange::Unchanged,
+        };
+        return new.into_iter().map(unchanged).collect();
+    }
     let common = common_tail_lengths(&old, &new);
     let common_len = |old_left: usize, new_left: usize| {
         common

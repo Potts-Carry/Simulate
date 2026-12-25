@@ -6,11 +6,12 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::clearance::message::{feet_text, zulu_text};
-use crate::clearance::route::{cleared_route, diff_routes};
+use crate::clearance::route::diff_routes;
 use crate::clearance::{
     ClearanceLimit, DepartureClearance, ElementChange, HeldClearance, InitialClimb, RouteElement,
     SidAssignment, SquawkCode,
 };
+use crate::plan::RouteData;
 
 /// The cleared cruise altitude against the filed one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,8 +41,9 @@ pub enum AltitudeComparison {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FiledPlanComparison {
-    /// True when route, altitude, and clearance limit are all as filed. An assigned procedure
-    /// that was not filed counts as a route change, even if ATC worded the rest "as filed".
+    /// True when route, altitude, and clearance limit are all as filed and every word was read. An
+    /// assigned procedure that was not filed counts as a route change, even if ATC worded the rest
+    /// "as filed".
     pub is_as_filed: bool,
     /// The two routes merged in flying order.
     pub route: Vec<RouteElement>,
@@ -49,6 +51,8 @@ pub struct FiledPlanComparison {
     pub altitude: AltitudeComparison,
     /// The clearance limit, when it is not the filed destination.
     pub changed_limit: Option<ClearanceLimit>,
+    /// Words of the route clearance that were not understood, so [`Self::route`] lacks them.
+    pub unread: Vec<String>,
 }
 
 /// Clearance element that differs between two revisions.
@@ -110,14 +114,12 @@ pub struct RevisionDiff {
 }
 
 impl HeldClearance {
-    /// Compares the clearance with the filed plan.
+    /// Compares the clearance with the filed plan. `data` tells when an airway and a list of
+    /// points are the same way.
     #[must_use]
-    pub fn against_filed_plan(&self) -> FiledPlanComparison {
+    pub fn against_filed_plan(&self, data: &dyn RouteData) -> FiledPlanComparison {
         let filed = &self.issued_for.filed;
-        let route = diff_routes(
-            &filed.route,
-            &cleared_route(&self.clearance, &self.issued_for),
-        );
+        let route = diff_routes(&filed.route, &self.route.text, data);
         let altitude = match self.clearance.cleared_altitude_ft() {
             None => AltitudeComparison::NotStated,
             Some(altitude_ft) if filed.cruise_altitude_ft == Some(altitude_ft) => {
@@ -135,21 +137,21 @@ impl HeldClearance {
         FiledPlanComparison {
             is_as_filed: !has_changes(&route)
                 && !matches!(altitude, AltitudeComparison::Changed { .. })
-                && changed_limit.is_none(),
+                && changed_limit.is_none()
+                && self.route.unread.is_empty(),
             route,
             altitude,
             changed_limit,
+            unread: self.route.unread.clone(),
         }
     }
 
-    /// Compares the clearance with the revision it replaced.
+    /// Compares the clearance with the revision it replaced, with `data` as in
+    /// [`Self::against_filed_plan`].
     #[must_use]
-    pub fn against_previous(&self) -> Option<RevisionDiff> {
+    pub fn against_previous(&self, data: &dyn RouteData) -> Option<RevisionDiff> {
         let previous = self.previous.as_ref()?;
-        let route = diff_routes(
-            &cleared_route(&previous.clearance, &previous.issued_for),
-            &cleared_route(&self.clearance, &self.issued_for),
-        );
+        let route = diff_routes(&previous.route.text, &self.route.text, data);
         Some(RevisionDiff {
             from_revision: previous.clearance.revision,
             to_revision: self.clearance.revision,

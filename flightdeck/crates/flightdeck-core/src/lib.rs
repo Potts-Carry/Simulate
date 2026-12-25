@@ -63,7 +63,9 @@ pub use instruments::{
 pub use kml::{KmlFlightTrack, KmlReplayStatus, KmlTrackPoint};
 pub use layers::LayerConfiguration;
 pub use plan_overrides::{apply_waypoint_overrides, extract_waypoint_overrides};
-pub use session::{FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode};
+pub use session::{
+    FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode, route_data::ClearanceRouteData,
+};
 pub use ssi::{
     SsiAirspaceRing, SsiClipShape, SsiClipVolume, SsiIntent, SsiMode, SsiOwnshipMarker,
     SsiRenderFrame, SsiState, SsiTrafficMarker, SsiWaypointMarker,

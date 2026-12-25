@@ -1,0 +1,5 @@
+# Text files have LF line endings in every checkout. Git for Windows converts
+# them to CRLF by default. The package loader compares each asset with the
+# SHA-256 and size in its `syspack.json`, so a converted asset is refused and
+# its vehicle does not load.
+* text=auto eol=lf

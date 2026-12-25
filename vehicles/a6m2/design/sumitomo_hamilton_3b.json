@@ -1,0 +1,59 @@
+{
+  "name": "Sumitomo three-blade constant-speed propeller, Hamilton Standard licence, 2.90 m, Sakae 12 with 0.6875 reduction",
+  "blades": 3,
+  "diameter_in": 114.17,
+  "hub_fraction": 0.18,
+  "design_advance_ratio": 1.7,
+  "chord_over_diameter": [
+    [0.31, 0.0483],
+    [0.448, 0.0574],
+    [0.586, 0.0649],
+    [0.75, 0.0569],
+    [0.862, 0.0434],
+    [0.938, 0.0298],
+    [0.986, 0.0227],
+    [1.0, 0.012]
+  ],
+  "thickness_over_chord": {
+    "root": 0.3,
+    "tip": 0.06
+  },
+  "elements": 40,
+  "table_betas_deg": [10, 15, 20, 25, 30, 35, 40, 45, 50],
+  "governing_stops_deg": [20.0, 40.0],
+  "governor_cp_columns": [0.0, 0.02, 0.05, 0.08, 0.12, 0.16, 0.2, 0.25, 0.3, 0.4],
+  "provenance": {
+    "diameter_in": "sourced: taic-1, 9.52 ft on the A6M2-N sheet with the same engine",
+    "blades": "sourced: Informational Intelligence Summary 85 p. 4, three-blade hydraulic constant-speed propeller",
+    "governing_stops_deg": "20 degree range sourced (jawiki-zero, 29 to 49 degrees at an unstated radius). Its place at 0.75 R is ESTIMATED: at 29 degrees the engine could not hold its rated speed in the climb.",
+    "design_advance_ratio": "assumed: the advance ratio at 326 mph and 2,500 rpm",
+    "chord_over_diameter": "derived: fitted to the outlines of the three still blades in the Langley photograph (langley in design/photo_landmarks.json) with the solved camera, at 2.90 m diameter; 1 to 2 px left over, 165 +- 12 mm at 0.75 R. The last point is ESTIMATED",
+    "thickness_over_chord": "assumed: the Curtiss blade form of vehicles/p38g; no Sumitomo blade drawing found",
+    "tip_loss": "sourced: NACA TR 639, a two-blade propeller of the same section and nearly the same width (0.061 of the diameter at 0.75 R against 0.057). The report extrapolates above tip Mach 0.80 to 0.85, and calls that part subject to some error",
+    "thrust_coefficient_at_stall": "derived: 0.1055, the largest thrust coefficient of 5868-9 at 20 and 25 degrees in NACA TR 640, for three blades instead of two (TR 639 appendix) and by blade width 0.057 over 0.061 (TR 640 appendix)"
+  },
+  "tip_loss": {
+    "source": "NACA TR 639 (Biermann and Hartman, 1938), Fig. 58, propeller 5868-9, Clark Y section; read from the scan to about 0.015",
+    "thrust_coefficient_at_stall": 0.148,
+    "tip_mach": [0.5, 0.6, 0.7, 0.8, 0.9],
+    "share_of_stalled_thrust": [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+    "thrust_factor": [
+      [1, 1.01, 1.045, 1.13, 1.235],
+      [1, 1.01, 1.045, 1.13, 1.235],
+      [1, 1.015, 1.055, 1.13, 1.21],
+      [1, 1.02, 1.06, 1.083, 1.07],
+      [1, 1.015, 1.012, 0.995, 0.95],
+      [1, 1.005, 0.98, 0.91, 0.825],
+      [1, 0.98, 0.925, 0.845, 0.75]
+    ],
+    "power_factor": [
+      [1, 1.01, 1.05, 1.14, 1.275],
+      [1, 1.01, 1.055, 1.155, 1.31],
+      [1, 1.015, 1.07, 1.195, 1.365],
+      [1, 1.025, 1.09, 1.215, 1.34],
+      [1, 1.02, 1.085, 1.185, 1.305],
+      [1, 1.025, 1.095, 1.195, 1.305],
+      [1, 1.02, 1.085, 1.19, 1.305]
+    ]
+  }
+}

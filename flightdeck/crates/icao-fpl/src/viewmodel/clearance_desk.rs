@@ -11,7 +11,7 @@ use crate::clearance::{
     IneligibleReason, PlanChange, RequestWindow, RequestWindowPolicy, RevisionDiff, VoiceContact,
     zulu_text,
 };
-use crate::plan::FlightPlanRecord;
+use crate::plan::{FlightPlanRecord, RouteData, no_airways};
 use crate::viewmodel::ActionCapability;
 
 /// Shown when no contact is known. Naming a number or frequency here would be a guess.
@@ -93,24 +93,29 @@ impl ClearanceDeskState {
     #[must_use]
     pub fn new(record: &FlightPlanRecord, policy: RequestWindowPolicy, now_unix: i64) -> Self {
         let desk = ClearanceDesk::new(ClearanceFlight::from_record(record), policy);
-        Self::render(desk, None, now_unix)
+        Self::render(desk, None, now_unix, &no_airways)
     }
 
     /// Applies one event and recomputes everything shown. A refused event leaves the desk as it
     /// was and is reported in [`Self::rejection`].
     #[must_use]
-    pub fn reduce(self, event: ClearanceEvent, now_unix: i64) -> Self {
+    pub fn reduce(self, event: ClearanceEvent, now_unix: i64, data: &dyn RouteData) -> Self {
         let kept = match event {
             ClearanceEvent::Tick | ClearanceEvent::AvailabilityChanged { .. } => self.rejection,
             _ => None,
         };
-        match self.desk.apply(event, now_unix) {
-            Ok(desk) => Self::render(desk, kept, now_unix),
-            Err(refusal) => Self::render(self.desk, Some((&refusal).into()), now_unix),
+        match self.desk.apply(event, now_unix, data) {
+            Ok(desk) => Self::render(desk, kept, now_unix, data),
+            Err(refusal) => Self::render(self.desk, Some((&refusal).into()), now_unix, data),
         }
     }
 
-    fn render(desk: ClearanceDesk, rejection: Option<ClearanceRejection>, now_unix: i64) -> Self {
+    fn render(
+        desk: ClearanceDesk,
+        rejection: Option<ClearanceRejection>,
+        now_unix: i64,
+        data: &dyn RouteData,
+    ) -> Self {
         let phase = desk.phase(now_unix);
         let plan_changes = desk.plan_changes();
         let held = desk.held();
@@ -124,8 +129,8 @@ impl ClearanceDeskState {
             is_simulated,
             plan_change_warning: change_warning(&plan_changes),
             plan_changes,
-            filed_comparison: held.map(HeldClearance::against_filed_plan),
-            revision_diff: held.and_then(HeldClearance::against_previous),
+            filed_comparison: held.map(|held| held.against_filed_plan(data)),
+            revision_diff: held.and_then(|held| held.against_previous(data)),
             window: desk.window(),
             voice: VoiceAlternative::from_contact(desk.availability().voice()),
             request: capability(

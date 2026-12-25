@@ -5,8 +5,12 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
-use crate::calibration::cruise::{fdm_err, get_opt};
-use crate::calibration::solver::DT_S;
+use crate::calibration::cruise::{
+    apply_engine_overrides, capture_base_engine_tuning, fdm_err, get_opt, restore_engine_tuning,
+    set_if_exists,
+};
+use crate::calibration::schema::StaticRunupBenchmark;
+use crate::calibration::solver::{DT_S, ParameterOverrides};
 
 /// JSBSim allows at most this many engines per model in practice; the probe stops
 /// at the first missing index well before it.
@@ -97,4 +101,48 @@ impl GovernorHold {
         self.integral = (self.integral + 0.0004 * err * DT_S).clamp(0.0, 1.0);
         Ok((self.integral + 0.0005 * err).clamp(0.0, 1.0))
     }
+}
+
+/// Static full-throttle ground runup RPM check for fixed-pitch propeller aircraft.
+pub(super) fn solve_static_runup(
+    fdm: &mut Fdm,
+    runup: &StaticRunupBenchmark,
+    overrides: ParameterOverrides,
+) -> Result<f64, PackError> {
+    let base = capture_base_engine_tuning(fdm)?;
+    // The POH static run-up is a full-rich, full-throttle check.
+    let mix = 1.0;
+    for (prop, val) in [
+        ("ic/h-sl-ft", runup.pressure_alt_ft + 4.265),
+        ("ic/terrain-elevation-ft", runup.pressure_alt_ft),
+        ("ic/vt-fps", 0.0),
+        ("ic/alpha-deg", 0.0),
+        ("ic/theta-deg", 0.0),
+    ] {
+        fdm.set_property(prop, val).map_err(fdm_err)?;
+    }
+    set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
+    set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
+    set_if_exists(fdm, "fcs/mixture-cmd-norm", mix)?;
+    set_if_exists(fdm, "fcs/mixture-pos-norm", mix)?;
+    set_if_exists(fdm, "propulsion/magneto_cmd", 3.0)?;
+    set_if_exists(fdm, "propulsion/set-running", -1.0)?;
+    fdm.set_property("fcs/throttle-cmd-norm", 1.0)
+        .map_err(fdm_err)?;
+    fdm.run_ic().map_err(fdm_err)?;
+    apply_engine_overrides(fdm, base, overrides)?;
+    for _ in 0..480_u32 {
+        set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
+        set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
+        fdm.set_property("fcs/throttle-cmd-norm", 1.0)
+            .map_err(fdm_err)?;
+        if !fdm.run().map_err(fdm_err)? {
+            break;
+        }
+    }
+    set_if_exists(fdm, "fcs/left-brake-cmd-norm", 0.0)?;
+    set_if_exists(fdm, "fcs/right-brake-cmd-norm", 0.0)?;
+    let rpm = get_opt(fdm, "propulsion/engine[0]/propeller-rpm")?.unwrap_or(0.0);
+    restore_engine_tuning(fdm, base)?;
+    Ok(rpm)
 }

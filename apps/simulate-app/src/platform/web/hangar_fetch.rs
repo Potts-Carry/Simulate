@@ -51,6 +51,7 @@ impl WebHangarLoader {
                 HangarModel::C172p => Some("c172p"),
                 HangarModel::P38g => Some("p38g"),
                 HangarModel::Wp3d => Some("wp3d"),
+                HangarModel::Longitude => Some("longitude"),
                 HangarModel::X500 => Some("x500"),
                 HangarModel::Raketa => Some("raketa"),
                 HangarModel::C172
@@ -75,6 +76,7 @@ impl WebHangarLoader {
                 FreeFlightVehicle::JsbsimC172p => Some("c172p"),
                 FreeFlightVehicle::JsbsimP38g => Some("p38g"),
                 FreeFlightVehicle::JsbsimWp3d => Some("wp3d"),
+                FreeFlightVehicle::JsbsimLongitude => Some("longitude"),
                 FreeFlightVehicle::AviateX500Direct => Some("x500"),
                 FreeFlightVehicle::JsbsimC172
                 | FreeFlightVehicle::AviateFixedWingDirect

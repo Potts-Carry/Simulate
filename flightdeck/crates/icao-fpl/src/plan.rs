@@ -1,9 +1,12 @@
 //! Complete ICAO flight plan model, draft provenance (A-15), and external sync reconciliation (D-01..D-03).
 
+pub mod airways;
 pub mod ats_message;
 mod changes;
+pub mod cruise;
 pub mod dc_frz_call;
 pub mod extensions;
+pub mod imported_flight;
 pub mod merge;
 pub mod standby;
 #[cfg(test)]
@@ -25,12 +28,15 @@ use crate::vehicle::{
     WakeTurbulenceCategory,
 };
 
+pub use airways::{RouteData, no_airways};
 pub use ats_message::AtsFlightPlanMessage;
+pub use cruise::{PlannedCruise, WrittenCruise};
 pub use dc_frz_call::DcFrzCall;
 pub use extensions::{
     AlternateRoutePlan, ExactPosition, PlanNavExtensions, PlanSlotId, ProcedureIntent,
     RouteSlotSpec, WaypointNavOverride,
 };
+pub use imported_flight::{ImportedAlternates, ImportedFlight};
 use merge::merge_local_on_remote;
 pub use standby::{StandbyPlanSlot, StandbySlotSource};
 use time_util::{DOF_LEAD_THRESHOLD_SECS, parse_local_mmddyyyy_hhmm, unix_to_civil};

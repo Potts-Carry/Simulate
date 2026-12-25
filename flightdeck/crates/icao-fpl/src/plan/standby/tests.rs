@@ -1,11 +1,10 @@
-//! Unit tests for unfiled local diff tracking, airborne/ground diversions,
-//! ATC amendment clipboard parsing, and fuel reserve warnings.
+//! Unit tests for unfiled local diff tracking, airborne/ground diversions, and fuel reserve
+//! warnings.
 
 use crate::error::{ValidationField, ValidationSeverity};
 use crate::icao::{AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm, FlightRules};
 use crate::identity::{AuthSessionGate, PilotContact, PilotProfile, UserId};
 use crate::lifecycle::{ArtccCutoffGroup, FiledPlanMeta, FilingState, FilingStatus};
-use crate::plan::standby::parse_atc_amendment_clipboard;
 use crate::plan::{AlternateRoutePlan, FlightPlanRecord, PlanId, PlanSlotId, StandbySlotSource};
 use crate::vehicle::{
     AircraftTypeDesignator, AvionicsEquipment, Field18Defaults, SurvivalAndAppearance, UserVehicle,
@@ -215,62 +214,6 @@ fn divert_to_alternate_ppos_vs_ground_destination_and_serde() {
     let b_slot = bad_ppos.standby.as_ref().unwrap();
     assert_eq!(b_slot.label, "Divert PPOS → KMHT");
     assert!(b_slot.plan.departure.is_none());
-}
-
-#[test]
-fn parse_atc_amendment_clipboard_formats() {
-    let pdc = parse_atc_amendment_clipboard(
-        "CLEARED TO KBOS VIA KDOV DCT SBJ V3 PUT KBOS, MAINTAIN FL240.",
-        Some("KDOV"),
-        Some("KBOS"),
-    );
-    assert_eq!(pdc.route_raw, "DCT SBJ V3 PUT");
-    assert_eq!(pdc.cruising_level, Some(CruisingLevel::FlightLevel(240)));
-    assert_eq!(pdc.destination, None);
-    assert_eq!(pdc.departure, None);
-
-    let reroute_dest = parse_atc_amendment_clipboard(
-        "CLEARED TO KPVD VIA DCT PUT V16 KPVD CLIMB AND MAINTAIN 7,000 FT",
-        Some("KDOV"),
-        Some("KBOS"),
-    );
-    assert_eq!(reroute_dest.route_raw, "DCT PUT V16");
-    assert_eq!(
-        reroute_dest.cruising_level,
-        Some(CruisingLevel::AltitudeHundredsFt(70))
-    );
-    assert_eq!(reroute_dest.destination.as_deref(), Some("KPVD"));
-
-    let amended = parse_atc_amendment_clipboard(
-        "AMENDED ROUTE: kdov dct mxe q75 descEnd and maintain 5000 kbos",
-        Some("KDOV"),
-        Some("KBOS"),
-    );
-    assert_eq!(amended.route_raw, "DCT MXE Q75");
-    assert_eq!(
-        amended.cruising_level,
-        Some(CruisingLevel::AltitudeHundredsFt(50))
-    );
-
-    let prefixed = parse_atc_amendment_clipboard("ROUTE: DCT ENO V16 A070", None, None);
-    assert_eq!(prefixed.route_raw, "DCT ENO V16");
-    assert_eq!(
-        prefixed.cruising_level,
-        Some(CruisingLevel::AltitudeHundredsFt(70))
-    );
-
-    let reroute = parse_atc_amendment_clipboard("REROUTE: DCT SBJ FL240 V3", None, None);
-    assert_eq!(reroute.route_raw, "DCT SBJ V3");
-    assert_eq!(
-        reroute.cruising_level,
-        Some(CruisingLevel::FlightLevel(240))
-    );
-
-    // JSON serde uses camelCase field names.
-    let val = serde_json::to_value(&reroute_dest).unwrap();
-    assert_eq!(val["routeRaw"], "DCT PUT V16");
-    assert_eq!(val["destination"], "KPVD");
-    assert!(val.get("cruisingLevel").is_some());
 }
 
 #[test]

@@ -1,0 +1,584 @@
+{
+  "schema_version": 3,
+  "id": "a6m2",
+  "name": "Mitsubishi A6M2 Zero",
+  "version": "0.1.0",
+  "kind": "FixedWing",
+  "instrument_pack": {
+    "id": "ijn-1941-fighter",
+    "version": "0.1.0",
+    "manifest_sha256": "f26f0c26d859eaf264b36ab9b2750a9a1ade8d6f08ac1fb39713c02c7e7788b8"
+  },
+  "assets": {
+    "Liveries/catalog.json": {
+      "sha256": "b667db783afdfcb8a759236380ffab5ec4566ccecc4a7c6d70c82dd910f42ec5",
+      "size_bytes": 2120
+    },
+    "Models/Liveries/captured.xml": {
+      "sha256": "7fa47262dca4a9074395e422a2584bf98379cff6efc0a91fa2ca7bb9afa511a6",
+      "size_bytes": 1082
+    },
+    "Models/Liveries/us_test.xml": {
+      "sha256": "e97ef556343d11bfff4811d85dbd93a6b04c510192a010f6b8f8aa5af709c626",
+      "size_bytes": 1084
+    },
+    "a6m2-set.xml": {
+      "sha256": "a7c6c2457b58387d7a10704dd7c6b8ec9881bb010cfd3ee9cfed72c6519d3c15",
+      "size_bytes": 518
+    },
+    "fdm/a6m2.xml": {
+      "sha256": "6ca6aee92d596f56584e87a447f629c9eac15ee0b4be13c20a1e0a861fb27e9c",
+      "size_bytes": 48140
+    },
+    "geometry/landmarks.json": {
+      "sha256": "070cd58e80518a43e9c401c067e4ca314cfcf0e8162c36508188a6ea4a3a9caf",
+      "size_bytes": 1210
+    },
+    "performance/airspeed_envelope.json": {
+      "sha256": "5ecfaf7e2a31172b1ad4baca4a4a2c5e26afe281feed32608c02bd52cdfec496",
+      "size_bytes": 728
+    },
+    "performance/pitot_static_calibration.json": {
+      "sha256": "d20c8408f08a02f4c757dc152a475e06c54984f09d12e8be523162d1591263f5",
+      "size_bytes": 1088
+    },
+    "performance/poh_benchmarks.json": {
+      "sha256": "abe4e7836574b5f2b80f5acbda74a63cf5a96b00baf54ad8c5eade8bcc39ac33",
+      "size_bytes": 4073
+    },
+    "usd/a6m2_airframe.usda": {
+      "sha256": "1fdd83511b430496f75168d4119dbce3a655c63762f19b108cf1dcafb8ae8bec",
+      "size_bytes": 9743024
+    },
+    "usd/a6m2_captured.usda": {
+      "sha256": "b67c6e465ccbd371d9f092648c12642dd33f71ab7da8024e822962c627647f46",
+      "size_bytes": 906880
+    },
+    "usd/a6m2_us_test.usda": {
+      "sha256": "9a087548c34913ad5aeca5f0bc498017f44f5e659ee10e1ff6649234b8c4057c",
+      "size_bytes": 2476590
+    },
+    "views/cameras.json": {
+      "sha256": "8b874e47e8c309283091399084c3aaa891f2051bf9dfaf484828c54873271859",
+      "size_bytes": 3303
+    }
+  },
+  "components": [
+    {
+      "key": "airframe",
+      "name": "Airframe, engine and propeller",
+      "parent": null,
+      "translation_m": [
+        0.03265,
+        0,
+        0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 1754.0,
+      "dry_inertia_body": [
+        [
+          3946.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          5186.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          7388.3
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "left_wing_tank",
+      "name": "Left wing tank",
+      "parent": "airframe",
+      "translation_m": [
+        -0.00725,
+        -1.05,
+        0.2
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 136.8,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "right_wing_tank",
+      "name": "Right wing tank",
+      "parent": "airframe",
+      "translation_m": [
+        -0.00725,
+        1.05,
+        0.2
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 136.8,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "fuselage_tank",
+      "name": "Fuselage tank",
+      "parent": "airframe",
+      "translation_m": [
+        0.41275,
+        0.0,
+        -0.05
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 44.64,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "pilot",
+      "name": "Pilot and parachute",
+      "parent": "airframe",
+      "translation_m": [
+        -0.65725,
+        0,
+        -0.25
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 80.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "oil",
+      "name": "Engine oil, 60 L",
+      "parent": "airframe",
+      "translation_m": [
+        0.77275,
+        0,
+        -0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 54.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "ammunition",
+      "name": "Ammunition: 120 rounds 20 mm, 1,400 rounds 7.7 mm",
+      "parent": "airframe",
+      "translation_m": [
+        0.04275,
+        0,
+        0.05
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 75.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "other_load",
+      "name": "Radio, sight, guns and other normal load, by difference",
+      "parent": "airframe",
+      "translation_m": [
+        -0.60725,
+        0,
+        -0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 140.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "imu_mount",
+      "name": "Inertial unit mount",
+      "parent": "airframe",
+      "translation_m": [
+        0.0,
+        0,
+        0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "baro_mount",
+      "name": "Barometer mount",
+      "parent": "airframe",
+      "translation_m": [
+        -0.60725,
+        0,
+        0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "fpv_camera_mount",
+      "name": "Forward camera mount",
+      "parent": "airframe",
+      "translation_m": [
+        -0.20725,
+        0,
+        -0.75
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": {
+    "JsbsimXml": {
+      "aircraft_dir": "aircraft",
+      "model_name": "a6m2",
+      "entry_asset": "fdm/a6m2.xml",
+      "virtual_path": "aircraft/a6m2/a6m2.xml",
+      "additional_assets": []
+    }
+  },
+  "controls": {
+    "has_magnetos": true,
+    "has_starter": true,
+    "has_mixture": true,
+    "has_prop_pitch": true,
+    "has_fuel_cutoff": true,
+    "has_flaps": true,
+    "has_retractable_gear": true,
+    "has_wheel_brakes": true
+  },
+  "devices": [
+    {
+      "id": "imu",
+      "site": "imu_mount",
+      "kind": {
+        "Icm42688": {
+          "seed": 4593
+        }
+      }
+    },
+    {
+      "id": "barometer",
+      "site": "baro_mount",
+      "kind": {
+        "Bmp390": {
+          "bus_id": 0,
+          "i2c_addr": 118
+        }
+      }
+    },
+    {
+      "id": "fpv_camera",
+      "site": "fpv_camera_mount",
+      "kind": {
+        "PinholeCamera": {
+          "offset_body_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "body_to_camera_xyzw": [
+            0.5,
+            0.5,
+            -0.5,
+            0.5
+          ],
+          "width": 800,
+          "height": 600,
+          "fx": 600.0,
+          "fy": 600.0,
+          "cx": 399.5,
+          "cy": 299.5,
+          "rate_hz": 30
+        }
+      }
+    },
+    {
+      "id": "pitot_static",
+      "site": "airframe",
+      "kind": {
+        "PitotStatic": {
+          "pitot_body_m": [
+            0.81824,
+            -4.75,
+            -0.08724
+          ],
+          "static_body_m": [
+            0.71824,
+            -4.75,
+            -0.08724
+          ],
+          "probe": "left_wing_pitot",
+          "total_line_tau_s": 0.15,
+          "static_line_tau_s": 0.3
+        }
+      }
+    }
+  ]
+}

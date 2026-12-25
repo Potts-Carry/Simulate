@@ -36,6 +36,19 @@ pub struct AlternateRoutePlan {
     pub cruising_speed: Option<CruisingSpeed>,
 }
 
+impl AlternateRoutePlan {
+    /// A direct flight to `destination` with the cruise of the plan.
+    #[must_use]
+    pub const fn direct_to(destination: AerodromeLocation) -> Self {
+        Self {
+            destination,
+            route_raw: String::new(),
+            cruising_level: None,
+            cruising_speed: None,
+        }
+    }
+}
+
 /// Serialized procedure selection intent (SID, STAR, or Approach) stored in [`PlanNavExtensions`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcedureIntent {

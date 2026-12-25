@@ -43,9 +43,9 @@ struct RouteWordsTests {
         for unknown in ["BAL12180020", "QQQ180020"] {
             for typed in [false, true] {
                 let words = ["KEWR", unknown, "KTEB"]
-                let read = ctrl.appendRouteTokensWithCifp(words, from: typed ? .typed : .flightPlan, onto: [])
+                let read = ctrl.readRoute(typed ? .typed(words) : .pasted(words))
                 #expect(read.unresolved == [unknown])
-                #expect(read.updated.map(\.ident) == ["KEWR", "KTEB"])
+                #expect(read.waypoints.map(\.ident) == ["KEWR", "KTEB"])
             }
             #expect(!ctrl.searchNavigationPoints(unknown).contains { $0.kind == .coordinate })
         }
@@ -55,9 +55,9 @@ struct RouteWordsTests {
     func typedGridReference() throws {
         let (ctrl, dir) = try makeController()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let read = ctrl.appendRouteTokensWithCifp(["KEWR", "13TDE180020", "KTEB"], onto: [])
+        let read = ctrl.readRoute(.typed(["KEWR", "13TDE180020", "KTEB"]))
         #expect(read.unresolved.isEmpty)
-        ctrl.replaceFlightPlanWaypoints(read.updated)
+        ctrl.replaceFlightPlanWaypoints(read.waypoints)
         let route = try #require(ctrl.authoritativePlanRecord?.plan.routeRaw)
         #expect(!route.contains("13TDE"))
         #expect(try FplBridge.parseIcaoRoute(route).valid)
@@ -67,9 +67,9 @@ struct RouteWordsTests {
         let compiled = try #require(ctrl.compiledRoute(for: .active))
         #expect(compiled.unresolvedTokens.isEmpty)
         #expect(compiled.waypoints.count == 3)
-        #expect(abs(compiled.waypoints[1].latitudeDeg - read.updated[1].latitudeDeg) < 0.02)
+        #expect(abs(compiled.waypoints[1].latitudeDeg - read.waypoints[1].latitudeDeg) < 0.02)
 
-        let spaced = ctrl.appendRouteTokensWithCifp(["KEWR", "13T", "DE", "180", "020"], onto: [])
+        let spaced = ctrl.readRoute(.typed(["KEWR", "13T", "DE", "180", "020"]))
         #expect(spaced.unresolved == ["13T DE 180 020"])
         #expect(ctrl.searchNavigationPoints("13T DE 180 020").first?.kind == .coordinate)
     }
@@ -78,8 +78,8 @@ struct RouteWordsTests {
     func panelGetsPositions() throws {
         let (ctrl, dir) = try makeController()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let read = ctrl.appendRouteTokensWithCifp(["KEWR", "13TDE559748", "BAL180020", "KTEB"], onto: [])
-        ctrl.replaceFlightPlanWaypoints(read.updated)
+        let read = ctrl.readRoute(.typed(["KEWR", "13TDE559748", "BAL180020", "KTEB"]))
+        ctrl.replaceFlightPlanWaypoints(read.waypoints)
         let result = ExternalFlightPlanImportResult(
             succeeded: true, formatLabel: "Text", routeName: "", waypointCount: 4, message: ""
         )

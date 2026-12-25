@@ -141,8 +141,8 @@ fn probe() {
     probe_optics();
     probe_eye();
     probe_eyewall();
-    let away = volume_range(vec3<f32>(1.0, 0.0, 0.0), 11000.0);
-    let up = volume_range(normalize(vec3<f32>(0.0, 0.0001, 1.0)), 20000.0);
+    let away = volume_range(vec3<f32>(1.0, 0.0, 0.0), 11000.0, 92000.0);
+    let up = volume_range(normalize(vec3<f32>(0.0, 0.0001, 1.0)), 20000.0, 92000.0);
     measured[0] = vec4<f32>(f32(away.count), away.ranges[0], f32(up.count));
     measured[1] = vec4<f32>(up.ranges[0], up.ranges[1]);
     let sun = vec3<f32>(0.0, 0.0, 1.0);
@@ -151,7 +151,7 @@ fn probe() {
     measured[2] = vec4<f32>(field_shadow(tower, sun), field_shadow(wall, sun),
         field_shadow(tower + sun * 15000.0, sun), field_shadow(wall + sun * 15000.0, sun));
     let light = Illumination(sun, sun, sun, vec3<f32>(0.2), vec3<f32>(0.05), sun, sun, sun,
-        1.0, 0.8, 0.6, 0.9, 1.0, 0.00005);
+        vec3<f32>(0.0), 1.0, 0.8, 0.6, 0.9, 1.0, 0.00005);
     let dark = cloud_radiance(light, 1.0, OpticalStep(vec4<f32>(0.009, 0.34, 0.0, 1.0), 5000.0, 1.0, 10.0, 0.0), tower);
     let lit = cloud_radiance(light, 1.0, OpticalStep(vec4<f32>(0.009, 0.34, 0.8, 1.0), 5000.0, 1.0, 10.0, 0.0), tower);
     measured[3] = vec4<f32>(abs(lit.rgb - dark.rgb), lit.a - dark.a);
@@ -164,8 +164,11 @@ fn probe() {
     let lit_bud = cloud_radiance(light, 0.0, face, tower).g / flat_lit;
     face.relief = -0.04;
     let crease = cloud_radiance(light, 9.0, face, tower).g / flat_shade;
+    // In a noise volume of ones the air rises at every height of the cloud, and no edge frays.
+    // Compare the two distances far below it, where the edge evaporates.
     let stale = vec3<f32>(900.0, 700.0, 300.0);
-    measured[35] = vec4<f32>(bud, crease, lit_bud, fraying(stale, 0.0, 200.0) / fraying(stale, 0.0, 2000.0));
+    let damp = -2.0;
+    measured[35] = vec4<f32>(bud, crease, lit_bud, fraying(stale, damp, 200.0) / fraying(stale, damp, 2000.0));
     let dir = vec2<f32>(1.0, 0.0);
     let offset = vec2<f32>(-3.0, 4.0);
     let vertical = cylinder_range(vec2<f32>(0.0), offset, 4.0);

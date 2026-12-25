@@ -1,8 +1,8 @@
 use super::*;
 use flightdeck_map::cross_bearing::BearingReference;
 use flightdeck_map::flight_plan::{
-    CrossPointEdit, FlightPlanAction, FlightPlanState, compute_leg_metrics, format_icao_route,
-    reduce,
+    CrossPointEdit, FlightPlanAction, FlightPlanState, UnreadRouteText, compute_leg_metrics,
+    format_icao_route, reduce,
 };
 
 const EARTH_M: f64 = 6_371_000.0;
@@ -31,6 +31,7 @@ fn waypoint(ident: &str, lat: f64, lon: f64, kind: WaypointKind) -> FlightPlanWa
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: None,
     }
 }
 
@@ -56,7 +57,7 @@ fn from_text(text: &str) -> FlightPlanWaypoint {
 
 /// The route as it comes back from its text alone.
 fn compiled(route: &[FlightPlanWaypoint]) -> Vec<FlightPlanWaypoint> {
-    let formatted = format_icao_route(route, None, None);
+    let formatted = format_icao_route(route, None, None, &UnreadRouteText::default());
     formatted
         .departure
         .into_iter()
@@ -96,6 +97,7 @@ fn a_short_inbound_leg_survives_the_route_text() {
             sequencing_suspended: false,
             active_hold: None,
             parallel_offset_nm: 0.0,
+            unread: UnreadRouteText::default(),
             route_revision: 0,
             body_radius_meters: EARTH_M,
         },

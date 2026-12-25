@@ -251,3 +251,49 @@ fn wp3d_structural_datum_clay_and_syspack_liveries_load_cleanly() {
     assert!(kermit.skin().is_some());
     assert!(kermit.display_atlas().is_some());
 }
+
+#[test]
+fn wp3d_trim_tabs_ride_their_parent_surfaces_and_turn_on_their_hinges() {
+    let asset = UsdAircraftAsset::wp3d_shared().unwrap();
+    let mut art = AirframeArticulation {
+        left_aileron_rad: 0.19,
+        right_aileron_rad: -0.31,
+        elevator_rad: 0.26,
+        rudder_rad: 0.32,
+        ..AirframeArticulation::default()
+    };
+    for (parent, tab) in [
+        ("Wing/AileronLeft", "Wing/AileronTrimTabLeft"),
+        ("Wing/AileronRight", "Wing/AileronTrimTabRight"),
+        ("Empennage/ElevatorLeft", "Empennage/ElevatorTrimTabLeft"),
+        ("Empennage/ElevatorRight", "Empennage/ElevatorTrimTabRight"),
+        ("Empennage/Rudder", "Empennage/RudderTrimTab"),
+    ] {
+        let p_path = format!("/Wp3d/{parent}");
+        let t_path = format!("/Wp3d/{tab}");
+        art.trim_tab_rad = [0.0; 3];
+        let (_, m) = pose(&asset, &art, SlotCameraRole::External, &p_path).unwrap();
+        let (t, n) = pose(&asset, &art, SlotCameraRole::External, &t_path).unwrap();
+        assert!(m.abs_diff_eq(n, 1e-7), "{parent} vs {tab}");
+        art.trim_tab_rad = [0.14; 3];
+        let (_, moved) = pose(&asset, &art, SlotCameraRole::External, &t_path).unwrap();
+        let j = t.control_joints.first().unwrap();
+        for point in [j.origin, j.origin + j.axis] {
+            assert!(
+                moved
+                    .transform_point3(point)
+                    .distance(n.transform_point3(point))
+                    < 1e-6,
+                "{tab}"
+            );
+        }
+        let aft = j.origin - 0.1 * DVec3::Y;
+        assert!(
+            moved
+                .transform_point3(aft)
+                .distance(n.transform_point3(aft))
+                > 0.01,
+            "{tab}"
+        );
+    }
+}

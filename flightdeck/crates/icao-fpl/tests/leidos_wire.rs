@@ -93,6 +93,36 @@ fn outbound_fields_use_leidos_names_and_formats() -> R {
 }
 
 #[test]
+fn the_route_goes_out_with_its_direct_legs_and_comes_back_as_the_pilot_wrote_it() -> R {
+    let mut rec = draft()?;
+    rec.plan.route_raw = "sbj V3 MXE ENO".to_owned();
+    let out = Value::Object(to_leidos_fields(&rec.plan, T0));
+    assert_eq!(out["route"], "SBJ V3 MXE DCT ENO");
+    let back = from_leidos_fields(&out, &rec.plan);
+    assert_eq!(back.route_raw, rec.plan.route_raw);
+
+    let mut changed = out;
+    changed["route"] = json!("SBJ V3 MXE DCT DQO");
+    let back = from_leidos_fields(&changed, &rec.plan);
+    assert_eq!(back.route_raw, "SBJ V3 MXE DCT DQO");
+    Ok(())
+}
+
+#[test]
+fn a_route_that_is_too_long_with_its_direct_legs_is_not_filed() -> R {
+    let mut rec = draft()?;
+    let is_too_long = |rec: &FlightPlanRecord| {
+        let issues = FaaFssPolicy::default().validate(&rec.plan, T0);
+        issues.iter().any(|i| i.code == "filed_route_too_long")
+    };
+    rec.plan.route_raw = ["SBJ MXE"; 35].join(" ");
+    assert!(!is_too_long(&rec));
+    rec.plan.route_raw = ["SBJ MXE"; 36].join(" ");
+    assert!(is_too_long(&rec));
+    Ok(())
+}
+
+#[test]
 fn inbound_fields_round_trip_and_keep_what_leidos_did_not_send() -> R {
     let rec = draft()?;
     let mut out = Value::Object(to_leidos_fields(&rec.plan, T0));

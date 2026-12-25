@@ -41,6 +41,8 @@ pub struct MapFrameInput<'a> {
     pub extra_camera_slots: &'a [(sim_maplibre::ViewSlotId, sim_maplibre::ConformalFrameStamp)],
     /// The ownship's storm radars, shown on its screens.
     pub storm_radars: Option<&'a crate::flight::StormRadars>,
+    /// What the installed avionics show on the screens of the ownship's flight deck.
+    pub cockpit_screens: super::HandedScreens<'a>,
     /// Ownship control surfaces, propeller, gear, and lights.
     pub articulation: AirframeArticulation,
     /// Active window camera in `sim-render` convention.
@@ -94,10 +96,11 @@ impl super::MapLibreRig {
             return false;
         }
         let mode = input.supervisor.viewport_mode();
-        let role = super::aircraft::window_camera_role(
+        let role = super::aircraft::window_camera_role_for(
             mode,
             self.ownship_visual,
             input.show_cockpit_interior,
+            self.has_cockpit_3d(),
         );
         role == sim_maplibre::SlotCameraRole::HudForward
             || self

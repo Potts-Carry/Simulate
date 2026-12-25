@@ -90,6 +90,7 @@ impl Flight {
             page: Some(feed),
             bay: super::avionics_bay::AvionicsBay::default(),
             systems: super::aircraft_systems::SystemsCrew::default(),
+            cockpit_3d: super::cockpit_3d::LoadedCockpit3d::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;

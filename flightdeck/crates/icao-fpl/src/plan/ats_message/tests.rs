@@ -38,6 +38,17 @@ fn complete_vfr_plan_matches_the_hand_written_message() {
 }
 
 #[test]
+fn item_15_says_which_legs_are_direct() {
+    let mut plan = ifr_draft().plan;
+    plan.route_raw = "ENO V29 BLARE MXE".to_owned();
+    let text = plan.to_ats_message(T0).text;
+    assert!(
+        text.contains("\n-N0140A060 ENO V29 BLARE DCT MXE\n"),
+        "{text}"
+    );
+}
+
+#[test]
 fn field_8_reports_rule_changes_inside_the_route() {
     let mut plan = ifr_draft().plan;
     let first_line = |p: &crate::plan::IcaoFlightPlan| {

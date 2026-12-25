@@ -7,7 +7,8 @@ use glam::DVec3;
 use sim_core::{AirframeArticulation, EngineStatus, SystemControls, VehicleState};
 use sim_pack::{
     AirspeedEnvelope, LoadedSyspack, PitotStaticCalibration, ResolvedAirspeedEnvelope,
-    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, builtin_wp3d_package,
+    builtin_c172p_package, builtin_c172s_package, builtin_longitude_package, builtin_p38g_package,
+    builtin_wp3d_package,
 };
 use sim_scenario::ScenarioProfile;
 use syspack::InstrumentPackDocument;
@@ -31,6 +32,7 @@ static C172_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 static C172P_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 static P38_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 static WP3D_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
+static LONGITUDE_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 
 fn package_aero_specs(pkg: Result<LoadedSyspack, sim_pack::PackError>) -> CachedAeroSpecs {
     let Ok(pkg) = pkg else {
@@ -84,6 +86,20 @@ fn cached_wp3d_specs() -> &'static CachedAeroSpecs {
     WP3D_SPECS.get_or_init(|| package_aero_specs(builtin_wp3d_package()))
 }
 
+fn cached_longitude_specs() -> &'static CachedAeroSpecs {
+    #[cfg(feature = "web-lazy-hangar")]
+    if !sim_pack::is_runtime_pack_installed("longitude") {
+        static EMPTY: OnceLock<CachedAeroSpecs> = OnceLock::new();
+        return EMPTY.get_or_init(|| CachedAeroSpecs {
+            envelope: None,
+            pec: None,
+            instruments: None,
+            artwork: None,
+        });
+    }
+    LONGITUDE_SPECS.get_or_init(|| package_aero_specs(builtin_longitude_package()))
+}
+
 impl Flight {
     fn active_aero_specs(&self) -> Option<&'static CachedAeroSpecs> {
         match &self.mode {
@@ -95,6 +111,7 @@ impl Flight {
                 FreeFlightVehicle::JsbsimC172p => Some(cached_c172p_specs()),
                 FreeFlightVehicle::JsbsimP38g => Some(cached_p38_specs()),
                 FreeFlightVehicle::JsbsimWp3d => Some(cached_wp3d_specs()),
+                FreeFlightVehicle::JsbsimLongitude => Some(cached_longitude_specs()),
                 FreeFlightVehicle::AviateX500Direct | FreeFlightVehicle::External(_) => None,
             },
             Mode::Space(_) => None,
@@ -213,8 +230,12 @@ impl Flight {
     }
 
     /// Applies `f` to the [`SystemControls`] on JSBSim free-flight aircraft; the change
-    /// takes effect at the start of the next physics step.
+    /// takes effect at the start of the next physics step. Does nothing on aircraft that
+    /// carry their own systems.
     pub fn update_system_controls(&mut self, f: impl FnOnce(&mut SystemControls)) {
+        if self.has_systems() {
+            return;
+        }
         if let Mode::Free { world, .. } = &self.mode
             && let Some(session) = world.session()
             && let Some(mut sys) = session.block().system_controls()

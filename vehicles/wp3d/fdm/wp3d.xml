@@ -318,7 +318,7 @@
                 <location unit="IN">
                     <x> 433.0 </x>
                     <y> -357.2 </y>
-                    <z> 141.4 </z>
+                    <z> 146.5 </z>
                 </location>
                 <orient unit="DEG">
                     <roll>  0.0 </roll>
@@ -495,7 +495,7 @@
                 <location unit="IN">
                     <x> 427.0 </x>
                     <y> -187.0 </y>
-                    <z> 126.8 </z>
+                    <z> 131.9 </z>
                 </location>
                 <orient unit="DEG">
                     <roll>  0.0 </roll>
@@ -672,7 +672,7 @@
                 <location unit="IN">
                     <x> 427.0 </x>
                     <y> 187.0 </y>
-                    <z> 126.8 </z>
+                    <z> 131.9 </z>
                 </location>
                 <orient unit="DEG">
                     <roll>  0.0 </roll>
@@ -849,7 +849,7 @@
                 <location unit="IN">
                     <x> 433.0 </x>
                     <y> 357.2 </y>
-                    <z> 141.4 </z>
+                    <z> 146.5 </z>
                 </location>
                 <orient unit="DEG">
                     <roll>  0.0 </roll>

@@ -38,6 +38,8 @@ public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
     case cruiseClimb(point: ParsedIcaoRouteToken, speed: CruisingSpeed, lowerLevel: CruisingLevel, upperLevel: CruisingLevel?)
     case flightRuleChange(String)
     case stay(index: UInt8, durationHhmm: String)
+    /// The route is cut off at the point before.
+    case truncated
 
     private struct CanonicalValue: Decodable { let canonical: String }
     private struct RawValue: Decodable { let raw: String }
@@ -99,6 +101,8 @@ public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
             self = .cruiseClimb(point: v.point, speed: v.speed, lowerLevel: v.lower_level, upperLevel: v.upper_level)
         case "flight_rule_change":
             self = .flightRuleChange(try c.decode(String.self, forKey: .value))
+        case "truncated":
+            self = .truncated
         case "stay":
             let v = try c.decode(StayValue.self, forKey: .value)
             self = .stay(index: v.index, durationHhmm: v.duration_hhmm)
@@ -111,6 +115,7 @@ public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
     public var canonical: String {
         switch self {
         case .direct: return "DCT"
+        case .truncated: return "T"
         case let .identifier(s), let .frd(s), let .airway(s), let .mtr(s), let .flightRuleChange(s):
             return s
         case let .latLonDegMin(canonical):
@@ -750,34 +755,31 @@ public enum FplBridge {
         return try decodeJSON(ExchangeCommentMetadataDto.self, from: data)
     }
 
-    /// Parses a pasted PDC or ATC route amendment string via Rust `icao_fpl::parse_atc_amendment_clipboard`.
-    public static func parseAtcAmendment(
-        raw: String,
-        activeDeparture: String? = nil,
-        activeDestination: String? = nil
-    ) -> ParsedAtcAmendment? {
-        let rawBytes = Array(raw.utf8)
-        let depBytes = Array((activeDeparture ?? "").utf8)
-        let destBytes = Array((activeDestination ?? "").utf8)
-        guard let data = try? readBuffer({
-            rawBytes.withUnsafeBufferPointer { rBuf in
-                depBytes.withUnsafeBufferPointer { dBuf in
-                    destBytes.withUnsafeBufferPointer { aBuf in
-                        flightdeck_fpl_parse_atc_amendment_json(
-                            rBuf.baseAddress,
-                            rBuf.count,
-                            dBuf.baseAddress,
-                            dBuf.count,
-                            aBuf.baseAddress,
-                            aBuf.count
+    /// Reads a clearance or route amendment as text against `record`, and returns the plan it gives.
+    /// Throws when the text amends nothing. The points of `session` tell the route from plain language,
+    /// and `airways` lets a route join the filed one along an airway.
+    static func readAtcAmendment(
+        _ text: String,
+        for record: FlightPlanRecord,
+        session: OpaquePointer? = nil,
+        airways: CifpProcedureDatabase? = nil,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> AtcAmendmentReading {
+        let recordJson = try encodeString(record)
+        let bytes = Array(text.utf8)
+        // Keeps the database open during the call.
+        let data = try withExtendedLifetime(airways) {
+            try readBuffer {
+                bytes.withUnsafeBufferPointer { text in
+                    recordJson.withCString {
+                        flightdeck_fpl_read_atc_amendment_json(
+                            session, airways?.handle?.raw, text.baseAddress, text.count, $0, nowUnix
                         )
                     }
                 }
             }
-        }) else {
-            return nil
         }
-        return try? decodeJSON(ParsedAtcAmendment.self, from: data)
+        return try decodeJSON(AtcAmendmentReading.self, from: data)
     }
 
     // MARK: - Private C-ABI Buffer Helpers

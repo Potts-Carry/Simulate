@@ -6,8 +6,9 @@ use flightdeck_map::cifp::{
     splice_procedure_waypoints,
 };
 use flightdeck_map::flight_plan::{
-    FlightPlanAction, FlightPlanState, FlightPlanWaypoint, WaypointAltitudeConstraint,
-    WaypointKind, WaypointTurnDirection, WaypointTurnType, format_icao_route, reduce,
+    AirwayLeg, FlightPlanAction, FlightPlanState, FlightPlanWaypoint, UnreadRouteText,
+    WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection, WaypointTurnType,
+    format_icao_route, reduce,
 };
 
 const SID: u8 = 0;
@@ -136,14 +137,20 @@ fn point(ident: &str) -> FlightPlanWaypoint {
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: None,
     }
 }
 
 /// A point that an airway led to.
-fn on_airway(airway: &str, ident: &str) -> FlightPlanWaypoint {
+fn on_airway(airway: &str, from: &str, ident: &str) -> FlightPlanWaypoint {
     FlightPlanWaypoint {
         point_key: format!("cifp-awy:{airway}:{ident}"),
         airway_or_procedure_tag: airway.to_owned(),
+        airway_leg: Some(AirwayLeg {
+            airway: airway.to_owned(),
+            from: from.to_owned(),
+            to: ident.to_owned(),
+        }),
         ..point(ident)
     }
 }
@@ -217,6 +224,32 @@ fn radar_vectors_lead_from_a_departure_to_the_next_point() {
         followed("KAAA", "BASIC2 ELSE KBBB"),
         ("KAAA CLIMB MID GATE".to_owned(), 0, tag("BASIC2"))
     );
+}
+
+#[test]
+fn a_departure_waits_for_the_point_where_it_ends() {
+    assert_eq!(follow("KAAA", "BASIC2"), None);
+    assert_eq!(follow("KAAA", "RADAR3"), None);
+    assert_eq!(followed("KAAA", "ALLRW1").0, "KAAA TWO END");
+}
+
+#[test]
+fn radar_vectors_lead_to_the_next_point_of_a_complete_route() {
+    for (word, idents_after) in [
+        ("RADAR3", "KAAA WEST KBBB"),
+        ("BASIC2", "KAAA CLIMB MID GATE ELSE KBBB"),
+    ] {
+        let next = if word == "RADAR3" { "WEST" } else { "ELSE" };
+        let route = follow(&format!("KAAA {next} KBBB"), word)
+            .unwrap()
+            .waypoints;
+        assert_eq!(idents(&route), idents_after);
+        let point = route.iter().find(|w| w.ident == next).unwrap();
+        assert_eq!(point.airway_or_procedure_tag, format!("SID {word}"));
+        assert!(point.joins_procedure);
+    }
+    // Nothing on the way to the airport could show the departure.
+    assert_eq!(follow("KAAA KBBB", "RADAR3"), None);
 }
 
 #[test]
@@ -327,6 +360,7 @@ fn a_procedure_takes_its_points_along_and_leaves_those_of_the_route() {
         sequencing_suspended: false,
         active_hold: None,
         parallel_offset_nm: 0.0,
+        unread: UnreadRouteText::default(),
         route_revision: 0,
         body_radius_meters: 6_371_000.0,
     };
@@ -370,7 +404,7 @@ fn a_procedure_of_a_saved_plan_joins_where_the_route_text_says() {
 }
 
 fn text(route: &[FlightPlanWaypoint]) -> String {
-    format_icao_route(route, None, None).route_raw
+    format_icao_route(route, None, None, &UnreadRouteText::default()).route_raw
 }
 
 #[cfg(test)]
@@ -391,17 +425,20 @@ fn star_after(mut route: Vec<FlightPlanWaypoint>) -> Vec<FlightPlanWaypoint> {
 #[test]
 fn procedures_are_written_back_as_they_were_entered() {
     let mut route = follow("KAAA", "BASIC2 WEST").unwrap().waypoints;
-    route.extend([on_airway("V3", "PTW"), on_airway("V3", "EAST")]);
+    route.extend([
+        on_airway("V3", "WEST", "PTW"),
+        on_airway("V3", "PTW", "EAST"),
+    ]);
     assert_eq!(text(&star_after(route)), "BASIC2 WEST V3 EAST ARDEN4");
 
-    let one_leg = vec![point("KAAA"), point("SBJ"), on_airway("V3", "HALFE")];
+    let one_leg = vec![point("KAAA"), point("SBJ"), on_airway("V3", "SBJ", "HALFE")];
     assert_eq!(text(&star_after(one_leg)), "SBJ V3 HALFE ARDEN4");
 
     let two_airways = vec![
         point("KAAA"),
         point("SBJ"),
-        on_airway("V3", "PTW"),
-        on_airway("J8", "MEET"),
+        on_airway("V3", "SBJ", "PTW"),
+        on_airway("J8", "PTW", "MEET"),
     ];
     assert_eq!(text(&star_after(two_airways)), "SBJ V3 PTW J8 MEET ARDEN4");
 
@@ -413,16 +450,16 @@ fn procedures_are_written_back_as_they_were_entered() {
 
 #[test]
 fn a_change_along_an_airway_is_kept() {
-    let mut middle = on_airway("V3", "PTW");
+    let mut middle = on_airway("V3", "SBJ", "PTW");
     middle.speed_level_change = Some("N0150A095".to_owned());
-    let mut rules = on_airway("V3", "MXE");
+    let mut rules = on_airway("V3", "PTW", "MXE");
     rules.route_modifier = Some("VFR".to_owned());
     let route = [
         point("KAAA"),
         point("SBJ"),
         middle,
         rules,
-        on_airway("V3", "EMI"),
+        on_airway("V3", "MXE", "EMI"),
         point("KBBB"),
     ];
     assert_eq!(text(&route), "SBJ V3 PTW/N0150A095 V3 MXE VFR V3 EMI");

@@ -130,9 +130,9 @@ impl fmt::Display for CruisingSpeed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum CruisingLevel {
-    /// Altitude in hundreds of feet (`A001`..=`A179`).
+    /// Altitude in hundreds of feet (`A001`..=`A999`).
     AltitudeHundredsFt(u16),
-    /// Flight Level in hundreds of feet (`F180`..=`F999`).
+    /// Flight level in hundreds of feet (`F001`..=`F999`).
     FlightLevel(u16),
     /// Metric altitude in tens of meters (`M0000`..=`M3048`).
     MetricTens(u16),
@@ -145,8 +145,11 @@ pub enum CruisingLevel {
 }
 
 impl CruisingLevel {
-    /// Parses any valid ICAO Item 15 level string (`F190`, `A090`, `M0230`, `S1230`, `VFR`,
+    /// Parses any valid ICAO Item 15 level string (`F085`, `A090`, `M0230`, `S1230`, `VFR`,
     /// `VFR/012`), or hundreds of feet alone, as in `90` for 9,000 ft.
+    ///
+    /// States put the change from altitudes to flight levels at different heights, so any height is
+    /// read in both. What one state takes is for its [`crate::policy::FilingPolicy`] to say.
     ///
     /// # Errors
     ///
@@ -285,41 +288,40 @@ fn parse_vfr_nnn(rest: &str) -> Result<CruisingLevel, ValidationIssue> {
 }
 
 fn parse_altitude_hundreds(rest: &str) -> Result<CruisingLevel, ValidationIssue> {
-    if rest.len() != 3 || !rest.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(ValidationIssue::error(
+    match hundreds_of_feet(rest) {
+        Some(0) => Err(ValidationIssue::error(
+            ValidationField::CruisingLevel,
+            "altitude_out_of_range",
+            "The altitude must be 100 ft, written A001, or more.",
+        )),
+        Some(val) => Ok(CruisingLevel::AltitudeHundredsFt(val)),
+        None => Err(ValidationIssue::error(
             ValidationField::CruisingLevel,
             "invalid_altitude_level",
             "Altitude level must be 'A' followed by 3 digits (e.g. A090).",
-        ));
+        )),
     }
-    let val = rest.parse::<u16>().unwrap_or(0);
-    if !(1..=179).contains(&val) {
-        return Err(ValidationIssue::error(
-            ValidationField::CruisingLevel,
-            "altitude_out_of_range",
-            "Altitude level must be between A001 (100 ft) and A179 (17,900 ft); use F180+ for higher levels.",
-        ));
-    }
-    Ok(CruisingLevel::AltitudeHundredsFt(val))
 }
 
 fn parse_flight_level(rest: &str) -> Result<CruisingLevel, ValidationIssue> {
-    if rest.len() != 3 || !rest.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(ValidationIssue::error(
+    match hundreds_of_feet(rest) {
+        Some(0) => Err(ValidationIssue::error(
+            ValidationField::CruisingLevel,
+            "flight_level_out_of_range",
+            "The flight level must be F001 or more.",
+        )),
+        Some(val) => Ok(CruisingLevel::FlightLevel(val)),
+        None => Err(ValidationIssue::error(
             ValidationField::CruisingLevel,
             "invalid_flight_level",
             "Flight level must be 'F' followed by 3 digits (e.g. F190).",
-        ));
+        )),
     }
-    let val = rest.parse::<u16>().unwrap_or(0);
-    if !(180..=999).contains(&val) {
-        return Err(ValidationIssue::error(
-            ValidationField::CruisingLevel,
-            "flight_level_out_of_range",
-            "Flight levels start at F180. Below 18,000 ft, write A and hundreds of feet, such as A055.",
-        ));
-    }
-    Ok(CruisingLevel::FlightLevel(val))
+}
+
+fn hundreds_of_feet(digits: &str) -> Option<u16> {
+    let is_written_in_full = digits.len() == 3 && digits.bytes().all(|b| b.is_ascii_digit());
+    is_written_in_full.then(|| digits.parse().ok()).flatten()
 }
 
 fn parse_metric(rest: &str, standard: bool) -> Result<CruisingLevel, ValidationIssue> {

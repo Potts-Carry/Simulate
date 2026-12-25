@@ -226,7 +226,9 @@ impl TouchCockpit {
         mapper.set(sim_input::Control::Roll, 0.0);
         mapper.set(sim_input::Control::Pitch, 0.0);
         mapper.set(sim_input::Control::Yaw, 0.0);
-        flight.update_system_controls(|sys| sys.wheel_brake_norm = 0.0);
+        if !flight.has_systems() {
+            flight.update_system_controls(|sys| sys.wheel_brake_norm = 0.0);
+        }
         flight.take_hands_off();
     }
 

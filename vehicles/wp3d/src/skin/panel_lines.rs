@@ -1,6 +1,6 @@
 //! Lockheed Model 185/285 (P-3 / WP-3D Orion) structural panel breaks in
 //! factory drawing units:
-//! - Fuselage circumferential frame joints (`FS 162..1365`), longitudinal skin
+//! - Fuselage circumferential frame joints (`FS 195..1365`), longitudinal skin
 //!   lap seams, inspection hatches, overwing exits, and port plug cabin door
 //! - Wing spar lines (`0.11c`, `0.15c`, `0.42c`, `0.68c`, `0.78c`), spanwise
 //!   rib/plank breaks, and integral fuel-tank access doors
@@ -12,8 +12,7 @@ use crate::cabin_contract::PORT_ENTRY_DOOR_FS_IN;
 /// Fuselage side panel lines: `[fs_in, wl_in]` (inches).
 pub(crate) const FUSELAGE_SIDE: &[&[[f32; 2]]] = &[
     // Major circumferential structural ring / frame seams.
-    &[[162.0, 92.0], [162.0, 170.0]],
-    &[[195.0, 86.0], [195.0, 194.0]],
+    &[[195.0, 90.0], [195.0, 194.0]],
     &[[245.0, 82.0], [245.0, 215.0]],
     &[[295.0, 82.0], [295.0, 218.0]],
     &[[355.0, 82.0], [355.0, 218.0]],
@@ -34,13 +33,13 @@ pub(crate) const FUSELAGE_SIDE: &[&[[f32; 2]]] = &[
     &[[1365.0, 150.0], [1365.0, 204.5]], // TDR ogive cap seam
     // Longitudinal skin lap joints along fuselage stringer waterlines.
     &[
-        [162.0, 96.0],
+        [182.0, 96.0],
         [880.0, 96.0],
         [1030.0, 109.0],
         [1240.0, 150.0],
     ],
     &[
-        [162.0, 118.0],
+        [174.0, 118.0],
         [880.0, 118.0],
         [1030.0, 127.0],
         [1240.0, 160.0],

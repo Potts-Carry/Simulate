@@ -14,8 +14,9 @@
 #   4. Keeps one world: `sim-bodies` holds the body catalog and the only adapter onto
 #      `world-potential`'s spherical-harmonic synthesis; `sim-geo` (the field traits and
 #      simulator coordinate/origin extensions over `world-core`) stays on `glam` and
-#      `world-core` alone; the orbital tier, the tier bridge and the devices all read the
-#      catalog; and no crate carries a harmonic evaluator of its own.
+#      `world-core` alone; the orbital tier and the tier bridge read the catalog,
+#      the devices read the fields a caller hands them, and no crate carries a harmonic
+#      evaluator of its own.
 #   5. Rejects process/legacy naming (`gate*`, `audit*`, `probe*`, `gmat*`) in test filenames
 #      and public APIs, as well as misleading `HaloSeed` / `target_l2_halo_orbit` aliases.
 set -euo pipefail
@@ -30,7 +31,7 @@ fail() {
 }
 
 # 1 & 2. Inspect cargo metadata and root Cargo.toml via python3
-python3 - <<'PY' || failures=$((failures + 1))
+python3 -X utf8 - <<'PY' || failures=$((failures + 1))
 import json
 import subprocess
 import sys
@@ -161,7 +162,8 @@ if "sim-bodies" in id_by_name:
     for higher in ("sim-orbital", "sim-analysis", "sim-mission", "sim-universe", "sim-devices"):
         if higher in bodies_closure:
             errors.append(f"`sim-bodies` must not depend on `{higher}`")
-    for reader in ("sim-orbital", "sim-universe", "sim-devices"):
+    # sim-devices reads the field a caller hands it through sim-geo's traits and names no body.
+    for reader in ("sim-orbital", "sim-universe"):
         if reader in id_by_name and "sim-bodies" not in runtime_closure(reader):
             errors.append(f"`{reader}` must read bodies from `sim-bodies`")
 else:
@@ -379,26 +381,33 @@ do
     fi
 done
 
+# files_matching <pattern> <find arguments...>: the files with a line that matches.
+# One grep reads them all. Starting one for each file takes minutes on Windows.
+files_matching() {
+    local pattern="$1"
+    shift
+    find "$@" -print0 | xargs -0 grep -lE "$pattern" | sort
+}
+# The loops below would not notice if xargs did not start.
+xargs true </dev/null || fail "xargs does not start; on Windows, a very long PATH can cause that"
+
 # 4. One harmonic synthesis. A recurrence over Legendre functions or solid harmonics
 #    outside world-potential is a second gravity or magnetic model waiting to disagree
 #    with the first, and a production call to the World Magnetic Model from a simulated
 #    device is a second truth field.
 while IFS= read -r src_file; do
-    if grep -nE 'fn[[:space:]]+[a-z0-9_]*(spherical_harmonic|solid_harmonic|legendre|normalized_vw|cunningham)[a-z0-9_]*[[:space:]]*[(<]' "$src_file" >/dev/null; then
-        fail "$src_file: harmonic synthesis belongs to world-potential, reached through sim-bodies"
-    fi
-done < <(find crates adapters apps vehicles -name '*.rs' -type f \
-    -not -name 'tests.rs' -not -path '*/tests/*' | sort)
+    fail "$src_file: harmonic synthesis belongs to world-potential, reached through sim-bodies"
+done < <(files_matching 'fn[[:space:]]+[a-z0-9_]*(spherical_harmonic|solid_harmonic|legendre|normalized_vw|cunningham)[a-z0-9_]*[[:space:]]*[(<]' \
+    crates adapters apps vehicles -name '*.rs' -type f -not -name 'tests.rs' -not -path '*/tests/*')
 while IFS= read -r src_file; do
-    if grep -nE 'world_geomag|world_potential' "$src_file" >/dev/null; then
-        fail "$src_file: simulated fields come from sim-bodies, not a model crate directly"
-    fi
-done < <(find crates/sim-devices crates/sim-orbital crates/sim-universe crates/sim-core \
-    -path '*/src/*' -name '*.rs' -type f -not -name 'tests.rs' -not -path '*/tests/*' | sort)
+    fail "$src_file: simulated fields come from sim-bodies, not a model crate directly"
+done < <(files_matching 'world_geomag|world_potential' \
+    crates/sim-devices crates/sim-orbital crates/sim-universe crates/sim-core \
+    -path '*/src/*' -name '*.rs' -type f -not -name 'tests.rs' -not -path '*/tests/*')
 
 # 5. Domain naming hygiene on test filenames and public APIs
 while IFS= read -r test_file; do
-    base="$(basename "$test_file")"
+    base="${test_file##*/}"
     case "$base" in
         gate* | audit* | probe* | gmat*)
             fail "$test_file: use domain-specific test filename instead of process/legacy prefix ($base)"
@@ -407,10 +416,9 @@ while IFS= read -r test_file; do
 done < <(find crates adapters vehicles apps -path '*/tests/*.rs' -type f | sort)
 
 while IFS= read -r src_file; do
-    if grep -nE 'pub[[:space:]]+(fn|struct|enum|trait|type)[[:space:]]+[A-Za-z0-9_]*(Gmat|gmat|HaloSeed|target_l2_halo_orbit)' "$src_file" >/dev/null; then
-        fail "$src_file: forbidden legacy/misleading public symbol name (Gmat / HaloSeed / target_l2_halo_orbit)"
-    fi
-done < <(find crates adapters vehicles -name '*.rs' -type f | sort)
+    fail "$src_file: forbidden legacy/misleading public symbol name (Gmat / HaloSeed / target_l2_halo_orbit)"
+done < <(files_matching 'pub[[:space:]]+(fn|struct|enum|trait|type)[[:space:]]+[A-Za-z0-9_]*(Gmat|gmat|HaloSeed|target_l2_halo_orbit)' \
+    crates adapters vehicles -name '*.rs' -type f)
 
 # 6. GPU texture readback / COPY_SRC / map_async allowlist (display-only pixel leakage guard)
 allowed_readback_paths=(
@@ -425,20 +433,19 @@ allowed_readback_paths=(
     "apps/simulate-app/src/gallery.rs"
 )
 while IFS= read -r src_file; do
-    if grep -nE 'copy_texture_to_buffer|TextureUsages::COPY_SRC|\.map_async\(' "$src_file" >/dev/null; then
-        allowed=0
-        for ok_path in "${allowed_readback_paths[@]}"; do
-            if [ "$src_file" = "$ok_path" ]; then
-                allowed=1
-                break
-            fi
-        done
-        if [ "$allowed" -eq 0 ]; then
-            fail "$src_file: unaudited GPU readback/COPY_SRC/map_async usage (display-only boundary)"
+    allowed=0
+    for ok_path in "${allowed_readback_paths[@]}"; do
+        if [ "$src_file" = "$ok_path" ]; then
+            allowed=1
+            break
         fi
+    done
+    if [ "$allowed" -eq 0 ]; then
+        fail "$src_file: unaudited GPU readback/COPY_SRC/map_async usage (display-only boundary)"
     fi
-done < <(find crates adapters apps vehicles flightdeck -path '*/src/*.rs' -type f \
-    -not -name 'tests.rs' -not -name '*_tests.rs' -not -path '*/tests/*' | sort)
+done < <(files_matching 'copy_texture_to_buffer|TextureUsages::COPY_SRC|\.map_async\(' \
+    crates adapters apps vehicles flightdeck -path '*/src/*.rs' -type f \
+    -not -name 'tests.rs' -not -name '*_tests.rs' -not -path '*/tests/*')
 
 if [ "$failures" -gt 0 ]; then
     echo "check-architecture: $failures violation(s)" >&2

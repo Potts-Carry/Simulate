@@ -18,48 +18,69 @@ set -euo pipefail
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 
-forbidden=("jsbsim:__" "nyx-space:premium")
-failures=0
+python3 -X utf8 -I - <<'PY'
+import json
+import subprocess
+import sys
+
+# Crate -> prefix of the features that it must never be built with.
+FORBIDDEN = {"jsbsim": "__", "nyx-space": "premium"}
+
+
+def output(*command):
+    return subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout
+
+
+def cargo_metadata(*args):
+    return json.loads(output("cargo", "metadata", "--format-version", "1", *args))
+
+
+def asks_for(package, crate, prefix):
+    """Whether a manifest asks for such a feature, directly or through one of its own features."""
+    direct = any(
+        feature.startswith(prefix)
+        for dependency in package["dependencies"]
+        if dependency["name"] == crate
+        for feature in dependency["features"]
+    )
+    return direct or any(
+        value.startswith((f"{crate}/{prefix}", f"{crate}?/{prefix}"))
+        for values in package["features"].values()
+        for value in values
+    )
+
 
 # Every feature of every workspace member except the forbidden crates.
-own_features="$(cargo metadata --format-version 1 --no-deps | jq -r --arg skip "${forbidden[*]}" '
-    ($skip | split(" ") | map(split(":")[0])) as $s
-    | .workspace_members as $m
-    | .packages[]
-    | select((.id as $id | $m | index($id)) and ((.name as $n | $s | index($n)) | not))
-    | .name as $n | .features | keys[] | "\($n)/\(.)"' | paste -sd, -)"
+workspace = cargo_metadata("--no-deps")
+own_features = [
+    f"{package['name']}/{feature}"
+    for package in workspace["packages"]
+    if package["id"] in workspace["workspace_members"] and package["name"] not in FORBIDDEN
+    for feature in package["features"]
+]
+switch_on = ["--features", ",".join(own_features)] if own_features else []
+host = next(line for line in output("rustc", "-vV").splitlines() if line.startswith("host: "))
 
-for target in host wasm32-unknown-unknown; do
-    if [ "$target" = host ]; then
-        platform="$(rustc -vV | sed -n 's/^host: //p')"
-    else
-        platform="$target"
-    fi
-    metadata="$(cargo metadata --format-version 1 ${own_features:+--features "$own_features"} --filter-platform "$platform")"
-    for entry in "${forbidden[@]}"; do
-        crate="${entry%%:*}"
-        prefix="${entry#*:}"
-        resolved="$(jq -r --arg c "$crate" --arg f "$prefix" '
-            .packages as $p
-            | .resolve.nodes[]
-            | select(.id as $id | $p[] | select(.id == $id and .name == $c))
-            | .features[]
-            | select(startswith($f))' <<< "$metadata" | sort -u | paste -sd, -)"
-        [ -z "$resolved" ] && continue
-        # Name each package whose manifest asks for such a feature, directly
-        # or through one of its own features.
-        culprits="$(jq -r --arg c "$crate" --arg f "$prefix" '
-            .packages[]
-            | select(
-                any(.dependencies[]; .name == $c and any(.features[]; startswith($f)))
-                or any(.features[]?[]; startswith($c + "/" + $f) or startswith($c + "?/" + $f)))
-            | .name' <<< "$metadata" | sort -u | paste -sd, -)"
-        echo "check-dependency-features: $crate is built with $resolved on $platform, enabled by: ${culprits:-unknown}" >&2
-        failures=$((failures + 1))
-    done
-done
+failures = []
+for platform in (host.removeprefix("host: "), "wasm32-unknown-unknown"):
+    metadata = cargo_metadata(*switch_on, "--filter-platform", platform)
+    names = {package["id"]: package["name"] for package in metadata["packages"]}
+    for crate, prefix in FORBIDDEN.items():
+        resolved = {
+            feature
+            for node in metadata["resolve"]["nodes"]
+            if names.get(node["id"]) == crate
+            for feature in node["features"]
+            if feature.startswith(prefix)
+        }
+        if resolved:
+            # Name each package that asks for such a feature.
+            culprits = {p["name"] for p in metadata["packages"] if asks_for(p, crate, prefix)}
+            failures.append(f"{crate} is built with {','.join(sorted(resolved))} on {platform}, "
+                            f"enabled by: {','.join(sorted(culprits)) or 'unknown'}")
 
-if [ "$failures" -gt 0 ]; then
-    exit 1
-fi
+for failure in failures:
+    print(f"check-dependency-features: {failure}", file=sys.stderr)
+sys.exit(1 if failures else 0)
+PY
 echo "check-dependency-features: ok"
