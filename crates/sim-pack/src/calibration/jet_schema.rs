@@ -87,7 +87,9 @@ pub struct DescentBenchmark {
     /// Normalized speed-brake deployment `[0.0, 1.0]`.
     #[serde(default)]
     pub speed_brake_norm: f64,
-    /// Target sink rate (`ft/min`, positive downward).
+    /// Target sink rate (`ft/min`, positive downward). For turbines this is the
+    /// steady true-height (geometric) sink rate on the `(descent_kcas, descent_mach)`
+    /// schedule (`(-dH_e/dt) / (1 + (V/g) dV/dh)`).
     pub target_fpm: f64,
     /// When `true`, grades `sim_fpm >= target_fpm - tol` instead of two-sided.
     #[serde(default)]
@@ -106,6 +108,26 @@ const fn default_screen_ft() -> f64 {
     50.0
 }
 
+fn opt_in(val: Option<f64>, lo: f64, hi: f64) -> bool {
+    val.is_none_or(|v| v.is_finite() && (lo..=hi).contains(&v))
+}
+
+fn opt_pos(val: Option<f64>) -> bool {
+    val.is_none_or(|v| v.is_finite() && v > 0.0)
+}
+
+fn opt_mach(val: Option<f64>) -> bool {
+    val.is_none_or(|v| v.is_finite() && v > 0.0 && v < 1.0)
+}
+
+fn opt_n1(val: Option<f64>) -> bool {
+    val.is_none_or(|v| v.is_finite() && v > 0.0 && v <= 120.0)
+}
+
+fn valid_isa_dev(isa_dev_c: f64) -> bool {
+    isa_dev_c.is_finite() && (-100.0..=100.0).contains(&isa_dev_c)
+}
+
 /// Validates the jet-specific benchmark sections.
 pub(super) fn validate_jet_points(
     static_thrust: Option<&StaticThrustBenchmark>,
@@ -113,17 +135,30 @@ pub(super) fn validate_jet_points(
     descents: &[DescentBenchmark],
 ) -> Result<(), PackError> {
     if let Some(st) = static_thrust
-        && (!st.min_thrust_lbf.is_finite()
+        && (!st.pressure_alt_ft.is_finite()
+            || !valid_isa_dev(st.isa_dev_c)
+            || !st.min_thrust_lbf.is_finite()
             || !st.max_thrust_lbf.is_finite()
             || st.min_thrust_lbf <= 0.0
             || st.max_thrust_lbf < st.min_thrust_lbf
-            || !(0.0..=1.0).contains(&st.throttle_norm))
+            || !(0.0..=1.0).contains(&st.throttle_norm)
+            || !opt_n1(st.min_n1_pct)
+            || !opt_n1(st.max_n1_pct)
+            || match (st.min_n1_pct, st.max_n1_pct) {
+                (Some(lo), Some(hi)) => hi < lo,
+                _ => false,
+            })
     {
-        return Err(invalid("static_thrust bounds or throttle are invalid"));
+        return Err(invalid(
+            "static_thrust altitude, ISA dev, bounds, throttle, or N1 limits are invalid",
+        ));
     }
     for l in landings {
-        if !l.gross_mass_kg.is_finite()
+        if !l.pressure_alt_ft.is_finite()
+            || !valid_isa_dev(l.isa_dev_c)
+            || !l.gross_mass_kg.is_finite()
             || l.gross_mass_kg <= 0.0
+            || !(0.0..=1.0).contains(&l.flap_norm)
             || !l.vref_kcas.is_finite()
             || l.vref_kcas <= 0.0
             || !l.screen_ft.is_finite()
@@ -132,21 +167,93 @@ pub(super) fn validate_jet_points(
             || l.target_total_ft <= 0.0
             || !l.brake_delay_s.is_finite()
             || l.brake_delay_s < 0.0
+            || !l.cg_fs_in.is_none_or(f64::is_finite)
         {
             return Err(invalid("landing benchmark has invalid parameters"));
         }
     }
     for d in descents {
-        if !d.gross_mass_kg.is_finite()
+        if !d.pressure_alt_ft.is_finite()
+            || !valid_isa_dev(d.isa_dev_c)
+            || !d.gross_mass_kg.is_finite()
             || d.gross_mass_kg <= 0.0
             || !d.descent_kcas.is_finite()
             || d.descent_kcas <= 0.0
+            || !opt_mach(d.descent_mach)
             || !d.target_fpm.is_finite()
             || d.target_fpm <= 0.0
             || !(0.0..=1.0).contains(&d.throttle_norm)
             || !(0.0..=1.0).contains(&d.speed_brake_norm)
         {
             return Err(invalid("descent benchmark has invalid parameters"));
+        }
+    }
+    Ok(())
+}
+
+/// Validates extended fields on tolerances, climb, cruise, and takeoff benchmarks.
+pub(super) fn validate_extended_points(
+    tol: &crate::calibration::schema::CalibrationTolerances,
+    climbs: &[crate::calibration::schema::ClimbBenchmark],
+    cruises: &[crate::calibration::schema::CruiseBenchmark],
+    takeoffs: &[crate::calibration::schema::TakeoffBenchmark],
+) -> Result<(), PackError> {
+    if !tol.takeoff_pct.is_finite()
+        || tol.takeoff_pct <= 0.0
+        || !opt_pos(tol.cruise_pph)
+        || !opt_pos(tol.landing_pct)
+        || !opt_pos(tol.descent_fpm)
+    {
+        return Err(invalid("extended tolerances must be finite and > 0"));
+    }
+    for c in climbs {
+        if !opt_mach(c.climb_mach)
+            || !opt_in(c.throttle_norm, 0.0, 1.0)
+            || !opt_n1(c.target_n1_pct)
+            || !(0.0..=1.0).contains(&c.flap_norm)
+            || !valid_isa_dev(c.isa_dev_c)
+            || !c.target_gradient_pct.is_none_or(f64::is_finite)
+            || !opt_pos(c.target_map_inhg)
+        {
+            return Err(invalid("climb benchmark has invalid extended parameters"));
+        }
+    }
+    for cr in cruises {
+        if !opt_in(cr.fixed_throttle, 0.0, 1.0)
+            || !opt_mach(cr.target_mach)
+            || !opt_pos(cr.max_kcas)
+            || !opt_n1(cr.target_n1_pct)
+            || !opt_pos(cr.target_pph)
+            || !valid_isa_dev(cr.isa_dev_c)
+            || !opt_pos(cr.target_rpm)
+            || !opt_pos(cr.target_pct_bhp)
+            || !opt_pos(cr.target_gph)
+            || !opt_pos(cr.target_map_inhg)
+        {
+            return Err(invalid("cruise benchmark has invalid extended parameters"));
+        }
+    }
+    for t in takeoffs {
+        if !t.pressure_alt_ft.is_finite()
+            || !t.gross_mass_kg.is_finite()
+            || t.gross_mass_kg <= 0.0
+            || !(0.0..=1.0).contains(&t.flap_norm)
+            || !t.lift_off_kcas.is_finite()
+            || t.lift_off_kcas <= 0.0
+            || !t.obstacle_kcas.is_finite()
+            || t.obstacle_kcas <= 0.0
+            || !t.target_ground_roll_ft.is_finite()
+            || t.target_ground_roll_ft <= 0.0
+            || !t.target_total_50ft_ft.is_finite()
+            || t.target_total_50ft_ft <= 0.0
+            || !t.screen_ft.is_finite()
+            || t.screen_ft <= 0.0
+            || !valid_isa_dev(t.isa_dev_c)
+            || !opt_in(t.throttle_norm, 0.0, 1.0)
+            || !opt_pos(t.engines_inoperative_after_kcas)
+            || !t.cg_fs_in.is_none_or(f64::is_finite)
+        {
+            return Err(invalid("takeoff benchmark has invalid parameters"));
         }
     }
     Ok(())

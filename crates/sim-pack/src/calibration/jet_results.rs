@@ -50,7 +50,9 @@ pub struct DescentResult {
     pub sim_kcas: f64,
     /// Settled Mach number.
     pub sim_mach: f64,
-    /// Simulated sink rate (`ft/min`, positive downward).
+    /// Simulated sink rate (`ft/min`, positive downward). True-height (geometric)
+    /// sink rate along the `(descent_kcas, descent_mach)` schedule for turbines;
+    /// uncorrected energy-height rate for propeller aircraft.
     pub sim_fpm: f64,
     /// Target sink rate (`ft/min`, positive downward).
     pub target_fpm: f64,

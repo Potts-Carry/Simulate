@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::PackError;
 use crate::calibration::CALIBRATION_SUITE_ASSET;
 use crate::calibration::jet_schema::{
-    DescentBenchmark, LandingBenchmark, StaticThrustBenchmark, validate_jet_points,
+    DescentBenchmark, LandingBenchmark, StaticThrustBenchmark, validate_extended_points,
+    validate_jet_points,
 };
 
 /// Tail-specific airframe, powerplant, avionics, and weight-and-balance metadata
@@ -161,7 +162,10 @@ pub struct ClimbBenchmark {
     pub target_kias: f64,
     /// Whether mixture is leaned to POH best-power (`true` above `3,000 ft` or throughout).
     pub lean_best_power: bool,
-    /// Published POH rate of climb (`ft/min`).
+    /// Published POH rate of climb (`ft/min`). For turbines this is the steady
+    /// true-height (geometric) rate of climb on the `(climb_kcas, climb_mach)`
+    /// schedule (`(dH_e/dt) / (1 + (V/g) dV/dh)`). For propeller aircraft it
+    /// remains the uncorrected energy-height rate (`dH_e/dt`).
     pub target_fpm: f64,
     /// Manifold pressure the test held (`inHg`), for boosted engines whose climb
     /// power is a regulated manifold pressure rather than full throttle.
@@ -189,6 +193,9 @@ pub struct ClimbBenchmark {
     #[serde(default)]
     pub isa_dev_c: f64,
     /// Optional target climb gradient (`%`); graded instead of `target_fpm` when set.
+    /// Defined as `100 * (dh/dt) / V_true` using true (geometric) height, not
+    /// pressure height (on a day `+15 °C` above ISA, true height exceeds pressure
+    /// height by about `5%`).
     #[serde(default)]
     pub target_gradient_pct: Option<f64>,
 }
@@ -385,6 +392,7 @@ impl CalibrationSuite {
                 || s.gross_mass_kg <= 0.0
                 || !s.bank_deg.is_finite()
                 || !(0.0..75.0).contains(&s.bank_deg)
+                || !(0.0..=1.0).contains(&s.flap_norm)
                 || !s.target_kcas.is_finite()
                 || s.target_kcas <= 0.0
             {
@@ -434,6 +442,12 @@ impl CalibrationSuite {
                 return Err(invalid("empirical flight segment has invalid parameters"));
             }
         }
+        validate_extended_points(
+            &self.tolerances,
+            &self.climb_points,
+            &self.cruise_points,
+            &self.takeoff_points,
+        )?;
         validate_jet_points(
             self.static_thrust.as_ref(),
             &self.landing_points,

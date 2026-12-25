@@ -71,13 +71,16 @@ pub struct ClimbResult {
     pub sim_kcas: f64,
     /// Settled propeller speed (`RPM`, `0.0` on direct-drive non-propeller models).
     pub sim_rpm: f64,
-    /// Simulated steady rate of climb (`ft/min`).
+    /// Simulated steady rate of climb (`ft/min`). True-height rate along the
+    /// `(climb_kcas, climb_mach)` schedule for turbines; uncorrected energy-height
+    /// rate for propeller aircraft.
     pub sim_fpm: f64,
     /// Target POH rate of climb (`ft/min`).
     pub target_fpm: f64,
     /// Residual `sim_fpm - target_fpm` (`ft/min`).
     pub residual_fpm: f64,
-    /// Simulated climb gradient (`%`).
+    /// Simulated climb gradient (`%`), `100 * sim_fpm / V_true`, using true
+    /// (geometric) height rather than pressure height (~`5%` larger on ISA+15).
     pub sim_gradient_pct: f64,
     /// Target climb gradient (`%`), when graded on gradient.
     pub target_gradient_pct: Option<f64>,
