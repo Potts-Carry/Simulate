@@ -157,8 +157,8 @@ struct UnreadRoutePartsTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         _ = ctrl.planRoute(["KEWR", "SBJ", "KDOV"])
         let before = ctrl.flightPlanWaypoints
-        let said = ctrl.planRoute(["NEVER", "HEARD"])
-        #expect(said.contains("has not changed") && said.contains("NEVER, HEARD"))
+        let said = ctrl.planRoute(["XYZZY", "QXZJK"])
+        #expect(said.contains("has not changed") && said.contains("XYZZY, QXZJK"))
         #expect(ctrl.flightPlanWaypoints == before)
     }
 
