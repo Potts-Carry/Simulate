@@ -4,7 +4,8 @@
 use sim_core::{EngineStartMode, KinematicModel, VehicleState};
 use sim_geo::{Geodetic, UtcTime};
 use sim_pack::{
-    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, builtin_wp3d_package,
+    builtin_c172p_package, builtin_c172s_package, builtin_longitude_package, builtin_p38g_package,
+    builtin_wp3d_package,
 };
 
 use super::autopilot_c172::AutopilotC172;
@@ -12,6 +13,7 @@ use super::aviate_rigs::{
     build_aviate_fixed_wing, build_aviate_x500, build_aviate_x500_with_ground,
 };
 use super::jsbsim::{build_jsbsim_parked, build_jsbsim_plant};
+use super::longitude;
 use super::{
     FBW_GROUND_FALLBACK_AGL_M, FreeFlightPlant, FreeFlightVehicle, KINEMATIC_PARKED_HEIGHT_M,
     P38G_STATIC_PITCH_RAD, PageFeed, WP3D_STATIC_PITCH_RAD, X500_AIRBORNE_HOVER_AGL_M,
@@ -91,6 +93,16 @@ impl FreeFlightPlant {
             FreeFlightVehicle::JsbsimWp3d => {
                 let pkg = builtin_wp3d_package().map_err(sim_scenario::ScenarioError::from)?;
                 build_jsbsim_plant(&pkg, spawn, heading_rad, 115.0, field_elev_m)
+            }
+            FreeFlightVehicle::JsbsimLongitude => {
+                let pkg = builtin_longitude_package().map_err(sim_scenario::ScenarioError::from)?;
+                build_jsbsim_plant(
+                    &pkg,
+                    spawn,
+                    heading_rad,
+                    longitude::SPAWN_SPEED_M_S,
+                    field_elev_m,
+                )
             }
             FreeFlightVehicle::AviateX500Direct => {
                 let hover_spawn = Geodetic {
@@ -182,6 +194,11 @@ impl FreeFlightPlant {
             }
             FreeFlightVehicle::JsbsimP38g | FreeFlightVehicle::JsbsimWp3d => {
                 spawn_parked_warbird_or_orion(vehicle, spawn, heading_rad, engine)
+            }
+            FreeFlightVehicle::JsbsimLongitude => {
+                let pkg = builtin_longitude_package().map_err(sim_scenario::ScenarioError::from)?;
+                let up = longitude::GEAR_HEIGHT_M;
+                build_jsbsim_parked(&pkg, spawn, heading_rad, engine, up, 0.0)
             }
             FreeFlightVehicle::AviateX500Direct => {
                 let mut at = spawn;

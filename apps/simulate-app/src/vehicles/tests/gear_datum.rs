@@ -304,3 +304,69 @@ fn wp3d_parked_height_matches_loaded_cg() {
         "WP-3D settled at {settled:.2} deg, drawn {drawn:.2}"
     );
 }
+
+/// The middle of the box around the part at `path`, in model metres, and its lowest point.
+fn part_box(asset: &UsdAircraftAsset, path: &str) -> (Vec3, f32) {
+    let part = asset
+        .parts()
+        .iter()
+        .find(|part| part.prim_path == path)
+        .unwrap_or_else(|| panic!("no part {path}"));
+    let rest = part.rest_to_aircraft.as_mat4();
+    let (low, high) = part.vertices.iter().fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(low, high), v| {
+            let p = rest.transform_point3(Vec3::from_array(v.position));
+            (low.min(p), high.max(p))
+        },
+    );
+    ((low + high) * 0.5, low.z)
+}
+
+/// The Longitude settles level at its declared height, with the tyres it draws on the
+/// ground and its captain's eye at the flight model's.
+#[test]
+fn the_longitude_stands_on_its_drawn_tyres() {
+    let asset = crate::vehicles::longitude::longitude_shared().unwrap();
+    let fdm = include_str!("../../../../../vehicles/longitude/fdm/longitude.xml");
+    let vehicle = FreeFlightVehicle::JsbsimLongitude;
+    let visual = crate::map_rig::aircraft::ownship_visual(None, Some(vehicle));
+    let origin = crate::vehicles::ModelOrigins::default()
+        .origin_in(visual)
+        .unwrap();
+    let world = WorldSurfaceHandle::new();
+    let mut parked = Geodetic::from_degrees(40.5244, -74.5984, 30.0);
+    parked.height_m = world.ellipsoidal_ground_m(&parked).unwrap();
+    let mut plant = FreeFlightPlant::new_on_ground(vehicle, parked, 0.0, true, test_utc()).unwrap();
+    for _ in 0..((6.0 / plant.period().as_seconds()) as usize) {
+        plant.step(ControlInputs::default(), &world).unwrap();
+    }
+    let state = plant.state();
+    let at = sim_geo::ecef_to_geodetic(state.position_ecef);
+    let up = sim_geo::LocalFrame::at(&at).up();
+    let pitch = (state.attitude * DVec3::X).dot(up).asin().to_degrees();
+    assert!(pitch.abs() < 0.3, "stands at {pitch:.2} deg");
+    let height = at.height_m - parked.height_m;
+    let declared = crate::vehicles::longitude::GEAR_HEIGHT_M;
+    assert!((height - declared).abs() < 0.03, "{height:.3} m up");
+    let compression = plant.articulation(0.0).gear_compression_m;
+    for ((leg, _), (tyres, squeeze)) in LEGS.iter().zip(
+        ["NoseTyres", "LeftTyres", "RightTyres"]
+            .into_iter()
+            .zip(compression),
+    ) {
+        let (middle, low) = part_box(&asset, &format!("/Longitude/Gear/{tyres}"));
+        let drawn = origin
+            + DVec3::new(-f64::from(middle.y), f64::from(middle.x), f64::from(low))
+                / METRES_PER_INCH;
+        let ground = bogey_in(fdm, leg) + DVec3::Z * squeeze / METRES_PER_INCH;
+        let off = (drawn - ground) * METRES_PER_INCH;
+        assert!(off.length() < 0.03, "{leg} tyre off its contact by {off} m");
+    }
+    let eye = crate::vehicles::longitude::eye_frd_m();
+    let eye_in = origin + DVec3::new(-eye.x, eye.y, -eye.z) / METRES_PER_INCH;
+    assert!(
+        fdm.contains(&format!("<x> {:.2} </x>", eye_in.x)),
+        "eye at {eye_in} in"
+    );
+}

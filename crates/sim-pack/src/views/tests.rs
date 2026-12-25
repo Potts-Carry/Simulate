@@ -59,6 +59,7 @@ fn every_builtin_view_resolves_to_a_usable_camera() {
         crate::builtin_c172p_package().unwrap(),
         builtin_p38g_package().unwrap(),
         builtin_wp3d_package().unwrap(),
+        crate::builtin_longitude_package().unwrap(),
     ] {
         for spec in package.camera_view_set().virtual_cameras(P38_EYE_FRD_M) {
             let (pose, intrinsics) = spec.pose_and_intrinsics(&parked(), DVec3::ZERO).unwrap();
