@@ -3,7 +3,7 @@
 
 use std::error::Error;
 
-use glam::{DMat4, Vec3};
+use glam::{DMat4, DVec3, Vec3};
 use sim_core::{
     AirframeArticulation, Block, ControlInputs, EngineStartMode, JSBSIM_DEFAULT_PERIOD,
     JsbsimFdmBlock, JsbsimFdmConfig, KinematicInput, SystemControls,
@@ -61,6 +61,39 @@ fn both_propellers_are_drawn_at_every_speed() -> Checked {
                 .count();
             assert_eq!(drawn, 1, "{side} at {rpm} rpm");
         }
+    }
+    Ok(())
+}
+
+/// Both engines turn clockwise seen from the cockpit, so the solid blade that points to
+/// starboard goes down as the shaft phase grows.
+#[test]
+fn both_propellers_turn_clockwise_from_the_cockpit() -> Checked {
+    const STEP_RAD: f64 = 0.2;
+    let asset = exterior(&builtin_g4m1_package()?)?;
+    let pose = |phase_rad: f64, side: &str| {
+        let mut state = AirframeArticulation {
+            propeller_rpm: 200.0,
+            propeller_sense: 1.0,
+            propeller_phase_rad: phase_rad,
+            ..AirframeArticulation::default()
+        };
+        state.propeller_right.rpm = 200.0;
+        state.propeller_right.sense = 1.0;
+        state.propeller_right.phase_rad = phase_rad;
+        asset
+            .evaluate_draws(&state, SlotCameraRole::External)
+            .iter()
+            .filter_map(|draw| Some((asset.parts().get(draw.part_index)?, draw)))
+            .find(|(p, _)| p.role == PartRole::PropellerBlades && p.prim_path.contains(side))
+            .map(|(_, draw)| draw.part_to_aircraft)
+    };
+    for side in ["/PropLeft/", "/PropRight/"] {
+        let before = pose(0.0, side).ok_or("no blades")?;
+        let after = pose(STEP_RAD, side).ok_or("no blades")?;
+        let starboard = (after * before.inverse()).transform_vector3(DVec3::X);
+        let turned = (-starboard.z).atan2(starboard.x);
+        assert!((turned - STEP_RAD).abs() < 1e-3, "{side} turned {turned}");
     }
     Ok(())
 }
