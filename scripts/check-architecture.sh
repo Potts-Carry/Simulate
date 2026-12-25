@@ -14,8 +14,9 @@
 #   4. Keeps one world: `sim-bodies` holds the body catalog and the only adapter onto
 #      `world-potential`'s spherical-harmonic synthesis; `sim-geo` (the field traits and
 #      simulator coordinate/origin extensions over `world-core`) stays on `glam` and
-#      `world-core` alone; the orbital tier, the tier bridge and the devices all read the
-#      catalog; and no crate carries a harmonic evaluator of its own.
+#      `world-core` alone; the orbital tier and the tier bridge read the catalog,
+#      the devices read the fields a caller hands them, and no crate carries a harmonic
+#      evaluator of its own.
 #   5. Rejects process/legacy naming (`gate*`, `audit*`, `probe*`, `gmat*`) in test filenames
 #      and public APIs, as well as misleading `HaloSeed` / `target_l2_halo_orbit` aliases.
 set -euo pipefail
@@ -161,7 +162,8 @@ if "sim-bodies" in id_by_name:
     for higher in ("sim-orbital", "sim-analysis", "sim-mission", "sim-universe", "sim-devices"):
         if higher in bodies_closure:
             errors.append(f"`sim-bodies` must not depend on `{higher}`")
-    for reader in ("sim-orbital", "sim-universe", "sim-devices"):
+    # sim-devices reads the field a caller hands it through sim-geo's traits and names no body.
+    for reader in ("sim-orbital", "sim-universe"):
         if reader in id_by_name and "sim-bodies" not in runtime_closure(reader):
             errors.append(f"`{reader}` must read bodies from `sim-bodies`")
 else:
