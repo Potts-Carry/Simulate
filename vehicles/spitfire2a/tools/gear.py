@@ -69,7 +69,7 @@ def wheel(part, hub, axle):
     lathe(part, add(hub, axle, -0.07), add(hub, axle, 0.07), [(0.0, 0.128), (0.012, 0.146), (0.128, 0.146), (0.13, 0.134), (0.105, 0.124), (0.10, 0.055), (0.13, 0.050), (0.135, 0.03)], 40)
     side = unit(cross(axle, (0, 0, 1)))
     up = cross(side, axle)
-    outline = [(0.056, 0.0), (0.068, 0.012), (0.082, 0.021), (0.096, 0.024), (0.107, 0.019), (0.111, 0.010), (0.106, 0.0)]
+    outline = [(0.056, 0.0), (0.069, 0.014), (0.084, 0.025), (0.099, 0.031), (0.112, 0.028), (0.120, 0.016), (0.114, 0.0)]
     outline += [(r, -w) for r, w in outline[-2:0:-1]]
     for k in range(5):
         a = 2 * math.pi * k / 5
@@ -122,7 +122,7 @@ def main_gear(side):
     for f, g, mesh in ((0.58, 0.76, leg), (0.94, 0.76, oleo)):  # torque links ahead of the leg, seen in i07 and m18
         for o in (-0.016, 0.016):
             tube(mesh, at(f, 0.042, o), at(g, 0.105, o * 0.4), 0.007, count=8)
-    tyre, disc = make("Tyre", "Rubber"), make("Wheel", "Metal")
+    tyre, disc = make("Tyre", "Rubber"), make("Wheel", "Disc")
     torus(tyre, hub, AXLE, TYRE, TYRE_WIDTH / 2, 0.145)
     wheel(disc, hub, AXLE)
     cover(make("Cover", "SkinLower"), lambda p: turn(p, pivot, axis, -angle))
