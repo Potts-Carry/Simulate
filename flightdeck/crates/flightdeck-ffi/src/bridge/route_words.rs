@@ -3,7 +3,8 @@
 use core::ffi::c_char;
 
 use flightdeck_map::flight_plan::{
-    RouteTextSource, describe_unresolved_words, read_route_words, split_route_words,
+    RouteTextSource, describe_unresolved_words, edit_route_field, read_route_words,
+    route_field_text, split_route_words,
 };
 use flightdeck_map::navdata::search::describe_missing_station;
 
@@ -51,6 +52,44 @@ pub unsafe extern "C" fn flightdeck_read_route_words_json(
     // SAFETY: Same contract as this function.
     match unsafe { read_json::<Vec<String>>(words_json, "words_json") } {
         Ok(words) => json_ok(&read_route_words(&words, source)),
+        Err(reply) => reply,
+    }
+}
+
+/// Reads an edit of a route field that put `inserted_utf8` into it and made it `text_utf8`, as JSON
+/// `{ finished, open }`: the words to read into the route now, and the text that stays.
+///
+/// # Safety
+///
+/// `text_utf8` and `inserted_utf8` must be null or valid NUL-terminated UTF-8 C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_edit_route_field_json(
+    text_utf8: *const c_char,
+    inserted_utf8: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    let text = unsafe { read_str(text_utf8) }.unwrap_or("");
+    // SAFETY: Same contract as this function.
+    let inserted = unsafe { read_str(inserted_utf8) }.unwrap_or("");
+    json_ok(&edit_route_field(text, inserted))
+}
+
+/// The text of a route field after its finished words were read: the unread words, a JSON array, and
+/// the word that is still being typed.
+///
+/// # Safety
+///
+/// `unread_json` and `open_utf8` must be null or valid NUL-terminated UTF-8 C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_route_field_text(
+    unread_json: *const c_char,
+    open_utf8: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    let open = unsafe { read_str(open_utf8) }.unwrap_or("");
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<Vec<String>>(unread_json, "unread_json") } {
+        Ok(unread) => text_buffer(route_field_text(&unread, open)),
         Err(reply) => reply,
     }
 }

@@ -72,6 +72,57 @@ struct RouteProcedureTests {
         #expect(after.route.count > 4)
     }
 
+    /// Types `text` into a route field letter by letter, as the field of the app reads it.
+    private func type(
+        _ text: String, into route: inout [FlightPlanWaypoint], _ ctrl: FlightDeckController
+    ) -> String {
+        var field = ""
+        for letter in text {
+            let edit = FlightPlanRustBridge.editRouteField(field + String(letter), inserted: String(letter))
+            field = edit.open
+            guard !edit.finished.isEmpty else { continue }
+            let read = ctrl.insertRouteTokens(edit.finished, into: route, at: route.count)
+            route = read.route
+            field = FlightPlanRustBridge.routeFieldText(unread: read.unresolved, open: edit.open)
+        }
+        return field
+    }
+
+    @Test("A route typed letter by letter is the pasted one", arguments: [
+        "KSFO TRUKN2 ORRCA KDCA", "KEWR SBJ V3 MXE N51", "KEWR SBJ DCT MXE KTEB",
+    ])
+    func typedByLetter(_ text: String) throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pasted = ctrl.appendRouteTokensWithCifp(RouteAsciiInput.words(from: text), onto: [])
+        #expect(pasted.unresolved.isEmpty)
+        var route: [FlightPlanWaypoint] = []
+        #expect(type(text + " ", into: &route, ctrl) == "")
+        #expect(route.map(\.ident) == pasted.updated.map(\.ident))
+    }
+
+    @Test("A point picked after a departure or an airway ends it", arguments: [
+        ("KSFO", "TRUKN2", "ORRCA"), ("KEWR SBJ", "V3", "MXE"),
+    ])
+    func pickedPoint(_ before: String, _ word: String, _ end: String) throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var route: [FlightPlanWaypoint] = []
+        #expect(type("\(before) \(word) ", into: &route, ctrl) == "\(word) ")
+        let pasted = ctrl.appendRouteTokensWithCifp([word, end], onto: route).updated
+        let point = try #require(pasted.last)
+        let picked = ctrl.insertPickedPoint(point, after: [word], into: route, at: route.count)
+        #expect(picked.unresolved.isEmpty)
+        #expect(picked.route.map(\.ident) == pasted.map(\.ident))
+        #expect(picked.route.count > route.count + 1)
+
+        // The word does not lead to another point, which is added alone.
+        let other = try #require(ctrl.appendRouteTokensWithCifp(["KORD"], onto: []).updated.first)
+        let apart = ctrl.insertPickedPoint(other, after: ["XYZZY"], into: route, at: route.count)
+        #expect(apart.unresolved == ["XYZZY"])
+        #expect(apart.route.map(\.ident) == route.map(\.ident) + ["KORD"])
+    }
+
     @Test("A departure typed word by word flies the same points as a pasted one")
     func typedDeparture() throws {
         let (ctrl, dir) = try makeController()
