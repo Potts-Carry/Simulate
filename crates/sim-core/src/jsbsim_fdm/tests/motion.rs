@@ -34,7 +34,7 @@ fn turbine_engine(name: &str, y: i32, feed: u32) -> String {
     )
 }
 
-fn motion_aircraft_xml() -> String {
+fn motion_aircraft_xml(extra_props: &str) -> String {
     let nose = gear_contact("NOSE", -100, 0, "NONE");
     let main_l = gear_contact("LEFT_MAIN", 20, -60, "LEFT");
     let main_r = gear_contact("RIGHT_MAIN", 20, 60, "RIGHT");
@@ -71,6 +71,7 @@ fn motion_aircraft_xml() -> String {
     <property value="0">systems/door[1]/pos-norm</property>
     <property value="0">systems/door[2]/pos-norm</property>
     <property value="0">systems/door[3]/pos-norm</property>
+{extra_props}
   </flight_control>
   <aerodynamics/>
 </fdm_config>
@@ -78,11 +79,11 @@ fn motion_aircraft_xml() -> String {
     )
 }
 
-fn motion_block(engine_start: EngineStartMode) -> JsbsimFdmBlock {
+fn motion_block_with_props(engine_start: EngineStartMode, extra_props: &str) -> JsbsimFdmBlock {
     let mut files = MemoryResolver::new();
     files.insert(
         "aircraft/motion_twin/motion_twin.xml",
-        motion_aircraft_xml(),
+        motion_aircraft_xml(extra_props),
     );
     JsbsimFdmBlock::new(&JsbsimFdmConfig {
         resolver: &files,
@@ -96,6 +97,10 @@ fn motion_block(engine_start: EngineStartMode) -> JsbsimFdmBlock {
         engine_start,
     })
     .unwrap()
+}
+
+fn motion_block(engine_start: EngineStartMode) -> JsbsimFdmBlock {
+    motion_block_with_props(engine_start, "")
 }
 
 #[test]
@@ -245,4 +250,63 @@ fn existing_piston_aircraft_keeps_neutral_defaults_for_new_channels() {
         [0.0; crate::instrument_panel::MAX_ENGINES]
     );
     assert_eq!(art.doors_norm, [0.0; crate::airframe::MAX_DOORS]);
+}
+
+#[test]
+fn reverser_uses_normalized_position_property_when_provided() {
+    let mut block = motion_block_with_props(
+        EngineStartMode::Running,
+        r#"    <property value="0">systems/reverser[0]/pos-norm</property>
+    <property value="0">propulsion/engine[1]/reverser-pos-norm</property>"#,
+    );
+    let partial_angle = (-0.35_f64).acos();
+    block
+        .wire(
+            &[],
+            &[
+                "propulsion/engine[0]/reverser-angle-rad".to_owned(),
+                "propulsion/engine[1]/reverser-angle-rad".to_owned(),
+                "systems/reverser[0]/pos-norm".to_owned(),
+                "propulsion/engine[1]/reverser-pos-norm".to_owned(),
+            ],
+        )
+        .unwrap();
+    block
+        .hold_wired(&[
+            Some(partial_angle),
+            Some(partial_angle),
+            Some(1.0),
+            Some(0.5),
+        ])
+        .unwrap();
+    run(&mut block, 2, cruise());
+    let art = block.articulation();
+    assert!((art.reverser_for(0) - 1.0).abs() < 1e-12);
+    assert!((art.reverser_for(1) - 0.5).abs() < 1e-12);
+}
+
+#[test]
+fn reverser_scales_angle_by_declared_max_angle_before_pi_fallback() {
+    let full_angle = (-0.35_f64).acos();
+    let props = format!(
+        r#"    <property value="{full_angle}">propulsion/reverser-max-angle-rad</property>
+    <property value="2.0">propulsion/engine[1]/reverser-max-angle-rad</property>"#
+    );
+    let mut block = motion_block_with_props(EngineStartMode::Running, &props);
+    block
+        .wire(
+            &[],
+            &[
+                "propulsion/engine[0]/reverser-angle-rad".to_owned(),
+                "propulsion/engine[1]/reverser-angle-rad".to_owned(),
+            ],
+        )
+        .unwrap();
+    block
+        .hold_wired(&[Some(full_angle), Some(1.0)])
+        .unwrap();
+    run(&mut block, 2, cruise());
+    let art = block.articulation();
+    assert!((art.reverser_for(0) - 1.0).abs() < 1e-12);
+    assert!((art.reverser_for(1) - 0.5).abs() < 1e-12);
 }

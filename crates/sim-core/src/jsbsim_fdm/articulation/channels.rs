@@ -18,7 +18,9 @@ pub(super) struct MotionChannelNodes {
     gear_unit_pos_norm: [Option<NodeId>; 3],
     speed_brake_norm: Option<NodeId>,
     tailplane_rad: Option<NodeId>,
+    reverser_pos_norm: [Option<NodeId>; MAX_ENGINES],
     reverser_angle_rad: [Option<NodeId>; MAX_ENGINES],
+    reverser_max_angle_rad: [Option<NodeId>; MAX_ENGINES],
     reverser_flag: [Option<NodeId>; MAX_ENGINES],
     doors_norm: [Option<NodeId>; MAX_DOORS],
 }
@@ -32,6 +34,7 @@ impl MotionChannelNodes {
                 None => opt(b),
             }
         };
+        let shared_max_angle = opt("propulsion/reverser-max-angle-rad")?;
         let engines = |quantity: &str| -> Result<[Option<NodeId>; MAX_ENGINES], BlockError> {
             Ok([
                 opt(&format!("propulsion/engine[0]/{quantity}"))?,
@@ -39,6 +42,18 @@ impl MotionChannelNodes {
                 opt(&format!("propulsion/engine[2]/{quantity}"))?,
                 opt(&format!("propulsion/engine[3]/{quantity}"))?,
             ])
+        };
+        let reverser_pos = |i: usize| {
+            first_of(
+                &format!("systems/reverser[{i}]/pos-norm"),
+                &format!("propulsion/engine[{i}]/reverser-pos-norm"),
+            )
+        };
+        let reverser_max = |i: usize| -> Result<Option<NodeId>, BlockError> {
+            match opt(&format!("propulsion/engine[{i}]/reverser-max-angle-rad"))? {
+                Some(node) => Ok(Some(node)),
+                None => Ok(shared_max_angle),
+            }
         };
         Ok(Self {
             gear_unit_pos_norm: [
@@ -48,7 +63,19 @@ impl MotionChannelNodes {
             ],
             speed_brake_norm: first_of("fcs/speedbrake-pos-norm", "systems/speedbrake-pos-norm")?,
             tailplane_rad: first_of("fcs/tailplane-pos-rad", "fcs/stabilizer-pos-rad")?,
+            reverser_pos_norm: [
+                reverser_pos(0)?,
+                reverser_pos(1)?,
+                reverser_pos(2)?,
+                reverser_pos(3)?,
+            ],
             reverser_angle_rad: engines("reverser-angle-rad")?,
+            reverser_max_angle_rad: [
+                reverser_max(0)?,
+                reverser_max(1)?,
+                reverser_max(2)?,
+                reverser_max(3)?,
+            ],
             reverser_flag: engines("reverser")?,
             doors_norm: [
                 opt("systems/door[0]/pos-norm")?,
@@ -91,14 +118,20 @@ impl MotionChannelNodes {
         out.speed_brake_norm = rd(self.speed_brake_norm, 0.0)?.clamp(0.0, 1.0);
         out.tailplane_rad = rd(self.tailplane_rad, 0.0)?;
 
-        for ((slot, angle_node), flag_node) in out
+        for ((((slot, pos_node), angle_node), max_node), flag_node) in out
             .reverser_norm
             .iter_mut()
+            .zip(self.reverser_pos_norm)
             .zip(self.reverser_angle_rad)
+            .zip(self.reverser_max_angle_rad)
             .zip(self.reverser_flag)
         {
-            *slot = if let Some(node) = angle_node {
-                (rd(Some(node), 0.0)? / PI).clamp(0.0, 1.0)
+            *slot = if let Some(node) = pos_node {
+                rd(Some(node), 0.0)?.clamp(0.0, 1.0)
+            } else if let Some(node) = angle_node {
+                let raw_max = rd(max_node, PI)?;
+                let max_angle = if raw_max > 1e-6 { raw_max } else { PI };
+                (rd(Some(node), 0.0)? / max_angle).clamp(0.0, 1.0)
             } else if let Some(node) = flag_node {
                 if rd(Some(node), 0.0)? > 0.5 { 1.0 } else { 0.0 }
             } else {
