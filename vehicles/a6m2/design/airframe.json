@@ -251,7 +251,7 @@
   "tail areas"
  ],
  "conflicts": [
-  "Length: 9.05 m printed, 9.22 m printed, 9.41 m solved from photographs. Unresolved; the repaired aircraft may carry a different spinner.",
+  "Length: 9.05 m printed, 9.22 m printed, 9.27 m from the ONI 232 plan by its own grid, 9.41 m solved from photographs scaled by span. Unresolved. A different spinner on the repaired aircraft does not explain it: 0.31 m of the 0.36 m excess over 9.05 m lies aft of the firewall slot. The fuselage solves long in proportion to the span, so the cause is either the photograph solve or the printed length. Needs a fuselage dimension independent of span.",
   "Rib table taper changes slope outboard of y = 2.475 m; check against photographs before lofting."
  ]
 }
