@@ -10,9 +10,15 @@ use std::{num::NonZeroU64, sync::OnceLock};
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
-use maplibre::{headless::ViewSlotId, render::upload_queue::UploadQueue, tcs::world::World};
+use maplibre::{
+    context::MapContext, headless::ViewSlotId, render::upload_queue::UploadQueue, tcs::world::World,
+};
 
-use super::{SlotWaterFrame, manager::DrawnWaterTile};
+use super::{
+    SlotWaterFrame,
+    gpu::{WaterPassState, ensure_water_gpu},
+    manager::DrawnWaterTile,
+};
 use crate::{clip_from_anchor_enu, usd_pass};
 
 const SIDE: u32 = 192;
@@ -105,6 +111,8 @@ fn fit(clip: Mat4, bounds: Vec4, level: f32) -> Option<View> {
 }
 
 pub(super) struct Mirror {
+    #[cfg(test)]
+    captured: std::sync::atomic::AtomicBool,
     pipeline: OnceLock<wgpu::RenderPipeline>,
     layout: wgpu::BindGroupLayout,
     color: wgpu::TextureView,
@@ -114,6 +122,23 @@ pub(super) struct Mirror {
 pub(super) struct Slot {
     group: wgpu::BindGroup,
     uniform: wgpu::Buffer,
+}
+
+/// Builds the water and reflection pipelines as soon as there is an aircraft to
+/// reflect. Left to the first low pass over water, they stop it for half a second.
+pub(super) fn warm(ctx: &mut MapContext) {
+    let Some((water, aircraft)) = ctx
+        .world
+        .resources
+        .query_mut::<(&mut WaterPassState, &usd_pass::UsdPassState)>()
+    else {
+        return;
+    };
+    let device = &ctx.renderer.device;
+    let _ = ensure_water_gpu(water, &ctx.renderer)
+        .mirror
+        .get_or_insert_with(|| Mirror::new(device))
+        .pipeline(device, aircraft);
 }
 
 pub(super) fn prepare(
@@ -151,7 +176,7 @@ pub(super) fn uniform_entry(
 impl Mirror {
     #[cfg(test)]
     pub(super) fn captured(&self) -> bool {
-        self.pipeline.get().is_some()
+        self.captured.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn new(device: &wgpu::Device) -> Self {
@@ -178,11 +203,25 @@ impl Mirror {
                 .create_view(&Default::default())
         };
         Self {
+            #[cfg(test)]
+            captured: Default::default(),
             pipeline: OnceLock::new(),
             layout,
             color: texture(COLOR, wgpu::TextureUsages::TEXTURE_BINDING),
             depth: texture(DEPTH, wgpu::TextureUsages::empty()),
         }
+    }
+
+    fn pipeline(
+        &self,
+        device: &wgpu::Device,
+        aircraft: &usd_pass::UsdPassState,
+    ) -> Option<&wgpu::RenderPipeline> {
+        let gpu = aircraft.gpu.as_ref()?;
+        Some(
+            self.pipeline
+                .get_or_init(|| gpu.reflection_pipeline(device, &self.layout, COLOR, DEPTH)),
+        )
     }
 
     fn slot(&self, device: &wgpu::Device) -> Slot {
@@ -210,15 +249,13 @@ impl Mirror {
         id: ViewSlotId,
         view: &'a Slot,
     ) -> Option<(&'a wgpu::TextureView, &'a wgpu::Buffer)> {
-        let gpu = world
-            .resources
-            .get::<usd_pass::UsdPassState>()?
-            .gpu
-            .as_ref()?;
+        let state = world.resources.get::<usd_pass::UsdPassState>()?;
+        let gpu = state.gpu.as_ref()?;
         let aircraft = gpu.slots.get(&id).filter(|s| !s.commands.is_empty())?;
-        let pipeline = self
-            .pipeline
-            .get_or_init(|| gpu.reflection_pipeline(ctx.device, &self.layout, COLOR, DEPTH));
+        let pipeline = self.pipeline(ctx.device, state)?;
+        #[cfg(test)]
+        self.captured
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         let mut pass = ctx
             .command_encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
