@@ -21,6 +21,8 @@ fn parked_jsbsim_aircraft_rest_on_their_gear() {
         (FreeFlightVehicle::JsbsimP38g, true),
         (FreeFlightVehicle::JsbsimWp3d, false),
         (FreeFlightVehicle::JsbsimWp3d, true),
+        (FreeFlightVehicle::JsbsimLongitude, false),
+        (FreeFlightVehicle::JsbsimLongitude, true),
     ] {
         let mut plant =
             FreeFlightPlant::new_on_ground(vehicle, ground, 1.2, cold, test_utc()).expect("parked");

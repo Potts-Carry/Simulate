@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use crate::flight_plan::{
-    FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointTurnDirection, WaypointTurnType,
-    compute_leg_metrics,
+    AirwayLeg, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointTurnDirection,
+    WaypointTurnType,
 };
 
 use super::models::CifpAirwaySummary;
@@ -12,6 +12,9 @@ use super::parser::{
     CifpDatabase, compare_ident8, map_cifp_waypoint_kind, pad_ident8, read_ascii_trimmed,
     read_i32_le, read_ident8, read_u8, read_u16_le, read_u32_le,
 };
+
+/// More ways than this through several airways tell nothing about the one that is meant.
+const MAX_WAYS: usize = 64;
 
 struct RawAirwayFix {
     ident: String,
@@ -69,78 +72,128 @@ impl CifpDatabase {
         include_entry: bool,
     ) -> Option<Vec<FlightPlanWaypoint>> {
         let airway = self.lookup_airway(route_ident)?;
-        let from_norm = entry_ident.trim().to_ascii_uppercase();
-        let to_norm = exit_ident.trim().to_ascii_uppercase();
-        if from_norm.is_empty()
-            || to_norm.is_empty()
-            || airway.first_fix_index.saturating_add(airway.fix_count) > self.airway_fix_count
-        {
+        if airway.first_fix_index.saturating_add(airway.fix_count) > self.airway_fix_count {
             return None;
         }
-
         let fixes = self.decode_airway_fixes(&airway)?;
-        let start_indices: Vec<usize> = fixes
+        let places = |ident: &str| {
+            let ident = ident.trim().to_ascii_uppercase();
+            let named = fixes.iter().enumerate().filter(|(_, f)| f.ident == ident);
+            named.map(|(i, _)| i).collect::<Vec<usize>>()
+        };
+        let (starts, ends) = (places(entry_ident), places(exit_ident));
+        let is_open = |from: usize, to: usize| {
+            let between = from.min(to)..from.max(to);
+            !fixes
+                .get(between)
+                .is_none_or(|part| part.iter().any(|f| f.break_after))
+        };
+        let (start, end) = starts
             .iter()
-            .enumerate()
-            .filter_map(|(i, f)| (f.ident == from_norm).then_some(i))
-            .collect();
-        let end_indices: Vec<usize> = fixes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, f)| (f.ident == to_norm).then_some(i))
-            .collect();
-
-        for &s_idx in &start_indices {
-            for &e_idx in &end_indices {
-                let lo = s_idx.min(e_idx);
-                let hi = s_idx.max(e_idx);
-                if lo < hi && (lo..hi).any(|k| fixes.get(k).is_some_and(|f| f.break_after)) {
-                    continue;
-                }
-                let ordered: Vec<usize> = if s_idx <= e_idx {
-                    (s_idx..=e_idx).collect()
-                } else {
-                    (e_idx..=s_idx).rev().collect()
-                };
-                let slice_iter = ordered.into_iter().skip(usize::from(!include_entry));
-                return Some(
-                    slice_iter
-                        .filter_map(|i| fixes.get(i))
-                        .map(|fx| make_airway_waypoint(&airway.route_ident, fx))
-                        .collect(),
-                );
-            }
+            .flat_map(|&from| ends.iter().map(move |&to| (from, to)))
+            .filter(|&(from, to)| is_open(from, to))
+            .min_by_key(|&(from, to)| from.abs_diff(to))?;
+        let mut path: Vec<&RawAirwayFix> =
+            fixes.get(start.min(end)..=start.max(end))?.iter().collect();
+        if start > end {
+            path.reverse();
         }
-        None
+        let mut points = Vec::with_capacity(path.len());
+        let mut previous: Option<&RawAirwayFix> = None;
+        for fix in path {
+            points.push(make_airway_waypoint(&airway.route_ident, previous, fix));
+            previous = Some(fix);
+        }
+        if !include_entry {
+            points.remove(0);
+        }
+        Some(points)
     }
 
-    /// Finds a shared fix identifier between `route_a` and `route_b`
-    /// (closest to `near` if multiple intersections exist).
+    /// Follows `airways` one after the other from `entry_ident` to `exit_ident`.
+    ///
+    /// Two airways can meet more than once. Returns `None` when both lead on from one meeting point to
+    /// the next by different ways, because the text does not say which one is meant.
     #[must_use]
-    pub fn find_airway_junction(
+    pub fn follow_airways(
         &self,
-        route_a: &str,
-        route_b: &str,
-        near: Option<(f64, f64)>,
-    ) -> Option<String> {
-        let awy_a = self.lookup_airway(route_a)?;
-        let awy_b = self.lookup_airway(route_b)?;
-        let fixes_a = self.decode_airway_fixes(&awy_a)?;
-        let fixes_b = self.decode_airway_fixes(&awy_b)?;
-        let mut best: Option<(&RawAirwayFix, f64)> = None;
-        for fx_a in &fixes_a {
-            if !fixes_b.iter().any(|fx_b| fx_b.ident == fx_a.ident) {
-                continue;
-            }
-            let dist = near.map_or(0.0, |(lat, lon)| {
-                compute_leg_metrics(lat, lon, fx_a.lat_deg, fx_a.lon_deg, 6_371_000.0)
-                    .distance_meters
-            });
-            if best.is_none_or(|(_, best_dist)| dist < best_dist) {
-                best = Some((fx_a, dist));
+        airways: &[&str],
+        entry_ident: &str,
+        exit_ident: &str,
+    ) -> Option<Vec<FlightPlanWaypoint>> {
+        let mut ways = vec![Vec::new()];
+        let (last, before) = airways.split_last()?;
+        for (airway, next) in before.iter().zip(airways.iter().skip(1)) {
+            let meeting_points = self.common_fixes(airway, next)?;
+            ways = ways
+                .iter()
+                .flat_map(|way| meeting_points.iter().map(move |end| (way, end.as_str())))
+                .filter_map(|(way, end)| self.go_on(way, airway, entry_ident, end))
+                .collect();
+            if ways.len() > MAX_WAYS {
+                return None;
             }
         }
-        best.map(|(fx, _)| fx.ident.clone())
+        let mut whole = ways
+            .iter()
+            .filter_map(|way| self.go_on(way, last, entry_ident, exit_ident));
+        let first = whole.next()?;
+        whole
+            .all(|other| has_same_points(&first, &other))
+            .then_some(first)
+    }
+
+    /// Adds the part of `airway` that leads from the end of `way` to `end`.
+    ///
+    /// The airway has to be flown, and no point twice. A way that has passed the airway already and
+    /// comes back to it from the other side goes too far.
+    fn go_on(
+        &self,
+        way: &[FlightPlanWaypoint],
+        airway: &str,
+        entry: &str,
+        end: &str,
+    ) -> Option<Vec<FlightPlanWaypoint>> {
+        let mut passed: Vec<&str> = vec![entry];
+        passed.extend(way.iter().map(|w| w.ident.as_str()));
+        let start = passed.pop()?;
+        let goes_too_far = passed.iter().any(|earlier| {
+            self.expand_airway(airway, earlier, end, true)
+                .is_some_and(|short| !short.iter().any(|w| w.ident.eq_ignore_ascii_case(start)))
+        });
+        if goes_too_far {
+            return None;
+        }
+        let part = self.expand_airway(airway, start, end, false)?;
+        let comes_back = part.iter().any(|new| {
+            new.ident.eq_ignore_ascii_case(entry) || way.iter().any(|old| old.ident == new.ident)
+        });
+        (!part.is_empty() && !comes_back).then(|| [way, &part].concat())
+    }
+
+    /// The fixes that two airways have in common.
+    fn common_fixes(&self, route_a: &str, route_b: &str) -> Option<Vec<String>> {
+        let of_a = self.decode_airway_fixes(&self.lookup_airway(route_a)?)?;
+        let of_b = self.decode_airway_fixes(&self.lookup_airway(route_b)?)?;
+        let mut common: Vec<String> = Vec::new();
+        for fix in of_a {
+            if of_b.iter().any(|other| other.ident == fix.ident) && !common.contains(&fix.ident) {
+                common.push(fix.ident);
+            }
+        }
+        Some(common)
+    }
+
+    /// Whether the airway passes `fix_ident`.
+    #[must_use]
+    pub fn airway_passes(&self, route_ident: &str, fix_ident: &str) -> bool {
+        self.lookup_airway(route_ident)
+            .and_then(|airway| self.decode_airway_fixes(&airway))
+            .is_some_and(|fixes| {
+                fixes
+                    .iter()
+                    .any(|f| f.ident.eq_ignore_ascii_case(fix_ident))
+            })
     }
 
     fn decode_airway_fixes(&self, airway: &CifpAirwaySummary) -> Option<Vec<RawAirwayFix>> {
@@ -335,7 +388,15 @@ fn point_in_padded_view(lat: f64, lon: f64, bbox: (f64, f64, f64, f64)) -> bool 
     lat >= pad_lat_lo && lat <= pad_lat_hi && in_lon
 }
 
-fn make_airway_waypoint(route_ident: &str, fx: &RawAirwayFix) -> FlightPlanWaypoint {
+fn has_same_points(a: &[FlightPlanWaypoint], b: &[FlightPlanWaypoint]) -> bool {
+    a.iter().map(|w| &w.ident).eq(b.iter().map(|w| &w.ident))
+}
+
+fn make_airway_waypoint(
+    route_ident: &str,
+    previous: Option<&RawAirwayFix>,
+    fx: &RawAirwayFix,
+) -> FlightPlanWaypoint {
     let mea_label = if fx.min_alt_ft > 0 {
         format!("MEA {} FT", fx.min_alt_ft)
     } else {
@@ -364,5 +425,10 @@ fn make_airway_waypoint(route_ident: &str, fx: &RawAirwayFix) -> FlightPlanWaypo
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: previous.map(|from| AirwayLeg {
+            airway: route_ident.to_owned(),
+            from: from.ident.clone(),
+            to: fx.ident.clone(),
+        }),
     }
 }

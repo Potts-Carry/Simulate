@@ -3,6 +3,7 @@
 
 mod coords;
 mod radials;
+mod route_point;
 
 use flightbag::{AirportDatabase, AirportRecord};
 use flightdeck_ownship::planet::PlanetaryReference;
@@ -15,6 +16,7 @@ use super::symbology::{
 pub use coords::{
     TypedCoordinate, describe_missing_station, parse_coordinate_or_pbd, parse_typed_coordinate,
 };
+pub use route_point::{RoutePointSearch, UserPoint};
 
 const METRES_PER_NM: f64 = 1_852.0;
 

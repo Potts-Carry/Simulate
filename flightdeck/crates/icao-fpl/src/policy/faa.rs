@@ -185,6 +185,9 @@ fn level_problem(level: CruisingLevel) -> Option<LevelProblem> {
     }
 }
 
+/// Longest route that Flight Service takes.
+const MAX_ROUTE_CHARACTERS: usize = 558;
+
 /// What ICAO allows in a route and Flight Service does not take.
 fn validate_route_for_flight_service(route: &RouteField, issues: &mut Vec<ValidationIssue>) {
     for token in &route.tokens {
@@ -202,6 +205,13 @@ fn validate_route_for_flight_service(route: &RouteField, issues: &mut Vec<Valida
                 "Flight Service needs the whole route. Write it to the destination instead of ending it with T.",
             ));
         }
+    }
+    if route.to_filed_text().len() > MAX_ROUTE_CHARACTERS {
+        issues.push(ValidationIssue::error(
+            ValidationField::Route,
+            "filed_route_too_long",
+            "The route is too long to file: with DCT between its points it has more than 558 characters.",
+        ));
     }
     validate_mtr_brackets(&route.tokens, issues);
 }

@@ -192,6 +192,7 @@ fn inbound_waypoint(
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: None,
     }
 }
 

@@ -647,10 +647,6 @@ public final class FlightDeckController {
     public var activeFplEditingSlot: PlanSlotId = .active
     /// Derived preview waypoints for the active record's `standby` slot.
     public var standbyPreviewWaypoints: [FlightPlanWaypoint] = []
-    /// Unresolved route tokens from the standby plan.
-    public var standbyUnresolvedTokens: [String] = []
-    /// Unresolved route tokens from the active plan.
-    public var activeRouteUnresolvedTokens: [String] = []
     /// Toggle for overlaying `compiledFlightPlan.standby` on the moving map.
     public var showStandbyOnMap: Bool = true
     /// Toggle for overlaying `compiledFlightPlan.alternate1` and `.alternate2` on the moving map.

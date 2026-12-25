@@ -118,6 +118,10 @@ fn unresolved_words_say_what_to_do_about_a_grid_reference() {
         describe_unresolved_words(&words(&["XYZZY", "BAL180020"])),
         "Not found: XYZZY, BAL180020."
     );
+    assert_eq!(
+        describe_unresolved_words(&words(&["EWR", "LHR", "KEWR"])),
+        "Not found: EWR (did you mean KEWR?), LHR (did you mean EGLL?), KEWR."
+    );
     let open = describe_unresolved_words(&words(&["XYZZY", "TRUKN2", "V3", "BAL18002"]));
     assert!(
         open.starts_with("Not found: XYZZY, BAL18002. V3 does not fit the route yet. An airway"),

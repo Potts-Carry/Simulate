@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::icao::RouteToken;
+use crate::icao::{RouteToken, is_procedure_name};
 
 /// Looks up the points of an airway from one point to another, both included, in flying order:
 /// `(airway, from, to)`. `None` when the airway is not known or does not connect them.
@@ -13,13 +13,6 @@ pub type AirwayPoints<'a> = dyn Fn(&str, &str, &str) -> Option<Vec<String>> + 'a
 #[must_use]
 pub fn no_airways(_airway: &str, _from: &str, _to: &str) -> Option<Vec<String>> {
     None
-}
-
-/// Published departures and arrivals are filed as letters followed by a revision digit (`PORTT4`).
-/// No airway, fix, or navaid is spelled with three or more letters and one final digit.
-pub(crate) fn is_procedure_name(word: &str) -> bool {
-    word.strip_suffix(|c: char| c.is_ascii_digit())
-        .is_some_and(|stem| stem.len() >= 3 && stem.bytes().all(|b| b.is_ascii_uppercase()))
 }
 
 /// Goes on along the `filed` route from where the last word of `route` meets it, at a point it

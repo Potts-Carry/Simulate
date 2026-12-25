@@ -5,7 +5,7 @@ use core::ffi::c_char;
 
 use flightdeck_map::flight_plan::{
     AlongTrackSamplesInput, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState,
-    FlightPlanWaypoint, LoadedProcedureSelection, VerticalProfileInput,
+    FlightPlanWaypoint, LoadedProcedureSelection, UnreadRouteText, VerticalProfileInput,
     along_track_sample_coordinates, approx_magnetic_variation_deg, build_flight_plan_geojson,
     build_vertical_profile_snapshot, compute_cross_track_nm, compute_leg_metrics,
     format_icao_route, great_circle_samples, normalized_state, parse_altitude_constraint,
@@ -246,14 +246,17 @@ struct FormatIcaoRouteInput {
     departure_procedure: Option<LoadedProcedureSelection>,
     #[serde(default)]
     arrival_procedure: Option<LoadedProcedureSelection>,
+    #[serde(default)]
+    unread: UnreadRouteText,
 }
 
-/// Formats flight-plan waypoints and active SID/STAR selections into canonical ICAO Field 15 strings.
+/// Formats flight-plan waypoints, active SID/STAR selections and the unread parts of the route into
+/// canonical ICAO Field 15 strings.
 ///
 /// # Safety
 ///
 /// `input_json` must be null or a valid NUL-terminated UTF-8 JSON object containing
-/// `{ waypoints, departureProcedure?, arrivalProcedure? }`.
+/// `{ waypoints, departureProcedure?, arrivalProcedure?, unread? }`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flightdeck_flight_plan_format_icao_route_json(
     input_json: *const c_char,
@@ -269,6 +272,7 @@ pub unsafe extern "C" fn flightdeck_flight_plan_format_icao_route_json(
         &input.waypoints,
         input.departure_procedure.as_ref(),
         input.arrival_procedure.as_ref(),
+        &input.unread,
     ))
 }
 

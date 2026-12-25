@@ -1,0 +1,70 @@
+{
+  "type_designator": "C700",
+  "reference_document": "Assumed zero position error: air data computers correct the displayed speed and no calibration is public.",
+  "curves": [
+    {
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 80.0,
+          "kcas": 80.0
+        },
+        {
+          "kias": 120.0,
+          "kcas": 120.0
+        },
+        {
+          "kias": 160.0,
+          "kcas": 160.0
+        },
+        {
+          "kias": 200.0,
+          "kcas": 200.0
+        },
+        {
+          "kias": 250.0,
+          "kcas": 250.0
+        },
+        {
+          "kias": 300.0,
+          "kcas": 300.0
+        },
+        {
+          "kias": 350.0,
+          "kcas": 350.0
+        }
+      ]
+    },
+    {
+      "flap_deg": 35.0,
+      "flap_norm": 1.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 80.0,
+          "kcas": 80.0
+        },
+        {
+          "kias": 120.0,
+          "kcas": 120.0
+        },
+        {
+          "kias": 160.0,
+          "kcas": 160.0
+        },
+        {
+          "kias": 200.0,
+          "kcas": 200.0
+        }
+      ]
+    }
+  ]
+}

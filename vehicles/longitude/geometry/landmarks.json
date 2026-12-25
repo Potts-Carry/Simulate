@@ -1,0 +1,41 @@
+{
+  "source_station_offset_in": 0.0,
+  "source_frame": "Fuselage stations of UK.TC.A.00068 issue 1: x inches aft of the datum, y inches right, z inches above the cabin centreline.",
+  "height": {
+    "feature": {
+      "rule": "prim_box_centre",
+      "prim_path": "/Longitude/Gear/LeftHubs"
+    },
+    "structural_up_in": -77.76,
+    "source": "Drawn main axle height, from the published overall height of 5.91 m; ESTIMATE of the axle within it."
+  },
+  "landmarks": [
+    {
+      "name": "nose axle",
+      "station_in": 89.76,
+      "source": "published wheelbase of 9.63 m (Textron Aviation), placed from the nose datum estimated in design/sources.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Longitude/Gear/NoseHubs"
+      }
+    },
+    {
+      "name": "left main axle",
+      "station_in": 468.9,
+      "source": "published wheelbase of 9.63 m (Textron Aviation), placed from the nose datum estimated in design/sources.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Longitude/Gear/LeftHubs"
+      }
+    },
+    {
+      "name": "right main axle",
+      "station_in": 468.9,
+      "source": "published wheelbase of 9.63 m (Textron Aviation), placed from the nose datum estimated in design/sources.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Longitude/Gear/RightHubs"
+      }
+    }
+  ]
+}

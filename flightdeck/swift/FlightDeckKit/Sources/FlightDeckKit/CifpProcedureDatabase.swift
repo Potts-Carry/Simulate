@@ -282,21 +282,6 @@ public final class CifpProcedureDatabase: Sendable {
         )
     }
 
-    /// Finds a shared junction fix identifier between `airwayA` and `airwayB`, closest to `near` if supplied.
-    public func findAirwayJunction(
-        airwayA: String,
-        airwayB: String,
-        near: (lat: Double, lon: Double)? = nil
-    ) -> String? {
-        guard let handle else { return nil }
-        return CifpRustBridge.findAirwayJunction(
-            handle: handle,
-            airwayA: airwayA,
-            airwayB: airwayB,
-            near: near
-        )
-    }
-
     /// Exports CIFP enroute airways (`V` Victor, `T` RNAV Low, `J` Jet, `Q` RNAV High) overlapping
     /// `(minLat..maxLat, minLon..maxLon)` as GeoJSON `LineString` features for MapLibre rendering.
     public func airwaysGeoJson(
