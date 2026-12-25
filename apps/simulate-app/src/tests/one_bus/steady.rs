@@ -132,7 +132,8 @@ impl InstalledAvionics for Steady {
     }
 
     fn step(&mut self, readings: &Readings<'_>) -> ServoDemand {
-        let motion = readings.standby.motion;
+        let standby = readings.standby.first().copied().flatten();
+        let motion = standby.unwrap().value.motion;
         let place = motion.position_ecef.to_array().map(f64::to_bits);
         let kept = &mut self.kept;
         kept.steps += 1;

@@ -4,7 +4,7 @@ use std::any::Any;
 
 use sim_core::TickSpan;
 
-use crate::{Asks, Fault, PanelKey, Readings, RoutePoint, ServoDemand, Wanted};
+use crate::{Asks, Fault, PanelKey, Readings, RoutePoint, ServoDemand, Units, Wanted};
 
 /// Avionics switched on in the aircraft flown.
 ///
@@ -14,6 +14,11 @@ use crate::{Asks, Fault, PanelKey, Readings, RoutePoint, ServoDemand, Wanted};
 pub trait InstalledAvionics: Any {
     /// The time between two steps. It does not change.
     fn period(&self) -> TickSpan;
+
+    /// How many units of each sensor the set has. It does not change while it has power.
+    fn units(&self) -> Units {
+        Units::default()
+    }
 
     /// Goes on by one [`period`](Self::period) with what the sensors give at its end, and
     /// says what the servos are to do until the next step. In an aircraft with systems the

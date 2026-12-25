@@ -13,7 +13,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use sim_avionics_bay::{
-    Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail, Untold,
+    Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail, Units, Untold,
 };
 use sim_core::{SimInstant, TickSpan};
 use sim_navaids::RunwayInUse;
@@ -23,6 +23,7 @@ use super::Flight;
 use super::mode::Mode;
 use crate::equipment::Makers;
 use crate::error::AppSimError;
+use crate::sensor_bus::{SensorRealism, UnitErrors};
 use readings::Heard;
 
 /// How long the avionics have been on when a flight begins in the air, seconds.
@@ -55,6 +56,8 @@ pub(super) struct Fitted {
     id: UnitId,
     livery: String,
     avionics: Box<dyn InstalledAvionics>,
+    /// What their second and further units of each sensor err by.
+    further: Vec<UnitErrors>,
 }
 
 impl Clone for Fitted {
@@ -63,6 +66,7 @@ impl Clone for Fitted {
             id: self.id,
             livery: self.livery.clone(),
             avionics: self.avionics.copy(),
+            further: self.further.clone(),
         }
     }
 }
@@ -236,10 +240,12 @@ impl Flight {
             livery,
             number, "switched on the avionics installed in the aircraft"
         );
+        let realism = self.sensors.realism();
         self.bay.count = number;
         self.bay.fitted = Some(Fitted {
             id,
             livery,
+            further: further_units(&avionics.units(), realism),
             avionics,
         });
         for untold in self.untold_signals() {
@@ -275,18 +281,18 @@ impl Flight {
         let Some(mut fitted) = self.bay.fitted.take() else {
             return self.step_world(ticks, step_s);
         };
-        let stepped = self.step_beside(fitted.avionics.as_mut(), ticks, step_s);
+        let stepped = self.step_beside(&mut fitted, ticks, step_s);
         self.bay.fitted = Some(fitted);
         stepped
     }
 
     fn step_beside(
         &mut self,
-        avionics: &mut dyn InstalledAvionics,
+        fitted: &mut Fitted,
         ticks: TickSpan,
         step_s: f64,
     ) -> Result<u64, AppSimError> {
-        let period = avionics.period();
+        let period = fitted.avionics.period();
         let until = self.master_now().advanced(ticks);
         let mut steps: u64 = 0;
         loop {
@@ -296,7 +302,7 @@ impl Flight {
                 return Ok(steps + self.step_world(until.duration_since(now), step_s)?);
             }
             steps += self.step_world(due.duration_since(now), step_s)?;
-            self.step_avionics(avionics, period);
+            self.step_avionics(fitted, period);
         }
     }
 
@@ -328,6 +334,15 @@ impl Flight {
             session.block().queue_servos(asked, span);
         }
     }
+}
+
+/// The errors of every unit after the first of a set that has `units`: the first ones have
+/// those of the aircraft's own sensors.
+fn further_units(units: &Units, realism: SensorRealism) -> Vec<UnitErrors> {
+    let most = units.receivers.max(units.attitudes).max(units.air);
+    (1..most)
+        .map(|number| UnitErrors::of_unit(number, realism))
+        .collect()
 }
 
 /// The next step after `now` of avionics that step every `period`. They keep to the

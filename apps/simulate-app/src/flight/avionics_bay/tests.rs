@@ -1,5 +1,8 @@
 //! Installed avionics on a whole flight.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod measured;
+
 use sim_avionics_bay::RoutePoint;
 use sim_core::ControlInputs;
 use sim_flight_chain::ServoShares;

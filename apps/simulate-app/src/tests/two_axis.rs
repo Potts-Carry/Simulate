@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use glam::DVec3;
+use mbd_airdata::cas_from_impact_pressure_m_s;
 use sim_avionics_bay::{
     AvionicsMaker, AxisDemand, Fault, Ground, InstalledAvionics, PanelKey, PowerOn, Readings,
     RoutePoint, ServoDemand, Tail,
@@ -212,7 +213,9 @@ impl TwoAxis {
             .count();
         let fix = receiver.and_then(|set| set.fix);
         let last = self.state.seen.as_ref();
-        let nose = readings.attitude * DVec3::X;
+        let attitude = readings.attitudes.first().copied().flatten().unwrap();
+        let nose = attitude.value.body_to_level * DVec3::X;
+        let air = readings.air.first().copied().flatten().map(|air| air.value);
         let (altitude_m, climb_m_s, ground_m, place, heading_deg) = match fix {
             Some(fix) => {
                 let place = fix.position;
@@ -259,8 +262,10 @@ impl TwoAxis {
             heading_deg,
             altitude_m,
             climb_m_s,
-            airspeed_m_s: readings.air.map(|air| air.indicated_m_s),
-            temperature_k: readings.air.and_then(|air| air.temperature_k),
+            airspeed_m_s: air
+                .and_then(|air| air.impact_pa)
+                .map(cas_from_impact_pressure_m_s),
+            temperature_k: air.and_then(|air| air.temperature_k),
             above_ground_m: ground_m.map(|ground_m| altitude_m - ground_m),
             traffic: readings
                 .traffic

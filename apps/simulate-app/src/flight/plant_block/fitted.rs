@@ -52,6 +52,8 @@ pub(super) struct SavedSystems {
     at: SimInstant,
     /// Steps of the flight model before the systems' next step.
     until_step: u64,
+    /// The instant the systems last stepped at, on the aircraft as it was then.
+    stepped_at: SimInstant,
     /// What the systems' last step keeps free of ice.
     protection: AntiIceControls,
     /// What installed avionics asked at their last step.
@@ -69,6 +71,7 @@ impl Clone for SavedSystems {
             waiting: self.waiting.clone(),
             at: self.at,
             until_step: self.until_step,
+            stepped_at: self.stepped_at,
             protection: self.protection,
             asked: self.asked.clone(),
         }
@@ -84,6 +87,7 @@ impl fmt::Debug for SavedSystems {
             .field("waiting", &self.waiting)
             .field("at", &self.at)
             .field("until_step", &self.until_step)
+            .field("stepped_at", &self.stepped_at)
             .field("protection", &self.protection)
             .field("asked", &self.asked)
             .finish_non_exhaustive()
@@ -257,6 +261,7 @@ impl Fitted {
             self.take_effects();
             self.live.fresh.clear();
             self.live.until_step = self.every.saturating_sub(1);
+            self.live.stepped_at = self.live.at;
         } else {
             self.live.until_step = self.live.until_step.saturating_sub(1);
         }
@@ -335,6 +340,7 @@ impl PlantBlock {
                 waiting: Vec::new(),
                 at: now,
                 until_step: 0,
+                stepped_at: now,
                 protection: AntiIceControls::default(),
                 asked,
             },
