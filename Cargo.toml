@@ -264,7 +264,9 @@ codegen-units = 1
 inherits = "release"
 opt-level = "s"
 lto = "thin"
-strip = true
+# Full stripping also drops the `target_features` section, from which wasm-bindgen learns what the
+# code uses; wasm-opt removes the names that this leaves.
+strip = "debuginfo"
 
 # Optimize third-party and sibling dependencies (nalgebra, jsbsim, navigate-*,
 # world-*, mbd-*, glam, image) in dev/test builds so numerical simulation and
