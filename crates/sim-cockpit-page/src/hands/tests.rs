@@ -113,6 +113,22 @@ fn a_wheel_is_rolled_from_where_it_stood_and_caught_at_its_mark() {
 }
 
 #[test]
+fn a_knob_without_ends_is_turned_by_steps_from_where_it_was_taken() {
+    let tuning = control("t", "Tuning", ControlKind::Knob, Travel::Endless);
+    let step = |up| asked(&tuning, Place::Turned(400), Act::Step { up }, [0.0; 2]);
+    let turn = |steps| Asked::Works(vec![ControlWork::Turn(steps)]);
+    assert_eq!((step(true), step(false)), (turn(1), turn(-1)));
+
+    // Taken at 400 and turned to 402 since: 3 mm to the right or up are a step.
+    let hold = hold(Act::Turn, 400.0);
+    let moved = |x, y| hold.moved(&tuning, standing(Place::Turned(402)), [x, y]);
+    assert_eq!(moved(20.0, 15.0), [ControlWork::Turn(3)]);
+    assert_eq!(moved(5.0, 18.0), [ControlWork::Turn(-3)]);
+    assert_eq!(moved(11.0, 15.0), []);
+    assert_eq!(report(&tuning, standing(Place::Turned(402))), "TUNING");
+}
+
+#[test]
 fn a_push_goes_to_the_place_that_springs_back_or_else_to_the_next() {
     use ControlWork::ToDetent;
     let button = |names: &[&str]| control("b", "B", ControlKind::Button, detents(names, 0));

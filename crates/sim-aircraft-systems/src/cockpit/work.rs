@@ -41,6 +41,7 @@ impl Control {
             Travel::Fixed => Place::Fixed,
             Travel::Detents { rest, .. } => Place::Detent(*rest),
             Travel::Range { least, most, .. } => Place::At(within(0.0, *least, *most)),
+            Travel::Endless => Place::Turned(0),
         };
         Standing {
             at,
@@ -52,7 +53,7 @@ impl Control {
     #[must_use]
     pub fn has_place(&self, place: Place) -> bool {
         match (&self.travel, place) {
-            (Travel::Fixed, Place::Fixed) => true,
+            (Travel::Fixed, Place::Fixed) | (Travel::Endless, Place::Turned(_)) => true,
             (Travel::Detents { places, .. }, Place::Detent(at)) => usize::from(at) < places.len(),
             (Travel::Range { least, most, .. }, Place::At(value)) => {
                 value.is_finite() && *least <= value && value <= *most
@@ -85,6 +86,7 @@ impl Control {
                 .get(usize::from(place))
                 .map(|mark| Place::At(mark.at))
                 .ok_or(Refused::NoSuchPlace),
+            Travel::Endless => Err(Refused::NoSuchPlace),
         }
     }
 
@@ -95,8 +97,19 @@ impl Control {
         }
         match &self.travel {
             Travel::Fixed => Err(Refused::NothingMoves),
-            Travel::Detents { .. } => Err(Refused::NotARange),
+            Travel::Detents { .. } | Travel::Endless => Err(Refused::NotARange),
             Travel::Range { least, most, .. } => Ok(Place::At(within(value, *least, *most))),
+        }
+    }
+
+    /// The place `steps` further round from `from`.
+    fn turned_place(&self, from: Place, steps: i32) -> Result<Place, Refused> {
+        match (&self.travel, from) {
+            (Travel::Fixed, _) => Err(Refused::NothingMoves),
+            (Travel::Endless, Place::Turned(turned)) => {
+                Ok(Place::Turned(turned.saturating_add(steps)))
+            }
+            _ => Err(Refused::NotEndless),
         }
     }
 
@@ -195,6 +208,10 @@ impl Cockpit {
             }
             ControlWork::To(value) => {
                 let to = control.valued_place(value)?;
+                control.move_to(standing, to)
+            }
+            ControlWork::Turn(steps) => {
+                let to = control.turned_place(standing.at, steps)?;
                 control.move_to(standing, to)
             }
             ControlWork::Guard { open } => control.work_guard(standing, open),

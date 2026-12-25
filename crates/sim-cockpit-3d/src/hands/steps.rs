@@ -16,6 +16,8 @@ const WHEEL_RANGE_FRACTION: f64 = 1.0 / 20.0;
 const DRAG_FULL_SPAN_PX: f64 = 160.0;
 /// Pixels of drag per detent step on discrete controls.
 const DRAG_DETENT_PX: f64 = 28.0;
+/// Pixels of drag per step of a knob without ends, which is turned many at a time.
+const DRAG_STEP_PX: f64 = 12.0;
 
 pub(super) fn work_action(control: ControlId, work: ControlWork) -> CrewAction {
     CrewAction::WorkControl {
@@ -112,7 +114,7 @@ pub(super) fn has_a_spring(control: &Control) -> bool {
     let guard = control.guard.is_some_and(|guard| guard.kind.springs_shut());
     let places = match &control.travel {
         Travel::Detents { places, .. } => places.iter().any(|place| place.springs_back),
-        Travel::Fixed | Travel::Range { .. } => false,
+        Travel::Fixed | Travel::Range { .. } | Travel::Endless => false,
     };
     guard || places
 }
@@ -121,6 +123,7 @@ pub(super) fn has_a_spring(control: &Control) -> bool {
 pub(super) fn places_match(expected: Place, actual: Place) -> bool {
     match (expected, actual) {
         (Place::Detent(a), Place::Detent(b)) => a == b,
+        (Place::Turned(a), Place::Turned(b)) => a == b,
         (Place::At(a), Place::At(b)) => (a - b).abs() <= 1e-9,
         (Place::Fixed, Place::Fixed) => true,
         _ => false,
@@ -338,6 +341,13 @@ pub(super) fn apply_drag(
                 return work_all(&id, inv, way(now_det, det), out);
             }
         }
+        (Travel::Endless, Place::Turned(now)) => {
+            let target = start_value + (drag_px / DRAG_STEP_PX).round();
+            let steps = (target - f64::from(now)) as i32;
+            if steps != 0 {
+                return work_all(&id, inv, [ControlWork::Turn(steps)], out);
+            }
+        }
         _ => {}
     }
     true
@@ -367,6 +377,9 @@ pub(super) fn apply_wheel(
                 seq.push(ControlWork::To(cur_val));
             }
             let _ = work_all(&id, inv, seq, out);
+        }
+        (Travel::Endless, Place::Turned(_)) => {
+            let _ = work_all(&id, inv, [ControlWork::Turn(steps)], out);
         }
         _ => {}
     }

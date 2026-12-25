@@ -37,6 +37,13 @@ impl Signal {
         }
     }
 
+    /// How many steps a knob without ends was turned since the flight began, clockwise for
+    /// a positive number, called `name`. [`StepsTurned`](crate::StepsTurned) reads it.
+    #[must_use]
+    pub fn steps_turned(name: &str) -> Self {
+        Self::quantity(name, "steps")
+    }
+
     /// A state called `name` that is one of `names`.
     #[must_use]
     pub fn state(name: &str, names: &[&str]) -> Self {

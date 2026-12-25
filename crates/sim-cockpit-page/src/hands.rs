@@ -12,6 +12,8 @@ use crate::lettering::{engraved, number, plain};
 /// How far a finger moves to turn a knob, or to roll a wheel, through its whole range,
 /// millimetres.
 const WHOLE_TURN: f32 = 60.0;
+/// How far a finger moves to turn a knob without ends by one step, millimetres.
+const ONE_STEP: f32 = 3.0;
 /// The part of a range that one touch beside a knob turns it.
 const PART: f64 = 1.0 / 20.0;
 /// How near to a mark a lever is put to it, millimetres.
@@ -68,7 +70,7 @@ fn caught(control: &Control, value: f64, near: impl Fn(f64) -> bool) -> f64 {
             .map(|mark| mark.at)
             .find(|at| near(*at))
             .unwrap_or(value),
-        Travel::Fixed | Travel::Detents { .. } => value,
+        Travel::Fixed | Travel::Detents { .. } | Travel::Endless => value,
     }
 }
 
@@ -103,6 +105,7 @@ fn step(control: &Control, standing: Standing, up: bool) -> Asked {
             to.filter(|to| usize::from(*to) < places.len())
                 .map(ControlWork::ToDetent)
         }
+        (Travel::Endless, _) => Some(ControlWork::Turn(if up { 1 } else { -1 })),
         (_, Place::At(now)) => a_part_on(control, now, up).map(ControlWork::To),
         _ => None,
     };
@@ -130,7 +133,7 @@ pub(crate) fn put_down(
 ) -> Asked {
     let now = match standing.at {
         Place::Detent(now) => now,
-        Place::At(_) | Place::Fixed => 0,
+        Place::At(_) | Place::Turned(_) | Place::Fixed => 0,
     };
     match act {
         Act::Go(place) => Asked::Works(way(now, place)),
@@ -193,6 +196,15 @@ impl Hold {
             Act::Turn => (x - from_x) + (from_y - y),
             _ => return Vec::new(),
         };
+        if let (Travel::Endless, Place::Turned(now)) = (&control.travel, standing.at) {
+            let to = self.start + f64::from((far / ONE_STEP).round());
+            let steps = (to - f64::from(now)) as i32;
+            return if steps == 0 {
+                Vec::new()
+            } else {
+                vec![ControlWork::Turn(steps)]
+            };
+        }
         let (Travel::Range { least, most, .. }, Place::At(now)) = (&control.travel, standing.at)
         else {
             return Vec::new();
@@ -247,7 +259,7 @@ pub(crate) fn has_a_spring(control: &Control) -> bool {
     let guard = control.guard.is_some_and(|guard| guard.kind.springs_shut());
     let places = match &control.travel {
         Travel::Detents { places, .. } => places.iter().any(|place| place.springs_back),
-        Travel::Fixed | Travel::Range { .. } => false,
+        Travel::Fixed | Travel::Range { .. } | Travel::Endless => false,
     };
     guard || places
 }
