@@ -143,6 +143,7 @@
     "outboard_port_underwing_cloud_physics_pylon": {
       "name": "Underwing Cloud-Physics / PMS-DMT Spectrometer Pylon & Canisters",
       "mounting": "Twin-strut aerodynamic pylon under PORT outboard wing outboard of Engine #1 (verified in ext_02, ext_06, ext_12; symmetric hardpoints exist on both wings per NASA Fig 4-13 STA 9-11 & 16-18)",
+      "applies_to": "sourced: N42RF in 1987 (ext_02) and 2013 (ext_06). Not in every period: N42RF has no pylon or canisters in 2010 (ext_03). The model carries them on N42RF.",
       "envelope_factory_in": {
         "bl_in": -527.0,
         "fs_range_in": [

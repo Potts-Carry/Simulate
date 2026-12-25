@@ -671,7 +671,7 @@
       "variant": "WP-3D Orion classic livery parked on gear showing all 3 landing gear bogeys, port wingtip probe, TDR cone, feathered 4-blade props, and extended aft cabin airstair",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Wide-baseline parked port 3/4 view capturing nose, all 3 gear contact points, full port wingtip, and TDR tail cone; 6-DoF+f pinhole resection RMS=11.0px (0.64% diag!), HFOV~48.4 deg, dist~35.2m from cam=(-29.5, +19.2, -1.7)m. Spinner tips and fin cap re-read from the original image: the earlier spinner picks were propeller hub centres. The nose tip was removed: from this angle its outline is not the apex. A separate solution from 8 to 13 landmarks with the tyre stroke free has RMS 3.45 px.",
+      "resection_note": "Wide-baseline parked port 3/4 view capturing nose, all 3 gear contact points, full port wingtip, and TDR tail cone; 6-DoF+f pinhole resection RMS=11.0px (0.64% diag!), HFOV~48.4 deg, dist~35.2m from cam=(-29.5, +19.2, -1.7)m. Spinner tips and fin cap re-read from the original image: the earlier spinner picks were propeller hub centres. The nose tip was removed: from this angle its outline is not the apex. A separate solution from 8 to 13 landmarks with the tyre stroke free has RMS 3.45 px. Equipment differs by date: N42RF carries no cloud-physics pylon or canisters under the port wing here, while the model has the fit of 1987 (ext_02) and 2013 (ext_06).",
       "sun": {
         "azimuth_from_view_deg": -55,
         "elevation_deg": 20
