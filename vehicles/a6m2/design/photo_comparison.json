@@ -1,0 +1,357 @@
+{
+ "basis": "fitted",
+ "note": "Solved photo length is 9.131 m and the model keeps the printed 9.05 m, so aft errors grow to about 80 mm at the tail.",
+ "points": [
+  {
+   "feature": "SPIN",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": 0,
+    "aft": 0,
+    "up": 0
+   }
+  },
+  {
+   "feature": "TCONE",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": 0,
+    "aft": -79,
+    "up": 0
+   }
+  },
+  {
+   "feature": "RH_TOP",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": 0,
+    "aft": -70,
+    "up": 34
+   }
+  },
+  {
+   "feature": "WSFOOT",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": 0,
+    "aft": 0,
+    "up": 0
+   }
+  },
+  {
+   "feature": "MAST",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": 0,
+    "aft": 17,
+    "up": -5
+   }
+  },
+  {
+   "feature": "HOOD_RB_R",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": -9,
+    "aft": 1,
+    "up": -24
+   }
+  },
+  {
+   "feature": "RAIL_F_R",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": -16,
+    "aft": 1,
+    "up": 0
+   }
+  },
+  {
+   "feature": "SLOT_T_R",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": 0,
+    "aft": -38,
+    "up": -15
+   }
+  },
+  {
+   "feature": "AIL_I_R",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": -66,
+    "aft": -3,
+    "up": -67
+   }
+  },
+  {
+   "feature": "AIL_O_R",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": -68,
+    "aft": -38,
+    "up": -22
+   }
+  },
+  {
+   "feature": "AILH_I_R",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": -92,
+    "aft": 11,
+    "up": -12
+   }
+  },
+  {
+   "feature": "AILH_O_R",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": -79,
+    "aft": -38,
+    "up": -9
+   }
+  },
+  {
+   "feature": "WTIP_R",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": -166,
+    "aft": 55,
+    "up": 64
+   }
+  },
+  {
+   "feature": "HTIP_R",
+   "kind": "independent",
+   "model_minus_photo_mm": {
+    "out": 20,
+    "aft": 14,
+    "up": -57
+   }
+  },
+  {
+   "feature": "WHEEL_R",
+   "kind": "placed",
+   "model_minus_photo_mm": {
+    "out": -15,
+    "aft": -67,
+    "up": 20
+   }
+  }
+ ],
+ "model_minus_pick_px": {
+  "langley": {
+   "SPIN": [
+    0.2,
+    -2.2
+   ],
+   "TCONE": [
+    7.6,
+    -3.3
+   ],
+   "RH_TOP": [
+    15.2,
+    -8.8
+   ],
+   "WSFOOT": [
+    2.7,
+    -1.4
+   ],
+   "MAST": [
+    -4.0,
+    2.4
+   ],
+   "HOOD_RB_R": [
+    -3.0,
+    2.7
+   ],
+   "RAIL_F_R": [
+    0.0,
+    1.3
+   ],
+   "SLOT_T_R": [
+    6.5,
+    5.0
+   ],
+   "AIL_I_R": [
+    2.5,
+    11.0
+   ],
+   "AIL_O_R": [
+    12.3,
+    3.4
+   ],
+   "AILH_I_R": [
+    1.2,
+    2.6
+   ],
+   "AILH_O_R": [
+    8.2,
+    0.5
+   ],
+   "WHEEL_R": [
+    11.6,
+    -5.7
+   ]
+  },
+  "sep2": {
+   "SPIN": [
+    -0.3,
+    0.4
+   ],
+   "RH_TOP": [
+    4.6,
+    -4.7
+   ],
+   "MAST": [
+    -2.2,
+    1.6
+   ],
+   "HOOD_RB_R": [
+    3.5,
+    8.9
+   ],
+   "RAIL_F_R": [
+    1.5,
+    -1.7
+   ],
+   "SLOT_T_R": [
+    7.8,
+    2.9
+   ],
+   "WTIP_R": [
+    16.2,
+    -28.2
+   ]
+  },
+  "sep6": {
+   "SPIN": [
+    -0.2,
+    0.9
+   ],
+   "TCONE": [
+    16.3,
+    -0.2
+   ],
+   "RH_TOP": [
+    12.3,
+    -6.9
+   ],
+   "WSFOOT": [
+    -5.4,
+    0.8
+   ],
+   "MAST": [
+    -2.1,
+    -0.6
+   ],
+   "HOOD_RB_R": [
+    -0.6,
+    3.5
+   ],
+   "RAIL_F_R": [
+    1.4,
+    0.2
+   ],
+   "AIL_I_R": [
+    -2.2,
+    16.9
+   ],
+   "AIL_O_R": [
+    -0.8,
+    8.7
+   ],
+   "AILH_I_R": [
+    -11.0,
+    5.8
+   ],
+   "AILH_O_R": [
+    0.9,
+    5.0
+   ],
+   "WTIP_R": [
+    -62.4,
+    -5.3
+   ]
+  },
+  "gpn": {
+   "TCONE": [
+    19.3,
+    -3.5
+   ],
+   "RH_TOP": [
+    10.5,
+    -8.9
+   ],
+   "MAST": [
+    -1.3,
+    0.7
+   ],
+   "HOOD_RB_R": [
+    0.2,
+    4.0
+   ],
+   "RAIL_F_R": [
+    -4.1,
+    0.5
+   ],
+   "SLOT_T_R": [
+    4.5,
+    1.9
+   ],
+   "AIL_O_R": [
+    -7.3,
+    -1.6
+   ],
+   "AILH_O_R": [
+    -10.4,
+    2.5
+   ],
+   "WTIP_R": [
+    -19.1,
+    12.8
+   ],
+   "WHEEL_R": [
+    3.7,
+    -5.7
+   ]
+  },
+  "sep4": {
+   "TCONE": [
+    7.9,
+    1.7
+   ],
+   "WSFOOT": [
+    -0.0,
+    0.2
+   ],
+   "MAST": [
+    -3.8,
+    -0.2
+   ],
+   "SLOT_T_R": [
+    6.4,
+    4.0
+   ],
+   "AIL_I_R": [
+    3.3,
+    22.7
+   ],
+   "AIL_O_R": [
+    16.7,
+    18.3
+   ],
+   "AILH_I_R": [
+    10.7,
+    12.7
+   ],
+   "AILH_O_R": [
+    22.3,
+    17.1
+   ],
+   "WTIP_R": [
+    52.7,
+    7.8
+   ]
+  }
+ }
+}

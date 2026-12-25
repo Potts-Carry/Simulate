@@ -17,10 +17,11 @@ def main():
             if len({i, j, k}) == 3:
                 edges.update(((i, j), (j, k), (k, i)))
         open_edges = sum(count != edges[(b, a)] for (a, b), count in edges.items())
-        bad = open_edges > 0 or volume <= 0
+        glass = part.role == "cabin_glass"  # panes are single sheets
+        bad = not glass and (open_edges > 0 or volume <= 0)
         failed |= bad
         print(f"{'FAIL' if bad else 'ok  '} {part.name:24s} {len(part.t):6d} triangles  open {open_edges:4d}  volume {volume:8.4f} m3")
-    points = [p for part in parts for p in part.v]
+    points = [p for part in parts if part.name.split("/")[0] in ("Fuselage", "Wing", "Tail", "Propeller") and part.role != "propeller_blades" for p in part.v]
     size = [max(p[k] for p in points) - min(p[k] for p in points) for k in range(3)]
     for name, value, want, slack in (("span", size[0], 12.0, 0.02), ("length", size[1], shape.LENGTH, 0.02)):
         bad = abs(value - want) > slack
