@@ -139,7 +139,7 @@
     "lateral-directional derivatives",
     "inertias (Roskam radii of gyration)",
     "CG at 25 % MAC. No weight-and-balance source was found. The photographed main wheels, 0.28 m ahead of that point and 2.4 m below it, would then tip over at about 7 deg; 12 to 16 deg, usual for tail-wheel aircraft, would need the CG 0.23 to 0.41 m farther aft, about 32 to 37 % MAC",
-    "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 271.9 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json",
+    "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 271.9 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json. Known mismatch, kept on record: ahead of the CG at 25 % MAC the flight model has the wheels 1.09 m (tip-over about 24 deg), the ONI drawing 0.96 m (about 22 deg) and the photographs 0.28 m (about 7 deg, +-3). The flight cards are not refitted to an unsourced CG",
     "pitot-static position",
     "lift slope and clean CLmax 1.40 (thin-airfoil slope with AR correction)",
     "mixture control (auto-rich hold)",
@@ -161,9 +161,10 @@
     "TAIC Betty 11 performance page (502A, marked obsolete)",
     "Model 11 propeller diameter and pitch range",
     "dihedral, tail and flap areas",
-    "CG range, oil capacity",
+    "a sourced CG position or range: the missing item that would settle the main wheel station (photographs 0.28 m ahead of the CG assumed at 25 % MAC, ONI drawing 0.96 m, flight model 1.09 m)",
     "landing speed and take-off run with conditions",
-    "supercharger change altitude"
+    "supercharger change altitude",
+    "oil capacity"
   ],
   "exterior": "The drawn shape has its own records: outline.json (drawing pixels), shape.json (every other dimension with its basis), photo-match.json (cameras, residuals), livery-k324.json."
 }

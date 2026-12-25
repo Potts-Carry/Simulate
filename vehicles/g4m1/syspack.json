@@ -38,12 +38,12 @@
       "size_bytes": 15624
     },
     "design/sources.json": {
-      "sha256": "cac077eb74fdccf1c2149ba769bb64ea7952d667ec4e5fb9bf6307ca6a0e7ba2",
-      "size_bytes": 7822
+      "sha256": "3b853b58b95e1f4ab38cf632c42860c5be017cd190fe76338118eac16a47f581",
+      "size_bytes": 8270
     },
     "fdm/g4m1.xml": {
-      "sha256": "4d2aba72ea99cd46aa26ccc865922dfe84e3bf8c0f0508baa3c1530ed243e626",
-      "size_bytes": 32844
+      "sha256": "4b89eed60ce098d924b56423aefc690230c63a4cb25a2a7cf7ae00eb6c29f30b",
+      "size_bytes": 33080
     },
     "g4m1-set.xml": {
       "sha256": "7104bf4eafc42d70df0a71c8626271f69bef76b25dfec21010b1e4708fbca3e2",

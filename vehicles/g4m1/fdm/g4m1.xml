@@ -99,7 +99,10 @@
          wing and wheel is measured, not a frame error. Both models use one frame: 283 in is the quarter
          chord in each. What is not measured is the centre of gravity: with it at 25 % of the chord, the
          photographed wheels would leave a tip-over angle of only about 7 deg, where 240 in gives 24 deg.
-         So the estimated centre of gravity is the likelier error; see design/sources.json. -->
+         The ONI drawing puts them 0.96 m ahead (about 22 deg), near the 1.09 m flown here.
+         KEPT AS A KNOWN MISMATCH: the drawn wheels stand 0.8 m aft of the flown ones. The flight
+         cards are not refitted to a centre of gravity without a source; a sourced one would settle
+         it. See design/sources.json. -->
     <ground_reactions>
         <!-- The runtime reads gear units 0, 1 and 2 as nose (here tail), left and right leg. -->
         <contact type="BOGEY" name="TAIL">
