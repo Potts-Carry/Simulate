@@ -17,7 +17,24 @@ PATCHES = [(1.98, 0.10, 0.22, 0.12, 0.7), (2.30, -0.02, 0.25, 0.14, 0.7), (2.66,
            (4.02, 0.22, 0.14, 0.24, 0.55), (4.52, 0.40, 0.20, 0.22, 0.6), (4.48, 0.10, 0.16, 0.16, 0.5), (4.92, 0.12, 0.26, 0.24, 0.5), (5.10, 0.62, 0.30, 0.12, 0.45), (5.62, 0.35, 0.50, 0.22, 0.35),
            (6.28, 0.42, 0.10, 0.26, 0.45), (6.66, 0.30, 0.10, 0.24, 0.40), (7.06, 0.34, 0.16, 0.16, 0.65), (7.30, 0.55, 0.22, 0.12, 0.5), (6.10, 0.02, 0.22, 0.12, 0.45),
            (7.56, 0.40, 0.18, 0.14, 0.5), (7.72, 1.46, 0.16, 0.12, 0.6), (7.98, 1.02, 0.12, 0.14, 0.5)]
-LEVELS = [(0.24, "Tone1"), (0.40, "Tone2"), (0.56, "Tone3"), (0.72, "Skin")]
+LIGHT, DEEP = (0.300, 0.400, 0.420), (0.050, 0.062, 0.040)  # linear RGB of the sides and of the dark paint, as in airframe.MATERIALS
+STEPS = 10  # shades between them: brushed and sprayed edges fade, and a mesh without a texture can only do so in steps
+
+
+def shades():
+    """Finishes between the light and the dark paint, evenly spaced to the eye, and the field value where each begins."""
+    levels, finishes = [], {}
+    eye = lambda share: [a ** (1 / 3) + (b ** (1 / 3) - a ** (1 / 3)) * share for a, b in zip(LIGHT, DEEP)]
+    for k in range(1, STEPS + 1):
+        edge, middle = ([c**3 for c in eye(share)] for share in ((k - 0.5) / STEPS, k / STEPS))
+        name = "Skin" if k == STEPS else f"Tone{k:02d}"
+        levels.append((0.16 + 0.64 * (LIGHT[1] - edge[1]) / (LIGHT[1] - DEEP[1]), name))
+        if k < STEPS:
+            finishes[name] = (tuple(round(c, 4) for c in middle), 0.0, 0.6, 1, 0)
+    return levels, finishes
+
+
+LEVELS, TONES = shades()
 # The second upper colour in plan: signed x and s of each corner. ASSUMED
 SPLINTER = [[(-4.99, 1.5), (-3.75, 1.5), (-3.05, 3.7), (-4.30, 3.7)], [(-2.45, 1.5), (-1.35, 1.5), (-1.95, 4.2), (-2.75, 4.2)], [(-1.00, 1.5), (0.05, 1.5), (0.05, 4.5), (-0.65, 4.5)],
             [(1.00, 1.5), (2.10, 1.5), (1.55, 4.2), (0.55, 4.2)], [(3.05, 1.5), (4.20, 1.5), (4.75, 3.7), (3.50, 3.7)],

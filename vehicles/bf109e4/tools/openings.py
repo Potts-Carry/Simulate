@@ -75,11 +75,25 @@ def hull_of(points):
     return chains
 
 
+def softened(ring, corners):
+    """A ring with a curve in place of each corner in `corners`, which gives its reach along both sides."""
+    out = []
+    for before, at, after in zip(ring[-1:] + ring[:-1], ring, ring[1:] + ring[:1]):
+        if at not in corners:
+            out.append(at)
+            continue
+        ends = [tuple(c + (e - c) * min(0.45, corners[at] / math.dist(at, end)) for c, e in zip(at, end)) for end in (before, after)]
+        for t in (k / 8 for k in range(9)):
+            out.append(tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * c + t * t * q for p, c, q in zip(ends[0], at, ends[1])))
+    return out
+
+
 def wells(cutters, side, word):
     """Wheel well and leg trough in the lower wing skin, with ribs under the roof."""
     x0, s0, r, edge = WELL
     round_part = [(x0 + r * math.sin(a), s0 + r * math.cos(a)) for a in (2 * math.pi * i / 64 for i in range(64))]
-    ring = [wing.point_at(side, x, s) for x, s in hull_of(round_part + [(edge, s0 - 0.18), (edge, s0 + 0.21)])]
+    corners = {(edge, s0 - 0.18): 0.05, (edge, s0 + 0.21): 0.10}  # PHOTO stbd_low: straight outboard edge, the rear corner rounder
+    ring = [wing.point_at(side, x, s) for x, s in softened(hull_of(round_part + list(corners)), corners)]
     outline = lambda d, w: details.stow(details.cover_point(d, w, 0.0))
     leg = (((0.02, 0.112), (0.35, 0.077), (0.35, -0.108), (0.02, -0.159)), ((0.35, 0.077), (0.72, 0.062), (0.72, -0.106), (0.35, -0.108)))
     troughs = [[wing.point_at(side, max(p[0], wing.ROOT_X + 0.006), ORIGIN_S - p[1]) for p in (outline(*q) for q in quad)] for quad in leg]

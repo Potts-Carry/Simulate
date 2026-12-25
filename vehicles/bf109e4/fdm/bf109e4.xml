@@ -367,7 +367,11 @@
                 </traverse>
                 <output>gear/gear-pos-norm</output>
             </kinematic>
-            <!-- The runtime reads each main leg by itself once a tailwheel stays down. -->
+            <!-- The runtime reads each leg by itself; the tailwheel is fixed and stays down. -->
+            <fcs_function name="fcs/tail-gear-leg">
+                <function> <sum> <value> 1 </value> <value> 0 </value> </sum> </function>
+                <output>gear/unit[0]/pos-norm</output>
+            </fcs_function>
             <fcs_function name="fcs/left-gear-leg">
                 <function> <property>gear/gear-pos-norm</property> </function>
                 <output>gear/unit[1]/pos-norm</output>

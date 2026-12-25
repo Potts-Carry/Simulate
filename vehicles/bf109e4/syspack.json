@@ -7,7 +7,7 @@
   "instrument_pack": {
     "id": "luftwaffe-1940-fighter",
     "version": "0.1.0",
-    "manifest_sha256": "088f7fba43ec230d96f58371d52df5cb0dd339cae4a6cd001aca6d340f70ae8a"
+    "manifest_sha256": "d38ee4e4434cd016f332c438c6ed9c3be37dd90b3fd60ae3105613af45622c13"
   },
   "assets": {
     "Liveries/catalog.json": {
@@ -23,8 +23,8 @@
       "size_bytes": 557
     },
     "fdm/bf109e4.xml": {
-      "sha256": "7c598725b501fc1d6aa29f624625638c71c73520a6a3c616dd18c79748d9ba7f",
-      "size_bytes": 52670
+      "sha256": "1d0794899d28033c7753488846366b4625b624570edc77a6a6b46d190eb536d7",
+      "size_bytes": 52901
     },
     "geometry/landmarks.json": {
       "sha256": "e00ac523779903c818c1e7af39ffb6742ab4aece48eaa1be2b2e94cf8021f55b",
@@ -43,12 +43,12 @@
       "size_bytes": 6245
     },
     "usd/bf109e4_airframe.usda": {
-      "sha256": "21c0036aecaa7dcc422a82d23de133bf259ad4810dbbb07e324ea3f1a7cbe72e",
-      "size_bytes": 9928921
+      "sha256": "d814d791e1ebc8c06d6748942b4e23d13eef31e6f3b8f14723954c1d3f05f8f5",
+      "size_bytes": 12326166
     },
     "usd/bf109e4_black_12.usda": {
-      "sha256": "03376abfa28ad7cbb2994614bd4746787179bf92a8f9a5b64225b2142fe887f4",
-      "size_bytes": 829510
+      "sha256": "052390d3b25f403ae9233c3be25d72de5634d8f95d258661f0e999238109417b",
+      "size_bytes": 829508
     },
     "views/cameras.json": {
       "sha256": "e98b05678973f4be73ba4f8201c2685399763bf1672fd955ed27b29c86337d1f",

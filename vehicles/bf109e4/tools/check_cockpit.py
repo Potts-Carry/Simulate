@@ -10,10 +10,11 @@ import numpy as np
 
 import airframe
 import cockpit
+import paint
 import shape
 
 SEAT = (0.0, 3.3, 0.15)
-OUTSIDE = ("Skin", "SkinTwo", "SkinLower", "Tone1", "Tone2", "Tone3", "Cowl", "Line")
+OUTSIDE = ("Skin", "SkinTwo", "SkinLower", *paint.TONES, "Cowl", "Line")
 VIEWS = (("seat, level and below", SEAT, 0), ("eye, 60 degrees down and below", cockpit.EYE, -60))
 
 

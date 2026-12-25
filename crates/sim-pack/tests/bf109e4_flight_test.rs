@@ -235,6 +235,8 @@ fn bf109e4_takes_off_straight_and_retracts_its_gear() -> TestResult {
     ] {
         expect(&mut fdm, property, 0.0, 0.01)?;
     }
+    // The tailwheel is fixed, and the simulator draws it only while its leg is down.
+    expect(&mut fdm, "gear/unit[0]/pos-norm", 1.0, 1e-6)?;
     Ok(())
 }
 

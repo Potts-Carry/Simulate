@@ -355,8 +355,8 @@ def controls():
         <channel name="Yaw">
 {surface("fcs/rudder-control", "fcs/rudder-cmd-norm", round(-deg(34), 4), round(deg(34), 4), "fcs/rudder-pos-rad")}        </channel>
         <channel name="Flaps and gear">
-{moved("fcs/flap-drive", "fcs/flap-cmd-norm", 8, "fcs/flap-pos-norm")}{fcs("fcs/flap-angle", op("product", p("fcs/flap-pos-norm"), v(FLAP_DEG)), "fcs/flap-pos-deg")}{moved("fcs/gear-drive", "gear/gear-cmd-norm", 10, "gear/gear-pos-norm")}            <!-- The runtime reads each main leg by itself once a tailwheel stays down. -->
-{fcs("fcs/left-gear-leg", p("gear/gear-pos-norm"), "gear/unit[1]/pos-norm")}{fcs("fcs/right-gear-leg", p("gear/gear-pos-norm"), "gear/unit[2]/pos-norm")}        </channel>
+{moved("fcs/flap-drive", "fcs/flap-cmd-norm", 8, "fcs/flap-pos-norm")}{fcs("fcs/flap-angle", op("product", p("fcs/flap-pos-norm"), v(FLAP_DEG)), "fcs/flap-pos-deg")}{moved("fcs/gear-drive", "gear/gear-cmd-norm", 10, "gear/gear-pos-norm")}            <!-- The runtime reads each leg by itself; the tailwheel is fixed and stays down. -->
+{fcs("fcs/tail-gear-leg", op("sum", v(1.0), v(0.0)), "gear/unit[0]/pos-norm")}{fcs("fcs/left-gear-leg", p("gear/gear-pos-norm"), "gear/unit[1]/pos-norm")}{fcs("fcs/right-gear-leg", p("gear/gear-pos-norm"), "gear/unit[2]/pos-norm")}        </channel>
         <channel name="Slats and radiators">
             <!-- Doors 0 and 1 are the slats, 2 and 3 the radiator flaps. No radiator lever is wired yet: ASSUMED open on the wheels. -->
 {fcs("systems/slat-demand", slat)}{lag("systems/left-slat", "systems/slat-demand", 8.0, "systems/door[0]/pos-norm")}{lag("systems/right-slat", "systems/slat-demand", 8.0, "systems/door[1]/pos-norm")}{fcs("systems/radiator-demand", op("max", p("systems/radiator-flap-cmd-norm"), parked))}{moved("systems/left-radiator", "systems/radiator-demand", 6, "systems/door[2]/pos-norm")}{moved("systems/right-radiator", "systems/radiator-demand", 6, "systems/door[3]/pos-norm")}        </channel>

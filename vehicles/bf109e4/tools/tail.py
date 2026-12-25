@@ -9,6 +9,7 @@ FIN_LEAD = [(0.655, 7.05), (0.70, 7.155), (0.78, 7.24), (0.95, 7.355), (1.25, 7.
 NOTCH = [(1.258, HINGE_S), (1.540, 7.765)]  # PHOTO RHORN, FPOST: the slanted joint of the rudder's horn
 RUDDER_TOP = [(7.775, 1.533), (7.84, 1.546), (7.95, 1.555), (8.08, 1.553), (8.22, 1.533), (8.36, 1.484), (8.485, 1.390), (8.59, 1.250), (8.67, 1.085),
               (8.73, 0.915), (8.757, 0.785), (8.760, 0.690), (8.752, 0.590), (8.715, 0.495), (8.63, 0.425), (8.45, 0.375), (8.25, 0.312), (8.105, 0.262)]  # PHOTO stbd_side, manston
+RUDDER_LINE = spline(RUDDER_TOP, 6)
 TAIL_SHIFT = -0.09  # the whole tailplane against PLAN: PHOTO stbd_side, manston and flight; RAE Fig 11 also has its hinge ahead of the rudder's
 TAIL_Z = 0.845  # PHOTO HTIP; FIG5
 # Tailplane outline: span station, leading edge, elevator hinge, trailing edge. PLAN, tips RAE Fig 11
@@ -41,7 +42,7 @@ def rounded_nose(place, front, back, thick, low, high, lead, count=12):
 
 def back_at(z):
     """Rudder trailing edge at a height."""
-    rows = sorted((h, s) for s, h in RUDDER_TOP if s >= 8.08)
+    rows = sorted((h, s) for s, h in RUDDER_LINE if s >= 8.08)
     return lerp(rows, z)
 
 
@@ -61,9 +62,9 @@ def fin():
 def rudder():
     """Rudder with its horn balance ahead of the hinge."""
     part, rows = Part("Tail/Rudder", "rudder", "Rudder"), []
-    zs = [0.264 + (1.250 - 0.264) * i / 30 for i in range(31)] + [1.262 + (1.552 - 1.262) * math.sin(math.pi / 2 * i / 16) for i in range(17)]
-    low_edge = sorted((s, h) for s, h in RUDDER_TOP if s >= 8.08 and h < 0.55)
-    crown = spline([(s, h) for s, h in RUDDER_TOP if s <= 8.60], 6)
+    zs = [0.264 + (0.470 - 0.264) * i / 16 for i in range(16)] + [0.470 + (1.250 - 0.470) * i / 24 for i in range(25)] + [1.262 + (1.552 - 1.262) * math.sin(math.pi / 2 * i / 16) for i in range(17)]
+    low_edge = sorted((s, h) for s, h in RUDDER_LINE if s >= 8.08 and h < 0.55)
+    crown = [(s, h) for s, h in RUDDER_LINE if s <= 8.60 and h > 1.0]
     for z in zs:
         end = back_at(z)
         if z < 0.425:  # the lower edge slopes up towards the rear

@@ -63,7 +63,7 @@ def altimeter():
             "graduations": [{"from": 0, "to": 990, "every": 10, "major": False}, {"from": 0, "to": 900, "every": 100, "major": True}],
             # 0.5 gives way to the pressure window and 0 to the window of the whole kilometres
             "numerals": [{"value": v, "text": f"0.{v // 100}"} for v in range(100, 1000, 100) if v != 500], "luminous": True,
-            "legends": [{"text": "km", "at": [0.0, 0.36], "size": 0.16}], "pointers": [{"shape": "Baton", **hand}]}
+            "legends": [{"text": "KM", "at": [0.0, 0.36], "size": 0.16}], "pointers": [{"shape": "Baton", **hand}]}
     # The lag is ASSUMED. The subscale satisfies the schema; artwork() takes its window away.
     return instrument("altimeter", "Altimeter Fl 22320, fine hand, 1 km to the turn", LARGE, "pitot_static.pitot_static",
                       {"Altimeter": {"units": "Metres", "kollsman": {"units": "Hectopascals", "min": 950.0, "max": 1050.0}, "aneroid_tau_s": 0.3, "range": [-500.0, 10000.0]}}, face)
@@ -128,6 +128,8 @@ def main():
         (OUT / name).write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
     layout = [{"slot": row["slot"], "instrument": row["instrument"], "offset_m": offset(row)} for row in PANEL["holes"] if row.get("instrument")]
+    small = [row["text"] for item in instruments() for kind in ("numerals", "legends") for row in (item.get("dial") or {}).get(kind, []) if row["text"] != row["text"].upper()]
+    assert not small, f"the lettering has no small letters, and one missing letter leaves the whole dial blank: {small}"
     put("instruments.json", {"instruments": instruments(), "layout": layout, "typefaces": [
         {"id": "us-ms33558", "version": "1.0.0", "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"}]})  # stand-in: no DIN instrument face is shipped
     put("artwork.json", artwork())

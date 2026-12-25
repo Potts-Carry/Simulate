@@ -241,6 +241,10 @@ def gear():
     right = [leg, fork, *wheels, cover()]
     for part in right:
         part.joints = [("gear_position_right", HINGE, HINGE_AXIS, SWING, 1.0, False)]
+    # Half of each stowed wheel stays in sight, but the simulator does not draw a wheel whose leg is up. It asks the
+    # first leg that a part's joints name, so that is the tailwheel's here, which stays down: a joint without travel.
+    for part in (fork, *wheels):
+        part.joints = [("gear_position_nose", HINGE, HINGE_AXIS, 0.0, 1.0, False), *part.joints]
     out = right + [mirrored(p, p.name.replace("Right", "Left")) for p in right]
     boot, stem = Part("Gear/TailLeg", "cabin_exterior", "Gear"), Part("Gear/TailFork", "nose_fork", "Gear")
     axle = (0.0, ORIGIN_S - TAIL_AXLE[1], TAIL_AXLE[2])
