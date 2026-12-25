@@ -44,6 +44,50 @@ const G4M1_ASSETS: &[(&str, &[u8])] = &[
         "performance/kasei15/validation.json",
         include_bytes!("../../../../vehicles/g4m1/performance/kasei15/validation.json"),
     ),
+    (
+        "Liveries/catalog.json",
+        include_bytes!("../../../../vehicles/g4m1/Liveries/catalog.json"),
+    ),
+    (
+        "Models/Liveries/k-324.xml",
+        include_bytes!("../../../../vehicles/g4m1/Models/Liveries/k-324.xml"),
+    ),
+    (
+        "design/livery-k324.json",
+        include_bytes!("../../../../vehicles/g4m1/design/livery-k324.json"),
+    ),
+    (
+        "design/outline.json",
+        include_bytes!("../../../../vehicles/g4m1/design/outline.json"),
+    ),
+    (
+        "design/photo-match.json",
+        include_bytes!("../../../../vehicles/g4m1/design/photo-match.json"),
+    ),
+    (
+        "design/shape.json",
+        include_bytes!("../../../../vehicles/g4m1/design/shape.json"),
+    ),
+    (
+        "g4m1-set.xml",
+        include_bytes!("../../../../vehicles/g4m1/g4m1-set.xml"),
+    ),
+    (
+        "geometry/landmarks.json",
+        include_bytes!("../../../../vehicles/g4m1/geometry/landmarks.json"),
+    ),
+    (
+        "usd/g4m1_airframe.usda",
+        include_bytes!("../../../../vehicles/g4m1/usd/g4m1_airframe.usda"),
+    ),
+    (
+        "usd/g4m1_k324.usda",
+        include_bytes!("../../../../vehicles/g4m1/usd/g4m1_k324.usda"),
+    ),
+    (
+        "views/cameras.json",
+        include_bytes!("../../../../vehicles/g4m1/views/cameras.json"),
+    ),
 ];
 
 /// The Mitsubishi G4M1 Model 11 with Kasei 11 engines (the calibrated reference
