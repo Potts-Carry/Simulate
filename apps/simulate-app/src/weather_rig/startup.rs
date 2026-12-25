@@ -29,6 +29,8 @@ pub enum StartupVehicle {
     P38g,
     /// Built-in Lockheed WP-3D Orion NOAA Hurricane Hunter (4 wing turboprops, heavy wipers).
     Wp3d,
+    /// Built-in Cessna Citation Longitude business jet (twin aft turbofans, no wiper).
+    Longitude,
     /// External hangar Tupolev Tu-160 jet bomber (wipers + Clear View Screen, no propwash).
     Tu160,
     /// External hangar Tupolev Tu-95MS turboprop (wipers + Clear View Screen, wing props).
@@ -46,6 +48,7 @@ impl StartupVehicle {
             "c172p" => Some(Self::C172p),
             "p38" | "p38g" | "p-38g" => Some(Self::P38g),
             "wp3d" | "wp-3d" | "p3" | "p-3" | "orion" => Some(Self::Wp3d),
+            "longitude" | "c700" => Some(Self::Longitude),
             "tu160" | "tu-160" => Some(Self::Tu160),
             "tu95" | "tu-95" | "tu95ms" | "tu-95ms" => Some(Self::Tu95ms),
             "x500" => Some(Self::X500),

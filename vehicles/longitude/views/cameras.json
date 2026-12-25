@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "views": [
+    {
+      "id": "chase",
+      "title": "Chase",
+      "fov_y_deg": 52.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "chase",
+        "back_m": 32.0,
+        "up_m": 7.5
+      }
+    },
+    {
+      "id": "wingman_stbd_rear",
+      "title": "Wingman, Right Rear",
+      "fov_y_deg": 38.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -20.0,
+          19.0,
+          -5.0
+        ],
+        "target_frd_m": [
+          -1.0,
+          0.0,
+          -0.6
+        ]
+      }
+    },
+    {
+      "id": "wingman_port_front",
+      "title": "Wingman, Left Front",
+      "fov_y_deg": 38.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          20.0,
+          -18.0,
+          -3.0
+        ],
+        "target_frd_m": [
+          0.5,
+          0.0,
+          -0.3
+        ]
+      }
+    },
+    {
+      "id": "side_profile_port",
+      "title": "Side Profile, Left",
+      "fov_y_deg": 32.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -0.5,
+          -42.0,
+          -1.0
+        ],
+        "target_frd_m": [
+          -0.5,
+          0.0,
+          -1.0
+        ]
+      }
+    },
+    {
+      "id": "top_down",
+      "title": "Planform",
+      "fov_y_deg": 36.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -0.5,
+          0.0,
+          -42.0
+        ],
+        "target_frd_m": [
+          -0.5,
+          0.0,
+          0.0
+        ],
+        "up_frd": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "parked_ramp",
+      "title": "Parked, Left Nose",
+      "fov_y_deg": 44.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          17.0,
+          -12.0,
+          0.6
+        ],
+        "target_frd_m": [
+          2.0,
+          0.0,
+          -0.3
+        ]
+      }
+    },
+    {
+      "id": "flyby_front",
+      "title": "Low Fly-by",
+      "fov_y_deg": 48.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "spotter",
+        "grid_step_m": 1400.0,
+        "lateral_m": 60.0,
+        "height_m": 2.0,
+        "lead_time_s": 0.0,
+        "frame_span_m": 30.0
+      }
+    },
+    {
+      "id": "cockpit_captain",
+      "title": "Flight Deck: Captain",
+      "fov_y_deg": 55.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -8.0
+      }
+    },
+    {
+      "id": "cockpit_copilot",
+      "title": "Flight Deck: Copilot",
+      "fov_y_deg": 55.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -8.0,
+        "eye_shift_frd_m": [
+          0.0,
+          1.04,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "cockpit_panel",
+      "title": "Flight Deck: Displays",
+      "fov_y_deg": 58.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -30.0,
+        "eye_shift_frd_m": [
+          -0.1,
+          0.52,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "cockpit_pedestal",
+      "title": "Flight Deck: Pedestal",
+      "fov_y_deg": 46.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -58.0,
+        "eye_shift_frd_m": [
+          0.1,
+          0.52,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "cabin_aft",
+      "title": "Cabin, Looking Aft",
+      "fov_y_deg": 62.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          5.6,
+          0.0,
+          -0.45
+        ],
+        "target_frd_m": [
+          -0.5,
+          0.0,
+          0.1
+        ]
+      }
+    }
+  ]
+}

@@ -34,7 +34,7 @@ pub use builtin::BuiltinAirframe;
 use builtin::embedded_c172_usdc;
 pub use cabin_light::WindowLight;
 pub use controls::{ControlChannel, ControlJoint};
-pub(crate) use dials::{BANDS, LiveFace, live_place};
+pub(crate) use dials::{BANDS, LiveFace, faces_of, live_place};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{Relief, SootStreak, SurfaceDetail};
@@ -184,6 +184,7 @@ pub struct UsdAircraftAsset {
     lowest_z_m: f32,
     skin: Option<Arc<SkinTextures>>,
     display_atlas: Option<Arc<DisplayAtlas>>,
+    live_screens: dials::LiveScreens,
     uv_flood_lamp_m: Option<DVec3>,
     enclosed_cabin: bool,
 }
@@ -256,6 +257,7 @@ impl UsdAircraftAsset {
             lowest_z_m,
             skin: None,
             display_atlas: None,
+            live_screens: Default::default(),
             uv_flood_lamp_m: None,
             enclosed_cabin: false,
         }
@@ -292,6 +294,14 @@ impl UsdAircraftAsset {
     #[must_use]
     pub fn uv_flood_lamp_m(&self) -> Option<DVec3> {
         self.uv_flood_lamp_m
+    }
+
+    /// The screens a host draws on, by name, with the width and height of each picture in
+    /// pixels.
+    pub fn live_screens(&self) -> impl Iterator<Item = (&str, [u32; 2])> {
+        self.live_screens
+            .iter()
+            .map(|(name, size)| (name.as_str(), *size))
     }
 
     /// The printed faces its [`PartSurface::Display`] parts sample.

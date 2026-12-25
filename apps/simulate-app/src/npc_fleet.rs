@@ -272,6 +272,7 @@ fn fallback_builtin_asset(aircraft_id: &str) -> Result<Option<Arc<UsdAircraftAss
         "raketa" => UsdAircraftAsset::builtin(BuiltinAirframe::Raketa)?,
         "p38g" | "p38" => UsdAircraftAsset::p38g_shared()?,
         "wp3d" | "wp-3d" | "p3" | "orion" => UsdAircraftAsset::wp3d_shared()?,
+        "longitude" | "c700" => crate::vehicles::longitude::longitude_shared()?,
         "x500" => UsdAircraftAsset::x500_quadrotor_shared()?,
         "lunar_lander" => UsdAircraftAsset::lunar_lander_shared()?,
         "fixed_wing_uav" => UsdAircraftAsset::fixed_wing_uav_shared()?,
