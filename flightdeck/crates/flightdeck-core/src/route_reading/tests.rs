@@ -1,6 +1,7 @@
 //! What route text is read as, and that the text written for a route reads as that route again.
 
 mod fixture;
+mod whole_routes;
 
 use flightdeck_map::flight_plan::{
     FlightPlanAction, FlightPlanState, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind,

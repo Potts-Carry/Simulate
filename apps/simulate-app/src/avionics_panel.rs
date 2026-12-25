@@ -1,5 +1,6 @@
 //! The displays and controls of installed avionics, on the screen of the app.
 
+mod cockpit_screen;
 mod installed;
 
 use std::any::Any;
@@ -11,6 +12,7 @@ use sim_render::OverlayQuad;
 use crate::cockpit_rig::SafeAreaInsets;
 use crate::map_rig::MapLibreRig;
 
+pub use cockpit_screen::{CockpitScreen, ScreenPicture, ScreenPlace};
 pub(crate) use installed::InstalledPanels;
 
 /// The panel of one maker's avionics. It draws into textures of its own, which the app lays
@@ -28,12 +30,21 @@ pub trait AvionicsPanel: Any {
     fn attend(&mut self, unit: Option<Unit<'_>>);
 
     /// Draws the panel as `avionics` have it now, for a window as `frame` tells. This is
-    /// called in the frames that show the instruments.
+    /// called in the frames that show the instruments, and in every drawn frame of an
+    /// aircraft with [`cockpit_screens`](PanelFrame::cockpit_screens).
     fn draw(&mut self, avionics: &dyn InstalledAvionics, frame: &PanelFrame<'_>);
 
     /// The panel as it was drawn, from the bottom up. There is none while it is not ready
     /// to be seen, and the docked instruments stay.
     fn quads(&self) -> Vec<OverlayQuad<'_>>;
+
+    /// What it has for the screens in the drawn flight deck, asked after every
+    /// [`draw`](Self::draw). A screen it leaves out is dark. While a
+    /// [`primary`](CockpitScreen::primary) one shows a picture and lies whole within the
+    /// crew's view, the simulator's own docked instruments are not shown.
+    fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {
+        Vec::new()
+    }
 
     /// Follows `finger`, and does what it asks of the `avionics`. Returns whether the finger
     /// is on the panel or was put down there.
@@ -113,6 +124,7 @@ pub struct PanelFrame<'a> {
     pub window_px: [u32; 2],
     pub(crate) insets: SafeAreaInsets,
     pub(crate) maps: Option<&'a MapLibreRig>,
+    pub(crate) on_earth: bool,
 }
 
 impl PanelFrame<'_> {
@@ -123,6 +135,14 @@ impl PanelFrame<'_> {
     pub fn margins_px(&self, standard_px: f32) -> [f32; 4] {
         self.insets
             .margins_px(self.window_px.map(|px| px as f32), [standard_px; 4])
+    }
+
+    /// The screens in the flight deck of the aircraft last drawn. There are none in one
+    /// whose model has no such screens, nor away from the Earth.
+    #[must_use]
+    pub fn cockpit_screens(&self) -> Vec<ScreenPlace> {
+        let maps = self.maps.filter(|_| self.on_earth);
+        maps.map(MapLibreRig::screen_places).unwrap_or_default()
     }
 
     /// What maps of the panel's own are made with; `None` where the app has no maps.

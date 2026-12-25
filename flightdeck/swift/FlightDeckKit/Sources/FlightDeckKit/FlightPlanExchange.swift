@@ -34,46 +34,6 @@ public struct ExternalFlightPlanImportResult: Equatable, Sendable {
     }
 }
 
-/// Raw waypoint parsed from a Garmin/ForeFlight `.fpl` or `.gpx` document before NASR enrichment.
-public struct ExternalRawWaypoint: Equatable, Sendable {
-    public var identifier: String
-    public var garminType: String
-    public var countryCode: String
-    public var latitudeDeg: Double?
-    public var longitudeDeg: Double?
-    public var elevationM: Double
-    public var comment: String
-
-    public init(
-        identifier: String,
-        garminType: String = "USER WPT",
-        countryCode: String = "",
-        latitudeDeg: Double? = nil,
-        longitudeDeg: Double? = nil,
-        elevationM: Double = 0.0,
-        comment: String = ""
-    ) {
-        self.identifier = identifier
-        self.garminType = garminType
-        self.countryCode = countryCode
-        self.latitudeDeg = latitudeDeg
-        self.longitudeDeg = longitudeDeg
-        self.elevationM = elevationM
-        self.comment = comment
-    }
-
-    var mappedKind: WaypointKind {
-        switch garminType.uppercased().trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "AIRPORT": .airport
-        case "VOR": .vor
-        case "NDB": .ndb
-        case "INT", "FIX": .fix
-        case "INT-VRP", "VRP": .vfrWaypoint
-        default: .coordinate
-        }
-    }
-}
-
 /// Stateless parser & serializer for **Garmin FlightPlan v1 XML (`.fpl`)**, **ForeFlight / Garmin GPX routes**,
 /// **ForeFlight / Garmin URL schemes**, **Garmin Connext `FPN/RI` strings**, and **ICAO text routes**.
 public enum FlightPlanExchange {
@@ -99,33 +59,29 @@ public enum FlightPlanExchange {
     }
 
     /// Parses a Garmin / ForeFlight `.fpl` v1 XML document via Rust `icao-fpl`.
-    public static func parseGarminFplXml(_ data: Data) -> (routeName: String, waypoints: [ExternalRawWaypoint])? {
+    public static func parseGarminFplXml(_ data: Data) -> (routeName: String, waypoints: [ExchangeWaypointDto])? {
         guard isGarminFplXml(data), let parsed = try? FplBridge.importExchange(data: data),
               let wps = parsed.explicitWaypoints, !wps.isEmpty else {
             return nil
         }
-        return (parsed.routeName, wps.map(Self.toExternalRawWaypoint))
+        return (parsed.routeName, wps)
     }
 
     /// Parses a ForeFlight / Garmin GPX `<rte><rtept>` (or `<wpt>`) route document via Rust `icao-fpl`.
-    public static func parseGpxRoute(_ data: Data) -> (routeName: String, waypoints: [ExternalRawWaypoint])? {
+    public static func parseGpxRoute(_ data: Data) -> (routeName: String, waypoints: [ExchangeWaypointDto])? {
         guard isGpxFlightPlanRoute(data), let parsed = try? FplBridge.importExchange(data: data),
               let wps = parsed.explicitWaypoints, !wps.isEmpty else {
             return nil
         }
-        return (parsed.routeName, wps.map(Self.toExternalRawWaypoint))
+        return (parsed.routeName, wps)
     }
 
     /// Parses a ForeFlight URL, Garmin Pilot URL, `sokolyefb://fpl`, Garmin Connext `FPN/RI:...`, or ICAO route via Rust `icao-fpl`.
-    public static func parseRouteStringOrUrl(_ raw: String) -> (formatLabel: String, tokens: [String], explicitWaypoints: [ExternalRawWaypoint]?)? {
+    public static func parseRouteStringOrUrl(_ raw: String) -> (formatLabel: String, tokens: [String], explicitWaypoints: [ExchangeWaypointDto]?)? {
         guard let data = raw.data(using: .utf8), let parsed = try? FplBridge.importExchange(data: data) else {
             return nil
         }
-        return (
-            parsed.formatLabel,
-            parsed.tokens,
-            parsed.explicitWaypoints?.map(Self.toExternalRawWaypoint)
-        )
+        return (parsed.formatLabel, parsed.tokens, parsed.explicitWaypoints)
     }
 
     /// Exports ordered `FlightPlanWaypoint`s into a Garmin / ForeFlight `.fpl` v1 XML document via Rust `icao-fpl`.
@@ -156,18 +112,6 @@ public enum FlightPlanExchange {
             )
         }
         return try? FplBridge.exportFplXml(waypoints: dtos, routeName: routeName, createdIsoUtc: createdUtc)
-    }
-
-    private static func toExternalRawWaypoint(_ dto: ExchangeWaypointDto) -> ExternalRawWaypoint {
-        ExternalRawWaypoint(
-            identifier: dto.identifier,
-            garminType: dto.garminType,
-            countryCode: dto.countryCode,
-            latitudeDeg: dto.latitudeDeg,
-            longitudeDeg: dto.longitudeDeg,
-            elevationM: dto.elevationM,
-            comment: dto.comment
-        )
     }
 
     /// Builds a `foreflightmobile://maps/search?q=...` deep link from ordered waypoints.
@@ -212,32 +156,6 @@ public enum FlightPlanExchange {
         comps.queryItems = [URLQueryItem(name: "q", value: tokens.joined(separator: " "))]
         return comps.url
     }
-
-    // MARK: - Helpers
-
-    static func parseFplCommentMetadata(_ rawComment: String) -> (
-        cleanName: String,
-        altitudeConstraint: WaypointAltitudeConstraint?,
-        turnType: WaypointTurnType?,
-        turnDirection: WaypointTurnDirection?
-    ) {
-        guard let dto = try? FplBridge.parseCommentMetadata(rawComment) else {
-            return (rawComment.trimmingCharacters(in: .whitespacesAndNewlines), nil, nil, nil)
-        }
-        let alt = dto.altitudeRaw.flatMap(WaypointAltitudeConstraint.parse)
-        let turnType: WaypointTurnType? = switch dto.turnType {
-        case "fly_over": .flyOver
-        case "fly_by": .flyBy
-        default: nil
-        }
-        let turnDir: WaypointTurnDirection? = switch dto.turnDirection {
-        case "left": .left
-        case "right": .right
-        default: nil
-        }
-        return (dto.cleanName, alt, turnType, turnDir)
-    }
-
 }
 
 // MARK: - `FlightDeckController` ForeFlight & Garmin Import / Export API
@@ -272,15 +190,15 @@ extension FlightDeckController {
     @discardableResult
     public func importExternalFlightPlan(data: Data, sourceName: String = "Flight Plan") -> ExternalFlightPlanImportResult {
         if FlightPlanExchange.isGarminFplXml(data), let parsed = FlightPlanExchange.parseGarminFplXml(data) {
-            return applyExternalRawWaypoints(
-                parsed.waypoints,
+            return importReading(
+                readRoute(.listed(parsed.waypoints)),
                 formatLabel: "Flight plan file (.fpl)",
                 routeName: parsed.routeName.isEmpty ? sourceName : parsed.routeName
             )
         }
         if FlightPlanExchange.isGpxFlightPlanRoute(data), let parsed = FlightPlanExchange.parseGpxRoute(data) {
-            return applyExternalRawWaypoints(
-                parsed.waypoints,
+            return importReading(
+                readRoute(.listed(parsed.waypoints)),
                 formatLabel: "GPX Flight Plan",
                 routeName: parsed.routeName.isEmpty ? sourceName : parsed.routeName
             )
@@ -311,31 +229,38 @@ extension FlightDeckController {
             )
         }
         if let explicit = parsed.explicitWaypoints {
-            return applyExternalRawWaypoints(explicit, formatLabel: parsed.formatLabel, routeName: "")
+            return importReading(readRoute(.listed(explicit)), formatLabel: parsed.formatLabel, routeName: "")
         }
-        let reading = readRoute(.pasted(parsed.tokens))
+        return importReading(readRoute(.pasted(parsed.tokens)), formatLabel: parsed.formatLabel, routeName: "")
+    }
+
+    /// Makes the route that was read the active one. Its words without a point stay in the route text.
+    private func importReading(
+        _ reading: RouteReading, formatLabel: String, routeName: String
+    ) -> ExternalFlightPlanImportResult {
+        let missing = FlightPlanRustBridge.describeUnresolved(reading.unresolved)
         guard !reading.waypoints.isEmpty else {
             return ExternalFlightPlanImportResult(
                 succeeded: false,
-                formatLabel: parsed.formatLabel,
-                routeName: "",
+                formatLabel: formatLabel,
+                routeName: routeName,
                 waypointCount: 0,
                 unresolvedTokens: reading.unresolved,
-                message: FlightPlanRustBridge.describeUnresolved(reading.unresolved)
+                message: missing
             )
         }
         replaceFlightPlanWaypoints(reading.waypoints, unread: reading.unread)
-        let warnSuffix = reading.unresolved.isEmpty
-            ? "" : ". \(FlightPlanRustBridge.describeUnresolved(reading.unresolved))"
-        let msg = "Imported \(reading.waypoints.count) wpts (\(flightPlanRouteSummary)) via \(parsed.formatLabel)\(warnSuffix)"
-        panelSyncNote = msg
+        let summary = flightPlanRouteSummary
+        let imported = "Imported \(reading.waypoints.count) wpts (\(summary)) via \(formatLabel)"
+        let message = missing.isEmpty ? imported : "\(imported). \(missing)"
+        panelSyncNote = message
         return ExternalFlightPlanImportResult(
             succeeded: true,
-            formatLabel: parsed.formatLabel,
-            routeName: flightPlanRouteSummary,
+            formatLabel: formatLabel,
+            routeName: routeName.isEmpty ? summary : routeName,
             waypointCount: reading.waypoints.count,
             unresolvedTokens: reading.unresolved,
-            message: msg
+            message: message
         )
     }
 
@@ -360,121 +285,5 @@ extension FlightDeckController {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
         try? xmlData.write(to: url, options: .atomic)
         return url
-    }
-
-    private func applyExternalRawWaypoints(
-        _ rawList: [ExternalRawWaypoint],
-        formatLabel: String,
-        routeName: String
-    ) -> ExternalFlightPlanImportResult {
-        var resolved: [FlightPlanWaypoint] = []
-        var unresolved: [String] = []
-
-        for raw in rawList {
-            let ident = raw.identifier.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard !ident.isEmpty else { continue }
-            let commentMeta = FlightPlanExchange.parseFplCommentMetadata(raw.comment)
-
-            func applyCommentMetadata(_ wp: inout FlightPlanWaypoint) {
-                if let alt = commentMeta.altitudeConstraint {
-                    wp.altitudeConstraint = alt
-                    wp.altitudeConstraintTag = alt.conciseLabel
-                }
-                if let tt = commentMeta.turnType {
-                    wp.turnType = tt
-                }
-                if let td = commentMeta.turnDirection {
-                    wp.turnDirection = td
-                }
-            }
-
-            // 1. Enrich airports from `AirportDatabase` so surveyed runways (`RWY 22`, etc.) attach automatically.
-            if isEarthNavdataUsable,
-               (raw.mappedKind == .airport || raw.latitudeDeg == nil),
-               let apt = lookupAirport(ident) {
-                let distOk: Bool = if let la = raw.latitudeDeg, let lo = raw.longitudeDeg {
-                    hypot(la - apt.latitudeDeg, lo - apt.longitudeDeg) < 0.25
-                } else {
-                    true
-                }
-                if distOk {
-                    var wp = FlightPlanWaypoint(
-                        pointKey: "apt:\(apt.code)",
-                        ident: apt.code,
-                        kind: .airport,
-                        name: apt.municipality.isEmpty ? apt.name : "\(apt.name) · \(apt.municipality)",
-                        region: raw.countryCode,
-                        latitudeDeg: apt.latitudeDeg,
-                        longitudeDeg: apt.longitudeDeg,
-                        altitudeDatumM: apt.elevationDatumM,
-                        runways: apt.runways
-                    )
-                    applyCommentMetadata(&wp)
-                    resolved.append(wp)
-                    continue
-                }
-            }
-
-            // 2. Match against NASR / user waypoints if within `0.15°` (or if raw entry omitted lat/lon).
-            if !(raw.latitudeDeg == nil && FlightPlanRustBridge.isRefusedInFlightPlan(ident)),
-               let navMatch = resolveNavigationIdentifier(ident, near: resolved.last) {
-                let closeEnough: Bool = if let la = raw.latitudeDeg, let lo = raw.longitudeDeg {
-                    hypot(la - navMatch.latitudeDeg, lo - navMatch.longitudeDeg) < 0.15
-                } else {
-                    true
-                }
-                if closeEnough {
-                    var wp = FlightPlanWaypoint(point: navMatch)
-                    applyCommentMetadata(&wp)
-                    resolved.append(wp)
-                    continue
-                }
-            }
-
-            // 3. Preserve custom ForeFlight / Garmin `USER WPT` or coordinate-backed `.fpl` waypoint directly!
-            if let la = raw.latitudeDeg, let lo = raw.longitudeDeg, la.isFinite, lo.isFinite {
-                let kind = raw.mappedKind == .airport ? .coordinate : raw.mappedKind
-                let displayName = commentMeta.cleanName.isEmpty ? "Imported \(formatLabel) Waypoint" : commentMeta.cleanName
-                var wp = FlightPlanWaypoint(
-                    pointKey: "fpl:\(ident):\(String(format: "%.4f,%.4f", la, lo))",
-                    ident: ident,
-                    kind: kind,
-                    name: displayName,
-                    region: raw.countryCode,
-                    latitudeDeg: la,
-                    longitudeDeg: lo,
-                    altitudeDatumM: raw.elevationM
-                )
-                applyCommentMetadata(&wp)
-                resolved.append(wp)
-            } else {
-                unresolved.append(ident)
-            }
-        }
-
-        guard !resolved.isEmpty else {
-            return ExternalFlightPlanImportResult(
-                succeeded: false,
-                formatLabel: formatLabel,
-                routeName: routeName,
-                waypointCount: 0,
-                unresolvedTokens: unresolved,
-                message: "No valid coordinates or identifiers in \(formatLabel)"
-            )
-        }
-
-        replaceFlightPlanWaypoints(resolved)
-        let summary = flightPlanRouteSummary
-        let warnSuffix = unresolved.isEmpty ? "" : ". \(FlightPlanRustBridge.describeUnresolved(unresolved))"
-        let msg = "Imported \(resolved.count) wpts (\(summary)) from \(formatLabel)\(warnSuffix)"
-        panelSyncNote = msg
-        return ExternalFlightPlanImportResult(
-            succeeded: true,
-            formatLabel: formatLabel,
-            routeName: routeName.isEmpty ? summary : routeName,
-            waypointCount: resolved.count,
-            unresolvedTokens: unresolved,
-            message: msg
-        )
     }
 }

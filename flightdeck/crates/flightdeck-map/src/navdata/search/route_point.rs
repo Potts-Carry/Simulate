@@ -136,7 +136,7 @@ fn published_point(
         })
 }
 
-fn has_designator(record: &AirportRecord, code: &str) -> bool {
+pub(super) fn has_designator(record: &AirportRecord, code: &str) -> bool {
     record.ids.primary.as_str().eq_ignore_ascii_case(code)
         || record
             .ids

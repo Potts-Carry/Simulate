@@ -11,6 +11,7 @@ struct PackCorrectionTests {
 
     private struct Published {
         let bytes: Data
+        var authority = AeroDataAuthority.faaCifp
         var correction: Int?
         var cid: String?
 
@@ -57,9 +58,9 @@ struct PackCorrectionTests {
             let file = root.appendingPathComponent("\(pack.sha).bin")
             try pack.bytes.write(to: file)
             return """
-            {"authority": "faa_cifp", "airac_code": "4101", "effective_date": "2041-01-03",
+            {"authority": "\(pack.authority.rawValue)", "airac_code": "4101", "effective_date": "2041-01-03",
              "expires_date": "2041-01-31", "effective_from_utc": "2041-01-03T09:01:00Z",
-             "effective_until_utc": "2041-01-31T09:01:00Z", "file": "cifp_procedures.bin",
+             "effective_until_utc": "2041-01-31T09:01:00Z", "file": "\(pack.authority.expectedFileName)",
              "url": "\(file.absoluteString)", "sha256_hex": "\(pack.sha)", "size_bytes": \(pack.bytes.count)
              \(pack.cid.map { #", "ipfs_cid": "\#($0)""# } ?? "")\(pack.correctionField)}
             """
@@ -152,6 +153,36 @@ struct PackCorrectionTests {
         #expect(try active(relaunched).sha256Hex == Self.corrected.sha)
         #expect(!FileManager.default.fileExists(atPath: before.filePath))
         #expect(try active(try self.store()).sha256Hex == Self.corrected.sha)
+    }
+
+    @Test("A cancelled sync keeps the packs that came in before it", arguments: [false, true])
+    func cancelledSyncKeepsWhatCameIn(whileTheNextLoads: Bool) async throws {
+        defer { cleanUp() }
+        let store = try store()
+        try await sync(store, live: try list(Self.faulty))
+        let before = try active(store)
+
+        let plates = Published(bytes: Data("plates".utf8), authority: .faaDtpp)
+        let both = try list(Self.corrected, plates)
+        try publishCopy(nil)
+        let running = Task {
+            await store.syncFromManifest(primaryUrl: both, fallbackUrl: nil, onlyAuthorities: [.faaCifp, .faaDtpp])
+        }
+        // The procedures come first. Once they are installed, the state changes next when the
+        // plates begin to load.
+        withObservationTracking { _ = store.installedPacks } onChange: {
+            MainActor.assumeIsolated {
+                guard whileTheNextLoads else { return running.cancel() }
+                withObservationTracking { _ = store.syncState } onChange: { running.cancel() }
+            }
+        }
+        await running.value
+        #expect(running.isCancelled)
+        #expect(try active(store).sha256Hex == Self.corrected.sha)
+        #expect(store.validity(for: .faaDtpp).activePack == nil)
+
+        #expect(try active(try self.store()).sha256Hex == Self.corrected.sha, "the next launch has to know it")
+        #expect(!FileManager.default.fileExists(atPath: before.filePath))
     }
 
     @Test("Data the FAA posts again is due at launch from a live list, and a copy that differs is reported")

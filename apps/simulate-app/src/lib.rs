@@ -66,6 +66,9 @@ mod world_surface;
 #[cfg(test)]
 mod tests;
 
-pub use avionics_panel::{AvionicsPanel, Finger, FingerPhase, PanelFrame, PanelMaps, Unit};
+pub use avionics_panel::{
+    AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, PanelMaps, ScreenPicture,
+    ScreenPlace, Unit,
+};
 pub use equipment::Equipment;
 pub use platform::run;
