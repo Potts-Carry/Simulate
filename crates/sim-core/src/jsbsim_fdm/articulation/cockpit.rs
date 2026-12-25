@@ -2,10 +2,9 @@
 
 use jsbsim::{Fdm, NodeId};
 
-use crate::BlockError;
 use crate::airframe::{CockpitControls, FlapSelector};
 use crate::jsbsim_fdm::fdm_error;
-use crate::jsbsim_fdm::system::SystemControls;
+use crate::{BlockError, SystemControls};
 
 /// The command properties of the flight controls, up to four engines' levers, the
 /// trims, the flaps and the gear. JSBSim's elevator and rudder commands run

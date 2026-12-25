@@ -16,7 +16,7 @@ web-lazy-hangar = []
 flate2 = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-devices = { workspace = true }
-sim-core = { workspace = true }
+sim-core = { workspace = true, features = ["jsbsim"] }
 sim-geo = { workspace = true }
 glam = { workspace = true }
 jsbsim = { workspace = true }

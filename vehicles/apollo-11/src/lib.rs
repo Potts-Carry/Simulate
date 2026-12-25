@@ -21,6 +21,7 @@ mod optics;
 mod radars;
 mod rate_gyros;
 mod site;
+#[cfg(feature = "packages")]
 mod vehicle;
 
 pub use aids::{
@@ -51,4 +52,5 @@ pub use radars::{
 };
 pub use rate_gyros::{RateGyroAssemblyBlock, RateGyroConfig, RateGyroOutput};
 pub use site::{InertialSiteSample, SurfacePlane, site_in_fixed_frame};
+#[cfg(feature = "packages")]
 pub use vehicle::*;

@@ -324,6 +324,7 @@ fn waiting_for_an_unissued_frame_is_refused() {
     host.shutdown(WAIT).unwrap();
 }
 
+#[cfg(feature = "jsbsim")]
 #[test]
 fn the_jsbsim_plant_can_move_to_a_simulation_thread() {
     fn host_on_thread<B: Block<Output = VehicleState> + Send + 'static>() {}

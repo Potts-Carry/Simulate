@@ -82,6 +82,7 @@ pub enum BlockError {
         source: mbd_systems::SystemsError,
     },
     /// The JSBSim executive refused a load, a read, or a step.
+    #[cfg(feature = "jsbsim")]
     #[error("block {block}: JSBSim failed")]
     Fdm {
         /// Block name.
