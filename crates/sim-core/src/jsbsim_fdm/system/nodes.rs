@@ -2,10 +2,9 @@
 
 use jsbsim::{Fdm, NodeId};
 
-use super::{EngineStatus, MagnetoSwitch, SystemControls};
-use crate::BlockError;
 use crate::instrument_panel::MAX_ENGINES;
 use crate::jsbsim_fdm::fdm_error;
+use crate::{BlockError, EngineStatus, MagnetoSwitch, SystemControls};
 
 /// The properties [`SystemControls`] drive. Each may be absent from a given
 /// aircraft; resolved once so a step does no path lookups.

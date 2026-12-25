@@ -7,17 +7,16 @@ use jsbsim::{Fdm, NodeId};
 use super::channels::MotionChannelNodes;
 use super::cockpit::CockpitCommandNodes;
 use super::{
-    AirframeArticulation, DEFAULT_BLADE_ANGLE_DEG, DEFAULT_MAX_FLAP_DEG, KILOGRAMS_PER_POUND,
-    MAIN_WHEEL_RADIUS_FT, METRES_PER_FOOT, NEWTONS_PER_POUND_FORCE, NOSE_WHEEL_RADIUS_FT,
-    beacon_pulse, piston_mount_vibration,
+    DEFAULT_MAX_FLAP_DEG, KILOGRAMS_PER_POUND, MAIN_WHEEL_RADIUS_FT, METRES_PER_FOOT,
+    NEWTONS_PER_POUND_FORCE, NOSE_WHEEL_RADIUS_FT, piston_mount_vibration,
 };
-use crate::BlockError;
-use crate::airframe::{AirframeLights, PropellerShaft};
+use crate::airframe::articulation::beacon_pulse;
+use crate::airframe::{AirframeLights, DEFAULT_BLADE_ANGLE_DEG, PropellerShaft};
 use crate::instrument_panel::{
     AVGAS_LB_PER_GAL, EngineGauges, EngineReadout, FUEL_TANKS, MAX_ENGINES,
 };
 use crate::jsbsim_fdm::fdm_error;
-use crate::jsbsim_fdm::system::SystemControls;
+use crate::{AirframeArticulation, BlockError, SystemControls};
 
 #[derive(Debug, Clone, Copy)]
 struct PropShaftNodes {
