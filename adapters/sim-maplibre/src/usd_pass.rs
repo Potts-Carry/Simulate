@@ -310,14 +310,9 @@ fn pack_instance(
             role,
             SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye
         );
-    let draws = if instance.ownship {
-        asset.evaluate_draws_with_poses(&instance.articulation, role, view.shutter_s, |idx| {
-            library.ownship_cockpit_delta(asset_key, idx)
-        })
-    } else {
-        asset.evaluate_draws_exposed(&instance.articulation, role, view.shutter_s)
-    };
-    for part_draw in draws {
+    for part_draw in
+        library.evaluate_instance_draws(asset_key, asset, instance, role, view.shutter_s)
+    {
         let Some(part) = asset.parts().get(part_draw.part_index) else {
             continue;
         };

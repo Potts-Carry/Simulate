@@ -249,6 +249,24 @@ impl AircraftLibrary {
         self.cockpit_poses.delta_for_part(asset_key, part_index)
     }
 
+    /// Evaluates draws for one aircraft instance, applying ownship 3D cockpit pose overrides.
+    pub(crate) fn evaluate_instance_draws(
+        &self,
+        asset_key: AssetKey,
+        asset: &UsdAircraftAsset,
+        instance: &super::AircraftInstance,
+        role: crate::SlotCameraRole,
+        shutter_s: f64,
+    ) -> Vec<crate::UsdPartDraw> {
+        if instance.ownship {
+            asset.evaluate_draws_with_poses(&instance.articulation, role, shutter_s, |idx| {
+                self.ownship_cockpit_delta(asset_key, idx)
+            })
+        } else {
+            asset.evaluate_draws_exposed(&instance.articulation, role, shutter_s)
+        }
+    }
+
     /// Whether `part_index` on `asset_key` has an active cockpit pose override.
     pub(crate) fn ownship_has_cockpit_override(
         &self,

@@ -94,7 +94,12 @@ impl OwnshipCockpitPoses {
     /// Whether `part_index` on `asset_key` has an active cockpit pose override.
     pub(crate) fn has_override(&self, asset_key: AssetKey, part_index: usize) -> bool {
         self.bound_asset == Some(asset_key)
-            && self.part_to_pose.get(part_index).copied().flatten().is_some()
+            && self
+                .part_to_pose
+                .get(part_index)
+                .copied()
+                .flatten()
+                .is_some()
     }
 }
 
