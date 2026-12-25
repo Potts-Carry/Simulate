@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use super::cross_point::CrossPointEdit;
 use super::models::{
     ActiveHoldPattern, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
-    LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
-    WaypointTurnType,
+    LoadedProcedureSelection, UnreadRoutePart, UnreadRouteText, WaypointAltitudeConstraint,
+    WaypointKind, WaypointTurnDirection, WaypointTurnType,
 };
 
 /// Atomic state-machine mutations supported by [`super::reducer::reduce`].
@@ -31,6 +31,10 @@ pub enum FlightPlanAction {
         /// True to clear SID/STAR/Approach selections before replacement.
         #[serde(default)]
         reset_procedures: bool,
+        /// Parts of the new route text without a point. Without them the old parts stay with the
+        /// points that stay.
+        #[serde(default)]
+        unread: Option<UnreadRouteText>,
     },
     /// Appends one waypoint to the end of the route.
     AppendWaypoint {
@@ -176,6 +180,11 @@ pub enum FlightPlanAction {
     SetBodyRadiusMeters {
         /// Radius in metres.
         radius_meters: f64,
+    },
+    /// Takes a part without a point out of the route text.
+    RemoveUnreadPart {
+        /// Part to take out.
+        part: UnreadRoutePart,
     },
     /// Clears all waypoints, runway, and procedures.
     ClearAll,

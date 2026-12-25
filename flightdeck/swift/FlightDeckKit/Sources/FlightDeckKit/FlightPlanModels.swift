@@ -720,6 +720,8 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
     /// The route has this point of its own, and a departure or an arrival joins it here. The point
     /// stays when the procedure goes.
     public var joinsProcedure = false
+    /// The airway that leads here from the point before.
+    public var airwayLeg: AirwayLeg?
 
     public var effectiveAltitudeDisplayTag: String {
         let label = altitudeConstraint.conciseLabel
@@ -836,10 +838,20 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
     }
 }
 
+/// The part of an airway that leads to a waypoint.
+public struct AirwayLeg: Codable, Equatable, Sendable {
+    public let airway: String
+    public let from: String
+    public let to: String
+}
+
 /// Pure read-only compiled route derived from one `PlanSlotId` inside `FlightPlanRecord`.
 public struct CompiledRoute: Equatable, Sendable {
     public let slot: PlanSlotId
     public let waypoints: [FlightPlanWaypoint]
+    /// Parts of the route text that no waypoint stands for.
+    public let unread: UnreadRouteText
+    /// The words among them that the pilot has to look at.
     public let unresolvedTokens: [String]
     public let expandedNote: String?
     public let totalDistanceNm: Double
@@ -852,7 +864,7 @@ public struct CompiledRoute: Equatable, Sendable {
     public init(
         slot: PlanSlotId,
         waypoints: [FlightPlanWaypoint],
-        unresolvedTokens: [String] = [],
+        unread: UnreadRouteText = UnreadRouteText(),
         expandedNote: String? = nil,
         totalDistanceNm: Double = 0.0,
         estimatedEteMinutes: Int? = nil,
@@ -863,7 +875,8 @@ public struct CompiledRoute: Equatable, Sendable {
     ) {
         self.slot = slot
         self.waypoints = waypoints
-        self.unresolvedTokens = unresolvedTokens
+        self.unread = unread
+        unresolvedTokens = unread.unresolved.map(\.text)
         self.expandedNote = expandedNote
         self.totalDistanceNm = totalDistanceNm
         self.estimatedEteMinutes = estimatedEteMinutes
@@ -1146,6 +1159,7 @@ public struct FlightPlanUndoSnapshot: Equatable, Sendable {
     public let activeDepartureProcedure: LoadedProcedureSelection?
     public let activeArrivalProcedure: LoadedProcedureSelection?
     public let activeApproachProcedure: LoadedProcedureSelection?
+    public let unread: UnreadRouteText
 
     public init(
         waypoints: [FlightPlanWaypoint],
@@ -1153,8 +1167,10 @@ public struct FlightPlanUndoSnapshot: Equatable, Sendable {
         destinationRunway: String?,
         activeDepartureProcedure: LoadedProcedureSelection?,
         activeArrivalProcedure: LoadedProcedureSelection?,
-        activeApproachProcedure: LoadedProcedureSelection?
+        activeApproachProcedure: LoadedProcedureSelection?,
+        unread: UnreadRouteText = UnreadRouteText()
     ) {
+        self.unread = unread
         self.waypoints = waypoints
         self.activeWaypointIndex = activeWaypointIndex
         self.destinationRunway = destinationRunway

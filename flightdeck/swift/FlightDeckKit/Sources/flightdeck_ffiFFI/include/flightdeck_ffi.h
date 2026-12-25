@@ -896,14 +896,6 @@ FlightDeckByteBuffer flightdeck_cifp_expand_airway_json(
     const char *exit_ident,
     bool include_entry
 );
-FlightDeckByteBuffer flightdeck_cifp_find_airway_junction_json(
-    const FlightDeckCifpDb *handle,
-    const char *airway_a,
-    const char *airway_b,
-    bool has_near,
-    double near_lat_deg,
-    double near_lon_deg
-);
 FlightDeckByteBuffer flightdeck_cifp_airways_geojson(
     const FlightDeckCifpDb *handle,
     double min_lat,
@@ -928,11 +920,18 @@ FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
     const FlightDeckCifpDb *handle,
     const char *request_json
 );
-FlightDeckByteBuffer flightdeck_cifp_follow_route_procedure_json(
-    const FlightDeckCifpDb *handle,
+FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
+
+/// Reads route text into the points of a route, as JSON `{ waypoints, unread, unresolved, note }`.
+/// `procedures` may be null when there are no current airways and procedures.
+FlightDeckByteBuffer flightdeck_read_route_json(
+    const struct FlightDeckSession *session,
+    const FlightDeckCifpDb *procedures,
     const char *request_json
 );
-FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
+/// The parts of an unread route text that the pilot has to look at, as a JSON array of `{ text, part }`.
+FlightDeckByteBuffer flightdeck_unresolved_route_parts_json(const char *unread_json);
+
 FlightDeckByteBuffer flightdeck_georef_solve_geopdf_vp_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_vectors_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_thresholds_json(const char *input_json);
