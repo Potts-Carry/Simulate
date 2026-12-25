@@ -35,10 +35,7 @@ fn aircraft_without_systems_keeps_existing_system_control_behavior() {
     assert_eq!(sys.wheel_brake_norm, 1.0);
     assert!(sys.starter);
 
-    let mut touch = TouchFlightState {
-        brakes_held: false,
-        ..Default::default()
-    };
+    let mut touch = TouchFlightState::default();
     let mut controls = ControlScheme::new(VehicleClass::FixedWing);
     keyboard.release_all(&mut mapper, &mut flight);
     let _ = touch.apply_to(&mut mapper, &mut controls, &mut flight, true);

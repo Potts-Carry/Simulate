@@ -160,12 +160,13 @@ impl Fitted {
     }
 
     /// Projected positions after replaying waiting actions and queued actions stamped
-    /// at or before `up_to`, without advancing the simulation.
+    /// at or before `up_to`, without advancing the simulation. An action the cockpit
+    /// refuses moves nothing here, as it will move nothing when it is due.
     #[must_use]
     pub fn projected_positions(&self, up_to: SimInstant) -> Positions {
         let mut projected = self.live.positions.clone();
         for action in &self.live.waiting {
-            let _ = self.cockpit.carry_out(&mut projected, action);
+            let _refused = self.cockpit.carry_out(&mut projected, action);
         }
         let mut due: Vec<(SimInstant, usize, &CrewAction)> = self
             .live
@@ -177,7 +178,7 @@ impl Fitted {
             .collect();
         due.sort_by_key(|(at, idx, _)| (*at, *idx));
         for (_, _, action) in due {
-            let _ = self.cockpit.carry_out(&mut projected, action);
+            let _refused = self.cockpit.carry_out(&mut projected, action);
         }
         projected
     }
