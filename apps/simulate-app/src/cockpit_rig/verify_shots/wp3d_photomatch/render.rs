@@ -12,7 +12,7 @@ use sim_geo::{LocalFrame, ecef_to_geodetic};
 use sim_maplibre::UsdAircraftAsset;
 use sim_render::{Camera, CameraPose};
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
-use sim_scenery::AerodromeId;
+use sim_scenery::{AerodromeId, OsmAerodromeDiagram};
 
 use super::super::photomatch::PinholePose;
 use super::super::vehicle_views::capture_camera_lit;
@@ -22,11 +22,15 @@ use super::landmarks::wp3d_landmarks;
 use super::{PhotoCategory, Wp3dMatch, match_wp3d_photo, wp3d_photos};
 use crate::error::AppSimError;
 use crate::esc_menu::SpawnMode;
+use crate::flight::Flight;
+use crate::sky_rig::SkyFrame;
 use crate::vehicles::FreeFlightVehicle;
 
 const DEFAULT_SUN_DEG: (f64, f64) = (-35.0, 52.0);
 const PHOTO_SHUTTER_S: f64 = 1.0 / 500.0;
 const GEAR_SETTLE_STEPS: usize = 160;
+/// Longest time given to the propellers to run down after the fuel is cut, in steps of `0.05 s`.
+const RUN_DOWN_STEPS: usize = 4_800;
 const MIN_EYE_ABOVE_WHEELS_M: f64 = 0.25;
 
 const MESH_TO_FRD: DMat3 = DMat3::from_cols(
@@ -61,6 +65,7 @@ fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
         .supervisor_mut()
         .set_free_aerodrome(AerodromeId::NewarkKewr);
     h.flight.select_vehicle(FreeFlightVehicle::JsbsimWp3d)?;
+    draw_first_frame(&mut h)?;
 
     let asset_n43 = Arc::new(UsdAircraftAsset::wp3d_livery("n43rf").map_err(|e| shot_err(&e))?);
     let asset_n42 = Arc::new(UsdAircraftAsset::wp3d_livery("n42rf").map_err(|e| shot_err(&e))?);
@@ -94,6 +99,17 @@ fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
     let doc = serde_json::to_string_pretty(&summary).map_err(|e| shot_err(&e))?;
     std::fs::write(out.join("solutions.json"), doc).map_err(|e| shot_err(&e))?;
     h.gpu.check_device()?;
+    Ok(())
+}
+
+/// Draws one frame, which switches the renderer to the WP-3D. The switch drops any livery that
+/// was set before it.
+fn draw_first_frame(h: &mut VerifyHarness) -> Result<(), AppSimError> {
+    let camera = h.flight.display_camera(OperatorViewportMode::Chase)?;
+    let world = h.flight.world();
+    let sky = SkyFrame::fixed_sun(world.body(), world.sun_direction_ecef());
+    h.rig
+        .prepare_frame(&h.gpu.queue, SHOT_SIZE, &h.flight, &camera, &sky, &[])?;
     Ok(())
 }
 
@@ -143,20 +159,16 @@ fn capture_one(
 ) -> Result<Vec<u8>, AppSimError> {
     h.rig.supervisor_mut().set_viewport_mode(mode);
     h.rig.supervisor_mut().set_virtual_camera_index(0);
-    if let Some(maps) = h.rig.maps_mut() {
-        maps.set_camera_shutter_s(PHOTO_SHUTTER_S);
-        maps.truth_mut().set_ownship_livery_asset(livery_asset)?;
-    }
     let pose = matched.solved.pose;
     let fov_y_rad = framing.render_fov_y_rad;
     let camera = |h: &VerifyHarness| Some(photo_camera(h, &pose, fov_y_rad, near_m));
     let sun = photo_sun(h, &pose, matched.photo.sun_deg.unwrap_or(DEFAULT_SUN_DEG));
-    let out = capture_camera_lit(h, camera, sun)?;
-    // Ensure livery override is active if maps initialized on this first capture.
-    if let Some(maps) = h.rig.maps_mut() {
-        maps.set_camera_shutter_s(PHOTO_SHUTTER_S);
-    }
-    Ok(out)
+    let maps = h.rig.maps_mut().ok_or_else(|| AppSimError::Screenshot {
+        detail: "WP-3D photo match is missing its aircraft renderer".to_owned(),
+    })?;
+    maps.set_camera_shutter_s(PHOTO_SHUTTER_S);
+    maps.truth_mut().set_ownship_livery_asset(livery_asset)?;
+    capture_camera_lit(h, camera, sun)
 }
 
 fn pose_wp3d(h: &mut VerifyHarness, matched: &Wp3dMatch) -> Result<bool, AppSimError> {
@@ -178,7 +190,9 @@ fn pose_wp3d(h: &mut VerifyHarness, matched: &Wp3dMatch) -> Result<bool, AppSimE
         sys.gear_down = gear_down;
         sys.prop_feather = [false; 2];
         sys.prop_feather_extra = [false; 2];
-        sys.mixture_split = stopped.then_some([0.0; 2]);
+        // The turboprops stop on the fuel cutoff; they have no mixture.
+        sys.fuel_cutoff = parked;
+        sys.wheel_brake_norm = f64::from(u8::from(parked));
     });
     let throttle = if stopped { 0.0 } else { 0.78 };
     for _ in 0..GEAR_SETTLE_STEPS {
@@ -190,6 +204,9 @@ fn pose_wp3d(h: &mut VerifyHarness, matched: &Wp3dMatch) -> Result<bool, AppSimE
             },
             SimTimeScale::RealTime,
         )?;
+    }
+    if parked {
+        run_propellers_down(&mut h.flight)?;
     }
     Ok(parked)
 }
@@ -258,4 +275,37 @@ fn solution_json(m: &Wp3dMatch, parked: bool) -> serde_json::Value {
         "holdout_count": m.holdout_count,
         "residual_px": residuals,
     })
+}
+
+fn propellers_turning(flight: &Flight) -> bool {
+    let art = flight.articulation();
+    (0..4).any(|engine| art.propeller_shaft(engine).rpm.abs() > 1.0)
+}
+
+/// Waits until all four propellers stand still, as in the photographs of the parked aircraft.
+fn run_propellers_down(flight: &mut Flight) -> Result<(), AppSimError> {
+    for _ in 0..RUN_DOWN_STEPS {
+        if !propellers_turning(flight) {
+            return Ok(());
+        }
+        flight.advance_by(0.05, ControlInputs::default(), SimTimeScale::RealTime)?;
+    }
+    Err(AppSimError::Screenshot {
+        detail: "the WP-3D propellers did not stop after the fuel was cut".to_owned(),
+    })
+}
+
+#[test]
+fn wp3d_photomatch_parked_propellers_stop() -> Result<(), Box<dyn std::error::Error>> {
+    let mut flight = Flight::new()?;
+    flight.select_vehicle(FreeFlightVehicle::JsbsimWp3d)?;
+    let diagram = OsmAerodromeDiagram::builtin(AerodromeId::NewarkKewr)?;
+    flight.spawn_at_aerodrome(&diagram, 0, SpawnMode::Threshold)?;
+    assert!(propellers_turning(&flight), "the engines start running");
+    flight.update_system_controls(|sys| {
+        sys.gear_down = true;
+        sys.fuel_cutoff = true;
+        sys.wheel_brake_norm = 1.0;
+    });
+    Ok(run_propellers_down(&mut flight)?)
 }
