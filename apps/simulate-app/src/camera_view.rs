@@ -115,6 +115,12 @@ pub fn pilot_eye_mount_with_override(
         FreeFlightVehicle::JsbsimWp3d => {
             CameraMount::oblique(wp3d_eye_frd_m(), 0.0, -2.5_f64.to_radians(), 0.0)
         }
+        FreeFlightVehicle::JsbsimLongitude => CameraMount::oblique(
+            crate::vehicles::longitude::eye_frd_m(),
+            0.0,
+            -2.5_f64.to_radians(),
+            0.0,
+        ),
         FreeFlightVehicle::AviateX500Direct => {
             CameraMount::forward_nose(DVec3::new(0.16, 0.0, -0.02))
         }
@@ -175,6 +181,9 @@ pub fn svs_mount_for(vehicle: Option<FreeFlightVehicle>) -> CameraMount {
         | None => svs_nose_mount(),
         Some(FreeFlightVehicle::JsbsimP38g) => CameraMount::forward_nose(p38g_eye_frd_m()),
         Some(FreeFlightVehicle::JsbsimWp3d) => CameraMount::forward_nose(wp3d_eye_frd_m()),
+        Some(FreeFlightVehicle::JsbsimLongitude) => {
+            CameraMount::forward_nose(crate::vehicles::longitude::eye_frd_m())
+        }
         Some(FreeFlightVehicle::AviateX500Direct) => {
             CameraMount::forward_nose(DVec3::new(0.18, 0.0, -0.05))
         }

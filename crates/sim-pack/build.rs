@@ -49,6 +49,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             ("c172p/usd/n53295_livery.usda", "n53295_livery.usda.zlib"),
             ("c172p/fdm/c172p.xml", "c172p.xml.zlib"),
             ("x500/assets/x500.usda", "x500.usda.zlib"),
+            (
+                "longitude/usd/longitude_airframe.usda",
+                "longitude_airframe.usda.zlib",
+            ),
+            ("longitude/fdm/longitude.xml", "longitude.xml.zlib"),
         ];
         for (rel, out_name) in offloaded_assets {
             compress_file(&vehicles.join(rel), &out_dir.join(out_name))?;

@@ -28,6 +28,8 @@ production_sources() {
         -not -path '*/target/*' -not -path '*/tests/*' -not -name 'tests.rs' \
         -not -path 'crates/sim-spacetime/*' 2>/dev/null | sort
 }
+# The loops below would not notice if xargs did not start.
+xargs true </dev/null || fail "xargs does not start; on Windows, a very long PATH can cause that"
 
 while IFS= read -r hit; do
     [ -n "$hit" ] || continue

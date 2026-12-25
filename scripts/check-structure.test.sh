@@ -38,9 +38,14 @@ expect_reject "utils.rs" touch "$src/utils.rs"
 expect_reject "stray copy" touch "$src/model 2.rs"
 expect_reject "backup" touch "$src/model.rs.bak"
 expect_reject "lib.rs without docs" sed -i.tmp '1d' "$src/lib.rs"
+expect_reject "empty lib.rs" bash -c ": > '$src/lib.rs'"
 expect_reject "long lib.rs" bash -c "for i in \$(seq 1 101); do echo '// x' >> '$src/lib.rs'; done"
 expect_reject "long file" bash -c "for i in \$(seq 1 501); do echo '// x' >> '$src/model.rs'; done"
-expect_reject "long function" bash -c "{ echo 'fn big() {'; for i in \$(seq 1 81); do echo '    let _ = 1;'; done; echo '}'; } >> '$src/model.rs'"
+long_function="{ echo 'fn big() {'; for i in \$(seq 1 81); do echo '    let _ = 1;'; done; echo '}'; } >> '$src/model.rs'"
+expect_reject "long function" bash -c "$long_function"
+# A brace in a string confuses the count only to the end of its own file.
+expect_reject "long function after a file with an open brace" \
+    bash -c "echo 'fn open() { let _ = \"{\"; }' > '$src/brace.rs'; $long_function"
 expect_reject "+= 1 counter" bash -c "printf 'fn tick(n: &mut u32) {\n    *n += 1;\n}\n' >> '$src/model.rs'"
 
 # Legal variants must still pass.

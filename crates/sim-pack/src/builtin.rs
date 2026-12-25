@@ -10,9 +10,12 @@ use crate::{
 };
 
 pub mod codec;
+mod longitude;
 #[cfg(test)]
 mod tests;
 pub mod usd_layers;
+
+pub use longitude::{builtin_longitude_package, builtin_longitude_source};
 
 const C172S_MANIFEST: &[u8] = include_bytes!("../../../vehicles/c172s/syspack.json");
 const P38_MANIFEST: &[u8] = include_bytes!("../../../vehicles/p38g/syspack.json");

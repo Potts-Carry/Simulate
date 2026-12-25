@@ -1,5 +1,27 @@
 # Getting Started
 
+## Windows
+
+Install these programs from PowerShell:
+
+```powershell
+winget install -e --id Git.Git
+winget install -e --id Google.Protobuf
+winget install -e --id Python.PythonInstallManager
+winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install -e --id Rustlang.Rustup
+```
+
+Then open a new Git Bash window, which comes with Git, and run the commands of
+this book there. They are written for a Unix shell, and so are the scripts,
+`scripts/ci.sh` among them.
+
+Run `python3 --version` there once. The scripts and the browser build call Python
+by that name, which other Python installers may not provide, and the Python
+install manager downloads the latest Python on the first call. If Windows answers
+with a hint about the Microsoft Store, open **Manage app execution aliases** from
+the Start menu and turn the **Python (default)** entries off and on again.
+
 ## Sibling repositories
 
 The workspace takes crates from sibling repositories (Navigate, Indicate,
