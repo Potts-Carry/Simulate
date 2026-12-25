@@ -49,6 +49,8 @@ pub enum PointerDrag {
     Panel,
     /// Something on the flat page of the cockpit, which knows it too.
     Page,
+    /// Something on a screen of the drawn flight deck, whose avionics know it too.
+    Screen,
     /// A 3D cockpit control held by the left mouse button.
     Cockpit3d {
         /// Cursor at the last move.
@@ -97,6 +99,7 @@ impl FlightApp {
             }
             Some(PointerDrag::Panel) => self.panel_dragged(position),
             Some(PointerDrag::Page) => self.page_dragged(position),
+            Some(PointerDrag::Screen) => self.screen_dragged(position),
             Some(PointerDrag::Cockpit3d { last }) => {
                 self.cockpit_3d_dragged(last, position);
                 self.hub.drag = Some(PointerDrag::Cockpit3d { last: position });
@@ -136,7 +139,7 @@ impl FlightApp {
                 if self.efb_workspace.ad_hoc.pick_mode.is_world_3d() {
                     self.world_3d_pick_pressed();
                 } else {
-                    let _taken = self.cockpit_3d_pressed();
+                    let _taken = self.screen_pressed() || self.cockpit_3d_pressed();
                 }
             }
             return;
@@ -164,6 +167,7 @@ impl FlightApp {
         match self.hub.drag.take() {
             Some(PointerDrag::Panel) => self.panel_released(),
             Some(PointerDrag::Page) => self.page_released(),
+            Some(PointerDrag::Screen) => self.screen_released(),
             Some(PointerDrag::Cockpit3d { .. }) => self.cockpit_3d_released(),
             Some(PointerDrag::Globe { origin, .. }) if self.esc_menu.is_open() => {
                 self.release_globe(origin, self.cursor_px);

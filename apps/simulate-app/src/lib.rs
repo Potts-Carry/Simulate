@@ -68,7 +68,7 @@ mod tests;
 
 pub use avionics_panel::{
     AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, PanelMaps, ScreenPicture,
-    ScreenPlace, Unit,
+    ScreenPlace, ScreenTouch, Unit,
 };
 pub use equipment::Equipment;
 pub use platform::run;

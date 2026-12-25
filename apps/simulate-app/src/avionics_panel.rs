@@ -5,5 +5,5 @@ mod installed;
 pub(crate) use installed::InstalledPanels;
 pub use sim_avionics_panel::{
     AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, PanelMaps, ScreenPicture,
-    ScreenPlace, Unit,
+    ScreenPlace, ScreenTouch, Unit,
 };
