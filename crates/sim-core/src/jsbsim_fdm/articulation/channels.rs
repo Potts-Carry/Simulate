@@ -1,0 +1,124 @@
+//! Optional JSBSim motion channels beyond the baseline flight controls and uniform gear.
+
+use std::f64::consts::{PI, TAU};
+
+use jsbsim::{Fdm, NodeId};
+
+use super::AirframeArticulation;
+use crate::BlockError;
+use crate::airframe::MAX_DOORS;
+use crate::instrument_panel::MAX_ENGINES;
+use crate::jsbsim_fdm::fdm_error;
+
+/// Nominal 100 % turbine fan shaft speed used to integrate visual fan rotation phase from N1.
+const NOMINAL_FAN_RPM: f64 = 6_000.0;
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MotionChannelNodes {
+    gear_unit_pos_norm: [Option<NodeId>; 3],
+    speed_brake_norm: Option<NodeId>,
+    tailplane_rad: Option<NodeId>,
+    reverser_angle_rad: [Option<NodeId>; MAX_ENGINES],
+    reverser_flag: [Option<NodeId>; MAX_ENGINES],
+    doors_norm: [Option<NodeId>; MAX_DOORS],
+}
+
+impl MotionChannelNodes {
+    pub(super) fn resolve(fdm: &Fdm) -> Result<Self, BlockError> {
+        let opt = |path: &str| fdm.node(path).map_err(fdm_error);
+        let first_of = |a: &str, b: &str| -> Result<Option<NodeId>, BlockError> {
+            match opt(a)? {
+                Some(node) => Ok(Some(node)),
+                None => opt(b),
+            }
+        };
+        let engines = |quantity: &str| -> Result<[Option<NodeId>; MAX_ENGINES], BlockError> {
+            Ok([
+                opt(&format!("propulsion/engine[0]/{quantity}"))?,
+                opt(&format!("propulsion/engine[1]/{quantity}"))?,
+                opt(&format!("propulsion/engine[2]/{quantity}"))?,
+                opt(&format!("propulsion/engine[3]/{quantity}"))?,
+            ])
+        };
+        Ok(Self {
+            gear_unit_pos_norm: [
+                opt("gear/unit[0]/pos-norm")?,
+                opt("gear/unit[1]/pos-norm")?,
+                opt("gear/unit[2]/pos-norm")?,
+            ],
+            speed_brake_norm: first_of("fcs/speedbrake-pos-norm", "systems/speedbrake-pos-norm")?,
+            tailplane_rad: first_of("fcs/tailplane-pos-rad", "fcs/stabilizer-pos-rad")?,
+            reverser_angle_rad: engines("reverser-angle-rad")?,
+            reverser_flag: engines("reverser")?,
+            doors_norm: [
+                opt("systems/door[0]/pos-norm")?,
+                opt("systems/door[1]/pos-norm")?,
+                opt("systems/door[2]/pos-norm")?,
+                opt("systems/door[3]/pos-norm")?,
+                opt("systems/door[4]/pos-norm")?,
+                opt("systems/door[5]/pos-norm")?,
+                opt("systems/door[6]/pos-norm")?,
+                opt("systems/door[7]/pos-norm")?,
+            ],
+        })
+    }
+
+    pub(super) fn sample(
+        &self,
+        fdm: &mut Fdm,
+        prev: &AirframeArticulation,
+        out: &mut AirframeArticulation,
+        step_dt: f64,
+    ) -> Result<(), BlockError> {
+        let mut rd = |node: Option<NodeId>, fallback: f64| -> Result<f64, BlockError> {
+            let value = match node {
+                Some(id) => fdm.read_node(id).map_err(fdm_error)?,
+                None => fallback,
+            };
+            Ok(if value.is_finite() { value } else { fallback })
+        };
+        let [g0, g1, g2] = self.gear_unit_pos_norm;
+        let any_leg = g0.is_some() || g1.is_some() || g2.is_some();
+        let u0 = rd(g0, out.gear_pos_norm)?.clamp(0.0, 1.0);
+        let u1 = rd(g1, out.gear_pos_norm)?.clamp(0.0, 1.0);
+        let u2 = rd(g2, out.gear_pos_norm)?.clamp(0.0, 1.0);
+        let any_off_full =
+            (u0 - 1.0).abs() > 1e-6 || (u1 - 1.0).abs() > 1e-6 || (u2 - 1.0).abs() > 1e-6;
+        out.gear_leg_pos_norm =
+            (any_leg && (out.gear_pos_norm - 1.0).abs() <= 1e-6 && any_off_full)
+                .then_some([u0, u1, u2]);
+
+        out.speed_brake_norm = rd(self.speed_brake_norm, 0.0)?.clamp(0.0, 1.0);
+        out.tailplane_rad = rd(self.tailplane_rad, 0.0)?;
+
+        for ((slot, angle_node), flag_node) in out
+            .reverser_norm
+            .iter_mut()
+            .zip(self.reverser_angle_rad)
+            .zip(self.reverser_flag)
+        {
+            *slot = if let Some(node) = angle_node {
+                (rd(Some(node), 0.0)? / PI).clamp(0.0, 1.0)
+            } else if let Some(node) = flag_node {
+                if rd(Some(node), 0.0)? > 0.5 { 1.0 } else { 0.0 }
+            } else {
+                0.0
+            };
+        }
+
+        for ((phase, prev_phase), readout) in out
+            .fan_phase_rad
+            .iter_mut()
+            .zip(prev.fan_phase_rad)
+            .zip(&out.gauges.engines)
+        {
+            let rpm = (readout.n1_pct.max(0.0) / 100.0) * NOMINAL_FAN_RPM;
+            *phase = (prev_phase + (rpm * TAU / 60.0) * step_dt).rem_euclid(TAU);
+        }
+
+        for (slot, node) in out.doors_norm.iter_mut().zip(self.doors_norm) {
+            *slot = rd(node, 0.0)?.clamp(0.0, 1.0);
+        }
+        Ok(())
+    }
+}

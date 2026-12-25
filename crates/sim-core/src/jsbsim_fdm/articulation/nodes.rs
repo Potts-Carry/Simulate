@@ -4,6 +4,7 @@ use std::f64::consts::TAU;
 
 use jsbsim::{Fdm, NodeId};
 
+use super::channels::MotionChannelNodes;
 use super::cockpit::CockpitCommandNodes;
 use super::{
     AirframeArticulation, DEFAULT_BLADE_ANGLE_DEG, DEFAULT_MAX_FLAP_DEG, KILOGRAMS_PER_POUND,
@@ -88,6 +89,7 @@ pub(in crate::jsbsim_fdm) struct ArticulationNodes {
     gear_comp_ft: [Option<NodeId>; 3],
     wheel_speed_fps: [Option<NodeId>; 3],
     cockpit: CockpitCommandNodes,
+    channels: MotionChannelNodes,
 }
 
 impl ArticulationNodes {
@@ -141,6 +143,7 @@ impl ArticulationNodes {
                 "gear/unit[2]/wheel-speed-fps",
             )?,
             cockpit: CockpitCommandNodes::resolve(fdm)?,
+            channels: MotionChannelNodes::resolve(fdm)?,
         })
     }
 
@@ -191,6 +194,7 @@ impl ArticulationNodes {
         out.oil_shutter_norm = controls.oil_shutter_norm;
         out.trim_tab_rad = controls.trim_norm.map(|t| t * 0.28);
         self.sample_engine_readouts(&mut rd, &mut out, eng_rpm)?;
+        self.channels.sample(fdm, prev, &mut out, step_dt)?;
         let is_turboprop = self.gauges.first().is_some_and(|g| g.itt_deg_c.is_some());
         out.engine_vibration_rad = if is_turboprop {
             [0.0; 3]

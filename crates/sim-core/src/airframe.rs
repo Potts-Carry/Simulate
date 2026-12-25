@@ -4,6 +4,9 @@
 /// Blade pitch of a propeller at rest, degrees.
 pub(crate) const DEFAULT_BLADE_ANGLE_DEG: f64 = 22.0;
 
+/// Maximum airframe doors whose opening state an airframe reports.
+pub const MAX_DOORS: usize = 8;
+
 /// One propeller shaft's motion and pitch.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PropellerShaft {
@@ -137,6 +140,12 @@ pub struct CockpitControls {
     pub flap_selector: FlapSelector,
     /// Whether the landing-gear lever is down.
     pub gear_lever_down: bool,
+    /// Toe brake pedal positions `[left, right]`, 0 (released) to 1 (full).
+    pub brake_norm: [f64; 2],
+    /// Parking brake handle position, 0 (released) to 1 (set).
+    pub parking_brake_norm: f64,
+    /// Continuous flap handle position, 0 (up) to 1 (full).
+    pub flap_handle_norm: f64,
     /// Reading light swivel from its vertical rest toward the panel, 0 to 1.
     pub map_light_aim_norm: f64,
     /// Front bow handles [left, right], 0 against the bow to 1 swung down.
@@ -205,6 +214,9 @@ impl Default for CockpitControls {
             ignition: crate::MagnetoSwitch::Off.into(),
             flap_selector: FlapSelector::Up,
             gear_lever_down: true,
+            brake_norm: [0.0; 2],
+            parking_brake_norm: 0.0,
+            flap_handle_norm: 0.0,
             map_light_aim_norm: 0.,
             hatch_latch_norm: [0.; 2],
             canopy: CanopyOpening {
