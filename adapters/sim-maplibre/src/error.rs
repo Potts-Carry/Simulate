@@ -118,6 +118,26 @@ pub enum MapAdapterError {
         /// Length of the picture.
         bytes: usize,
     },
+    /// Ownship has no live screen of this name and size.
+    #[error("ownship has no live screen {name:?} of {width} x {height} pixels")]
+    NoSuchLiveScreen {
+        /// Name asked for.
+        name: String,
+        /// Width of the picture offered, pixels.
+        width: u32,
+        /// Height of the picture offered, pixels.
+        height: u32,
+    },
+    /// A picture for a live screen is empty or not the size it was said to be.
+    #[error("{bytes} bytes are not a {width} x {height} picture")]
+    LiveScreenPicture {
+        /// Stated width, pixels.
+        width: u32,
+        /// Stated height, pixels.
+        height: u32,
+        /// Length of the picture.
+        bytes: usize,
+    },
     /// A lazily-loaded vehicle `.simpack` has not been installed yet.
     #[error("vehicle pack {pack_id:?} is not loaded yet")]
     AssetNotLoaded {

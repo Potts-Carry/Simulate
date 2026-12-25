@@ -12,8 +12,8 @@ use openusd_schemas::{
 };
 
 use super::{
-    EmbeddedUsdResolver, PartRole, PbrMaterial, Relief, SurfaceDetail, UsdAircraftAsset,
-    UsdMeshPart, UsdMeshVertex,
+    DisplayAtlas, EmbeddedUsdResolver, PartRole, PbrMaterial, Relief, SurfaceDetail,
+    UsdAircraftAsset, UsdMeshPart, UsdMeshVertex,
 };
 use crate::MapAdapterError;
 
@@ -66,12 +66,16 @@ pub(super) fn load_aircraft_with_donor(
     let mut parts = Vec::new();
     let mut plates = Vec::new();
     let mut mounts = Vec::new();
+    let mut screens = Vec::new();
     for path in mesh_paths {
         if let Some(mut part) = decode_mesh_prim(&stage, &mut xform_cache, &path)? {
             if part.role == PartRole::DisplaySurface
                 && let Ok(prim) = stage.prim(path)
             {
-                if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
+                if let Ok(Some(size)) = prim.attribute("sim:liveScreen").get::<gf::Vec2i>() {
+                    let size = [size.x, size.y].map(|side| u32::try_from(side).unwrap_or(0));
+                    screens.push((parts.len(), size));
+                } else if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
                     plates.push(super::dials::Inscription {
                         path: part.prim_path.clone(),
                         text: label,
@@ -102,16 +106,10 @@ pub(super) fn load_aircraft_with_donor(
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
     }
-    let atlas = instruments.and_then(|pack| {
-        super::dials::attach_pack(&mut parts, pack, plates, Default::default(), &mounts)
-    });
-    if atlas.is_none() && !mounts.is_empty() {
-        return Err(MapAdapterError::OpenUsd {
-            detail: "could not assemble instrument plates".into(),
-        });
-    }
+    let (atlas, live_screens) = attach_faces(&mut parts, instruments, plates, &mounts, &screens)?;
     let mut aircraft = finalize_aircraft(identifier, parts, baked_occlusion, donor);
     aircraft.display_atlas = atlas.map(std::sync::Arc::new);
+    aircraft.live_screens = live_screens;
     aircraft.enclosed_cabin = stage
         .default_prim()
         .and_then(|name| stage.prim(format!("/{name}")).ok())
@@ -123,6 +121,34 @@ pub(super) fn load_aircraft_with_donor(
         })
         .unwrap_or(false);
     Ok(aircraft)
+}
+
+/// Gives display surfaces their picture: dials and placards from an instrument pack, or live
+/// screens without one.
+fn attach_faces(
+    parts: &mut Vec<UsdMeshPart>,
+    instruments: Option<&sim_pack::InstrumentPackDocument>,
+    plates: Vec<super::dials::Inscription>,
+    mounts: &[super::dials::Mount],
+    screens: &[(usize, [u32; 2])],
+) -> Result<(Option<DisplayAtlas>, super::dials::LiveScreens), MapAdapterError> {
+    let refused = |detail: &str| MapAdapterError::OpenUsd {
+        detail: detail.to_owned(),
+    };
+    let Some(pack) = instruments else {
+        let attached = super::dials::attach_screens(parts, screens)?;
+        return Ok(attached.map_or_else(Default::default, |(atlas, named)| (Some(atlas), named)));
+    };
+    if !screens.is_empty() {
+        return Err(refused(
+            "live screens cannot share a panel with an instrument pack",
+        ));
+    }
+    let atlas = super::dials::attach_pack(parts, pack, plates, Default::default(), mounts);
+    if atlas.is_none() && !mounts.is_empty() {
+        return Err(refused("could not assemble instrument plates"));
+    }
+    Ok((atlas, Default::default()))
 }
 
 fn finalize_aircraft(
