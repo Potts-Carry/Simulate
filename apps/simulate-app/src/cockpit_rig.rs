@@ -22,6 +22,7 @@ mod layout;
 mod page_map;
 mod panels_apart;
 mod presentation;
+mod screen_touch;
 mod sensor_demand;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
@@ -34,6 +35,7 @@ mod verify_shots;
 pub use direct_avionics::CockpitViewMode;
 use layout::InstrumentDockStyle;
 pub(crate) use presentation::{Performance, PresentationSettings};
+pub(crate) use screen_touch::SightedFinger;
 pub(crate) use sensor_demand::SensorRenderPolicy;
 pub use sim_avionics_panel::SafeAreaInsets;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -79,6 +81,8 @@ pub struct CockpitRig {
     google_tiles: Option<sim_maplibre::GoogleTilesConfig>,
     /// The panels of installed avionics, one of which can take the place of the dock.
     installed: InstalledPanels,
+    /// The fingers on the screens of the flight deck.
+    screen_hands: screen_touch::ScreenHands,
     pub(crate) airport_lighting: crate::airport_lighting_rig::AirportLightingRig,
 }
 
@@ -197,6 +201,7 @@ impl CockpitRig {
             allow_efb_solo: false,
             google_tiles: None,
             installed: InstalledPanels::default(),
+            screen_hands: screen_touch::ScreenHands::default(),
             airport_lighting: crate::airport_lighting_rig::AirportLightingRig::new(),
         })
     }

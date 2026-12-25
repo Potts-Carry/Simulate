@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "aircraft_id": "g4m1",
+  "family": "g4m",
+  "family_name": "Mitsubishi G4M",
+  "flightgear_set_file": "g4m1-set.xml",
+  "default_livery": "k-324",
+  "dlc_mount_point": "dlc/liveries/g4m1",
+  "liveries": [
+    {
+      "id": "k-324",
+      "name": "K-324, Kanoya Kokutai",
+      "variant": "Mitsubishi G4M1 Model 11 (Kasei 11)",
+      "serial_number": "unknown",
+      "tail_code": "K-324",
+      "tactical_number": "324",
+      "unit": "Kanoya Kokutai",
+      "pilot": "unknown",
+      "upper_surface_ana": "IJN dark green, standard not identified (approximate RGB)",
+      "lower_surface_ana": "Not visible in the photograph; drawn as the upper surface",
+      "flightgear_xml": "Models/Liveries/k-324.xml",
+      "upper_rgb": [
+        0.085,
+        0.115,
+        0.075
+      ],
+      "lower_rgb": [
+        0.085,
+        0.115,
+        0.075
+      ],
+      "accent_rgb": [
+        0.78,
+        0.77,
+        0.73
+      ],
+      "metallic": 0.0,
+      "roughness": 0.62,
+      "dlc_pack": null,
+      "usd_root_layer": "usd/g4m1_k324.usda",
+      "usd_sublayers": [
+        "usd/g4m1_airframe.usda"
+      ],
+      "livery_spec_path": null
+    }
+  ]
+}

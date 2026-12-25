@@ -22,8 +22,8 @@ use super::{
 };
 use crate::sky_rig::SkyFrame;
 use shots::{
-    CLAY_AIRBORNE_SHOTS, INTERIOR_SHOTS, MACRO_AIRBORNE_SHOTS, MACRO_PARKED_SHOTS,
-    PBR_AIRBORNE_SHOTS, PBR_PARKED_SHOTS,
+    CLAY_AIRBORNE_SHOTS, INTERIOR_SHOTS, MACRO_AIRBORNE_SHOTS, MACRO_N42RF_SHOTS,
+    MACRO_PARKED_SHOTS, PBR_AIRBORNE_SHOTS, PBR_PARKED_SHOTS,
 };
 
 #[derive(Clone, Copy)]
@@ -250,6 +250,7 @@ fn render_wp3d_fidelity_audit_shots() -> Result<(), AppSimError> {
             render_set(&mut h, &sub, regime, PBR_AIRBORNE_SHOTS, 0.25, &dir)?;
         }
     }
+    render_set(&mut h, "macros", MIDDAY_SUN, MACRO_N42RF_SHOTS, 0.05, &dir)?;
     install_asset(&mut h, Arc::clone(&n43rf))?;
     render_set(
         &mut h,

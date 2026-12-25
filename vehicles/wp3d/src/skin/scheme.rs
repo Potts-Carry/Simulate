@@ -11,6 +11,7 @@ use crate::drawing::{
     LF_RADOME_BOTTOM_WL_IN, LF_RADOME_FS_IN, LF_RADOME_HALF_WIDTH_IN, NOSE_GUST_PROBE_IN,
     PORT_WINGTIP_PROBE_IN,
 };
+use crate::fuselage::nose_radome_edge_fs;
 use crate::stations::{NACELLE_SPECS, fin_leading_edge_fs};
 
 /// Gloss White (FED-STD-595 17875, 0.83..0.85 linear so midday sun never clips).
@@ -165,7 +166,7 @@ fn evaluate_fuselage(
         return white;
     }
     let mut paint = apply_cheatline_and_split(fs, bl, wl, aa, white, grey);
-    let radome_end = nose_radome_joint_fs(wl);
+    let radome_end = nose_radome_edge_fs(wl);
     let in_radome = smooth(radome_end + aa, radome_end - aa, fs);
     if in_radome > 0.0 {
         paint = paint.lerp(nose_radome_paint(fs, aa), in_radome);
@@ -175,21 +176,6 @@ fn evaluate_fuselage(
         paint = paint.lerp(BasePaint::special(ANTIGLARE_RGB, 0.78, 0.0), antiglare);
     }
     paint
-}
-
-/// Station of the slanted joint between the black nose radome and the painted hull: aft at the
-/// chin, forward at the crown (`user_01`, `ext_08`).
-fn nose_radome_joint_fs(wl: f32) -> f32 {
-    interp_knots(
-        &[
-            (100.0, 176.5),
-            (119.0, 173.5),
-            (140.0, 169.4),
-            (152.0, 166.4),
-            (168.0, 165.6),
-        ],
-        wl,
-    )
 }
 
 fn apply_cheatline_and_split(
@@ -212,7 +198,7 @@ fn apply_cheatline_and_split(
     // full-width stripe (`ext_09` close-up).
     const POINT_LENGTH_IN: f32 = 11.0;
     let arc = (POINT_LENGTH_IN.powi(2) - CHEATLINE_HALF_IN.powi(2)) / (2.0 * CHEATLINE_HALF_IN);
-    let ahead = (nose_radome_joint_fs(143.7) + 1.4 + POINT_LENGTH_IN - fs).max(0.0);
+    let ahead = (nose_radome_edge_fs(143.7) + 1.4 + POINT_LENGTH_IN - fs).max(0.0);
     let around = ahead.hypot(dy.abs() + arc) - arc;
     let active = smooth(4.0, 12.0, bl.abs());
     let band = |lo: f32, hi: f32| {
@@ -242,7 +228,7 @@ fn antiglare_mask(fs: f32, wl: f32, aa: f32) -> f32 {
         fs,
     );
     let above = smooth(lower - 0.5 * aa, lower + 0.5 * aa, wl);
-    let joint = nose_radome_joint_fs(wl);
+    let joint = nose_radome_edge_fs(wl);
     let ends = smooth(joint - aa, joint + aa, fs) * smooth(202.0 + 0.5 * aa, 202.0 - 0.5 * aa, fs);
     (above * ends).clamp(0.0, 1.0)
 }
@@ -271,6 +257,9 @@ fn evaluate_barber_probe(path: &str, fs: f32, bl: f32, aa: f32, white: BasePaint
     }
     if path.ends_with("BoomWhite") || path.ends_with("Fairing") || path.ends_with("Pod") {
         return white;
+    }
+    if path.contains("NoseGustProbe") && path.ends_with("Tip") {
+        return BasePaint::special(BARE_ALU_RGB, 0.24, 0.88);
     }
     let [nose_root, nose_tip, ..] = NOSE_GUST_PROBE_IN;
     let [wing_root, wing_tip, ..] = PORT_WINGTIP_PROBE_IN;

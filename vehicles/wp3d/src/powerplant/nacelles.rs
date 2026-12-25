@@ -95,10 +95,11 @@ pub(crate) fn main_bay_opening_grid(spec: &NacelleSpec) -> Vec<Vec<Vec3>> {
                     let frac = (ic as f32 / COLS as f32) * 2.0 - 1.0;
                     let dx = frac * MAIN_BAY_HALF_WIDTH_M;
                     let u = (dx.abs() / half_w).clamp(0.0, 0.99);
-                    let sin_t = u.powf(1.0 / 0.82);
+                    let exp = cheek_exponent(true, fs, -1.0);
+                    let sin_t = u.powf(1.0 / exp);
                     let cos_t = (1.0 - sin_t * sin_t).max(0.0).sqrt();
                     let rz = (sec.mid_wl_in - sec.bot_wl_in) * INCH_M;
-                    let z = wl_to_z(sec.mid_wl_in) - rz * cos_t.powf(0.82);
+                    let z = wl_to_z(sec.mid_wl_in) - rz * cos_t.powf(exp);
                     Vec3::new(x_c + dx, y, z)
                 })
                 .collect()
@@ -170,8 +171,21 @@ fn smooth_shell_normals(cowl: &mut MeshBuilder, spec: &NacelleSpec) {
 /// engine (`up >= 0`) and wheel well (`up < 0`).
 fn cheek_exponent(inboard: bool, fs_in: f32, up: f32) -> f32 {
     let cheek = ((fs_in - table_front_fs(inboard)) / 40.0).clamp(0.0, 1.0);
-    1.0 - cheek * if up >= 0.0 { 0.14 } else { 0.18 }
+    let round = 1.0 - cheek * if up >= 0.0 { 0.14 } else { 0.18 };
+    if !inboard || up >= 0.0 {
+        return round;
+    }
+    let ramp = |from: f32, to: f32| {
+        let t = ((fs_in - from) / (to - from)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let over_bay = ramp(480.0, MAIN_BAY_FS_IN.0) * ramp(690.0, MAIN_BAY_FS_IN.1);
+    round + (BAY_BELLY_EXPONENT - round) * over_bay
 }
+
+/// Belly exponent over the main wheel bay. The section there is nearly square: the door hinges
+/// are seen at `WL 90` in `ext_06`, and a rounder one would not close over the tyres.
+const BAY_BELLY_EXPONENT: f32 = 0.48;
 
 /// Column angles of the skin at `fs_in`: evenly spaced on the outboard cowls, and split at the
 /// wheel-bay edges on the inboard ones.
@@ -186,7 +200,8 @@ fn column_angles(spec: &NacelleSpec, fs_in: f32) -> (Vec<f32>, Vec<f32>) {
     }
     let sec = interpolate_section(true, fs_in);
     let u = (MAIN_BAY_HALF_WIDTH_M / (sec.half_w_in * INCH_M).max(0.05)).clamp(0.2, 0.98);
-    let edge = PI - u.powf(1.0 / 0.82).clamp(0.0, 1.0).asin();
+    let exp = cheek_exponent(true, fs_in, -1.0);
+    let edge = PI - u.powf(1.0 / exp).clamp(0.0, 1.0).asin();
     (spread(-edge, edge, 100), spread(edge, TAU - edge, 44))
 }
 

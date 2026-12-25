@@ -1,0 +1,19 @@
+{
+  "type_designator": "A6M2",
+  "reference_document": "Informational Intelligence Summary No. 85 (US Army Air Forces, December 1942), Navy trials of the repaired A6M2 c/n 4593 at San Diego: stalling speeds, 85 mph approach glide. Never-exceed 340 kt and load factor 7 from the Japanese Wikipedia type table and specification. Flap, climb, glide, rotation, manoeuvring and cruise limit speeds are ESTIMATES.",
+  "reference_mass_kg": 2519.71,
+  "positive_limit_g": 7.0,
+  "negative_limit_g": -3.5,
+  "vs0_kt": 62.4,
+  "vs1_kt": 70.6,
+  "vfe_kt": 120.0,
+  "vfe_takeoff_kt": 140.0,
+  "vr_kt": 68.0,
+  "vx_kt": 85.0,
+  "vy_kt": 105.0,
+  "vg_kt": 95.0,
+  "va_ref_kt": 179.0,
+  "vref_kt": 73.9,
+  "vno_kt": 272.0,
+  "vne_kt": 340.0
+}

@@ -198,6 +198,7 @@ impl FlightApp {
         let pos = self.window_pos_to_surface([touch.location.x, touch.location.y]);
         if self.page_touched(touch.id, touch.phase, pos)
             || self.panel_touched(touch.id, touch.phase, pos)
+            || self.screen_touched(touch.id, touch.phase, pos)
             || self.cockpit_3d_touched(touch.id, touch.phase, pos)
         {
             return;

@@ -7,7 +7,7 @@ use crate::tests::one_bus::steady::{Kept, Steady, SteadyMaker, fifty_hz, told_by
 
 /// A flight in the air on the aircraft of `package`, which has its systems if
 /// `with_systems`, beside the avionics `avionics` makes.
-fn beside(package: &Package, with_systems: bool, avionics: SteadyMaker) -> Flight {
+pub(super) fn beside(package: &Package, with_systems: bool, avionics: SteadyMaker) -> Flight {
     let mut flight = if with_systems {
         package.simulator(OneBusMaker::of(&package.id))
     } else {
@@ -21,7 +21,7 @@ fn beside(package: &Package, with_systems: bool, avionics: SteadyMaker) -> Fligh
 }
 
 /// What the avionics kept at their last step.
-fn kept(flight: &Flight) -> Kept {
+pub(super) fn kept(flight: &Flight) -> Kept {
     let set = flight.avionics().expect("the avionics fit the aircraft");
     Steady::of(set).kept.clone()
 }

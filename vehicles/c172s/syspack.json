@@ -9,7 +9,7 @@
     "Models/Liveries/n172sp.xml": { "sha256": "21937824eb47a9a38115b75aa77f33b46fb6a121798f19a388790d248a239421", "size_bytes": 1088 },
     "Models/Liveries/n642sp.xml": { "sha256": "899712c4bea74b4d5b6b676033c7de86aae133c36bafc71e06d0b3efa08aa9b2", "size_bytes": 1100 },
     "c172s-set.xml": { "sha256": "e4116e08d05c6efdff014151dfa1909516b05a19d8fc0e276d35027e24f8677a", "size_bytes": 640 },
-    "fdm/c172s.xml": { "sha256": "a03caff1277e933c029086b06b0bd94215ba77c0df1e28883810f2208ea47f0f", "size_bytes": 28059 },
+    "fdm/c172s.xml": { "sha256": "7e605449aad10acb484bfe6be21e31e5b5637511269fa53a104c01f8e89ffc37", "size_bytes": 29061 },
     "geometry/landmarks.json": { "sha256": "657158c45edf04e20884269267d942ad9f9968fe694c7cad5f5b65d68e09bc40", "size_bytes": 1346 },
     "performance/airspeed_envelope.json": { "sha256": "e47029a6b65093ce364ac01df4196a6fa91549d4f6081bd83a7eba78de5bfaf4", "size_bytes": 474 },
     "performance/pitot_static_calibration.json": { "sha256": "f36ef881cf2002760f80b2868cc0c3755f3d84b3c66133f5e196fdf63faaf668", "size_bytes": 2527 },

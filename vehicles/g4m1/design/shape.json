@@ -1,0 +1,462 @@
+{
+ "note": "Every generator dimension that is not a drawing pixel. Basis: read from a source, derived, fitted, estimated or assumed. Metres and degrees.",
+ "values": {
+  "origin_station": {
+   "value": 6.461,
+   "basis": "derived",
+   "source": "quarter chord of the mean aerodynamic chord of the fitted wing, which the flight model uses as its aerodynamic reference and centre of gravity"
+  },
+  "length": {
+   "value": 19.97,
+   "basis": "read",
+   "source": "design/sources.json (JA Wikipedia citing Matsuba 2009)"
+  },
+  "span": {
+   "value": 24.88,
+   "basis": "read",
+   "source": "design/sources.json (JA Wikipedia citing Matsuba 2009)"
+  },
+  "fuselage_width_factor": {
+   "value": 1.0,
+   "basis": "read",
+   "source": "ONI 232 pixels, design/outline.json; 1.90 m. The published 'about 2.0 m' would need 1.05"
+  },
+  "canopy_frame": {
+   "value": 0.045,
+   "basis": "estimated",
+   "source": "frame bars on 10477 and the poster"
+  },
+  "frame_depth": {
+   "value": 0.03,
+   "basis": "estimated",
+   "source": "no source"
+  },
+  "wing_root_chord": {
+   "value": 5.024,
+   "basis": "derived",
+   "source": "published area 78.125 m2, span and taper 1:4 on a straight-tapered wing; the drawing reads 5.10 m"
+  },
+  "wing_tip_chord": {
+   "value": 1.256,
+   "basis": "derived",
+   "source": "as the root chord; the drawing reads 1.42 m before rounding"
+  },
+  "wing_root_le_station": {
+   "value": 4.99,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); drawing 5.47; +-0.10, leave-one-out moves it 0.3 m"
+  },
+  "wing_tip_le_station": {
+   "value": 6.47,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); drawing 7.13; +-0.15"
+  },
+  "wing_root_mid_z": {
+   "value": -0.27,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); drawings -0.07, moved 0.20 down; leave-one-out 0.17 to 0.21"
+  },
+  "wing_dihedral_deg": {
+   "value": 5.5,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); on the ground; drawings 6.4 (ONI) and 5.4 (poster); +-0.33, leave-one-out 5.4 to 5.9"
+  },
+  "wing_root_thickness": {
+   "value": 0.125,
+   "basis": "read",
+   "source": "MAC118 12.5 % (JA Wikipedia)"
+  },
+  "wing_tip_thickness": {
+   "value": 0.1,
+   "basis": "read",
+   "source": "MAC118 10 % (JA Wikipedia)"
+  },
+  "wing_camber": {
+   "value": 0.02,
+   "basis": "estimated",
+   "source": "MAC118 ordinates not found; NACA 24xx form used"
+  },
+  "wing_incidence_deg": {
+   "value": 2.867,
+   "basis": "read",
+   "source": "2 deg 52 min (JA Wikipedia)"
+  },
+  "wing_washout_deg": {
+   "value": 2.867,
+   "basis": "read",
+   "source": "2 deg 52 min (JA Wikipedia)"
+  },
+  "aileron_outer_y": {
+   "value": 11.72,
+   "basis": "read",
+   "source": "ONI 232 pixels, design/outline.json, where the hinge line meets the tip"
+  },
+  "control_gap": {
+   "value": 0.012,
+   "basis": "estimated",
+   "source": "no source"
+  },
+  "tailplane_z": {
+   "value": 0.49,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); drawings 0.53 and 0.63; photographs 0.41 to 0.51. The tip points alone ask for 0.10 +- 0.04 lower, but that worsens the edges of the tailplane on 10481, G4M-25s and G4M-44s, so it was not applied"
+  },
+  "tail_thickness": {
+   "value": 0.09,
+   "basis": "estimated",
+   "source": "front views"
+  },
+  "elevator_outer_y": {
+   "value": 4.45,
+   "basis": "read",
+   "source": "ONI 232 pixels, design/outline.json"
+  },
+  "fin_thickness": {
+   "value": 0.085,
+   "basis": "derived",
+   "source": "ONI front view, 0.28 m at the root"
+  },
+  "nacelle_x": {
+   "value": 3.0,
+   "basis": "derived",
+   "source": "ONI front 3.01, ONI plan 3.08, poster 2.93"
+  },
+  "nacelle_z": {
+   "value": -0.27,
+   "basis": "derived",
+   "source": "ONI side -0.25, ONI front -0.26, poster -0.31"
+  },
+  "cowl_front_station": {
+   "value": 3.42,
+   "basis": "derived",
+   "source": "ONI side 3.39, plan 3.45"
+  },
+  "cowl_flap_open": {
+   "value": 0.03,
+   "basis": "estimated",
+   "source": "nearly closed, as in the K-324 photograph"
+  },
+  "engine_radius": {
+   "value": 0.67,
+   "basis": "derived",
+   "source": "half of the 1,340 mm overall diameter in the Kasei 11 table of JA Wikipedia 火星 (エンジン); that cell has no citation of its own"
+  },
+  "exhaust_angles_deg": {
+   "value": [
+    38
+   ],
+   "basis": "estimated",
+   "source": "one dark outlet on the upper outboard nacelle behind the cowl flaps in the K-324 photograph and on 10477"
+  },
+  "propeller_station": {
+   "value": 3.28,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); blade plane"
+  },
+  "propeller_diameter": {
+   "value": 3.404,
+   "basis": "estimated",
+   "source": "parts/propellers/hamilton-standard-cs-134in-3b"
+  },
+  "propeller_phase_deg": {
+   "value": 0,
+   "basis": "assumed",
+   "source": "display position"
+  },
+  "blade_chord": {
+   "value": 0.27,
+   "basis": "estimated",
+   "source": "10477 and 10478"
+  },
+  "blade_pitch_075_m": {
+   "value": 3.6,
+   "basis": "estimated",
+   "source": "about 24 deg at 0.75 R"
+  },
+  "pitot_station": {
+   "value": 1.35,
+   "basis": "read",
+   "source": "10478, L-shaped head under the nose; not visible on K-324"
+  },
+  "gear_track_half": {
+   "value": 3.0,
+   "basis": "derived",
+   "source": "wheels under the nacelle centres in 10478"
+  },
+  "gear_wheel_radius": {
+   "value": 0.58,
+   "basis": "estimated",
+   "source": "10477, to be fitted"
+  },
+  "gear_wheel_width": {
+   "value": 0.42,
+   "basis": "estimated",
+   "source": "10478"
+  },
+  "gear_hub_station": {
+   "value": 6.18,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); tyre centre, loaded, +-0.03; three photographs of parked aircraft"
+  },
+  "gear_hub_z": {
+   "value": -1.82,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); tyre centre, loaded"
+  },
+  "gear_pivot_station": {
+   "value": 6.64,
+   "basis": "estimated",
+   "source": "the leg comes out below the door 16 to 25 % of the door's length from its rear end on 10477, 10478, KG-301 and G4M-25s, which gives a slope near 22 deg; pivot itself hidden"
+  },
+  "gear_pivot_z": {
+   "value": -0.68,
+   "basis": "assumed",
+   "source": "inside the nacelle, placed so that the raised wheel fits the bay; not visible in any photograph"
+  },
+  "gear_swing_deg": {
+   "value": 80,
+   "basis": "derived",
+   "source": "turns the hub to about 5.44, inside the bay"
+  },
+  "gear_bay_half_width": {
+   "value": 0.4,
+   "basis": "estimated",
+   "source": "10478"
+  },
+  "gear_bay_front": {
+   "value": 4.88,
+   "basis": "derived",
+   "source": "front edge of the open door on 10477, 10478 and KG-301, at the rear edge of the ring behind the cowl flaps"
+  },
+  "gear_bay_rear": {
+   "value": 6.65,
+   "basis": "fitted",
+   "source": "rear edge of the open outer door: 0.17 m (10477) and 0.23 m (10478) ahead of the first estimate, 6.85; KG-301 0.2 m behind it, but its camera is the weakest"
+  },
+  "gear_door_open_deg": {
+   "value": 76,
+   "basis": "derived",
+   "source": "turns the door's chord to vertical, as it hangs on 10477, 10478, KG-301 and G4M-25s"
+  },
+  "tailplane_shift": {
+   "value": 0.74,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft of the ONI plan, +-0.05"
+  },
+  "tailplane_half_span_add": {
+   "value": 0.21,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); on 4.80 m read from ONI; leave-one-out 0.13 to 0.40"
+  },
+  "fin_top_drop": {
+   "value": 0.09,
+   "basis": "fitted",
+   "source": "below the ONI fin top; 0.05 from the joint fit, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): 0.04 +- 0.03 lower; the four other photographs then agree better"
+  },
+  "fin_shift": {
+   "value": 0.11,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); whole leading edge aft of the first drawn shape, +-0.03"
+  },
+  "fin_tip_shift": {
+   "value": 0.02,
+   "basis": "fitted",
+   "source": "first joint fit to four photographs; extra metres aft at the tip"
+  },
+  "rudder_shift": {
+   "value": 0.51,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); trailing edge aft of ONI, +-0.04"
+  },
+  "mast_x": {
+   "value": -0.33,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); both masts left of the centreline, as the poster draws them and against ONI's front view"
+  },
+  "mast_forward_shift": {
+   "value": 0.11,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft, +-0.02"
+  },
+  "mast_forward_drop": {
+   "value": 0.2,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); top below ONI"
+  },
+  "mast_dorsal_drop": {
+   "value": 0.35,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); top below ONI"
+  },
+  "loop_drop": {
+   "value": 0.21,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); below ONI, with the deck under it"
+  },
+  "windscreen_shift": {
+   "value": 0.0,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); 0.04 to 0.25 m aft in the fit; not applied, inside the spread"
+  },
+  "tail_wheel_shift": {
+   "value": 0.37,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft of ONI, +-0.04"
+  },
+  "tail_wheel_rise": {
+   "value": 0.14,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); loaded, above ONI"
+  },
+  "waist_drop": {
+   "value": 0.12,
+   "basis": "fitted",
+   "source": "below ONI; 0.07 from the joint fit, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): 0.05 +- 0.03 lower"
+  },
+  "nose_shift": {
+   "value": 0.2,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); the nose tip lies this much aft of the drawn one (0.11 to 0.4 m by photograph); fades out at the dorsal blister"
+  },
+  "tail_shift": {
+   "value": 0.2,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); the tail tip lies this much aft of the drawn one, so the published length holds; fades out ahead of the tailplane"
+  },
+  "deck_drop": {
+   "value": 0.17,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); deck and dorsal blister below ONI: K-324 0.11 to 0.17, 10478 0.17 to 0.23, 10481 0.10, 10477 0.25"
+  },
+  "nacelle_tail_station": {
+   "value": 8.4,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); drawn 9.12; 10477 shows the tail 0.76 m farther forward, 10481 and K-324 a shallower tail"
+  },
+  "tail_glazing_shift": {
+   "value": 0.35,
+   "basis": "fitted",
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); glazing starts farther aft than drawn, at the foot of the rudder (K-324, 10481)"
+  },
+  "wing_flight_bend": {
+   "value": 0.28,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres the tip rises in flight, growing with the square of span; +-0.06, leave-one-out 0.21 to 0.30. Used only for comparison with in-flight photographs"
+  },
+  "mast_dorsal_shift": {
+   "value": -0.17,
+   "basis": "fitted",
+   "source": "metres aft; -0.08 from the joint fit, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): 0.09 +- 0.03 farther forward, and the four other photographs ask for 0.17"
+  },
+  "loop_shift": {
+   "value": -0.1,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft, +-0.03"
+  },
+  "waist_shift": {
+   "value": -0.16,
+   "basis": "fitted",
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft, +-0.04. UNRESOLVED: single photographs disagree by more than their uncertainty, from 0.2 m farther aft (10477) to 0.5 m farther forward (KG-301)"
+  },
+  "canopy_drop": {
+   "value": 0.12,
+   "basis": "fitted",
+   "source": "canopy crown and rows below ONI; the silhouettes of K-324, 10481, R2-386 and 10477 stand 0.04 to 0.07 m above a 0.17 m drop, those of 321, H-362 and KG-301 0.07 below to 0.02 above"
+  },
+  "canopy_longeron": {
+   "value": 0.12,
+   "basis": "estimated",
+   "source": "opaque band above the side panes; about a quarter of the pane height in the surrender photograph and on 10477"
+  },
+  "windscreen_base_station": {
+   "value": 2.93,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 2.87, 2.96, 2.86; ONI 2.90 before the nose shift"
+  },
+  "windscreen_top_station": {
+   "value": 3.33,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 3.20, 3.29, 3.48"
+  },
+  "windscreen_top_z": {
+   "value": 1.37,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 1.25, 1.26, 1.47; the ground photographs also put the base 0.10 low"
+  },
+  "windscreen_corner_station": {
+   "value": 3.04,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 3.12, 2.96"
+  },
+  "windscreen_corner_x": {
+   "value": 0.6,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 0.63, 0.64"
+  },
+  "windscreen_sill_station": {
+   "value": 3.17,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 3.28, 3.00, 3.25"
+  },
+  "windscreen_top_x": {
+   "value": 0.38,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477, 10478 and K-324 onto the model: 0.42 on 10478"
+  },
+  "cowl_flap_count": {
+   "value": 12,
+   "basis": "derived",
+   "source": "gaps between flaps lie about 30 deg apart on 10477 and on 80-G-490351; joints at the cowl's mid-height"
+  },
+  "cowl_flap_chord": {
+   "value": 0.29,
+   "basis": "estimated",
+   "source": "thin line to open slot on 10477, 0.3 m"
+  },
+  "bomb_bay_front": {
+   "value": 4.43,
+   "basis": "fitted",
+   "source": "front of the dark slot under R2-386, flown without doors"
+  },
+  "bomb_bay_rear": {
+   "value": 10.56,
+   "basis": "fitted",
+   "source": "start of the step in the belly of 321, flown without doors"
+  },
+  "bomb_bay_half_width": {
+   "value": 0.56,
+   "basis": "fitted",
+   "source": "edge of the slot under R2-386: 0.54 and 0.58"
+  },
+  "panel_line_width": {
+   "value": 0.008,
+   "basis": "assumed",
+   "source": "drawn wider than a real gap so that it shows"
+  },
+  "windscreen_top_corner_z": {
+   "value": 1.27,
+   "basis": "fitted",
+   "source": "curved hoop between the crown and the side-window head; its station follows from keeping the pane flat, 10478 shows 3.49"
+  },
+  "windscreen_head_station": {
+   "value": 3.58,
+   "basis": "fitted",
+   "source": "projected back through the solved cameras of 10477 and 10478 onto the model: 3.53, 3.66"
+  },
+  "fin_top_round_lead": {
+   "value": 0.2,
+   "basis": "derived",
+   "source": "K-324 fin outline back-projected through its solved camera: at the top the leading edge lies aft of the ONI outline; fades to nothing 0.5 m lower"
+  },
+  "fin_top_round_trail": {
+   "value": 0.44,
+   "basis": "derived",
+   "source": "0.28 read from the K-324 outline, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): the top lies 0.09 +- 0.03 m farther forward; at the top the trailing edge lies ahead of the ONI outline; fades to nothing 0.7 m lower"
+  },
+  "flap_aileron_gap": {
+   "value": 0.01,
+   "basis": "estimated",
+   "source": "no slit is resolved between flap and aileron on K-324 (27 mm per pixel) or R2-386 (32 mm per pixel) against the sky; an earlier 30 mm would show"
+  }
+ }
+}

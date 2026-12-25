@@ -9,6 +9,7 @@ use crate::fuselage::fuselage_prims;
 use crate::mesh::{Wp3dControlJoint, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole};
 use crate::mission_cabin::mission_cabin_prims;
 use crate::powerplant::powerplant_prims;
+use crate::skin::Wp3dLivery;
 
 /// Error returned when formatting the OpenUSD `.usda` stage fails.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,7 +29,8 @@ pub const fn wp3d_package_source() -> &'static str {
     include_str!("../syspack.json")
 }
 
-/// Builds the complete list of station-calibrated 3D mesh prims for the WP-3D Orion.
+/// Builds every station-calibrated mesh prim of both WP-3D airframes. The parts that only one of
+/// them carries overlap; use [`wp3d_airframe_prims`] for one aircraft.
 #[must_use]
 pub fn wp3d_mesh_prims() -> Vec<Wp3dMeshPrim> {
     let mut prims = Vec::with_capacity(280);
@@ -40,14 +42,22 @@ pub fn wp3d_mesh_prims() -> Vec<Wp3dMeshPrim> {
     prims
 }
 
-/// Exports the WP-3D Orion mesh and base materials as a standalone OpenUSD `.usda` stage.
+/// Builds the mesh prims that the airframe wearing `livery` carries.
+#[must_use]
+pub fn wp3d_airframe_prims(livery: Wp3dLivery) -> Vec<Wp3dMeshPrim> {
+    let mut prims = wp3d_mesh_prims();
+    prims.retain(|prim| livery.carries(&prim.prim_path));
+    prims
+}
+
+/// Exports one airframe's mesh and base materials as a standalone OpenUSD `.usda` stage.
 /// Markings and weathering are baked separately by [`crate::Wp3dSkin`].
 ///
 /// # Errors
 ///
 /// Returns [`Wp3dUsdError`] if formatting into the output buffer fails.
-pub fn wp3d_usda() -> Result<String, Wp3dUsdError> {
-    let prims = wp3d_mesh_prims();
+pub fn wp3d_usda(livery: Wp3dLivery) -> Result<String, Wp3dUsdError> {
+    let prims = wp3d_airframe_prims(livery);
     let mut out = String::with_capacity(512 * 1024);
     writeln!(out, "#usda 1.0").map_err(|e| Wp3dUsdError(e.to_string()))?;
     writeln!(out, "(").map_err(|e| Wp3dUsdError(e.to_string()))?;

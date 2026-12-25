@@ -1,12 +1,12 @@
 //! Cut-out articulated flight control surfaces for the Lockheed WP-3D Orion:
-//! - 4-segment Lockheed-Fowler flaps (`BL 68..162`, `BL 212..383`, `u = 0.78`), sliding I-beam
-//!   tracks, upper cove seal lips, and 8 streamlined underwing flap-track fairings ("canoes"),
+//! - 4-segment Lockheed-Fowler flaps (`BL 68..187`, `BL 187..383`, `u = 0.78`), sliding I-beam
+//!   tracks inside the wing, and upper cove seal lips,
 //! - Cut-out ailerons (`BL 383..590`, `u = 0.74`) with inboard trim tabs & external hinges,
 //! - Cut-out `8.5°`-dihedral elevators (`BL 32..256.8`, `FS 1230.0`) with inboard trim tabs,
 //! - Cut-out vertical rudder (`WL 207..409`, `FS 1216.3`) with aerodynamic upper horn balance
 //!   and trim tab.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 use glam::{DMat4, DVec3, Vec3};
 
@@ -20,17 +20,20 @@ use crate::stations::{BARE_ALUMINUM, NOAA_GULL_GREY, wing_station, wing_surface_
 use empennage::{build_elevators, build_rudder};
 
 /// Synchronized wing cutout boundaries (matches `fuselage` wing trailing cutouts).
-const INBD_FLAP_BL: (f32, f32) = (68.0, 162.0);
-const OUTBD_FLAP_BL: (f32, f32) = (212.0, 383.0);
+///
+/// The two halves meet behind the inboard nacelle: photographs from below (`7943726`, `7943727`)
+/// show one unbroken flap from the wing root to the aileron.
+const INBD_FLAP_BL: (f32, f32) = (68.0, 187.0);
+const OUTBD_FLAP_BL: (f32, f32) = (187.0, 383.0);
 const AILERON_BL: (f32, f32) = (383.0, 590.0);
 const FLAP_HINGE_U: f32 = 0.78;
 const AILERON_HINGE_U: f32 = 0.74;
 const GAP_M: f32 = 0.008;
 
-/// Builds all flaps, flap canoes/rails, ailerons, elevators, rudder, trim tabs, and hinge hardware.
+/// Builds all flaps, flap rails, ailerons, elevators, rudder, trim tabs, and hinge hardware.
 pub(super) fn build_control_surfaces(prims: &mut Vec<Wp3dMeshPrim>) {
     build_wing_flaps_and_ailerons(prims);
-    build_fowler_canoes_and_coves(prims);
+    build_coves_and_aileron_hinges(prims);
     build_elevators(prims);
     build_rudder(prims);
 }
@@ -299,9 +302,11 @@ fn push_aileron_trim_hardware(
     prims.push(hw_prim);
 }
 
-/// 8 underwing streamlined Lockheed-Fowler flap-track fairings ("canoes"), cove seals & hinges.
-fn build_fowler_canoes_and_coves(prims: &mut Vec<Wp3dMeshPrim>) {
-    let mut canoes = MeshBuilder::new();
+/// Cove seals and aileron hinges.
+///
+/// The flap tracks retract into the cove: photographs of `N43RF` from below (`7943723`, `7943726`,
+/// `7943727`) show no fairing under the wing.
+fn build_coves_and_aileron_hinges(prims: &mut Vec<Wp3dMeshPrim>) {
     let mut coves = MeshBuilder::new();
     let mut hinges = MeshBuilder::new();
 
@@ -309,10 +314,6 @@ fn build_fowler_canoes_and_coves(prims: &mut Vec<Wp3dMeshPrim>) {
         for (bl0, bl1) in [INBD_FLAP_BL, OUTBD_FLAP_BL] {
             let x0 = side * bl_to_x(bl0);
             let x1 = side * bl_to_x(bl1);
-            for frac in [0.16_f32, 0.84] {
-                let x = x0 + (x1 - x0) * frac;
-                add_flap_track_canoe(&mut canoes, x);
-            }
             add_cove_seal_lip(&mut coves, x0.min(x1), x0.max(x1), FLAP_HINGE_U);
         }
         let ax0 = side * bl_to_x(AILERON_BL.0);
@@ -339,12 +340,6 @@ fn build_fowler_canoes_and_coves(prims: &mut Vec<Wp3dMeshPrim>) {
         }
     }
     prims.push(fixed(
-        "/Wp3d/Wing/FowlerCanoes",
-        Wp3dPartRole::WingStrut,
-        NOAA_GULL_GREY,
-        canoes,
-    ));
-    prims.push(fixed(
         "/Wp3d/Wing/CoveSeals",
         Wp3dPartRole::WingStructure,
         NOAA_GULL_GREY,
@@ -356,33 +351,6 @@ fn build_fowler_canoes_and_coves(prims: &mut Vec<Wp3dMeshPrim>) {
         GUNMETAL,
         hinges,
     ));
-}
-
-fn add_flap_track_canoe(canoes: &mut MeshBuilder, x: f32) {
-    let p_fwd = wing_surface_point(x, 0.62, false);
-    let p_aft = wing_surface_point(x, 0.96, false);
-    let len = (p_fwd.y - p_aft.y).max(0.95) + 0.32;
-    let rings: Vec<Vec<Vec3>> = [
-        (0.00_f32, 0.008_f32, 0.010_f32, 0.00_f32),
-        (0.14, 0.044, 0.058, -0.045),
-        (0.45, 0.056, 0.088, -0.078),
-        (0.76, 0.048, 0.074, -0.068),
-        (0.92, 0.026, 0.040, -0.036),
-        (1.00, 0.008, 0.012, -0.010),
-    ]
-    .into_iter()
-    .map(|(t, rx, rz, dz)| {
-        let y = p_fwd.y - t * len;
-        let z = p_fwd.z + (p_aft.z - p_fwd.z) * t.min(1.0) + dz;
-        (0..14_u32)
-            .map(|i| {
-                let a = TAU * i as f32 / 14.0;
-                Vec3::new(x + rx * a.cos(), y, z + rz * a.sin())
-            })
-            .collect()
-    })
-    .collect();
-    canoes.loft(&rings, true, Inside::Axis);
 }
 
 fn add_cove_seal_lip(coves: &mut MeshBuilder, x_lo: f32, x_hi: f32, h_u: f32) {

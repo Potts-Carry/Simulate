@@ -1,7 +1,7 @@
 //! Exact forward-retraction kinematics for the WP-3D Orion dual-wheel tricycle landing gear.
 //!
 //! All three legs (nose `FS 265`, port main `FS 621 BL -187`, starboard main `FS 621 BL +187`)
-//! retract forward into their recessed bays (`FS 195..272` nose, `FS 515..635` inboard nacelles
+//! retract forward into their recessed bays (`FS 187..272` nose, `FS 515..635` inboard nacelles
 //! `#2`/`#3`) with timed door sequencing so tyres clear doors, roofs, and bulkheads across
 //! `extension ∈ [0.0, 1.0]`.
 
@@ -114,7 +114,7 @@ impl Leg {
 
     /// Target stowed axle waterline in metres (clears closed doors and bay ceiling).
     fn stowed_axle_z(self) -> f64 {
-        f64::from(wl_to_z(if self.side == 0.0 { 101.8 } else { 104.5 }))
+        f64::from(wl_to_z(if self.side == 0.0 { 104.0 } else { 106.0 }))
     }
 
     /// Forward retraction rotation about `+X` (`+angle` swings downward leg forward into `+Y`).

@@ -1,7 +1,7 @@
 //! Open nose and main landing-gear wheel wells, structural ribs/bulkheads/uplocks/hydraulic
 //! plumbing, and flush-closing articulated clamshell gear doors with stiffened inner liners.
 //!
-//! - Nose wheel bay: `FS 195.0..272.0`, `BL ±16.5 in` (matching `fuselage` ventral cutout).
+//! - Nose wheel bay: `FS 187.0..272.0`, `BL ±18 in` (matching `fuselage` ventral cutout).
 //! - Main wheel bays: `FS 515.0..635.0`, `BL ±187.0 ± 21.2 in` inside inboard nacelles `#2`/`#3`.
 
 use glam::Vec3;
@@ -9,6 +9,7 @@ use glam::Vec3;
 mod doors;
 
 use crate::drawing::{INCH_M, fs_to_y, wl_to_z};
+use crate::fuselage::windshield_spec::{NOSE_BAY_FS_IN, NOSE_BAY_HALF_BL_IN};
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
 use crate::powerplant::nacelles::{MAIN_BAY_ROOF_WL_IN, main_bay_opening_grid};
 use crate::powerplant::{CHROME_OLEO, GUNMETAL, WHEEL_WELL_ZINC};
@@ -17,8 +18,7 @@ use crate::stations::{NACELLE_SPECS, interpolate_fuselage};
 use super::motion::Leg;
 use doors::build_door_pair;
 
-const NOSE_BAY_FS_IN: (f32, f32) = (195.0, 272.0);
-const NOSE_BAY_HALF_W_M: f32 = 16.5 * INCH_M;
+const NOSE_BAY_HALF_W_M: f32 = NOSE_BAY_HALF_BL_IN * INCH_M;
 const NOSE_BAY_ROOF_WL_IN: f32 = 122.0;
 
 /// Builds nose & port/starboard main wheel-well interiors, structural hardware, and doors.
@@ -62,7 +62,7 @@ pub(super) fn build_wheel_wells_and_doors(prims: &mut Vec<Wp3dMeshPrim>) {
     }
 }
 
-/// Samples the nose fuselage belly grid across `FS 195..272`, `BL ±16.5 in` (port to starboard).
+/// Samples the nose fuselage belly grid across `FS 187..272`, `BL ±18 in` (port to starboard).
 fn nose_bay_opening_grid() -> Vec<Vec<Vec3>> {
     const ROWS: usize = 16;
     const COLS: usize = 12;

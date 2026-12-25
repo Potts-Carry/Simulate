@@ -61,8 +61,7 @@ impl UsdAircraftAsset {
     /// (`"n43rf"` "Miss Piggy" or `"n42rf"` "Kermit").
     pub fn wp3d_livery(livery_id: &str) -> Result<Self, MapAdapterError> {
         let livery = sim_wp3d::Wp3dLivery::from_id(livery_id).unwrap_or_default();
-        let mut prims = sim_wp3d::wp3d_mesh_prims();
-        prims.retain(|prim| livery.carries(&prim.prim_path));
+        let prims = sim_wp3d::wp3d_airframe_prims(livery);
         let skin = sim_wp3d::Wp3dSkin::for_livery(&prims, livery).map_err(|err| {
             MapAdapterError::OpenUsd {
                 detail: format!("WP-3D skin: {err}"),
@@ -81,9 +80,9 @@ impl UsdAircraftAsset {
     }
 
     /// Builds the WP-3D geometry in uniform neutral matte clay (no skin bake) for
-    /// silhouette, bevel, and surface-continuity visual inspection.
+    /// silhouette, bevel, and surface-continuity visual inspection. Shows `N43RF`, the default.
     pub fn wp3d_clay() -> Result<Self, MapAdapterError> {
-        let prims = sim_wp3d::wp3d_mesh_prims();
+        let prims = sim_wp3d::wp3d_airframe_prims(sim_wp3d::Wp3dLivery::default());
         let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(wp3d_finish::wp3d_part).collect();
         for part in &mut parts {
             if matches!(part.role, PartRole::CabinGlass | PartRole::PropellerDisc) {
