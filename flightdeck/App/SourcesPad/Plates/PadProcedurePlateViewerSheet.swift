@@ -51,7 +51,7 @@ struct PadProcedurePlateViewerSheet: View {
 
     @ViewBuilder
     private func plate(_ page: Data) -> some View {
-        let view = PlatePdfKitView(pdfData: page, plateKey: shown.id, onSingleTap: toggleChrome)
+        let view = PlatePdfKitView(pdfData: page, onSingleTap: toggleChrome).id(shown.id)
         Group {
             // Turning the hue back keeps brown terrain brown and blue water blue.
             if isDark { view.colorInvert().hueRotation(.degrees(180)) } else { view }
