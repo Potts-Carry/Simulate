@@ -252,6 +252,7 @@
  ],
  "conflicts": [
   "Length: 9.05 m printed, 9.22 m printed, 9.27 m from the ONI 232 plan by its own grid, 9.41 m solved from photographs scaled by span. Unresolved. A different spinner on the repaired aircraft does not explain it: 0.31 m of the 0.36 m excess over 9.05 m lies aft of the firewall slot. The fuselage solves long in proportion to the span, so the cause is either the photograph solve or the printed length. Needs a fuselage dimension independent of span.",
-  "Rib table taper changes slope outboard of y = 2.475 m; check against photographs before lofting."
+  "Wing taper: the ONI 232 plan tapers less than the printed rib table. Matching the printed chord needs an overall length near 9.4 m at y = 2.475 m, near 9.1 m at y = 3.825 m and below 9.05 m at y = 4.875 m, so the chords cannot settle the length. Check chords against photographs before lofting.",
+  "ONI side outline includes the aerial mast at one station and the oil cooler on the belly; leave both out of the hull loft."
  ]
 }
