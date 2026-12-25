@@ -8,19 +8,19 @@ use crate::clearance::{
     FiledPlanComparison, InitialClimb, RouteElement, SidAssignment, SquawkCode,
 };
 use crate::plan::test_records::v29;
-use crate::plan::{AirwayPoints, no_airways};
+use crate::plan::{RouteData, no_airways};
 
 fn against_filed(clearance: DepartureClearance) -> FiledPlanComparison {
     compared_with(clearance, &no_airways)
 }
 
-fn compared_with(clearance: DepartureClearance, airways: &AirwayPoints<'_>) -> FiledPlanComparison {
+fn compared_with(clearance: DepartureClearance, data: &dyn RouteData) -> FiledPlanComparison {
     offered_desk()
-        .apply(received(clearance), IN_WINDOW, airways)
+        .apply(received(clearance), IN_WINDOW, data)
         .unwrap()
         .held()
         .unwrap()
-        .against_filed_plan(airways)
+        .against_filed_plan(data)
 }
 
 /// `+ARD` added, `-DQO` removed, bare text unchanged.
