@@ -27,5 +27,11 @@
  "photo-solution": {
   "document": "design/photo_solution.json, joint solve of the listed photographs",
   "tier": "photograph"
+ },
+ "phillips-memoir": {
+  "document": "W. H. Phillips, Journey in Aeronautical Research, NASA Monographs in Aerospace History 12, 1998, pp. 63 to 64 and reference 7.1",
+  "tier": "secondary",
+  "url": "https://ntrs.nasa.gov/citations/19990021535",
+  "sha256": "639e1d0985e155d7b59e78f51e6c4382cfd8cd08b4fceacfea5a7b87e272b495"
  }
 }
