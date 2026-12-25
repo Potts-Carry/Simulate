@@ -82,6 +82,27 @@ fn sun_visibility(world: vec3<f32>, normal: vec3<f32>, pixel: vec2<f32>) -> f32 
     return lit / 16.0;
 }
 
+const PATCH_TAPS: u32 = 16u;
+
+// Share of a level patch of ground around `centre` that the Sun reaches: 1 without a shadow.
+fn sunlit_share(centre: vec3<f32>, radius_m: f32, pixel: vec2<f32>) -> f32 {
+    if (shadow.ground_v.w < 0.5) {
+        return 1.0;
+    }
+    let bias = 0.012 / shadow.ground_u.w;
+    let angle = interleaved_noise(pixel) * 6.2831853;
+    var lit = 0.0;
+    for (var i = 0u; i < PATCH_TAPS; i++) {
+        let at = centre + vec3<f32>(vogel_tap(i, PATCH_TAPS, angle) * radius_m, 0.0);
+        let p = shadow.light_from_enu * vec4<f32>(at, 1.0);
+        let uv = vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+        let outside = any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || p.z < 0.0;
+        let seen = textureSampleCompareLevel(shadow_map, shadow_sampler, uv, min(p.z, 1.0) - bias);
+        lit += select(seen, 1.0, outside);
+    }
+    return lit / f32(PATCH_TAPS);
+}
+
 struct GroundOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
