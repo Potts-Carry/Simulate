@@ -27,7 +27,7 @@ MAP_RATED, MAP_TAKEOFF, STATIC_FT = 29.92 + 150 / 25.4, 29.92 + 250 / 25.4, 4200
 RAM, BSFC, VE = 0.50, 0.3631, 0.86  # fitted to the critical altitude; fitted to 937 hp at 4,200 m; as vehicles/p38g
 CHARGE_RISE = 158.0  # degR at 2,500 rpm: pressure ratio 2.0 at an ASSUMED 0.65 efficiency
 CD0, OSWALD = 0.0195, 0.80  # fitted; assumed
-CL_CLEAN, CL_FLAP = 1.50, 1.92  # fitted to the power-off stalls
+CL_CLEAN, CL_FLAP = 1.38, 1.775  # fitted to the power-off stalls
 FLAP_DEG = 60.0  # ESTIMATE
 EMPTY, OIL_L, GASOLINE = 1754.0, 60.0, 0.72
 

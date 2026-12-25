@@ -11,7 +11,7 @@ from shape import WIDTH as HULL_WIDTH
 from shape import LEG_X, LENGTH, ORIGIN_S, TROUGH, WHEEL, Part, lerp, section, well_half
 
 HOOD_TRAVEL = 0.76
-PROP_S, PROP_R = 0.37, 1.45  # plane from the photo solve; radius from a secondary 2.90 m diameter
+PROP_S, PROP_R = 0.37, 1.45  # plane from the photo solve; radius from the 9.52 ft diameter in taic-1
 AXLE = (1.86, 1.97, -1.45)  # photo: tyre contact and wheel cover boss, langley and gpn
 TYRE_R, TYRE_W = 0.30, 0.175  # TTT 8, 600 by 175 mm
 PIVOT = (LEG_X, 2.11, -0.32)  # photo langley: the leg rakes forward about 7 degrees; height ESTIMATE

@@ -22,7 +22,7 @@
       "size_bytes": 518
     },
     "fdm/a6m2.xml": {
-      "sha256": "a00d213ae2156cf66969f67839f25e8da9b8dfb0bc45d2a8f8d1c7cf48c6ff6d",
+      "sha256": "8f652bf4bbce5cd298d43a9fc621e652e6e6e24f2d50dafe617b5b1881d28f89",
       "size_bytes": 38275
     },
     "geometry/landmarks.json": {
@@ -30,16 +30,16 @@
       "size_bytes": 1210
     },
     "performance/airspeed_envelope.json": {
-      "sha256": "4b559a4d6de5d1d9d85d90adb7958edeb7eb16612e97a051f84bafb356f2a974",
+      "sha256": "5ecfaf7e2a31172b1ad4baca4a4a2c5e26afe281feed32608c02bd52cdfec496",
       "size_bytes": 728
     },
     "performance/pitot_static_calibration.json": {
-      "sha256": "cc78ce58f7cb2c4d87320c5eef77e1b9270253469055c4078d3fd6c474cb2747",
-      "size_bytes": 1015
+      "sha256": "d20c8408f08a02f4c757dc152a475e06c54984f09d12e8be523162d1591263f5",
+      "size_bytes": 1088
     },
     "performance/poh_benchmarks.json": {
-      "sha256": "38b78d12bbc32cb7de875d69b7fc45a17246338a335bdca29842bf794a527c81",
-      "size_bytes": 3952
+      "sha256": "abe4e7836574b5f2b80f5acbda74a63cf5a96b00baf54ad8c5eade8bcc39ac33",
+      "size_bytes": 4073
     },
     "usd/a6m2_airframe.usda": {
       "sha256": "75a9f1108cd878a6a8a5fbd26fb29bc44771601b698c030cb8f6d13165ae4b2a",

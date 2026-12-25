@@ -39,5 +39,23 @@
   "tier": "test_report",
   "url": "https://commons.wikimedia.org/wiki/File:Informational_Intelligence_Summary_No._85.pdf",
   "sha256": "ee2df9aca3e2337158d24e3b9c0d1a9dc257afe49a1ac86617d3c0d85efd98b4"
+ },
+ "iis-59": {
+  "document": "US Army Air Forces, Informational Intelligence Summary No. 59, The Japanese Zero Fighter, 4 September 1942, 11-page scan",
+  "tier": "research_report",
+  "url": "https://rikukaigun.org/IJN/US%20intelligence%20data%20on%20IJN%20Type%200%20carrier%20fighter%20(A6M,%20Reisen,%20Zero).html",
+  "sha256": "d0184956d5dfcb67fd0365a82c64d5982d0ba8ec408f4db521750e68e0883488"
+ },
+ "taib-3": {
+  "document": "US Navy Bureau of Aeronautics, Technical Aviation Intelligence Brief No. 3, Performance and Characteristics Trials, Japanese Fighter, 4 November 1942, 11-page scan; trials of c/n 4593",
+  "tier": "test_report",
+  "url": "https://rikukaigun.org/IJN/US%20intelligence%20data%20on%20IJN%20Type%200%20carrier%20fighter%20(A6M,%20Reisen,%20Zero).html",
+  "sha256": "a2dde23046055e6b0c5ee763e31f1fc38b55d63672f08363271bc6c382230bd6"
+ },
+ "taic-1": {
+  "document": "Technical Air Intelligence Center, TAIC Manual No. 1, Japanese Aircraft Performance and Characteristics; Rufe 11 sheet 103A-2 (May 1945) and engine sheet 851 (December 1944)",
+  "tier": "research_report",
+  "url": "https://archive.org/details/japanese-aircraft-performance-characteristics-taic-manual",
+  "sha256": "9b9a27d7fc9e1ea44847a02b6fcc22929ec0c9ab1a484b137132c04c11297d5f"
  }
 }

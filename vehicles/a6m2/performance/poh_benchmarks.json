@@ -1,6 +1,6 @@
 {
   "type_designator": "A6M2",
-  "reference_document": "Informational Intelligence Summary No. 85 (US Army Air Forces, December 1942), Navy trials of the repaired A6M2 c/n 4593 at San Diego: calibrated maximum speeds, rates of climb and indicated stalling speeds; full military load 5,555 lb. Taken from the report: 35 inHg held to the 16,000 ft critical altitude (35 inHg as quoted by Dunn). ASSUMED: every row at 5,555 lb, 2,500 rpm in level flight, 105 kt in the climb, indicated equal to calibrated stall speed.",
+  "reference_document": "Informational Intelligence Summary No. 85 (US Army Air Forces, December 1942), Navy trials of the repaired A6M2 c/n 4593 at San Diego: calibrated maximum speeds, rates of climb and indicated stalling speeds; full military load 5,555 lb. The Navy brief on the same trials (Technical Aviation Intelligence Brief No. 3, 4 November 1942) states 5,555 lb, 35 inHg, 2,550 to 2,575 rpm in climb and level flight, mixture set by hand. It states no cowl flap setting and no climbing speed: 105 kt is ASSUMED. Calibrated stall speeds use its airspeed calibration, extrapolated below 120 kt.",
   "rated_bhp": 937.0,
   "tail_profile": null,
   "tolerances": {
@@ -19,7 +19,7 @@
       "bank_deg": 0.0,
       "gross_mass_kg": 2519.71,
       "target_kias": 67.8,
-      "target_kcas": 67.8,
+      "target_kcas": 70.6,
       "gear_down": false
     },
     {
@@ -29,7 +29,7 @@
       "bank_deg": 0.0,
       "gross_mass_kg": 2519.71,
       "target_kias": 60.0,
-      "target_kcas": 60.0,
+      "target_kcas": 62.4,
       "gear_down": true
     }
   ],
@@ -38,7 +38,7 @@
       "pressure_alt_ft": 0.0,
       "gross_mass_kg": 2519.71,
       "climb_kcas": 105.0,
-      "target_kias": 105.0,
+      "target_kias": 100.6,
       "lean_best_power": false,
       "target_fpm": 2750.0,
       "target_map_inhg": 35.0
@@ -47,7 +47,7 @@
       "pressure_alt_ft": 15000.0,
       "gross_mass_kg": 2519.71,
       "climb_kcas": 105.0,
-      "target_kias": 105.0,
+      "target_kias": 100.6,
       "lean_best_power": false,
       "target_fpm": 2380.0,
       "target_map_inhg": 35.0
@@ -56,7 +56,7 @@
       "pressure_alt_ft": 20000.0,
       "gross_mass_kg": 2519.71,
       "climb_kcas": 105.0,
-      "target_kias": 105.0,
+      "target_kias": 100.6,
       "lean_best_power": false,
       "target_fpm": 1810.0,
       "target_map_inhg": null
@@ -65,7 +65,7 @@
       "pressure_alt_ft": 30000.0,
       "gross_mass_kg": 2519.71,
       "climb_kcas": 105.0,
-      "target_kias": 105.0,
+      "target_kias": 100.6,
       "lean_best_power": false,
       "target_fpm": 850.0,
       "target_map_inhg": null
@@ -75,7 +75,7 @@
     {
       "pressure_alt_ft": 0.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": null,
       "target_pct_bhp": null,
       "target_ktas": 234.6,
@@ -85,7 +85,7 @@
     {
       "pressure_alt_ft": 5000.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": null,
       "target_pct_bhp": null,
       "target_ktas": 249.4,
@@ -95,7 +95,7 @@
     {
       "pressure_alt_ft": 10000.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": null,
       "target_pct_bhp": null,
       "target_ktas": 265.0,
@@ -105,7 +105,7 @@
     {
       "pressure_alt_ft": 16000.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": null,
       "target_pct_bhp": 96.1,
       "target_ktas": 283.3,
@@ -115,7 +115,7 @@
     {
       "pressure_alt_ft": 20000.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": 1.0,
       "target_pct_bhp": null,
       "target_ktas": 279.4,
@@ -125,7 +125,7 @@
     {
       "pressure_alt_ft": 25000.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": 1.0,
       "target_pct_bhp": null,
       "target_ktas": 273.7,
@@ -135,7 +135,7 @@
     {
       "pressure_alt_ft": 30000.0,
       "gross_mass_kg": 2519.71,
-      "target_rpm": 2500.0,
+      "target_rpm": 2550.0,
       "fixed_throttle": 1.0,
       "target_pct_bhp": null,
       "target_ktas": 265.9,

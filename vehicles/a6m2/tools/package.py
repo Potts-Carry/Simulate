@@ -14,7 +14,10 @@ ROOT = fm.ROOT
 IIS = "Informational Intelligence Summary No. 85 (US Army Air Forces, December 1942), Navy trials of the repaired A6M2 c/n 4593 at San Diego"
 KT = 1 / 1.150779
 TEST_KG = 5555 * 0.45359237
-CLIMB_KCAS = 105.0  # ESTIMATE: the report gives no climbing speed
+CLIMB_KCAS = 105.0  # ESTIMATE: neither report gives a climbing speed
+# Airspeed calibration of c/n 4593, read off the chart in taib-3: a straight line through 120 kt indicated,
+# 125.4 kt calibrated, and 240 kt indicated, 251.3 kt calibrated. Read to about 1 kt; EXTRAPOLATED outside 120 to 240 kt.
+KCAS = lambda kias: kias * 1.0492 - 0.5 * min(kias / 40, 1.0)
 
 
 def put(path, doc):
@@ -30,16 +33,16 @@ def card():
     """The tested speeds, climbs and stalls."""
     stall = lambda label, deg, gear, mph: {
         "label": label, "flap_deg": deg, "flap_norm": deg / fm.FLAP_DEG, "bank_deg": 0.0, "gross_mass_kg": round(TEST_KG, 2),
-        "target_kias": round(mph * KT, 1), "target_kcas": round(mph * KT, 1), "gear_down": gear}
+        "target_kias": round(mph * KT, 1), "target_kcas": round(KCAS(mph * KT), 1), "gear_down": gear}
     climb = lambda alt, fpm, held: {
-        "pressure_alt_ft": alt, "gross_mass_kg": round(TEST_KG, 2), "climb_kcas": CLIMB_KCAS, "target_kias": CLIMB_KCAS,
+        "pressure_alt_ft": alt, "gross_mass_kg": round(TEST_KG, 2), "climb_kcas": CLIMB_KCAS, "target_kias": round((CLIMB_KCAS + 0.5) / 1.0492, 1),
         "lean_best_power": False, "target_fpm": fpm, "target_map_inhg": held}
     level = lambda alt, mph, held, share=None: {
-        "pressure_alt_ft": alt, "gross_mass_kg": round(TEST_KG, 2), "target_rpm": fm.RATED_RPM, "fixed_throttle": None if held else 1.0,
+        "pressure_alt_ft": alt, "gross_mass_kg": round(TEST_KG, 2), "target_rpm": fm.MAX_RPM, "fixed_throttle": None if held else 1.0,
         "target_pct_bhp": share, "target_ktas": round(mph * KT, 1), "target_gph": None, "target_map_inhg": held}
     return {
         "type_designator": "A6M2",
-        "reference_document": f"{IIS}: calibrated maximum speeds, rates of climb and indicated stalling speeds; full military load 5,555 lb. Taken from the report: 35 inHg held to the 16,000 ft critical altitude (35 inHg as quoted by Dunn). ASSUMED: every row at 5,555 lb, 2,500 rpm in level flight, 105 kt in the climb, indicated equal to calibrated stall speed.",
+        "reference_document": f"{IIS}: calibrated maximum speeds, rates of climb and indicated stalling speeds; full military load 5,555 lb. The Navy brief on the same trials (Technical Aviation Intelligence Brief No. 3, 4 November 1942) states 5,555 lb, 35 inHg, 2,550 to 2,575 rpm in climb and level flight, mixture set by hand. It states no cowl flap setting and no climbing speed: 105 kt is ASSUMED. Calibrated stall speeds use its airspeed calibration, extrapolated below 120 kt.",
         "rated_bhp": 937.0,
         "tail_profile": None,
         "tolerances": {"stall_kt": 4.0, "climb_fpm": 350.0, "cruise_ktas": 10.0, "cruise_gph": 40.0, "cruise_pct_bhp": 10.0},
@@ -59,13 +62,13 @@ def performance():
         "type_designator": "A6M2",
         "reference_document": f"{IIS}: stalling speeds, 85 mph approach glide. Never-exceed 340 kt and load factor 7 from the Japanese Wikipedia type table and specification. Flap, climb, glide, rotation, manoeuvring and cruise limit speeds are ESTIMATES.",
         "reference_mass_kg": round(TEST_KG, 2), "positive_limit_g": 7.0, "negative_limit_g": -3.5,
-        "vs0_kt": 60.0, "vs1_kt": 67.8, "vfe_kt": 120.0, "vfe_takeoff_kt": 140.0, "vr_kt": 68.0, "vx_kt": 85.0, "vy_kt": CLIMB_KCAS,
+        "vs0_kt": 62.4, "vs1_kt": 70.6, "vfe_kt": 120.0, "vfe_takeoff_kt": 140.0, "vr_kt": 68.0, "vx_kt": 85.0, "vy_kt": CLIMB_KCAS,
         "vg_kt": 95.0, "va_ref_kt": 179.0, "vref_kt": round(85 * KT, 1), "vno_kt": 272.0, "vne_kt": 340.0})
-    line = [{"kias": s, "kcas": s} for s in (0.0, 60.0, 100.0, 200.0, 300.0, 360.0)]
+    line = [{"kias": s, "kcas": round(KCAS(s), 1)} for s in (0.0, 60.0, 120.0, 240.0, 300.0, 360.0)]
     put("performance/pitot_static_calibration.json", {
         "type_designator": "A6M2",
-        "reference_document": "ASSUMED zero position error: no pitot-static calibration of an A6M2 was found.",
-        "curves": [{"flap_deg": 0.0, "flap_norm": 0.0, "points": line}, {"flap_deg": fm.FLAP_DEG, "flap_norm": 1.0, "points": line[:4]}]})
+        "reference_document": "Technical Aviation Intelligence Brief No. 3 (US Navy, 4 November 1942), airspeed indicator calibration chart of c/n 4593, 120 to 240 kt indicated. EXTRAPOLATED outside that range; the same line is ASSUMED with flaps down.",
+        "curves": [{"flap_deg": 0.0, "flap_norm": 0.0, "points": line}, {"flap_deg": fm.FLAP_DEG, "flap_norm": 1.0, "points": line[:3]}]})
     put("a6m2-set.xml", """<?xml version="1.0" encoding="UTF-8"?>
 <PropertyList>
   <sim>

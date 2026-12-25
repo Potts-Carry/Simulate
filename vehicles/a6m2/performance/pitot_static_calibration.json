@@ -1,6 +1,6 @@
 {
   "type_designator": "A6M2",
-  "reference_document": "ASSUMED zero position error: no pitot-static calibration of an A6M2 was found.",
+  "reference_document": "Technical Aviation Intelligence Brief No. 3 (US Navy, 4 November 1942), airspeed indicator calibration chart of c/n 4593, 120 to 240 kt indicated. EXTRAPOLATED outside that range; the same line is ASSUMED with flaps down.",
   "curves": [
     {
       "flap_deg": 0.0,
@@ -12,23 +12,23 @@
         },
         {
           "kias": 60.0,
-          "kcas": 60.0
+          "kcas": 62.5
         },
         {
-          "kias": 100.0,
-          "kcas": 100.0
+          "kias": 120.0,
+          "kcas": 125.4
         },
         {
-          "kias": 200.0,
-          "kcas": 200.0
+          "kias": 240.0,
+          "kcas": 251.3
         },
         {
           "kias": 300.0,
-          "kcas": 300.0
+          "kcas": 314.3
         },
         {
           "kias": 360.0,
-          "kcas": 360.0
+          "kcas": 377.2
         }
       ]
     },
@@ -42,15 +42,11 @@
         },
         {
           "kias": 60.0,
-          "kcas": 60.0
+          "kcas": 62.5
         },
         {
-          "kias": 100.0,
-          "kcas": 100.0
-        },
-        {
-          "kias": 200.0,
-          "kcas": 200.0
+          "kias": 120.0,
+          "kcas": 125.4
         }
       ]
     }

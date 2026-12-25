@@ -274,9 +274,8 @@
   ]
  },
  "unknown": [
-  "propeller diameter from a primary document: two secondary listings give 2.90 m (9 ft 6 in)",
   "dihedral as a printed figure",
-  "weight, engine speed and climbing speed used in the San Diego runs: the report gives only a full military load of 5,555 lb",
+  "cowl flap setting and climbing speed used in the San Diego runs: neither report states them",
   "tail areas",
   "wheel track as a printed figure",
   "what the printed length and wing area include",
@@ -343,5 +342,26 @@
    "fold hinge on the crest of the wing, 90 degrees",
    "hook lowered 50 degrees"
   ]
+ },
+ "dimension_evidence_not_applied": {
+  "length": "iis-59: 30 ft 3 in (9.220 m) from tail light to spinner; taib-3: 29 ft 6 5/8 in (9.008 m); the model keeps the provisional 9.05 m. The photographs put the tail cone 79 mm further aft than drawn",
+  "wing_area": "taib-3: 248 sq ft (23.04 m2); jawiki-zero: 22.44 m2; drawn: 22.97 m2",
+  "basis": {
+   "sourced": [
+    "iis-59",
+    "taib-3"
+   ]
+  }
+ },
+ "controls_evidence": {
+  "wing_tips": "iis-59 p. 3: folding is controllable from the ground, not from the cockpit; a red tab shows an unlocked tip",
+  "arrestor_hook": "iis-59 pp. 4 to 5: hook pawl released and arm retracted by cables from the cockpit; handle position not given",
+  "cowl_flaps": "iis-85 p. 4: cowl flaps and oil cooler flaps manually operated; handle position not given",
+  "basis": {
+   "sourced": [
+    "iis-59",
+    "iis-85"
+   ]
+  }
  }
 }

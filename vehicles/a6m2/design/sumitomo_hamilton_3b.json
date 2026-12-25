@@ -11,7 +11,7 @@
   "governing_stops_deg": [20.0, 40.0],
   "governor_cp_columns": [0.0, 0.02, 0.05, 0.08, 0.12, 0.16, 0.20, 0.25, 0.30, 0.40],
   "provenance": {
-    "diameter_in": "sourced, weak: 2.90 m (9 ft 6 in) in secondary listings only; no primary document found",
+    "diameter_in": "sourced: taic-1, 9.52 ft on the A6M2-N sheet with the same engine",
     "blades": "sourced: Informational Intelligence Summary 85 p. 4, three-blade hydraulic constant-speed propeller",
     "governing_stops_deg": "20 degree range sourced (jawiki-zero, 29 to 49 degrees at an unstated radius). Its place at 0.75 R is ESTIMATED: at 29 degrees the engine could not hold its rated speed in the climb.",
     "design_advance_ratio": "assumed: the advance ratio at 326 mph and 2,500 rpm",

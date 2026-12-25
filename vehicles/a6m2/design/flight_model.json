@@ -63,10 +63,6 @@
    "basis": "fitted",
    "note": "one value over the seven tested level speeds"
   },
-  "lift peaks 1.50 and 1.92": {
-   "basis": "fitted",
-   "note": "to the two power-off stalls"
-  },
   "Oswald factor 0.80, volumetric efficiency 0.86": {
    "basis": "assumed"
   },
@@ -85,10 +81,6 @@
    "basis": "estimated",
    "note": "shape follows iis-85 p. 4: manoeuvrable to 300 mph indicated, above which it is virtually impossible to reverse a turn; no stick forces are published there"
   },
-  "position error": {
-   "basis": "assumed",
-   "note": "zero"
-  },
   "propeller inertia 40 slug ft2": {
    "basis": "assumed",
    "note": "a numerical floor, not a property: the estimate is about 14, at which JSBSim's running start stops the engine"
@@ -96,6 +88,34 @@
   "propeller wash on the tail, 0.8 of the far wake speed": {
    "basis": "estimated",
    "note": "acts on elevator, rudder and yaw damping. Without it the rudder is dead at low speed and the take-off run turns round, against iis-85 p. 5, no tendency to ground loop"
+  },
+  "airspeed calibration": {
+   "basis": {
+    "sourced": [
+     "taib-3"
+    ]
+   },
+   "note": "chart of c/n 4593, 120 to 240 kt indicated, read to about 1 kt; extrapolated outside it, so the calibrated stall speeds are derived"
+  },
+  "lift peaks 1.38 and 1.775": {
+   "basis": "fitted",
+   "note": "to the two power-off stalls, after the airspeed calibration"
+  },
+  "test rating 2,550 rpm, 35 inHg in climb and level flight": {
+   "basis": {
+    "sourced": [
+     "taib-3"
+    ]
+   },
+   "note": "the brief gives 2,550 to 2,575 rpm"
+  },
+  "propeller diameter 2.90 m": {
+   "basis": {
+    "sourced": [
+     "taic-1"
+    ]
+   },
+   "note": "9.52 ft on the A6M2-N sheet, same engine"
   }
  },
  "not_modelled": [
@@ -104,8 +124,10 @@
   "Reported tail flutter at 313 mph indicated (iis-85 p. 5)"
  ],
  "conflicts": [
-  "Climb: the model climbs 474 ft/min faster than the tested 2,380 ft/min at 15,000 ft and 362 faster than 1,810 ft/min at 20,000 ft, while the level speeds at those heights, the sea level climb and the 30,000 ft climb agree. One power and one drag cannot give both. Open cowl flaps, a lower engine speed or another climbing speed in the test could explain it; the report states none of them. Nothing was tuned to hide it.",
-  "The Japanese type table gives 7 min 27 s to 6,000 m at 2,421 kg, a mean of 2,640 ft/min."
+  "Climb: 474 ft/min above the tested 2,380 ft/min at 15,000 ft and 362 above 1,810 ft/min at 20,000 ft; both rows stay failing. taib-3 states the rating, which is applied, but no cowl flap setting and no climbing speed. Scratch runs: extra drag of 0.022 brings the 15,000 ft row to +34 but takes 414 ft/min off the sea level row and 546 off the 30,000 ft row, which now agree; no climbing speed from 95 to 150 kt gives the tested shape. The engine is not the cause, see checks_not_fitted.",
+  "Shape of the climb curve: taib-3 falls steadily from sea level to 14,000 ft at constant boost. The A6M2-N sheet in taic-1 rises to 13,900 ft, as the model does.",
+  "The Japanese type table gives 7 min 27 s to 6,000 m at 2,421 kg; the model needs 6.5 min in steady climb at full rating.",
+  "Fuel: iis-59 and taib-3 give 53.4 and 51.5 US gal in each wing and 38 in the fuselage; the model keeps the Japanese 190 L a side."
  ],
  "ground_and_roll_check": {
   "note": "one scripted flight with a temporary program, normal gross, no wind; no published figure was found to compare",
@@ -135,5 +157,8 @@
     37
    ]
   }
- }
+ },
+ "checks_not_fitted": [
+  "Sakae 12 power against taic-1 sheet 851: 807 hp against 820 at sea level, 2,500 rpm and 35.8 inHg; 935 against 925 for take-off."
+ ]
 }
