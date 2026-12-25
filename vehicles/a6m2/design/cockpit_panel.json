@@ -1,0 +1,379 @@
+{
+  "note": "Instrument panel layout. Units are half the screw pitch of the airspeed indicator, origin at its centre, x right and y up as the pilot sees it.",
+  "sources": {
+    "kou": "Kakamigahara Aerospace Science Museum, A6M5a (Model 52 Ko) panel, photograph by Motokoka, 9 June 2020, CC BY-SA 4.0, Wikimedia Commons, 'Instrument panel of Mitsubishi A6M Zero Type 52 Kou'. A later model, sharp enough to measure holes and scales; its hole pattern matches pw-4593.",
+    "si": "Smithsonian photograph SI 2009-12443, restored A6M5 Model 52 cockpit. Reference for what stands where; read by eye.",
+    "iis-59": "Sketches of a genuine Model 21's dials: ranges and faces.",
+    "nasm": "Smithsonian Japanese Navy instruments A19601008000 (airspeed, 80 mm), A19602876000 (fuel quantity, 80 mm face) and A19650099000 (manifold pressure, 80 mm).",
+    "pw-4593": "US Navy photographs of the cockpit of c/n 4593 itself after salvage, July 1942, shown by Pacific Wrecks (https://pacificwrecks.com/aircraft/a6m2/4593/salvage/a6m2-zero-cockpit-mid.html and -vert.html), 400 x 300 and 314 x 400 pixels. The site reserves all rights, so they are measured and not shipped. They decide which gauge sits in which hole."
+  },
+  "scale": {
+    "metres_per_unit": 0.0317,
+    "large_case_m": 0.08,
+    "small_case_m": 0.059,
+    "face_share_of_case": 0.86,
+    "basis": "derived: the 80 mm Navy case spans about 2.52 units; the face share is assumed"
+  },
+  "centre_line_units": 3.7,
+  "rectification": {
+    "screws": 46,
+    "rms_px": 0.75,
+    "max_px": 1.85,
+    "source": "kou"
+  },
+  "holes": [
+    {
+      "slot": "upper_left",
+      "at_units": [
+        -5.362,
+        0.026
+      ],
+      "size": "large",
+      "basis": "fitted",
+      "source": "kou, pw-4593",
+      "note": "arc scale; quantity not established"
+    },
+    {
+      "slot": "clock",
+      "at_units": [
+        -2.695,
+        0.029
+      ],
+      "size": "small",
+      "instrument": "clock",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "airspeed",
+      "at_units": [
+        0.0,
+        0.0
+      ],
+      "size": "large",
+      "instrument": "airspeed",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "lower_left",
+      "at_units": [
+        -5.367,
+        -2.838
+      ],
+      "size": "large",
+      "basis": "fitted",
+      "source": "kou, pw-4593",
+      "note": "arc scale with a mark in the middle; quantity not established"
+    },
+    {
+      "slot": "lower_small",
+      "at_units": [
+        -2.686,
+        -2.828
+      ],
+      "size": "small",
+      "basis": "fitted",
+      "source": "kou, pw-4593",
+      "note": "gauge with its scale round the bottom; quantity not established"
+    },
+    {
+      "slot": "altimeter",
+      "at_units": [
+        -0.005,
+        -2.852
+      ],
+      "size": "large",
+      "basis": "fitted",
+      "source": "kou, pw-4593",
+      "print": "altimeter_face",
+      "note": "printed face without a hand: see instruments/ijn-1941-fighter/PROVENANCE.md"
+    },
+    {
+      "slot": "rate_of_climb",
+      "at_units": [
+        7.485,
+        -0.028
+      ],
+      "size": "large",
+      "instrument": "rate_of_climb",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "pressure_pair",
+      "at_units": [
+        10.113,
+        -0.029
+      ],
+      "size": "small",
+      "instrument": "pressure_pair",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "tachometer",
+      "at_units": [
+        12.762,
+        -0.038
+      ],
+      "size": "large",
+      "instrument": "tachometer",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "manifold_pressure",
+      "at_units": [
+        12.756,
+        -2.887
+      ],
+      "size": "large",
+      "instrument": "manifold_pressure",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "oil_temperature",
+      "at_units": [
+        10.114,
+        -2.894
+      ],
+      "size": "small",
+      "instrument": "oil_temperature",
+      "basis": "fitted",
+      "source": "kou, pw-4593"
+    },
+    {
+      "slot": "right_of_compass",
+      "at_units": [
+        7.471,
+        -2.86
+      ],
+      "size": "large",
+      "basis": "fitted",
+      "source": "kou, pw-4593",
+      "note": "arc scale; quantity not established"
+    },
+    {
+      "slot": "compass",
+      "at_units": [
+        3.73,
+        -0.19
+      ],
+      "size": "small",
+      "instrument": "magnetic_compass",
+      "basis": "fitted",
+      "source": "pw-4593"
+    },
+    {
+      "slot": "gyro_horizon",
+      "at_units": [
+        2.29,
+        4.15
+      ],
+      "size": "large",
+      "instrument": "gyro_horizon",
+      "basis": "fitted",
+      "source": "pw-4593",
+      "note": "read in the plane of the panel; the housing stands a little ahead of it"
+    },
+    {
+      "slot": "turn_and_bank",
+      "at_units": [
+        5.19,
+        4.15
+      ],
+      "size": "large",
+      "instrument": "turn_and_bank",
+      "basis": "fitted",
+      "source": "pw-4593",
+      "note": "as gyro_horizon"
+    },
+    {
+      "slot": "radio_dial",
+      "at_units": [
+        11.55,
+        -6.25
+      ],
+      "size": "large",
+      "basis": "estimated",
+      "source": "pw-4593, si",
+      "note": "dial under the right-hand edge, in both photographs at the same place; taken for the radio compass control, not confirmed"
+    }
+  ],
+  "scale_angles": {
+    "note": "Degrees clockwise from twelve o'clock, read on the flattened photograph kou about each printed scale's own centre, to about 2 degrees. Values over 360 are on the second round.",
+    "airspeed": {
+      "degrees": {
+        "40": 208.4,
+        "50": 223.2,
+        "60": 240.9,
+        "70": 261.6,
+        "80": 284.5,
+        "90": 309.4,
+        "100": 337.5,
+        "110": 362.7,
+        "120": 393.1,
+        "130": 421.4,
+        "140": 450.5,
+        "150": 477.5,
+        "160": 509.5,
+        "200": 624.3,
+        "250": 747.7,
+        "300": 848.7
+      }
+    },
+    "altimeter": {
+      "zero_deg": 180.0,
+      "degrees_per_km": 72.0,
+      "check": "1 at 252 and 4 at 108 fix the centre; 2 reads 323.2 against 324 and 3 reads 37.9 against 36"
+    },
+    "fuel_pressure": {
+      "degrees": {
+        "0": 180,
+        "0.1": 139.6,
+        "0.2": 104.4,
+        "0.3": 71.3,
+        "0.4": 35,
+        "0.5": 2.5
+      },
+      "unit": "printed 1 to 5; read as tenths of kgf/cm2, ASSUMED"
+    },
+    "oil_pressure": {
+      "degrees": {
+        "0": 182,
+        "5": 260,
+        "10": 334
+      }
+    },
+    "oil_temperature": {
+      "degrees": {
+        "30": 229.7,
+        "40": 247.7,
+        "50": 270.4,
+        "60": 295.7,
+        "70": 325.8,
+        "80": 369.6,
+        "90": 409.6,
+        "100": 450,
+        "110": 497.8
+      }
+    },
+    "pressure_pair_rings": {
+      "centres": [
+        [
+          -0.21,
+          0.04
+        ],
+        [
+          0.21,
+          0.04
+        ]
+      ],
+      "radius": 0.71
+    },
+    "rate_of_climb": "ticks at 18 degrees per m/s: 5 at 180 and 10 at 90; found 162.4, 144.7, 126.6, 108.6 for 6 to 9",
+    "manifold_pressure": "4.5 degrees per cm of mercury: 40 below at 180, 20 below at 270, 0 at 0, 20 above at 90",
+    "tachometer": "0.18 degrees per rpm: 500 at 180, 1000 at 270, 2000 at 90"
+  },
+  "outline_units": {
+    "side": [
+      -7.0,
+      14.4
+    ],
+    "sheet": [
+      -4.3,
+      1.7
+    ],
+    "posts": {
+      "top": 3.2,
+      "spans": [
+        [
+          -6.9,
+          -5.0
+        ],
+        [
+          -1.35,
+          0.43
+        ],
+        [
+          6.97,
+          8.75
+        ],
+        [
+          12.65,
+          14.35
+        ]
+      ]
+    },
+    "legs": {
+      "foot": -6.5,
+      "spans": [
+        [
+          -5.25,
+          -3.46
+        ],
+        [
+          6.5,
+          8.33
+        ],
+        [
+          12.73,
+          14.35
+        ]
+      ]
+    },
+    "source": "kou, 41 corners mapped through the screw homography"
+  },
+  "check_on_4593": {
+    "holes": 11,
+    "rms_px": 0.67,
+    "rms_mm": 1.5,
+    "held_out_px": [
+      0.58,
+      1.58
+    ],
+    "note": "The Kakamigahara hole pattern was fitted to the 1942 photograph with one plane homography. Two of its gauges changed places on the later panel: 4593 has the arc-scale gauge right of the compass and the manifold pressure gauge lower right, and a gauge where the later panel has its magneto switch."
+  },
+  "compass_case_units": {
+    "low": [
+      2.11,
+      -3.0
+    ],
+    "high": [
+      5.32,
+      1.15
+    ],
+    "card": [
+      [
+        2.75,
+        -2.4
+      ],
+      [
+        4.65,
+        -1.75
+      ]
+    ],
+    "disc": {
+      "at": [
+        3.67,
+        -3.38
+      ],
+      "radius": 0.74,
+      "note": "bright round object under the compass, purpose not established"
+    },
+    "source": "pw-4593"
+  },
+  "gyro_housing_units": {
+    "low": [
+      0.4,
+      1.9
+    ],
+    "high": [
+      7.05,
+      5.4
+    ],
+    "source": "pw-4593"
+  }
+}

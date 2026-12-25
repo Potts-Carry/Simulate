@@ -9,7 +9,7 @@ use glam::{DVec3, Vec3};
 use crate::drawing::{INCH_M, x_to_bl, y_to_fs, z_to_wl};
 use crate::mesh::{Wp3dMeshPrim, Wp3dPartRole};
 use crate::stations::{PORT_CABIN_WINDOWS, STARBOARD_CABIN_WINDOWS, WindowAperture};
-use crate::{wp3d_mesh_prims, wp3d_usda};
+use crate::{Wp3dLivery, wp3d_airframe_prims, wp3d_mesh_prims, wp3d_usda};
 
 fn world_pts(prim: &Wp3dMeshPrim) -> Vec<Vec3> {
     prim.vertices
@@ -247,7 +247,7 @@ fn articulated_surfaces_propellers_and_landmarks_match_contracts() {
         let path = format!("/Wp3d/PropDisc{idx}");
         assert!(discs.iter().any(|p| p.prim_path == path), "missing {path}");
     }
-    // Verify /Wp3d/PropDisc2 matches geometry/landmarks.json (FS 427.0, BL -187.0, WL 126.8).
+    // Verify /Wp3d/PropDisc2 matches geometry/landmarks.json (FS 427.0, BL -187.0, WL 131.9).
     let Some(disc2) = discs.iter().find(|p| p.prim_path == "/Wp3d/PropDisc2") else {
         panic!("missing /Wp3d/PropDisc2");
     };
@@ -269,7 +269,7 @@ fn articulated_surfaces_propellers_and_landmarks_match_contracts() {
         x_to_bl(ctr.x)
     );
     assert!(
-        (z_to_wl(ctr.z) - 126.8).abs() < 0.25,
+        (z_to_wl(ctr.z) - 131.9).abs() < 0.25,
         "PropDisc2 WL={}",
         z_to_wl(ctr.z)
     );
@@ -307,14 +307,14 @@ fn openusd_stage_round_trips_through_parser_with_exact_bindings()
 -> Result<(), Box<dyn std::error::Error>> {
     use openusd::sdf::{AbstractData, Path, Value};
 
-    let stage_text = wp3d_usda()?;
+    let stage_text = wp3d_usda(Wp3dLivery::N43rf)?;
     let stage = openusd::usda::parse(&stage_text)?;
     let default = stage.get_field(&Path::new("/")?, "defaultPrim")?;
     assert!(matches!(default.as_ref(), Value::Token(t) if t.as_str() == "Wp3d"));
     let up = stage.get_field(&Path::new("/")?, "upAxis")?;
     assert!(matches!(up.as_ref(), Value::Token(t) if t.as_str() == "Z"));
 
-    let prims = wp3d_mesh_prims();
+    let prims = wp3d_airframe_prims(Wp3dLivery::N43rf);
     for (idx, prim) in prims.iter().enumerate() {
         let name = prim
             .prim_path
@@ -345,4 +345,32 @@ fn openusd_stage_round_trips_through_parser_with_exact_bindings()
         }
     }
     Ok(())
+}
+
+/// Nose half-widths, crown, and keel triangulated from `ext_02`, `ext_03`, `ext_04`, and `ext_06`.
+/// The former nose was 7 in too wide at each side of the radome joint.
+#[test]
+fn nose_sections_match_the_photographs() {
+    for (fs, half_width, crown, keel) in [
+        (118.0_f32, 18.8_f32, 147.4_f32, 115.2_f32),
+        (125.0, 24.6, 153.3, 111.2),
+        (158.0, 38.7, 169.2, 98.9),
+        (172.0, 39.2, 174.0, 94.5),
+        (215.0, 51.9, 208.6, 85.9),
+    ] {
+        let st = crate::fuselage::sculpted_fuselage_section(fs);
+        for (name, model, photo) in [
+            ("half width", st.half_width_in, half_width),
+            ("crown", st.upper_wl_in, crown),
+            ("keel", st.lower_wl_in, keel),
+        ] {
+            assert!(
+                (model - photo).abs() < 1.5,
+                "FS {fs} {name}: model {model:.1} in, photographs {photo:.1} in"
+            );
+        }
+    }
+    // The radome's edge leans aft at the chin, as the canted pressure bulkhead behind it does.
+    let edge = crate::fuselage::nose_radome_edge_fs;
+    assert!((edge(170.0) - 157.0).abs() < 3.0 && (edge(95.0) - 182.0).abs() < 3.0);
 }

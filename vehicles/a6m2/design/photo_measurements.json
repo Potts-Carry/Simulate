@@ -1,0 +1,329 @@
+{
+ "basis": "fitted",
+ "note": "Pixels of the named photographs through design/photo_solution.json. x right, s aft of the spinner tip, z above the propeller axis, metres, at the solved length of 9.131 m. residual_px is the largest pixel error left over.",
+ "spinner": {
+  "photos": [
+   "langley",
+   "sep2",
+   "sep4"
+  ],
+  "radius_m": 0.223,
+  "dome_length_m": 0.311,
+  "exponents": [
+   1.82,
+   1.83
+  ],
+  "rms_px": 0.45,
+  "single_photo_radius_m": [
+   0.224,
+   0.223,
+   0.229
+  ],
+  "single_photo_dome_m": [
+   0.306,
+   0.324,
+   0.348
+  ]
+ },
+ "canopy_joints": {
+  "photos": [
+   "langley",
+   "sep4",
+   "sep2",
+   "gpn"
+  ],
+  "points": {
+   "arch_rail": [
+    [
+     0.237,
+     2.69,
+     0.935
+    ],
+    5.1
+   ],
+   "arch_foot": [
+    [
+     0.356,
+     2.694,
+     0.621
+    ],
+    6.3
+   ],
+   "hood_middle_rail": [
+    [
+     0.243,
+     3.058,
+     0.934
+    ],
+    1.8
+   ],
+   "hood_middle_foot": [
+    [
+     0.333,
+     3.075,
+     0.629
+    ],
+    2.5
+   ],
+   "hood_rear_rail": [
+    [
+     0.212,
+     3.43,
+     0.936
+    ],
+    2.9
+   ],
+   "hood_rear_foot": [
+    [
+     0.326,
+     3.445,
+     0.617
+    ],
+    4.6
+   ],
+   "rear_first_rail": [
+    [
+     0.158,
+     3.804,
+     0.884
+    ],
+    2.6
+   ],
+   "rear_first_foot": [
+    [
+     0.306,
+     3.809,
+     0.619
+    ],
+    8.1
+   ],
+   "rear_second_rail": [
+    [
+     0.111,
+     4.173,
+     0.815
+    ],
+    2.2
+   ],
+   "rear_second_foot": [
+    [
+     0.271,
+     4.202,
+     0.616
+    ],
+    6.1
+   ],
+   "hood_track_end": [
+    [
+     0.332,
+     4.099,
+     0.568
+    ],
+    1.6
+   ],
+   "hood_sill_step": [
+    [
+     0.339,
+     3.448,
+     0.544
+    ],
+    3.0
+   ],
+   "screen_post_foot": [
+    [
+     0.311,
+     2.473,
+     0.75
+    ],
+    6.1
+   ],
+   "screen_post_top": [
+    [
+     0.211,
+     2.626,
+     0.951
+    ],
+    3.8
+   ],
+   "quarter_front_low": [
+    [
+     0.321,
+     2.492,
+     0.652
+    ],
+    2.4
+   ],
+   "quarter_rear_low": [
+    [
+     0.343,
+     2.664,
+     0.633
+    ],
+    1.3
+   ],
+   "flat_top": [
+    [
+     0.15,
+     2.541,
+     0.994
+    ],
+    1.8
+   ],
+   "flat_foot": [
+    [
+     0.165,
+     2.246,
+     0.769
+    ],
+    3.4
+   ],
+   "loop_bottom": [
+    [
+     0,
+     3.956,
+     0.709
+    ],
+    11.4
+   ],
+   "loop_top": [
+    [
+     0,
+     3.945,
+     0.913
+    ],
+    7.0
+   ]
+  }
+ },
+ "cowling": {
+  "flap_hinge_s": [
+   1.229,
+   1.256,
+   1.213,
+   1.214,
+   1.215,
+   1.23
+  ],
+  "flap_tail_s": [
+   1.406,
+   1.396,
+   1.429,
+   1.479,
+   1.427,
+   1.377
+  ],
+  "slot_s": [
+   1.827,
+   1.824,
+   1.837,
+   1.843,
+   1.842,
+   1.843
+  ],
+  "flap_joints_deg": [
+   53,
+   81,
+   103,
+   121
+  ],
+  "flap_open_deg": [
+   48,
+   42,
+   43,
+   39,
+   28
+  ],
+  "side_joint_deg": [
+   99.2,
+   100.0,
+   98.1,
+   97.4,
+   97.0
+  ],
+  "rocker_bumps_s_sep2": [
+   1.11,
+   0.9,
+   0.72
+  ],
+  "rocker_bumps_s_langley": [
+   1.12,
+   0.9,
+   0.72
+  ],
+  "opening_radius_m": [
+   0.39,
+   0.4
+  ],
+  "opening_note": "ground4, camera solved from the nose alone; spinner outline fits to 2.3 px"
+ },
+ "tail_cone": {
+  "photos": [
+   "langley",
+   "gpn"
+  ],
+  "points": {
+   "crest_front": [
+    [
+     0,
+     8.218,
+     0.367
+    ],
+    2.1
+   ],
+   "crest_rear": [
+    [
+     0,
+     8.907,
+     0.355
+    ],
+    2.0
+   ],
+   "tip": [
+    [
+     0,
+     9.127,
+     0.027
+    ],
+    6.7
+   ],
+   "boot_front": [
+    [
+     0,
+     8.264,
+     -0.144
+    ],
+    1.3
+   ],
+   "boot_rear": [
+    [
+     0,
+     8.771,
+     -0.015
+    ],
+    3.0
+   ],
+   "tail_wheel_axle": [
+    [
+     0,
+     8.669,
+     -0.352
+    ],
+    1.8
+   ]
+  }
+ },
+ "tail_plan": {
+  "photos": [
+   "sep13"
+  ],
+  "note": "half widths of the hull at stations 7.16, 7.66, 8.23, 8.55, 8.80 and 9.05 m",
+  "half_width_m": [
+   0.2275,
+   0.177,
+   0.152,
+   0.1,
+   0.06,
+   0.02
+  ]
+ }
+}

@@ -153,12 +153,13 @@ impl FreeFlightPlant {
         }
     }
 
-    /// The JSBSim flight model of a plant that is nothing else: its properties can be read
-    /// and held by name.
+    /// The model available to aircraft systems, including a hand-flown controller chain.
+    /// The model stays inside its plant and keeps its original period.
     #[must_use]
     pub fn open_fdm(&self) -> Option<&JsbsimFdmBlock> {
         match self {
             Self::Jsbsim { fdm, .. } => Some(fdm),
+            Self::C172Autopilot(chain) => Some(chain.fdm()),
             _ => None,
         }
     }
@@ -167,6 +168,7 @@ impl FreeFlightPlant {
     pub fn open_fdm_mut(&mut self) -> Option<&mut JsbsimFdmBlock> {
         match self {
             Self::Jsbsim { fdm, .. } => Some(fdm),
+            Self::C172Autopilot(chain) => Some(chain.fdm_mut()),
             _ => None,
         }
     }

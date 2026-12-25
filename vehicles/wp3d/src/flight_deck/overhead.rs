@@ -17,9 +17,9 @@ use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit, outline_block};
 use crate::mesh::{MeshBuilder, Wp3dMeshPrim};
 
 /// Forward edge of the centre panel `(FS, WL)`, inches.
-const FRONT_FS_WL_IN: (f32, f32) = (206.0, 193.6);
+const FRONT_FS_WL_IN: (f32, f32) = (206.0, 192.7);
 /// Aft edge of the centre panel `(FS, WL)`, inches.
-const AFT_FS_WL_IN: (f32, f32) = (228.6, 200.1);
+const AFT_FS_WL_IN: (f32, f32) = (228.6, 199.2);
 /// Station of the middle of every overhead panel, inches.
 const CENTRE_FS_IN: f32 = 217.3;
 /// Half-width of the flat centre panel, inches.

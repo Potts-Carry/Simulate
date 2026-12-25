@@ -125,10 +125,12 @@ pub const OUTBOARD_NACELLE_BL_IN: f32 = 357.2;
 pub const INBOARD_PROP_FS_IN: f32 = 427.0;
 /// Outboard propeller disc station, inches.
 pub const OUTBOARD_PROP_FS_IN: f32 = 433.0;
-/// Inboard thrust line waterline (gives `21.86 in` static ground clearance), inches.
-pub const INBOARD_THRUST_WL_IN: f32 = 126.8;
-/// Outboard thrust line waterline (gives `36.50 in` static ground clearance), inches.
-pub const OUTBOARD_THRUST_WL_IN: f32 = 141.4;
+/// Inboard thrust line waterline, inches: derived from the `1 ft 9.86 in` propeller clearance over
+/// the three-point static ground line (Fig 2-2), which lies at `WL 29.05` under the disc.
+pub const INBOARD_THRUST_WL_IN: f32 = 131.9;
+/// Outboard thrust line waterline, inches: derived from the `3 ft 0.5 in` propeller clearance over
+/// the static ground line (Fig 2-2), which lies at `WL 28.97` under the disc.
+pub const OUTBOARD_THRUST_WL_IN: f32 = 146.5;
 
 /// Main landing gear tread (`31 ft 2 in`, Fig 2-2), inches.
 pub const MAIN_TREAD_IN: f32 = 374.0;
@@ -171,10 +173,19 @@ pub const LF_RADOME_TRAVEL_IN: f32 = 16.0;
 pub const TDR_ROOT_FS_IN: f32 = 1240.0;
 /// Tail Doppler Radar (TDR) cylinder waterline centre, inches.
 pub const TDR_CENTER_WL_IN: f32 = 177.0;
-/// Starboard-offset nose gust probe ("barber pole") `[root_fs, tip_fs, bl, wl]`, inches.
+/// Starboard-offset nose gust probe ("barber pole") of `N43RF` `[root_fs, tip_fs, bl, wl]`, inches.
+/// `N42RF` has the same boom with its tip at [`NOSE_GUST_PROBE_N42RF_TIP_FS_IN`].
 pub const NOSE_GUST_PROBE_IN: [f32; 4] = [160.0, 14.0, 50.0, 150.0];
-/// Port wingtip gust probe `[root_fs, tip_fs, bl, wl]`, inches.
-pub const PORT_WINGTIP_PROBE_IN: [f32; 4] = [522.0, 413.0, -596.0, 145.0];
+/// Fuselage station of the nose gust probe tip of `N42RF`, inches: triangulated from `ext_02`
+/// and `ext_03`, `+-7 in` because `ext_01` puts it near `FS 22`.
+pub const NOSE_GUST_PROBE_N42RF_TIP_FS_IN: f32 = 29.5;
+/// Box pod under the port wing root of `N43RF` `[fwd_fs, aft_fs, bl, half_width, bottom_wl]`,
+/// inches: fitted to its outline in `ext_05`, `7943727` and the NOAA hangar and take-off
+/// photographs (`+-5 in` along `FS`, `+-2 in` in `BL`, `+-4 in` in `WL`). Purpose unknown.
+pub const PORT_ROOT_POD_IN: [f32; 5] = [568.5, 613.5, -82.0, 5.5, 67.0];
+/// Port wingtip gust probe `[root_fs, tip_fs, bl, wl]`, inches (`+-6 in` along `FS`, `+-3 in` in
+/// `WL`): measured in `ext_03` and against the wing leading edge in photograph `7943727` of `N43RF`.
+pub const PORT_WINGTIP_PROBE_IN: [f32; 4] = [564.0, 448.0, -596.0, 138.5];
 
 // --- Exact factory <-> OpenUSD <-> FRD conversions ---
 

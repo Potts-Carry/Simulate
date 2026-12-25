@@ -169,7 +169,12 @@ fn pack_part(part: &UsdMeshPart, draw: &UsdPartDraw, rig: &StudioRig) -> (bool, 
         params: [
             material.roughness,
             draw.prop_phase_rad,
-            draw.shutter_blur_rad,
+            // The shared surface shader reads this as the paint grain's pitch on a solid part.
+            if draw.is_prop_disc {
+                draw.shutter_blur_rad
+            } else {
+                part.detail.grain_pitch_m
+            },
             kind,
         ],
         sun: [rig.key.x as f32, rig.key.y as f32, rig.key.z as f32, 1.0],
