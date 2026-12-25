@@ -1418,18 +1418,26 @@ public final class AeroDataPackStore {
             }
         }
 
+        // What came in before the cancel is verified and in use, so the next launch has to know it.
+        func endCancelledSync() {
+            for planned in plansByAuthority.flatMap(\.remotes) {
+                activity.cancelEntry(id: planned.entryId)
+                if activity.phase(of: .product(planned.authority))?.isActive == true {
+                    activity.phases[.product(planned.authority)] = nil
+                }
+            }
+            productQueuePending.removeAll { targetAuthorities.contains($0) }
+            activity.resetBatchIfIdle()
+            if downloadedCount > 0 {
+                recordInstalledPacks(replacing: replacedPacks)
+            }
+        }
+
         for plan in plansByAuthority {
             let authority = plan.authority
             for (idx, itemPlan) in plan.remotes.enumerated() {
                 if Task.isCancelled {
-                    for rem in plansByAuthority.flatMap(\.remotes) {
-                        activity.cancelEntry(id: rem.entryId)
-                        if activity.phase(of: .product(rem.authority))?.isActive == true {
-                            activity.phases[.product(rem.authority)] = nil
-                        }
-                    }
-                    productQueuePending.removeAll { targetAuthorities.contains($0) }
-                    activity.resetBatchIfIdle()
+                    endCancelledSync()
                     return
                 }
                 do {
@@ -1458,14 +1466,7 @@ public final class AeroDataPackStore {
                     activity.phases[.product(authority)] = (idx + 1 < plan.remotes.count) ? .queued : nil
                     activity.finishEntry(id: itemPlan.entryId)
                 } catch is CancellationError {
-                    for rem in plansByAuthority.flatMap(\.remotes) {
-                        activity.cancelEntry(id: rem.entryId)
-                        if activity.phase(of: .product(rem.authority))?.isActive == true {
-                            activity.phases[.product(rem.authority)] = nil
-                        }
-                    }
-                    productQueuePending.removeAll { targetAuthorities.contains($0) }
-                    activity.resetBatchIfIdle()
+                    endCancelledSync()
                     return
                 } catch {
                     authorityErrors.append("\(authority.title): \(error.localizedDescription)")
@@ -1479,12 +1480,7 @@ public final class AeroDataPackStore {
         activity.resetBatchIfIdle()
 
         let pruned = pruneExpiredCycles(at: refUtc)
-        // An index that still names the replaced packs needs their files at the next launch.
-        if persistDownloadedPacks() {
-            removeFiles(ofReplaced: replacedPacks)
-        }
-        syncChartTileProxy()
-        storeRevision &+= 1
+        recordInstalledPacks(replacing: replacedPacks)
         if !authorityErrors.isEmpty && (downloadedCount == 0 && verifiedExistingCount == 0 || onlyAuthorities != nil) {
             syncState = .failed(message: authorityErrors.joined(separator: " | "))
         } else if !authorityErrors.isEmpty {
@@ -1508,6 +1504,16 @@ public final class AeroDataPackStore {
     }
 
     // MARK: - Internal Verification, Atomic Write & Seed Discovery
+
+    /// Writes down which packs are installed and tells their readers.
+    private func recordInstalledPacks(replacing replacedPacks: [InstalledAeroPack]) {
+        // An index that still names the replaced packs needs their files at the next launch.
+        if persistDownloadedPacks() {
+            removeFiles(ofReplaced: replacedPacks)
+        }
+        syncChartTileProxy()
+        storeRevision &+= 1
+    }
 
     static func mergeManifestEntries(
         _ base: inout [RemoteAeroManifestEntry],
