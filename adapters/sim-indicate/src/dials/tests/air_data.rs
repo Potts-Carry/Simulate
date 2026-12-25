@@ -65,7 +65,7 @@ fn the_c2_points_at_opposite_ends_of_the_same_bracket() {
     }
 }
 
-fn lit(image: &crate::dials::FaceBake, dial: &DialSource, x: f32, y: f32) -> bool {
+pub(super) fn lit(image: &crate::dials::FaceBake, dial: &DialSource, x: f32, y: f32) -> bool {
     let side = image.width as f32;
     let pixel =
         |d: f32| (side * (0.5 + d * dial.face_radius_mm() / dial.case_diameter_mm())) as usize;
