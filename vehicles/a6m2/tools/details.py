@@ -1,4 +1,4 @@
-"""Canopy, propeller, landing gear, guns, cooler and other exterior details of the A6M2.
+"""Propeller, landing gear, guns and the mesh helpers of the A6M2; nose.py and canopy.py hold the rest.
 
 Positions marked `photo` are rays through the cameras in design/photo_solution.json, on the
 propeller axis. ESTIMATE marks values that no source states.
@@ -8,19 +8,13 @@ import math
 from shape import BOTTOM as HULL_BOTTOM
 from shape import TOP as HULL_TOP
 from shape import WIDTH as HULL_WIDTH
-from shape import (FIREWALL, FLAP_LINE, LEG_X, LENGTH, ORIGIN_S, SIDE, TROUGH, WHEEL, Part, circle, edge, hull_height, hull_ring, lerp,
-                   section, well_half)
+from shape import LEG_X, LENGTH, ORIGIN_S, TROUGH, WHEEL, Part, lerp, section, well_half
 
-RAIL_X = 0.34  # photo: hood sill half width 0.33 to 0.36
-FRAMES = (2.70, 3.09, 3.48, 3.86, 4.23, 4.50)  # photo: hoops along the sill, front to rear
-SCREEN = (2.245, 2.51)  # photo: windscreen centre foot and side corner
-REAR_FOOT = 4.62
 HOOD_TRAVEL = 0.76
 PROP_S, PROP_R = 0.37, 1.45  # plane from the photo solve; radius from a secondary 2.90 m diameter
-AXLE = (1.86, 1.97, -1.45)  # photo: tyre contact and wheel cover boss
+AXLE = (1.86, 1.97, -1.45)  # photo: tyre contact and wheel cover boss, langley and gpn
 TYRE_R, TYRE_W = 0.30, 0.175  # TTT 8, 600 by 175 mm
 PIVOT = (LEG_X, 2.11, -0.32)  # photo langley: the leg rakes forward about 7 degrees; height ESTIMATE
-TOPS = [(r[0] * LENGTH, r[1] * LENGTH) for r in SIDE if SCREEN[0] <= r[0] * LENGTH <= REAR_FOOT and not 4.18 < r[0] * LENGTH < 4.36]
 
 
 def world(x, s, z):
@@ -52,19 +46,6 @@ def tube(part, start, end, radius, end_radius=None, count=14):
     part.solid(rows, True)
 
 
-def arch(s, grow=0.0, count=24, scale=1.0):
-    """Points over the canopy from the right sill to the left one."""
-    sill = hull_height(RAIL_X, s) - 0.015
-    top = max(lerp(TOPS, s) * scale + grow, sill + 0.03)
-    narrow = min(1.0, max(0.12, (REAR_FOOT + 0.05 - s) / 0.6)) if s > REAR_FOOT - 0.55 else 1.0
-    out = []
-    for i in range(count + 1):
-        a = math.pi * i / count
-        c, n = math.cos(a), math.sin(a)
-        out.append(world((RAIL_X * narrow + grow) * math.copysign(abs(c) ** 0.72, c), s, sill + (top - sill) * abs(n) ** 0.80))
-    return out
-
-
 def slab(part, outer, inner):
     """A closed sheet between two matching point grids."""
     rows, first = [list(o) + list(reversed(i)) + [o[0]] for o, i in zip(outer, inner)], len(part.t)
@@ -81,62 +62,6 @@ def slab(part, outer, inner):
         volume += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
     if volume < 0:  # the sheet may run either way round the aircraft; keep its faces outward
         part.t[first:] = [t[::-1] for t in part.t[first:]]
-
-
-def hoop(part, s, grow, width=0.028):
-    """One canopy frame."""
-    slab(part, [arch(s - width / 2, grow), arch(s + width / 2, grow)], [arch(s - width / 2, grow - 0.014), arch(s + width / 2, grow - 0.014)])
-
-
-def stringer(part, start, end, index, grow):
-    """A lengthwise frame along one arch point."""
-    for side in (index, 24 - index):
-        stations = [start + (end - start) * i / 8 for i in range(9)]
-        pick = lambda s, g: [arch(s, g)[side + k] for k in ((-1, 0) if side else (0, 1))]
-        mid = lambda s, g: (lambda a, b: [tuple(p + (q - p) * t for p, q in zip(a, b)) for t in (0.3, 0.7)])(*pick(s, g))
-        slab(part, [mid(s, grow) for s in stations], [mid(s, grow - 0.014) for s in stations])
-
-
-def canopy():
-    """Windscreen, sliding hood and fixed rear section, each with separate panes and frames."""
-    out = []
-    slide = [("canopy_hatch", (0, 0, 0), (0, -1, 0), HOOD_TRAVEL, 0.0, True)]
-    groups = (("Hood", FRAMES[0:3], 0.012, slide), ("Rear", FRAMES[2:6] + (REAR_FOOT,), 0.0, []))
-    for name, stations, grow, joints in groups:
-        frame = Part(f"Canopy/{name}Frames", "cabin_exterior", "Frame")
-        frame.joints = list(joints)
-        for k, s in enumerate(stations[:-1] if name == "Rear" else stations):
-            inset = 0.016 if name == "Hood" and k in (0, 2) else 0.0
-            hoop(frame, s + (inset if k == 0 else -inset), grow)
-        for index in (1, 6):
-            stringer(frame, stations[0], stations[-1] - 0.05, index, grow)
-        out.append(frame)
-        for k, (a, b) in enumerate(zip(stations, stations[1:])):
-            for label, low, high in (("Right", 1, 6), ("Top", 6, 18), ("Left", 18, 23)):
-                pane = Part(f"Canopy/{name}{label}Pane{k + 1}", "cabin_glass", "Glass")
-                pane.joints = list(joints)
-                pane.grid([arch(a + (b - a) * i / 6, grow - 0.006)[low : high + 1] for i in range(7)])
-                out.append(pane)
-    screen = Part("Canopy/ScreenFrames", "cabin_exterior", "Frame")
-    hoop(screen, FRAMES[0] - 0.02, 0.0)
-    top = max(p[2] for p in arch(FRAMES[0] - 0.03))
-    foot, corner = hull_height(0.13, SCREEN[0]), hull_height(RAIL_X, SCREEN[1])
-    for side in (1, -1):
-        low, high = world(side * 0.14, SCREEN[0], foot), world(side * 0.12, FRAMES[0] - 0.05, top - 0.02)
-        rear, base = world(side * 0.30, FRAMES[0] - 0.03, 0.56 * top + 0.44 * corner), world(side * RAIL_X, SCREEN[1], corner)
-        sill = world(side * RAIL_X, FRAMES[0] - 0.03, hull_height(RAIL_X, FRAMES[0]))
-        for a, b in ((low, high), (low, base), (high, rear), (base, rear), (base, sill)):
-            tube(screen, a, b, 0.010, count=8)
-        for label, corners in (("Side", (low, base, rear, high)), ("Quarter", (base, sill, rear))):
-            pane = Part(f"Canopy/Screen{label}{'Right' if side > 0 else 'Left'}", "cabin_glass", "Glass")
-            pane.v, pane.t = list(corners), [(0, i, i + 1) for i in range(1, len(corners) - 1)]
-            out.append(pane)
-    front = Part("Canopy/ScreenFlat", "cabin_glass", "Glass")
-    front.v = [world(-0.14, SCREEN[0], foot), world(0.14, SCREEN[0], foot), world(0.12, FRAMES[0] - 0.05, top - 0.02), world(-0.12, FRAMES[0] - 0.05, top - 0.02)]
-    front.t = [(0, 1, 2), (0, 2, 3)]
-    mast = Part("Canopy/AerialMast", "cabin_exterior", "Frame")
-    tube(mast, world(0, 4.30, 0.60), world(0, 4.25, 1.10), 0.022, 0.016)  # photo
-    return out + [screen, front, mast]
 
 
 def propeller():
@@ -247,63 +172,35 @@ def main_gear(side):
 
 
 def tail_gear():
-    """Retracting tail wheel and the arrestor hook."""
-    pivot = world(0, 8.25, -0.08)
+    """Retracting tail wheel in its canvas boot, and the arrestor hook. Stations are photo langley and gpn, scaled to 9.05 m."""
+    pivot, axle = world(0, 8.20, -0.09), (8.592, -0.352)
     fork, tyre = Part("Gear/TailFork", "cabin_exterior", "Metal"), Part("Gear/TailTyre", "cabin_exterior", "Rubber")
-    tube(fork, pivot, world(0.05, 8.66, -0.36), 0.026)
-    tube(fork, world(-0.05, 8.66, -0.36), world(0.055, 8.66, -0.36), 0.018)
-    tyre.grid(wheel_ring(0, 8.66, -0.36, 0.076, 0.07))  # TTT 8: about 6 in solid tyre
+    tube(fork, pivot, world(0.0, axle[0] - 0.10, axle[1] + 0.075), 0.034, 0.028)
+    tube(fork, world(0.0, axle[0] - 0.05, -0.16), world(0.0, axle[0] - 0.06, axle[1] + 0.085), 0.018)
+    for side in (1, -1):
+        tube(fork, world(side * 0.02, axle[0] - 0.12, axle[1] + 0.085), world(side * 0.048, *axle), 0.013)
+    tube(fork, world(-0.055, *axle), world(0.055, *axle), 0.014)
+    tyre.grid(wheel_ring(0, *axle, 0.076, 0.07))  # TTT 8: about 6 in solid tyre
+    boot, rows = Part("Gear/TailBoot", "cabin_exterior", "Canvas"), []
+    for s, low, half in ((8.19, -0.150, 0.045), (8.28, -0.180, 0.060), (8.40, -0.200, 0.062), (8.51, -0.216, 0.055), (8.60, -0.150, 0.050), (8.69, -0.055, 0.030)):
+        rows.append([world(half * math.cos(a), s, -0.03 + (low + 0.03) * max(0.0, math.sin(a)) + (0.02 if math.sin(a) < 0 else 0.0)) for a in (2 * math.pi * (i % 20) / 20 for i in range(21))])
+    boot.solid(rows)  # widths ESTIMATE
     for part in (fork, tyre):
         part.joints = [("gear_position", pivot, (1, 0, 0), math.radians(38), 1.0, False)]
     hook = Part("Gear/ArrestorHook", "cabin_exterior", "Metal")  # photo tip; no loader channel lowers it yet
-    tube(hook, world(0, 7.05, -0.315), world(0, 7.93, -0.215), 0.016)
+    tube(hook, world(0, 7.05, -0.325), world(0, 7.93, -0.215), 0.016)
     tube(hook, world(0, 7.93, -0.215), world(0, 7.99, -0.26), 0.022, 0.012)
-    return [fork, tyre, hook]
+    return [fork, tyre, boot, hook]
 
 
-def cowl_flaps():
-    """Separate flaps round the cowling exit, open at the bottom. Their number is an ESTIMATE."""
+def guns():
+    """Wing cannons and the pitot tube."""
     out = []
-    for k in range(10):
-        part = Part(f"Cowling/Flap{k + 1}", "nose_cowling", "SkinLower" if k in (0, 9) else "Skin")  # no loader channel opens them yet
-        first = -20 + k * 4
-        rows = [FLAP_LINE + 0.0005 + (FIREWALL - 0.004 - FLAP_LINE) * i / 3 for i in range(4)]
-        pick = lambda f, d: [hull_ring(f, shrink=d)[(first + j) % 48] for j in range(5)]
-        slab(part, [pick(f, 0.0) for f in rows], [pick(f, 0.010) for f in rows])
-        out.append(part)
-    panel = Part("Cowling/LowerPanel", "nose_cowling", "SkinLower")  # fixed skin behind the oil cooler
-    rows = [FLAP_LINE + 0.0005 + (FIREWALL + 0.002 - FLAP_LINE) * i / 3 for i in range(4)]
-    pick = lambda f, d: hull_ring(f, shrink=d)[20:29]
-    slab(panel, [pick(f, 0.012) for f in rows], [pick(f, 0.020) for f in rows])
-    return out + [panel]
-
-
-def fittings():
-    """Oil cooler, intake, exhausts, guns and pitot tube."""
-    cooler = Part("Cowling/OilCooler", "nose_cowling", "SkinLower")
-    rows = []
-    for s, drop, half in ((1.29, 0.77, 0.165), (1.45, 0.785, 0.17), (1.65, 0.76, 0.16), (1.90, 0.70, 0.13), (2.15, 0.62, 0.06)):
-        rows.append([world(half * math.cos(a), s, -0.50 - (drop - 0.50) * math.sin(a)) for a in (math.pi * i / 16 for i in range(17))])
-        rows[-1].append(rows[-1][0])
-    cooler.solid(rows)  # photo: intake at 1.29 m, z from -0.53 to -0.77
-    mouth = Part("Cowling/OilCoolerMouth", "nose_cowling", "Dark")
-    lip = [world(0.148 * math.cos(a), 1.286, -0.515 - 0.235 * math.sin(a)) for a in (math.pi * i / 16 for i in range(17))]
-    mouth.solid([lip + [lip[0]], [(x, y - 0.003, z) for x, y, z in lip + [lip[0]]]])
-    intake = Part("Cowling/ChinIntake", "nose_cowling", "Dark")
-    box(intake, (-0.10, 0.535, -0.47), (0.10, 0.60, -0.36))  # photo centre; size ESTIMATE
-    out = [cooler, mouth, intake]
     for side in (1, -1):
-        word = "Right" if side > 0 else "Left"
-        pipe = Part(f"Cowling/{word}Exhaust", "nose_cowling", "Dark")
-        tube(pipe, world(side * 0.24, 1.18, -0.47), world(side * 0.29, 1.53, -0.575), 0.050)  # photo
-        trough = Part(f"Guns/{word}Trough77", "nose_cowling", "Dark")
-        for i in range(8):
-            a, b = 0.95 + 0.085 * i, 0.95 + 0.085 * (i + 1)
-            tube(trough, world(side * 0.17, a, hull_height(0.17, a) - 0.008), world(side * 0.17, b, hull_height(0.17, b) - 0.008), 0.016, count=8)
-        gun = Part(f"Guns/{word}Cannon20", "wing_hardware", "Dark")  # x from the ONI front view; length ESTIMATE
+        gun = Part(f"Guns/{'Right' if side > 0 else 'Left'}Cannon20", "wing_hardware", "Dark")  # x from the ONI front view; the short barrel ends inside the wing, photos sep4 and langley show only its port
         nose = section(1.96, side)[16]
-        tube(gun, (nose[0], nose[1] - 0.10, nose[2]), (nose[0], nose[1] + 0.13, nose[2]), 0.021)
-        out += [pipe, trough, gun]
+        tube(gun, (nose[0], nose[1] - 0.10, nose[2]), (nose[0], nose[1] + 0.006, nose[2]), 0.032)
+        out.append(gun)
     pitot = Part("Wing/Pitot", "wing_hardware", "Metal")
     nose = section(4.75, -1)[16]
     tube(pitot, (nose[0], nose[1] - 0.05, nose[2]), (nose[0], nose[1] + 0.42, nose[2]), 0.013, 0.009)  # ONI plan
@@ -312,4 +209,4 @@ def fittings():
 
 def build():
     """Every detail part."""
-    return canopy() + propeller() + main_gear(1) + main_gear(-1) + tail_gear() + cowl_flaps() + fittings()
+    return propeller() + main_gear(1) + main_gear(-1) + tail_gear() + guns()

@@ -8,6 +8,7 @@ import json
 import math
 import pathlib
 
+import canopy
 import details
 import shape
 
@@ -22,18 +23,19 @@ def features():
     hinge = [aft(p) for p in wing["RightAileron"].hinge]
     tail = [aft(p) for p in shape.tailplane(1)[0].v]
     tyre = [aft(p) for part in details.main_gear(1) if part.name.endswith("Tyre") for p in part.v]
+    tilt = math.atan2(1.75 - 0.428, 8.592 - 1.97)  # three-point attitude: the tyre meets the ground aft of its axle
     peak = max((aft(p) for part in shape.fin() for p in part.v), key=lambda p: p[2])
-    rail = lambda s: (details.RAIL_X, s, shape.hull_height(details.RAIL_X, s))
+    rail = lambda s: (canopy.point(s, 0.0)[0], s, canopy.SILL_STEP)
     slot = shape.FIREWALL * shape.LENGTH
     return {
         "SPIN": ("independent", (0, 0, 0)), "TCONE": ("independent", (0, shape.LENGTH, 0)),
-        "RH_TOP": ("placed", (0, 7.98, peak[2])), "WSFOOT": ("placed", (0, details.SCREEN[0], shape.hull_height(0, details.SCREEN[0]))),
-        "MAST": ("placed", (0, 4.25, 1.10)), "HOOD_RB_R": ("placed", rail(details.FRAMES[2])), "RAIL_F_R": ("placed", rail(details.FRAMES[0])),
+        "RH_TOP": ("placed", (0, 7.98, peak[2])), "WSFOOT": ("placed", (0, canopy.FLAT_FOOT[1], canopy.FLAT_FOOT[2])),
+        "MAST": ("placed", (0, 4.221, 1.11)), "HOOD_RB_R": ("placed", rail(canopy.HOOD[2] + 0.018)), "RAIL_F_R": ("placed", rail(canopy.HOOD[0] - 0.018)),
         "SLOT_T_R": ("independent", (0.343, slot, shape.hull_height(0.343, slot))),
         "AIL_I_R": ("independent", trail(shape.AILERON[0])), "AIL_O_R": ("independent", trail(shape.AILERON[1])),
         "AILH_I_R": ("placed", hinge[0]), "AILH_O_R": ("placed", hinge[1]),
         "WTIP_R": ("independent", max((aft(p) for p in wing["RightFoldingTip"].v), key=lambda p: p[0])),
-        "HTIP_R": ("independent", max(tail, key=lambda p: p[0])), "WHEEL_R": ("placed", min(tyre, key=lambda p: p[2])),
+        "HTIP_R": ("independent", max(tail, key=lambda p: p[0])), "WHEEL_R": ("placed", max(tyre, key=lambda p: p[1] * math.sin(tilt) - p[2] * math.cos(tilt))),
     }
 
 

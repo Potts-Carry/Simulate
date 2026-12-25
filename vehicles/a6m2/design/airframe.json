@@ -252,29 +252,38 @@
   "tail areas",
   "wheel track as a printed figure",
   "what the printed length and wing area include",
-  "flying qualities figures: W. H. Phillips, Preliminary Measurements of Flying Qualities of the Japanese Mitsubishi 00 Pursuit Airplane, NACA memorandum report for the Bureau of Aeronautics, May 1943, was not found on the NASA Technical Reports Server or archive.org under that title; the Wayback Machine was offline when tried. His memoir confirms the test, from one flight, but prints no figures."
+  "flying qualities figures: W. H. Phillips, Preliminary Measurements of Flying Qualities of the Japanese Mitsubishi 00 Pursuit Airplane, NACA memorandum report for the Bureau of Aeronautics, May 1943, was not found on the NASA Technical Reports Server or archive.org under that title; the Wayback Machine was offline when tried. His memoir confirms the test, from one flight, but prints no figures.",
+  "port cowling side: ground4 shows no rocker bumps there, so none are drawn",
+  "panel joints on the upper wing: no photograph used resolves them",
+  "control surface fabric rib spacing: no photograph used shows rib tapes, so none are drawn"
  ],
  "conflicts": [
   "Length, resolved as a scale fault: with scale from the TTT 8 aileron span, five photographs give 9.13 m, sigma 0.08 m. Over leave-one-out runs aileron scale gave 9.10 to 9.29 m and tail scale 9.08 to 9.23 m. The earlier 9.41 m came from one view, sep13, that alone carried the span. LENGTH stays at the printed 9.05 m. No source found says whether 9.05 or 9.22 m is level or three-point, or whether it includes the spinner and tail light.",
   "Wing taper: photograph sep13, taken square-on from above, gives chord ratios 0.84 and 0.72 at y = 3.825 and 4.875 m against y = 2.475 m, with both wings agreeing within about 30 mm. ONI 232 gives 0.81 and 0.67 and the printed rib table 0.79 and 0.63. The model follows sep13. Its chord at the fuselage is 2.53 m; TTT 8 prints 2.515 m, which the fit did not use.",
-  "Wing area, unexplained: the sep13 outline gives 22.98 m2 with carry-through, ailerons and tips but without fillets; 22.7 to 23.2 m2 over the assumed camera distances of 60 to 17 m. The printed figure is 22.44 m2, and no source found says what it includes. The check keeps its 0.2 m2 tolerance and fails.",
+  "Wing area, unexplained: the sep13 outline gives 22.98 m2 with carry-through, ailerons and tips but without fillets; 22.7 to 23.2 m2 over the assumed camera distances of 60 to 17 m. The printed figure is 22.44 m2, and no source found says what it includes. Counting rules tried on the sep13 outline: straight edges carried to 6 m without tip rounding 23.47, whole outline 22.97, only to the fold at 5.49 m 22.09, without the part inside the fuselage 19.95. The printed rib chords give 21.84 with straight edges to 6 m and 21.57 with the photographed tip. No rule gives 22.44, so the check keeps its 0.2 m2 tolerance and fails.",
   "ONI side outline includes the aerial mast at one station and the oil cooler on the belly; both are left out of the hull loft.",
   "Photograph sep14 is probably a later 11 m span Zero, not c/n 4593: its aileron runs to the curved tip with no fold line.",
-  "Photograph sep13 shows later US markings and its construction number is not verified. Its span to length ratio of 1.32 fits a 12 m Zero, not the 11 m A6M5."
+  "Photograph sep13 shows later US markings and its construction number is not verified. Its span to length ratio of 1.32 fits a 12 m Zero, not the 11 m A6M5.",
+  "Tailplane: the ONI plan puts the trailing edge 0.1 to 0.2 m further forward than sep13 does. sep13 gives a root chord of 1.45 m, as TTT 8 prints (4 ft 9 in), and the fairing behind the elevator root in langley and gpn starts at the same station. The model follows sep13.",
+  "Aileron trailing edge, not an error of shape: the solved inner and outer corners lie 67 and 22 mm above the model while the hinge ends lie within 12 mm. Over chords of 0.42 and 0.20 m that is an aileron resting 4 to 7 degrees up in the photographs. The solved span is 12.33 m against 12.0 m, which accounts for 60 mm of the 66 to 92 mm error outboard. Solve sigma is 0.15 m along and 0.14 m up.",
+  "Main wheel, a fault of the comparison: with the tail down the tyre meets the ground 60 mm aft of its axle line. Measured at the contact point the error is 15 mm out, 8 mm along and 26 mm up."
  ],
  "loader_changes_needed": [
-  "No control channel for folding wing tips, cowl flaps or arrestor hook; they are separate hinged meshes.",
+  "No control channel for folding wing tips, cowl flaps or arrestor hook; they are separate hinged meshes. The cowl flaps are drawn 40 degrees open, as on the ground at Langley.",
   "Main wheels carried by the retraction joints cannot also spin."
  ],
  "exterior_estimates": [
   "propeller blade chord and twist",
-  "number and extent of cowl flaps",
-  "cowling lip radius and intake opening",
-  "aft fuselage width behind 73 percent of length",
+  "width of the hollow between fillet joints",
   "wheel well roof height and inner door outline",
-  "cannon muzzle length",
-  "chin intake size",
-  "canopy frame widths",
+  "engine cylinder places fore and aft, fin count and pushrod layout",
+  "depth of the rocker bumps and gun troughs",
+  "muzzle fairing size",
+  "rollover pylon half width and headrest size",
+  "tail wheel boot width",
+  "aileron bracket and balance arm size",
+  "panel joint width as drawn, 5 mm",
+  "port side of fuselage, canopy and fin mirrored from starboard photographs",
   "all paint colours, because every photograph used is monochrome",
   "propeller and spinner colour of the captured scheme"
  ],

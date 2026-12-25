@@ -15,11 +15,13 @@ HALF_SPAN = 6.0
 PLANFORM = json.loads((DESIGN / "wing_planform.json").read_text(encoding="utf-8"))["rows"]
 ORIGIN_S = 0.268 * LENGTH  # near the front spar, 30 % of the root chord
 SIDE = sorted(OUTLINE["side"]["rows"])
-COWL_LIP, FLAP_LINE, FIREWALL = 0.0610, 0.1605, 0.2011  # fractions of length, ONI side view
+COWL_LIP, FIREWALL = 0.0610, 0.2011  # fractions of length, ONI side view; the second is the narrow slot round the hull
+FLAP_HINGE, FLAP_TAIL = 1.225, 1.42  # photos langley, sep2, sep4: cowl flap hinge and closed trailing edge, within 0.02
 CANOPY = (0.236, 0.490)  # windscreen foot and rear foot, ONI side view
 FIN = (0.755, 0.975)
 WIDTH = [(0.061, 0.0560), (0.075, 0.0643), (0.20, 0.0643), (0.30, 0.0620), (0.4685, 0.0546), (0.731, 0.0308),
-         (0.88, 0.0130), (1.0, 0.0008)]  # half width / length, ONI plan; aft of 0.731 ESTIMATE
+         (0.7906, 0.0251), (0.8464, 0.0196), (0.9094, 0.0168), (0.9448, 0.0110), (0.9724, 0.0066), (0.991, 0.0030),
+         (1.0, 0.0015)]  # half width / length, ONI plan; aft of 0.75 photo sep13
 AILERON, FLAP = (2.19, 5.49), (0.75, 2.17)  # outer corner from the overhead photograph, TTT 8 length; flap inner end ESTIMATE
 AILERON_CHORD = (0.419, 0.203)  # TTT 8
 # The photo solve frame is pitched against the propeller axis: its tail cone sits 0.207 m high at 9.129 m aft.
@@ -42,13 +44,22 @@ def lerp(table, x):
 
 
 def outline(column, skip):
-    """One side-view edge in metres with the named spans bridged by straight lines."""
-    return [(r[0], r[column] * LENGTH) for r in SIDE if r[0] > COWL_LIP + 0.012 and not any(a < r[0] < b for a, b in skip)]
+    """One side-view edge in metres with the named spans bridged by straight lines, eased aft of the engine."""
+    rows = [(r[0], r[column] * LENGTH) for r in SIDE if r[0] > COWL_LIP + 0.012 and not any(a < r[0] < b for a, b in skip)]
+    out = []
+    for f, z in rows:  # the drawing was read to about 5 mm, which would show as ripples
+        near = [(math.exp(-(((g - f) / 0.015) ** 2)), h) for g, h in rows if abs(g - f) < 0.04]
+        out.append((f, z if f < 0.21 else sum(w * h for w, h in near) / sum(w for w, _ in near)))
+    return out
 
 
-TOP = outline(1, [CANOPY, FIN]) + [(1.0, 0.005)]
+# Crest under the rudder and the tail cone behind it: photos langley and gpn, scaled from 9.131 to 9.05 m.
+TAIL_CREST = [(7.55, 0.425), (8.145, 0.364), (8.83, 0.352), (8.875, 0.214), (8.92, 0.138), (8.99, 0.085), (9.035, 0.050), (9.05, 0.030)]
+TAIL_KEEL = [(8.725, -0.075), (8.93, -0.040), (9.035, -0.012), (9.05, 0.005)]
+TOP = [r for r in outline(1, [CANOPY, FIN]) if r[0] * LENGTH < 7.3] + [(s / LENGTH, z) for s, z in TAIL_CREST]
 TOP = sorted(TOP + [(2.245 / LENGTH, 0.796), (2.70 / LENGTH, lerp(TOP, 2.70 / LENGTH))])  # windscreen foot: photo solve
-BOTTOM = outline(2, [(0.12, 0.215)]) + [(1.0, -0.005)]  # the oil cooler is not hull
+BOTTOM = outline(2, [(0.12, 0.215)])   # the oil cooler is not hull
+BOTTOM = [r for r in BOTTOM if r[0] * LENGTH < 8.65] + [(s / LENGTH, z) for s, z in TAIL_KEEL]
 
 
 class Part:
@@ -95,7 +106,8 @@ def hull_ring(fraction, count=48, shrink=0.0, open_top=False):
     top, bottom, half = lerp(TOP, fraction) - shrink, lerp(BOTTOM, fraction) + shrink, lerp(WIDTH, fraction) * LENGTH - shrink
     middle, y = (top + bottom) / 2, ORIGIN_S - fraction * LENGTH
     angles = (2 * math.pi * (i % count) / count for i in range(count + 1))
-    ring = [(half * math.sin(a), y, middle + (top - middle) * math.cos(a)) for a in angles]
+    knife = 0.92 * min(1.0, max(0.0, (fraction * LENGTH - 7.0) / 1.3))  # the crest thins to an edge under the rudder: photo gpn
+    ring = [(half * math.sin(a) * (1 - knife * max(0.0, math.cos(a))), y, middle + (top - middle) * math.cos(a)) for a in angles]
     if open_top:
         ring = [(x, y, COCKPIT[3]) if z > 0 and abs(x) < COCKPIT[2] else (x, y, z) for x, y, z in ring]
     return hull_well(ring, fraction)
@@ -152,43 +164,41 @@ def fuselage():
     hull = Part("Fuselage/Hull", "cabin_exterior", "Skin")
     front, rear = COCKPIT[0] / LENGTH, COCKPIT[1] / LENGTH
     span = lambda a, b, n, hole: [hull_ring(a + (b - a) * i / n, open_top=hole) for i in range(n + 1)]
-    forward = sorted({FIREWALL + (front - FIREWALL) * i / 10 for i in range(11)}
-                     | {(WHEEL[1] + WHEEL[2] * math.sin(math.pi * i / 48)) / LENGTH for i in range(-24, 25)})
-    rows = [hull_ring(f) for f in forward] + span(front, rear, 10, True) + span(rear, 0.9995, 50, False)
-    first = len(forward)
+    slot = (FIREWALL * LENGTH - 0.012, FIREWALL * LENGTH + 0.012)  # photo langley: about 25 mm wide
+    forward = sorted({slot[1] / LENGTH + (front - slot[1] / LENGTH) * i / 10 for i in range(11)}
+                     | {w / LENGTH for w in (WHEEL[1] + WHEEL[2] * math.sin(math.pi * i / 48) for i in range(-24, 25)) if w > slot[1] + 1e-4})
+    # the fixed ring behind the engine runs forward under the cowl flaps
+    rows = [hull_ring(s / LENGTH, shrink=d) for s, d in ((1.27, 0.10), (1.33, 0.055), (1.39, 0.022), (1.45, 0.004), (1.50, 0.0), (1.60, 0.0), (1.70, 0.0))]
+    recess = lambda s: [q if 5 <= j <= 12 or 36 <= j <= 43 else p for j, (p, q) in enumerate(zip(hull_ring(s / LENGTH), hull_ring(s / LENGTH, shrink=0.03)))]
+    rows += [hull_ring(slot[0] / LENGTH), recess(slot[0]), recess(slot[1])]
+    groove = range(len(rows) - 3, len(rows))
+    rows += [hull_ring(f) for f in forward]
+    first = len(rows)
+    rows += span(front, rear, 10, True) + span(rear, 0.955, 44, False) + span(0.955, 1.0, 14, False)[1:]
 
     def zone(i, j):
         if first <= i < first + 10 and any(abs(rows[i][k][0]) < COCKPIT[2] and rows[i][k][2] == COCKPIT[3] for k in (j, j + 1)):
             return "Interior"
+        if i < 3 or (i in groove and (5 <= j <= 11 or 36 <= j <= 42)):
+            return "Dark"
         inside = 14 <= j < 34 and all(r[14][2] == r[15][2] for r in rows[i : i + 2])
         return "SkinLower" if inside or BELLY[0] <= j < BELLY[1] else None
 
     hull.solid(rows, zone=zone)
-    cowl = Part("Cowling/Cowl", "nose_cowling", "Cowl")
-    inner, start, depth = 0.400, COWL_LIP * LENGTH, 0.19  # intake radius and lip depth ESTIMATES from photograph sep4
-    lip = [circle(start + 0.30, inner + 0.03), circle(start + 0.04, inner)]
-    for i in range(11):  # a quarter ellipse from the lip to the full section
-        a = math.pi / 2 * i / 11
-        s, t = start + depth * (1 - math.cos(a)), math.sin(a)
-        ring = hull_ring((start + depth) / LENGTH)
-        lip.append([(p[0] + (q[0] - p[0]) * t, ORIGIN_S - s, p[2] + (q[2] - p[2]) * t) for p, q in zip(circle(s, inner + 0.012), ring)])
-    full = (start + depth) / LENGTH
-    outer = [hull_ring(full + (FLAP_LINE - full) * i / 12) for i in range(13)]
-    inside = [hull_ring(FLAP_LINE - (FLAP_LINE - 0.10) * i / 4, shrink=0.02) for i in range(5)]
-    rows = lip + outer + inside
-    last = len(lip) + len(outer) - 1  # last row on the outside
-    cowl.grid(rows + [rows[0]], zone=lambda i, j: "Dark" if i < 1 or i >= last else ("CowlLower" if BELLY[0] <= j < BELLY[1] else None))
-    engine = Part("Cowling/EngineFace", "nose_cowling", "Dark")
-    engine.solid([circle(COWL_LIP * LENGTH + 0.30, 0.50), circle(COWL_LIP * LENGTH + 0.34, 0.50)])
-    from details import tube  # the front cylinder row; the Sakae 12 has two rows of seven
+    return [hull, spinner()]
 
-    for k in range(7):
-        a, y = 2 * math.pi * k / 7, ORIGIN_S - COWL_LIP * LENGTH - 0.22
-        tube(engine, (0.17 * math.sin(a), y, 0.17 * math.cos(a)), (0.49 * math.sin(a), y, 0.49 * math.cos(a)), 0.07)
-    spinner = Part("Propeller/Spinner", "propeller_spinner", "Spinner")
-    nose = [(r[0] * LENGTH, (r[1] - r[2]) / 2 * LENGTH) for r in SIDE if r[0] < 0.055]
-    spinner.solid([circle(0.0, 0.004)] + [circle(s, r) for s, r in nose] + [circle(COWL_LIP * LENGTH + 0.10, nose[-1][1])])
-    return [hull, cowl, engine, spinner]
+
+SPINNER = (0.223, 0.311, 1.82, 1.83)  # radius, dome length and two exponents: one fit to langley, sep2 and sep4, 0.45 px rms
+
+
+def spinner():
+    """Short rounded spinner ahead of the cowling."""
+    part = Part("Propeller/Spinner", "propeller_spinner", "Spinner")
+    radius, dome, p, q = SPINNER
+    stations = [dome * (1 - math.cos(math.pi / 2 * i / 20)) for i in range(21)]
+    rows = [circle(max(s, 0.0), max(radius * (1 - (1 - s / dome) ** p) ** (1 / q), 0.002)) for s in stations]
+    part.solid(rows + [circle(COWL_LIP * LENGTH - 0.02, radius)])
+    return part
 
 
 def edge(column, y):
@@ -208,13 +218,12 @@ def well_half(y):
     return max(wheel, TROUGH[0]) if gap > 0 else wheel
 
 
-def section(y, side, low=0.0, high=1.0, count=16, extra=0.0, well=None, lift=0.0):
+def section(y, side, low=0.0, high=1.0, count=16, well=None):
     """Closed ring round part of the wing section between two chord fractions.
 
     `well` is None, or whether the wheel well is open here; both keep the same point count.
-    `lift` swells the upper surface and sinks the lower one into the wing, for the fillet.
     """
-    lead, chord = edge(2, y), max(edge(3, y) - edge(2, y), 0.02) + extra
+    lead, chord = edge(2, y), max(edge(3, y) - edge(2, y), 0.02)
     thick, camber, twist = lerp(THICKNESS, y), 0.02 + 0.01 * y / HALF_SPAN, math.radians(lerp(INCIDENCE, y))
     base = WING_ROOT[1] + DIHEDRAL * (max(y, 0.30) - WING_ROOT[0])  # flat across the belly
 
@@ -223,12 +232,7 @@ def section(y, side, low=0.0, high=1.0, count=16, extra=0.0, well=None, lift=0.0
         mean = camber * (u / 0.15) * (2 - u / 0.15) if u < 0.15 else camber * (1 - u) / 0.85
         if surface == 0:  # roof of the wheel well
             surface, half = 1, max(half - 0.025 / chord, 0.0)
-        rise = 0.0
-        if lift:
-            half *= 1.0 if surface > 0 else 0.5
-            rise = lift * math.sin(math.pi * (u - low) / (high - low)) ** 2 if surface > 0 else 0.008 * (high - u) / (high - low)
-            rise += 0.9 * lift * max(0.0, (u - 0.75) / 0.25) ** 2  # the tail of the fillet climbs the hull side: photo sep2
-        return (side * y, ORIGIN_S - lead - chord * u, base + chord * (mean + surface * half - math.tan(twist) * u) + rise)
+        return (side * y, ORIGIN_S - lead - chord * u, base + chord * (mean + surface * half - math.tan(twist) * u))
 
     steps = [low + (high - low) * (1 - math.cos(math.pi * i / count)) / 2 for i in range(count + 1)]
     upper = [point(u, 1) for u in reversed(steps)]
@@ -266,19 +270,13 @@ def wing(side):
             row = section(y, side, 0.0, hinge_fraction(y) if cut else 1.0, 40, well=inner < y + near < outer)
             if not rows or row != rows[-1]:
                 rows.append(row)
-    panel.solid(rows, flip, lambda i, j: "SkinLower" if j >= 40 else None)
+    in_well = lambda i: inner < (abs(rows[i][0][0]) + abs(rows[min(i + 1, len(rows) - 1)][0][0])) / 2 < outer
+    panel.solid(rows, flip, lambda i, j: "Interior" if 52 <= j <= 65 and in_well(i) else ("SkinLower" if j >= 40 else None))
     parts.append(panel)
     tip = Part(f"Wing/{word}FoldingTip", "wing_structure", "Skin")  # no loader channel folds it yet
     a, b = AILERON[1] + 0.004, 5.998
     tip.solid([section(a + (b - a) * math.sin(math.pi / 2 * i / 14), side) for i in range(15)], flip, lambda i, j: "SkinLower" if j >= 16 else None)
     parts.append(tip)
-    fillet = Part(f"Wing/{word}Fillet", "wing_structure", "Skin")  # size ESTIMATE from the Langley side view
-    fillet.solid([section(0.30 + 0.75 * i / 16, side, 0.30, 1.0, extra=0.50 * (1 - i / 16) ** 2.5,
-                          lift=0.13 * (1 - i / 16) ** 3 - 0.002) for i in range(17)], flip, lambda i, j: "SkinLower" if j >= 17 else None)
-    for i, t in enumerate(fillet.t):  # the root end shows under the belly
-        if all(abs(abs(fillet.v[k][0]) - 0.30) < 1e-6 for k in t):
-            fillet.zone[i] = "SkinLower"
-    parts.append(fillet)
     for label, (a, b) in (("Flap", FLAP), ("Aileron", AILERON)):
         part = Part(f"Wing/{word}{label}", f"{label.lower()}_{word.lower()}", "Skin")
         a, b = a + 0.006, b - 0.006
@@ -292,9 +290,11 @@ def wing(side):
     return parts
 
 
-TAIL = [(0.30, 0.7315, 0.893), (0.90, 0.757, 0.879), (1.50, 0.782, 0.8665), (1.90, 0.798, 0.858), (2.15, 0.8105, 0.850),
-        (2.28, 0.819, 0.843), (2.34, 0.830, 0.834)]  # y, leading and trailing fraction, ONI plan
-ELEVATOR = 0.838  # hinge fraction of length, ONI plan
+# Tailplane span station, leading and trailing edge, metres. Photo sep13 at 79.1 px/m, both sides averaged, less 0.035 m
+# for its height above the wing. Root chord 1.45 m agrees with TTT 8; the ONI plan has the trailing edge 0.1 to 0.2 m too far forward.
+TAIL = [(0.30, 6.72, 8.17), (0.90, 6.915, 8.10), (1.50, 7.11, 8.02), (1.85, 7.235, 7.975), (2.10, 7.355, 7.915), (2.21, 7.43, 7.845),
+        (2.28, 7.50, 7.775), (2.315, 7.58, 7.73), (2.33, 7.65, 7.68)]
+ELEVATOR = 7.78  # hinge station, a faint line in sep13
 TAIL_Z = 0.19  # ONI side view, tailplane root
 
 
@@ -311,16 +311,15 @@ def slab(place, lead, trail, thick, low, high, count=12):
 def tailplane(side):
     """Fixed tailplane and elevator for one side."""
     word, flip, out = ("Right" if side > 0 else "Left"), side < 0, []
-    hinge = ELEVATOR * LENGTH
+    hinge = ELEVATOR
     fixed, moving = Part(f"Tail/{word}Tailplane", "cabin_exterior", "Skin"), Part(f"Tail/{word}Elevator", "elevator", "Skin")
     rows_fixed, rows_moving = [], []
-    for i in range(21):
-        y = 0.05 + 2.27 * i / 20
-        lead = lerp([(a, b) for a, b, _ in TAIL], y) * LENGTH
-        trail = lerp([(a, c) for a, _, c in TAIL], y) * LENGTH
+    for i in range(25):
+        y = 0.05 + 2.28 * math.sin(math.pi / 2 * i / 24)
+        lead, trail = (lerp([(r[0], r[k]) for r in TAIL], y) for k in (1, 2))
         place = lambda s, d, y=y: (side * y, ORIGIN_S - s, TAIL_Z + d)
         rows_fixed.append(slab(place, lead, trail, 0.09, lead, min(hinge, trail)))
-        if y > 0.16 and trail > hinge + 0.03:
+        if y > 0.16 and trail > hinge + 0.008:
             rows_moving.append(slab(place, lead, trail, 0.09, hinge + 0.006, trail))
     under = lambda i, j: "SkinLower" if j >= 12 else None
     fixed.solid(rows_fixed, flip, under)
@@ -330,21 +329,32 @@ def tailplane(side):
     return [fixed, moving]
 
 
-def fin():
-    """Fixed fin and rudder from the ONI side outline above the hull."""
+# Rudder trailing edge as height and station, photo langley scaled from 9.131 to 9.05 m; the ONI outline is 50 mm fuller at the top.
+RUDDER_EDGE = [(0.35, 8.822), (0.52, 8.801), (0.64, 8.775), (0.66, 8.735), (0.954, 8.652), (1.217, 8.574), (1.357, 8.530), (1.495, 8.474), (1.626, 8.389),
+               (1.70, 8.310), (1.75, 8.215)]
+
+
+def fin_outline():
+    """Highest point, then height to station tables of the leading and trailing edges."""
     rows = [(r[0] * LENGTH, r[1] * LENGTH) for r in SIDE if FIN[0] <= r[0] <= FIN[1]]
     peak = max(rows, key=lambda r: r[1])
-    front, back = [r[::-1] for r in rows if r[0] <= peak[0]], sorted(r[::-1] for r in rows if r[0] >= peak[0])
+    back = [r for r in RUDDER_EDGE if r[0] < peak[1]] + [(peak[1], peak[0])]
+    return peak, sorted(r[::-1] for r in rows if r[0] <= peak[0]), back
+
+
+def fin():
+    """Fixed fin and rudder from the ONI side outline above the hull."""
+    peak, front, back = fin_outline()
     hinge, horn, step = 8.12, 7.98, 1.45  # photo solve times 9.05 / 9.131: hinge, horn balance front and its foot
     fixed, moving = Part("Tail/Fin", "cabin_exterior", "Skin"), Part("Tail/Rudder", "rudder", "Skin")
     fixed_rows, moving_rows = [], []
-    levels = sorted([0.30 + (peak[1] - 0.012 - 0.30) * i / 24 for i in range(25)] + [step - 1e-4, step + 1e-4])
+    levels = sorted([0.30 + (peak[1] - 0.012 - 0.30) * i / 24 for i in range(25)] + [step - 1e-4, step + 1e-4, 0.358])
     for z in levels:
         cut = horn if z > step else hinge
-        lead, trail = lerp(sorted(front), z), lerp(back, z)
+        lead, trail = lerp(front, z), lerp(back, z)
         place = lambda s, d, z=z: (d, ORIGIN_S - s, z)
-        fixed_rows.append(slab(place, lead, trail, 0.08, lead, max(lead + 0.01, min(cut, trail))))
-        if z > 0.36:
+        fixed_rows.append(slab(place, lead, trail, 0.08, lead, max(lead + 0.01, min(cut - (0.018 if z > step else 0.0), trail))))  # open gap ahead of the horn
+        if z > 0.355:
             moving_rows.append(slab(place, lead, trail, 0.08, max(lead + 0.012, cut + 0.006), trail))
     fixed.solid(fixed_rows, True)
     moving.solid(moving_rows, True)
@@ -354,6 +364,11 @@ def fin():
 
 def build():
     """Every exterior part."""
+    import canopy
     import details
+    import fillet
+    import nose
+    import skin_lines
 
-    return fuselage() + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin() + details.build()
+    return (fuselage() + nose.build() + wing(1) + wing(-1) + tailplane(1) + tailplane(-1) + fin()
+            + [fillet.build(1), fillet.build(-1)] + canopy.build() + details.build() + skin_lines.build())
