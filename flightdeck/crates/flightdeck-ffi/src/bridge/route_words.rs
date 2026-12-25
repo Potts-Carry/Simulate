@@ -1,18 +1,66 @@
-//! C-ABI entry points for splitting route text into words and for saying which have no position.
+//! C-ABI entry points for reading route text and for saying which words have no position.
 
 use core::ffi::c_char;
 
+use flightdeck_core::FlightDeckSession;
+use flightdeck_core::route_reading::RouteReadRequest;
 use flightdeck_map::flight_plan::{
-    RouteTextSource, describe_unresolved_words, edit_route_field, read_route_words,
-    route_field_text, split_route_words,
+    RouteTextSource, UnreadRouteText, describe_unresolved_words, edit_route_field,
+    read_route_words, route_field_text, split_route_words,
 };
 use flightdeck_map::navdata::search::describe_missing_station;
 
 use super::FlightDeckByteBuffer;
-use super::fpl::{json_ok, read_json, read_str};
+use super::cifp::FlightDeckCifpDb;
+use super::fpl::{json_err, json_ok, read_json, read_str};
 
 fn text_buffer(text: String) -> FlightDeckByteBuffer {
     FlightDeckByteBuffer::from_vec(text.into_bytes())
+}
+
+/// Reads route text into the points of a route, as JSON `{ waypoints, unread, unresolved, note }`.
+///
+/// Airways and procedures are followed in `procedures`, which is null when there are no current ones.
+///
+/// # Safety
+///
+/// `session` must be null or a valid [`FlightDeckSession`] pointer, `procedures` null or a pointer
+/// that `flightdeck_cifp_open_*` returned, and `request_json` null or a valid NUL-terminated UTF-8 C
+/// string with a [`RouteReadRequest`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_read_route_json(
+    session: *const FlightDeckSession,
+    procedures: *const FlightDeckCifpDb,
+    request_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    let Some(session) = (unsafe { session.as_ref() }) else {
+        return json_err("InvalidArgument", "session is null");
+    };
+    // SAFETY: Same contract as this function.
+    let procedures = unsafe { procedures.as_ref() }.map(|inner| &inner.db);
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<RouteReadRequest>(request_json, "request_json") } {
+        Ok(request) => json_ok(&session.read_route(procedures, &request)),
+        Err(reply) => reply,
+    }
+}
+
+/// The parts of an unread route text that the pilot has to look at, as a JSON array of
+/// `{ text, part }`.
+///
+/// # Safety
+///
+/// `unread_json` must be null or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_unresolved_route_parts_json(
+    unread_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<UnreadRouteText>(unread_json, "unread_json") } {
+        Ok(unread) => json_ok(&unread.unresolved_parts()),
+        Err(reply) => reply,
+    }
 }
 
 /// Splits what stands in a route field into the words that are added one by one, as a JSON array.

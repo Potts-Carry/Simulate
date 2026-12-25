@@ -5,10 +5,8 @@ use super::phrase::{Phrase, is_place, is_route_word, is_vocabulary, phrase};
 use super::words::{FILED_BETWEEN, Word};
 use super::{FiledFlight, ParsedAtcAmendment};
 use crate::clearance::ClearanceLimit;
-use crate::icao::{CruisingLevel, RouteToken};
-use crate::plan::airways::{
-    AirwayPoints, continue_as_filed, is_procedure_name, point_name, route_from, route_to,
-};
+use crate::icao::{CruisingLevel, RouteToken, is_procedure_name};
+use crate::plan::airways::{AirwayPoints, continue_as_filed, point_name, route_from, route_to};
 
 /// Reads one text. Fields hold what the words so far have said.
 pub(super) struct Reader<'a> {

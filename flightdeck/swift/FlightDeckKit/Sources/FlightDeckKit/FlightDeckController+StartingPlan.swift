@@ -74,8 +74,6 @@ extension FlightDeckController {
         authoritativeRedoStack.removeAll()
         flightPlanUndoStack.removeAll()
         flightPlanRedoStack.removeAll()
-        activeRouteUnresolvedTokens = []
-        standbyUnresolvedTokens = []
         standbyPreviewWaypoints = []
         procedurePreview = nil
         verticalProfileTerrainSamples = []

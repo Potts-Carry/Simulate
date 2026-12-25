@@ -1,15 +1,15 @@
 //! Integration tests for FRD, crossing radials, ICAO/ARINC coordinates, canonical ICAO route
-//! formatting, `tokenize_route_tokens`, `find_airway_junction`, and standby GeoJSON emission.
+//! formatting, `tokenize_route_tokens`, and standby GeoJSON emission.
 
 use flightbag_core::waypoints::{
     KIND_AIRPORT, KIND_VOR, KIND_VORDME, KIND_VORTAC, SIMWPT02_MAGIC, SIMWPT02_VERSION, SimWptIndex,
 };
-use flightdeck_map::cifp::{CifpDatabase, tokenize_route_tokens};
+use flightdeck_map::cifp::tokenize_route_tokens;
 use flightdeck_map::flight_plan::{
-    FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState, FlightPlanWaypoint,
-    LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
-    WaypointTurnType, build_flight_plan_geojson, format_icao_route, normalize_ascii_route_ident,
-    reduce,
+    AirwayLeg, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState, FlightPlanWaypoint,
+    LoadedProcedureSelection, UnreadRouteText, WaypointAltitudeConstraint, WaypointKind,
+    WaypointTurnDirection, WaypointTurnType, build_flight_plan_geojson, format_icao_route,
+    normalize_ascii_route_ident, reduce,
 };
 use flightdeck_map::navdata::search::{parse_coordinate_or_pbd, search_nav_candidates};
 use flightdeck_ownship::planet::PlanetaryReference;
@@ -54,6 +54,7 @@ fn wp(ident: &str, lat: f64, lon: f64, kind: WaypointKind) -> FlightPlanWaypoint
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: None,
     }
 }
 
@@ -62,52 +63,6 @@ fn pad8(s: &str) -> [u8; 8] {
     for (d, b) in out.iter_mut().zip(s.as_bytes().iter().copied()) {
         *d = b;
     }
-    out
-}
-
-fn push_awy_fix(out: &mut Vec<u8>, ident: &str, lat: f64, lon: f64) {
-    out.extend_from_slice(&pad8(ident));
-    out.extend_from_slice(b"K6");
-    out.push(1);
-    out.push(0);
-    out.extend_from_slice(&((lat * 1_000_000.0).round() as i32).to_le_bytes());
-    out.extend_from_slice(&((lon * 1_000_000.0).round() as i32).to_le_bytes());
-    out.extend_from_slice(&25_u16.to_le_bytes());
-    out.extend_from_slice(&180_u16.to_le_bytes());
-}
-
-fn build_two_crossing_airways() -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(b"FBCIFP01");
-    out.extend_from_slice(&1_u32.to_le_bytes());
-    out.extend_from_slice(b"2612");
-    out.extend_from_slice(&2_u32.to_le_bytes()); // airways
-    out.extend_from_slice(&6_u32.to_le_bytes()); // airway fixes
-    out.extend_from_slice(&0_u32.to_le_bytes());
-    out.extend_from_slice(&0_u32.to_le_bytes());
-    out.extend_from_slice(&0_u32.to_le_bytes());
-    out.extend_from_slice(&[0_u8; 12]);
-
-    // V1: AAA - MID1 (south) - MID2 (north)
-    out.extend_from_slice(&pad8("V1"));
-    out.push(b'V');
-    out.push(0);
-    out.extend_from_slice(&3_u16.to_le_bytes());
-    out.extend_from_slice(&0_u32.to_le_bytes());
-
-    // V2: BBB - MID1 (south) - MID2 (north)
-    out.extend_from_slice(&pad8("V2"));
-    out.push(b'V');
-    out.push(0);
-    out.extend_from_slice(&3_u16.to_le_bytes());
-    out.extend_from_slice(&3_u32.to_le_bytes());
-
-    push_awy_fix(&mut out, "AAA", 39.0, -75.0);
-    push_awy_fix(&mut out, "MID1", 40.0, -75.0);
-    push_awy_fix(&mut out, "MID2", 42.0, -75.0);
-    push_awy_fix(&mut out, "BBB", 40.0, -76.0);
-    push_awy_fix(&mut out, "MID1", 40.0, -75.0);
-    push_awy_fix(&mut out, "MID2", 42.0, -75.0);
     out
 }
 
@@ -285,6 +240,14 @@ fn sample_proc_sel(kind: u8, airport: &str, ident: &str, badge: &str) -> LoadedP
     }
 }
 
+fn leg(airway: &str, from: &str, to: &str) -> AirwayLeg {
+    AirwayLeg {
+        airway: airway.to_owned(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+    }
+}
+
 #[test]
 fn format_icao_route_handles_sid_airway_star_slc_modifiers_and_definitions() {
     let kewr = wp("KEWR", 40.6925, -74.1687, WaypointKind::Airport);
@@ -294,10 +257,10 @@ fn format_icao_route_handles_sid_airway_star_slc_modifiers_and_definitions() {
     sid2.airway_or_procedure_tag = "SID PORTT4".to_owned();
 
     let mut awy1 = wp("PTW", 40.22, -75.56, WaypointKind::Vor);
-    awy1.point_key = "cifp-awy:V3:PTW".to_owned();
+    awy1.airway_leg = Some(leg("V3", "PORTT", "PTW"));
     awy1.airway_or_procedure_tag = "V3".to_owned();
     let mut awy2 = wp("MXE", 39.92, -75.67, WaypointKind::Vor);
-    awy2.point_key = "cifp-awy:V3:MXE".to_owned();
+    awy2.airway_leg = Some(leg("V3", "PTW", "MXE"));
     awy2.airway_or_procedure_tag = "V3".to_owned();
     awy2.speed_level_change = Some("N0150A095".to_owned());
 
@@ -332,7 +295,12 @@ fn format_icao_route_handles_sid_airway_star_slc_modifiers_and_definitions() {
         kjfk.clone(),
         missed,
     ];
-    let fmt = format_icao_route(&route, Some(&dep_sel), Some(&arr_sel));
+    let fmt = format_icao_route(
+        &route,
+        Some(&dep_sel),
+        Some(&arr_sel),
+        &UnreadRouteText::default(),
+    );
     assert_eq!(fmt.departure.as_deref(), Some("KEWR"));
     assert_eq!(fmt.destination.as_deref(), Some("KJFK"));
     assert_eq!(
@@ -340,13 +308,13 @@ fn format_icao_route_handles_sid_airway_star_slc_modifiers_and_definitions() {
         "PORTT4 PORTT V3 MXE/N0150A095 DCT JFK180020 C/4800N05000W/M082F290F350 LVZ LENDY6"
     );
     assert_eq!(
-        format_icao_route(&[kewr, kjfk], None, None).route_raw,
+        format_icao_route(&[kewr, kjfk], None, None, &UnreadRouteText::default()).route_raw,
         "DCT"
     );
 }
 
 #[test]
-fn tokenize_and_airway_junction_work_as_specified() -> Result<(), String> {
+fn words_joined_by_dots_are_taken_apart() {
     assert_eq!(
         normalize_ascii_route_ident("jfk180*dpk270"),
         Some("JFK180*DPK270".to_owned())
@@ -365,6 +333,9 @@ fn tokenize_and_airway_junction_work_as_specified() -> Result<(), String> {
             "JFK180*DPK270".to_owned(),
             "SBJ/N0120A070".to_owned(),
             "C/48N050W/M082F290F350".to_owned(),
+            "KEWR.DCT.SBJ".to_owned(),
+            "SBJ.V3.MXE/N0150A095".to_owned(),
+            "N40.58/W074.70".to_owned(),
         ]),
         vec![
             "PORTT4",
@@ -383,21 +354,15 @@ fn tokenize_and_airway_junction_work_as_specified() -> Result<(), String> {
             "JFK180*DPK270",
             "SBJ/N0120A070",
             "C/48N050W/M082F290F350",
+            "KEWR",
+            "DCT",
+            "SBJ",
+            "SBJ",
+            "V3",
+            "MXE/N0150A095",
+            "N40.58/W074.70",
         ]
     );
-    let db = CifpDatabase::from_bytes(build_two_crossing_airways())
-        .ok_or_else(|| "crossing airways db".to_owned())?;
-    assert_eq!(
-        db.find_airway_junction("V1", "V2", Some((40.1, -75.0)))
-            .as_deref(),
-        Some("MID1")
-    );
-    assert_eq!(
-        db.find_airway_junction("V1", "V2", Some((41.9, -75.0)))
-            .as_deref(),
-        Some("MID2")
-    );
-    Ok(())
 }
 
 #[test]
@@ -414,6 +379,7 @@ fn custom_ident_24_chars_preserved() {
         sequencing_suspended: false,
         active_hold: None,
         parallel_offset_nm: 0.0,
+        unread: UnreadRouteText::default(),
         route_revision: 0,
         body_radius_meters: 6_371_000.0,
     };

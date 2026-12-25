@@ -105,6 +105,49 @@ fn a_route_starts_and_ends_where_doc_4444_lets_it() {
     assert_eq!(cut_off.for_navlog_or_briefing(), "SBJ V3 MXE");
 }
 
+/// Doc 4444, Appendix 2, Item 15 c): `DCT` stands between two points that no airway joins, unless
+/// both are given in coordinates, or by bearing and distance.
+#[test]
+fn a_filed_route_has_dct_between_the_points_that_no_airway_joins() {
+    for (written, filed) in [
+        ("ENO V29 BLARE MXE", "ENO V29 BLARE DCT MXE"),
+        (
+            "SBJ/N0150A095 MXE/N0140A075 ENO",
+            "SBJ/N0150A095 DCT MXE/N0140A075 DCT ENO",
+        ),
+        (
+            "SBJ VFR MXE STAY1/0030 ENO",
+            "SBJ VFR DCT MXE STAY1/0030 DCT ENO",
+        ),
+        (
+            "SBJ C/MXE/M082F290PLUS ENO",
+            "SBJ DCT C/MXE/M082F290PLUS DCT ENO",
+        ),
+        ("SBJ 4030N07415W", "SBJ DCT 4030N07415W"),
+        ("52N020W YQX", "52N020W DCT YQX"),
+        ("SBJ JFK180/DPK230 MXE", "SBJ DCT JFK180/DPK230 DCT MXE"),
+        ("N51 SBJ", "N51 DCT SBJ"),
+    ] {
+        let read = RouteField::parse(written).unwrap();
+        assert_eq!(read.to_filed_text(), filed, "{written}");
+        let again = RouteField::parse(filed).unwrap();
+        assert_eq!(again.to_filed_text(), filed);
+    }
+    for complete in [
+        "DCT",
+        "DCT SBJ DCT",
+        "A4 CCV R11",
+        "LEK2B LEK UA6 FNE UA6N XMM/M078F330 UA6N PON UR10N CHW UA5 NTS DCT 4611N00412W",
+        "BCN1G BCN UG1 52N015W 52N020W 52N030W 50N040W 49N050W DCT YQX",
+        "PORTT4 SBJ V3 MXE JAIKE4",
+        "SBJ090015 MXE180020 4030N07415W",
+        "SBJ VR1055 MXE T",
+    ] {
+        let read = RouteField::parse(complete).unwrap();
+        assert_eq!(read.to_filed_text(), complete);
+    }
+}
+
 /// These start as a training route does.
 #[test]
 fn fixes_and_procedures_are_not_mistaken_for_training_routes() {

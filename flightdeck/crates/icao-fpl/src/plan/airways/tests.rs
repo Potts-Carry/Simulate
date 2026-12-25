@@ -34,6 +34,14 @@ fn the_filed_route_goes_on_from_where_the_new_words_meet_it() {
 }
 
 #[test]
+fn a_departure_named_as_outside_the_united_states_replaces_the_filed_one() {
+    assert_eq!(
+        joined("LEK2B", "BCN1G SWANN DCT ENO V29 DQO"),
+        "LEK2B SWANN DCT ENO V29 DQO"
+    );
+}
+
+#[test]
 fn without_airway_data_only_named_points_join() {
     let mut route = words("PORTT4 BLARE");
     continue_as_filed(&mut route, &words("ENO V29 DQO"), &no_airways);

@@ -23,25 +23,27 @@ pub fn tokenize_route_tokens(raw_tokens: &[String]) -> Vec<String> {
             continue;
         }
         for word in trimmed.split_whitespace() {
-            if !word.contains('/') && !word.contains(',') && word.contains('.') {
-                let parts: Vec<String> = word
-                    .split('.')
-                    .filter(|s| !s.is_empty() && *s != "DCT")
-                    .map(str::to_owned)
-                    .collect();
-                let non_numeric_count = parts
-                    .iter()
-                    .filter(|p| p.bytes().any(|b| b.is_ascii_alphabetic()))
-                    .count();
-                if parts.len() >= 2 && non_numeric_count >= 2 {
-                    flat.extend(parts);
-                    continue;
-                }
+            match dotted_parts(word) {
+                Some(parts) => flat.extend(parts.into_iter().map(str::to_owned)),
+                None => flat.push(word.to_owned()),
             }
-            flat.push(word.to_owned());
         }
     }
     flat
+}
+
+/// The words that dots join, or `None` when the dots are part of a position (`40.58N/074.70W`).
+fn dotted_parts(word: &str) -> Option<Vec<&str>> {
+    let parts: Vec<&str> = word.split('.').filter(|part| !part.is_empty()).collect();
+    let has_letter = |part: &&&str| part.bytes().any(|b| b.is_ascii_alphabetic());
+    let are_words = if word.contains(['/', ',']) {
+        parts
+            .iter()
+            .all(|part| part.starts_with(|c: char| c.is_ascii_alphabetic()) && !part.contains(','))
+    } else {
+        parts.iter().filter(has_letter).count() >= 2
+    };
+    (parts.len() >= 2 && are_words).then_some(parts)
 }
 
 /// Splices assembled `SID`/`STAR`/Approach waypoints into `current_waypoints` with airport recovery,

@@ -308,6 +308,7 @@ fn tokenizes_routes_and_splices_approaches() {
             route_modifier: None,
             tot_utc_s: None,
             joins_procedure: false,
+            airway_leg: None,
         }],
         kind: 2,
         airport_ident: "KEWR".to_owned(),

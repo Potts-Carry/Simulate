@@ -1,5 +1,6 @@
 //! Waypoint mutation helpers and F1–F8 normalization rules for [`super::reducer`].
 
+use super::airway_leg::{drop_broken_legs, turned_around};
 use super::constraints::normalize_ascii_route_ident;
 use super::metrics::compute_leg_metrics;
 use super::models::{
@@ -7,7 +8,7 @@ use super::models::{
     WaypointKind, WaypointTurnDirection, WaypointTurnType,
 };
 use super::procedure_points::{
-    is_arrival_point, is_departure_point, remove_arrival, remove_departure,
+    dissolve_procedures, is_approach_point, remove_arrival, remove_departure,
 };
 use super::reconcile::{
     apply_replaced_waypoints, clear_arr_appr_if_mismatch, clear_dep_if_mismatch,
@@ -117,12 +118,14 @@ pub(super) fn handle_reverse_route(
     next.active_approach_procedure = None;
     next.direct_to_origin = None;
     next.direct_to_intercept_deg = None;
-    let mut reversed = before.waypoints.clone();
-    reversed.reverse();
-    // A time over a point belongs to the direction it was planned in.
-    for point in &mut reversed {
-        point.tot_utc_s = None;
-    }
+    // Procedures are flown one way only.
+    let mut route = before.waypoints.clone();
+    dissolve_procedures(&mut route);
+    drop_broken_legs(&mut route);
+    let ids: Vec<&str> = before.waypoints.iter().map(|w| w.id.as_str()).collect();
+    next.unread.follow_edit(&ids, &route);
+    next.unread.turn_around(&route);
+    let reversed = turned_around(&route);
     let pref = usize::from(reversed.len() >= 2);
     apply_replaced_waypoints(
         next,
@@ -171,7 +174,12 @@ pub(super) fn handle_replace_waypoint(
 ) -> Option<FlightPlanState> {
     let idx = before.waypoints.iter().position(|w| w.id == id)?;
     let mut next = before.clone();
+    next.unread.follow_replacement(id, &replacement.id);
     let mut updated = before.waypoints.clone();
+    let mut old = before.waypoints.clone();
+    if let Some(point) = old.get_mut(idx) {
+        point.id.clone_from(&replacement.id);
+    }
     let replacing_origin = idx == 0;
     let replacing_dest = before.waypoints.iter().rposition(|w| !w.is_missed_approach) == Some(idx);
     let rep_id = replacement.id.clone();
@@ -202,7 +210,7 @@ pub(super) fn handle_replace_waypoint(
     };
     Some(apply_replaced_waypoints(
         next,
-        &before.waypoints,
+        &old,
         before.active_waypoint_index,
         updated,
         None,
@@ -242,14 +250,8 @@ pub(super) fn handle_update_metadata(
     if let Some(kind) = custom_kind {
         wp.kind = kind;
     }
+    drop_broken_legs(&mut next.waypoints);
     Some(next)
-}
-
-fn is_approach_point(point: &FlightPlanWaypoint) -> bool {
-    point.is_missed_approach
-        || (point.point_key.starts_with("cifp:")
-            && !is_departure_point(point)
-            && !is_arrival_point(point))
 }
 
 pub(super) fn handle_clear_procedure(

@@ -3,9 +3,9 @@
 use flightdeck_map::cross_bearing::{BearingReference, CrossBearingRequest, cross_bearing_leg};
 use flightdeck_map::flight_plan::{
     CrossPointEdit, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanReduceResult,
-    FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint, WaypointAltitudeConstraint,
-    WaypointKind, WaypointTurnDirection, WaypointTurnType, build_flight_plan_geojson,
-    compute_leg_metrics, format_icao_route, reduce,
+    FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint, UnreadRouteText,
+    WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection, WaypointTurnType,
+    build_flight_plan_geojson, compute_leg_metrics, format_icao_route, reduce,
 };
 
 const EARTH_M: f64 = 6_371_000.0;
@@ -34,6 +34,7 @@ fn waypoint(ident: &str, lat: f64, lon: f64, kind: WaypointKind) -> FlightPlanWa
         route_modifier: None,
         tot_utc_s: None,
         joins_procedure: false,
+        airway_leg: None,
     }
 }
 
@@ -62,6 +63,7 @@ fn state(waypoints: Vec<FlightPlanWaypoint>, active_waypoint_index: usize) -> Fl
         sequencing_suspended: false,
         active_hold: None,
         parallel_offset_nm: 0.0,
+        unread: UnreadRouteText::default(),
         route_revision: 0,
         body_radius_meters: EARTH_M,
     }
@@ -259,6 +261,7 @@ fn one_snapshot_takes_the_whole_edit_back() {
         active_departure_procedure: None,
         active_arrival_procedure: None,
         active_approach_procedure: None,
+        unread: UnreadRouteText::default(),
     };
     let after = reduce_crossing(before.clone(), cross(sbj(), 270.0, 5.0));
     let undone = reduce(
@@ -279,7 +282,13 @@ fn filed_text_keeps_the_inbound_point_apart_from_its_neighbours() {
             state(vec![kewr(), near.clone(), kabe()], 1),
             cross(near.clone(), f64::from(bearing), 0.5),
         );
-        let text = format_icao_route(&result.state.waypoints, None, None).route_raw;
+        let text = format_icao_route(
+            &result.state.waypoints,
+            None,
+            None,
+            &UnreadRouteText::default(),
+        )
+        .route_raw;
         let tokens: Vec<&str> = text.split(' ').filter(|t| *t != "DCT").collect();
         assert_eq!(tokens.len(), 2, "{text}");
         assert_ne!(tokens[0], tokens[1], "{bearing}");
