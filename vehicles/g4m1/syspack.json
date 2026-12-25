@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "id": "g4m1",
   "name": "Mitsubishi G4M1 Model 11 (Kasei 11)",
   "version": "1.0.0",
@@ -332,25 +332,25 @@
       "role": "engine0",
       "id": "mitsubishi-kasei-11",
       "version": "1.0.0",
-      "manifest_sha256": "cdd4ba253c6c3e22d34ecf337983183756fdb47b6fb68de72f2c898f03a6ab5c"
+      "manifest_sha256": "156fd6265697c3b47daffc14ae5a288d7214236b1f51fcb2c8b3bd6b687ce126"
     },
     {
       "role": "engine1",
       "id": "mitsubishi-kasei-11",
       "version": "1.0.0",
-      "manifest_sha256": "cdd4ba253c6c3e22d34ecf337983183756fdb47b6fb68de72f2c898f03a6ab5c"
+      "manifest_sha256": "156fd6265697c3b47daffc14ae5a288d7214236b1f51fcb2c8b3bd6b687ce126"
     },
     {
       "role": "propeller0",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "20d8221b7900e6de2a525b669ed2e8392acb80398238e9e3a265dd41648e76c8"
+      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
     },
     {
       "role": "propeller1",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "20d8221b7900e6de2a525b669ed2e8392acb80398238e9e3a265dd41648e76c8"
+      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
     }
   ]
 }
