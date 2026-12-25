@@ -30,12 +30,12 @@
       "size_bytes": 12742
     },
     "design/photo-match.json": {
-      "sha256": "b16fb89339c142648723df4237031d942d6c05577894df45f1bbe181ff728a4c",
-      "size_bytes": 24393
+      "sha256": "94f725f3380560e004c15308502013439d09727d7c342e8fcefd529575475d95",
+      "size_bytes": 33995
     },
     "design/shape.json": {
-      "sha256": "0ff9d9dc610dc58185aa2bd80016abdfea166a1887e7eec4632e9bd7ee39e36b",
-      "size_bytes": 15856
+      "sha256": "7c9ac1e0b3e9d61b33b7167ff1a0c481be2c8f1d2e7e7a2e8f0fd263d3a3102c",
+      "size_bytes": 16670
     },
     "design/sources.json": {
       "sha256": "3b853b58b95e1f4ab38cf632c42860c5be017cd190fe76338118eac16a47f581",
@@ -62,12 +62,12 @@
       "size_bytes": 1200
     },
     "usd/g4m1_airframe.usda": {
-      "sha256": "52fdf9ac8d31bed6147a604315dbdd0da61a2fb5a91b4f2631210afa787bfc00",
-      "size_bytes": 18434061
+      "sha256": "9d24067b9b4a37a5382928dbfb2a726a17072eb0ef49d5ca6637fd4db0cc166b",
+      "size_bytes": 18425420
     },
     "usd/g4m1_k324.usda": {
-      "sha256": "47a2f4d563ae79ea78d2a152a3969de7827df48057cfc359589dc15238d4e24d",
-      "size_bytes": 368090
+      "sha256": "8f1c0967a557634036580ab9aa1bc97c79ff0ef019ecc3842658114e2aa93fd9",
+      "size_bytes": 368123
     },
     "views/cameras.json": {
       "sha256": "af2487c68beee1a76b78e1ba33be87278d7bc22fc0d3064018893a586ac944c9",

@@ -99,7 +99,7 @@
   "tailplane_z": {
    "value": 0.49,
    "basis": "fitted",
-   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); drawings 0.53 and 0.63; photographs 0.41 to 0.51"
+   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); drawings 0.53 and 0.63; photographs 0.41 to 0.51. The tip points alone ask for 0.10 +- 0.04 lower, but that worsens the edges of the tailplane on 10481, G4M-25s and G4M-44s, so it was not applied"
   },
   "tail_thickness": {
    "value": 0.09,
@@ -249,9 +249,9 @@
    "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); on 4.80 m read from ONI; leave-one-out 0.13 to 0.40"
   },
   "fin_top_drop": {
-   "value": 0.05,
+   "value": 0.09,
    "basis": "fitted",
-   "source": "joint camera fit to eight photographs (design/photo-match.json); below the ONI fin top, +-0.02"
+   "source": "below the ONI fin top; 0.05 from the joint fit, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): 0.04 +- 0.03 lower; the four other photographs then agree better"
   },
   "fin_shift": {
    "value": 0.11,
@@ -309,9 +309,9 @@
    "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); loaded, above ONI"
   },
   "waist_drop": {
-   "value": 0.07,
+   "value": 0.12,
    "basis": "fitted",
-   "source": "joint camera fit to K-324, 10477, 10478 and 10481 (design/photo-match.json); below ONI"
+   "source": "below ONI; 0.07 from the joint fit, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): 0.05 +- 0.03 lower"
   },
   "nose_shift": {
    "value": 0.2,
@@ -344,9 +344,9 @@
    "source": "joint camera fit to eight photographs (design/photo-match.json); metres the tip rises in flight, growing with the square of span; +-0.06, leave-one-out 0.21 to 0.30. Used only for comparison with in-flight photographs"
   },
   "mast_dorsal_shift": {
-   "value": -0.08,
+   "value": -0.17,
    "basis": "fitted",
-   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft"
+   "source": "metres aft; -0.08 from the joint fit, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): 0.09 +- 0.03 farther forward, and the four other photographs ask for 0.17"
   },
   "loop_shift": {
    "value": -0.1,
@@ -356,7 +356,7 @@
   "waist_shift": {
    "value": -0.16,
    "basis": "fitted",
-   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft, +-0.04"
+   "source": "joint camera fit to eight photographs (design/photo-match.json); metres aft, +-0.04. UNRESOLVED: single photographs disagree by more than their uncertainty, from 0.2 m farther aft (10477) to 0.5 m farther forward (KG-301)"
   },
   "canopy_drop": {
    "value": 0.12,
@@ -449,9 +449,9 @@
    "source": "K-324 fin outline back-projected through its solved camera: at the top the leading edge lies aft of the ONI outline; fades to nothing 0.5 m lower"
   },
   "fin_top_round_trail": {
-   "value": 0.28,
+   "value": 0.44,
    "basis": "derived",
-   "source": "K-324 fin outline back-projected through its solved camera: at the top the trailing edge lies ahead of the ONI outline; fades to nothing 0.7 m lower"
+   "source": "0.28 read from the K-324 outline, corrected by the eight shape photographs with the point left out of each camera (design/photo-match.json, feature_check): the top lies 0.09 +- 0.03 m farther forward; at the top the trailing edge lies ahead of the ONI outline; fades to nothing 0.7 m lower"
   },
   "flap_aileron_gap": {
    "value": 0.01,
