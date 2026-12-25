@@ -38,16 +38,16 @@ impl CockpitRig {
         sky: &SkyFrame<'_>,
         sensor_exposures: &[SensorExposureEvent],
     ) -> Result<bool, AppSimError> {
-        let globe = self.advance_cockpit(
+        self.surface_size = surface_size;
+        self.draw_installed(queue, flight);
+        self.advance_cockpit(
             Some(queue),
             surface_size,
             flight,
             camera,
             sky,
             sensor_exposures,
-        )?;
-        self.draw_installed(queue, flight);
-        Ok(globe)
+        )
     }
 
     /// Advances the receivers, guidance, lighting and alerts without a render queue.
@@ -202,7 +202,7 @@ impl CockpitRig {
     ) {
         let surface_size = self.surface_size;
         let expanded_px = self.efb_expanded_px(surface_size);
-        let (idle, covered) = (self.preview_is_idle(flight), self.dock_covered());
+        let (idle, covered) = (self.preview_is_idle(flight), self.dock_unseen(true));
         let Some(maps) = self.maps.as_mut() else {
             return (false, false, None, None);
         };
@@ -219,6 +219,7 @@ impl CockpitRig {
                 self.show_cockpit_interior,
             );
             input.dock_covered = covered;
+            input.cockpit_screens = self.installed.cockpit_screens(flight);
             #[cfg(test)]
             if let Some(pose) = self.photo_pose {
                 input.articulation = pose;
@@ -252,6 +253,7 @@ impl CockpitRig {
             Err(error) => {
                 self.presentation.invalidate_window();
                 maps.invalidate_window_history();
+                maps.lose_cockpit_screens();
                 warn!(%error, "MapLibre frame failed; falling back for this frame");
                 return (false, false, None, None);
             }
