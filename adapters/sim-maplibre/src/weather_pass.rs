@@ -134,12 +134,15 @@ pub(crate) type SlotWeatherDraws = Rc<RefCell<BTreeMap<ViewSlotId, WeatherSlotFr
 /// Registers `WEATHER_WORLD_PASS` and `WEATHER_COCKPIT_PASS` on a `TruthSceneMap`.
 pub(crate) struct WeatherScene3dPlugin {
     draws: SlotWeatherDraws,
+    early: bool,
 }
 
 impl WeatherScene3dPlugin {
-    pub(crate) fn new(draws: &SlotWeatherDraws) -> Self {
+    /// `early` builds the pipelines with the first frame even in clear weather.
+    pub(crate) fn new(draws: &SlotWeatherDraws, early: bool) -> Self {
         Self {
             draws: Rc::clone(draws),
+            early,
         }
     }
 }
@@ -152,7 +155,10 @@ impl Plugin<HeadlessEnvironment> for WeatherScene3dPlugin {
         world: &mut World,
         renderer: &mut Renderer,
     ) -> Result<(), PluginError> {
-        world.resources.insert(gpu::WeatherPassState::default());
+        world.resources.insert(gpu::WeatherPassState {
+            early: self.early,
+            ..Default::default()
+        });
         let draws = Rc::clone(&self.draws);
         schedule.add_system_to_stage(RenderStageLabel::Prepare, move |ctx: &mut _| {
             gpu::prepare(ctx, &draws);
