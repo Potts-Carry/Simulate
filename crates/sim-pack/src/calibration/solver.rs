@@ -7,13 +7,16 @@ use crate::calibration::atmosphere::{
     apply_atmosphere, energy_height_ft, ktas_from_kcas, schedule_accel_factor, schedule_kcas,
     verify_atmosphere,
 };
+use crate::calibration::climb_time::solve_climb_time;
 use crate::calibration::cruise::{
     apply_engine_overrides, capture_base_engine_tuning, configure_mass_and_overrides, fdm_err,
     get_opt, restore_engine_tuning, set_if_exists, solve_cruise, step_wings_level_live,
 };
 use crate::calibration::descent::solve_descent;
 use crate::calibration::empirical::solve_empirical;
-use crate::calibration::engines::{ManifoldPressureHold, solve_static_runup};
+use crate::calibration::engines::{
+    GovernorHold, ManifoldPressureHold, has_governor, set_each_engine, solve_static_runup,
+};
 use crate::calibration::landing::solve_landing;
 use crate::calibration::loading::{cg_target, load_point};
 use crate::calibration::mixture::{MixtureProcedure, set_mixture};
@@ -89,7 +92,10 @@ pub(super) fn run_suite_with_overrides(
 }
 
 /// The model as the handbook's airplane was equipped.
-fn handbook_fdm(package: &LoadedSyspack, suite: &CalibrationSuite) -> Result<Fdm, PackError> {
+pub(super) fn handbook_fdm(
+    package: &LoadedSyspack,
+    suite: &CalibrationSuite,
+) -> Result<Fdm, PackError> {
     let mut fdm = build_fdm(package)?;
     for setting in &suite.handbook_configuration {
         fdm.set_property(&setting.property, setting.value)
@@ -114,6 +120,9 @@ fn fly_powered_points(
         .collect::<Result<Vec<_>, _>>()?;
     let cruises = (suite.cruise_points.iter())
         .map(|cr| solve_cruise(&mut fresh()?, cr, suite.rated_bhp, tol, base_lbs, overrides))
+        .collect::<Result<Vec<_>, _>>()?;
+    let climb_times = (suite.climb_time_points.iter())
+        .map(|ct| solve_climb_time(package, suite, ct, base_lbs, overrides))
         .collect::<Result<Vec<_>, _>>()?;
     let takeoffs = (suite.takeoff_points.iter())
         .map(|t| {
@@ -141,6 +150,7 @@ fn fly_powered_points(
         static_thrust: None,
         stalls: Vec::new(),
         climbs,
+        climb_times,
         cruises,
         takeoffs,
         landings,
@@ -261,6 +271,7 @@ fn solve_climb(
         inoperative: bench.engines_inoperative,
         isa_dev_c: bench.isa_dev_c,
         map_hold_inhg: bench.target_map_inhg,
+        rpm_hold: bench.target_rpm,
         climb_mach: bench.climb_mach,
     };
     let (sim_kcas, sim_ktas, sim_fpm, sim_rpm) = fly_climb_with_options(
@@ -295,16 +306,19 @@ fn solve_climb(
     })
 }
 
-#[derive(Debug, Clone, Copy)]
-struct ClimbOptions {
-    throttle: f64,
-    target_n1_pct: Option<f64>,
-    flap_norm: f64,
-    gear_down: bool,
-    inoperative: usize,
-    isa_dev_c: f64,
-    map_hold_inhg: Option<f64>,
-    climb_mach: Option<f64>,
+/// How a climb is flown. On a governed propeller the lever holds `rpm_hold`, or the
+/// governor's maximum without one.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct ClimbOptions {
+    pub throttle: f64,
+    pub target_n1_pct: Option<f64>,
+    pub flap_norm: f64,
+    pub gear_down: bool,
+    pub inoperative: usize,
+    pub isa_dev_c: f64,
+    pub map_hold_inhg: Option<f64>,
+    pub rpm_hold: Option<f64>,
+    pub climb_mach: Option<f64>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -320,13 +334,8 @@ pub(super) fn fly_steady_climb_kcas(
 ) -> Result<(f64, f64, f64, f64), PackError> {
     let opts = ClimbOptions {
         throttle: 1.0,
-        target_n1_pct: None,
-        flap_norm: 0.0,
-        gear_down: false,
-        inoperative: 0,
-        isa_dev_c: 0.0,
         map_hold_inhg,
-        climb_mach: None,
+        ..ClimbOptions::default()
     };
     fly_climb_with_options(
         fdm,
@@ -340,8 +349,10 @@ pub(super) fn fly_steady_climb_kcas(
     )
 }
 
+/// A steady climb at `climb_kcas`, returning settled KCAS, KTAS, climb rate (ft/min)
+/// and propeller RPM.
 #[allow(clippy::too_many_arguments)]
-fn fly_climb_with_options(
+pub(super) fn fly_climb_with_options(
     fdm: &mut Fdm,
     pressure_alt_ft: f64,
     gross_mass_kg: f64,
@@ -384,6 +395,11 @@ fn fly_climb_with_options(
             opts.throttle,
         )?
     };
+    let governed = has_governor(fdm)?;
+    let opts = ClimbOptions {
+        rpm_hold: opts.rpm_hold.filter(|_| governed),
+        ..opts
+    };
     let out = integrate_climb_hold(fdm, pressure_alt_ft, climb_kcas, mix, turbine, opts)?;
     restore_engine_tuning(fdm, base)?;
     Ok(out)
@@ -399,10 +415,10 @@ fn integrate_climb_hold(
 ) -> Result<(f64, f64, f64, f64), PackError> {
     let mut map_hold = ManifoldPressureHold::new(opts.throttle);
     let mut n1_hold = N1Hold::new(opts.throttle);
+    let mut governor = GovernorHold::new();
     let mut prev_vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
     let mut int_err = 0.0_f64;
-    let mut h_start = 0.0_f64;
-    let (mut vc_sum, mut vt_sum, mut rpm_sum) = (0.0, 0.0, 0.0);
+    let (mut h_start, mut vc_sum, mut vt_sum, mut rpm_sum) = (0.0, 0.0, 0.0, 0.0);
     let mut samples = 0_u32;
     for step in 0..CLIMB_STEPS {
         let vc = fdm.get_property("velocities/vc-kts").map_err(fdm_err)?;
@@ -431,6 +447,10 @@ fn integrate_climb_hold(
             (None, Some(n1)) => n1_hold.step(fdm, n1, opts.inoperative)?,
             (None, None) => opts.throttle,
         };
+        if let Some(rpm) = opts.rpm_hold {
+            let lever = governor.step(fdm, rpm)?;
+            set_each_engine(fdm, "fcs/advance-cmd-norm", lever)?;
+        }
         step_wings_level_live(fdm, nose_up, throttle, mixture, opts.inoperative)?;
         if step == CLIMB_WINDOW_START {
             h_start = energy_height_ft(fdm)?;
