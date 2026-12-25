@@ -3,7 +3,6 @@
  "pick_sigma_px_at_1920": 2.0,
  "point_prior_sigma_m": 0.6,
  "principal_point_sigma_px": 30.0,
- "span_m": 12.0,
  "points": {
   "SPIN": {
    "kind": "centreline",
@@ -150,9 +149,9 @@
    ]
   },
   "WTIP": {
-   "kind": "tip",
+   "kind": "pair",
    "start": [
-    6,
+    6.0,
     -2.6,
     0.2
    ]
@@ -163,6 +162,30 @@
     2.3,
     -7.6,
     0.4
+   ]
+  },
+  "AILH_O": {
+   "kind": "pair",
+   "start": [
+    5.5,
+    -3.0,
+    0.1
+   ]
+  },
+  "WHEEL": {
+   "kind": "pair",
+   "start": [
+    1.75,
+    -2.0,
+    -1.9
+   ]
+  },
+  "PITOT": {
+   "kind": "pair",
+   "start": [
+    4.8,
+    -1.95,
+    0.05
    ]
   }
  },
@@ -322,9 +345,74 @@
      "weight": [
       5,
       3
+     ],
+     "excluded": "rounded fillet, no fixed point"
+    },
+    "AIL_O_R": {
+     "pixel": [
+      1058,
+      604
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_O_R": {
+     "pixel": [
+      1106,
+      597
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_I_R": {
+     "pixel": [
+      1004,
+      715
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_R": {
+     "pixel": [
+      1081,
+      703
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WHEEL_R": {
+     "pixel": [
+      1428,
+      920
+     ],
+     "weight": [
+      2,
+      1.5
      ]
     }
-   }
+   },
+   "props": [
+    [
+     1586,
+     383
+    ],
+    [
+     1633,
+     429
+    ],
+    [
+     1674,
+     769
+    ]
+   ]
   },
   {
    "id": "gpn",
@@ -451,8 +539,72 @@
       1,
       1
      ]
+    },
+    "AIL_O_R": {
+     "pixel": [
+      1666,
+      531
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_O_R": {
+     "pixel": [
+      1687,
+      519
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WHEEL_R": {
+     "pixel": [
+      1302,
+      781
+     ],
+     "weight": [
+      2,
+      1.5
+     ]
+    },
+    "WHEEL_L": {
+     "pixel": [
+      910,
+      750
+     ],
+     "weight": [
+      2,
+      1.5
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      1822,
+      485
+     ],
+     "weight": [
+      5,
+      5
+     ]
     }
-   }
+   },
+   "props": [
+    [
+     1087,
+     357
+    ],
+    [
+     1350,
+     400
+    ],
+    [
+     1205,
+     668
+    ]
+   ]
   },
   {
    "id": "sep2",
@@ -609,6 +761,37 @@
      "weight": [
       5,
       3
+     ],
+     "excluded": "rounded fillet, no fixed point"
+    },
+    "WTIP_L": {
+     "pixel": [
+      1822,
+      215
+     ],
+     "weight": [
+      5,
+      5
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      212,
+      835
+     ],
+     "weight": [
+      5,
+      5
+     ]
+    },
+    "PITOT_L": {
+     "pixel": [
+      1783,
+      267
+     ],
+     "weight": [
+      1.5,
+      1.5
      ]
     }
    }
@@ -759,6 +942,27 @@
      "weight": [
       5,
       3
+     ],
+     "excluded": "rounded fillet, no fixed point"
+    },
+    "AILH_O_R": {
+     "pixel": [
+      107,
+      140
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      39,
+      50
+     ],
+     "weight": [
+      5,
+      5
      ]
     }
    }
@@ -897,6 +1101,56 @@
      "weight": [
       1,
       1
+     ]
+    },
+    "AIL_O_R": {
+     "pixel": [
+      1611,
+      163
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_O_R": {
+     "pixel": [
+      1648,
+      165
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_I_R": {
+     "pixel": [
+      1179,
+      400
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_I_R": {
+     "pixel": [
+      1264,
+      402
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "WTIP_R": {
+     "pixel": [
+      1850,
+      137
+     ],
+     "weight": [
+      5,
+      5
      ]
     }
    }
@@ -1039,7 +1293,8 @@
       10
      ]
     }
-   }
+   },
+   "excluded": "held back: later markings, and the only view that carried the span; including it stretched the length to about 9.4 m"
   },
   {
    "id": "sep14",
@@ -1049,7 +1304,7 @@
    ],
    "page_url": "https://silverhawkauthor.com/aviation/aviation-japan/warplanes-of-japan-mitsubishi-a6m-zero-captured-and-examined-by-allied-forces/",
    "credit": "As credited on the page: US Navy, USAAF or RAF; exact credit and licence not verified",
-   "identity": "Captioned or matched as c/n 4593 after repair; identity not independently verified",
+   "identity": "Doubtful as c/n 4593; probably a later 11 m span Zero",
    "sha256": "30a3d004c5e0af1cccb060d76f958ec11d33fc61b7d61068b3d3d6935e1ef6f9",
    "direction": [
     0.01,
@@ -1235,10 +1490,11 @@
      "weight": [
       5,
       3
-     ]
+     ],
+     "excluded": "rounded fillet, no fixed point"
     }
    },
-   "excluded": "inconsistent with every other view: 12.5 px and an impossible lens when length was imposed. A 1.127 vertical stretch would explain most of it but is not proven"
+   "excluded": "probably not a Model 21: the aileron runs to the curved tip with no fold line, and length over span is 0.848, near an 11 m span type (9.12/11.0 = 0.829). Identity not proven"
   },
   {
    "id": "oni232-zeke2",
@@ -1405,8 +1661,59 @@
       5,
       3
      ]
+    },
+    "AIL_O_L": {
+     "pixel": [
+      491,
+      60
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_O_L": {
+     "pixel": [
+      508,
+      61
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AIL_O_R": {
+     "pixel": [
+      487,
+      888
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "AILH_O_R": {
+     "pixel": [
+      503,
+      888
+     ],
+     "weight": [
+      1,
+      1
+     ]
+    },
+    "PITOT_L": {
+     "pixel": [
+      583,
+      92
+     ],
+     "weight": [
+      1,
+      1
+     ]
     }
-   }
+   },
+   "excluded": "appears to be a scale model; compared with the solve, not used in it"
   },
   {
    "id": "oni232-zeke1",
@@ -1524,7 +1831,8 @@
       1
      ]
     }
-   }
+   },
+   "excluded": "appears to be a scale model; compared with the solve, not used in it"
   },
   {
    "id": "oni232-zeke1-front",
@@ -1612,7 +1920,15 @@
       4
      ]
     }
-   }
+   },
+   "excluded": "appears to be a scale model; compared with the solve, not used in it"
   }
- ]
+ ],
+ "scale": {
+  "outer": "AIL_O_R",
+  "inner": "AIL_I_R",
+  "spanwise_m": 3.302,
+  "source": "ttt-8",
+  "sigma_m": 0.005
+ }
 }

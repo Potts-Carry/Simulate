@@ -1,6 +1,6 @@
 """Solve cameras and airframe landmarks jointly from pixel picks in design/photo_landmarks.json.
 
-Scale comes only from the sourced span. Overall length is reported, never imposed.
+Scale comes only from the sourced aileron span. Overall length and wing span are reported, never imposed.
 Run: uv run --no-project --python 3.12 --with numpy --with scipy python -I solve_photos.py
 """
 import json
@@ -15,7 +15,7 @@ DESIGN = pathlib.Path(__file__).resolve().parent.parent / "design"
 MIRROR = np.array([-1.0, 1.0, 1.0])
 
 
-def landmark_points(spec, span, values):
+def landmark_points(spec, values):
     """Expand the free coordinates into named points, mirroring pairs about x = 0."""
     out, i = {}, 0
     for name, point in spec.items():
@@ -23,12 +23,8 @@ def landmark_points(spec, span, values):
             out[name] = np.array([0.0, values[i], values[i + 1]])
             i += 2
             continue
-        if point["kind"] == "tip":
-            right = np.array([span / 2, values[i], values[i + 1]])
-            i += 2
-        else:
-            right = np.array(values[i : i + 3])
-            i += 3
+        right = np.array(values[i : i + 3])
+        i += 3
         out[name + "_R"], out[name + "_L"] = right, right * MIRROR
     return out
 
@@ -72,15 +68,15 @@ def active(photo):
 
 def main():
     data = json.loads((DESIGN / "photo_landmarks.json").read_text(encoding="utf-8"))
-    spec, span = data["points"], data["span_m"]
+    spec, scale = data["points"], data["scale"]
     photos = [p for p in data["photos"] if "excluded" not in p]
     start = np.concatenate([p["start"] if p["kind"] == "pair" else p["start"][1:] for p in spec.values()]).astype(float)
     count = len(start)
-    first = landmark_points(spec, span, start)
+    first = landmark_points(spec, start)
     cameras = np.concatenate([start_camera(p, first) for p in photos])
 
     def errors(values):
-        points = landmark_points(spec, span, values[:count])
+        points = landmark_points(spec, values[:count])
         for i, photo in enumerate(photos):
             camera = values[count + 9 * i : count + 9 * i + 9]
             names = active(photo)
@@ -88,7 +84,9 @@ def main():
             yield photo, camera, names, project(camera, photo["size"], np.array([points[n] for n in names])) - pixels
 
     def cost(values):
-        parts = [(values[:count] - start) / data["point_prior_sigma_m"]]
+        points = landmark_points(spec, values[:count])
+        measured = points[scale["outer"]][0] - points[scale["inner"]][0]
+        parts = [(values[:count] - start) / data["point_prior_sigma_m"], [(measured - scale["spanwise_m"]) / scale["sigma_m"]]]
         for photo, camera, names, error in errors(values):
             weight = np.array([photo["picks"][n]["weight"] for n in names])
             parts.append((error / weight).ravel() / (data["pick_sigma_px_at_1920"] * photo["size"][0] / 1920))
@@ -99,12 +97,19 @@ def main():
     fit = least_squares(cost, np.r_[start, cameras], loss="soft_l1", x_scale="jac", max_nfev=400)
     if not fit.success:
         sys.exit("the solve did not converge")
-    sigma = np.sqrt(np.diag(np.linalg.pinv(fit.jac.T @ fit.jac)))[:count]
-    points = landmark_points(spec, span, fit.x[:count])
-    spread = landmark_points(spec, 0.0, sigma)
+    covariance = np.linalg.pinv(fit.jac.T @ fit.jac)
+    sigma = np.sqrt(np.diag(covariance))[:count]
+    points = landmark_points(spec, fit.x[:count])
+    spread = landmark_points(spec, sigma)
     origin = points["SPIN"] * [0, 1, 1]
     length = float(np.linalg.norm(points["SPIN"] - points["TCONE"]))
     chord = float(np.linalg.norm(points["AIL_I_R"] - points["AILH_I_R"]))
+    row, at = np.zeros(len(fit.x)), 0
+    for name, point in spec.items():
+        step = 3 if point["kind"] == "pair" else 2
+        if name in ("SPIN", "TCONE"):
+            row[at] = 1.0 if name == "SPIN" else -1.0
+        at += step
     result = {
         "basis": "fitted",
         "frame_origin_m": origin.tolist(),
@@ -120,12 +125,12 @@ def main():
             for photo, camera, names, error in errors(fit.x)
         },
         "held_back_checks_m": {
-            "overall_length": {"solved": round(length, 3), "secondary": 9.05, "oni_232_label": 9.22},
-            "aileron_span": {"solved": round(float(points["AIL_O_R"][0] - points["AIL_I_R"][0]), 3), "ttt_8": 3.302},
+            "overall_length": {"solved": round(length, 3), "sigma": round(float(np.sqrt(row @ covariance @ row)), 3), "secondary": 9.05, "oni_232_label": 9.22},
+            "wing_span": {"solved": round(float(2 * points["WTIP_R"][0]), 3), "secondary": 12.0},
+            "wheel_track_at_ground": {"solved": round(float(2 * points["WHEEL_R"][0]), 3)},
             "aileron_inboard_chord": {"solved": round(chord, 3), "ttt_8": 0.419},
             "tail_half_span": {"solved": round(float(points["HTIP_R"][0] - points["HT_LE_R"][0]), 3), "ttt_8": 2.03},
         },
-        "open_conflict": "Solved length exceeds both printed lengths. Do not scale parts from it until resolved.",
     }
     with open(DESIGN / "photo_solution.json", "w", encoding="utf-8", newline="\n") as handle:
         json.dump(result, handle, indent=1)

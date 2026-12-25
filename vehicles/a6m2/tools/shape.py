@@ -11,6 +11,10 @@ DESIGN = pathlib.Path(__file__).resolve().parent.parent / "design"
 OUTLINE = json.loads((DESIGN / "oni232_outlines.json").read_text(encoding="utf-8"))
 LENGTH = 9.05  # printed figure, provisional: see the length conflict in design/airframe.json
 HALF_SPAN = 6.0
+# ONI's plan is about 3.6 % long for its span, so wing chords are scaled by its span, not by LENGTH.
+WING_SCALE = OUTLINE["wing_plan"]["frame_px"]["nose"] - OUTLINE["wing_plan"]["frame_px"]["tail"]
+WING_SCALE *= 2 * HALF_SPAN / (OUTLINE["wing_plan"]["frame_px"]["tips"][1] - OUTLINE["wing_plan"]["frame_px"]["tips"][0])
+WING_LEAD = 0.1804  # root leading edge as a fraction of length, ONI plan
 ORIGIN_S = 0.268 * LENGTH  # near the front spar, 30 % of the root chord
 SIDE = sorted(OUTLINE["side"]["rows"])
 COWL_LIP, FLAP_LINE, FIREWALL = 0.0610, 0.1605, 0.2011  # fractions of length, ONI side view
@@ -20,8 +24,8 @@ WIDTH = [(0.061, 0.0560), (0.075, 0.0643), (0.20, 0.0643), (0.30, 0.0620), (0.46
          (0.88, 0.0130), (1.0, 0.0008)]  # half width / length, ONI plan; aft of 0.731 ESTIMATE
 AILERON, FLAP = (2.222, 5.448), (0.75, 2.20)  # photo solve; flap inner end ESTIMATE
 AILERON_CHORD = (0.419, 0.203)  # TTT 8
-# The photo solve frame is pitched against the propeller axis: its tail cone sits 0.218 m high at 9.405 m aft.
-PITCH = 0.218 / 9.405
+# The photo solve frame is pitched against the propeller axis: its tail cone sits 0.207 m high at 9.129 m aft.
+PITCH = 0.207 / 9.129
 WING_ROOT = (0.546, -0.358 - PITCH * 1.654)  # x and z of the root leading edge, photo solve on the propeller axis
 DIHEDRAL = (0.526 - PITCH * (2.607 - 1.654)) / (HALF_SPAN - 0.546)  # photo solve, tip against root leading edge
 THICKNESS = [(0.0, 0.1426), (2.475, 0.1421), (3.825, 0.1112), (4.875, 0.0902), (6.0, 0.0750)]  # rib table; tip ESTIMATE
@@ -117,7 +121,7 @@ def edge(column, y):
     """Wing leading (2) or trailing (3) edge in metres aft, averaged over both ONI wings."""
     rows = {}
     for row in OUTLINE["wing_plan"]["rows"]:
-        rows.setdefault(row[1] * HALF_SPAN, []).append(row[column] * LENGTH)
+        rows.setdefault(row[1] * HALF_SPAN, []).append(WING_LEAD * LENGTH + (row[column] - WING_LEAD) * WING_SCALE)
     table = sorted((k, sum(v) / len(v)) for k, v in rows.items())
     if y < 1.2:  # the fillet starts here, so extend the straight edge inboard
         (a, p), (b, q) = (1.2, lerp(table, 1.2)), (2.4, lerp(table, 2.4))
