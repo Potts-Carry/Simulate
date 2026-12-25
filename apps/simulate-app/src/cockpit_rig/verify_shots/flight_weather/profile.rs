@@ -51,6 +51,9 @@ pub(super) fn measure(
     );
     let mut timings = Vec::with_capacity(frames as usize);
     let track = transit::find(view.name);
+    if let Some(maps) = h.rig.maps_mut() {
+        maps.truth_mut().record_frame_spans(frames as usize);
+    }
     poll_gpu(&h.gpu)?;
     let start = Instant::now();
     for frame in 0..frames {
@@ -76,6 +79,7 @@ pub(super) fn measure(
     let mean_ms = start.elapsed().as_secs_f64() * 1000.0 / f64::from(frames);
     h.gpu.check_device()?;
     let costs = save_samples(view.name, &timings, dir)?;
+    save_spans(view.name, h, dir)?;
     let metric = if latency { "latency" } else { "submit" };
     let quantile = |f: f64| {
         costs
@@ -98,6 +102,30 @@ pub(super) fn measure(
         }
     })?;
     h.draw_flight_overlay_to_png(&dir.join(format!("{}-end.png", view.name)))
+}
+
+/// Writes what the frames of the scene were spent on, one line for each stage of each frame.
+fn save_spans(name: &str, h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    let spans = h
+        .rig
+        .maps_mut()
+        .map(|maps| maps.truth_mut().take_frame_spans())
+        .unwrap_or_default();
+    let mut table = String::from("frame,clock,stage,us\n");
+    for span in spans {
+        let clock = if span.on_gpu { "gpu" } else { "cpu" };
+        let us = span.duration.as_secs_f64() * 1e6;
+        writeln!(table, "{},{clock},{},{us:.1}", span.frame, span.name).map_err(|err| {
+            AppSimError::Screenshot {
+                detail: err.to_string(),
+            }
+        })?;
+    }
+    std::fs::write(dir.join(format!("{name}-stages.csv")), table).map_err(|err| {
+        AppSimError::Screenshot {
+            detail: err.to_string(),
+        }
+    })
 }
 
 fn save_samples(

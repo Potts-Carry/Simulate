@@ -52,7 +52,7 @@ pub(crate) use tile_json::resolve_or_strip_tile_json;
 pub use tile_json::{cache_tile_json, is_tile_json_cached, prefetch_tile_json};
 pub use truth::{
     AircraftInstance, CelestialDisc, CelestialEarthShadow, CelestialSkyInput, CelestialStar,
-    CelestialTwilight, TruthSceneConfig, TruthSceneFrame, TruthSceneMap, TruthSlotMask,
+    CelestialTwilight, SceneSpan, TruthSceneConfig, TruthSceneFrame, TruthSceneMap, TruthSlotMask,
 };
 
 /// Shared GPU, pipeline, decoded-asset, and async tile-worker context for all
