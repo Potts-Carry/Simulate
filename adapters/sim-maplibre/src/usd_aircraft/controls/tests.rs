@@ -337,8 +337,7 @@ fn four_engine_control_channels_and_prop_paths_resolve_independently() {
 }
 
 #[test]
-fn generic_motion_channel_tokens_and_matrices_resolve() {
-    use sim_core::AirframeArticulation;
+fn generic_motion_channel_tokens_resolve() {
     for (token, channel) in [
         ("tailplane", ControlChannel::Tailplane),
         ("gear_position_nose", ControlChannel::GearLegPosition(0)),
@@ -373,7 +372,11 @@ fn generic_motion_channel_tokens_and_matrices_resolve() {
     for unknown in ["gear_position_tail", "door_8", "tab_flap", "brake_2"] {
         assert_eq!(ControlChannel::from_token(unknown), None, "{unknown}");
     }
+}
 
+#[test]
+fn generic_motion_channel_matrices_resolve() {
+    use sim_core::AirframeArticulation;
     let state = AirframeArticulation {
         gear_leg_pos_norm: Some([0.25, 0.5, 1.0]),
         speed_brake_norm: 0.75,

@@ -88,9 +88,8 @@ def Xform "Craft"
     assert!(no_tab.abs_diff_eq(rest * tailplane * elevator, 1e-10));
 }
 
-#[test]
-fn flap_aileron_and_rudder_carrier_joints_turn_outside_surface_and_tab() {
-    let usda = r#"#usda 1.0
+fn surface_chains_usda() -> &'static str {
+    r#"#usda 1.0
 (
     defaultPrim = "Craft"
 )
@@ -146,9 +145,16 @@ def Xform "Craft"
         custom bool sim:control1:slides = false
     }
 }
-"#;
-    let asset =
-        UsdAircraftAsset::from_usd_bytes("surfaces.usda", usda.as_bytes().to_vec()).unwrap();
+"#
+}
+
+#[test]
+fn flap_aileron_and_rudder_carrier_joints_turn_outside_surface_and_tab() {
+    let asset = UsdAircraftAsset::from_usd_bytes(
+        "surfaces.usda",
+        surface_chains_usda().as_bytes().to_vec(),
+    )
+    .unwrap();
     let art = AirframeArticulation {
         flap_deg: 20.0,
         left_aileron_rad: 0.25,
@@ -184,9 +190,8 @@ def Xform "Craft"
     );
 }
 
-#[test]
-fn stowed_gear_legs_are_omitted_independently_of_common_gear_position() {
-    let usda = r#"#usda 1.0
+fn retracting_gear_usda() -> &'static str {
+    r#"#usda 1.0
 (
     defaultPrim = "Craft"
 )
@@ -226,8 +231,14 @@ def Xform "Craft"
         custom bool sim:control0:slides = false
     }
 }
-"#;
-    let asset = UsdAircraftAsset::from_usd_bytes("gear.usda", usda.as_bytes().to_vec()).unwrap();
+"#
+}
+
+#[test]
+fn stowed_gear_legs_are_omitted_independently_of_common_gear_position() {
+    let asset =
+        UsdAircraftAsset::from_usd_bytes("gear.usda", retracting_gear_usda().as_bytes().to_vec())
+            .unwrap();
     let shown = |art: &AirframeArticulation, suffix: &str| pose(&asset, art, suffix).is_some();
 
     let nose_stowed = AirframeArticulation {
