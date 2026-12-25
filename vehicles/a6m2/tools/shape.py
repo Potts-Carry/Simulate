@@ -28,7 +28,7 @@ AILERON_CHORD = (0.419, 0.203)  # TTT 8
 # The photo solve frame is pitched against the propeller axis: its tail cone sits 0.207 m high at 9.129 m aft.
 PITCH = 0.207 / 9.129
 # Slope and height: fitted to the wing edges and aileron corners in langley, gpn, sep2, sep4 and sep6 with the rib table's incidence
-# held, 5.0 px left over. The hinge corners there are mostly on the lower skin. The ONI front view gives 0.135 for the slope.
+# held, 5.6 px left over. The hinge corners there are mostly on the lower skin. The ONI front view gives 0.135 for the slope.
 DIHEDRAL = 0.1159
 WING_ROOT = (0.546, -0.400)  # x and z of the root leading edge
 THICKNESS = [(0.0, 0.1426), (2.475, 0.1421), (3.825, 0.1112), (4.875, 0.0902), (6.0, 0.0750)]  # rib table; tip ESTIMATE
