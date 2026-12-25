@@ -79,17 +79,18 @@ impl CockpitRig {
     /// window or on screens of the flight deck.
     pub(super) fn draw_installed(&mut self, queue: &wgpu::Queue, flight: &Flight) {
         let on_earth = flight.world().body() == BodyEllipsoid::WGS84;
-        let frame = PanelFrame {
-            device: &self.device,
-            queue,
-            window_px: self.surface_size,
-            insets: self.safe_area,
-            maps: self.maps.as_ref(),
-            on_earth,
-        };
-        let unseen = !self.shows_panels() && frame.cockpit_screens().is_empty();
+        let maps = self.maps.as_ref();
+        let screens = maps.filter(|_| on_earth).map(MapLibreRig::screen_places);
+        let screens = screens.unwrap_or_default();
+        let unseen = !self.shows_panels() && screens.is_empty();
         if flight.avionics().is_some() && unseen {
             return;
+        }
+        let mut frame = PanelFrame::new(&self.device, queue, self.surface_size)
+            .with_insets(self.safe_area)
+            .with_cockpit_screens(screens);
+        if let Some(maps) = maps {
+            frame = frame.with_maps(maps.runtime(), maps.offline_dem_zoom());
         }
         self.installed.draw(flight, &frame);
     }

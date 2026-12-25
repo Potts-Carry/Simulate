@@ -12,6 +12,7 @@ pub mod navlog;
 pub mod panel_sync;
 pub mod presets;
 pub mod tokens;
+pub mod typed_route;
 
 #[cfg(test)]
 mod tests;
@@ -20,7 +21,8 @@ pub use adhoc_builder::{AdHocBuilder, AdHocPickMode};
 pub use autoland::{EfbAutopilot, EfbAutopilotPhase};
 pub use navlog::{ActiveLegSummary, NavLogRow};
 pub use presets::EfbPresetId;
-pub use tokens::{ChipBadge, RouteToken, autocomplete_candidates, parse_single_token};
+pub use tokens::{ChipBadge, RouteToken, autocomplete_candidates};
+pub use typed_route::read_typed_route;
 
 use sim_maplibre::{FixId, FlightPlan, RouteProgress};
 use sim_scenery::{AirportRecord, LandingRunwayGeometry, builtin_airport_database};
@@ -310,11 +312,12 @@ impl EfbWorkspace {
         self.omni_focused && self.omni_query.pop().is_some()
     }
 
-    /// Commits space-separated tokens (or a `#v=2` link fragment) from `omni_query` into `tokens`.
-    pub fn submit_omni_tokens(&mut self, catalog: &HubCatalog) -> usize {
+    /// Commits the route text (or a `#v=2` link fragment) in `omni_query` into `tokens`, and tells
+    /// whether that changed the route. Words that name no point stay in `omni_query`.
+    pub fn submit_omni_tokens(&mut self, catalog: &HubCatalog) -> bool {
         let raw = self.omni_query.trim().to_owned();
         if raw.is_empty() {
-            return 0;
+            return false;
         }
         if (raw.starts_with("#v=2") || raw.starts_with("v=2&"))
             && let Ok(imported) =
@@ -328,33 +331,22 @@ impl EfbWorkspace {
             self.omni_query.clear();
             self.clamp_progress();
             self.status_banner = format!("IMPORTED {count} FIXES FROM #V=2 LINK");
-            return count;
+            return true;
         }
-        let mut parsed = Vec::new();
-        for part in raw.split_whitespace() {
-            let id = self.alloc_fix_id();
-            if let Some(tok) = parse_single_token(part, id, catalog) {
-                parsed.push(tok);
-            }
-        }
-        if parsed.is_empty() {
-            self.status_banner = format!("NO FIX OR AIRPORT MATCHING '{raw}'");
-            return 0;
+        let place = self
+            .selected_chip
+            .map_or(self.tokens.len(), |sel| sel.wrapping_add(1));
+        let typed = read_typed_route(&raw, &self.tokens, place, catalog, &mut self.next_fix_id);
+        self.omni_query = typed.open_text;
+        self.status_banner = typed.status.to_ascii_uppercase();
+        if typed.tokens == self.tokens {
+            return false;
         }
         self.push_undo();
-        let count = parsed.len();
-        let mut insert_idx = self.selected_chip.map_or(self.tokens.len(), |sel| {
-            sel.wrapping_add(1).min(self.tokens.len())
-        });
-        for tok in parsed {
-            self.tokens.insert(insert_idx, tok);
-            self.selected_chip = Some(insert_idx);
-            insert_idx = insert_idx.wrapping_add(1);
-        }
-        self.omni_query.clear();
+        self.tokens = typed.tokens;
+        self.selected_chip = typed.last_new.or(self.selected_chip);
         self.clamp_progress();
-        self.status_banner = format!("ADDED {count} ROUTE FIX(ES)");
-        count
+        true
     }
 
     /// Resolves the destination [`AirportRecord`] and [`LandingRunwayGeometry`] when the

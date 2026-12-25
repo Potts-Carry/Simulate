@@ -3,11 +3,11 @@
 mod following;
 mod listed;
 
-use flightdeck_map::flight_plan::{
+use crate::flight_plan::{
     FlightPlanWaypoint, RouteTextSource, RouteWord, UnreadRouteText, UnreadRouteWord, WaypointKind,
     read_route_words,
 };
-use flightdeck_map::navdata::search::{RoutePointSearch, parse_typed_coordinate};
+use crate::navdata::search::{RoutePointSearch, parse_typed_coordinate};
 
 use super::ends::{is_aerodrome_name, is_all_direct, without_time};
 use super::word_parts::{Instruction, WordParts};

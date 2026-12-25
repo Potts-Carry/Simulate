@@ -1,4 +1,4 @@
-//! Flight-plan route tokens, omni-search parsing, and proximity-ranked autocomplete.
+//! Flight-plan route tokens, the simulator's own places, and proximity-ranked autocomplete.
 //!
 //! Modelled after `Pilotage`'s modern chip-based route editor (`RouteChipCell` and
 //! `RouteEntryEditor`), adapted to portable Rust for both desktop and WebAssembly EFB views.
@@ -183,58 +183,38 @@ fn all_named_waypoints() -> impl Iterator<Item = (&'static str, f64, f64, &'stat
         .chain(EXTRA_WAYPOINTS.iter().copied())
 }
 
-/// Parses one space-delimited token (`EFHF/18`, `ZMRS/15`, `KREML`, `NAME:lat/lon`, or
-/// `lat,lon`) into a [`RouteToken`] with `id`.
+/// The aerodrome of the simulator with this code, if it has a position.
+pub(super) fn aerodrome<'a>(catalog: &'a HubCatalog, code: &str) -> Option<&'a AerodromeEntry> {
+    let mut aerodromes = catalog.aerodromes.iter();
+    aerodromes.find(|entry| entry.code.eq_ignore_ascii_case(code) && entry.lat_deg.is_some())
+}
+
+/// The built-in enroute point of this name, with its latitude and longitude in degrees.
+pub(super) fn named_waypoint(name: &str) -> Option<(&'static str, f64, f64)> {
+    all_named_waypoints()
+        .find(|(ident, ..)| ident.eq_ignore_ascii_case(name))
+        .map(|(ident, lat_deg, lon_deg, _)| (ident, lat_deg, lon_deg))
+}
+
+/// The place of the simulator that `name` stands for, as a chip with `id`: an aerodrome with or
+/// without a runway (`EFHF/18`, `ZMRS`), or a built-in enroute point (`KREML`).
+///
+/// Text that somebody types is read by [`super::typed_route::read_typed_route`].
 #[must_use]
-pub fn parse_single_token(raw: &str, id: FixId, catalog: &HubCatalog) -> Option<RouteToken> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some((ident, coords)) = trimmed.split_once(':')
-        && let Some([lat_deg, lon_deg]) = parse_lat_lon_pair(coords)
-    {
-        return Some(RouteToken {
-            id,
-            kind: RouteTokenKind::Waypoint {
-                ident: sanitize_ident(ident, "WPT"),
-            },
-            lat_deg,
-            lon_deg,
-            altitude_ft: None,
-            fly_over: false,
-            hold: None,
-        });
-    }
-    if let Some([lat_deg, lon_deg]) = parse_lat_lon_pair(trimmed) {
-        return Some(RouteToken {
-            id,
-            kind: RouteTokenKind::MapPin {
-                ident: format!("P{:02}", id.0 % 100),
-            },
-            lat_deg,
-            lon_deg,
-            altitude_ft: None,
-            fly_over: false,
-            hold: None,
-        });
-    }
-    let (code_part, rwy_part) = match trimmed.split_once('/') {
-        Some((c, r)) => (c.trim(), Some(r.trim().to_ascii_uppercase())),
-        None => (trimmed, None),
+pub fn known_place(name: &str, id: FixId, catalog: &HubCatalog) -> Option<RouteToken> {
+    let (code, runway) = match name.split_once('/') {
+        Some((code, runway)) => (code, Some(runway)),
+        None => (name, None),
     };
-    let upper = code_part.to_ascii_uppercase();
-    if let Some(entry) = catalog
-        .aerodromes
-        .iter()
-        .find(|a| a.code.eq_ignore_ascii_case(&upper) && a.lat_deg.is_some())
-    {
-        return token_from_aerodrome(entry, rwy_part.as_deref(), id);
+    if let Some(entry) = aerodrome(catalog, code) {
+        return token_from_aerodrome(entry, runway, id);
     }
-    let (_, lat_deg, lon_deg, _) = all_named_waypoints().find(|(w, ..)| *w == upper)?;
+    let (ident, lat_deg, lon_deg) = named_waypoint(code)?;
     Some(RouteToken {
         id,
-        kind: RouteTokenKind::Waypoint { ident: upper },
+        kind: RouteTokenKind::Waypoint {
+            ident: ident.to_owned(),
+        },
         lat_deg,
         lon_deg,
         altitude_ft: None,
@@ -243,7 +223,7 @@ pub fn parse_single_token(raw: &str, id: FixId, catalog: &HubCatalog) -> Option<
     })
 }
 
-fn token_from_aerodrome(
+pub(super) fn token_from_aerodrome(
     entry: &AerodromeEntry,
     requested_rwy: Option<&str>,
     id: FixId,
@@ -272,19 +252,6 @@ fn token_from_aerodrome(
         fly_over: false,
         hold: None,
     })
-}
-
-/// Parses `lat,lon` or `lat/lon` decimal degrees when valid.
-#[must_use]
-pub fn parse_lat_lon_pair(raw: &str) -> Option<[f64; 2]> {
-    let (a, b) = raw.split_once(',').or_else(|| raw.split_once('/'))?;
-    let lat: f64 = a.trim().parse().ok()?;
-    let lon: f64 = b.trim().parse().ok()?;
-    (lat.is_finite()
-        && lon.is_finite()
-        && (-90.0..=90.0).contains(&lat)
-        && (-180.0..=180.0).contains(&lon))
-    .then_some([lat, lon])
 }
 
 /// Ranked autocomplete suggestions for `query` near `near_deg`, up to `limit` items.

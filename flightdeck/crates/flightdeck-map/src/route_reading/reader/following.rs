@@ -1,9 +1,9 @@
 //! Follows the airways and the procedures that words name.
 
-use flightdeck_map::cifp::RouteProcedureRequest;
-use flightdeck_map::flight_plan::FlightPlanWaypoint;
-use flightdeck_map::great_circle_distance_m;
-use flightdeck_map::navdata::search::RoutePointSearch;
+use crate::cifp::RouteProcedureRequest;
+use crate::flight_plan::FlightPlanWaypoint;
+use crate::great_circle_distance_m;
+use crate::navdata::search::RoutePointSearch;
 
 use super::{Reader, Vectors, WordParts};
 

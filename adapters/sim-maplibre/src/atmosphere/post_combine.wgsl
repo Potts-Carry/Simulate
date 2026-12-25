@@ -331,16 +331,29 @@ fn surface_light(at: vec2<f32>, raw: vec3<f32>, dt: f32, ds: f32) -> vec3<f32> {
     if (has_clouds && ds > 1.2 * dt) {
         color = foreground_shadow(color, world_from_uv_depth(uv, ds));
     }
-    if (has_clouds && !is_near(uv, d_full)) {
+    let veil = cloud_share(surface_distance(uv, d_full));
+    if (has_clouds && veil > 0.0) {
         let clouds = bilateral_clouds(uv, d_full);
-        color = (color + storm_bolt(uv, d_full)) * clouds.a + clouds.rgb;
+        let seen = (color + storm_bolt(uv, d_full)) * clouds.a + clouds.rgb;
+        color = mix(color, seen, veil);
     }
     return color;
 }
 
-// The cockpit around the eye, which no cloud gets in front of.
-fn is_near(uv: vec2<f32>, depth: f32) -> bool {
-    return depth > 0.0 && length(world_from_uv_depth(uv, depth)) < 6.0;
+fn surface_distance(uv: vec2<f32>, depth: f32) -> f32 {
+    return select(1e9, length(world_from_uv_depth(uv, max(depth, 1e-9))), depth > 0.0);
+}
+
+// How much of the cloud in front of a surface to draw. The ray march leaves out anything
+// closer than 6 m, so bring the cloud in over the next few metres instead of at a line.
+fn cloud_share(distance: f32) -> f32 {
+    return smoothstep(6.0, 14.0, distance);
+}
+
+// How far a surface belongs to the cabin around the eye. From outside the aircraft none does,
+// however close its skin comes. From inside, the wing and the nose pass gradually to the outside.
+fn cabin_share(distance: f32, eye_in_cabin: f32) -> f32 {
+    return eye_in_cabin * (1.0 - smoothstep(4.0, 10.0, distance));
 }
 
 // Depth of the terrain and of the whole scene at a pixel. y is the share of the pixel that
@@ -418,7 +431,8 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     var color = outlined_light(in.clip.xy, raw, depth);
     // The ground at the eye's feet is outside too, however near it is.
     let airframe = ds > depth.terrain.x * 1.001 + 1e-6;
-    let inside = select(0.0, depth.scene.y, airframe && is_near(in.uv, ds));
+    let cabin = cabin_share(surface_distance(in.uv, ds), u_atmo.eye.z);
+    let inside = select(0.0, depth.scene.y * cabin, airframe);
 
     if (u_atmo.viewport_and_flags.w > 0.5) {
         let rd = normalize(world_from_uv_depth(in.uv, 0.0));

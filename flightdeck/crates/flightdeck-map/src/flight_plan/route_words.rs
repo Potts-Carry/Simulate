@@ -4,6 +4,7 @@
 //! digits in the text of a flight plan are a point on a radial, or a mistake. References written
 //! with spaces are kept in one piece in both, because `AL` in `B AL 180 020` is also a navaid.
 
+use icao_fpl::plan::WrittenCruise;
 use serde::Serialize;
 
 use crate::cifp::tokenize_route_tokens;
@@ -103,7 +104,7 @@ pub fn read_route_words(raw: &[String], source: RouteTextSource) -> Vec<RouteWor
         && let Some(place) = words
             .iter()
             .take(2)
-            .position(|word| is_speed_and_level(word))
+            .position(|word| WrittenCruise::parse(word).is_some())
     {
         words.remove(place);
     }
@@ -202,23 +203,6 @@ fn is_airway_name(word: &str) -> bool {
 fn waits_for_next_word(word: &str) -> bool {
     word.starts_with(|c: char| c.is_ascii_uppercase())
         && word.ends_with(|c: char| c.is_ascii_digit())
-}
-
-/// Whether a word is a cruising speed and level with nothing before them (`N0110A045`, `M082F350`).
-fn is_speed_and_level(word: &str) -> bool {
-    let is_group = |text: &str, letters: &[char], count: usize| {
-        text.strip_prefix(letters).is_some_and(|digits| {
-            digits.len() == count && digits.bytes().all(|b| b.is_ascii_digit())
-        })
-    };
-    let speed_len = if word.starts_with('M') { 4 } else { 5 };
-    word.split_at_checked(speed_len)
-        .is_some_and(|(speed, level)| {
-            (is_group(speed, &['N', 'K'], 4) || is_group(speed, &['M'], 3))
-                && (is_group(level, &['A', 'F'], 3)
-                    || is_group(level, &['S', 'M'], 4)
-                    || level == "VFR")
-        })
 }
 
 /// Whether a word is a grid reference, alone or with a speed, level or altitude beside it.

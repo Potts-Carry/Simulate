@@ -35,11 +35,6 @@ struct PlannedCruise: Codable, Equatable {
         plan.cruisingLevel = written.cruisingLevel
     }
 
-    private struct WrittenCruise: Codable {
-        let cruisingSpeed: CruisingSpeed
-        let cruisingLevel: CruisingLevel
-    }
-
     private struct Replanned: Encodable {
         let written: WrittenCruise
         let planned: PlannedCruise
