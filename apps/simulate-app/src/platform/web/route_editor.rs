@@ -8,7 +8,7 @@ use std::rc::Rc;
 use sim_link::SimulationLink;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{Document, Element, Event, HtmlInputElement};
+use web_sys::{Document, Element, HtmlInputElement};
 
 use super::progress_surface::{ProgressSurface, attribute};
 use super::section::append;
@@ -28,7 +28,6 @@ struct WebEditorState {
     tokens: Vec<RouteToken>,
     selected: Option<usize>,
     next_id: u32,
-    closures: Vec<Closure<dyn FnMut(Event)>>,
 }
 
 /// Mounts a collapsible `Route & Mission Editor (EFB)` drawer onto `surface`, pre-loaded
@@ -85,7 +84,6 @@ pub fn mount_route_editor(
         tokens,
         selected,
         next_id,
-        closures: Vec::new(),
     }));
 
     wire_omni_and_actions(&state, &omni_row, &actions_row);
@@ -176,7 +174,7 @@ fn add_btn(
     parent: &Element,
     label: &str,
     class: &str,
-    mut handler: impl FnMut(&mut WebEditorState) + 'static,
+    handler: impl FnMut(&mut WebEditorState) + 'static,
 ) {
     let doc = state.borrow().document.clone();
     let Some(btn) = append(&doc, parent, "button", class) else {
@@ -184,19 +182,27 @@ fn add_btn(
     };
     attribute(&btn, "type", Some("button"));
     btn.set_text_content(Some(label));
-    let weak = Rc::downgrade(state);
-    let cb = Closure::<dyn FnMut(Event)>::new(move |_ev: Event| {
-        if let Some(rc) = weak.upgrade() {
-            {
-                let mut guard = rc.borrow_mut();
-                handler(&mut guard);
-            }
-            refresh_chips(&rc);
-        }
-    });
-    btn.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
+    on_click(state, &btn, handler);
+}
+
+/// Runs `handler` when `button` is clicked, and shows the route that comes of it.
+///
+/// The page keeps the callback, and the callback keeps the editor. Nothing else does after the
+/// editor is mounted.
+fn on_click(
+    state: &Rc<RefCell<WebEditorState>>,
+    button: &Element,
+    mut handler: impl FnMut(&mut WebEditorState) + 'static,
+) {
+    let state = Rc::clone(state);
+    let callback = Closure::<dyn FnMut()>::new(move || {
+        handler(&mut state.borrow_mut());
+        refresh_chips(&state);
+    })
+    .into_js_value();
+    button
+        .add_event_listener_with_callback("click", callback.unchecked_ref())
         .ok();
-    state.borrow_mut().closures.push(cb);
 }
 
 fn refresh_chips(state: &Rc<RefCell<WebEditorState>>) {
@@ -239,16 +245,7 @@ fn refresh_chips(state: &Rc<RefCell<WebEditorState>>) {
         };
         attribute(&chip, "type", Some("button"));
         chip.set_text_content(Some(&label));
-        let weak = Rc::downgrade(state);
-        let cb = Closure::<dyn FnMut(Event)>::new(move |_ev: Event| {
-            if let Some(rc) = weak.upgrade() {
-                rc.borrow_mut().selected = Some(idx);
-                refresh_chips(&rc);
-            }
-        });
-        chip.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
-            .ok();
-        state.borrow_mut().closures.push(cb);
+        on_click(state, &chip, move |st| st.selected = Some(idx));
     }
 }
 
