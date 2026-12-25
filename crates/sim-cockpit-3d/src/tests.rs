@@ -9,6 +9,7 @@ use crate::{
     Cockpit3dError, CockpitScene, HitTarget, PointerEvent, PointerSession, PoseBuffer, Ray,
 };
 
+mod hands;
 mod picking;
 
 fn det(name: &str, springs_back: bool) -> Detent {
@@ -131,7 +132,7 @@ fn sample_manifest() -> &'static str {
     r#"{"schema_version":1,"controls":[
       {"id":"sw.guarded","prims":{"moving":["/Root/Sw/Bat"],"follow":["/Root/Sw/Tip"]},
        "touch":[{"prims":["/Root/Sw/Bat"],"centre":[0.0,1.0,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.01,0.01,0.01]}],
-       "motion":[{"type":"turn","origin":[0.0,1.0,0.0],"axis":[1,0,0],"travel":{"OFF":0.0,"ON":0.5}}],
+       "motion":[{"type":"turn","origin":[0.0,1.01,0.0],"axis":[1,0,0],"travel":{"OFF":0.0,"ON":0.5}}],
        "guard":{"kind":"cover","prims":["/Root/Sw/Cover"],
          "motion":{"type":"turn","origin":[0.0,1.0,0.02],"axis":[1,0,0],"travel":{"shut":0.0,"open":-1.5707963267948966}},
          "touch":{"prims":["/Root/Sw/Cover"],"centre":[0.0,0.99,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.015,0.005,0.015]}}},
@@ -149,7 +150,7 @@ fn sample_manifest() -> &'static str {
        "motion":[{"type":"turn","origin":[0.8,1.0,0.0],"axis":[0,1,0],"travel":{"least":0.0,"most":3.0}}]},
       {"id":"hdl.gear","prims":{"moving":["/Root/Gear/Handle"],"follow":[]},
        "touch":[{"prims":["/Root/Gear/Handle"],"centre":[1.0,1.0,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.02,0.02,0.03]}],
-       "motion":[{"type":"turn","origin":[1.0,1.0,0.0],"axis":[1,0,0],"travel":{"UP":-0.7,"DOWN":0.0}}],
+       "motion":[{"type":"turn","origin":[1.0,1.02,0.0],"axis":[1,0,0],"travel":{"UP":-0.7,"DOWN":0.0}}],
        "guard":{"kind":"pull","prims":["/Root/Gear/Handle"],
          "motion":{"type":"slide","origin":[1.0,1.0,0.0],"axis":[0,-1,0],"travel":{"latched":0.0,"pulled":0.02}},
          "touch":{"prims":["/Root/Gear/Handle"],"centre":[1.0,1.0,0.0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.02,0.02,0.03]}}},

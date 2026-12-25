@@ -1,0 +1,220 @@
+//! Pure step, detent-path, mark-catch, and hit-side calculations for pointer gestures.
+
+use glam::{DMat4, DVec3};
+use sim_aircraft_systems::{Control, ControlId, Travel};
+use sim_core::{ControlWork, CrewAction};
+
+use crate::geometry::{CockpitScene, MotionAxis, TravelMap};
+use crate::pick::PickDetail;
+use crate::pose::PoseBuffer;
+
+/// Fraction of a continuous range stepped per wheel notch.
+const WHEEL_RANGE_FRACTION: f64 = 1.0 / 20.0;
+
+pub(super) fn work_action(control: ControlId, work: ControlWork) -> CrewAction {
+    CrewAction::WorkControl {
+        panel_id: control.panel,
+        control_id: control.control,
+        work,
+    }
+}
+
+/// Every intermediate detent from `from` to `to`, one after the other.
+pub(super) fn way(from: u8, to: u8) -> Vec<ControlWork> {
+    if from < to {
+        (from..to)
+            .map(|place| ControlWork::ToDetent(place.saturating_add(1)))
+            .collect()
+    } else {
+        (to..from).rev().map(ControlWork::ToDetent).collect()
+    }
+}
+
+/// The detent a push on a button puts it to: the first that springs back, or else the next
+/// (wrapping around for latching multi-place buttons).
+pub(super) fn pushed(control: &Control, now: u8) -> u8 {
+    let Travel::Detents { places, .. } = &control.travel else {
+        return now;
+    };
+    let held = places.iter().position(|place| place.springs_back);
+    let next = usize::from(now).wrapping_add(1);
+    let to = held.unwrap_or(if next < places.len() { next } else { 0 });
+    u8::try_from(to).unwrap_or(now)
+}
+
+/// One wheel notch along a continuous range, stopping at any intermediate mark.
+pub(super) fn step_range(ctrl: &Control, now: f64, up: bool) -> Option<f64> {
+    let Travel::Range {
+        least, most, marks, ..
+    } = &ctrl.travel
+    else {
+        return None;
+    };
+    let step = (most - least) * WHEEL_RANGE_FRACTION;
+    let raw = if up { now + step } else { now - step }.clamp(*least, *most);
+    let to = if up {
+        marks
+            .iter()
+            .map(|m| m.at)
+            .filter(|&at| now < at && at < raw)
+            .fold(raw, f64::min)
+    } else {
+        marks
+            .iter()
+            .map(|m| m.at)
+            .filter(|&at| raw < at && at < now)
+            .fold(raw, f64::max)
+    };
+    (to != now).then_some(to)
+}
+
+/// Clamps `value` to the control range and snaps to any mark within its catch window.
+pub(super) fn catch_mark(ctrl: &Control, value: f64) -> f64 {
+    let Travel::Range {
+        least, most, marks, ..
+    } = &ctrl.travel
+    else {
+        return value;
+    };
+    let clamped = value.clamp(*least, *most);
+    marks
+        .iter()
+        .find(|m| (clamped - m.at).abs() <= m.catch)
+        .map_or(clamped, |m| m.at)
+}
+
+/// Steps one detent up or down without wrapping at either end.
+pub(super) fn step_detent_one(ctrl: &Control, now: u8, up: bool) -> Option<u8> {
+    let Travel::Detents { places, .. } = &ctrl.travel else {
+        return None;
+    };
+    let to = if up {
+        now.checked_add(1)
+    } else {
+        now.checked_sub(1)
+    };
+    to.filter(|&idx| usize::from(idx) < places.len())
+}
+
+/// Steps a discrete control by wheel notches, emitting every intermediate detent and
+/// stopping before any detent that springs back.
+pub(super) fn wheel_detent_way(ctrl: &Control, now: u8, steps: i32) -> Vec<ControlWork> {
+    let Travel::Detents { places, .. } = &ctrl.travel else {
+        return Vec::new();
+    };
+    if places.is_empty() || steps == 0 {
+        return Vec::new();
+    }
+    let dir: i32 = if steps > 0 { 1 } else { -1 };
+    let mut cur = i32::from(now);
+    let max_idx = i32::try_from(places.len().saturating_sub(1)).unwrap_or(0);
+    for _ in 0..steps.unsigned_abs() {
+        let next = cur + dir;
+        if next < 0 || next > max_idx {
+            break;
+        }
+        let is_momentary = usize::try_from(next)
+            .ok()
+            .and_then(|i| places.get(i))
+            .is_some_and(|p| p.springs_back);
+        if is_momentary {
+            break;
+        }
+        cur = next;
+    }
+    u8::try_from(cur).map_or_else(|_| Vec::new(), |target| way(now, target))
+}
+
+/// Derives whether a hit on a detent control lies on the side that moves toward the next
+/// detent (`Some(true)`), the previous detent (`Some(false)`), or at dead centre (`None`).
+pub(super) fn click_side_up(
+    scene: &CockpitScene,
+    detail: &PickDetail,
+    now_detent: u8,
+    poses: &PoseBuffer,
+) -> Option<bool> {
+    let ctrl = scene.controls.get(detail.ctrl_idx)?;
+    let touch = ctrl.touches.get(detail.touch_idx?)?;
+    let motion_slot = touch.motion_slot?;
+    let motion = scene.motions.get(motion_slot)?;
+    let TravelMap::Detents(values) = &motion.travel else {
+        return None;
+    };
+    let sign = travel_direction_sign(values, now_detent)?;
+    let parent_xf = poses
+        .control_parent_transforms
+        .get(detail.ctrl_idx)
+        .copied()
+        .unwrap_or(DMat4::IDENTITY);
+    let guard_local = poses
+        .guard_transforms
+        .get(detail.ctrl_idx)
+        .copied()
+        .unwrap_or(DMat4::IDENTITY);
+    let base_xf = poses
+        .motion_transforms
+        .get(motion_slot)
+        .copied()
+        .unwrap_or(parent_xf);
+    let world = if touch.shares_guard {
+        base_xf * guard_local
+    } else {
+        base_xf
+    };
+    let side = match motion.axis {
+        MotionAxis::Slide { axis, .. } => {
+            let p_local = world.inverse().transform_point3(detail.hit.point);
+            (p_local - touch.obb.centre).dot(axis * sign)
+        }
+        MotionAxis::Turn { origin, axis } => {
+            let tangent = axis.cross(touch.obb.centre - origin);
+            if tangent.length_squared() > 1e-10 {
+                let p_local = world.inverse().transform_point3(detail.hit.point);
+                (p_local - touch.obb.centre).dot(tangent * sign)
+            } else {
+                let panel_xf = if touch.shares_guard {
+                    parent_xf * guard_local
+                } else {
+                    parent_xf
+                };
+                let p_panel = panel_xf.inverse().transform_point3(detail.hit.point);
+                let ref_up = if axis.dot(DVec3::Z).abs() < 0.9 {
+                    DVec3::Z
+                } else {
+                    DVec3::Y
+                };
+                let twelve = (ref_up - axis * axis.dot(ref_up)).normalize_or_zero();
+                let v_up = (axis * sign).cross(twelve);
+                (p_panel - touch.obb.centre).dot(v_up)
+            }
+        }
+    };
+    if side > 1e-9 {
+        Some(true)
+    } else if side < -1e-9 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn travel_direction_sign(values: &[f64], now_detent: u8) -> Option<f64> {
+    if values.len() < 2 {
+        return None;
+    }
+    let i = usize::from(now_detent);
+    let dt = if i.wrapping_add(1) < values.len() {
+        values
+            .get(i.wrapping_add(1))
+            .zip(values.get(i))
+            .map(|(a, b)| a - b)
+    } else if i > 0 {
+        values
+            .get(i)
+            .zip(values.get(i.saturating_sub(1)))
+            .map(|(a, b)| a - b)
+    } else {
+        values.last().zip(values.first()).map(|(a, b)| a - b)
+    }?;
+    (dt.abs() > 1e-12).then_some(dt.signum())
+}

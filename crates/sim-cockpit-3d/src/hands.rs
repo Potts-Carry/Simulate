@@ -1,18 +1,23 @@
 //! Mapping pointer, drag, wheel, and cancel events onto [`CrewAction::WorkControl`].
 
-use sim_aircraft_systems::{Cockpit, Control, ControlId, GuardKind, Place, Positions, Travel};
+use sim_aircraft_systems::{Cockpit, Control, ControlKind, GuardKind, Place, Positions, Travel};
 use sim_core::{ControlWork, CrewAction};
 
 use crate::geometry::CockpitScene;
-use crate::pick::{HitTarget, Ray};
+use crate::pick::{HitTarget, PickDetail, Ray};
 use crate::pose::PoseBuffer;
+
+mod steps;
+
+use steps::{
+    catch_mark, click_side_up, pushed, step_detent_one, step_range, way, wheel_detent_way,
+    work_action,
+};
 
 /// Pixels of drag corresponding to a full range sweep or full detent span.
 const DRAG_FULL_SPAN_PX: f64 = 160.0;
 /// Pixels of drag per detent step on discrete controls.
 const DRAG_DETENT_PX: f64 = 28.0;
-/// Fraction of a continuous range stepped per wheel notch.
-const WHEEL_RANGE_FRACTION: f64 = 1.0 / 20.0;
 
 /// One pointer or wheel event delivered to a [`PointerSession`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -40,9 +45,9 @@ pub enum PointerEvent {
 
 #[derive(Debug, Clone, Copy)]
 struct ActiveHold {
-    control: ControlId,
-    target: HitTarget,
+    detail: PickDetail,
     spring_guard: bool,
+    button_press: bool,
     momentary_press: bool,
     start_guard_open: bool,
     drag_px: f64,
@@ -62,113 +67,92 @@ pub struct PointerSession {
     hold: Option<ActiveHold>,
 }
 
-fn work_action(control: ControlId, work: ControlWork) -> CrewAction {
-    CrewAction::WorkControl {
-        panel_id: control.panel,
-        control_id: control.control,
-        work,
-    }
+struct PressFlags {
+    spring_guard: bool,
+    button_press: bool,
+    momentary_press: bool,
+    last_detent: u8,
 }
 
-fn step_range(ctrl: &Control, now: f64, up: bool) -> Option<f64> {
-    let Travel::Range {
-        least, most, marks, ..
-    } = &ctrl.travel
-    else {
-        return None;
+fn classify_press(
+    ctrl: &Control,
+    scene: &CockpitScene,
+    detail: &PickDetail,
+    start_detent: u8,
+    poses: &PoseBuffer,
+    out: &mut Vec<CrewAction>,
+) -> PressFlags {
+    let mut flags = PressFlags {
+        spring_guard: false,
+        button_press: false,
+        momentary_press: false,
+        last_detent: start_detent,
     };
-    let step = (most - least) * WHEEL_RANGE_FRACTION;
-    let raw = if up { now + step } else { now - step }.clamp(*least, *most);
-    let to = if up {
-        marks
+    if detail.hit.target != HitTarget::Control {
+        return flags;
+    }
+    if let Some(guard) = &ctrl.guard
+        && guard.kind.springs_shut()
+    {
+        flags.spring_guard = true;
+        out.push(work_action(
+            detail.hit.control,
+            ControlWork::Guard { open: true },
+        ));
+    }
+    let Travel::Detents { places, .. } = &ctrl.travel else {
+        return flags;
+    };
+    if ctrl.kind == ControlKind::Button {
+        let det = pushed(ctrl, start_detent);
+        flags.button_press = true;
+        flags.momentary_press = places.get(usize::from(det)).is_some_and(|p| p.springs_back);
+        flags.last_detent = det;
+        out.push(work_action(detail.hit.control, ControlWork::ToDetent(det)));
+        return flags;
+    }
+    let momentary_target = if places.len() == 2 {
+        places
             .iter()
-            .map(|m| m.at)
-            .filter(|&at| now < at && at < raw)
-            .fold(raw, f64::min)
+            .position(|p| p.springs_back)
+            .and_then(|pos| u8::try_from(pos).ok())
     } else {
-        marks
-            .iter()
-            .map(|m| m.at)
-            .filter(|&at| raw < at && at < now)
-            .fold(raw, f64::max)
+        click_side_up(scene, detail, start_detent, poses)
+            .and_then(|up| step_detent_one(ctrl, start_detent, up))
+            .filter(|&next| {
+                places
+                    .get(usize::from(next))
+                    .is_some_and(|p| p.springs_back)
+            })
     };
-    (to != now).then_some(to)
-}
-
-fn next_click_value(ctrl: &Control, now: f64) -> Option<f64> {
-    let Travel::Range { least, marks, .. } = &ctrl.travel else {
-        return None;
-    };
-    if !marks.is_empty() {
-        let next = marks
-            .iter()
-            .map(|m| m.at)
-            .find(|&at| at > now + 1e-6)
-            .or_else(|| marks.first().map(|m| m.at))?;
-        return (next != now).then_some(next);
+    if let Some(det) = momentary_target {
+        flags.momentary_press = true;
+        flags.last_detent = det;
+        out.push(work_action(detail.hit.control, ControlWork::ToDetent(det)));
     }
-    step_range(ctrl, now, true).or_else(|| (now != *least).then_some(*least))
+    flags
 }
 
-fn catch_mark(ctrl: &Control, value: f64) -> f64 {
-    let Travel::Range {
-        least, most, marks, ..
-    } = &ctrl.travel
-    else {
-        return value;
-    };
-    let clamped = value.clamp(*least, *most);
-    marks
-        .iter()
-        .find(|m| (clamped - m.at).abs() <= m.catch)
-        .map_or(clamped, |m| m.at)
-}
-
-fn next_latching_detent(ctrl: &Control, now: u8) -> Option<u8> {
+fn detent_click_target(
+    ctrl: &Control,
+    scene: &CockpitScene,
+    detail: &PickDetail,
+    start_detent: u8,
+    poses: &PoseBuffer,
+) -> Option<u8> {
     let Travel::Detents { places, .. } = &ctrl.travel else {
         return None;
     };
-    let len = places.len();
-    if len <= 1 {
-        return None;
+    if ctrl.kind == ControlKind::Breaker && places.len() == 2 {
+        return Some(u8::from(start_detent == 0));
     }
-    for offset in 1..len {
-        let idx = usize::from(now).wrapping_add(offset) % len;
-        if let Some(d) = places.get(idx)
-            && !d.springs_back
-        {
-            return u8::try_from(idx).ok();
-        }
+    if let Some(up) = click_side_up(scene, detail, start_detent, poses) {
+        return step_detent_one(ctrl, start_detent, up);
+    }
+    if places.len() == 2 && !places.iter().any(|p| p.springs_back) {
+        return Some(u8::from(start_detent == 0));
     }
     None
-}
-
-fn wheel_detent(ctrl: &Control, now: u8, steps: i32) -> Option<u8> {
-    let Travel::Detents { places, .. } = &ctrl.travel else {
-        return None;
-    };
-    if places.is_empty() || steps == 0 {
-        return None;
-    }
-    let dir: i32 = if steps > 0 { 1 } else { -1 };
-    let mut cur = i32::from(now);
-    let max_idx = i32::try_from(places.len().saturating_sub(1)).unwrap_or(0);
-    for _ in 0..steps.unsigned_abs() {
-        let mut next = cur + dir;
-        while next >= 0 && next <= max_idx {
-            let is_momentary = usize::try_from(next)
-                .ok()
-                .and_then(|i| places.get(i))
-                .is_some_and(|p| p.springs_back);
-            if !is_momentary {
-                cur = next;
-                break;
-            }
-            next += dir;
-        }
-    }
-    let target = u8::try_from(cur).ok()?;
-    (target != now).then_some(target)
 }
 
 impl PointerSession {
@@ -185,7 +169,7 @@ impl PointerSession {
             return Vec::new();
         };
         if hold.momentary_press || hold.spring_guard {
-            vec![work_action(hold.control, ControlWork::Release)]
+            vec![work_action(hold.detail.hit.control, ControlWork::Release)]
         } else {
             Vec::new()
         }
@@ -204,7 +188,7 @@ impl PointerSession {
         match event {
             PointerEvent::Press { ray } => self.on_press(ray, cockpit, scene, positions, poses),
             PointerEvent::Drag { delta_px } => self.on_drag(delta_px, cockpit),
-            PointerEvent::Release => self.on_release(cockpit),
+            PointerEvent::Release => self.on_release(cockpit, scene, poses),
             PointerEvent::Wheel { ray, steps } => {
                 self.on_wheel(ray, steps, cockpit, scene, positions, poses)
             }
@@ -220,48 +204,32 @@ impl PointerSession {
         poses: &PoseBuffer,
     ) -> Vec<CrewAction> {
         let mut out = self.cancel();
-        let Some(hit) = scene.pick(ray, positions, poses) else {
+        let Some(detail) = scene.pick_detail(ray, positions, poses) else {
             return out;
         };
         let (Some(ctrl), Some(standing)) = (
-            cockpit.control(hit.control),
-            positions.standing(hit.control),
+            cockpit.control(detail.hit.control),
+            positions.standing(detail.hit.control),
         ) else {
             return out;
         };
-        let mut spring_guard = false;
-        let mut momentary_press = false;
-        if hit.target == HitTarget::Control {
-            if let Some(guard) = &ctrl.guard
-                && guard.kind.springs_shut()
-            {
-                spring_guard = true;
-                out.push(work_action(hit.control, ControlWork::Guard { open: true }));
-            } else if let Travel::Detents { places, .. } = &ctrl.travel
-                && places.len() == 2
-                && let Some(pos) = places.iter().position(|p| p.springs_back)
-                && let Ok(det) = u8::try_from(pos)
-            {
-                momentary_press = true;
-                out.push(work_action(hit.control, ControlWork::ToDetent(det)));
-            }
-        }
         let (start_detent, start_value) = match standing.at {
             Place::Detent(d) => (d, f64::from(d)),
             Place::At(v) => (0, v),
             Place::Fixed => (0, 0.0),
         };
+        let flags = classify_press(ctrl, scene, &detail, start_detent, poses, &mut out);
         self.hold = Some(ActiveHold {
-            control: hit.control,
-            target: hit.target,
-            spring_guard,
-            momentary_press,
+            detail,
+            spring_guard: flags.spring_guard,
+            button_press: flags.button_press,
+            momentary_press: flags.momentary_press,
             start_guard_open: standing.guard_open,
             drag_px: 0.0,
             dragged: false,
             start_value,
             start_detent,
-            last_detent: start_detent,
+            last_detent: flags.last_detent,
             last_value: start_value,
         });
         out
@@ -271,10 +239,11 @@ impl PointerSession {
         let Some(hold) = self.hold.as_mut() else {
             return Vec::new();
         };
-        if hold.target != HitTarget::Control || hold.momentary_press {
+        if hold.detail.hit.target != HitTarget::Control || hold.momentary_press || hold.button_press
+        {
             return Vec::new();
         }
-        let Some(ctrl) = cockpit.control(hold.control) else {
+        let Some(ctrl) = cockpit.control(hold.detail.hit.control) else {
             return Vec::new();
         };
         let [dx, dy] = delta_px;
@@ -292,7 +261,10 @@ impl PointerSession {
                 let snapped = catch_mark(ctrl, raw);
                 if (snapped - hold.last_value).abs() > 1e-9 {
                     hold.last_value = snapped;
-                    return vec![work_action(hold.control, ControlWork::To(snapped))];
+                    return vec![work_action(
+                        hold.detail.hit.control,
+                        ControlWork::To(snapped),
+                    )];
                 }
             }
             Travel::Detents { places, .. } => {
@@ -302,8 +274,12 @@ impl PointerSession {
                 if let Ok(det) = u8::try_from(target)
                     && det != hold.last_detent
                 {
+                    let from = hold.last_detent;
                     hold.last_detent = det;
-                    return vec![work_action(hold.control, ControlWork::ToDetent(det))];
+                    return way(from, det)
+                        .into_iter()
+                        .map(|w| work_action(hold.detail.hit.control, w))
+                        .collect();
                 }
             }
             Travel::Fixed => {}
@@ -311,19 +287,26 @@ impl PointerSession {
         Vec::new()
     }
 
-    fn on_release(&mut self, cockpit: &Cockpit) -> Vec<CrewAction> {
+    fn on_release(
+        &mut self,
+        cockpit: &Cockpit,
+        scene: &CockpitScene,
+        poses: &PoseBuffer,
+    ) -> Vec<CrewAction> {
         let Some(hold) = self.hold.take() else {
             return Vec::new();
         };
-        let Some(ctrl) = cockpit.control(hold.control) else {
+        let Some(ctrl) = cockpit.control(hold.detail.hit.control) else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if hold.momentary_press {
-            out.push(work_action(hold.control, ControlWork::Release));
+        if hold.button_press || hold.momentary_press {
+            if hold.momentary_press || hold.spring_guard {
+                out.push(work_action(hold.detail.hit.control, ControlWork::Release));
+            }
             return out;
         }
-        if hold.target == HitTarget::Guard {
+        if hold.detail.hit.target == HitTarget::Guard {
             if !hold.dragged
                 && let Some(guard) = &ctrl.guard
             {
@@ -332,36 +315,31 @@ impl PointerSession {
                     return out;
                 }
                 out.push(work_action(
-                    hold.control,
+                    hold.detail.hit.control,
                     ControlWork::Guard { open: next_open },
                 ));
             }
             return out;
         }
-        if !hold.dragged {
-            match &ctrl.travel {
-                Travel::Detents { .. } => {
-                    if let Some(next) = next_latching_detent(ctrl, hold.start_detent) {
-                        out.push(work_action(hold.control, ControlWork::ToDetent(next)));
-                    }
-                }
-                Travel::Range { .. } => {
-                    if let Some(next) = next_click_value(ctrl, hold.start_value) {
-                        out.push(work_action(hold.control, ControlWork::To(next)));
-                    }
-                }
-                Travel::Fixed => {}
+        let mut landed_detent = hold.last_detent;
+        if !hold.dragged
+            && let Some(next) =
+                detent_click_target(ctrl, scene, &hold.detail, hold.start_detent, poses)
+        {
+            landed_detent = next;
+            for work in way(hold.start_detent, next) {
+                out.push(work_action(hold.detail.hit.control, work));
             }
         }
         let landed_momentary = matches!(
             &ctrl.travel,
             Travel::Detents { places, .. }
                 if places
-                    .get(usize::from(hold.last_detent))
+                    .get(usize::from(landed_detent))
                     .is_some_and(|p| p.springs_back)
         );
         if hold.spring_guard || landed_momentary {
-            out.push(work_action(hold.control, ControlWork::Release));
+            out.push(work_action(hold.detail.hit.control, ControlWork::Release));
         }
         out
     }
@@ -401,22 +379,22 @@ impl PointerSession {
             return vec![work_action(hit.control, ControlWork::Guard { open })];
         }
         match (&ctrl.travel, standing.at) {
-            (Travel::Detents { .. }, Place::Detent(now)) => wheel_detent(ctrl, now, steps)
-                .map(|det| vec![work_action(hit.control, ControlWork::ToDetent(det))])
-                .unwrap_or_default(),
+            (Travel::Detents { .. }, Place::Detent(now)) => wheel_detent_way(ctrl, now, steps)
+                .into_iter()
+                .map(|w| work_action(hit.control, w))
+                .collect(),
             (Travel::Range { .. }, Place::At(now)) => {
                 let mut cur = now;
                 let up = steps > 0;
+                let mut out = Vec::new();
                 for _ in 0..steps.unsigned_abs() {
-                    if let Some(next) = step_range(ctrl, cur, up) {
-                        cur = next;
-                    }
+                    let Some(next) = step_range(ctrl, cur, up) else {
+                        break;
+                    };
+                    cur = next;
+                    out.push(work_action(hit.control, ControlWork::To(cur)));
                 }
-                if cur != now {
-                    vec![work_action(hit.control, ControlWork::To(cur))]
-                } else {
-                    Vec::new()
-                }
+                out
             }
             _ => Vec::new(),
         }

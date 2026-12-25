@@ -44,10 +44,20 @@ pub struct PickHit {
     pub point: DVec3,
 }
 
+/// Detailed pick outcome including internal scene indices for geometry-aware gestures.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PickDetail {
+    pub(crate) hit: PickHit,
+    pub(crate) ctrl_idx: usize,
+    pub(crate) touch_idx: Option<usize>,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Candidate {
     control: ControlId,
     target: HitTarget,
+    ctrl_idx: usize,
+    touch_idx: Option<usize>,
     t_enter: f64,
     t_exit: f64,
     volume: f64,
@@ -163,6 +173,15 @@ impl CockpitScene {
     /// ordering. Performs no heap allocations unless more than 64 boxes intersect one ray.
     #[must_use]
     pub fn pick(&self, ray: Ray, positions: &Positions, poses: &PoseBuffer) -> Option<PickHit> {
+        self.pick_detail(ray, positions, poses).map(|d| d.hit)
+    }
+
+    pub(crate) fn pick_detail(
+        &self,
+        ray: Ray,
+        positions: &Positions,
+        poses: &PoseBuffer,
+    ) -> Option<PickDetail> {
         if !ray.origin.is_finite() || !ray.direction.is_finite() {
             return None;
         }
@@ -189,6 +208,7 @@ impl CockpitScene {
                 .unwrap_or(DMat4::IDENTITY);
 
             if test_guard(
+                ctrl_idx,
                 ctrl,
                 standing.guard_open,
                 ray.origin,
@@ -199,6 +219,7 @@ impl CockpitScene {
                 continue;
             }
             test_touches(
+                ctrl_idx,
                 ctrl,
                 ray.origin,
                 dir,
@@ -209,17 +230,22 @@ impl CockpitScene {
             );
         }
 
-        hits.select_winner().map(|hit| PickHit {
-            control: hit.control,
-            target: hit.target,
-            distance_m: hit.t_enter,
-            point: ray.origin + dir * hit.t_enter,
+        hits.select_winner().map(|hit| PickDetail {
+            hit: PickHit {
+                control: hit.control,
+                target: hit.target,
+                distance_m: hit.t_enter,
+                point: ray.origin + dir * hit.t_enter,
+            },
+            ctrl_idx: hit.ctrl_idx,
+            touch_idx: hit.touch_idx,
         })
     }
 }
 
 /// Tests a control's guard touch box; returns `true` when a shut guard blocks the switch.
 fn test_guard(
+    ctrl_idx: usize,
     ctrl: &crate::geometry::CompiledControl,
     guard_open: bool,
     origin: DVec3,
@@ -237,6 +263,8 @@ fn test_guard(
         hits.push(Candidate {
             control: ctrl.id,
             target: HitTarget::Guard,
+            ctrl_idx,
+            touch_idx: None,
             t_enter,
             t_exit,
             volume: obb.volume,
@@ -245,7 +273,9 @@ fn test_guard(
     guard.blocks_when_shut && !guard_open
 }
 
+#[allow(clippy::too_many_arguments)]
 fn test_touches(
+    ctrl_idx: usize,
     ctrl: &crate::geometry::CompiledControl,
     origin: DVec3,
     dir: DVec3,
@@ -254,7 +284,7 @@ fn test_touches(
     poses: &PoseBuffer,
     hits: &mut HitCollector,
 ) {
-    for touch in &ctrl.touches {
+    for (touch_idx, touch) in ctrl.touches.iter().enumerate() {
         let base_xf = touch
             .motion_slot
             .and_then(|slot| poses.motion_transforms.get(slot).copied())
@@ -268,6 +298,8 @@ fn test_touches(
             hits.push(Candidate {
                 control: ctrl.id,
                 target: HitTarget::Control,
+                ctrl_idx,
+                touch_idx: Some(touch_idx),
                 t_enter,
                 t_exit,
                 volume: touch.obb.volume,
