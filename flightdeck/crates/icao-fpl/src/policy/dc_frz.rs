@@ -9,7 +9,7 @@ pub mod contacts;
 mod tests;
 
 use crate::error::{ValidationField, ValidationIssue};
-use crate::icao::{AerodromeLocation, RouteToken};
+use crate::icao::RouteToken;
 use crate::plan::IcaoFlightPlan;
 
 /// The zone is below this level.
@@ -117,14 +117,6 @@ pub fn dc_frz_advisories(plan: &IcaoFlightPlan, route: DcFrzRoute) -> Vec<Valida
 /// Whether `place` is an airport inside the zone.
 pub(crate) fn is_zone_airport(place: &str) -> bool {
     ZONE_AIRPORTS.contains(&place)
-}
-
-/// Whether `place` is the airport known as `code`, with or without the leading `K`.
-pub(crate) fn is_airport(place: Option<&AerodromeLocation>, code: &str) -> bool {
-    place.is_some_and(|place| {
-        let name = place.as_str();
-        name == code || name.strip_prefix('K') == Some(code)
-    })
 }
 
 fn route_names_airport(plan: &IcaoFlightPlan) -> bool {

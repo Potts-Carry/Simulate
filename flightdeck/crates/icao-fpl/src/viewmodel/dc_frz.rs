@@ -6,10 +6,10 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ValidationField, ValidationIssue, ValidationSeverity};
-use crate::icao::{CruisingLevel, FlightRules};
+use crate::icao::{AerodromeLocation, CruisingLevel, FlightRules};
 use crate::plan::dc_frz_call::DcFrzCall;
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
-use crate::policy::dc_frz::{contacts, is_airport};
+use crate::policy::dc_frz::contacts;
 use crate::policy::{DcFrzRoute, DcFrzUse};
 
 /// What the page shows about the DC FRZ, in words that are ready to show.
@@ -287,6 +287,14 @@ fn checklist(plan: &IcaoFlightPlan) -> Vec<String> {
             .to_owned(),
     );
     lines
+}
+
+/// Whether `place` is the airport known as `code`, with or without the leading `K`.
+fn is_airport(place: Option<&AerodromeLocation>, code: &str) -> bool {
+    place.is_some_and(|place| {
+        let name = place.as_str();
+        name == code || name.strip_prefix('K') == Some(code)
+    })
 }
 
 /// Everything but unreserved characters is escaped, so that text from the plan cannot add a
