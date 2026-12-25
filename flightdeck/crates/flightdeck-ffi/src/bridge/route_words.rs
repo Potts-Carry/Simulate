@@ -3,12 +3,12 @@
 use core::ffi::c_char;
 
 use flightdeck_core::FlightDeckSession;
-use flightdeck_core::route_reading::RouteReadRequest;
 use flightdeck_map::flight_plan::{
     RouteTextSource, UnreadRouteText, describe_unresolved_words, edit_route_field,
     read_route_words, route_field_text, split_route_words,
 };
 use flightdeck_map::navdata::search::describe_missing_station;
+use flightdeck_map::route_reading::RouteReadRequest;
 
 use super::FlightDeckByteBuffer;
 use super::cifp::FlightDeckCifpDb;
