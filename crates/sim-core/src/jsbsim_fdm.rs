@@ -350,10 +350,16 @@ impl JsbsimFdmBlock {
         for (node, value) in commands {
             self.fdm.write_node(node, value).map_err(fdm_error)?;
         }
+        let selector_held = self
+            .nodes
+            .system
+            .engine_selector()
+            .is_some_and(|node| self.wiring.is_held(&self.latest.wired, node));
         self.nodes.system.write_step(
             &mut self.fdm,
             eff_throttle,
             self.latest.system,
+            selector_held,
             self.period.as_seconds(),
         )?;
         self.wiring.write_held(&mut self.fdm, &self.latest.wired)
