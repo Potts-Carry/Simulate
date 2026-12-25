@@ -1,6 +1,6 @@
 """Solve cameras and airframe landmarks together from design/photo_landmarks.json; writes design/photo_solution.json.
 
-Scale comes from the sourced lengths named in the file. Tail span and the held-back photograph are reported, not fitted.
+Scale comes from the sourced lengths named in the file. The held-back photograph is reported, not fitted.
 Run: uv run --no-project --python 3.12 --with numpy --with scipy python -I solve_photos.py
 """
 import json

@@ -11,6 +11,7 @@ from shape import ORIGIN_S
 FOOT = 0.3048
 # Sources that contradict each other: the row still prints FAIL, with the reason, but does not fail the run.
 CONFLICTS = {
+    "wing area m2, maker": "the maker's 16.40 m2 against RAE's 174 sq ft; RAE's chords and span give the drawn wing, and what the maker counts is not stated",
     "rudder area m2": "RAE's 7.31 sq ft against the outline in two side photographs; whether RAE counts the horn is not stated",
 }
 
@@ -65,12 +66,12 @@ def dimensions(parts):
 
     area = 2 * sum(chord(x) for x in steps) * wing.HALF_SPAN / 4000
     blades = [math.hypot(p[0], p[2]) for part in parts if part.role == "propeller_blades" for p in part.v]
-    wheels = [sum(p[0] for p in named[f"Gear/{w}Wheel"].v) / len(named[f"Gear/{w}Wheel"].v) for w in ("Right", "Left")]
+    wheels = [min(named[f"Gear/{w}Wheel"].v, key=lambda p: p[2])[0] for w in ("Right", "Left")]  # where the tyre meets the ground
     tail = [p for p in parts if p.name in ("Tail/RightElevator", "Tail/LeftElevator")]
     low = [p for p in tail_rows(named["Tail/Fin"]) if p[0] < 0.66]
     fin_in_hull = sum(b[0] - a[0] for a, b in zip(low, low[1:])) * low[0][1]
     return [
-        ("span", size[0], 9.90, 0.01), ("length", size[1], 8.76, 0.01), ("wing area m2", area, 174 * FOOT**2, 0.20),
+        ("span", size[0], 9.90, 0.01), ("length", size[1], 8.76, 0.01), ("wing area m2, RAE", area, 174 * FOOT**2, 0.20), ("wing area m2, maker", area, 16.40, 0.20),
         ("propeller diameter", 2 * max(blades), 3.10, 0.01), ("track", wheels[0] - wheels[1], 2.0, 0.06),
         ("rudder area m2", movable(named["Tail/Rudder"], (2, 1), ORIGIN_S - 8.10 + 0.004), 0.58 * 12.61 * FOOT**2, 0.03),
         ("fin and rudder m2", movable(named["Tail/Rudder"], (2, 1)) + movable(named["Tail/Fin"], (2, 1)) - fin_in_hull, 12.61 * FOOT**2, 0.10),

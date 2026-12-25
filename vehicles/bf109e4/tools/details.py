@@ -8,7 +8,8 @@ RADIUS = 1.55  # manual: VDM 9-11081E, 3.10 m
 BLADE = [(0.150, 0.125, 1.0), (0.185, 0.130, 0.85), (0.22, 0.160, 0.55), (0.28, 0.205, 0.33), (0.36, 0.236, 0.23), (0.46, 0.255, 0.160), (0.56, 0.260, 0.125), (0.68, 0.247, 0.100), (0.78, 0.222, 0.085),
          (0.87, 0.183, 0.075), (0.935, 0.137, 0.070), (0.975, 0.086, 0.068), (0.994, 0.038, 0.066), (1.0, 0.008, 0.065)]
 PITCH = 2.35  # metres at the drawn setting, ASSUMED: about 25 deg at three quarters of the radius
-AXLE, PIVOT = (0.985, 1.980, -1.400), (0.545, 2.20, -0.445)  # PHOTO HUBO less the hub, and front_gear with port_front_quarter
+AXLE, PIVOT = (0.953, 1.955, -1.390), (0.606, 2.165, -0.445)  # PHOTO front_gear: leg axis and tyre outline on the planes s = 2.2 to 1.98
+CAMBER, TOE = math.radians(4.9), math.radians(-7.5)  # PHOTO front_gear: the wheel leans outward below; the cover's front edge stands outboard
 DISC = 0.315  # radius of the leg cover's wheel disc, PHOTO low_front
 TYRE, TAIL_TYRE = (0.325, 0.075), (0.145, 0.055)  # manual 650 x 150 and 290 x 110
 TAIL_AXLE = (0.0, 7.75, -0.030)  # PHOTO TW
@@ -77,12 +78,13 @@ def exhausts():
 
 
 def intake():
-    """Supercharger intake on the port side only, with a slanted grille face. PHOTO port_front_quarter and flight."""
+    """Supercharger intake on the port side only, with a slanted grille face. PHOTO: the grille's four corners
+    and the tail end meet within 20 mm in port_front_quarter, dg200_flight and manston."""
     part = Part("Fuselage/Intake", "cabin_exterior", "Cowl")
-    top, low, rows = 0.236, 0.082, []
+    top, low, rows = 0.236, 0.072, []
     for t in [i / 12 for i in range(13)]:
-        inner_s, outer_s = 1.700 + (2.20 - 1.70) * t, 1.860 + (2.20 - 1.860) * t
-        reach = 0.118 * (1 - t**2.2) + 0.002
+        inner_s, outer_s = 1.744 + (2.225 - 1.744) * t, 1.865 + (2.225 - 1.865) * t
+        reach = 0.140 * (1 - t**2.2) + 0.002
         ring = []
         shrink = 0.028 * t
         for dz, share in ((0.0, 0.0), (0.0, 0.5), (0.0, 0.92), (0.06, 1.0), (0.5, 1.0), (0.94, 1.0), (1.0, 0.92), (1.0, 0.5), (1.0, 0.0)):
@@ -124,11 +126,11 @@ def gear():
         at = lambda p: (side * p[0], ORIGIN_S - p[1], p[2])
         leg = Part(f"Gear/{word}Leg", "wing_hardware", "Gear")
         top, axle = at(PIVOT), at(AXLE)
-        knee = (axle[0] - side * 0.120, axle[1] - 0.040, axle[2] + 0.045)
+        knee = (axle[0] - side * 0.098, axle[1] + 0.010, axle[2] + 0.030)
         mix = lambda t: tuple(a + (b - a) * t for a, b in zip(top, knee))
         leg.tube([mix(0.0), mix(0.62), mix(0.63), mix(1.0)], [0.050, 0.050, 0.042, 0.042], 20)
         leg.tube([mix(0.97), axle], [0.030, 0.026], 16)
-        out += [leg, *wheel(f"Gear/{word}Wheel", "wheel", axle, TYRE, unit((side * 1.0, 0.0, -0.05)))]
+        out += [leg, *wheel(f"Gear/{word}Wheel", "wheel", axle, TYRE, (side * math.cos(CAMBER), 0.0, math.sin(CAMBER)))]
         cover = Part(f"Gear/{word}Cover", "wing_hardware", "SkinLower")
         # the plate lies on the inner side of the leg, with a disc over the wheel cut on a slant: PHOTO low_front, front_gear, port_front_quarter
         down, fore = unit(tuple(b - a for a, b in zip(top, knee))), (0.0, 1.0, 0.0)
@@ -136,18 +138,19 @@ def gear():
         inner = inner if inner[0] * side < 0 else tuple(-c for c in inner)
         fore = unit(cross(inner, down))
         fore = fore if fore[1] > 0 else tuple(-c for c in fore)
+        fore, inner = (tuple(p * math.cos(TOE) + q * math.sin(TOE) * sign for p, q in zip(a, b)) for a, b, sign in ((fore, inner, 1), (inner, fore, -1)))
         away = sub(axle, top)
         deep, ahead = sum(p * q for p, q in zip(away, down)), sum(p * q for p, q in zip(away, fore))
-        middle = ahead + 0.055  # the disc sits a little ahead of the axle
+        middle = ahead + 0.040  # the disc sits a little ahead of the axle
         cut = lambda w: deep + 0.07 - 0.15 * (w - ahead)
         # the outline as distance down the leg and distance forward of it
-        outline = [(0.10, 0.140), (0.10, -0.095), (0.32, -0.058)]
+        outline = [(0.10, 0.100), (0.10, -0.140), (0.32, -0.105)]
         for i in range(45):  # from the neck round the back, along the cut and up the front
             a = math.radians(107 + 324 * i / 44)
             w, d = middle + DISC * math.cos(a), deep - DISC * math.sin(a)
             outline.append((min(d, cut(w)), w))
-        outline.append((0.35, 0.115))
-        rows = [[tuple(top[k] + down[k] * d + fore[k] * w + inner[k] * lift for k in range(3)) for d, w in outline + outline[:1]] for lift in (0.050, 0.058)]
+        outline.append((0.35, 0.070))
+        rows = [[tuple(top[k] + down[k] * d + fore[k] * w + inner[k] * (0.095 - 0.053 * d + lift) for k in range(3)) for d, w in outline + outline[:1]] for lift in (0.0, 0.008)]  # nearer the leg below: PHOTO front_gear
         cover.solid(rows, side > 0)
         out.append(cover)
     fork = Part("Gear/TailFork", "wing_hardware", "Gear")
@@ -161,7 +164,7 @@ def fittings():
     mast = Part("Fuselage/Mast", "cabin_exterior", "Skin")
     rows = []
     for t in (0.0, 0.12, 0.5, 1.0):  # PHOTO MASTB, MASTT
-        s, z = 4.165 - 0.026 * t, 0.835 + (1.384 - 0.835) * t
+        s, z = 4.175 - 0.014 * t, 0.835 + (1.384 - 0.835) * t
         half = 0.052 - 0.036 * min(1.0, t * 1.0) - (0.004 if t > 0.1 else 0)
         rows.append([(0.35 * half * math.sin(a), ORIGIN_S - s + half * math.cos(a), z) for a in (2 * math.pi * (i % 16) / 16 for i in range(17))])
     mast.solid(rows, True)
@@ -171,14 +174,14 @@ def fittings():
     foot = point(x, 0.16, -1, -1)
     y = ORIGIN_S - lead(x)
     pitot.tube([(foot[0], foot[1], foot[2] + 0.01), (foot[0], foot[1] + 0.02, foot[2] - 0.05), (foot[0], y - 0.02, foot[2] - 0.055), (foot[0], y + 0.466, foot[2] - 0.055)], [0.011, 0.011, 0.010, 0.007], 10)
-    bump = Part("Fuselage/CowlHump", "cabin_exterior", "Cowl")  # PHOTO: hump ahead of the cowl joint
+    bump = Part("Fuselage/CowlHump", "cabin_exterior", "Cowl")  # PHOTO: hump ahead of the cowl joint, 0.08 m to starboard in four photographs
     from shape import CREST
     rows = []
     for i in range(9):
         t = i / 8
-        s, high = 1.585 + 0.25 * t, 0.055 * math.sin(math.pi * t) ** 0.7 if 0 < t < 1 else 0.0
+        s, high = 1.62 + 0.25 * t, 0.055 * math.sin(math.pi * t) ** 0.7 if 0 < t < 1 else 0.0
         z = pchip(CREST, s) - 0.012
-        rows.append([(0.085 * math.sin(a) * (0.35 + 0.65 * math.sin(math.pi * min(max(t, 0.05), 0.95))), ORIGIN_S - s, z + (high + 0.006) * max(math.cos(a), -0.2)) for a in (2 * math.pi * (k % 16) / 16 for k in range(17))])
+        rows.append([(0.080 + 0.085 * math.sin(a) * (0.35 + 0.65 * math.sin(math.pi * min(max(t, 0.05), 0.95))), ORIGIN_S - s, z + (high + 0.006) * max(math.cos(a), -0.2)) for a in (2 * math.pi * (k % 16) / 16 for k in range(17))])
     bump.solid(rows)
     return [mast, pitot, bump]
 

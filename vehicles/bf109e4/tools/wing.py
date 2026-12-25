@@ -11,12 +11,12 @@ INCIDENCE = math.radians(1.70)  # manual 1 deg 42 min; no twist is stated
 DIHEDRAL = math.tan(math.radians(5.75))  # RAE table; PHOTO GUN and TIPF agree within 0.01 m
 ROOT_Z = -0.340  # leading edge at rib 1: PHOTO GUN and FIG5
 CAMBER = 0.023  # fitted to the three lower-surface heights of rib 1, within 4 mm
-FLAP, AILERON = (ROOT_X - 0.03, 3.149), (3.155, 4.862)  # RAE: 1.92 ft, 10.35 ft and Fig 10; the end just inside the rear corner of the tip is PHOTO dg200_snow
+FLAP, AILERON = (ROOT_X - 0.03, 3.149), (3.155, 4.842)  # RAE: 1.92 ft, 10.35 ft and Fig 10; the end just inside the rear corner of the tip is PHOTO dg200_snow
 SLAT = (2.46, 4.735)  # RAE: 0.462 of the half span, ending at the tip joint
 SLAT_CHORD = [(2.46, 0.221), (4.735, 0.127)]  # RAE Fig 6
 FLAP_CHORD = [(1.0, 0.395), (2.95, 0.275)]  # aft of the upper shroud: RAE Fig 7, hinge station
 AILERON_CHORD = [(3.155, 0.277), (4.86, 0.196)]  # aft of the upper shroud: RAE Fig 10
-TIP = [(0.0, 4.79), (0.02, 4.822), (0.06, 4.852), (0.14, 4.882), (0.30, 4.915), (0.50, 4.940), (0.72, 4.950), (0.85, 4.942), (0.94, 4.918), (1.0, 4.876)]  # manual span; the nearly straight edge is PHOTO manston, dg200_above
+TIP = [(0.0, 4.79), (0.02, 4.822), (0.06, 4.852), (0.14, 4.882), (0.30, 4.915), (0.50, 4.940), (0.70, 4.950), (0.84, 4.936), (0.94, 4.895), (1.0, 4.852)]  # manual span; the nearly straight edge is PHOTO manston, dg200_above
 RADIATOR = (0.705, 1.217, 2.965, 0.118)  # inner, outer, inlet station, depth below the skin: PHOTO RADI, RADO; RAE Fig 7
 
 

@@ -44,7 +44,7 @@
      "baubeschreibung"
     ]
    },
-   "note": "the maker's reference area, for its own coefficients"
+   "note": "the maker's reference area, for its own coefficients; the drawn wing has 16.12 m2 and stands 0.28 m2 below it, a conflict between the sources"
   },
   "wing_area_measured": {
    "value": 174,
@@ -165,7 +165,7 @@
      "from": [
       "rm2361"
      ],
-     "method": "1 deg at the quarter chord with the chords above; the levelling plan scales to 0.074"
+     "method": "1 deg at the quarter chord with the chords above; the levelling plan scales to 0.072, RAE Fig 1 to 0.081"
     }
    }
   },
@@ -355,7 +355,7 @@
   },
   "joints": {
    "value": {
-    "cowl": 1.84,
+    "cowl": 1.88,
     "firewall_cover": 2.26,
     "gun_cowl": 2.72
    },
@@ -380,7 +380,7 @@
    "unit": "m",
    "basis": {
     "fitted": {
-     "to": "port_front_quarter and dg200_flight"
+     "to": "port_front_quarter, dg200_flight and manston: five corners meet within 20 mm"
     }
    },
    "note": "port side only"
@@ -444,7 +444,7 @@
      "method": "scaled from the levelling plan; RAE Fig 1 gives 3.055 m"
     }
    },
-   "note": "the photographs solve to 3.22 +-0.06 m; open"
+   "note": "settled on the drawings. Left free, the photographs solve to 3.22 +-0.06 m; held at 3.045 m the fit costs 3 % more, front_gear agrees within its own error once the camera stands 0.4 m farther away, and only dg200_flight keeps 0.1 m. Free lens distortion does not explain it"
   },
   "tailplane_section": {
    "value": 0.085,
@@ -520,7 +520,7 @@
      "ersatzteil"
     ]
    },
-   "note": "the museum aircraft's tyres measure about 5 % smaller"
+   "note": "kept on the parts list; tyres in the photographs measure 5 to 10 % smaller"
   },
   "tail_tyre": {
    "value": [
@@ -539,10 +539,10 @@
    "unit": "m",
    "basis": {
     "fitted": {
-     "to": "photo_solution HUBO, front_gear, port_front_quarter"
+     "to": "front_gear leg axis, tyre and cover outlines on their planes; stbd_side for the stations"
     }
    },
-   "note": "strut length as the museum aircraft stands, on supports"
+   "note": "legs lean 15.3 deg and wheels 4.9 deg in the front view; the struts stand extended, as the museum aircraft is on supports"
   },
   "strut_travel": {
    "value": 224,

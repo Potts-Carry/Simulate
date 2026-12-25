@@ -83,9 +83,10 @@ def main():
             "scale": [{"from": "SPIN", "to": "RUDAFT", "metres": 8.76, "sigma": 0.02, "source": "baubeschreibung, overall length"},
                       {"from": "RGL_R", "to": "RHORN", "metres": 4.33, "sigma": 0.03, "source": "manual levelling plan, scaled by its own 4101 mm between levelling points"},
                       {"from": "RHORN", "to": "RUDAFT", "metres": 0.646, "sigma": 0.02, "source": "derived: rudder area 0.58 x 12.61 sq ft and the outline of RAE Fig 11"},
-                      {"from": "TIPR_R", "to": "TIPR_L", "axis": 0, "metres": 9.80, "sigma": 0.05, "source": "manual: span 9.90 m, less a tip edge that stands about 0.05 m outside its corners in manston and dg200_above"}],
+                      {"from": "TIPR_R", "to": "TIPR_L", "axis": 0, "metres": 9.80, "sigma": 0.05, "source": "manual: span 9.90 m, less a tip edge that stands about 0.05 m outside its corners in manston and dg200_above"},
+                      {"from": "HTIP_R", "to": "HTIP_L", "axis": 0, "metres": 3.045, "sigma": 0.02, "source": "manual levelling plan 3.04 m and RAE Fig 1 3.055 m; without it the photographs solve to 3.22 +-0.06 m"}],
             # Each photograph sees one side, so a fore-and-aft shear of the wing is hidden in the camera; the measured sweep settles it.
-            "sweep": {"from": "GUN_R", "to": "TIPF_R", "aft_per_metre_out": 0.073, "sigma": 0.02, "source": "derived: RAE quarter-chord sweep 1 deg and chords 7.03 and 3.42 ft; the levelling plan scales to 0.074"},
+            "sweep": {"from": "GUN_R", "to": "TIPF_R", "aft_per_metre_out": 0.073, "sigma": 0.005, "source": "derived: RAE quarter-chord sweep 1 deg and chords 7.03 and 3.42 ft; the levelling plan scales to 0.072 and RAE Fig 1 to 0.081. The photographs alone do not fix it: 0.04 to 0.073 changes the summed square residual by 6 % and the held-back photograph not at all"},
             "datum": FIG5, "points": {n: {"kind": "centreline" if p[0] == "c" else "pair", "start": list(p[1:])} for n, p in POINTS.items()},
             "photos": [photo(k, r, False) for k, r in P.items()] + [photo(k, r, True) for k, r in HELD.items()]}
     text = json.dumps(data, indent=1)

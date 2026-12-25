@@ -226,7 +226,7 @@ def hull_x(s, z):
     return 0.0
 
 
-COWL_JOINT, GUN_COWL_REAR, FIREWALL = 1.84, 2.72, 2.26  # PHOTO FPRU, FPWS; the joint from manston and stbd_side
+COWL_JOINT, GUN_COWL_REAR, FIREWALL = 1.88, 2.72, 2.26  # PHOTO FPRU, FPWS; the joint from manston and stbd_side
 COOLER = [(1.08, 0.236, -0.450, -0.532), (1.15, 0.242, -0.440, -0.570), (1.3, 0.250, -0.440, -0.588), (1.5, 0.250, -0.440, -0.582), (1.7, 0.240, -0.440, -0.558),
           (1.84, 0.215, -0.440, -0.530), (1.98, 0.19, -0.44, -0.487)]  # s, half width, top, bottom: PHOTO front_gear and manston, FIG5
 
