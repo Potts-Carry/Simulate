@@ -39,7 +39,7 @@ fn package(
         })
         .collect();
     let manifest = json!({
-        "schema_version": 1,
+        "schema_version": 3,
         "id": id,
         "name": id,
         "version": "1.0.0",
