@@ -190,24 +190,28 @@ fn assert_only_failed(
     let st_ok = r.static_thrust.ok_or("missing static_thrust")?.passed;
     assert_eq!(st_ok, !matches!(failed, Regime::StaticThrust));
     assert!(r.stalls.iter().all(|x| x.passed));
-    assert!(r.climbs[0].passed);
-    assert_eq!(r.climbs[1].passed, !matches!(failed, Regime::OeiClimb));
-    assert_eq!(r.cruises[0].passed, !matches!(failed, Regime::CruiseFuel));
+    assert!(r.climbs.first().ok_or("missing climb 0")?.passed);
+    assert_eq!(
+        r.climbs.get(1).ok_or("missing climb 1")?.passed,
+        !matches!(failed, Regime::OeiClimb)
+    );
+    let c0 = r.cruises.first().ok_or("missing cruise 0")?;
+    assert_eq!(c0.passed, !matches!(failed, Regime::CruiseFuel));
     if matches!(failed, Regime::CruiseFuel) {
-        assert!(r.cruises[0].residual_ktas.abs() <= ktas_tol);
-        assert!(
-            r.cruises[0]
-                .residual_pph
-                .ok_or("missing residual_pph")?
-                .abs()
-                > pph_tol
-        );
+        assert!(c0.residual_ktas.abs() <= ktas_tol);
+        assert!(c0.residual_pph.ok_or("missing residual_pph")?.abs() > pph_tol);
     }
-    assert!(r.cruises[1].passed);
+    assert!(r.cruises.get(1).ok_or("missing cruise 1")?.passed);
     assert!(r.takeoffs.iter().all(|x| x.passed));
-    assert_eq!(r.landings[0].passed, !matches!(failed, Regime::Landing));
-    assert_eq!(r.descents[0].passed, !matches!(failed, Regime::Descent));
-    assert!(r.descents[1].passed);
+    assert_eq!(
+        r.landings.first().ok_or("missing landing 0")?.passed,
+        !matches!(failed, Regime::Landing)
+    );
+    assert_eq!(
+        r.descents.first().ok_or("missing descent 0")?.passed,
+        !matches!(failed, Regime::Descent)
+    );
+    assert!(r.descents.get(1).ok_or("missing descent 1")?.passed);
     Ok(())
 }
 
@@ -231,7 +235,10 @@ fn assert_each_jet_regime_fails_alone(
     )?;
 
     let mut bad = base.clone();
-    bad.climb_points[1].target_gradient_pct = Some(15.0);
+    bad.climb_points
+        .get_mut(1)
+        .ok_or("missing climb 1")?
+        .target_gradient_pct = Some(15.0);
     assert_only_failed(
         &evaluate_package_against(package, &bad)?,
         Regime::OeiClimb,
@@ -240,7 +247,10 @@ fn assert_each_jet_regime_fails_alone(
     )?;
 
     let mut bad = base.clone();
-    bad.landing_points[0].target_total_ft = 100.0;
+    bad.landing_points
+        .first_mut()
+        .ok_or("missing landing 0")?
+        .target_total_ft = 100.0;
     assert_only_failed(
         &evaluate_package_against(package, &bad)?,
         Regime::Landing,
@@ -249,7 +259,10 @@ fn assert_each_jet_regime_fails_alone(
     )?;
 
     let mut bad = base.clone();
-    bad.descent_points[0].target_fpm = 5000.0;
+    bad.descent_points
+        .first_mut()
+        .ok_or("missing descent 0")?
+        .target_fpm = 5000.0;
     assert_only_failed(
         &evaluate_package_against(package, &bad)?,
         Regime::Descent,
@@ -258,7 +271,10 @@ fn assert_each_jet_regime_fails_alone(
     )?;
 
     let mut bad = base;
-    bad.cruise_points[0].target_pph = Some(2000.0);
+    bad.cruise_points
+        .first_mut()
+        .ok_or("missing cruise 0")?
+        .target_pph = Some(2000.0);
     assert_only_failed(
         &evaluate_package_against(package, &bad)?,
         Regime::CruiseFuel,
