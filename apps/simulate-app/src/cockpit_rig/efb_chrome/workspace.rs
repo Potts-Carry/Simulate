@@ -2,9 +2,11 @@
 //! Presets dock laid onto [`super::EfbChrome`].
 
 mod adhoc_presets;
+mod glance_pill;
 
 use sim_maplibre::EfbDisplayMode;
 
+use super::status_footer::{DockFoot, dock_foot};
 use super::{EfbButton, EfbButtonTone, EfbChrome, EfbLabel, EfbPanel};
 use crate::efb_plan::{ChipBadge, EfbPlanAction, EfbTab, EfbWorkspace, autocomplete_candidates};
 use crate::esc_menu::catalog::HubCatalog;
@@ -13,6 +15,18 @@ use crate::map_rig::EfbCommand;
 use crate::world_surface::WorldSurfaceHandle;
 
 const DOCK_W: f32 = 308.0;
+/// The route tab's entry field with the gap under it.
+const ROUTE_ENTRY_H: f32 = 28.0;
+/// Places the route tab lists under its entry field at most.
+const SUGGESTIONS: usize = 4;
+/// Height of the listed places with the gap under them.
+const SUGGESTIONS_H: f32 = SUGGESTIONS as f32 * 22.0 + 2.0;
+/// Height of the route tab's three rows of actions.
+const ROUTE_ACTIONS_H: f32 = 74.0;
+/// Highest place of those rows in the route tab, which keeps room for chips above them.
+const ROUTE_ACTIONS_MIN_Y: f32 = 96.0;
+/// Middle of the nav log's totals line under the tab's top.
+const NAVLOG_TOTAL_Y: f32 = 330.0;
 
 impl EfbChrome {
     /// Enriches `self` with the cockpit [`EfbWorkspace`]: a compact active-leg glance pill
@@ -53,7 +67,7 @@ impl EfbChrome {
         }
         match self.mode {
             EfbDisplayMode::CompactCorner => {
-                let [mx, my, mw, _] = self.map;
+                let [mx, my, _, _] = self.map;
                 let ap_on = ws.autopilot.is_engaged();
                 self.buttons.push(EfbButton {
                     command: EfbCommand::Plan(EfbPlanAction::ToggleAutopilot),
@@ -71,32 +85,29 @@ impl EfbChrome {
                         EfbButtonTone::Standard
                     },
                 });
-                let pill_text = ws.glance_pill_text(own_deg, ground_speed_kt).or_else(|| {
-                    (ws.status_banner.starts_with("PANEL ROUTE")
-                        || ws.status_banner.starts_with("EFB PANEL CONNECTED"))
-                    .then(|| ws.status_banner.clone())
-                });
-                if let Some(glance) = pill_text {
-                    let pill_h = 18.0;
-                    self.panels.push(EfbPanel {
-                        rect: [mx, my + 28.0, mw, pill_h],
-                        fill: Palette::PANEL,
-                        edge: None,
-                    });
-                    self.labels.push(EfbLabel {
-                        at: [mx + 5.0, my + 28.0 + pill_h * 0.5],
-                        size: 7.8,
-                        color: Palette::READOUT,
-                        text: glance,
-                        max_chars: 42,
-                    });
-                }
+                glance_pill::attach_glance_pill(self, ws, own_deg, ground_speed_kt);
             }
             EfbDisplayMode::ExpandedEfb => {
                 attach_expanded_dock(self, ws, own_deg, ground_speed_kt, catalog, surface);
             }
         }
     }
+}
+
+/// Height the open tab draws in, design units: the status under it leaves it this much.
+fn tab_height(ws: &EfbWorkspace) -> f32 {
+    match ws.tab {
+        EfbTab::Route if lists_suggestions(ws) => ROUTE_ENTRY_H + SUGGESTIONS_H + ROUTE_ACTIONS_H,
+        EfbTab::Route => ROUTE_ACTIONS_MIN_Y + ROUTE_ACTIONS_H,
+        EfbTab::NavLog => NAVLOG_TOTAL_Y + 6.0,
+        EfbTab::AdHocRwy => adhoc_presets::ADHOC_H,
+        EfbTab::Presets => adhoc_presets::PRESETS_H,
+    }
+}
+
+/// Whether the route tab lists places under its entry field.
+fn lists_suggestions(ws: &EfbWorkspace) -> bool {
+    ws.omni_focused || !ws.omni_query.is_empty()
 }
 
 fn attach_expanded_dock(
@@ -133,7 +144,8 @@ fn attach_expanded_dock(
     });
     layout_dock_header_and_tabs(chrome, ws, own_deg, gs_kt, [dx, top_y]);
 
-    let body = [dx + 8.0, top_y + 81.0, DOCK_W - 16.0, total_h - 106.0];
+    let dock = [dx, top_y, DOCK_W, total_h];
+    let DockFoot { body, labels } = dock_foot(&ws.status_banner, dock, tab_height(ws));
     match ws.tab {
         EfbTab::Route => layout_route_tab(chrome, ws, own_deg, catalog, body),
         EfbTab::NavLog => layout_navlog_tab(chrome, ws, gs_kt, body),
@@ -141,13 +153,7 @@ fn attach_expanded_dock(
         EfbTab::Presets => adhoc_presets::layout_presets_tab(chrome, body),
     }
 
-    chrome.labels.push(EfbLabel {
-        at: [dx + 8.0, top_y + total_h - 13.0],
-        size: 7.6,
-        color: Palette::VALUE,
-        text: ws.status_banner.clone(),
-        max_chars: 46,
-    });
+    chrome.labels.extend(labels);
 }
 
 fn layout_dock_header_and_tabs(
@@ -254,9 +260,9 @@ fn layout_route_tab(
         tone: EfbButtonTone::Emerald,
     });
 
-    let mut y = by + 28.0;
-    if ws.omni_focused || !ws.omni_query.is_empty() {
-        let items = autocomplete_candidates(&ws.omni_query, Some(own_deg), catalog, 4);
+    let mut y = by + ROUTE_ENTRY_H;
+    if lists_suggestions(ws) {
+        let items = autocomplete_candidates(&ws.omni_query, Some(own_deg), catalog, SUGGESTIONS);
         for (i, item) in items.iter().enumerate() {
             chrome.buttons.push(EfbButton {
                 command: EfbCommand::Plan(EfbPlanAction::PickSuggestion(i)),
@@ -283,7 +289,7 @@ fn layout_route_chips_and_actions(
     [bx, by, bw, bh]: [f32; 4],
     chips_y: f32,
 ) {
-    let act_y = by + (bh - 74.0).max(96.0);
+    let act_y = by + (bh - ROUTE_ACTIONS_H).max(ROUTE_ACTIONS_MIN_Y);
     let avail_h = (act_y - 4.0 - chips_y).max(0.0);
     let chip_cols = 3usize;
     let max_rows = (((avail_h + 3.0) / 24.0).floor() as usize).min(5);
@@ -445,7 +451,7 @@ fn layout_navlog_tab(
     if let Some(last) = rows.last() {
         let tot_min = (rows.iter().map(|r| r.ete_s).sum::<f64>() / 60.0).round() as u32;
         chrome.labels.push(EfbLabel {
-            at: [bx + 4.0, by + 330.0],
+            at: [bx + 4.0, by + NAVLOG_TOTAL_Y],
             size: 8.8,
             color: Palette::READOUT,
             text: format!(
