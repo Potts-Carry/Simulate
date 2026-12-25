@@ -145,13 +145,25 @@ impl Bench {
     ///
     /// Returns why it could not begin, or that there is no such airport.
     pub fn stand_at(&mut self, code: &str) -> Result<(), BenchError> {
+        self.spawn_at(code, SpawnMode::Threshold)
+    }
+
+    /// Starts cold and dark at the airport ramp, using the normal flight setup.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it could not begin, or that there is no such airport.
+    pub fn park_at(&mut self, code: &str) -> Result<(), BenchError> {
+        self.spawn_at(code, SpawnMode::Ramp)
+    }
+
+    fn spawn_at(&mut self, code: &str, start: SpawnMode) -> Result<(), BenchError> {
         let airports = sim_scenery::builtin_airport_database();
         let Some((_, airport)) = airports.by_code(code) else {
             return Err(BenchError::NoAirport {
                 code: code.to_owned(),
             });
         };
-        let start = SpawnMode::Threshold;
         Ok(self.flight.spawn_at_airport_record(airport, 0, start)?)
     }
 
@@ -207,6 +219,16 @@ impl Bench {
     #[must_use]
     pub fn vehicle_state(&self) -> VehicleState {
         self.flight.vehicle_state()
+    }
+
+    /// Height above the terrain under the displayed vehicle, in metres, where known.
+    #[must_use]
+    pub fn clearance_m(&self) -> Option<f64> {
+        let state = self.flight.display_vehicle_state();
+        let height = sim_geo::ecef_to_geodetic(state.position_ecef).height_m;
+        self.flight
+            .display_ground_height_m()
+            .map(|ground| height - ground)
     }
 
     /// The avionics installed in the aircraft.
