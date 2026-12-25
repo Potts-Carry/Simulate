@@ -48,5 +48,5 @@ def build(side):
             floor = wing_top(max(inner, 0.30), s) - depth
         ring = curve + [(out - 0.004, low - depth), (inner, floor), (inner, z)]
         rows.append([(side * a, y, b) for a, b in ring + ring[:1]])
-    part.solid(rows, side < 0, lambda i, j: "SkinLower" if 12 <= j <= 14 else None)
+    part.solid(rows, side < 0, lambda i, j: "SkinLower" if 12 <= j <= 14 and stations[i] < 4.3 else None)
     return part

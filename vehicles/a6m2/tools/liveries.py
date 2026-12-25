@@ -49,33 +49,40 @@ def hull_point(side, lift):
         top, bottom, half = shape.lerp(shape.TOP, f), shape.lerp(shape.BOTTOM, f), shape.lerp(shape.WIDTH, f) * shape.LENGTH
         t = (z - (top + bottom) / 2) / ((top - bottom) / 2)
         out = math.sqrt(max(0.0, 1 - t * t))
-        return (side * (half * out + lift * max(out, 0.3)), shape.ORIGIN_S - s, z + lift * t)
+        normal = (out / half, t / ((top - bottom) / 2))  # of the elliptical section
+        rise = lift / math.hypot(*normal)
+        return (side * (half * out + rise * normal[0]), shape.ORIGIN_S - s, z + rise * normal[1])
 
     return place
 
 
-def patch(name, material, place, radius, star):
-    """A disc or five-pointed star laid on the skin."""
-    part, rings, spokes = shape.Part(name, "cabin_exterior", material), 14, 80
-
-    def reach(a):
-        if not star:
-            return radius
-        turn = (a + math.pi / 5) % (2 * math.pi / 5) - math.pi / 5  # nearest point of the star at zero
-        inner = radius * 0.381966
-        p, q = (radius, 0.0), (inner * math.cos(math.pi / 5), inner * math.sin(math.pi / 5))
-        t = abs(turn)
-        return (p[0] * q[1] - p[1] * q[0]) / ((q[1] - p[1]) * math.cos(t) - (q[0] - p[0]) * math.sin(t))
-
+def disc(name, material, place, radius, rings):
+    """A disc laid on the skin."""
+    part, spokes = shape.Part(name, "cabin_exterior", material), 80
     grid = []
     for i in range(rings + 1):
-        row = []
-        for j in range(spokes + 1):
-            a = 2 * math.pi * (j % spokes) / spokes
-            r = reach(a) * i / rings
-            row.append(place(r * math.sin(a), r * math.cos(a)))
-        grid.append(row)
+        r = radius * math.sin(math.pi / 2 * i / rings)  # closer toward the rim, where the hull curls over
+        turns = [2 * math.pi * (j % spokes) / spokes for j in range(spokes + 1)]
+        grid.append([place(r * math.sin(a), r * math.cos(a)) for a in turns])
     part.grid(grid)
+    return part
+
+
+def star(name, material, place, radius, steps):
+    """A five-pointed star laid on the skin: ten triangles in even small steps, so that its long arms follow the curve."""
+    part = shape.Part(name, "cabin_exterior", material)
+    corner = [((radius if k % 2 == 0 else radius * 0.381966), math.pi * k / 5) for k in range(10)]
+    corner = [(r * math.sin(a), r * math.cos(a)) for r, a in corner]
+    for p, q in zip(corner, corner[1:] + corner[:1]):
+        at = lambda i, j: place(p[0] * (i - j) / steps + q[0] * j / steps, p[1] * (i - j) / steps + q[1] * j / steps)
+        first = len(part.v)
+        part.v += [at(i, j) for i in range(steps + 1) for j in range(i + 1)]
+        spot = lambda i, j: first + i * (i + 1) // 2 + j
+        for i in range(steps):
+            for j in range(i + 1):
+                part.t.append((spot(i, j), spot(i + 1, j), spot(i + 1, j + 1)))
+                if j < i:
+                    part.t.append((spot(i, j), spot(i + 1, j + 1), spot(i, j + 1)))
     return part
 
 
@@ -85,9 +92,10 @@ def marks(us_marking):
     spots = [(f"Wing{w}{'Right' if s > 0 else 'Left'}", wing_point, (s, w == "Lower"), WING_MARK[2]) for s in (1, -1) for w in ("Upper", "Lower")]
     spots += [(f"Hull{'Right' if s > 0 else 'Left'}", hull_point, (s,), HULL_MARK[2]) for s in (1, -1)]
     for name, build, args, radius in spots:
-        out.append(patch(f"Markings/{name}Disc", "MarkNavy" if us_marking else "MarkRed", build(*args, 0.004), radius, False))
+        fine = 36 if name.startswith("Hull") else 14
+        out.append(disc(f"Markings/{name}Disc", "MarkNavy" if us_marking else "MarkRed", build(*args, 0.004), radius, fine))
         if us_marking:
-            out.append(patch(f"Markings/{name}Star", "MarkWhite", build(*args, 0.008), radius, True))
+            out.append(star(f"Markings/{name}Star", "MarkWhite", build(*args, 0.008), radius, fine))
     return out
 
 

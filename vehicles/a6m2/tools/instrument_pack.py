@@ -18,6 +18,9 @@ FACE = PANEL["scale"]["face_share_of_case"]
 PSI = 14.2233  # one kgf per square centimetre in psi
 NEEDLE = {"natural_frequency_rad_s": 12.0, "damping_ratio": 0.7}  # ASSUMED, as in the shared packs
 
+# A dial without a legend of its own gets the simulator's English words and units, so each has a dot that the needle's hub hides.
+BLANK = [{"text": ".", "at": [0.0, 0.0], "size": 0.05}]
+
 
 def measured(name):
     """Scale angles read from a photograph: dial value to degrees clockwise from twelve o'clock."""
@@ -44,12 +47,12 @@ def numerals(values, text=str, convert=lambda v: v):
 
 def dial(reference, graduations, numbers, case, **more):
     """The printed face."""
-    return {"reference_deg": reference, "face_diameter_m": round(case * FACE, 5), "graduations": graduations, "numerals": numbers, "luminous": True, **more}
+    return {"reference_deg": reference, "face_diameter_m": round(case * FACE, 5), "graduations": graduations, "numerals": numbers, "luminous": True, "legends": BLANK, **more}
 
 
 def instrument(key, name, case, source, kind, face=None, markings=(), pointers=()):
     """One instrument of the pack."""
-    out = {"id": key, "name": name, "bezel": {"Custom": {"diameter_m": case}}, "source": source, "needle": NEEDLE, "kind": kind}
+    out = {"id": key, "name": name, "bezel": {"Custom": {"diameter_m": case}}, "source": source, "needle": NEEDLE, "kind": kind, "lettering": {"numerals": {"face": "us-ms33558"}}}
     if markings:
         out["markings"] = list(markings)
     if face:

@@ -7,7 +7,7 @@
   "instrument_pack": {
     "id": "ijn-1941-fighter",
     "version": "0.1.0",
-    "manifest_sha256": "94dd7dd7c029a34018cc0f5137710e91d1d6ef9cb59e4cb8bd13a81ba0126249"
+    "manifest_sha256": "f26f0c26d859eaf264b36ab9b2750a9a1ade8d6f08ac1fb39713c02c7e7788b8"
   },
   "assets": {
     "Liveries/catalog.json": {
@@ -47,16 +47,16 @@
       "size_bytes": 4073
     },
     "usd/a6m2_airframe.usda": {
-      "sha256": "ccec9506d396d68b2859850e8e3c785b20204b7bf9a60aaa2794b5fe4f45fa7b",
-      "size_bytes": 9532671
+      "sha256": "19fa1bbe695a309bf551c40dc11a531012e965afb2b4bd0f5de6e1e9dde2a54c",
+      "size_bytes": 9537649
     },
     "usd/a6m2_captured.usda": {
-      "sha256": "4f15e782d520d6f94abcd52aedc7b1676cfeb58eebc2b68ac7f4994238438c7c",
-      "size_bytes": 577529
+      "sha256": "1ba887bbf650dd9e6a82057056707b27e5bb0cb4a49b2ef42c3b5997ac089e99",
+      "size_bytes": 906522
     },
     "usd/a6m2_us_test.usda": {
-      "sha256": "b75737566a0e90ae37be84f98077b82610a47fe5f3925d9213e39d7832ba940d",
-      "size_bytes": 1158610
+      "sha256": "51b2a2942edeef0ddc08561bfbef83abe300201d17dd5216ff9badfb406dcf10",
+      "size_bytes": 2475275
     },
     "views/cameras.json": {
       "sha256": "8b874e47e8c309283091399084c3aaa891f2051bf9dfaf484828c54873271859",

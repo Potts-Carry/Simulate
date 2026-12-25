@@ -24,6 +24,8 @@ Hole positions, their residuals and the measured scale angles are in `vehicles/a
 | `magnetic_compass` | Liquid compass | Seen in c/n 4593; [photograph][salvage] | Drawn with the simulator's standard face, not the Japanese one |
 | `clock` | Aircraft clock | A6M5a panel; [photograph][panel] | Drawn with the simulator's standard face, not the Japanese one |
 
+The Japanese words on the dials are not reproduced. Numbers use the MS33558 typeface as a stand-in.
+
 Five more dials of the panel carry gauges whose quantity is not established. They stay blank and unnamed.
 
 [asi]: https://airandspace.si.edu/collection-objects/indicator-airspeed-japanese-navy-model-3/nasm_A19601008000

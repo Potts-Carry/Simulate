@@ -298,7 +298,7 @@
  ],
  "loader_changes_needed": [
   "optional: the loader stops drawing wheels once a leg is stowed (usd_aircraft/gear.rs, gear_part_stowed). The stowed tail tyre stands about 3 cm below the hull here and so disappears in flight",
-  "Mottled paint: the loader bakes occlusion with 32 rays per vertex, turned at random for each vertex, which shows as blocks on a densely meshed skin. More rays, smoothing, or an occlusion table that a package may ship would cure it; the paint itself carries no pattern"
+  "Mottled paint in the hangar preview only: hangar_preview/scene.rs passes shutter_blur_rad as params[2] for every part, and the shared shader reads that slot as the pitch of a paint grain. usd_pass/draw_block.rs passes the shutter value for the propeller disc alone and the part's grain pitch otherwise; the preview needs the same choice. This aircraft asks for no grain, weathering or relief"
  ],
  "exterior_estimates": [
   "propeller blade chord and twist",

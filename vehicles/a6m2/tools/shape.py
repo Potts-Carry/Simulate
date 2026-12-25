@@ -44,13 +44,16 @@ def lerp(table, x):
     return table[-1][1]
 
 
+DECK = 0.175  # the hull proper starts here; ahead of it the outline steps over the cowling and its flaps
+
+
 def outline(column, skip):
     """One side-view edge in metres with the named spans bridged by straight lines, eased aft of the engine."""
     rows = [(r[0], r[column] * LENGTH) for r in SIDE if r[0] > COWL_LIP + 0.012 and not any(a < r[0] < b for a, b in skip)]
     out = []
     for f, z in rows:  # the drawing was read to about 5 mm, which would show as ripples
-        near = [(math.exp(-(((g - f) / 0.015) ** 2)), h) for g, h in rows if abs(g - f) < 0.04]
-        out.append((f, z if f < 0.21 else sum(w * h for w, h in near) / sum(w for w, _ in near)))
+        near = [(math.exp(-(((g - f) / 0.015) ** 2)), h) for g, h in rows if abs(g - f) < 0.04 and g >= DECK]
+        out.append((f, z if f < DECK else sum(w * h for w, h in near) / sum(w for w, _ in near)))
     return out
 
 

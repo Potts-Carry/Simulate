@@ -84,6 +84,11 @@
           ]
         }
       },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
       "dial": {
         "reference_deg": 208.4,
         "face_diameter_m": 0.0688,
@@ -131,7 +136,17 @@
             "text": "16"
           }
         ],
-        "luminous": true
+        "luminous": true,
+        "legends": [
+          {
+            "text": ".",
+            "at": [
+              0.0,
+              0.0
+            ],
+            "size": 0.05
+          }
+        ]
       }
     },
     {
@@ -165,6 +180,11 @@
             }
           ],
           "leak_tau_s": 4.0
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
         }
       },
       "dial": {
@@ -202,7 +222,17 @@
             "text": "10"
           }
         ],
-        "luminous": true
+        "luminous": true,
+        "legends": [
+          {
+            "text": ".",
+            "at": [
+              0.0,
+              0.0
+            ],
+            "size": 0.05
+          }
+        ]
       }
     },
     {
@@ -236,6 +266,11 @@
             }
           ],
           "line_tau_s": 0.2
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
         }
       },
       "markings": [
@@ -352,6 +387,11 @@
           "drag_cup_tau_s": 0.3
         }
       },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
       "dial": {
         "reference_deg": 180,
         "face_diameter_m": 0.0688,
@@ -387,7 +427,17 @@
             "text": "20"
           }
         ],
-        "luminous": true
+        "luminous": true,
+        "legends": [
+          {
+            "text": ".",
+            "at": [
+              0.0,
+              0.0
+            ],
+            "size": 0.05
+          }
+        ]
       }
     },
     {
@@ -423,6 +473,11 @@
           "line_tau_s": 0.2
         }
       },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
       "dial": {
         "reference_deg": 0,
         "face_diameter_m": 0.05074,
@@ -455,11 +510,6 @@
           }
         ],
         "luminous": true,
-        "ring_centre": [
-          -0.21,
-          0.04
-        ],
-        "ring_radius": 0.71,
         "legends": [
           {
             "text": "1",
@@ -501,7 +551,12 @@
             ],
             "size": 0.13
           }
-        ]
+        ],
+        "ring_centre": [
+          -0.21,
+          0.04
+        ],
+        "ring_radius": 0.71
       }
     },
     {
@@ -561,6 +616,11 @@
           "bulb_tau_s": 4.0
         }
       },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      },
       "dial": {
         "reference_deg": 0,
         "face_diameter_m": 0.05074,
@@ -600,7 +660,17 @@
             "text": "110"
           }
         ],
-        "luminous": true
+        "luminous": true,
+        "legends": [
+          {
+            "text": ".",
+            "at": [
+              0.0,
+              0.0
+            ],
+            "size": 0.05
+          }
+        ]
       }
     },
     {
@@ -619,6 +689,11 @@
       "kind": {
         "Direct": {
           "instrument": "GyroHorizon"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
         }
       }
     },
@@ -639,6 +714,11 @@
         "Direct": {
           "instrument": "TurnAndBank"
         }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -658,6 +738,11 @@
         "Direct": {
           "instrument": "MagneticCompass"
         }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -676,6 +761,11 @@
       "kind": {
         "Direct": {
           "instrument": "Clock"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
         }
       }
     }
