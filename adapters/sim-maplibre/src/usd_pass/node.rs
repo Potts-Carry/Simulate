@@ -24,6 +24,13 @@ fn active_slot(world: &World) -> Option<(&UsdPassGpu, &SlotGpu)> {
     Some((gpu, aircraft))
 }
 
+/// Whether the opaque aircraft pass draws into the executing slot. That pass
+/// resolves the samples again, and no pass before it samples the resolved
+/// picture after the sky, so earlier ones need not resolve theirs.
+pub(crate) fn resolves_scene(world: &World) -> bool {
+    active_slot(world).is_some()
+}
+
 /// The light map belongs to the executing slot. Both the virtual camera
 /// below the water and the direct view above it consume this one draw.
 pub(super) struct AircraftShadowNode;
