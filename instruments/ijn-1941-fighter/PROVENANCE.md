@@ -13,7 +13,7 @@ Hole positions, their residuals and the measured scale angles are in `vehicles/a
 | ID | Name | Evidence | Limits |
 |---|---|---|---|
 | `airspeed` | Airspeed indicator | Navy Model 3, 80 mm, 40 to 300; [preserved instrument][asi] | Scale angles from the A6M5a panel; instrument error unknown and left at zero |
-| `altimeter_face` | Altimeter, one hand | A6M5a panel; [photograph][panel] | Print only. One hand turns once in five kilometres; the shared altimeter has three hands and 1,000 units to the turn, so no hand is drawn |
+| `altimeter` | Altimeter, one hand | A6M5a panel; [photograph][panel] | The large figures 0 to 4 are 72 degrees apart within about 2 degrees, so one turn is five kilometres; the small 6 to 8 belong to the second turn. The hand's size is read by eye. Lag and range are assumed; the photograph shows no pressure window, so none is drawn |
 | `rate_of_climb` | Rate of climb indicator | A6M5a panel and the Model 21 sketch; [photograph][panel] | Even spacing and the lag are assumed |
 | `manifold_pressure` | Manifold pressure gauge | Navy Model 2, 80 mm, -45 to +25; [preserved instrument][boost] | Even spacing assumed; the red arc follows the photograph |
 | `tachometer` | Tachometer | A6M5a panel; [photograph][panel] | Even spacing assumed |
