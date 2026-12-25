@@ -81,7 +81,14 @@ def propeller():
                 ring.append(world(r * math.sin(spin) + across * math.cos(spin), PROP_S - along, r * math.cos(spin) - across * math.sin(spin)))
             rows.append(ring)
         blades.solid(rows, True)
-    return [blades]
+    # Above 330 rev/min the loader draws this disc in place of the blades. It counts the blades by the name: "P38" in the path
+    # means three, and any path it does not know means two. Nothing of the P-38 is used here.
+    blur = Part("Propeller/DiscAsP38ThreeBlade", "propeller_disc", "Blade")
+    turn = [2 * math.pi * (k % 48) / 48 for k in range(49)]
+    blur.grid([[world(r * math.sin(a), PROP_S, r * math.cos(a)) for a in turn] for r in (0.10, PROP_R)])
+    # The texture spans the unit disc. The blur's first blade lies along +u, and the blade drawn first points up.
+    blur.uv = [(p[2] / PROP_R, -p[0] / PROP_R) for p in blur.v]
+    return [blades, blur]
 
 
 def wheel_ring(x, s, z, r, w):
