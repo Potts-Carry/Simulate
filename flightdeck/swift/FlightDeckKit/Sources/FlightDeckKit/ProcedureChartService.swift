@@ -23,6 +23,16 @@ public enum ProcedurePlateKind: String, CaseIterable, Codable, Identifiable, Sen
         }
     }
 
+    /// Family of the procedures on a plate of this kind.
+    var procedureKind: CifpProcedureKind? {
+        switch self {
+        case .departure: .sid
+        case .arrival: .star
+        case .approach: .approach
+        case .airportDiagram: nil
+        }
+    }
+
     /// Maps FAA `d-TPP` XML `chart_code` (`APD`, `IAP`, `DP`, `STAR`) to ``ProcedurePlateKind``.
     public static func fromDtppCode(_ rawCode: String) -> ProcedurePlateKind? {
         switch rawCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
@@ -366,53 +376,9 @@ public final class DtppPlateArchive: Sendable {
         return results
     }
 
-    /// Finds the official FAA `d-TPP` plate matching a published procedure (`"N51"`, `"R22"` -> `"05075R22.PDF"`).
+    /// The FAA plate of a published procedure.
     public func matchingPlate(for procedure: CifpProcedureSummary) -> ProcedurePlateDescriptor? {
-        let targetKind: ProcedurePlateKind = switch procedure.kind {
-        case .approach: .approach
-        case .star: .arrival
-        case .sid: .departure
-        }
-        let candidates = plates(forAirport: procedure.airportIdent, kind: targetKind)
-        guard !candidates.isEmpty else { return nil }
-
-        let code = procedure.procedureIdent.uppercased()
-        let compactCode = code.replacingOccurrences(of: "-", with: "")
-        if let exact = candidates.first(where: {
-            let candCode = $0.cifpIdent.uppercased()
-            return candCode == code || (!compactCode.isEmpty && candCode.replacingOccurrences(of: "-", with: "") == compactCode)
-        }) {
-            return exact
-        }
-        // Match prefix/stem for numbered SIDs/STARs (e.g. `EWR5` vs `NEWARK FIVE`) or runway suffix.
-        let humanUpper = procedure.humanTitle.uppercased()
-        if let titleMatch = candidates.first(where: { $0.title.uppercased() == humanUpper }) {
-            return titleMatch
-        }
-        if let rwy = procedure.associatedRunwayDesignator {
-            let rwyToken = "RWY \(rwy)"
-            let navPrefix = String(humanUpper.split(separator: " ").first ?? "")
-            // Preserve approach variant letters (`Z` / `Y` / `X`) when present (e.g., `I19-Z` vs `I19-Y`).
-            let variantSuffix: String? = if let dashIdx = code.lastIndex(of: "-") {
-                String(code[code.index(after: dashIdx)...])
-            } else if let last = code.last, last.isLetter, code.dropLast().contains(where: \.isNumber) {
-                String(last)
-            } else {
-                nil
-            }
-            if let rwyMatch = candidates.first(where: { cand in
-                let upperTitle = cand.title.uppercased()
-                guard upperTitle.contains(rwyToken), upperTitle.contains(navPrefix) else { return false }
-                if let variantSuffix, variantSuffix.count == 1 {
-                    let tokens = upperTitle.split { !$0.isLetter && !$0.isNumber }.map(String.init)
-                    return tokens.contains(variantSuffix)
-                }
-                return true
-            }) {
-                return rwyMatch
-            }
-        }
-        return nil
+        CifpRustBridge.plate(of: procedure, in: plates(forAirport: procedure.airportIdent))
     }
 
     /// Slices raw PDF bytes for `pdfName` (`"05075R22.PDF"`, `"00285AD.PDF"`) directly from the mapped archive.

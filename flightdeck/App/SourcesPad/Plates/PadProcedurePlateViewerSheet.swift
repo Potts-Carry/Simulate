@@ -90,12 +90,11 @@ struct PadProcedurePlateViewerSheet: View {
         withAnimation(.easeOut(duration: 0.16)) { isChromeVisible.toggle() }
     }
 
-    private func choose(_ plate: ProcedurePlateDescriptor, ofAirport airport: String) {
+    private func choose(_ plate: ProcedurePlateDescriptor) {
         problem = nil
         shown = PresentedPlateRequest(
             descriptor: plate,
-            procedure: controller.availableCifpProcedures(forAirport: airport)
-                .first { $0.procedureIdent == plate.cifpIdent },
+            procedure: controller.procedure(shownOn: plate),
             runwayTransitionIdent: nil,
             enrouteOrFeederTransitionIdent: nil
         )

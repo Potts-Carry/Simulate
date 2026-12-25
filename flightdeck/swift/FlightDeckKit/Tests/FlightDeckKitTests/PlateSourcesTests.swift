@@ -64,7 +64,46 @@ struct PlateSourcesTests {
         #expect(source.pdfData(for: plate) == Data("%PDF-plate".utf8))
     }
 
-    /// A one-plate FBDTPP01 pack: magic, catalog length, JSON catalog, then the PDF bytes.
+    @Test(
+        "A procedure finds its FAA plate, and the plate finds its procedure",
+        arguments: [
+            ("I04L", .approach, "ILS OR LOC RWY 04L"),
+            ("DEEZZ6", .sid, "DEEZZ SIX (RNAV)"),
+            ("R04LY", .approach, nil),
+        ] as [(String, CifpProcedureKind, String?)]
+    )
+    func plateOfProcedure(ident: String, kind: CifpProcedureKind, title: String?) throws {
+        let fixture = try Self.writePack(Self.kennedyPackData())
+        defer { try? FileManager.default.removeItem(at: fixture.deletingLastPathComponent()) }
+        let archive = DtppPlateArchive(fileUrl: fixture)
+        let procedure = CifpProcedureSummary(
+            airportIdent: "KJFK", procedureIdent: ident, kind: kind, routeType: 0, humanTitle: ident,
+            shortBadge: ident, associatedRunwayDesignator: nil, transitions: []
+        )
+        let plate = archive.matchingPlate(for: procedure)
+        #expect(plate?.title == title)
+        if let plate {
+            #expect(CifpRustBridge.procedure(shownOn: plate, in: [procedure]) == procedure)
+        }
+    }
+
+    /// Plates as the FAA lists them: only departures carry a code, with their transition.
+    private static func kennedyPackData() -> Data {
+        let entries = [
+            ("APD", "AIRPORT DIAGRAM", ""),
+            ("IAP", "ILS OR LOC RWY 04L", ""),
+            ("DP", "DEEZZ SIX (RNAV)", "DEEZZ6.DEEZZ"),
+        ].map { code, title, ident in
+            """
+            {"airport_ident":"KJFK","faa_ident":"JFK","icao_ident":"KJFK","chart_code":"\(code)",
+             "chart_name":"\(title)","pdf_name":"\(code).PDF","cifp_ident":"\(ident)",
+             "rel_offset":0,"length":10,"sha256_hex":""}
+            """
+        }
+        return packData(catalog: "[\(entries.joined(separator: ","))]", pdf: Data("%PDF-plate".utf8))
+    }
+
+    /// A one-plate FBDTPP01 pack.
     static func packData() -> Data {
         let pdf = Data("%PDF-plate".utf8)
         let catalog = """
@@ -72,6 +111,11 @@ struct PlateSourcesTests {
           "chart_name":"ILS RWY 16R","pdf_name":"00001IL16R.PDF","cifp_ident":"I16R",
           "rel_offset":0,"length":\(pdf.count),"sha256_hex":""}]
         """
+        return packData(catalog: catalog, pdf: pdf)
+    }
+
+    /// An FBDTPP01 pack: magic, catalog length, JSON catalog, then the PDF bytes.
+    private static func packData(catalog: String, pdf: Data) -> Data {
         var data = Data("FBDTPP01".utf8)
         var length = UInt32(catalog.utf8.count).littleEndian
         data.append(Data(bytes: &length, count: 4))
@@ -80,8 +124,7 @@ struct PlateSourcesTests {
         return data
     }
 
-    private static func writePack() throws -> URL {
-        let data = packData()
+    private static func writePack(_ data: Data = packData()) throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("plates-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("dtpp-test.bin")

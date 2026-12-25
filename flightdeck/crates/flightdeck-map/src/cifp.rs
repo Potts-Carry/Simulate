@@ -2,9 +2,11 @@
 //! terminal procedure assembly (`SID`/`STAR`/`IAP`), and flight-plan procedure splicing.
 
 pub mod airways;
+mod approach_name;
 pub mod assemble;
 pub mod models;
 pub mod parser;
+mod procedure_chart;
 pub mod procedures;
 pub mod route_procedure;
 pub mod splice;
@@ -15,5 +17,6 @@ pub use models::{
     SpliceProcedureRequest, SpliceProcedureResult,
 };
 pub use parser::CifpDatabase;
+pub use procedure_chart::{ChartListing, CodedProcedure, chart_of_procedure, procedure_of_chart};
 pub use route_procedure::{RouteProcedure, RouteProcedureRequest};
 pub use splice::{splice_procedure_waypoints, tokenize_route_tokens};

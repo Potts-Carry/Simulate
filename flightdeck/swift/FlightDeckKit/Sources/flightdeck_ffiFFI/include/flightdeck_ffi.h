@@ -927,6 +927,11 @@ FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
 );
 FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
 
+/// Index of the chart that shows a procedure, from `{ procedure, charts }`, or `null`.
+FlightDeckByteBuffer flightdeck_chart_of_procedure_json(const char *request_json);
+/// Index of the procedure that a chart shows, from `{ chart, procedures }`, or `null`.
+FlightDeckByteBuffer flightdeck_procedure_of_chart_json(const char *request_json);
+
 /// Reads route text into the points of a route, as JSON `{ waypoints, unread, unresolved, note }`.
 /// `procedures` may be null when there are no current airways and procedures.
 FlightDeckByteBuffer flightdeck_read_route_json(
