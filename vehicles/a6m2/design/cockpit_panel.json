@@ -86,8 +86,7 @@
       "size": "large",
       "basis": "fitted",
       "source": "kou, pw-4593",
-      "print": "altimeter_face",
-      "note": "printed face without a hand: see instruments/ijn-1941-fighter/PROVENANCE.md"
+      "instrument": "altimeter"
     },
     {
       "slot": "rate_of_climb",
@@ -227,6 +226,12 @@
     "altimeter": {
       "zero_deg": 180.0,
       "degrees_per_km": 72.0,
+      "hand": {
+        "length": 0.92,
+        "width": 0.08,
+        "basis": "estimated",
+        "note": "one straight luminous hand, read by eye from photo kou in shares of the face radius"
+      },
       "check": "1 at 252 and 4 at 108 fix the centre; 2 reads 323.2 against 324 and 3 reads 37.9 against 36"
     },
     "fuel_pressure": {

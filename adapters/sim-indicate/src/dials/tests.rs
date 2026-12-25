@@ -1,4 +1,5 @@
 mod air_data;
+mod altimeter_hands;
 mod coolant;
 mod twin;
 
