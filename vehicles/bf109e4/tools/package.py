@@ -136,8 +136,10 @@ def manifest():
             assets[path] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
     head = max((p for part in details.fittings() if part.name == "Wing/Pitot" for p in part.v), key=lambda p: p[1])
     pitot = [round(a - b, 5) for a, b in zip((head[1], head[0], -head[2]), base)]
+    pack = open(os.path.join(ROOT, "..", "..", "instruments", "luftwaffe-1940-fighter", "syspack.json"), "rb").read()
     put("syspack.json", {
         "schema_version": 3, "id": "bf109e4", "name": "Messerschmitt Bf 109 E-4", "version": "0.1.0", "kind": "FixedWing",
+        "instrument_pack": {"id": "luftwaffe-1940-fighter", "version": json.loads(pack)["version"], "manifest_sha256": hashlib.sha256(pack).hexdigest()},
         "assets": dict(sorted(assets.items())), "components": components,
         "dynamics": {"JsbsimXml": {"aircraft_dir": "aircraft", "model_name": "bf109e4", "entry_asset": "fdm/bf109e4.xml", "virtual_path": "aircraft/bf109e4/bf109e4.xml", "additional_assets": []}},
         "controls": {"has_magnetos": True, "has_starter": True, "has_mixture": True, "has_prop_pitch": True, "has_fuel_cutoff": True,

@@ -65,6 +65,8 @@ class Part:
             for j in range(width - 1):
                 a, c = base + i * width + j, base + (i + 1) * width + j
                 paint = zone(i, j) if zone else None
+                if paint == "Open":
+                    continue
                 for tri in ((a, a + 1, c + 1), (a, c + 1, c)):
                     if len({self.v[k] for k in tri}) < 3:
                         continue
@@ -184,6 +186,9 @@ def spline(points, count):
 CURVES = [(s, spline([(-f[1][0], f[1][1])] + f + [(-f[-2][0], f[-2][1])], FINE * SIDES // 20)[FINE * SIDES // 20: -(FINE * SIDES // 20)]) for s, f in FORMS]
 
 
+import cockpit  # noqa: E402  the cockpit needs the names above; this module needs only its tub
+
+
 def half_section(s):
     """Right half of the hull outline as (x, z) from top to bottom."""
     top, bottom, half = pchip(CREST, s), pchip(KEEL, s), pchip(HALF, s)
@@ -212,12 +217,14 @@ def hull_ring(s, grow=0.0):
     half, cut = half_section(s), cut_height(s)
     if grow:
         half = [(x * (1 + grow / max(pchip(HALF, s), 0.05)), z + grow * (1 - 2 * k / (len(half) - 1))) for k, (x, z) in enumerate(half)]
-    if s > HOOD_FRONT:  # behind the hood the columns keep the places they have at its rear end
+    if s >= HOOD_FRONT:  # behind the hood the columns keep the places they have at its rear end
         count, last = SIDES // 2 - DECK, len(half) - 1
-        at = crossing(half, cut) if cut is not None else crossing(half_section(HOOD_REAR[1]), cut_height(HOOD_REAR[1] - 1e-6))
+        at = crossing(half, cut) if cut is not None else crossing(half, SILL) if s == HOOD_FRONT else crossing(half_section(HOOD_REAR[1]), cut_height(HOOD_REAR[1] - 1e-6))
         along = lambda i: tuple(p + (q - p) * (i - min(int(i), last - 1)) for p, q in zip(half[min(int(i), last - 1)], half[min(int(i), last - 1) + 1]))
         rest = [along(at + (last - at) * i / count) for i in range(count + 1)]
         deck = [(rest[0][0] * i / DECK, cut) if cut is not None else along(at * i / DECK) for i in range(DECK)]
+        if cockpit.TUB[0] < s < cockpit.TUB[1]:
+            deck = cockpit.tub_half(s, rest[0][0])[:DECK]
         half = deck + rest
     else:
         half = half[::FINE]
@@ -269,12 +276,14 @@ def fuselage():
     lip = [hull_ring(0.38, -0.035), hull_ring(0.375, -0.012)]
     cowl.solid(lip + [hull_ring(s) for s in fore], ends="Dark")
     aft = steps(COWL_JOINT + 0.003, FIREWALL, 6) + steps(FIREWALL, GUN_COWL_REAR, 6)[1:]
-    aft += [GUN_COWL_REAR + 1e-6] + steps(2.80, HOOD_REAR[0], 12) + steps(HOOD_REAR[0], HOOD_REAR[1] - 1e-6, 8)[1:] + [HOOD_REAR[1] + 1e-6] + steps(4.2, 7.0, 36) + steps(7.05, 8.09, 16)
+    aft += [GUN_COWL_REAR + 1e-6] + steps(2.80, 2.96, 3) + [2.985] + steps(3.05, 3.44, 5) + [3.47, 3.55, 3.63, 3.70, 3.76, cockpit.TUB[1] - 1e-6, cockpit.TUB[1] + 1e-6, HOOD_REAR[0]] + steps(HOOD_REAR[0], HOOD_REAR[1] - 1e-6, 8)[1:] + [HOOD_REAR[1] + 1e-6] + steps(4.2, 7.0, 36) + steps(7.05, 8.09, 16)
     rows = [hull_ring(s) for s in aft]
 
     def zone(i, j):
         s = (aft[i] + aft[i + 1]) / 2
         z = sum(rows[i + a][j + b][2] for a in (0, 1) for b in (0, 1)) / 4
+        if min(j, SIDES - 1 - j) < DECK and aft[i] == GUN_COWL_REAR:
+            return "Open"  # the footwell closes this step
         if cut_height(s) is not None and min(j, SIDES - 1 - j) < DECK:
             return "Cockpit"
         if in_cover(z, s):
@@ -282,6 +291,9 @@ def fuselage():
         return None
 
     hull.solid(rows, zone=zone, ends="Dark")
+    k = aft.index(GUN_COWL_REAR)
+    around = lambda ring: ring[-1 - DECK:-1] + ring[:DECK + 1]
+    hull.grid(cockpit.footwell(around(rows[k]), around(rows[k + 1])), zone=lambda i, j: "Cockpit")
     cowl.ghost([hull_ring(fore[-1]), hull_ring(aft[0])])
     hull.ghost([hull_ring(fore[-1]), hull_ring(aft[0])])
     cooler = Part("Fuselage/OilCooler", "cabin_exterior", "Cowl")

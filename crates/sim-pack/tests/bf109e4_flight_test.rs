@@ -9,6 +9,7 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vehicles/bf109e4");
 const RECORD: &str = include_str!("../../../vehicles/bf109e4/performance/validation.json");
+const PROVENANCE: &str = include_str!("../../../instruments/luftwaffe-1940-fighter/PROVENANCE.md");
 /// Frames of the flight model in one second.
 const RATE_HZ: u32 = 120;
 
@@ -34,6 +35,23 @@ fn card_rows(report: &CalibrationReport) -> Vec<(String, f64, bool)> {
         (name, r.residual_ktas, r.passed)
     });
     stalls.chain(climbs).chain(cruises).collect()
+}
+
+/// Every instrument builds its mechanism, sits on the panel and has a row in the source notes.
+#[test]
+fn bf109e4_instruments_are_complete_and_sourced() -> TestResult {
+    let loaded = package()?;
+    let pack = loaded.instrument_pack().ok_or("no instrument pack")?;
+    for item in &pack.instruments {
+        item.mechanism()?;
+        assert!(
+            PROVENANCE.contains(&format!("| `{}` |", item.id)),
+            "{} has no source row",
+            item.id
+        );
+        assert!(pack.layout.iter().any(|slot| slot.instrument == item.id));
+    }
+    Ok(())
 }
 
 #[test]

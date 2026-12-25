@@ -4,6 +4,11 @@
   "name": "Messerschmitt Bf 109 E-4",
   "version": "0.1.0",
   "kind": "FixedWing",
+  "instrument_pack": {
+    "id": "luftwaffe-1940-fighter",
+    "version": "0.1.0",
+    "manifest_sha256": "5b50d73ac88a8454fa20595484711385274158b3b6e827ddf3be7f06e98613fb"
+  },
   "assets": {
     "Liveries/catalog.json": {
       "sha256": "0014264232e8ffa4d820fde1d1bacb24013d56c1e402c1f69603ee9ce2646f76",
@@ -38,8 +43,8 @@
       "size_bytes": 4214
     },
     "usd/bf109e4_airframe.usda": {
-      "sha256": "1dce0f8e1f8d9430f446b0c52118729c7c8afa860720db2cca03182e788af560",
-      "size_bytes": 9004970
+      "sha256": "26d8f2a1a25985d9192ca086b66e5f26924f81f0f1e26e4cf122a883817d50ff",
+      "size_bytes": 9897561
     },
     "usd/bf109e4_black_12.usda": {
       "sha256": "03376abfa28ad7cbb2994614bd4746787179bf92a8f9a5b64225b2142fe887f4",

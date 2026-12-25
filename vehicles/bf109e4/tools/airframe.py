@@ -7,6 +7,7 @@ another product or photograph is copied.
 import copy
 import os
 
+import cockpit
 import details
 import hood
 import openings
@@ -30,6 +31,9 @@ MATERIALS = {
     "Rubber": ((0.018, 0.018, 0.019), 0.0, 0.85, 1, 0), "Gear": ((0.30, 0.34, 0.32), 0.0, 0.5, 1, 0),
     "Line": ((0.05, 0.05, 0.048), 0.0, 0.7, 1, 0),
     "Interior": ((0.16, 0.18, 0.15), 0.0, 0.8, 1, 0), "Cockpit": ((0.10, 0.11, 0.10), 0.0, 0.8, 1, 0),
+    "Panel": ((0.022, 0.024, 0.026), 0.0, 0.75, 1, 0), "Card": ((0.55, 0.53, 0.45), 0.0, 0.8, 1, 0), "Leather": ((0.055, 0.032, 0.020), 0.0, 0.8, 1, 0),
+    "Webbing": ((0.36, 0.31, 0.22), 0.0, 0.9, 1, 0), "Lamp": ((0.05, 0.16, 0.06), 0.0, 0.3, 1, 0), "Yellow": ((0.60, 0.40, 0.02), 0.0, 0.5, 1, 0),
+    "Red": ((0.40, 0.02, 0.02), 0.0, 0.5, 1, 0),
     "Frame": ((0.16, 0.18, 0.17), 0.0, 0.55, 1, 0), "Glass": ((0.75, 0.80, 0.80), 0.0, 0.05, 0.16, 0),
 }
 
@@ -185,7 +189,7 @@ def finished(parts):
 
 def build():
     """Every part of the aircraft."""
-    return shape.fuselage() + wing.wings() + tail.tails() + hood.hood() + details.details()
+    return shape.fuselage() + wing.wings() + tail.tails() + hood.hood() + details.details() + cockpit.build()
 
 
 def main():
