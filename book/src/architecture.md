@@ -129,6 +129,9 @@ axes about a primary body, with a full solar-system force model. They meet in
   orbital stack, so `sim-universe` stays the only bridge. It also keeps
   `sim-bodies` the only crate that links `world-potential`, and refuses a
   second harmonic evaluator anywhere.
+- The JSBSim flight model is `sim-core`'s feature `jsbsim`. Whoever flies it
+  asks for the feature by name; `scripts/check-architecture.sh` keeps it out
+  of `sim-avionics-bay`, `sim-avionics-panel` and `sim-indicate`.
 
 An Earth-centred orbital propagation must include the Sun and the Moon. The
 frame's own acceleration towards them is always applied, and only their pull on
