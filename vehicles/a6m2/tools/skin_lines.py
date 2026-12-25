@@ -36,10 +36,11 @@ HULL = (  # station and angle from the top in degrees; a joint is drawn only whe
     ((4.487, 30.0), (4.487, 60.0), (4.487, 100.0), (4.487, 118.0), (4.487, 180.0)),  # frame joint ahead of the star; carried round the belly, which no photograph shows
     ((2.385, 14.0), (2.385, 32.0), (2.385, 50.0), (2.08, 48.0), (2.08, 28.0), (2.08, 8.0), (2.385, 14.0)),  # cover behind the engine; its upper edge is ASSUMED
     ((3.24, 43.0), (3.40, 43.0), (3.40, 50.0), (3.24, 50.0), (3.24, 43.0)),  # hand hold cover
+    ((7.39, 14.0), (7.439, 38.0), (7.23, 26.0), (7.026, 14.0)),  # root joint of the fin, langley and gpn within 1 px
     ((1.43, 100.3), (1.51, 101.0), (1.60, 102.0), (1.808, 104.2)),  # lower joint of the fixed ring, cowl flaps to slot
 )
 FIN = (  # station and height, photos langley and gpn within 15 mm
-    ((7.915, 1.676), (7.945, 1.459), (7.703, 1.112), (7.369, 0.571), (7.385, 0.470)),
+    ((7.915, 1.676), (7.945, 1.459), (7.703, 1.112), (7.369, 0.571), (7.385, 0.470), (7.392, 0.415)),
     ((8.10, 0.534), (7.645, 0.540), (7.39, 0.519)),
 )
 

@@ -28,10 +28,11 @@ def main():
         bad = abs(value - want) > slack
         failed |= bad
         print(f"{'FAIL' if bad else 'ok  '} {name} {value:.3f} against {want}")
+    print(f"     length {size[1]:.3f} against 9.22 m in IIS 59, a conflicting reference {size[1] - 9.22:+.3f} m away")
     area = 2 * sum((shape.edge(3, y) - shape.edge(2, y)) * 0.01 for y in ((i + 0.5) * 0.01 for i in range(600)))
     bad = abs(area - 22.44) > 0.2
     failed |= bad
-    print(f"{'FAIL' if bad else 'ok  '} wing area {area:.2f} against 22.44 m2")
+    print(f"{'FAIL' if bad else 'ok  '} wing area {area:.2f} against 22.44 m2; TAIB 3 prints 23.04 m2 (248 sq ft), a conflicting reference {area - 23.04:+.2f} m2 away")
     sys.exit(failed)
 
 

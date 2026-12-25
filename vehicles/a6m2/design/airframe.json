@@ -289,16 +289,16 @@
   "Length, resolved as a scale fault: with scale from the TTT 8 aileron span, five photographs give 9.13 m, sigma 0.08 m. Over leave-one-out runs aileron scale gave 9.10 to 9.29 m and tail scale 9.08 to 9.23 m. The earlier 9.41 m came from one view, sep13, that alone carried the span. LENGTH stays at the printed 9.05 m. No source found says whether 9.05 or 9.22 m is level or three-point, or whether it includes the spinner and tail light.",
   "Wing taper: photograph sep13, taken square-on from above, gives chord ratios 0.84 and 0.72 at y = 3.825 and 4.875 m against y = 2.475 m, with both wings agreeing within about 30 mm. ONI 232 gives 0.81 and 0.67 and the printed rib table 0.79 and 0.63. The model follows sep13. Its chord at the fuselage is 2.53 m; TTT 8 prints 2.515 m, which the fit did not use.",
   "Wing area, unexplained: the sep13 outline gives 22.98 m2 with carry-through, ailerons and tips but without fillets; 22.7 to 23.2 m2 over the assumed camera distances of 60 to 17 m. The printed figure is 22.44 m2, and no source found says what it includes. Counting rules tried on the sep13 outline: straight edges carried to 6 m without tip rounding 23.47, whole outline 22.97, only to the fold at 5.49 m 22.09, without the part inside the fuselage 19.95. The printed rib chords give 21.84 with straight edges to 6 m and 21.57 with the photographed tip. No rule gives 22.44, so the check keeps its 0.2 m2 tolerance and fails.",
+  "Deck ahead of the windscreen: the ONI outline sags 10 to 50 mm below the skylines of langley, gpn, sep2 and sep6 between s 1.8 and 2.2. The model follows the photographs, whose edges scatter about it by up to 36 mm (two weak edges in gpn left out): langley and gpn from the ground lie lower, sep2 and sep6 from the air higher.",
   "ONI side outline includes the aerial mast at one station and the oil cooler on the belly; both are left out of the hull loft.",
   "Photograph sep14 is probably a later 11 m span Zero, not c/n 4593: its aileron runs to the curved tip with no fold line.",
   "Photograph sep13 shows later US markings and its construction number is not verified. Its span to length ratio of 1.32 fits a 12 m Zero, not the 11 m A6M5.",
   "Tailplane: the ONI plan puts the trailing edge 0.1 to 0.2 m further forward than sep13 does. sep13 gives a root chord of 1.45 m, as TTT 8 prints (4 ft 9 in), and the fairing behind the elevator root in langley and gpn starts at the same station. The model follows sep13.",
-  "Aileron trailing edge, not an error of shape: the solved inner and outer corners lie 67 and 22 mm above the model while the hinge ends lie within 12 mm. Over chords of 0.42 and 0.20 m that is an aileron resting 4 to 7 degrees up in the photographs. The solved span is 12.33 m against 12.0 m, which accounts for 60 mm of the 66 to 92 mm error outboard. Solve sigma is 0.15 m along and 0.14 m up.",
+  "Inboard trailing edge, unexplained: the solved inner and outer corners lie 67 and 22 mm above the model while the hinge ends lie within 12 mm. An aileron resting 4 to 7 degrees up would explain that, but the trailing corner of the wing root fillet, triangulated from langley, gpn, sep2 and sep4 with 2 px left over and at most 4 px on a held-out photograph, also lies 75 mm above the model (x 0.693, s 4.212, z -0.443), and no flap rests up. The leading edge agrees. That would mean about 1.8 degrees less incidence at the root against the propeller axis than the 2 degrees of the rib table, whose datum was not found. The model keeps the rib table and the fillet ends on its trailing edge. The solved span is 12.33 m against 12.0 m, which accounts for 60 mm of the 66 to 92 mm error outboard. Solve sigma is 0.15 m along and 0.14 m up.",
   "Main wheel, a fault of the comparison: with the tail down the tyre meets the ground 60 mm aft of its axle line. Measured at the contact point the error is 15 mm out, 8 mm along and 26 mm up."
  ],
  "loader_changes_needed": [
-  "optional: the loader stops drawing wheels once a leg is stowed (usd_aircraft/gear.rs, gear_part_stowed). The stowed tail tyre stands about 3 cm below the hull here and so disappears in flight",
-  "Mottled paint in the hangar preview only: hangar_preview/scene.rs passes shutter_blur_rad as params[2] for every part, and the shared shader reads that slot as the pitch of a paint grain. usd_pass/draw_block.rs passes the shutter value for the propeller disc alone and the part's grain pitch otherwise; the preview needs the same choice. This aircraft asks for no grain, weathering or relief"
+  "optional: the loader stops drawing wheels once a leg is stowed (usd_aircraft/gear.rs, gear_part_stowed). The stowed tail tyre stands about 3 cm below the hull here and so disappears in flight"
  ],
  "exterior_estimates": [
   "propeller blade chord and twist",
@@ -311,6 +311,9 @@
   "tail wheel boot width",
   "aileron bracket and balance arm size",
   "panel joint width as drawn, 5 mm",
+  "section of the rail under the sliding hood",
+  "16 mm by which the fixed canopy frames run on under the hood",
+  "how the raised deck ahead of the windscreen fades across the fuselage section and under the windscreen",
   "port side of fuselage, canopy and fin mirrored from starboard photographs",
   "all paint colours, because every photograph used is monochrome",
   "propeller and spinner colour of the captured scheme",
@@ -457,7 +460,7 @@
    "stencils and Japanese lettering on the dials"
   ],
   "loader_changes_needed": [
-   "The loader passes no artwork.json for package aircraft (usd_aircraft/loader.rs, the attach_pack call), so the altimeter print in the instrument pack does not show yet",
+   "The loader passes no artwork.json for package aircraft (usd_aircraft/loader.rs, the attach_pack call), so the altimeter print in the instrument pack does not show yet. LoadedSyspack::instrument_artwork already holds it; a change that passes it on is written but not applied, because that folder belongs to other work",
    "A cockpit light table (.light) can only be made with the shared generator, and the package cannot name one"
   ]
  }

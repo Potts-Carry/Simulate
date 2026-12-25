@@ -20,6 +20,7 @@ FLAT_TOP, FLAT_FOOT = (0.150, 2.541, 0.994), (0.166, 2.236, 0.765)
 POST_TOP, POST_FOOT = (0.211, 2.622, 0.951), (0.311, 2.473, 0.750)
 QUARTER_FRONT, QUARTER_REAR = (0.321, 2.492, 0.648), (0.345, 2.658, 0.633)
 THICK = 0.012
+LAP = 0.016  # ESTIMATE: how far the fixed frames run under the hood; langley and gpn show both joints closed
 
 
 def point(s, v, grow=0.0):
@@ -54,15 +55,16 @@ def bow(part, s, width, grow):
     slab(part, grid(grow), grid(grow - THICK))
 
 
-def glazed(name, stations, widths, grow, joints):
-    """Frames, rails, sill strips and separate panes of one canopy section."""
+def glazed(name, stations, widths, grow, joints, lap=0.0):
+    """Frames, rails, sill strips and separate panes of one section; `lap` carries its front end on under the hood."""
     frame = Part(f"Canopy/{name}Frames", "cabin_exterior", "Frame")
     frame.joints = list(joints)
-    for s, width in zip(stations, widths):
-        bow(frame, s, width, grow)
-    out, first, last = [frame], stations[0], stations[-1]
+    ends = (stations[0] - widths[0] / 2 - lap, stations[-1] + widths[-1] / 2)
+    for i, (s, width) in enumerate(zip(stations, widths)):
+        bow(frame, s - (0 if i else lap / 2), width + (0 if i else lap), grow)
+    out = [frame]
     for side, word in ((1, "Right"), (-1, "Left")):
-        run = steps(first, last, 12)
+        run = steps(*ends, 12)
         sheet(frame, run, (0.93, 1.0, 1.06, 1.12), grow, side)  # rail, about 32 mm
         sheet(frame, run, (0.0, 0.05, 0.10), grow, side)  # lower frame of the panes
         foot = lambda s, g: [world(side * p[0], p[1], p[2]) for p in (point(s, 0.0, grow - g), (point(s, 0.0, grow - g)[0] + 0.016, s, SILL_STEP + 0.002))]
@@ -112,7 +114,7 @@ def framed(corners, border, frame, name, radius=0.035):
 def windscreen():
     """Flat centre pane, a side pane and a quarter pane each side, roof cap and base skirt."""
     frame = Part("Canopy/ScreenFrames", "cabin_exterior", "Frame")
-    bow(frame, ARCH, 0.030, 0.0)
+    bow(frame, ARCH + LAP / 2, 0.030 + LAP, 0.0)
     place = lambda p, side: world(side * p[0], p[1], p[2])
     out = [framed([place(FLAT_FOOT, -1), place(FLAT_FOOT, 1), place(FLAT_TOP, 1), place(FLAT_TOP, -1)], 0.014, frame, "ScreenCentre", 0.02)]
     rail = point(ARCH - 0.013, 0.97)
@@ -125,7 +127,7 @@ def windscreen():
         back = [point(ARCH - 0.013, v) for v in (0.97, 1.2, 1.45, 1.7, 2.0)]
         cap = lambda d: [[place((p[0], p[1], p[2] - d), side) for p in row] for row in (edge, back)]
         slab(frame, cap(0.0), cap(0.010))
-        ledge = lambda d: [[place((point(s, 0.0, -d)[0] + k * 0.016, s, SILL_STEP + 0.002 if k else 0.640), side) for k in (0, 1)] for s in (2.62, 2.66, 2.692)]
+        ledge = lambda d: [[place((point(s, 0.0, -d)[0] + k * 0.016, s, SILL_STEP + 0.002 if k else 0.640), side) for k in (0, 1)] for s in (2.62, 2.66, ARCH + 0.015 + LAP)]
         slab(frame, ledge(0.0), ledge(THICK))  # sill strip up to the hood
         # skirt from the panes down to the hull
         line = [(0.0, *FLAT_FOOT[1:]), (FLAT_FOOT[0] / 2, *FLAT_FOOT[1:]), FLAT_FOOT] + [tuple(a + (b - a) * t for a, b in zip(FLAT_FOOT, POST_FOOT)) for t in (0.33, 0.66, 1.0)]
@@ -145,6 +147,19 @@ def fairing():
     grid = lambda g: [[world(k * p[0], p[1], p[2]) for k, p in [(1, point(s, v, g)) for v in FULL] + [(-1, point(s, v, g)) for v in FULL[-2::-1]]]
                       for s in steps(REAR[-1], 4.65, 6)]
     slab(part, grid(0.0), grid(-THICK))
+    return part
+
+
+def rail():
+    """Fixed rail the hood runs on: closes the 16 to 39 mm between the hood's lower edge and the hull. Its section is an ESTIMATE."""
+    part = Part("Canopy/HoodRail", "cabin_exterior", "Frame")
+    for side in (1, -1):
+        def face(s, inset):
+            top, foot = point(s, 0.0)[0] + 0.001 - inset, point(s, 0.0)[0] + 0.013 - inset
+            low = min(SILL_STEP, hull_height(foot, s)) - 0.010
+            return [world(side * x, s, z) for x, z in ((top, 0.600), (foot, SILL_STEP), (foot, low))]
+        run = steps(2.69, 4.15, 20)
+        slab(part, [face(s, 0.0) for s in run], [face(s, 0.010) for s in run])
     return part
 
 
@@ -180,5 +195,5 @@ def build():
     """Every canopy part."""
     slide = [("canopy_hatch", (0, 0, 0), (0, -1, 0), HOOD_TRAVEL, 0.0, True)]
     hood = glazed("Hood", HOOD, (0.036, 0.037, 0.036), 0.014, slide)
-    rear = glazed("Rear", REAR, (0.032, 0.036, 0.040, 0.030), 0.0, [])
-    return windscreen() + hood + rear + [fairing()] + inside()
+    rear = glazed("Rear", REAR, (0.032, 0.036, 0.040, 0.030), 0.0, [], LAP)
+    return windscreen() + hood + rear + [rail(), fairing()] + inside()

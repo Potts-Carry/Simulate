@@ -61,7 +61,13 @@ def outline(column, skip):
 TAIL_CREST = [(7.55, 0.425), (8.145, 0.364), (8.83, 0.352), (8.875, 0.214), (8.92, 0.138), (8.99, 0.085), (9.035, 0.050), (9.05, 0.030)]
 TAIL_KEEL = [(8.725, -0.075), (8.93, -0.040), (9.035, -0.012), (9.05, 0.005)]
 TOP = [r for r in outline(1, [CANOPY, FIN]) if r[0] * LENGTH < 7.3] + [(s / LENGTH, z) for s, z in TAIL_CREST]
-TOP = sorted(TOP + [(2.245 / LENGTH, 0.796), (2.70 / LENGTH, lerp(TOP, 2.70 / LENGTH))])  # windscreen foot: photo solve
+TOP = sorted(TOP)
+# The deck rises to the windscreen foot, a photo solve. The skylines of langley, gpn, sep2 and sep6 run straight from there to the
+# cowl flaps; the ONI outline sags 10 to 50 mm below them. Only the crest is lifted, because the photographs show plain sides.
+# How the lift fades across the section and behind the foot, under the windscreen, is an ESTIMATE.
+CREST = [(1.71, 0.666), (2.245, 0.796)]
+RISE = [(1.71 + 0.535 * i / 10, lerp(CREST, 1.71 + 0.535 * i / 10) - lerp(TOP, (1.71 + 0.535 * i / 10) / LENGTH)) for i in range(11)]
+RISE = [(1.70, 0.0)] + RISE + [(2.33, 0.082), (2.42, 0.058), (2.51, 0.022), (2.56, 0.0)]
 BOTTOM = outline(2, [(0.12, 0.215)])   # the oil cooler is not hull
 BOTTOM = [r for r in BOTTOM if r[0] * LENGTH < 8.65] + [(s / LENGTH, z) for s, z in TAIL_KEEL]
 
@@ -111,7 +117,8 @@ def hull_ring(fraction, count=48, shrink=0.0, open_top=False, well=True):
     middle, y = (top + bottom) / 2, ORIGIN_S - fraction * LENGTH
     angles = (2 * math.pi * (i % count) / count for i in range(count + 1))
     knife = 0.92 * min(1.0, max(0.0, (fraction * LENGTH - 7.0) / 1.3))  # the crest thins to an edge under the rudder: photo gpn
-    ring = [(half * math.sin(a) * (1 - knife * max(0.0, math.cos(a))), y, middle + (top - middle) * math.cos(a)) for a in angles]
+    rise = lerp(RISE, fraction * LENGTH)
+    ring = [(half * math.sin(a) * (1 - knife * max(0.0, math.cos(a))), y, middle + (top - middle) * math.cos(a) + rise * max(0.0, math.cos(a)) ** 4) for a in angles]
     if open_top:
         for k in range(-3, 4):  # columns of the 48-sided section
             ring[k % 48] = (COCKPIT[2] * k / 3, y, cockpit_floor())
@@ -162,7 +169,8 @@ def hull_height(x, s):
     """Height of the upper hull surface at a lateral offset."""
     fraction = s / LENGTH
     top, bottom, half = lerp(TOP, fraction), lerp(BOTTOM, fraction), lerp(WIDTH, fraction) * LENGTH
-    return (top + bottom) / 2 + (top - bottom) / 2 * math.sqrt(max(0.0, 1 - (x / half) ** 2))
+    across = max(0.0, 1 - (x / half) ** 2)
+    return (top + bottom) / 2 + (top - bottom) / 2 * math.sqrt(across) + lerp(RISE, s) * across**2
 
 
 def circle(s, radius, z=0.0, count=48):
@@ -177,7 +185,7 @@ def fuselage():
     span = lambda a, b, n, hole: [hull_ring(a + (b - a) * i / n, open_top=hole) for i in range(n + 1)]
     slot = (FIREWALL * LENGTH - 0.012, FIREWALL * LENGTH + 0.012)  # photo langley: about 25 mm wide
     forward = sorted({slot[1] / LENGTH + (front - slot[1] / LENGTH) * i / 10 for i in range(11)}
-                     | {w / LENGTH for w in (WHEEL[1] + WHEEL[2] * math.sin(math.pi * i / 48) for i in range(-24, 25)) if w > slot[1] + 1e-4})
+                     | {w / LENGTH for w in (WHEEL[1] + WHEEL[2] * math.sin(math.pi * i / 48) for i in range(-24, 25)) if w > slot[1] + 1e-4 and hull_ring(w / LENGTH) != hull_ring(w / LENGTH, well=False)})  # sections crowded together where the well does not reach the hull show as creases
     # the fixed ring behind the engine runs forward under the cowl flaps
     rows = [hull_ring(s / LENGTH, shrink=d) for s, d in ((1.27, 0.10), (1.33, 0.055), (1.39, 0.022), (1.45, 0.004), (1.50, 0.0), (1.60, 0.0), (1.70, 0.0))]
     recess = lambda s: [q if 5 <= j <= 12 or 36 <= j <= 43 else p for j, (p, q) in enumerate(zip(hull_ring(s / LENGTH), hull_ring(s / LENGTH, shrink=0.03)))]

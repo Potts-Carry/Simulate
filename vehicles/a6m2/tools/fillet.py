@@ -2,11 +2,13 @@
 
 Upper joint and ridge are pixels of langley and gpn on the hull surface; the two views agree within 20 mm.
 The hollow between them and the inboard width are ESTIMATES.
+The trailing corner is triangulated from langley, gpn, sep2 and sep4 with 2 px left over: x 0.693, s 4.212. It lies 75 mm
+above the drawn wing edge there, like the whole inboard wing edge, so the fillet ends on the wing and keeps x and s only.
 """
 from shape import LENGTH, ORIGIN_S, Part, hull_ring, lerp, section
 
 UPPER = ((1.690, 133.0), (1.73, 124.0), (1.80, 115.0), (1.86, 109.0), (1.93, 106.0), (2.49, 102.0), (2.82, 99.6), (3.17, 99.3), (3.62, 101.0), (4.20, 102.0), (4.52, 108.0), (4.83, 114.0), (5.15, 117.0), (5.40, 118.5))
-OUTER = ((1.690, 0.565), (1.80, 0.595), (1.95, 0.625), (3.00, 0.680), (3.90, 0.720), (4.10, 0.690), (4.20, 0.610), (4.27, 0.500), (4.36, 0.410), (4.52, 0.356), (4.83, 0.353), (5.15, 0.349), (5.40, 0.338))
+OUTER = ((1.690, 0.565), (1.80, 0.595), (1.95, 0.625), (3.00, 0.680), (3.90, 0.720), (4.10, 0.705), (4.212, 0.693), (4.27, 0.622), (4.33, 0.545), (4.39, 0.474), (4.45, 0.412), (4.50, 0.374), (4.56, 0.356), (4.83, 0.353), (5.15, 0.349), (5.40, 0.338))
 RIDGE = ((4.00, -0.455), (4.12, -0.444), (4.25, -0.442), (4.36, -0.434), (4.52, -0.408), (4.83, -0.339), (5.15, -0.279), (5.40, -0.241))
 
 
@@ -29,11 +31,12 @@ def wing_top(x, s):
 def build(side):
     """The fillet of one side as a closed loft."""
     part, rows = Part(f"Wing/{'Right' if side > 0 else 'Left'}Fillet", "wing_structure", "Skin"), []
-    stations = [1.690, 1.70, 1.715, 1.735, 1.765, 1.80, 1.83, 1.86, 1.89, 1.93] + [2.0 + 0.1 * i for i in range(20)] + [3.95 + 0.05 * i for i in range(12)] + [4.6 + 0.08 * i for i in range(11)]
+    stations = [1.690, 1.70, 1.715, 1.735, 1.765, 1.80, 1.83, 1.86, 1.89, 1.93] + [2.0 + 0.1 * i for i in range(20)] + [3.95 + 0.05 * i for i in range(5)] + [4.19 + 0.011 * i for i in range(37)] + [4.6 + 0.08 * i for i in range(11)]
     for s in stations:
         x, y, z = on_hull(s, lerp(UPPER, s))
         out = lerp(OUTER, s)
-        blend = min(1.0, max(0.0, (s - 3.80) / 0.25))  # from the wing skin to the free ridge
+        blend = min(1.0, max(0.0, (s - 4.20) / 0.25))  # from the wing's trailing edge to the free ridge
+        blend *= blend * (3 - 2 * blend)
         low = wing_top(out, s) * (1 - blend) + lerp(RIDGE, s) * blend
         low = min(low + 0.001, z - 0.004)
         below = on_hull(s, lerp(UPPER, s) + 6)
