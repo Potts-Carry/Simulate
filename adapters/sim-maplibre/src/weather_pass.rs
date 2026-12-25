@@ -20,7 +20,7 @@ use maplibre::{
 };
 use sim_render::WeatherRenderFrame;
 
-use crate::{ConformalFrameStamp, pose::clip_from_anchor_enu};
+use crate::{CockpitDeviceTier, ConformalFrameStamp, pose::clip_from_anchor_enu};
 use uniform::{SlotUniformInputs, WEATHER_UNIFORM_BYTES, pack_weather_uniform};
 
 mod gpu;
@@ -138,11 +138,11 @@ pub(crate) struct WeatherScene3dPlugin {
 }
 
 impl WeatherScene3dPlugin {
-    /// `early` builds the pipelines with the first frame even in clear weather.
-    pub(crate) fn new(draws: &SlotWeatherDraws, early: bool) -> Self {
+    /// A desktop builds the pipelines with the first frame, even in clear weather.
+    pub(crate) fn new(draws: &SlotWeatherDraws, tier: CockpitDeviceTier) -> Self {
         Self {
             draws: Rc::clone(draws),
-            early,
+            early: tier == CockpitDeviceTier::Desktop,
         }
     }
 }
