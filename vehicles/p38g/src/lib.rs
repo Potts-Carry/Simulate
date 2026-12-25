@@ -3,18 +3,18 @@
 //!
 //! Designed so each aircraft model is decoupled from rendering/map adapters (`sim-maplibre`)
 //! and can live as an independent repository:
-//! - [`stations`]: Lockheed engineering 3-view reference envelope and station ordinate tables
+//! - `stations`: Lockheed engineering 3-view reference envelope and station ordinate tables
 //!   (`BS 0..428` twin booms, `WS 0..312` cambered `NACA 23016 -> 4412` wing, and
 //!   `WL -14..+62` vertical fins); [`GONDOLA_SECTIONS`]: the central gondola's mould line and
 //!   canopy, section by section,
 //! - [`cockpit_reservation`]: Reserved 3D cockpit station contract (instrument panel frame,
 //!   design eyepoint and seat reference point, gunsight mount, control column, side consoles,
 //!   seat-back armour and floor levels),
-//! - [`powerplant`]: Allison V-1710-51/-55 `60°` V-12 external reduction gearbox, exhaust
+//! - `powerplant`: Allison V-1710-51/-55 `60°` V-12 external reduction gearbox, exhaust
 //!   collectors to the dorsal GE B-13 turbosuperchargers, wing leading-edge
-//!   intercooler louvers and chin oil cooler; [`radiators`]: the glycol radiator scoops on the
+//!   intercooler louvers and chin oil cooler; `radiators`: the glycol radiator scoops on the
 //!   tail booms and their exit flaps,
-//! - [`package`]: Embedded `syspack.json` source and OpenUSD `.usda` stage export,
+//! - `package`: Embedded `syspack.json` source and OpenUSD `.usda` stage export,
 //! - [`drawing`]: the digitised AN 01-75F-2 general arrangement and its station callouts,
 //!   against which [`verify_p38g_three_view_and_stations`] measures the built mesh.
 

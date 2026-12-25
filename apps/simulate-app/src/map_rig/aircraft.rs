@@ -218,6 +218,24 @@ pub const fn window_camera_role(
     }
 }
 
+/// Which ownship parts the main window sees in `mode` flying `visual`; when the aircraft
+/// ships a validated 3D cockpit manifest, any airframe keeps its interior visible in
+/// [`OperatorViewportMode::Cockpit`] unless the user hid it.
+pub(super) const fn window_camera_role_for(
+    mode: OperatorViewportMode,
+    visual: OwnshipVisualKind,
+    show_cockpit_interior: bool,
+    has_cockpit_3d: bool,
+) -> SlotCameraRole {
+    if has_cockpit_3d && matches!(mode, OperatorViewportMode::Cockpit) && show_cockpit_interior {
+        return match visual {
+            OwnshipVisualKind::P38g => SlotCameraRole::PilotEye,
+            _ => SlotCameraRole::CockpitInterior,
+        };
+    }
+    window_camera_role(mode, visual, show_cockpit_interior)
+}
+
 /// Which ownship parts a virtual camera sees, as its spec declares.
 pub fn virtual_camera_role(spec: &VirtualCameraSpec) -> SlotCameraRole {
     match spec.airframe {

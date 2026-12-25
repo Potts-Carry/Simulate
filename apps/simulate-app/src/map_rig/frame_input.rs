@@ -94,10 +94,11 @@ impl super::MapLibreRig {
             return false;
         }
         let mode = input.supervisor.viewport_mode();
-        let role = super::aircraft::window_camera_role(
+        let role = super::aircraft::window_camera_role_for(
             mode,
             self.ownship_visual,
             input.show_cockpit_interior,
+            self.has_cockpit_3d(),
         );
         role == sim_maplibre::SlotCameraRole::HudForward
             || self

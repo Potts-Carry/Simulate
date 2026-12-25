@@ -1,12 +1,12 @@
 //! Clearances and desks shared by the clearance unit tests.
 
 use super::{
-    ClearanceAvailability, ClearanceDesk, ClearanceEvent, ClearanceFlight, ClearanceLimit,
-    ClearedRoute, DepartureClearance, ExpectAltitude, FrequencyKhz, InitialClimb,
+    ClearanceAvailability, ClearanceDesk, ClearanceError, ClearanceEvent, ClearanceFlight,
+    ClearanceLimit, ClearedRoute, DepartureClearance, ExpectAltitude, FrequencyKhz, InitialClimb,
     ReleaseRestrictions, RequestWindowPolicy, SquawkCode,
 };
-use crate::plan::FlightPlanRecord;
 use crate::plan::test_records::{DEPARTURE, T0, ifr_filed};
+use crate::plan::{FlightPlanRecord, no_airways};
 
 /// Inside the request window of [`ifr_filed`], which opens 30 minutes before [`DEPARTURE`].
 pub(crate) const IN_WINDOW: i64 = DEPARTURE - 20 * 60;
@@ -49,6 +49,13 @@ pub(crate) fn rerouted(revision: u32, route_text: &str) -> DepartureClearance {
     }
 }
 
+impl ClearanceDesk {
+    /// [`Self::apply`] without airway data.
+    pub(crate) fn after(&self, event: ClearanceEvent, now: i64) -> Result<Self, ClearanceError> {
+        self.apply(event, now, &no_airways)
+    }
+}
+
 pub(crate) fn received(clearance: DepartureClearance) -> ClearanceEvent {
     ClearanceEvent::ClearanceReceived {
         clearance: Box::new(clearance),
@@ -74,7 +81,7 @@ pub(crate) fn offered_desk() -> ClearanceDesk {
         ClearanceFlight::from_record(&ifr_filed()),
         RequestWindowPolicy::default(),
     )
-    .apply(offered(), T0)
+    .after(offered(), T0)
     .unwrap()
 }
 
@@ -88,6 +95,6 @@ pub(crate) fn accepted_desk(clearance: DepartureClearance) -> ClearanceDesk {
     ]
     .into_iter()
     .fold(offered_desk(), |desk, event| {
-        desk.apply(event, IN_WINDOW).unwrap()
+        desk.after(event, IN_WINDOW).unwrap()
     })
 }

@@ -94,9 +94,11 @@ final class PadClearanceModel {
         desk = nil
         guard let next else { return }
         let saved = key.flatMap { PadClearanceStore(controller: controller).desk(for: $0) }
+        let airways = controller.activeCifpDatabase
         do {
-            desk = try saved.map { try $0.applying(.flightPlanChanged(next)).applying(.tick) }
-                ?? ClearanceDeskState(opening: next)
+            desk = try saved.map {
+                try $0.applying(.flightPlanChanged(next), airways: airways).applying(.tick, airways: airways)
+            } ?? ClearanceDeskState(opening: next)
         } catch {
             // A desk saved by another version may no longer be usable. The service has the truth.
             desk = try? ClearanceDeskState(opening: next)
@@ -139,7 +141,7 @@ final class PadClearanceModel {
     private func apply(_ event: ClearanceEvent) {
         guard let desk else { return }
         do {
-            self.desk = try desk.applying(event)
+            self.desk = try desk.applying(event, airways: controller.activeCifpDatabase)
         } catch {
             failure = "The clearance could not be updated: \(error.localizedDescription)"
             return

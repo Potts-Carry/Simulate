@@ -309,6 +309,25 @@ impl CockpitRig {
         }
     }
 
+    /// Forwards per-prim ownship 3D cockpit delta transforms to the map rig.
+    pub fn set_cockpit_3d_poses(
+        &mut self,
+        prim_paths: &[String],
+        transforms: &[glam::DMat4],
+        revision: u64,
+    ) {
+        if let Some(maps) = self.maps.as_mut() {
+            maps.set_ownship_cockpit_poses(prim_paths, transforms, revision);
+        }
+    }
+
+    /// Clears ownship 3D cockpit pose overrides on the map rig.
+    pub fn clear_cockpit_3d_poses(&mut self) {
+        if let Some(maps) = self.maps.as_mut() {
+            maps.clear_ownship_cockpit_poses();
+        }
+    }
+
     /// Whether background `maplibre` tile workers have new arrivals waiting to be drawn.
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]

@@ -365,10 +365,8 @@ extension FlightDeckController {
             pilot: pilotProfile,
             nowUnix: nowUnix
         )
-        if let comp = activeBriefingRouteComponents() {
-            rec.plan.departure = .airportIdentifier(comp.departure)
-            rec.plan.destination = .airportIdentifier(comp.destination)
-            rec.plan.routeRaw = comp.routeString
+        if primaryBody == .earth, flightPlanWaypoints.count >= 2 {
+            write(flightPlanState, into: &rec.plan)
             estimateTimeEnRoute(of: &rec, distanceNm: totalFlightPlanDistanceNm)
         }
         return rec

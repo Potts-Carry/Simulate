@@ -660,15 +660,15 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
 FlightDeckByteBuffer flightdeck_fpl_read_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_show_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_form_text_unit_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_planned_cruise_json(const char *written_json);
+FlightDeckByteBuffer flightdeck_fpl_write_cruise_json(const char *replanned_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
-FlightDeckByteBuffer flightdeck_fpl_parse_atc_amendment_json(
-    const uint8_t *raw_ptr,
-    size_t raw_len,
-    const uint8_t *dep_ptr,
-    size_t dep_len,
-    const uint8_t *dest_ptr,
-    size_t dest_len
-);
+typedef struct FlightDeckCifpDb FlightDeckCifpDb;
+/* airways: NULL when no CIFP database is open; a route then joins the filed one only at its points. */
+FlightDeckByteBuffer flightdeck_fpl_read_atc_amendment_json(const FlightDeckCifpDb *airways,
+                                                            const uint8_t *text_ptr,
+                                                            size_t text_len,
+                                                            const char *record_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
 /* route_geometry_json: the points of the plan that is sent. NULL refuses to file, amend or activate. */
@@ -691,7 +691,9 @@ FlightDeckByteBuffer flightdeck_fpl_plan_list_view_json(const char *plans_json,
                                                         int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_clearance_desk_open_json(const char *record_json,
                                                              int64_t now_unix);
-FlightDeckByteBuffer flightdeck_fpl_clearance_desk_reduce_json(const char *state_json,
+/* airways: as in flightdeck_fpl_read_atc_amendment_json. */
+FlightDeckByteBuffer flightdeck_fpl_clearance_desk_reduce_json(const FlightDeckCifpDb *airways,
+                                                               const char *state_json,
                                                                const char *event_json,
                                                                int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_clearance_load_standby_json(const char *state_json,
@@ -791,6 +793,12 @@ FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8, boo
 FlightDeckByteBuffer flightdeck_split_route_words_json(const char *text_utf8);
 /// Splits route text into the words that are looked up, as a JSON array of `{ text, isRefused }`.
 FlightDeckByteBuffer flightdeck_read_route_words_json(const char *words_json, bool is_flight_plan);
+/// Reads an edit of a route field that put `inserted_utf8` into it and made it `text_utf8`, as JSON
+/// `{ finished, open }`: the words to read into the route now, and the text that stays.
+FlightDeckByteBuffer flightdeck_edit_route_field_json(const char *text_utf8, const char *inserted_utf8);
+/// The text of a route field after its finished words were read: the unread words, a JSON array, and
+/// the word that is still being typed.
+FlightDeckByteBuffer flightdeck_route_field_text(const char *unread_json, const char *open_utf8);
 /// Says which words of a route have no position, and what to do about grid references.
 FlightDeckByteBuffer flightdeck_describe_unresolved_words(const char *words_json);
 /// Says why a point on a radial, such as `BAL180020`, has no position. Empty for other text.
@@ -873,8 +881,6 @@ typedef struct FlightDeckSequencingDecision {
 
 FlightDeckSequencingDecision flightdeck_decide_sequencing(FlightDeckSequencingInput input);
 
-typedef struct FlightDeckCifpDb FlightDeckCifpDb;
-
 FlightDeckCifpDb *flightdeck_cifp_open_file(const char *path_utf8);
 FlightDeckCifpDb *flightdeck_cifp_open_bytes(const uint8_t *data_ptr, size_t data_len);
 void flightdeck_cifp_free(FlightDeckCifpDb *handle);
@@ -889,14 +895,6 @@ FlightDeckByteBuffer flightdeck_cifp_expand_airway_json(
     const char *entry_ident,
     const char *exit_ident,
     bool include_entry
-);
-FlightDeckByteBuffer flightdeck_cifp_find_airway_junction_json(
-    const FlightDeckCifpDb *handle,
-    const char *airway_a,
-    const char *airway_b,
-    bool has_near,
-    double near_lat_deg,
-    double near_lon_deg
 );
 FlightDeckByteBuffer flightdeck_cifp_airways_geojson(
     const FlightDeckCifpDb *handle,
@@ -922,11 +920,18 @@ FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
     const FlightDeckCifpDb *handle,
     const char *request_json
 );
-FlightDeckByteBuffer flightdeck_cifp_follow_route_procedure_json(
-    const FlightDeckCifpDb *handle,
+FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
+
+/// Reads route text into the points of a route, as JSON `{ waypoints, unread, unresolved, note }`.
+/// `procedures` may be null when there are no current airways and procedures.
+FlightDeckByteBuffer flightdeck_read_route_json(
+    const struct FlightDeckSession *session,
+    const FlightDeckCifpDb *procedures,
     const char *request_json
 );
-FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
+/// The parts of an unread route text that the pilot has to look at, as a JSON array of `{ text, part }`.
+FlightDeckByteBuffer flightdeck_unresolved_route_parts_json(const char *unread_json);
+
 FlightDeckByteBuffer flightdeck_georef_solve_geopdf_vp_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_vectors_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_georef_solve_apd_thresholds_json(const char *input_json);

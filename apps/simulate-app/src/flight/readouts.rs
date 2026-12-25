@@ -213,8 +213,12 @@ impl Flight {
     }
 
     /// Applies `f` to the [`SystemControls`] on JSBSim free-flight aircraft; the change
-    /// takes effect at the start of the next physics step.
+    /// takes effect at the start of the next physics step. Does nothing on aircraft that
+    /// carry their own systems.
     pub fn update_system_controls(&mut self, f: impl FnOnce(&mut SystemControls)) {
+        if self.has_systems() {
+            return;
+        }
         if let Mode::Free { world, .. } = &self.mode
             && let Some(session) = world.session()
             && let Some(mut sys) = session.block().system_controls()

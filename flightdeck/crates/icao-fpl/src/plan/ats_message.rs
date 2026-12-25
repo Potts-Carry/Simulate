@@ -126,7 +126,7 @@ impl IcaoFlightPlan {
                     .join(" ")
                     .to_ascii_uppercase()
             },
-            RouteField::to_icao,
+            RouteField::to_filed_text,
         );
         let text = required(
             Some(text).filter(|t| !t.is_empty()),

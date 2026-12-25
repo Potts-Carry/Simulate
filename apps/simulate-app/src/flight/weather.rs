@@ -9,6 +9,7 @@ use sim_weather::WeatherPreset;
 
 use super::Flight;
 use super::mode::{FreeSpawn, Mode};
+use super::role_keys::{LegacyMissing, RoleCommand, RoleTarget};
 use crate::error::AppSimError;
 use crate::esc_menu::Step;
 use crate::esc_menu::view::{WeatherParamId, WeatherStatus};
@@ -258,6 +259,12 @@ impl Flight {
 
     /// Toggles electric pitot probe heat on both weather physics and JSBSim system controls.
     pub fn toggle_pitot_heat(&mut self) -> bool {
+        if self.has_systems() {
+            return self.apply_role_command(
+                RoleTarget::Exact(sim_aircraft_systems::Role::PitotHeat),
+                RoleCommand::Toggle,
+            );
+        }
         let on = self.weather.toggle_pitot_heat();
         self.update_system_controls(|sys| sys.pitot_heat = on);
         on
@@ -265,6 +272,10 @@ impl Flight {
 
     /// Toggles carburetor / alternate air heat on both weather physics and JSBSim system controls.
     pub fn toggle_carb_heat(&mut self) -> bool {
+        if self.has_systems() {
+            self.note_legacy_role_missing(LegacyMissing::CarbHeat);
+            return false;
+        }
         let on = self.weather.toggle_carb_heat();
         self.update_system_controls(|sys| sys.carb_heat = on);
         on
@@ -272,6 +283,12 @@ impl Flight {
 
     /// Toggles structural, propeller, and windshield de-ice on both weather physics and JSBSim.
     pub fn toggle_airframe_deice(&mut self) -> bool {
+        if self.has_systems() {
+            return self.apply_role_command(
+                RoleTarget::Exact(sim_aircraft_systems::Role::AirframeDeice),
+                RoleCommand::Toggle,
+            );
+        }
         let on = self.weather.toggle_deice();
         self.update_system_controls(|sys| sys.deice_active = on);
         on
@@ -279,6 +296,10 @@ impl Flight {
 
     /// Toggles all aircraft anti-ice systems together.
     pub fn toggle_all_anti_ice(&mut self) -> AntiIceControls {
+        if self.has_systems() {
+            let _ = self.apply_role_command(RoleTarget::AllAntiIce, RoleCommand::Toggle);
+            return self.role_anti_ice_states();
+        }
         let c = self.weather.toggle_all_anti_ice();
         self.update_system_controls(|sys| {
             sys.pitot_heat = c.pitot_heat;

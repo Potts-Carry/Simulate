@@ -1,7 +1,7 @@
 //! Pure deterministic flight-plan state machine (`FlightPlanReducer`) enforcing F1–F8 invariants.
 
 use super::cross_point::handle_cross_point;
-use super::models::{FlightPlanAction, FlightPlanReduceResult, FlightPlanState};
+use super::models::{FlightPlanAction, FlightPlanReduceResult, FlightPlanState, UnreadRouteText};
 use super::mutations::{
     handle_activate_missed_approach, handle_append_waypoint, handle_apply_procedure,
     handle_clear_procedure, handle_replace_waypoint, handle_reverse_route,
@@ -59,15 +59,22 @@ fn apply_edit_action(
             preferred_active_id,
             preferred_active_index,
             reset_procedures,
-        } => Some(handle_set_waypoints(
-            next,
-            before,
-            waypoints,
-            destination_runway,
-            preferred_active_id,
-            preferred_active_index,
-            reset_procedures,
-        )),
+            unread,
+        } => {
+            let mut set = handle_set_waypoints(
+                next,
+                before,
+                waypoints,
+                destination_runway,
+                preferred_active_id,
+                preferred_active_index,
+                reset_procedures,
+            );
+            if let Some(unread) = unread {
+                set.unread = unread;
+            }
+            Some(set)
+        }
         FlightPlanAction::AppendWaypoint { waypoint } => {
             handle_append_waypoint(next, before, waypoint)
         }
@@ -194,6 +201,7 @@ fn apply_proc_or_state_action(
             next.active_departure_procedure = snapshot.active_departure_procedure;
             next.active_arrival_procedure = snapshot.active_arrival_procedure;
             next.active_approach_procedure = snapshot.active_approach_procedure;
+            next.unread = snapshot.unread;
             next.direct_to_origin = None;
             next.direct_to_intercept_deg = None;
             Some(next)
@@ -219,6 +227,7 @@ fn apply_proc_or_state_action(
             next.body_radius_meters = radius_meters.max(1_000.0);
             Some(next)
         }
+        FlightPlanAction::RemoveUnreadPart { part } => next.unread.remove(part).then_some(next),
         FlightPlanAction::ClearAll => Some(clear_all_state(next)),
         _ => None,
     }
@@ -248,6 +257,7 @@ fn clear_all_state(mut next: FlightPlanState) -> FlightPlanState {
     next.sequencing_suspended = false;
     next.active_hold = None;
     next.parallel_offset_nm = 0.0;
+    next.unread = UnreadRouteText::default();
     next
 }
 
@@ -258,6 +268,7 @@ fn finalize_reduce_result(
     let mut next = normalized_state(raw_next);
     let structural_or_visible_changed = next.waypoints != before.waypoints
         || next.active_waypoint_index != before.active_waypoint_index
+        || next.unread != before.unread
         || next.destination_runway != before.destination_runway
         || next.active_departure_procedure != before.active_departure_procedure
         || next.active_arrival_procedure != before.active_arrival_procedure

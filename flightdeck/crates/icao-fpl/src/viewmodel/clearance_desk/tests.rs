@@ -10,6 +10,7 @@ use crate::clearance::{
     ClearanceAvailability, ClearanceEvent, ClearancePhase, FrequencyKhz, RequestWindowPolicy,
     VoiceContact,
 };
+use crate::plan::no_airways;
 use crate::plan::test_records::{DEPARTURE, T0, ifr_draft, ifr_filed};
 
 fn opened() -> ClearanceDeskState {
@@ -18,7 +19,7 @@ fn opened() -> ClearanceDeskState {
 
 fn after(events: impl IntoIterator<Item = ClearanceEvent>) -> ClearanceDeskState {
     events.into_iter().fold(opened(), |state, event| {
-        let next = state.reduce(event, IN_WINDOW);
+        let next = state.reduce(event, IN_WINDOW, &no_airways);
         assert_eq!(next.rejection, None);
         next
     })
@@ -31,13 +32,17 @@ fn buttons_follow_the_phase() {
     };
     let state = after([offered()]);
     assert_eq!(enabled(&state), [true, false, false]);
-    let state = state.reduce(ClearanceEvent::Requested, IN_WINDOW);
+    let state = state.reduce(ClearanceEvent::Requested, IN_WINDOW, &no_airways);
     assert_eq!(enabled(&state), [false, false, false]);
-    let state = state.reduce(received(as_filed(1)), IN_WINDOW);
+    let state = state.reduce(received(as_filed(1)), IN_WINDOW, &no_airways);
     assert_eq!(enabled(&state), [false, true, false]);
-    let state = state.reduce(ClearanceEvent::Acknowledged { revision: 1 }, IN_WINDOW);
+    let state = state.reduce(
+        ClearanceEvent::Acknowledged { revision: 1 },
+        IN_WINDOW,
+        &no_airways,
+    );
     assert_eq!(enabled(&state), [false, false, true]);
-    let state = state.reduce(received(as_filed(2)), IN_WINDOW);
+    let state = state.reduce(received(as_filed(2)), IN_WINDOW, &no_airways);
     assert_eq!(enabled(&state), [false, true, false]);
     for button in [&state.request, &state.load_standby] {
         assert!(button.disabled_reason.is_some());
@@ -46,19 +51,24 @@ fn buttons_follow_the_phase() {
 
 #[test]
 fn a_draft_is_told_to_file_before_asking_for_a_clearance() {
-    let draft = ClearanceDeskState::new(&ifr_draft(), RequestWindowPolicy::default(), T0)
-        .reduce(offered(), IN_WINDOW);
+    let draft = ClearanceDeskState::new(&ifr_draft(), RequestWindowPolicy::default(), T0).reduce(
+        offered(),
+        IN_WINDOW,
+        &no_airways,
+    );
     assert_eq!(draft.headline, "Flight plan not filed");
     assert!(!draft.request.enabled);
     let why = draft.request.disabled_reason.clone().unwrap();
     assert!(why.contains("File the flight plan first"));
 
     // A caller that ignores the disabled button gets the same answer.
-    let refused = draft.clone().reduce(ClearanceEvent::Requested, IN_WINDOW);
+    let refused = draft
+        .clone()
+        .reduce(ClearanceEvent::Requested, IN_WINDOW, &no_airways);
     assert_eq!(refused.desk, draft.desk);
     assert!(refused.rejection.unwrap().message.contains(&why));
 
-    let filed = draft.reduce(replanned(&ifr_filed()), IN_WINDOW);
+    let filed = draft.reduce(replanned(&ifr_filed()), IN_WINDOW, &no_airways);
     assert!(filed.request.enabled);
 }
 
@@ -67,7 +77,9 @@ fn a_refused_event_is_explained_and_leaves_the_desk_alone() {
     let state = after([offered(), received(as_filed(2))]);
     let mut wrong = as_filed(3);
     wrong.callsign = "N981SK".to_owned();
-    let refused = state.clone().reduce(received(wrong), IN_WINDOW);
+    let refused = state
+        .clone()
+        .reduce(received(wrong), IN_WINDOW, &no_airways);
     assert_eq!(refused.desk, state.desk);
     assert_eq!(refused.phase, state.phase);
     let rejection = refused.rejection.clone().unwrap();
@@ -76,10 +88,14 @@ fn a_refused_event_is_explained_and_leaves_the_desk_alone() {
 
     // Background events must not wipe the reason off the screen.
     let later = refused
-        .reduce(ClearanceEvent::Tick, IN_WINDOW + 1)
-        .reduce(offered(), IN_WINDOW + 2);
+        .reduce(ClearanceEvent::Tick, IN_WINDOW + 1, &no_airways)
+        .reduce(offered(), IN_WINDOW + 2, &no_airways);
     assert_eq!(later.rejection, Some(rejection));
-    let accepted = later.reduce(ClearanceEvent::Acknowledged { revision: 2 }, IN_WINDOW + 3);
+    let accepted = later.reduce(
+        ClearanceEvent::Acknowledged { revision: 2 },
+        IN_WINDOW + 3,
+        &no_airways,
+    );
     assert_eq!(accepted.rejection, None);
 }
 
@@ -118,7 +134,7 @@ fn a_plan_change_is_named_in_the_warning() {
     let mut record = ifr_filed();
     record.plan.route_raw = "SBY V1 CYN".to_owned();
     record.plan.departure_schedule.departure_utc_unix = Some(DEPARTURE + 600);
-    let flagged = state.reduce(replanned(&record), IN_WINDOW);
+    let flagged = state.reduce(replanned(&record), IN_WINDOW, &no_airways);
     assert_eq!(
         flagged.plan_change_warning.as_deref(),
         Some(
@@ -182,7 +198,7 @@ fn an_accepted_clearance_past_its_limit_is_not_called_unused() {
         received(clearance),
         ClearanceEvent::Acknowledged { revision: 1 },
     ])
-    .reduce(ClearanceEvent::Tick, DEPARTURE + 60);
+    .reduce(ClearanceEvent::Tick, DEPARTURE + 60, &no_airways);
     assert!(matches!(state.phase, ClearancePhase::Expired { .. }));
     assert_eq!(state.detail.as_deref(), Some("Void if not off by 15:30Z."));
     assert!(state.clearance.is_some());

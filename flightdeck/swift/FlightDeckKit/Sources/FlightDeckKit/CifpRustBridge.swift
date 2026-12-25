@@ -211,33 +211,6 @@ public enum CifpRustBridge {
         return wireList.map { $0.toSwift() }
     }
 
-    private struct AirwayJunctionDto: Decodable {
-        let junction: String?
-    }
-
-    static func findAirwayJunction(
-        handle: CifpDbHandle,
-        airwayA: String,
-        airwayB: String,
-        near: (lat: Double, lon: Double)?
-    ) -> String? {
-        let data = airwayA.withCString { aPtr in
-            airwayB.withCString { bPtr in
-                takeBuffer(
-                    flightdeck_cifp_find_airway_junction_json(
-                        handle.raw,
-                        aPtr,
-                        bPtr,
-                        near != nil,
-                        near?.lat ?? 0.0,
-                        near?.lon ?? 0.0
-                    )
-                )
-            }
-        }
-        return (try? decoder.decode(AirwayJunctionDto.self, from: data))?.junction
-    }
-
     static func airwaysGeoJson(
         handle: CifpDbHandle,
         minLat: Double,

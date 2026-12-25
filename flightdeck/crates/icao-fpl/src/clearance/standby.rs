@@ -3,12 +3,11 @@
 #[cfg(test)]
 mod tests;
 
-use crate::clearance::route::cleared_route;
 use crate::clearance::{
-    ClearanceDesk, ClearanceError, ClearanceFlight, ClearanceLimit, ClearancePhase,
-    DepartureClearance,
+    ClearanceDesk, ClearanceError, ClearanceFlight, ClearanceLimit, ClearancePhase, HeldClearance,
 };
 use crate::icao::{AerodromeLocation, CruisingLevel};
+use crate::plan::standby::atc_amendment::unread_text;
 use crate::plan::{FlightPlanRecord, StandbySlotSource};
 
 /// Stages the accepted clearance as an ATC amendment in the standby slot of `record`. The active
@@ -36,11 +35,10 @@ pub fn load_into_standby(
     ClearanceFlight::from_record(record).check_addressed(clearance)?;
 
     let mut plan = record.plan.clone();
-    let route = cleared_route(clearance, &held.issued_for);
-    plan.route_raw = if route.is_empty() {
+    plan.route_raw = if held.route.text.is_empty() {
         "DCT".to_owned()
     } else {
-        route
+        held.route.text.clone()
     };
     if let ClearanceLimit::Airport { ident } = &clearance.clearance_limit {
         plan.destination = Some(
@@ -63,13 +61,14 @@ pub fn load_into_standby(
         plan,
         StandbySlotSource::AtcAmendment,
         label,
-        Some(note(clearance)),
+        Some(note(held)),
         now_unix,
     ))
 }
 
 /// One line with the elements a flight plan has no field for.
-fn note(clearance: &DepartureClearance) -> String {
+fn note(held: &HeldClearance) -> String {
+    let clearance = &held.clearance;
     let mut parts = vec![format!("Revision {}", clearance.revision)];
     if clearance.is_simulated {
         parts.insert(0, "SIMULATED, not issued by ATC".to_owned());
@@ -82,5 +81,6 @@ fn note(clearance: &DepartureClearance) -> String {
         parts.push(format!("Departure {frequency}"));
     }
     parts.push(format!("Squawk {}", clearance.squawk.as_str()));
+    parts.extend(unread_text(&held.route.unread));
     parts.join(" · ")
 }
