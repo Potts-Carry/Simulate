@@ -6,7 +6,7 @@ use sim_geo::Geodetic;
 
 use super::{TruthSceneMap, views::OtwSlotRecords};
 use crate::{
-    ConformalFrameStamp,
+    ConformalFrameStamp, SlotCameraRole,
     atmosphere::SlotAtmosphereFrame,
     clip_from_anchor_enu,
     pose::{sphere_enu_basis, unit_sphere_from_geodetic},
@@ -33,6 +33,7 @@ impl TruthSceneMap {
         slot: ViewSlotId,
         size: [u32; 2],
         stamp: ConformalFrameStamp,
+        role: SlotCameraRole,
     ) {
         let (sun_enu, daylight) = sun_in_anchor_enu(&stamp, self.sun_ecef);
         let moon_enu = moon_in_anchor_enu(&stamp, self.moon_ecef);
@@ -52,11 +53,17 @@ impl TruthSceneMap {
                 elapsed_s: records.elapsed_s,
                 weather: self.atmosphere_weather,
                 flight: self.weather,
+                eye_in_cabin: is_inside(role),
                 atmosphere_enabled: self.atmosphere_enabled,
                 prev_clip_from_curr_enu,
             },
         );
     }
+}
+
+/// Whether the camera sits in the aircraft, so that what is close to it is the cabin.
+const fn is_inside(role: SlotCameraRole) -> bool {
+    !matches!(role, SlotCameraRole::BellyNadir | SlotCameraRole::External)
 }
 
 fn prev_clip_from_curr(curr: &ConformalFrameStamp, prev: Option<&ConformalFrameStamp>) -> DMat4 {

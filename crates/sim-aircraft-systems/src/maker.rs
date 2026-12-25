@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sim_avionics_bay::{Signal, SignalKind};
+use sim_avionics_bay::{Signal, SignalKind, Tail};
 use sim_core::{EngineStartMode, TickSpan};
 
 use crate::{
@@ -29,6 +29,17 @@ pub trait SystemsMaker {
         aircraft: &str,
         start: &FlightStart,
     ) -> Result<Installation, InstallationError>;
+
+    /// Install once at flight start with the same package, livery and registration as
+    /// avionics. Later paint changes do not rebuild running systems. Makers that
+    /// configure by package alone retain their existing behaviour.
+    fn install_for_tail(
+        &self,
+        tail: &Tail<'_>,
+        start: &FlightStart,
+    ) -> Result<Installation, InstallationError> {
+        self.install(tail.aircraft, start)
+    }
 }
 
 /// How a flight begins.

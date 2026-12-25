@@ -9,8 +9,8 @@ use crate::icao::{
 use crate::identity::AuthSessionGate;
 use crate::lifecycle::{ArtccCutoffGroup, FilingState};
 use crate::plan::{
-    AlternateRoutePlan, DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanSlotId,
-    StandbySlotSource,
+    AlternateRoutePlan, DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, ImportedFlight,
+    PlanSlotId, StandbySlotSource,
 };
 use crate::vehicle::{
     AircraftTypeDesignator, ComNavEquipment, Dinghies, SurveillanceEquipment,
@@ -289,6 +289,11 @@ pub enum FlightPlanFormAction {
         #[serde(default)]
         from_ppos: Option<String>,
     },
+    /// Takes over what the text of a flight plan says besides its route.
+    TakeImportedFlight {
+        /// What the text says.
+        flight: ImportedFlight,
+    },
     /// Notes that the text of this plan went to Washington Center by mail or was copied.
     MarkDcFrzTextSent,
     /// Notes that Washington Center has this plan, as the pilot heard on the phone.
@@ -344,6 +349,7 @@ pub(super) fn apply_form_action(
         | FlightPlanFormAction::DivertToAlternate { .. } => {
             super::standby::apply_standby_action(record, action, now_unix);
         }
+        FlightPlanFormAction::TakeImportedFlight { flight } => flight.apply_to(record),
         FlightPlanFormAction::MarkDcFrzTextSent => record.mark_dc_frz_text_sent(now_unix),
         FlightPlanFormAction::ConfirmDcFrzCall => record.confirm_dc_frz_call(now_unix),
         FlightPlanFormAction::ClearDcFrzCall => record.dc_frz_call = None,
@@ -463,12 +469,7 @@ fn sync_alternate_route(
             if let Some(existing) = route_slot.as_mut() {
                 existing.destination = destination;
             } else {
-                *route_slot = Some(AlternateRoutePlan {
-                    destination,
-                    route_raw: String::new(),
-                    cruising_level: None,
-                    cruising_speed: None,
-                });
+                *route_slot = Some(AlternateRoutePlan::direct_to(destination));
             }
         }
         None => *route_slot = None,

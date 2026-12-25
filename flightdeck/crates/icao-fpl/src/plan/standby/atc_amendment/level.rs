@@ -1,6 +1,6 @@
 //! Levels as a controller says them and as a message prints them.
 
-use crate::icao::{CruisingLevel, CruisingSpeed, RouteToken};
+use crate::icao::CruisingLevel;
 
 /// Reads the level that `words` start with, and returns it with the words after it.
 pub(super) fn level<'w, 't>(words: &'w [&'t str]) -> Option<(CruisingLevel, &'w [&'t str])> {
@@ -42,15 +42,6 @@ pub(super) fn level_text(level: CruisingLevel) -> String {
         }
         CruisingLevel::FlightLevel(hundreds) => format!("FL{hundreds:03}"),
         other => other.to_icao(),
-    }
-}
-
-/// The first group of Item 15, `N0120A060`: its speed and its level.
-pub(super) fn speed_and_level(word: &str) -> Option<(CruisingSpeed, CruisingLevel)> {
-    // The group is written the same way behind a point.
-    match RouteToken::parse(&format!("AAA/{word}")) {
-        Ok(RouteToken::SpeedLevelChange { speed, level, .. }) => Some((speed, level)),
-        _ => None,
     }
 }
 

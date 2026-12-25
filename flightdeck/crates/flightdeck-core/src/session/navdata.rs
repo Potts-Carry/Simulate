@@ -2,12 +2,12 @@
 //! for [`super::FlightDeckSession`].
 
 use super::FlightDeckSession;
-use crate::route_reading::{RouteReadRequest, RouteReading, RouteSources};
 use flightdeck_map::cifp::CifpDatabase;
 use flightdeck_map::navdata::symbology::AeroChartStyle;
 use flightdeck_map::navdata::{
     AeroViewportQuery, MapStylePresetId, NavdataCycleWindow, ResolvedMapStyleConfig,
 };
+use flightdeck_map::route_reading::{RouteReadRequest, RouteReading, RouteSources};
 
 impl FlightDeckSession {
     /// Installs and parses a `SIMWPT01`/`SIMWPT02` binary buffer under strict UTC AIRAC cycle bounds.

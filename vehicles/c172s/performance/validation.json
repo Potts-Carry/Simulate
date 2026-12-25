@@ -36,6 +36,7 @@
     "Short field, flaps 10, 2,550 lb, 4,000 ft ISA"
   ],
   "failing_checks": [
+    "envelope Vx loaded",
     "climb RMSE",
     "estimator Vy",
     "envelope Vx MTOW",
@@ -51,7 +52,9 @@
     "c172s C_THRUST rises from J 0.30 to 0.35",
     "c172s C_THRUST rises from J 0.35 to 0.40"
   ],
+  "loading": "With the 18 lb of trapped fuel included once, the default 500 lb payload gives 2430.7468 lb. Full fuel gives 2515.42 lb. The measured basic empty pair includes trapped fuel. The XML fixed mass excludes it.",
   "residuals": {
+    "envelope Vx loaded": "58.2 KIAS against 59.5-64.5: the climb angle is flat to 0.005 deg from 60 to 62 KCAS and the estimator takes the top of a 1 kt grid. A parabola through the three highest points puts the best at 61.2 KCAS, also under the band; it was 61.5 KCAS with the trapped fuel counted twice, so that loading passed by the grid alone",
     "Short field, flaps 10, 2,550 lb, 4,000 ft ISA": "ground roll 1167 ft against 1305 (-10.6 %), 50 ft 2076 against 2242 (-7.4 %), lift-off 59.0 KCAS against 57.6, at FS 41.0",
     "climb RMSE": "17.9 fpm against 15 (rows -17/-33/+1/+5/+11/+19, each inside 35)",
     "estimator Vy": "78.07 KCAS against 70-78: the sea-level climb rate is flat from 74 to 82 KCAS and the estimator's grid takes its top point",

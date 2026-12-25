@@ -1,11 +1,11 @@
 //! Reads the points that a file lists, such as a Garmin flight plan or a GPX route.
 
-use flightdeck_map::flight_plan::{
+use crate::flight_plan::{
     FlightPlanWaypoint, RouteTextSource, WaypointKind, WaypointTurnDirection, WaypointTurnType,
     parse_altitude_constraint, read_route_words,
 };
-use flightdeck_map::great_circle_distance_m;
-use flightdeck_map::navdata::search::RoutePointSearch;
+use crate::great_circle_distance_m;
+use crate::navdata::search::RoutePointSearch;
 use icao_fpl::exchange::{CommentMetadata, ExchangeWaypoint, parse_comment_metadata};
 
 use super::super::RouteReading;

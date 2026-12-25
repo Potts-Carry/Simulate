@@ -229,7 +229,7 @@ fn author_ownship_joint_overrides(
     let hub = stage
         .override_prim("/World/Ownship/Powerplant/PropellerHub")
         .map_err(author_err)?;
-    let spin_deg = (-art.propeller_sense * art.propeller_phase_rad).to_degrees() as f32;
+    let spin_deg = art.propeller_phase_rad.to_degrees() as f32;
     set_float_attr(&hub, "xformOp:rotateY", spin_deg)?;
 
     for (subpath, deg) in [
