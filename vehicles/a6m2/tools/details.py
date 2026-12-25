@@ -197,7 +197,7 @@ def tail_gear():
     for s, low, half in ((8.19, -0.150, 0.045), (8.28, -0.180, 0.060), (8.40, -0.200, 0.062), (8.51, -0.216, 0.055), (8.60, -0.150, 0.050), (8.69, -0.055, 0.030)):
         rows.append([world(half * math.cos(a), s, -0.03 + (low + 0.03) * max(0.0, math.sin(a)) + (0.02 if math.sin(a) < 0 else 0.0)) for a in (2 * math.pi * (i % 20) / 20 for i in range(21))])
     boot.solid(rows)  # widths ESTIMATE
-    for part in (fork, tyre):
+    for part in (fork, tyre, boot):  # photos sep4 and sep6: in flight the boot lies flush with the hull
         part.joints = [("gear_position", pivot, (1, 0, 0), math.radians(38), 1.0, False)]
     hook = Part("Gear/ArrestorHook", "cabin_exterior", "Metal")  # photo tip
     tube(hook, world(0, 7.05, -0.325), world(0, 7.93, -0.215), 0.016)

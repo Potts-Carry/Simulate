@@ -459,10 +459,10 @@
    "quantity shown by five panel dials and two console gauges",
    "headphone and oxygen gear, bomb levers, pipes, wiring, lamps and placards",
    "harness",
-   "stencils and Japanese lettering on the dials"
+   "stencils and Japanese lettering on the dials",
+   "the altimeter's hand: the shared altimeter turns at another rate, so only the printed scale is drawn"
   ],
   "loader_changes_needed": [
-   "The loader passes no artwork.json for package aircraft (usd_aircraft/loader.rs, the attach_pack call), so the altimeter print in the instrument pack does not show yet. LoadedSyspack::instrument_artwork already holds it; a change that passes it on is written but not applied, because that folder belongs to other work",
    "A cockpit light table (.light) can only be made with the shared generator, and the package cannot name one"
   ]
  }

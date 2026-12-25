@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that the stowed main gear fits its well and that its covers close on the skin."""
+"""Checks that the stowed main gear fits its well, that its covers close on the skin and that the tail wheel boot folds into the hull."""
 import sys
 
 import details
@@ -27,6 +27,12 @@ def main():
         ok = min(below, above, around) > 0
         failed |= not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name:10} clearance to skin {below * 1000:.0f}, to roof {above * 1000:.0f}, to well wall {around * 1000:.0f} mm")
+    boot = next(p for p in details.tail_gear() if p.name == "Gear/TailBoot")
+    _, pivot, axis, angle, _, _ = boot.joints[0]
+    stowed = [details.turn(point, pivot, axis, -angle) for point in boot.v]
+    inside = min(z - shape.lerp(shape.BOTTOM, (shape.ORIGIN_S - y) / shape.LENGTH) for _, y, z in stowed)
+    failed |= inside < 0
+    print(f"{'ok  ' if inside >= 0 else 'FAIL'} TailBoot   clearance to the keel line {inside * 1000:.0f} mm")
     return 1 if failed else 0
 
 
