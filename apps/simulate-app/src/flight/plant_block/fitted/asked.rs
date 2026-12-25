@@ -25,6 +25,11 @@ impl Asking {
         }
     }
 
+    /// Whether avionics asked it: they do so at each of their steps while they are installed.
+    pub(super) const fn by_avionics(&self) -> bool {
+        self.servos.is_some()
+    }
+
     /// The same, as the systems are given it.
     pub(super) fn given(&self) -> Asked<'_> {
         Asked {
@@ -80,7 +85,8 @@ impl PlantBlock {
     /// Gives the aircraft's systems what installed avionics ask from the systems' next
     /// step on: `values` in the order of [`Fitted::takes`], nothing past their end, and
     /// what the servos are to do, `None` when no avionics are installed. It stands until
-    /// it is given anew. `false`, and nothing given, in an aircraft without systems.
+    /// it is given anew. The avionics ask at the end of a step, so they have read by then
+    /// what the systems told. `false`, and nothing given, in an aircraft without systems.
     pub fn ask_systems(&mut self, values: &[Option<f64>], servos: Option<ServoDemand>) -> bool {
         let Some(fitted) = self.fitted.as_mut() else {
             return false;
@@ -91,6 +97,7 @@ impl PlantBlock {
             *asked = given.next().flatten();
         }
         asking.servos = servos;
+        fitted.live.unseen.avionics_read();
         true
     }
 }
