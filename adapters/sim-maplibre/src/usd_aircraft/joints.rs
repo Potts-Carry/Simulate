@@ -298,6 +298,11 @@ pub(super) fn engine_index_for_path(path: &str) -> usize {
     }
 }
 
+/// `1` where the part's shaft (local `+Y`) points forward, `-1` on a pusher facing aft.
+pub(super) fn shaft_sign(part: &UsdMeshPart) -> f64 {
+    part.rest_to_aircraft.y_axis.y.signum()
+}
+
 fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
     if part.prim_path.starts_with("/X500/Rotors/") {
         let spin_sign = part
@@ -306,7 +311,6 @@ fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMa
         return DMat4::from_rotation_y(spin_sign * art.propeller_phase_rad);
     }
     let shaft = art.propeller_shaft(engine_index_for_path(&part.prim_path));
-    let s = shaft.sense;
     let ph = shaft.phase_rad;
     let deg = shaft.blade_angle_deg;
     if part.prim_path.starts_with("/P38g/") {
@@ -337,7 +341,8 @@ fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMa
             _ => spin,
         };
     }
-    let spin = DMat4::from_rotation_y(-s * ph);
+    // The phase already carries the shaft's sense: it grows on a clockwise propeller.
+    let spin = DMat4::from_rotation_y(shaft_sign(part) * ph);
     if part.role == PartRole::PropellerBlades
         && part.custom_hinge_axis.is_some_and(|a| a.x.abs() > 0.9)
     {

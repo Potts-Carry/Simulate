@@ -1,5 +1,5 @@
 //! Modernized web `#v=2` Route & Presets Editor (`EFB`) mounted on the link-plan surface,
-//! sharing [`crate::efb_plan`]'s chip model, omni-search parser, holds, and `EFHF -> ZMRS`
+//! sharing [`crate::efb_plan`]'s chip model, route text reader, holds, and `EFHF -> ZMRS`
 //! presets so editing or switching routes on the web page takes one click.
 
 use std::cell::RefCell;
@@ -8,13 +8,13 @@ use std::rc::Rc;
 use sim_link::SimulationLink;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{Document, Element, Event, HtmlInputElement};
+use web_sys::{Document, Element, HtmlInputElement};
 
 use super::progress_surface::{ProgressSurface, attribute};
 use super::section::append;
 use crate::efb_plan::navlog::{build_simulation_link_legs, import_simulation_link_fragment};
 use crate::efb_plan::tokens::{HoldSpec, HoldTurn};
-use crate::efb_plan::{ChipBadge, EfbPresetId, RouteToken, parse_single_token};
+use crate::efb_plan::{ChipBadge, EfbPresetId, RouteToken, read_typed_route};
 use crate::esc_menu::HubCatalog;
 use crate::world_surface::WorldSurfaceHandle;
 
@@ -28,7 +28,6 @@ struct WebEditorState {
     tokens: Vec<RouteToken>,
     selected: Option<usize>,
     next_id: u32,
-    closures: Vec<Closure<dyn FnMut(Event)>>,
 }
 
 /// Mounts a collapsible `Route & Mission Editor (EFB)` drawer onto `surface`, pre-loaded
@@ -85,7 +84,6 @@ pub fn mount_route_editor(
         tokens,
         selected,
         next_id,
-        closures: Vec::new(),
     }));
 
     wire_omni_and_actions(&state, &omni_row, &actions_row);
@@ -176,7 +174,7 @@ fn add_btn(
     parent: &Element,
     label: &str,
     class: &str,
-    mut handler: impl FnMut(&mut WebEditorState) + 'static,
+    handler: impl FnMut(&mut WebEditorState) + 'static,
 ) {
     let doc = state.borrow().document.clone();
     let Some(btn) = append(&doc, parent, "button", class) else {
@@ -184,19 +182,27 @@ fn add_btn(
     };
     attribute(&btn, "type", Some("button"));
     btn.set_text_content(Some(label));
-    let weak = Rc::downgrade(state);
-    let cb = Closure::<dyn FnMut(Event)>::new(move |_ev: Event| {
-        if let Some(rc) = weak.upgrade() {
-            {
-                let mut guard = rc.borrow_mut();
-                handler(&mut guard);
-            }
-            refresh_chips(&rc);
-        }
-    });
-    btn.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
+    on_click(state, &btn, handler);
+}
+
+/// Runs `handler` when `button` is clicked, and shows the route that comes of it.
+///
+/// The page keeps the callback, and the callback keeps the editor. Nothing else does after the
+/// editor is mounted.
+fn on_click(
+    state: &Rc<RefCell<WebEditorState>>,
+    button: &Element,
+    mut handler: impl FnMut(&mut WebEditorState) + 'static,
+) {
+    let state = Rc::clone(state);
+    let callback = Closure::<dyn FnMut()>::new(move || {
+        handler(&mut state.borrow_mut());
+        refresh_chips(&state);
+    })
+    .into_js_value();
+    button
+        .add_event_listener_with_callback("click", callback.unchecked_ref())
         .ok();
-    state.borrow_mut().closures.push(cb);
 }
 
 fn refresh_chips(state: &Rc<RefCell<WebEditorState>>) {
@@ -239,47 +245,23 @@ fn refresh_chips(state: &Rc<RefCell<WebEditorState>>) {
         };
         attribute(&chip, "type", Some("button"));
         chip.set_text_content(Some(&label));
-        let weak = Rc::downgrade(state);
-        let cb = Closure::<dyn FnMut(Event)>::new(move |_ev: Event| {
-            if let Some(rc) = weak.upgrade() {
-                rc.borrow_mut().selected = Some(idx);
-                refresh_chips(&rc);
-            }
-        });
-        chip.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref())
-            .ok();
-        state.borrow_mut().closures.push(cb);
+        on_click(state, &chip, move |st| st.selected = Some(idx));
     }
 }
 
 fn submit_input(st: &mut WebEditorState) {
-    let raw = st.input_el.value();
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    let text = st.input_el.value();
+    if text.trim().is_empty() {
         return;
     }
-    let mut added = 0usize;
-    let mut insert_at = st
+    let place = st
         .selected
-        .map_or(st.tokens.len(), |s| s.wrapping_add(1).min(st.tokens.len()));
-    for part in trimmed.split_whitespace() {
-        let id = sim_maplibre::FixId(st.next_id);
-        st.next_id = st.next_id.wrapping_add(1);
-        if let Some(tok) = parse_single_token(part, id, &st.catalog) {
-            st.tokens.insert(insert_at, tok);
-            st.selected = Some(insert_at);
-            insert_at = insert_at.wrapping_add(1);
-            added = added.wrapping_add(1);
-        }
-    }
-    if added > 0 {
-        st.input_el.set_value("");
-        st.status_el
-            .set_text_content(Some(&format!("Added {added} fix(es).")));
-    } else {
-        st.status_el
-            .set_text_content(Some(&format!("No airport or fix matching '{trimmed}'.")));
-    }
+        .map_or(st.tokens.len(), |selected| selected.wrapping_add(1));
+    let typed = read_typed_route(&text, &st.tokens, place, &st.catalog, &mut st.next_id);
+    st.tokens = typed.tokens;
+    st.selected = typed.last_new.or(st.selected);
+    st.input_el.set_value(&typed.open_text);
+    st.status_el.set_text_content(Some(&typed.status));
 }
 
 fn move_selected(st: &mut WebEditorState, dir: i8) {

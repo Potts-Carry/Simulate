@@ -11,6 +11,7 @@ mod navdata;
 mod notices;
 mod panel;
 mod planning;
+pub mod route_data;
 mod sensors;
 mod user_state;
 mod view;

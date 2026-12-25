@@ -5,11 +5,34 @@ mod tests;
 
 use crate::icao::{RouteToken, is_procedure_name};
 
-/// Looks up the points of an airway from one point to another, both included, in flying order:
-/// `(airway, from, to)`. `None` when the airway is not known or does not connect them.
-pub type AirwayPoints<'a> = dyn Fn(&str, &str, &str) -> Option<Vec<String>> + 'a;
+/// Navigation data that route text is read with.
+pub trait RouteData {
+    /// The points of an airway from one point to another, both included, in flying order. `None`
+    /// when the airway is not known or does not connect them.
+    fn airway_points(&self, airway: &str, from: &str, to: &str) -> Option<Vec<String>>;
 
-/// The lookup of a caller without airway data. Routes then meet only at the points they name.
+    /// Whether the data has the navaids and fixes of the country that `aerodrome` is in.
+    fn covers(&self, _aerodrome: &str) -> bool {
+        false
+    }
+
+    /// Whether an aerodrome, a navaid or a fix has this name.
+    fn has_point(&self, _name: &str) -> bool {
+        false
+    }
+}
+
+/// Airway data alone, which knows no names of points.
+impl<F> RouteData for F
+where
+    F: Fn(&str, &str, &str) -> Option<Vec<String>>,
+{
+    fn airway_points(&self, airway: &str, from: &str, to: &str) -> Option<Vec<String>> {
+        self(airway, from, to)
+    }
+}
+
+/// The data of a caller without any. Routes then meet only at the points they name.
 #[must_use]
 pub fn no_airways(_airway: &str, _from: &str, _to: &str) -> Option<Vec<String>> {
     None
@@ -24,7 +47,7 @@ pub fn no_airways(_airway: &str, _from: &str, _to: &str) -> Option<Vec<String>> 
 pub(crate) fn continue_as_filed(
     route: &mut Vec<String>,
     filed: &[String],
-    airways: &AirwayPoints<'_>,
+    data: &dyn RouteData,
 ) -> Option<String> {
     if route.last().is_some_and(|word| word == "DCT") {
         route.pop();
@@ -33,7 +56,7 @@ pub(crate) fn continue_as_filed(
         route.extend_from_slice(filed);
         return None;
     };
-    if let Some(rest) = route_from(filed, &last, airways) {
+    if let Some(rest) = route_from(filed, &last, data) {
         route.pop();
         route.extend(rest);
         return None;
@@ -51,12 +74,12 @@ pub(crate) fn continue_as_filed(
 pub(crate) fn route_from(
     route: &[String],
     point: &str,
-    airways: &AirwayPoints<'_>,
+    data: &dyn RouteData,
 ) -> Option<Vec<String>> {
     if let Some(at) = position_of(route, point) {
         return route.get(at..).map(<[String]>::to_vec);
     }
-    let leg = leg_through(route, point, airways)?;
+    let leg = leg_through(route, point, data)?;
     let rest = route.get(leg.saturating_add(1)..)?;
     Some(
         core::iter::once(point.to_owned())
@@ -66,29 +89,25 @@ pub(crate) fn route_from(
 }
 
 /// `route` up to and including `point`.
-pub(crate) fn route_to(
-    route: &[String],
-    point: &str,
-    airways: &AirwayPoints<'_>,
-) -> Option<Vec<String>> {
+pub(crate) fn route_to(route: &[String], point: &str, data: &dyn RouteData) -> Option<Vec<String>> {
     if let Some(at) = position_of(route, point) {
         return route.get(..=at).map(<[String]>::to_vec);
     }
-    let leg = leg_through(route, point, airways)?;
+    let leg = leg_through(route, point, data)?;
     let mut flown = route.get(..=leg.saturating_add(1))?.to_vec();
     flown.push(point.to_owned());
     Some(flown)
 }
 
 /// The route with every known airway spelled out as the points along it.
-pub(crate) fn spelled_out(route: &[String], airways: &AirwayPoints<'_>) -> Vec<String> {
+pub(crate) fn spelled_out(route: &[String], data: &dyn RouteData) -> Vec<String> {
     let mut points = Vec::with_capacity(route.len());
     let mut words = route;
     while let [first, rest @ ..] = words {
         points.push(first.clone());
         words = rest;
         if let [airway, to, ..] = rest
-            && let Some(along) = airways(airway, &point_name(first), &point_name(to))
+            && let Some(along) = data.airway_points(airway, &point_name(first), &point_name(to))
             && let [_, between @ .., _] = along.as_slice()
         {
             points.extend_from_slice(between);
@@ -108,12 +127,12 @@ fn position_of(route: &[String], point: &str) -> Option<usize> {
 }
 
 /// Where the leg `from`, airway, `to` starts that passes `point` between its ends.
-fn leg_through(route: &[String], point: &str, airways: &AirwayPoints<'_>) -> Option<usize> {
+fn leg_through(route: &[String], point: &str, data: &dyn RouteData) -> Option<usize> {
     route.windows(3).position(|leg| {
         let [from, airway, to] = leg else {
             return false;
         };
-        airways(airway, &point_name(from), &point_name(to))
+        data.airway_points(airway, &point_name(from), &point_name(to))
             .is_some_and(|along| along.iter().any(|passed| passed == point))
     })
 }

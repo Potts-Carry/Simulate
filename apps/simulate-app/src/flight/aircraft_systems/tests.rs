@@ -381,3 +381,38 @@ fn a_press_shorter_than_a_step_of_the_systems_is_not_lost() {
     assert_eq!(detent(&flight, TEST_BUTTON), 0);
     assert_eq!(flight.signal(TEST_LAMP), Some(0.0));
 }
+
+#[test]
+fn systems_receive_the_selected_tail_when_a_flight_begins() {
+    use sim_aircraft_systems::{Installation, SystemsMaker, Tail};
+
+    struct Probe;
+    impl SystemsMaker for Probe {
+        fn builds(&self, aircraft: &str) -> bool {
+            aircraft == "c172s"
+        }
+
+        fn install(&self, _: &str, _: &FlightStart) -> Result<Installation, InstallationError> {
+            panic!("a selected livery should reach the maker")
+        }
+
+        fn install_for_tail(
+            &self,
+            tail: &Tail<'_>,
+            _: &FlightStart,
+        ) -> Result<Installation, InstallationError> {
+            Err(InstallationError::Maker(format!(
+                "{}/{}/{}",
+                tail.aircraft, tail.livery, tail.registration
+            )))
+        }
+    }
+
+    for livery in ["n172sp", "n642sp"] {
+        let mut flight = Flight::new().unwrap();
+        flight.select_livery("c172s", livery).unwrap();
+        let error = flight.equip_systems(vec![Rc::new(Probe)]).unwrap_err();
+        let wanted = format!("c172s/{livery}/{}", livery.to_uppercase());
+        assert!(chain(&error).contains(&wanted), "{error}");
+    }
+}

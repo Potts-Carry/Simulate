@@ -1,10 +1,10 @@
 //! A small world with airports, fixes, airways and procedures.
 
-use flightdeck_map::cifp::CifpDatabase;
-use flightdeck_map::flight_plan::{
+use crate::cifp::CifpDatabase;
+use crate::flight_plan::{
     FlightPlanAction, FlightPlanState, FlightPlanWaypoint, format_icao_route, reduce,
 };
-use flightdeck_map::navdata::{NavdataCycleWindow, NavdataStore};
+use crate::navdata::{NavdataCycleWindow, NavdataStore};
 use flightdeck_ownship::planet::PlanetaryReference;
 
 use crate::route_reading::{PointIds, RouteReadRequest, RouteReading, RouteSources, RouteText};

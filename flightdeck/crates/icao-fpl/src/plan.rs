@@ -6,6 +6,7 @@ mod changes;
 pub mod cruise;
 pub mod dc_frz_call;
 pub mod extensions;
+pub mod imported_flight;
 pub mod merge;
 pub mod standby;
 #[cfg(test)]
@@ -27,7 +28,7 @@ use crate::vehicle::{
     WakeTurbulenceCategory,
 };
 
-pub use airways::{AirwayPoints, no_airways};
+pub use airways::{RouteData, no_airways};
 pub use ats_message::AtsFlightPlanMessage;
 pub use cruise::{PlannedCruise, WrittenCruise};
 pub use dc_frz_call::DcFrzCall;
@@ -35,6 +36,7 @@ pub use extensions::{
     AlternateRoutePlan, ExactPosition, PlanNavExtensions, PlanSlotId, ProcedureIntent,
     RouteSlotSpec, WaypointNavOverride,
 };
+pub use imported_flight::{ImportedAlternates, ImportedFlight};
 use merge::merge_local_on_remote;
 pub use standby::{StandbyPlanSlot, StandbySlotSource};
 use time_util::{DOF_LEAD_THRESHOLD_SECS, parse_local_mmddyyyy_hhmm, unix_to_civil};
