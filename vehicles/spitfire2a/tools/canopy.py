@@ -5,13 +5,25 @@ points. Widths between them are ESTIMATES checked against m04, m07 and the NACA 
 """
 import math
 
-from shape import Part, TOP, hull_x, lerp, spread, world
+from shape import Part, TOP, WIDEST, curve, hull_x, lerp, spread, world
 
 ARCH_TOP, ARCH_FOOT = (3.620, 0.700), (3.790, 0.352)  # s, z
 HOOD_REAR, HOOD_TRAVEL = 4.250, 0.600  # travel: closed in m11, open in m16
 PANE_FOOT, PANE_TOP = (0.150, 3.285, 0.468), (0.098, 3.585, 0.688)  # right corners of the armoured pane, inner face
 PANE_THICK, SHEET = 0.038, 0.010
 HOOD_CROWN = ((0.0, 0.703), (0.12, 0.728), (0.30, 0.748), (0.50, 0.755), (0.70, 0.744), (0.90, 0.716), (1.0, 0.703))
+
+
+FAIRING = curve(((3.200, 0.435), (3.41, 0.400), (3.60, 0.345), (3.805, 0.300)))  # lower edge of the windscreen fairing, i02
+
+
+def hull_z(s, x):
+    """Height of the upper hull at a half width."""
+    low, high = WIDEST(s), TOP(s)
+    for _ in range(40):
+        z = (low + high) / 2
+        low, high = (z, high) if hull_x(s, z) > x else (low, z)
+    return low
 
 
 def bow(base, top, foot, power, a):
@@ -122,7 +134,7 @@ def windscreen():
     size = math.hypot(ds, dz)
     nose = (-dz / size, ds / size)  # outward in s, z
     at = lambda k, f, d: world(k * (PANE_FOOT[0] + dx * f), PANE_FOOT[1] + ds * f + nose[0] * d, PANE_FOOT[2] + dz * f + nose[1] * d)
-    for a, b, f, g in ((-1, 1, -0.22, 0.05), (-1, 1, 0.94, 1.02), (-1, -1 + 0.16, 0.05, 0.94), (1 - 0.16, 1, 0.05, 0.94)):
+    for a, b, f, g in ((-1, 1, -0.04, 0.05), (-1, 1, 0.94, 1.02), (-1, -1 + 0.16, 0.05, 0.94), (1 - 0.16, 1, 0.05, 0.94)):
         quad = lambda d: [at(a, f, d), at(b, f, d), at(b, g, d), at(a, g, d)]
         box(frame, (quad(PANE_THICK), quad(0.0)))
     pane = Part("Canopy/ArmouredPane", "cabin_glass", "Glass")
@@ -130,16 +142,27 @@ def windscreen():
     roof = lambda g: [[world(k * PANE_TOP[0], PANE_TOP[1], PANE_TOP[2] + g) for k in (-1, -0.5, 0, 0.5, 1)],
                       [world(k * PANE_TOP[0], arch(a)[1], arch(a)[2] + g) for k, a in ((-1, 0.72), (-0.5, 0.86), (0, 1), (0.5, 0.86), (1, 0.72))]]
     sheet(frame, roof(0.004), roof(-0.006))
-    # skirt from pane and quarter glass down on to the hull
-    line = [(0.0, PANE_FOOT[1] - 0.018, PANE_FOOT[2] + 0.004), (PANE_FOOT[0], PANE_FOOT[1] - 0.008, PANE_FOOT[2] + 0.004)] + [side_pane(t, 0.0) for t in spread(0.1, 1.0, 0.1)]
+    # sheet fairing from the pane and the quarter glass down to a curved edge on the hull (i02, w08)
+    corner = (PANE_FOOT[1] + ds * -0.03 + nose[0] * PANE_THICK, PANE_FOOT[2] + dz * -0.03 + nose[1] * PANE_THICK)
+    upper = [(PANE_FOOT[0] * f, *corner) for f in (0.0, 0.35, 0.7, 1.0)] + [side_pane(t, 0.0) for t in spread(0.06, 1.0, 0.094)]
+    lower = [(PANE_FOOT[0] * f, s_, hull_z(s_, PANE_FOOT[0] * f)) for f, s_ in ((0.0, 3.125), (0.35, 3.135), (0.7, 3.160), (1.0, 3.200))]
+    for t in spread(0.06, 1.0, 0.094):
+        s_ = 3.200 + (3.805 - 3.200) * t
+        z = FAIRING(s_)
+        lower.append((hull_x(s_, z), s_, z))
     for side in (1, -1):
-        def low(p, d):
-            s = p[1] - 0.045 * max(0.0, 1 - p[0] / 0.28)
-            z = p[2] - 0.028 if p[0] > 0.01 else TOP(s)
-            z = min(z, TOP(s) + 0.001)
-            return world(side * (hull_x(s, z) + 0.004 - d if p[0] > 0.01 else 0.0), s, z + 0.003 - d)
-        up = lambda p, d: world(side * p[0], p[1], p[2] + 0.004 - d)
-        sheet(frame, [[up(p, 0.0) for p in line], [low(p, 0.0) for p in line]], [[up(p, 0.012) for p in line], [low(p, 0.012) for p in line]])
+        def row(f, d):
+            out = []
+            for p, q in zip(upper, lower):
+                x, s_, z = (a + (b - a) * f for a, b in zip(p, q))
+                lift = 0.002 + 0.006 * (1 - f)
+                if x > 0.12:
+                    x = max(x, hull_x(s_, z)) + lift - d
+                else:
+                    z = max(z, TOP(s_) - 0.02) + lift - d
+                out.append(world(side * max(x, 0.0), s_, z))
+            return out
+        sheet(frame, [row(f, 0.0) for f in spread(0, 1, 0.125)], [row(f, 0.012) for f in spread(0, 1, 0.125)])
     return [frame, pane] + glazed("Quarter", side_pane, (0.06, 0.93, 0.05, 0.95))
 
 

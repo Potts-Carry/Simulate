@@ -5,7 +5,7 @@ the hollow between them is an ESTIMATE checked against m04 and m07.
 """
 from shape import Part, curve, hull_x, lerp, orient, spread, wing_point, LEAD, TRAIL, world
 
-UPPER = curve(((1.80, -0.590), (1.90, -0.510), (2.05, -0.430), (2.3, -0.365), (2.7, -0.315), (3.2, -0.265), (3.8, -0.215), (4.3, -0.195), (4.7, -0.195), (5.0, -0.215), (5.25, -0.270), (5.45, -0.372)))
+UPPER = curve(((1.80, -0.590), (1.90, -0.510), (2.05, -0.430), (2.3, -0.365), (2.7, -0.315), (3.2, -0.265), (3.8, -0.215), (4.3, -0.195), (4.7, -0.195), (5.0, -0.215), (5.25, -0.275), (5.45, -0.3835)))
 OUTER = curve(((1.80, 0.360), (1.83, 0.455), (1.88, 0.530), (1.96, 0.585), (2.08, 0.615), (2.6, 0.640), (3.2, 0.680), (3.8, 0.760), (4.15, 0.860), (4.27, 0.905), (4.32, 0.800), (4.38, 0.700), (4.45, 0.632), (4.56, 0.555), (4.70, 0.495), (4.85, 0.455), (5.1, 0.404), (5.45, 0.350)))
 LEDGE = ((4.27, -0.672), (4.45, -0.645), (4.8, -0.555), (5.1, -0.470), (5.45, -0.385))  # lower edge aft of the wing, m16
 AFT = 4.27
@@ -39,7 +39,7 @@ def build(side):
         if s <= AFT:
             floor = (inner, max(under - 0.01, wing_at(max(inner, 0.0), s, -1) + 0.006))
         else:
-            floor = (min(inner, out - 0.03), under - 0.03)
+            floor = (min(inner, out - 0.03), under - 0.03 * min(1.0, (5.451 - s) / 0.4))
         ring = arc + [(out - 0.004, under), floor, (min(x, floor[0] + 0.02) - 0.02, z)]
         rows.append([world(side * a, s, b) for a, b in ring + ring[:1]])
     part.solid(rows, side > 0, lambda i, j: "SkinLower" if j == 15 and stations[i] >= AFT else None)

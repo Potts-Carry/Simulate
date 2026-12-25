@@ -118,10 +118,10 @@ def radiator():
             out.append([(cx + r * math.cos(math.radians(first + 90 * k / 5)), s, cz + r * math.sin(math.radians(first + 90 * k / 5))) for k in range(6)])
         low = out[1] + out[0]
         return low + [(x1, s, top), (x0, s, top)]
-    lip = ((2.835, -0.935), (2.90, -0.948), (3.05, -0.958), (3.25, -0.952), (3.50, -0.915), (3.655, -0.885))
+    lip = ((2.880, -0.935), (2.94, -0.948), (3.07, -0.958), (3.25, -0.952), (3.50, -0.915), (3.655, -0.885))
     rake = lambda ring_, k: [(x, s + k * (z + 0.94), z) for x, s, z in ring_]  # the lip leans forward at the top
-    rings = [rake(ring(2.875, -0.930, inset=0.022), -0.22), rake(ring(2.835, -0.930, inset=0.018), -0.22), rake(ring(2.822, -0.932, inset=0.006), -0.22)]
-    rings += [rake(ring(s, z), -0.22 * max(0.0, 1 - (s - 2.83) / 0.4)) for s, z in lip]
+    rings = [rake(ring(2.920, -0.930, inset=0.022), -0.22), rake(ring(2.880, -0.930, inset=0.018), -0.22), rake(ring(2.867, -0.932, inset=0.006), -0.22)]
+    rings += [rake(ring(s, z), -0.22 * max(0.0, 1 - (s - 2.875) / 0.4)) for s, z in lip]
     rings += [ring(3.660, -0.880), ring(3.670, -0.868, inset=0.012), ring(3.60, -0.868, inset=0.014)]
     duct = loft("Cooling/RadiatorDuct", "wing_hardware", "SkinLower", rings, zone=lambda i, j: "Dark" if i in (0, len(rings) - 2) else None)
     dark = orient_end(duct, "Dark")
@@ -230,8 +230,9 @@ HUB_X, HUB_S, HUB_Z = 0.889, 2.420, -1.598  # extended and unloaded, solved from
 # Rounded part of the gear cover, metres forward of and down the leg axis, read on the cover plane in m10 and m11 (10 mm apart)
 COVER_AFT = ((0.0, -0.095), (0.4, -0.140), (0.7, -0.177), (1.0, -0.221))
 COVER_AFT_DOWN = ((0.0, 0.590), (0.4, 0.645), (0.7, 0.691), (1.0, 0.792))
-COVER_FORE = ((0.0, 0.095), (0.2, 0.200), (0.4, 0.308), (0.6, 0.390), (0.8, 0.402), (1.0, 0.384))
-COVER_FORE_DOWN = ((0.0, 0.560), (0.2, 0.592), (0.4, 0.653), (0.6, 0.767), (0.8, 0.865), (1.0, 0.962))
+COVER_FORE = ((0.0, 0.095), (0.2, 0.180), (0.4, 0.275), (0.6, 0.355), (0.8, 0.378), (1.0, 0.364))
+COVER_FORE_DOWN = ((0.0, 0.560), (0.2, 0.585), (0.4, 0.645), (0.6, 0.760), (0.8, 0.860), (1.0, 0.961))
+COVER_OUT, COVER_DISH = -0.052, 0.026  # the strip lies inboard of the leg; the front rim is dished towards the wheel (m10 both sides, m11)
 PIVOT, FOOT = (0.754, 2.575, -0.700), (0.784, 2.425, -1.600)  # leg axis solved from m04, m07 and m10
 
 
@@ -255,17 +256,17 @@ def main_gear(side):
     tyre = Part(f"Gear/{word}Tyre", "cabin_exterior", "Rubber")
     torus(tyre, hub, axle, TYRE, TYRE_WIDTH / 2)
     wheel = Part(f"Gear/{word}Wheel", "cabin_exterior", "Metal")
-    lathe(wheel, add(hub, axle, -0.07), add(hub, axle, 0.07), [(0.0, 0.150), (0.012, 0.174), (0.128, 0.174), (0.13, 0.158), (0.105, 0.146), (0.10, 0.055), (0.13, 0.050), (0.135, 0.03)], 40)
+    lathe(wheel, add(hub, axle, -0.07), add(hub, axle, 0.07), [(0.0, 0.128), (0.012, 0.146), (0.128, 0.146), (0.13, 0.134), (0.105, 0.124), (0.10, 0.055), (0.13, 0.050), (0.135, 0.03)], 40)
     # flat cover on the inboard side: a strip along the leg, then part of a disc cut off level with the hub
     down = unit(direction)
     fore = unit(cross(down, axle))
     if fore[1] < 0:
         fore = tuple(-c for c in fore)
     size = math.sqrt(sum(c * c for c in direction))
-    face = add(pivot, axle, -0.062)
+    face = add(pivot, axle, COVER_OUT)
     edges = [((-0.095, d), (0.095, d)) for d in spread(0.03, 0.55, 0.13)]
     edges += [((curve(COVER_AFT)(t), curve(COVER_AFT_DOWN)(t)), (curve(COVER_FORE)(t), curve(COVER_FORE_DOWN)(t))) for t in spread(0.02, 1.0, 0.07)]
-    ring = lambda aft, front, t: [add(add(add(face, down, d), fore, k), axle, e) for (k, d), e in ((aft, 0.0), (front, 0.0), (front, -t), (aft, -t))]
+    ring = lambda aft, front, t: [add(add(add(face, down, d), fore, k), axle, e + COVER_DISH * min(1.0, max(0.0, (k - 0.095) / 0.26)) ** 2) for (k, d), e in ((aft, 0.0), (front, 0.0), (front, -t), (aft, -t))]
     cover = Part(f"Gear/{word}Cover", "cabin_exterior", "SkinLower")
     cover.solid([(lambda r: r + r[:1])(ring(aft, front, 0.010)) for aft, front in edges])
     return [orient(p) for p in (leg, tyre, wheel, cover)]

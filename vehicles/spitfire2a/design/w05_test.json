@@ -1,0 +1,241 @@
+{
+ "basis": "fitted",
+ "cases": {
+  "camera": {
+   "cost": 90.9,
+   "focal_px": 2911,
+   "extra": {},
+   "rms_px": {
+    "fuselage": 2.7,
+    "aileron corners": 1.3,
+    "port edge": 3.7,
+    "starboard edge": 1.5
+   }
+  },
+  "camera | fuselage readings only": {
+   "cost": 10.4,
+   "focal_px": 2880,
+   "extra": {},
+   "rms_px": {
+    "fuselage": 1.9,
+    "aileron corners": 11.3,
+    "port edge": 9.6,
+    "starboard edge": 6.0
+   }
+  },
+  "camera, centre": {
+   "cost": 71.7,
+   "focal_px": 2879,
+   "extra": {
+    "cx": 0.0572,
+    "cy": 0.0116
+   },
+   "rms_px": {
+    "fuselage": 2.2,
+    "aileron corners": 1.9,
+    "port edge": 3.3,
+    "starboard edge": 1.2
+   }
+  },
+  "camera, centre | fuselage readings only": {
+   "cost": 9.3,
+   "focal_px": 3002,
+   "extra": {
+    "cx": 0.0314,
+    "cy": 0.0169
+   },
+   "rms_px": {
+    "fuselage": 1.7,
+    "aileron corners": 7.5,
+    "port edge": 7.8,
+    "starboard edge": 11.5
+   }
+  },
+  "camera, k1": {
+   "cost": 74.3,
+   "focal_px": 2942,
+   "extra": {
+    "k1": -0.0646
+   },
+   "rms_px": {
+    "fuselage": 2.2,
+    "aileron corners": 1.1,
+    "port edge": 3.5,
+    "starboard edge": 1.3
+   }
+  },
+  "camera, k1 | fuselage readings only": {
+   "cost": 8.3,
+   "focal_px": 3175,
+   "extra": {
+    "k1": -0.0586
+   },
+   "rms_px": {
+    "fuselage": 1.7,
+    "aileron corners": 10.2,
+    "port edge": 10.4,
+    "starboard edge": 16.3
+   }
+  },
+  "camera, k1 k2 centre": {
+   "cost": 70.6,
+   "focal_px": 2907,
+   "extra": {
+    "k1": 0.1095,
+    "k2": -0.7566,
+    "cx": 0.0287,
+    "cy": 0.013
+   },
+   "rms_px": {
+    "fuselage": 2.1,
+    "aileron corners": 1.3,
+    "port edge": 3.4,
+    "starboard edge": 1.2
+   }
+  },
+  "camera, k1 k2 centre | fuselage readings only": {
+   "cost": 8.2,
+   "focal_px": 3155,
+   "extra": {
+    "k1": -0.0071,
+    "k2": -0.1997,
+    "cx": -0.0037,
+    "cy": -0.0074
+   },
+   "rms_px": {
+    "fuselage": 1.6,
+    "aileron corners": 10.4,
+    "port edge": 10.7,
+    "starboard edge": 16.6
+   }
+  },
+  "camera, skew": {
+   "cost": 82.9,
+   "focal_px": 2872,
+   "extra": {
+    "skew": -0.0046,
+    "aspect": -0.0186
+   },
+   "rms_px": {
+    "fuselage": 2.9,
+    "aileron corners": 1.7,
+    "port edge": 3.3,
+    "starboard edge": 1.4
+   }
+  },
+  "camera, skew | fuselage readings only": {
+   "cost": 8.3,
+   "focal_px": 2777,
+   "extra": {
+    "skew": -0.0085,
+    "aspect": 0.0211
+   },
+   "rms_px": {
+    "fuselage": 1.6,
+    "aileron corners": 11.9,
+    "port edge": 14.3,
+    "starboard edge": 10.0
+   }
+  },
+  "camera, bending": {
+   "cost": 90.4,
+   "focal_px": 2916,
+   "extra": {
+    "bend": -0.0058
+   },
+   "rms_px": {
+    "fuselage": 2.8,
+    "aileron corners": 1.3,
+    "port edge": 3.7,
+    "starboard edge": 1.5
+   }
+  },
+  "camera, k1, skew": {
+   "cost": 62.8,
+   "focal_px": 2941,
+   "extra": {
+    "k1": -0.0868,
+    "skew": 0.0131,
+    "aspect": -0.0135
+   },
+   "rms_px": {
+    "fuselage": 2.3,
+    "aileron corners": 1.2,
+    "port edge": 3.1,
+    "starboard edge": 1.2
+   }
+  },
+  "camera, k1, skew | fuselage readings only": {
+   "cost": 8.2,
+   "focal_px": 3080,
+   "extra": {
+    "k1": -0.04,
+    "skew": -0.0051,
+    "aspect": 0.0064
+   },
+   "rms_px": {
+    "fuselage": 1.6,
+    "aileron corners": 5.8,
+    "port edge": 6.6,
+    "starboard edge": 10.8
+   }
+  },
+  "camera, k1, bending": {
+   "cost": 70.9,
+   "focal_px": 2960,
+   "extra": {
+    "k1": -0.0724,
+    "bend": -0.0162
+   },
+   "rms_px": {
+    "fuselage": 2.5,
+    "aileron corners": 1.1,
+    "port edge": 3.3,
+    "starboard edge": 1.2
+   }
+  },
+  "camera, skew, bending": {
+   "cost": 82.1,
+   "focal_px": 2877,
+   "extra": {
+    "skew": -0.0048,
+    "aspect": -0.019,
+    "bend": -0.0077
+   },
+   "rms_px": {
+    "fuselage": 3.0,
+    "aileron corners": 1.7,
+    "port edge": 3.3,
+    "starboard edge": 1.4
+   }
+  },
+  "camera, bending each side": {
+   "cost": 89.6,
+   "focal_px": 2915,
+   "extra": {
+    "bend": 0.0142,
+    "bend_port": -0.0209
+   },
+   "rms_px": {
+    "fuselage": 2.8,
+    "aileron corners": 1.4,
+    "port edge": 3.6,
+    "starboard edge": 1.6
+   }
+  },
+  "camera, bending, twist": {
+   "cost": 84.5,
+   "focal_px": 2926,
+   "extra": {
+    "bend": -0.0081,
+    "twist": -0.0219
+   },
+   "rms_px": {
+    "fuselage": 2.5,
+    "aileron corners": 1.6,
+    "port edge": 3.6,
+    "starboard edge": 1.4
+   }
+  }
+ }
+}

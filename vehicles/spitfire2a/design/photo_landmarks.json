@@ -367,7 +367,10 @@
     "NAV_R": [1503, 773],
     "INT": [1459, 899],
     "RADO_R": [1321, 941],
-    "KEELEND": [207, 1013]
+    "KEELEND": [207, 1013],
+    "AH_I_R": [1184, 901],
+    "FH_O_R": [1133, 903],
+    "AT_I_R": [1069, 916]
    }
   },
   {
@@ -400,7 +403,7 @@
     "HHC_L": [1864, 599],
     "EXR_L": [697, 695],
     "ARCHB_L": [1035, 582, 2],
-    "WTIP_R": [442, 342, 6]
+    "AT_I_R": [842, 494]
    }
   }
  ],
@@ -415,6 +418,7 @@
   "FINC in w05": "the wartime fin flash does not end at the horn line",
   "i08": "a Mk I; its radiator and oil cooler picks disagree with P7350 by up to 38 px",
   "EXR_L in w02": "P7666 shows a further dark stub behind the third ejector",
-  "WTIP_R in w05": "kept at a sixth of the weight: it is the outline of the far tip, not the tip point"
+  "WTIP_R in w05": "the outline of the far tip seen at a slant is not the tip point; tools/test_w05.py uses the wing edges instead",
+  "FH_I_R in w01": "the inner end of the flap line is hidden by the radiator"
  }
 }

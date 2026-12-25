@@ -108,6 +108,8 @@ def world(x, s, z):
 
 
 BELLY = 2.4  # exponent of the lower half, fitted to the NACA front view and to the side seen in m08 and m09
+BELLY_SEAM = 0.30  # half width of the seam under the wing
+UNDER = 10  # columns between the seam and the keel, each side
 UPPER, LOWER = 14, 40  # ring columns above and below the cockpit sill, each side
 DECK = (3.40, 4.62)  # opening under the canopy
 SILL = ((3.40, 0.452), (3.60, 0.400), (3.79, 0.372), (4.256, 0.372), (4.262, 0.445), (4.62, 0.445))  # m11 and m16
@@ -135,6 +137,21 @@ def hull_side(s, shrink=0.0):
         c = math.cos(a)
         p, tall = (n, top - mid) if c >= 0 else (BELLY, mid - low)
         out.append((half * abs(math.sin(a)) ** (2 / p) if 0 < a < math.pi else 0.0, mid + math.copysign(tall * abs(c) ** (2 / p), c)))
+    ease = min(1.0, max(0.0, (s - 1.85) / 0.3), max(0.0, (5.3 - s) / 1.0))
+    if ease > 0:  # the belly meets the underside of the wing along a straight seam at BELLY_SEAM, as in m08 and m09
+        ease *= ease * (3 - 2 * ease)
+        flat = wing_point(BELLY_SEAM, min(1.0, max(0.0, (s - LEAD(0.3)) / (TRAIL(0.3) - LEAD(0.3)))), -1)[1]
+        seam, first = len(out) - 1 - UNDER, len(out) - 1 - 2 * UNDER
+        dx, dz = BELLY_SEAM - out[seam][0], flat - out[seam][1]
+        for k in range(first, len(out)):
+            x, z = out[k]
+            if k < seam:  # inside the wing: drawn along with the seam
+                w = ((k - first) / UNDER) ** 2
+                wide, high = x + w * dx, z + w * dz + (0.02 if k == seam - 1 else 0.0)
+            else:
+                wide = BELLY_SEAM * (len(out) - 1 - k) / UNDER
+                high = low + (flat - low) * (wide / BELLY_SEAM) ** 3
+            out[k] = (x + ease * (wide - x), z + ease * (high - z))
     return out
 
 
@@ -320,7 +337,8 @@ def fin():
     for z in [0.44, 0.48] + spread(0.495, 0.7, 0.013) + spread(0.75, HORN_Z - 0.004, 0.06):
         lead, trail = FIN_LEAD(z), RUDDER_TRAIL(z)
         flare = 0.05 * math.exp(-max(0.0, z - 0.52) / 0.05)  # ESTIMATE of the root fillet
-        blend = lambda s: min(1.0, max(0.0, (s - 7.6) / 0.6)) ** 1.5 * min(1.0, max(0.0, (HINGE_RUDDER - s) / 0.4))  # dies out before the rudder
+        along = lambda s, a=lead: max(0.0, min(1.0, (s - a) / (HINGE_RUDDER - a)))
+        blend = lambda s: min(1.0, along(s) / 0.55) ** 1.5 * min(1.0, (1 - along(s)) / 0.4)  # follows the chord, dies out before the rudder
         fixed_rows.append(slab(lambda s, d, z=z, f=flare: world(math.copysign(abs(d) + f * blend(s), d) if d else 0.0, s, z), lead, trail, lerp(FIN_HALF, z), lead, HINGE_RUDDER - 0.006))
     levels = [-0.1, -0.09, -0.07, -0.04, 0.0] + spread(0.06, HORN_Z - 1e-5, 0.07) + spread(HORN_Z + 1e-5, 1.44, 0.025) + [1.455, 1.47, 1.48, 1.49, 1.4965, 1.4995]
     for z in levels:
