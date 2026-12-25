@@ -378,6 +378,18 @@ impl UsdAircraftAsset {
         camera_role: SlotCameraRole,
         shutter_s: f64,
     ) -> Vec<UsdPartDraw> {
+        self.evaluate_draws_with_poses(articulation, camera_role, shutter_s, |_| None)
+    }
+
+    /// [`Self::evaluate_draws_exposed`] applying optional USD airframe-frame delta transforms
+    /// from `pose_override(part_index)` in place of `sim:control*` joint evaluation.
+    pub(crate) fn evaluate_draws_with_poses(
+        &self,
+        articulation: &AirframeArticulation,
+        camera_role: SlotCameraRole,
+        shutter_s: f64,
+        pose_override: impl Fn(usize) -> Option<DMat4>,
+    ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
         let mut draws = Vec::with_capacity(self.parts.len());
         // Keep the unpowered lens visible by reflection alone. The electrical
@@ -410,7 +422,9 @@ impl UsdAircraftAsset {
             if opacity <= 0.005 {
                 continue;
             }
-            let part_to_aircraft = if joints::part_may_articulate(part) {
+            let part_to_aircraft = if let Some(delta) = pose_override(part_index) {
+                mount_vib * delta * part.rest_to_aircraft
+            } else if joints::part_may_articulate(part) {
                 mount_vib * part.rest_to_aircraft * joints::joint_delta_matrix(part, articulation)
             } else {
                 mount_vib * part.rest_to_aircraft

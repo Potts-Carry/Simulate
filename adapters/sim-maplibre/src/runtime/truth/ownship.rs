@@ -110,4 +110,33 @@ impl TruthSceneMap {
     pub fn set_shutter_exposure_s(&mut self, shutter_s: f64) {
         self.shutter_s = shutter_s;
     }
+
+    /// Updates per-prim ownship cockpit-control delta transforms (in USD airframe rest
+    /// coordinates) on the existing draw path without rebuilding meshes.
+    pub fn set_ownship_cockpit_poses(
+        &mut self,
+        prim_paths: &[String],
+        transforms: &[glam::DMat4],
+    ) -> Result<(), MapAdapterError> {
+        let mut library =
+            self.aircraft_library
+                .try_borrow_mut()
+                .map_err(|_| MapAdapterError::OpenUsd {
+                    detail: "ownship airframe library is in use by a frame".to_owned(),
+                })?;
+        library.set_ownship_cockpit_poses(prim_paths, transforms);
+        Ok(())
+    }
+
+    /// Clears all ownship cockpit-control delta transform overrides.
+    pub fn clear_ownship_cockpit_poses(&mut self) -> Result<(), MapAdapterError> {
+        let mut library =
+            self.aircraft_library
+                .try_borrow_mut()
+                .map_err(|_| MapAdapterError::OpenUsd {
+                    detail: "ownship airframe library is in use by a frame".to_owned(),
+                })?;
+        library.clear_ownship_cockpit_poses();
+        Ok(())
+    }
 }
