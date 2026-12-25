@@ -1,7 +1,7 @@
 //! Iconic NOAA WP-3D external scientific probes and underwing research pods:
 //! - Starboard-offset nose turbulence gust probe ("Barber Pole", `BL +22"`, `WL 154"`, `FS 18..190`)
-//! - Port wingtip gust / aerosol sampling probe ("Barber Pole", PORT ONLY, `BL -596"`, `WL 148"`)
-//! - Underwing cloud-physics twin-strut pylon & 3x PMS/DMT optical array canisters (`BL -465"`)
+//! - Port wingtip gust / aerosol sampling probe ("Barber Pole", PORT ONLY, `BL -596"`, `WL 138"`)
+//! - Underwing cloud-physics twin-strut pylon & 3x PMS/DMT optical array canisters (`BL -527"`)
 //! - Starboard inboard wing-root SFMR microwave radiometer pod (`BL +86"`, `WL 62"`, sized from `ext_06`)
 
 use std::f32::consts::TAU;
@@ -33,7 +33,7 @@ fn build_starboard_nose_gust_probe() -> [Wp3dMeshPrim; 5] {
     let [root_fs, tip_fs, bl, wl] = NOSE_GUST_PROBE_IN;
     let boom_end_fs = tip_fs + 7.0;
     let (red_boom, white_boom) =
-        build_barber_pole_boom(bl, wl, root_fs, boom_end_fs, in_m(3.4), in_m(2.1), 52);
+        build_barber_pole_boom(bl, wl, root_fs, boom_end_fs, in_m(3.4), in_m(2.1), 26);
     [
         build_nose_probe_fairing(root_fs, bl, wl),
         build_nose_probe_strut(bl, wl),
@@ -139,32 +139,32 @@ fn build_nose_probe_tip(boom_end_fs: f32, tip_fs: f32, bl: f32, wl: f32) -> Wp3d
     )
 }
 
-/// Port wingtip gust / aerosol sampling boom (`BL -596"`, `WL 148"`, PORT WINGTIP ONLY!).
+/// Port wingtip gust / aerosol sampling boom (`BL -596"`, `WL 138"`, PORT WINGTIP ONLY!).
 fn build_port_wingtip_gust_probe() -> [Wp3dMeshPrim; 4] {
     let [root_fs, tip_fs, bl, wl] = PORT_WINGTIP_PROBE_IN;
-    let boom_end_fs = tip_fs + 10.0;
+    let boom_end_fs = tip_fs + 16.0;
     let (red_boom, white_boom) =
-        build_barber_pole_boom(bl, wl, root_fs, boom_end_fs, in_m(1.75), in_m(1.25), 48);
+        build_barber_pole_boom(bl, wl, root_fs, boom_end_fs, in_m(1.75), in_m(1.25), 23);
     let mut pod = MeshBuilder::new();
-    let pod_prof = [
-        (590.0_f32, 0.4_f32),
-        (582.0, 2.4),
-        (566.0, 3.4),
-        (545.0, 3.5),
-        (530.0, 2.8),
-        (root_fs, 1.9),
-    ];
-    let rings: Vec<Vec<Vec3>> = pod_prof
-        .iter()
-        .map(|&(fs, r_in)| {
-            (0..20)
-                .map(|j| {
-                    let a = TAU * j as f32 / 20.0;
-                    station_to_m(fs, bl + r_in * a.cos(), wl + r_in * a.sin())
-                })
-                .collect()
-        })
-        .collect();
+    // Slab-sided fairing on the underside of the tip, cut off square behind: `(FS, half width,
+    // half height)`, inches (`7943727` and the NOAA take-off photograph of `N43RF`).
+    let rings: Vec<Vec<Vec3>> = [
+        (root_fs - 1.0, 1.9_f32, 1.9_f32),
+        (root_fs + 4.0, 2.8, 2.9),
+        (root_fs + 12.0, 3.2, 3.6),
+        (root_fs + 48.0, 3.2, 3.6),
+    ]
+    .iter()
+    .map(|&(fs, half_w, half_h)| {
+        (0..24)
+            .map(|j| {
+                let (up, out) = (TAU * j as f32 / 24.0).sin_cos();
+                let square = |v: f32| v.signum() * v.abs().powf(0.4);
+                station_to_m(fs, bl + half_w * square(out), wl + half_h * square(up))
+            })
+            .collect()
+    })
+    .collect();
     pod.loft(&rings, true, Inside::Axis);
 
     let mut tip = MeshBuilder::new();
@@ -210,6 +210,10 @@ fn build_port_wingtip_gust_probe() -> [Wp3dMeshPrim; 4] {
     ]
 }
 
+/// Red share of each stripe pitch on the probes: narrow red rings on a white boom (`ext_02`,
+/// `ext_03`, `ext_04`).
+const RED_SHARE: f32 = 0.25;
+
 fn build_barber_pole_boom(
     bl_in: f32,
     wl_in: f32,
@@ -217,24 +221,20 @@ fn build_barber_pole_boom(
     end_fs: f32,
     r_root: f32,
     r_end: f32,
-    bands: usize,
+    pitches: usize,
 ) -> (MeshBuilder, MeshBuilder) {
     let mut red = MeshBuilder::new();
     let mut white = MeshBuilder::new();
-    let bands = bands.max(2);
-    for i in 0..bands {
-        let t0 = i as f32 / bands as f32;
-        let t1 = i.wrapping_add(1) as f32 / bands as f32;
-        let p0 = station_to_m(root_fs + (end_fs - root_fs) * t0, bl_in, wl_in);
-        let p1 = station_to_m(root_fs + (end_fs - root_fs) * t1, bl_in, wl_in);
-        let r0 = r_root + (r_end - r_root) * t0;
-        let r1 = r_root + (r_end - r_root) * t1;
-        let target = if i.is_multiple_of(2) {
-            &mut red
-        } else {
-            &mut white
+    for i in 0..pitches.max(1) {
+        let share = |along: f32| (i as f32 + along) / pitches.max(1) as f32;
+        let band = |target: &mut MeshBuilder, t0: f32, t1: f32| {
+            let [p0, p1] =
+                [t0, t1].map(|t| station_to_m(root_fs + (end_fs - root_fs) * t, bl_in, wl_in));
+            let [r0, r1] = [t0, t1].map(|t| r_root + (r_end - r_root) * t);
+            target.tube(p0, p1, r0, r1, 20);
         };
-        target.tube(p0, p1, r0, r1, 20);
+        band(&mut white, share(0.0), share(1.0 - RED_SHARE));
+        band(&mut red, share(1.0 - RED_SHARE), share(1.0));
     }
     (red, white)
 }
@@ -244,11 +244,12 @@ fn build_port_cloud_physics_pylon() -> [Wp3dMeshPrim; 3] {
     let mut pylon = MeshBuilder::new();
     let mut bodies = MeshBuilder::new();
     let mut optics = MeshBuilder::new();
-    let center_bl = -465.0_f32;
-    let bar_wl = 104.0_f32;
-    let bar_fs = 590.0_f32;
+    // Triangulated from `ext_02` and `ext_06`, `+-8 in`.
+    let center_bl = -527.0_f32;
+    let bar_wl = 109.0_f32;
+    let bar_fs = 578.0_f32;
 
-    for &(top_bl, bot_bl) in &[(-452.0_f32, -460.0_f32), (-478.0, -470.0)] {
+    for &(top_bl, bot_bl) in &[(-496.0_f32, -521.0_f32), (-530.0, -528.0)] {
         let top_pt = wing_surface_point(bl_to_x(top_bl), 0.34, false) + Vec3::Z * 0.02;
         let bot_pt = station_to_m(bar_fs, bot_bl, bar_wl);
         let chord = Vec3::NEG_Y * in_m(26.0);
@@ -260,17 +261,17 @@ fn build_port_cloud_physics_pylon() -> [Wp3dMeshPrim; 3] {
         pylon.loft(&strut_rings, true, Inside::Axis);
     }
     pylon.tube(
-        station_to_m(bar_fs, center_bl - 22.0, bar_wl),
-        station_to_m(bar_fs, center_bl + 22.0, bar_wl),
+        station_to_m(bar_fs, center_bl - 33.0, bar_wl),
+        station_to_m(bar_fs, center_bl + 33.0, bar_wl),
         in_m(2.4),
         in_m(2.4),
         16,
     );
 
     for &(can_bl, can_wl) in &[
-        (center_bl - 18.0, bar_wl - 6.0),
+        (center_bl - 30.0, bar_wl - 6.0),
         (center_bl, bar_wl - 8.5),
-        (center_bl + 18.0, bar_wl - 6.0),
+        (center_bl + 30.0, bar_wl - 6.0),
     ] {
         add_pms_canister(
             &mut pylon,
@@ -314,8 +315,8 @@ fn add_pms_canister(
     can_bl: f32,
     can_wl: f32,
 ) {
-    let aft = station_to_m(608.0, can_bl, can_wl);
-    let fwd = station_to_m(576.0, can_bl, can_wl);
+    let aft = station_to_m(bar_fs + 18.0, can_bl, can_wl);
+    let fwd = station_to_m(bar_fs - 14.0, can_bl, can_wl);
     let r = in_m(3.5);
     bodies.tube(aft, fwd, r, r, 20);
     bodies.ellipsoid(aft, Vec3::new(r, in_m(4.0), r), 16, 10);

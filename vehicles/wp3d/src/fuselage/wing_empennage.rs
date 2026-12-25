@@ -15,12 +15,12 @@ use crate::stations::{
 /// Chordwise cosine samples along the wing root fillets.
 pub(crate) const WING_CHORD_STEPS: usize = 30;
 
-const FLAP_INBD_BL: (f32, f32) = (68.0, 162.0);
+const FLAP_INBD_BL: (f32, f32) = (68.0, 187.0);
 const FLAP_INBD_STATIONS_BL: &[f32] = &[
     68.0, 78.0, 88.0, 91.0, 94.0, 97.0, 100.0, 103.0, 106.0, 109.0, 112.0, 115.0, 118.0, 121.0,
-    124.0, 134.0, 148.0, 162.0,
+    124.0, 134.0, 148.0, 162.0, 174.0, 187.0,
 ];
-const FLAP_OUTBD_BL: (f32, f32) = (212.0, 383.0);
+const FLAP_OUTBD_BL: (f32, f32) = (187.0, 383.0);
 const AILERON_BL: (f32, f32) = (383.0, 590.0);
 const FLAP_HINGE_U: f32 = 0.78;
 const AILERON_HINGE_U: f32 = 0.74;
@@ -74,9 +74,8 @@ fn build_main_wing(prims: &mut Vec<Wp3dMeshPrim>) {
     let bands: &[(&[f32], Option<f32>)] = &[
         (&[65.0, FLAP_INBD_BL.0], None),
         (FLAP_INBD_STATIONS_BL, Some(FLAP_HINGE_U)),
-        (&[FLAP_INBD_BL.1, 187.0, FLAP_OUTBD_BL.0], None),
         (
-            &[FLAP_OUTBD_BL.0, 254.3, 320.0, 357.2, FLAP_OUTBD_BL.1],
+            &[FLAP_OUTBD_BL.0, 212.0, 254.3, 320.0, 357.2, FLAP_OUTBD_BL.1],
             Some(FLAP_HINGE_U),
         ),
         (

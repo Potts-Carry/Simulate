@@ -346,3 +346,31 @@ fn openusd_stage_round_trips_through_parser_with_exact_bindings()
     }
     Ok(())
 }
+
+/// Nose half-widths, crown, and keel triangulated from `ext_02`, `ext_03`, `ext_04`, and `ext_06`.
+/// The former nose was 7 in too wide at each side of the radome joint.
+#[test]
+fn nose_sections_match_the_photographs() {
+    for (fs, half_width, crown, keel) in [
+        (118.0_f32, 18.8_f32, 147.4_f32, 115.2_f32),
+        (125.0, 24.6, 153.3, 111.2),
+        (158.0, 38.7, 169.2, 98.9),
+        (172.0, 39.2, 174.0, 94.5),
+        (215.0, 51.9, 208.6, 85.9),
+    ] {
+        let st = crate::fuselage::sculpted_fuselage_section(fs);
+        for (name, model, photo) in [
+            ("half width", st.half_width_in, half_width),
+            ("crown", st.upper_wl_in, crown),
+            ("keel", st.lower_wl_in, keel),
+        ] {
+            assert!(
+                (model - photo).abs() < 1.5,
+                "FS {fs} {name}: model {model:.1} in, photographs {photo:.1} in"
+            );
+        }
+    }
+    // The radome's edge leans aft at the chin, as the canted pressure bulkhead behind it does.
+    let edge = crate::fuselage::nose_radome_edge_fs;
+    assert!((edge(170.0) - 157.0).abs() < 3.0 && (edge(95.0) - 182.0).abs() < 3.0);
+}

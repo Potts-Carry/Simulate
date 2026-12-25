@@ -175,8 +175,9 @@ pub const TDR_ROOT_FS_IN: f32 = 1240.0;
 pub const TDR_CENTER_WL_IN: f32 = 177.0;
 /// Starboard-offset nose gust probe ("barber pole") `[root_fs, tip_fs, bl, wl]`, inches.
 pub const NOSE_GUST_PROBE_IN: [f32; 4] = [160.0, 14.0, 50.0, 150.0];
-/// Port wingtip gust probe `[root_fs, tip_fs, bl, wl]`, inches.
-pub const PORT_WINGTIP_PROBE_IN: [f32; 4] = [522.0, 413.0, -596.0, 145.0];
+/// Port wingtip gust probe `[root_fs, tip_fs, bl, wl]`, inches (`+-6 in` along `FS`, `+-3 in` in
+/// `WL`): measured in `ext_03` and against the wing leading edge in photograph `7943727` of `N43RF`.
+pub const PORT_WINGTIP_PROBE_IN: [f32; 4] = [564.0, 448.0, -596.0, 138.5];
 
 // --- Exact factory <-> OpenUSD <-> FRD conversions ---
 

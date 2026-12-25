@@ -20,7 +20,7 @@ mod wing_empennage;
 #[cfg(test)]
 pub(crate) use windshield_spec::sculpted_fuselage_section;
 pub(crate) use windshield_spec::{
-    fuselage_theta_for_wl, sculpted_fuselage_normal, sculpted_fuselage_point,
+    fuselage_theta_for_wl, nose_radome_edge_fs, sculpted_fuselage_normal, sculpted_fuselage_point,
     windshield_pillar_ends,
 };
 

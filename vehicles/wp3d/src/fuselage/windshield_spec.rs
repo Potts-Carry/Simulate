@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Vec2, Vec3};
 
-use crate::drawing::{INCH_M, WP3D_TDR_TIP_FS_IN, bl_to_x, fs_to_y, wl_to_z};
+use crate::drawing::{INCH_M, WP3D_TDR_TIP_FS_IN, bl_to_x, fs_to_y, wl_to_z, z_to_wl};
 use crate::stations::{
     FUSELAGE_STATIONS, FuselageStation, PORT_CABIN_WINDOWS, STARBOARD_CABIN_WINDOWS, WindowAperture,
 };
@@ -14,8 +14,11 @@ use crate::stations::{
 pub(crate) const CHEATLINE_THETA: f32 = 0.57 * PI;
 /// Upper boundary of the port/starboard cabin window strip (`±0.32 * PI`, `WL ~186` on barrel).
 pub(crate) const WINDOW_BAND_TOP_THETA: f32 = 0.279 * PI;
-/// Station separating the gloss-black nose weather radome from the fuselage hull.
-pub(crate) const NOSE_RADOME_AFT_FS: f32 = 162.0;
+/// Station of the nose radome's aft edge at `WL 130`, inches.
+const NOSE_RADOME_AFT_FS: f32 = 169.5;
+/// Aft lean of the radome's edge, inches of station per inch down. Fitted to the seam in four
+/// photographs; it follows the pressure bulkhead canted from `FS 166` to `FS 180` (Sec 2.2.9).
+const NOSE_RADOME_EDGE_LEAN: f32 = 0.34;
 /// Station at the aft vertical post of the direct-vision cockpit windows.
 pub(crate) const WINDSHIELD_AFT_FS: f32 = 240.0;
 /// Station where the aft fuselage meets the Tail Doppler Radar (TDR) root collar.
@@ -24,6 +27,9 @@ pub(crate) const TDR_COLLAR_FS: f32 = 1240.0;
 pub(crate) const NOSE_BAY_FS_IN: (f32, f32) = (195.0, 272.0);
 /// Ventral nose-gear wheel bay lateral half-width, inches (`BL ±16.5"`).
 pub(crate) const NOSE_BAY_HALF_BL_IN: f32 = 16.5;
+
+/// Station of the centre windshield pane's sill, inches.
+const CENTRE_SILL_FS: f32 = 180.6;
 
 /// One structural vertical post of the five-pane wraparound WP-3D cockpit windshield.
 #[derive(Clone, Copy, Debug)]
@@ -36,28 +42,27 @@ pub(crate) struct WindshieldPillar {
 
 /// Six pillars (`P0..P5`, port-aft to starboard-aft) framing the five flat cockpit panes.
 ///
-/// Pane corners were back-projected onto this fuselage from `ext_09` (port), `ext_01`, and
-/// `ext_08` (starboard); the three agree within 4 in and `0.02 pi`.
+/// Pane corners were triangulated from `ext_02`, `ext_03`, `ext_04`, and `ext_06` (`+-2 in`).
 pub(crate) const WINDSHIELD_PILLARS: [WindshieldPillar; 6] = [
     WindshieldPillar {
         sill: (WINDSHIELD_AFT_FS, -0.392 * PI),
         header: (WINDSHIELD_AFT_FS, -WINDOW_BAND_TOP_THETA),
     },
     WindshieldPillar {
-        sill: (201.0, -0.305 * PI),
-        header: (214.7, -0.226 * PI),
+        sill: (200.0, -0.3185 * PI),
+        header: (212.2, -0.240 * PI),
     },
     WindshieldPillar {
-        sill: (184.0, -0.079 * PI),
-        header: (197.0, -0.070 * PI),
+        sill: (CENTRE_SILL_FS, -0.069 * PI),
+        header: (193.0, -0.062 * PI),
     },
     WindshieldPillar {
-        sill: (184.0, 0.079 * PI),
-        header: (197.0, 0.070 * PI),
+        sill: (CENTRE_SILL_FS, 0.069 * PI),
+        header: (193.0, 0.062 * PI),
     },
     WindshieldPillar {
-        sill: (201.0, 0.305 * PI),
-        header: (214.7, 0.226 * PI),
+        sill: (200.0, 0.3185 * PI),
+        header: (212.2, 0.240 * PI),
     },
     WindshieldPillar {
         sill: (WINDSHIELD_AFT_FS, 0.392 * PI),
@@ -93,31 +98,30 @@ const fn eyebrow(name: &'static str, side: f32) -> EyebrowSpec {
     EyebrowSpec {
         name,
         side,
-        fs_range: (219.8, 237.6),
-        fore_theta: (0.170 * PI, 0.201 * PI),
-        aft_theta: (0.150 * PI, 0.243 * PI),
+        fs_range: (216.8, 236.5),
+        fore_theta: (0.180 * PI, 0.205 * PI),
+        aft_theta: (0.157 * PI, 0.246 * PI),
     }
 }
 
-/// Port and starboard overhead cockpit eyebrow windows, measured in the same three photographs.
+/// Port and starboard overhead cockpit eyebrow windows, triangulated from `ext_02..ext_04`.
 pub(crate) const EYEBROW_SPECS: [EyebrowSpec; 2] =
     [eyebrow("EyebrowPort", -1.0), eyebrow("EyebrowStbd", 1.0)];
 
-/// Smoothly interpolates `FUSELAGE_STATIONS` with cosine-blended transitions and gently
-/// sculpts the nose-to-windshield brow (`FS 128..190`) to match the real Orion profile
-/// without a forehead double-bump.
-pub(crate) fn sculpted_fuselage_section(fs_in: f32) -> FuselageStation {
-    let base = smooth_station_interp(fs_in);
-    let brow_t = smooth_bump(fs_in, 128.0, 166.0, 190.0);
-    let upper_dip = 3.8 * brow_t;
-    let upper_wl_in = (base.upper_wl_in - upper_dip).max(base.center_wl_in + 0.5);
-    FuselageStation {
-        upper_wl_in,
-        ..base
-    }
+/// Station of the radome's aft edge at `wl_in`, inches: a flat cut leaning aft at the bottom.
+pub(crate) fn nose_radome_edge_fs(wl_in: f32) -> f32 {
+    NOSE_RADOME_AFT_FS + NOSE_RADOME_EDGE_LEAN * (130.0 - wl_in)
 }
 
-fn smooth_station_interp(fs_in: f32) -> FuselageStation {
+/// Station of the radome's aft edge on the skin at `theta`, inches.
+pub(crate) fn nose_radome_aft_fs(theta: f32) -> f32 {
+    (0..6).fold(NOSE_RADOME_AFT_FS, |fs, _| {
+        nose_radome_edge_fs(z_to_wl(sculpted_fuselage_point(fs, theta).z))
+    })
+}
+
+/// Interpolates `FUSELAGE_STATIONS` with a monotone cubic, so the hull has no crease there.
+pub(crate) fn sculpted_fuselage_section(fs_in: f32) -> FuselageStation {
     let first = FUSELAGE_STATIONS
         .first()
         .copied()
@@ -200,7 +204,7 @@ fn smooth_bump(x: f32, lo: f32, peak: f32, hi: f32) -> f32 {
 }
 
 /// Length of skin ahead of the windshield sill that fairs into the flat panes, inches.
-const SILL_FAIRING_IN: f32 = 30.0;
+const SILL_FAIRING_IN: f32 = 20.0;
 /// Length of skin aft of the windshield header that fairs into the flat panes, inches.
 const HEADER_FAIRING_IN: f32 = 16.0;
 
@@ -214,7 +218,8 @@ pub(crate) fn sculpted_fuselage_point(fs_in: f32, theta: f32) -> Vec3 {
 fn windshield_flat_offset(fs_in: f32, theta: f32) -> Vec3 {
     let [.., last] = WINDSHIELD_PILLARS;
     if theta.abs() >= last.sill.1
-        || !(184.0 - SILL_FAIRING_IN..=WINDSHIELD_AFT_FS + HEADER_FAIRING_IN).contains(&fs_in)
+        || !(CENTRE_SILL_FS - SILL_FAIRING_IN..=WINDSHIELD_AFT_FS + HEADER_FAIRING_IN)
+            .contains(&fs_in)
     {
         return Vec3::ZERO;
     }

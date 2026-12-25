@@ -124,18 +124,18 @@
     },
     "port_wingtip_probe": {
       "name": "Port Wingtip Gust / Aerosol Sampling Boom",
-      "mounting": "Forward-projecting striped boom from streamlined white wingtip pod on PORT wingtip ONLY (verified in user_01, ext_03, ext_12)",
+      "mounting": "Forward-projecting striped boom from a slab-sided white fairing under the PORT wingtip ONLY (verified in user_01, ext_03, ext_12)",
       "envelope_factory_in": {
-        "boom_root_fs_in": 522.0,
-        "boom_tip_fs_in": 413.0,
+        "boom_root_fs_in": 564.0,
+        "boom_tip_fs_in": 448.0,
         "boom_bl_in": -596.0,
-        "boom_wl_in": 145.0,
-        "provenance": "measured: user_01"
+        "boom_wl_in": 138.5,
+        "provenance": "measured: ext_03 and DVIDS photo 7943727 (N43RF, 2023), +-6 in along FS, +-3 in in WL"
       },
       "usd_tip_m": [
         -15.1384,
-        4.4465,
-        -0.127
+        3.5575,
+        -0.2921
       ],
       "finish": "Red-and-white barber-pole stripes matching nose gust probe, bare-metal conical sensor tip"
     },
@@ -143,13 +143,14 @@
       "name": "Underwing Cloud-Physics / PMS-DMT Spectrometer Pylon & Canisters",
       "mounting": "Twin-strut aerodynamic pylon under PORT outboard wing outboard of Engine #1 (verified in ext_02, ext_06, ext_12; symmetric hardpoints exist on both wings per NASA Fig 4-13 STA 9-11 & 16-18)",
       "envelope_factory_in": {
-        "bl_in": -465.0,
+        "bl_in": -527.0,
         "fs_range_in": [
-          560.0,
-          628.0
+          556.0,
+          600.0
         ],
-        "wing_underside_wl_in": 127.0,
-        "canister_center_wl_in": 103.0,
+        "wing_underside_wl_in": 139.0,
+        "canister_center_wl_in": 102.0,
+        "provenance": "measured: triangulated from ext_02 and ext_06, +-8 in; canister fit varies by season",
         "canister_count": 3,
         "canister_length_in": 32.0,
         "canister_diameter_in": 7.0
@@ -172,7 +173,7 @@
     },
     "propellers_and_nacelles_visual_spec": {
       "spinner": "Gloss/satin black conical-ogive spinner (#141618) with 4 circular blade-root cutouts & bare aluminum cuff rings (ext_05)",
-      "blades": "4x wide-chord paddle-tip Hamilton Standard 54H60-77 blades; inboard 42% matte black rubber de-icing boots (#1d1f22); outboard 58% light aircraft grey (#cfd2d0); classic NOAA tri-color warning tips: outer tip cap RED (#c82528, 3 in) -> WHITE band (#f2f3f0, 5 in) -> NAVY BLUE band (#183b66, 3 in) (verified in ext_02, ext_03, ext_05, ext_06)",
+      "blades": "4x wide-chord paddle-tip Hamilton Standard 54H60-77 blades; inboard 42% matte black rubber de-icing boots (#1d1f22); outboard 58% light aircraft grey (#cfd2d0); classic NOAA tri-color warning tips: outer tip cap RED (#c82528, 3.5 in) -> WHITE band (#f2f3f0, 4.3 in) -> NAVY BLUE band (#183b66, 4 in) (measured in ext_04 and ext_06, +-0.5 in); tip outline a half ellipse 10.5 in long",
       "nacelles": "Overwing Allison T56-A-14 nacelles painted Light Gull Grey (#b7bbb8); prominent rounded chin oil-cooler intake scoop under forward cowling with recessed radiator core; brushed titanium/stainless cylindrical jet exhaust tailpipe exiting straight aft over wing trailing edge with dark soot-weathered heat shroud (cabin_09)",
       "nacelles_note": "station outline in wp3d_general_arrangement.json"
     },
@@ -180,20 +181,29 @@
       {
         "id": "hf_wire_antennas_dual",
         "type": "twin_catenary_wires",
-        "provenance": "visible in user_01, ext_04, ext_14",
-        "fwd_mast_fs_in": 335.0,
-        "fwd_mast_top_wl_in": 227.5,
+        "provenance": "measured: triangulated from ext_02, ext_03 and ext_04, +-15 in at the feet; there is no forward mast",
+        "fwd_standoff_fs_in": 447.0,
+        "fwd_standoff_bl_in": 10.0,
         "aft_fin_fs_wl_in": [
-          1174.0,
-          399.0
+          1171.0,
+          400.0
         ]
       },
       {
         "id": "dorsal_vhf_blade_fwd",
         "type": "swept_white_blade",
-        "fs_in": 300.0,
+        "fs_in": 337.0,
         "wl_base_in": 217.5,
-        "height_in": 14.0
+        "height_in": 18.0,
+        "provenance": "measured: ext_02, ext_03 and ext_04 agree within 6 in"
+      },
+      {
+        "id": "dorsal_stub_blade_fwd",
+        "type": "swept_white_blade",
+        "fs_in": 367.0,
+        "wl_base_in": 217.5,
+        "height_in": 6.0,
+        "provenance": "measured: ext_02 and ext_03; function not identified"
       },
       {
         "id": "dorsal_gps_dome",

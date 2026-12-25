@@ -5,6 +5,7 @@ mod enclosure;
 mod facing;
 mod gear_sweep;
 mod interior_clearance;
+mod measured_parts;
 mod silhouette;
 mod skin_livery;
 mod surfaces;
