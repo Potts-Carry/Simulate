@@ -1,0 +1,214 @@
+{
+  "type_designator": "SPITFIRE2A",
+  "reference_document": "A&AEE performance trials of Spitfire II P7280, Merlin XII, Rotol propeller, 6,172 lb (1940), held against +8.8 lb/sq in below the full-throttle heights. Calibrated speeds are indicated speeds plus the tested position error; below 100 mph that error is EXTRAPOLATED. The climbs are flown here with the radiator flap at minimum drag, crates/sim-pack/tests/spitfire2a_flight_test.rs also flies them with it open; the report does not state it. Lift-off and 50 ft speeds are ESTIMATES.",
+  "rated_bhp": 1140.0,
+  "tail_profile": null,
+  "tolerances": {
+    "stall_kt": 4.0,
+    "climb_fpm": 350.0,
+    "cruise_ktas": 10.0,
+    "cruise_gph": 40.0,
+    "cruise_pct_bhp": 10.0,
+    "takeoff_pct": 15.0
+  },
+  "static_runup": null,
+  "stalls": [
+    {
+      "label": "Gear and flaps up, power off",
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 2799.57,
+      "target_kias": 63.4,
+      "target_kcas": 79.8,
+      "gear_down": false
+    },
+    {
+      "label": "Gear and flaps down, power off",
+      "flap_deg": 85.0,
+      "flap_norm": 1.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 2799.57,
+      "target_kias": 54.7,
+      "target_kcas": 70.6,
+      "gear_down": true
+    }
+  ],
+  "takeoff_points": [
+    {
+      "label": "Take-off, flaps up, zero wind",
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 2799.57,
+      "flap_norm": 0.0,
+      "lift_off_kcas": 80.0,
+      "obstacle_kcas": 90.0,
+      "target_ground_roll_ft": 690.0,
+      "target_total_50ft_ft": 1200.0
+    }
+  ],
+  "climb_points": [
+    {
+      "pressure_alt_ft": 1000.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 144.4,
+      "target_kias": 146.0,
+      "lean_best_power": false,
+      "target_fpm": 2915.0,
+      "target_map_inhg": 47.84,
+      "target_rpm": 2850.0
+    },
+    {
+      "pressure_alt_ft": 5000.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 144.4,
+      "target_kias": 146.0,
+      "lean_best_power": false,
+      "target_fpm": 2955.0,
+      "target_map_inhg": 47.84,
+      "target_rpm": 2850.0
+    },
+    {
+      "pressure_alt_ft": 10000.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 144.4,
+      "target_kias": 146.0,
+      "lean_best_power": false,
+      "target_fpm": 2995.0,
+      "target_map_inhg": 47.84,
+      "target_rpm": 2850.0
+    },
+    {
+      "pressure_alt_ft": 12800.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 144.4,
+      "target_kias": 146.0,
+      "lean_best_power": false,
+      "target_fpm": 3025.0,
+      "target_map_inhg": 47.84,
+      "target_rpm": 2850.0
+    },
+    {
+      "pressure_alt_ft": 20000.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 132.8,
+      "target_kias": 132.1,
+      "lean_best_power": false,
+      "target_fpm": 2175.0,
+      "target_map_inhg": null,
+      "target_rpm": 2850.0
+    },
+    {
+      "pressure_alt_ft": 26000.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 123.6,
+      "target_kias": 120.8,
+      "lean_best_power": false,
+      "target_fpm": 1470.0,
+      "target_map_inhg": null,
+      "target_rpm": 2850.0
+    },
+    {
+      "pressure_alt_ft": 30000.0,
+      "gross_mass_kg": 2799.57,
+      "climb_kcas": 116.4,
+      "target_kias": 112.1,
+      "lean_best_power": false,
+      "target_fpm": 995.0,
+      "target_map_inhg": null,
+      "target_rpm": 2850.0
+    }
+  ],
+  "cruise_points": [
+    {
+      "pressure_alt_ft": 1000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 252.0,
+      "target_gph": null,
+      "target_map_inhg": 47.84
+    },
+    {
+      "pressure_alt_ft": 5000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 265.9,
+      "target_gph": null,
+      "target_map_inhg": 47.84
+    },
+    {
+      "pressure_alt_ft": 10000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 282.4,
+      "target_gph": null,
+      "target_map_inhg": 47.84
+    },
+    {
+      "pressure_alt_ft": 15000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 298.9,
+      "target_gph": null,
+      "target_map_inhg": 47.84
+    },
+    {
+      "pressure_alt_ft": 17550.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 307.6,
+      "target_gph": null,
+      "target_map_inhg": 47.84
+    },
+    {
+      "pressure_alt_ft": 20000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 304.1,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 23000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 298.9,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 26000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 291.1,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 30000.0,
+      "gross_mass_kg": 2799.57,
+      "target_rpm": 2990.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 278.9,
+      "target_gph": null,
+      "target_map_inhg": null
+    }
+  ],
+  "empirical_segments": []
+}

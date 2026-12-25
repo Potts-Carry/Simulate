@@ -1,0 +1,21 @@
+{
+  "name": "Rotol three-blade constant-speed propeller of P7280, 10 ft 9 in, Merlin XII with 0.477 reduction",
+  "blades": 3,
+  "diameter_in": 129.0,
+  "hub_fraction": 0.16,
+  "design_advance_ratio": 2.0,
+  "chord_over_diameter": [[0.16, 0.040], [0.22, 0.050], [0.31, 0.063], [0.46, 0.071], [0.61, 0.071], [0.76, 0.065], [0.89, 0.052], [0.95, 0.037], [1.0, 0.010]],
+  "thickness_over_chord": [[0.16, 0.50], [0.22, 0.32], [0.31, 0.20], [0.46, 0.13], [0.61, 0.10], [0.70, 0.089], [0.89, 0.075], [1.0, 0.07]],
+  "elements": 40,
+  "table_betas_deg": [15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65],
+  "governing_stops_deg": [28.08, 63.08],
+  "governor_cp_columns": [0.0, 0.02, 0.05, 0.08, 0.12, 0.16, 0.20, 0.25, 0.30, 0.40, 0.55],
+  "provenance": {
+    "diameter_in": "read: A&AEE trials of P7280, airscrew table",
+    "blades": "read: the same table",
+    "governing_stops_deg": "read: 28 deg 05 min and 63 deg 05 min in the same table, which calls them estimated and states no reference radius. ASSUMED to be 0.75 R here",
+    "design_advance_ratio": "derived: 354 mph at 2,990 rpm of the engine",
+    "chord_over_diameter": "estimated: the blade outline drawn in tools/details.py from photographs",
+    "thickness_over_chord": "8.9 % at 0.7 R read from table 4561 for the Rotol RA611 and RA650; the rest estimated"
+  }
+}
