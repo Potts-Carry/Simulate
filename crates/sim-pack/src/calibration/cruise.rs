@@ -4,7 +4,7 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
-use crate::calibration::atmosphere::apply_atmosphere;
+use crate::calibration::atmosphere::{apply_atmosphere, verify_atmosphere};
 use crate::calibration::engines::{
     GovernorHold, ManifoldPressureHold, engine_count, has_governor, set_each_engine,
 };
@@ -161,8 +161,9 @@ fn fly_level_cruise_with_options(
     set_if_exists(fdm, "gear/gear-cmd-norm", 0.0)?;
     set_if_exists(fdm, "gear/gear-pos-norm", 0.0)?;
     let turbine = prepare_engines(fdm, init_thr, 0)?;
-    fdm.run_ic().map_err(fdm_err)?;
     apply_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
+    fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
     apply_engine_overrides(fdm, base, overrides)?;
     // POH cruise tables assume the recommended lean mixture, 50°F rich of peak EGT.
     let mix = if turbine {
@@ -185,7 +186,10 @@ fn fly_level_cruise_with_options(
     Ok(out)
 }
 
-/// How a cruise point sets power: piston RPM/MAP or turbine N1/Mach/CAS caps.
+/// How a cruise point sets power: a fixed-pitch propeller reaches `target_rpm` with
+/// the throttle; a governed one holds it with the propeller lever while the throttle
+/// holds `map_hold_inhg` (or stays at `fixed_throttle`). A turbine holds `target_n1_pct`
+/// (or `fixed_throttle`) and honors optional `target_mach` / `max_kcas` speed caps.
 #[derive(Debug, Clone, Copy)]
 struct CruisePower {
     target_rpm: Option<f64>,
@@ -201,15 +205,26 @@ struct CruisePower {
 /// One settled level point: the means of its last 6 s block.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LevelPoint {
+    /// True airspeed (`KTAS`).
     pub ktas: f64,
+    /// Engine 0 propeller RPM.
     pub rpm: f64,
+    /// Settled Mach number.
     pub mach: f64,
+    /// Mean live-engine fan speed (`N1`, %), when published.
     pub n1_pct: Option<f64>,
+    /// Total fuel flow across all engines (`lb/hr`), when published.
     pub pph: Option<f64>,
+    /// Engine 0 brake power (`hp`), when the model publishes it. Handbook
+    /// cruise tables quote one engine, so calibration compares this.
     pub engine0_hp: Option<f64>,
+    /// Engine 0 fuel flow (`US gal/hr`), when the model publishes it.
     pub engine0_gph: Option<f64>,
+    /// Brake power summed over every engine (`hp`).
     pub total_hp: Option<f64>,
+    /// Fuel flow summed over every engine (`US gal/hr`).
     pub total_gph: Option<f64>,
+    /// Propeller or engine thrust summed over every engine (`lbf`).
     pub total_thrust_lbf: f64,
 }
 
@@ -276,7 +291,16 @@ fn integrate_cruise_hold(
         previous_kt = kt;
     }
     let [
-        vt_fps, rpm, hp, gph, total_hp, total_gph, total_thrust_lbf, mach, n1, pph,
+        vt_fps,
+        rpm,
+        hp,
+        gph,
+        total_hp,
+        total_gph,
+        total_thrust_lbf,
+        mach,
+        n1,
+        pph,
     ] = block;
     Ok(LevelPoint {
         ktas: vt_fps / FPS_PER_KT,
@@ -455,21 +479,4 @@ pub(super) fn fdm_err(err: jsbsim::Error) -> PackError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn non_turbine_default_throttle_is_0_75_and_turbine_is_1_0() {
-        let base = CruisePower {
-            target_rpm: None, fixed_throttle: None, map_hold_inhg: None,
-            target_n1_pct: None, target_mach: None, max_kcas: None,
-            governed: false, turbine: false,
-        };
-        assert!((fallback_throttle(&base) - 0.75).abs() < 1e-12);
-        assert!((fallback_throttle(&CruisePower { turbine: true, ..base }) - 1.0).abs() < 1e-12);
-        assert!(
-            (fallback_throttle(&CruisePower { fixed_throttle: Some(0.62), ..base }) - 0.62).abs()
-                < 1e-12
-        );
-    }
-}
+mod tests;

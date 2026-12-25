@@ -5,7 +5,7 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
-use crate::calibration::atmosphere::{apply_atmosphere, ktas_from_kcas};
+use crate::calibration::atmosphere::{apply_atmosphere, ktas_from_kcas, verify_atmosphere};
 use crate::calibration::cruise::{fdm_err, get_opt, set_if_exists};
 use crate::calibration::jet_results::LandingResult;
 use crate::calibration::jet_schema::LandingBenchmark;
@@ -63,8 +63,9 @@ pub(super) fn solve_landing(
     set_if_exists(fdm, "gear/gear-cmd-norm", 1.0)?;
     set_if_exists(fdm, "gear/gear-pos-norm", 1.0)?;
     prepare_engines(fdm, 0.35, 0)?;
+    apply_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
     fdm.run_ic().map_err(fdm_err)?;
-    apply_atmosphere(fdm, start_h, bench.isa_dev_c)?;
+    verify_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
 
     let (sim_air_ft, sim_total_ft, sim_touchdown_kcas) = fly_landing(fdm, bench, rest_ft)?;
     let allowed = bench.target_total_ft * tolerance_pct / 100.0;

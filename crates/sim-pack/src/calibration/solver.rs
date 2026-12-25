@@ -3,7 +3,9 @@
 
 use jsbsim::{Fdm, LoadOptions};
 
-use crate::calibration::atmosphere::{apply_atmosphere, ktas_from_kcas, schedule_kcas};
+use crate::calibration::atmosphere::{
+    apply_atmosphere, ktas_from_kcas, schedule_kcas, verify_atmosphere,
+};
 use crate::calibration::cruise::{
     apply_engine_overrides, capture_base_engine_tuning, configure_mass_and_overrides, fdm_err,
     get_opt, restore_engine_tuning, set_if_exists, solve_cruise, step_wings_level_live,
@@ -19,7 +21,7 @@ use crate::calibration::schema::{
     CalibrationSuite, ClimbBenchmark, StallBenchmark, StaticRunupBenchmark,
 };
 use crate::calibration::takeoff::solve_takeoff;
-use crate::calibration::turbine::{N1Hold, prepare_engines, solve_static_thrust};
+use crate::calibration::turbine::{N1Hold, is_turbine, prepare_engines, solve_static_thrust};
 use crate::{LoadedSyspack, PackError, PitotStaticCalibration};
 
 pub(super) const DT_S: f64 = 1.0 / 120.0;
@@ -227,7 +229,10 @@ fn solve_stall(
         overrides,
         cg,
     )?;
-    let (ref_kt, range) = if bench.gear_down.is_some() || bench.target_kcas > 95.0 {
+    // Turbine wings and gear-down landing configurations sweep a wider alpha range
+    // at a higher reference speed; existing piston/turboprop cards keep 0.18..=0.36
+    // rad at 55 kt unchanged.
+    let (ref_kt, range) = if is_turbine(fdm)? || bench.gear_down.is_some() {
         (bench.target_kcas.clamp(55.0, 150.0), 14..=40_u32)
     } else {
         (55.0, 18..=36_u32)
@@ -407,8 +412,9 @@ fn fly_climb_with_options(
     set_if_exists(fdm, "gear/gear-cmd-norm", gear)?;
     set_if_exists(fdm, "gear/gear-pos-norm", gear)?;
     let turbine = prepare_engines(fdm, opts.throttle, opts.inoperative)?;
-    fdm.run_ic().map_err(fdm_err)?;
     apply_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
+    fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, pressure_alt_ft, opts.isa_dev_c)?;
     apply_engine_overrides(fdm, base, overrides)?;
     let mix = if turbine {
         1.0
@@ -445,6 +451,9 @@ fn integrate_climb_hold(
         int_err = (int_err + err * DT_S).clamp(-250.0, 250.0);
         let theta = fdm.get_property("attitude/theta-rad").map_err(fdm_err)?;
         let q = fdm.get_property("velocities/q-rad_sec").map_err(fdm_err)?;
+        // Loose speed loop over a well-damped attitude loop: tighter gains set up a
+        // speed/attitude oscillation in heavy aircraft at low air density whose drag
+        // eats the climb being measured.
         let wanted_theta = (0.14 + 0.006 * err + 0.002 * int_err + 0.004 * vdot).clamp(-0.15, 0.55);
         let nose_up = (wanted_theta - theta) * 2.0 - 1.2 * q;
         set_if_exists(fdm, "fcs/flap-pos-norm", opts.flap_norm)?;

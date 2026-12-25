@@ -4,7 +4,9 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
-use crate::calibration::atmosphere::{apply_atmosphere, ktas_from_kcas, schedule_kcas};
+use crate::calibration::atmosphere::{
+    apply_atmosphere, ktas_from_kcas, schedule_kcas, verify_atmosphere,
+};
 use crate::calibration::cruise::{configure_mass_and_overrides, fdm_err, set_if_exists};
 use crate::calibration::jet_results::DescentResult;
 use crate::calibration::jet_schema::DescentBenchmark;
@@ -51,8 +53,9 @@ pub(super) fn solve_descent(
     set_if_exists(fdm, "fcs/speedbrake-cmd-norm", bench.speed_brake_norm)?;
     set_if_exists(fdm, "fcs/speedbrake-pos-norm", bench.speed_brake_norm)?;
     prepare_engines(fdm, bench.throttle_norm, 0)?;
-    fdm.run_ic().map_err(fdm_err)?;
     apply_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
+    fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
 
     let (sim_kcas, sim_mach, sim_fpm) = fly_descent_hold(fdm, bench, target_kcas)?;
     let residual_fpm = sim_fpm - bench.target_fpm;

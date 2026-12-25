@@ -6,7 +6,7 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
-use crate::calibration::atmosphere::apply_atmosphere;
+use crate::calibration::atmosphere::{apply_atmosphere, verify_atmosphere};
 use crate::calibration::cruise::{
     BaseEngineTuning, apply_engine_overrides, capture_base_engine_tuning, fdm_err, get_opt,
     restore_engine_tuning, set_if_exists,
@@ -98,8 +98,9 @@ fn fly_from_rest(
     set_if_exists(fdm, "fcs/flap-pos-norm", bench.flap_norm)?;
     let throttle = bench.throttle_norm.unwrap_or(1.0);
     let turbine = prepare_engines(fdm, throttle, 0)?;
-    fdm.run_ic().map_err(fdm_err)?;
     apply_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
+    fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
     apply_engine_overrides(fdm, base, overrides)?;
     let mixture = settle_on_brakes(fdm, bench, throttle, turbine)?;
     fly_takeoff(fdm, bench, throttle, mixture, turbine)
@@ -170,6 +171,9 @@ fn fly_takeoff(
             inoperative = 1;
         }
         let airborne = ground_roll_ft.is_some();
+        // Short-field technique: slightly tail low on the roll, the tail lowered
+        // further from 90% of the lift-off speed so the airplane flies itself off
+        // at it, then the obstacle speed held with pitch.
         let wanted_theta = if airborne {
             (0.15 + 0.03 * (vc - bench.obstacle_kcas)).clamp(0.0, 0.30)
         } else if vc >= ROTATE_FRACTION * bench.lift_off_kcas {

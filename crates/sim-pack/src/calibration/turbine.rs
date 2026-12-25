@@ -4,7 +4,7 @@
 use jsbsim::Fdm;
 
 use crate::PackError;
-use crate::calibration::atmosphere::apply_atmosphere;
+use crate::calibration::atmosphere::{apply_atmosphere, verify_atmosphere};
 use crate::calibration::cruise::{fdm_err, get_opt, set_if_exists};
 use crate::calibration::engines::{engine_count, set_each_engine};
 use crate::calibration::jet_results::StaticThrustResult;
@@ -85,8 +85,14 @@ pub(super) fn set_live_throttle(
     Ok(())
 }
 
+/// Nominal avgas density (lb/US gal), used only as a fallback for models
+/// that publish volumetric `fuel-flow-rate-gph` without mass-flow
+/// `fuel-flow-rate-pps` (turbine/Jet-A engines publish `fuel-flow-rate-pps`).
+const AVGAS_LBS_PER_GAL: f64 = 6.0;
+
 /// Total fuel flow across all engines in pounds per hour (`pph`), converting
-/// from `fuel-flow-rate-pps` when available (or `fuel-flow-rate-gph` as fallback).
+/// from `fuel-flow-rate-pps` when available (or `fuel-flow-rate-gph` scaled by
+/// [`AVGAS_LBS_PER_GAL`] as a fallback when no mass-flow property exists).
 pub(super) fn total_fuel_flow_pph(fdm: &mut Fdm) -> Result<Option<f64>, PackError> {
     let has_pps = fdm
         .node("propulsion/engine[0]/fuel-flow-rate-pps")
@@ -109,7 +115,7 @@ pub(super) fn total_fuel_flow_pph(fdm: &mut Fdm) -> Result<Option<f64>, PackErro
         } else {
             let gph = get_opt(fdm, &format!("propulsion/engine[{idx}]/fuel-flow-rate-gph"))?
                 .unwrap_or(0.0);
-            sum += gph * 6.0;
+            sum += gph * AVGAS_LBS_PER_GAL;
         }
     }
     Ok(Some(sum))
@@ -251,8 +257,9 @@ pub(super) fn solve_static_thrust(
     prepare_engines(fdm, bench.throttle_norm, 0)?;
     set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
     set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
-    fdm.run_ic().map_err(fdm_err)?;
     apply_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
+    fdm.run_ic().map_err(fdm_err)?;
+    verify_atmosphere(fdm, bench.pressure_alt_ft, bench.isa_dev_c)?;
     for _ in 0..600_u32 {
         set_if_exists(fdm, "fcs/left-brake-cmd-norm", 1.0)?;
         set_if_exists(fdm, "fcs/right-brake-cmd-norm", 1.0)?;
