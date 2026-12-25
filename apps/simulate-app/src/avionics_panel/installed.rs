@@ -5,6 +5,7 @@ use sim_avionics_bay::InstalledAvionics;
 use super::{AvionicsPanel, PanelFrame, Unit};
 use crate::equipment::Panels;
 use crate::flight::Flight;
+use crate::map_rig::HandedScreens;
 
 /// One panel for every maker, in the makers' order.
 #[derive(Default)]
@@ -25,6 +26,15 @@ impl InstalledPanels {
     /// The panel of the aircraft last drawn.
     pub(crate) fn drawn(&self) -> Option<&dyn AvionicsPanel> {
         Some(self.panels.get(self.drawn?)?.as_ref())
+    }
+
+    /// What the panel last drawn has for the screens of the flight deck.
+    pub(crate) fn cockpit_screens(&self, flight: &Flight) -> HandedScreens<'_> {
+        let panel = self.drawn().zip(flight.avionics_id());
+        panel.map_or_else(HandedScreens::default, |(panel, id)| HandedScreens {
+            unit: id.number,
+            screens: panel.cockpit_screens(),
+        })
     }
 
     /// Whether another device shows one of them now.
