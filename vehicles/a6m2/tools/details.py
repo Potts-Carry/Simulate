@@ -65,10 +65,10 @@ def slab(part, outer, inner):
 
 
 def propeller():
-    """Three metal blades. Chord and twist are ESTIMATES from the photographs."""
+    """Three metal blades. Chord from 0.45 m out is fitted to the Langley photograph, see design/sumitomo_hamilton_3b.json; twist, thickness and the root are ESTIMATES."""
     blades = Part("Propeller/Blades", "propeller_blades", "Blade")
-    shape = ((0.14, 0.09, 0.075), (0.30, 0.14, 0.055), (0.55, 0.20, 0.030), (0.85, 0.225, 0.020), (1.15, 0.205, 0.014),
-             (1.32, 0.155, 0.011), (1.42, 0.085, 0.008), (PROP_R, 0.02, 0.005))
+    shape = ((0.14, 0.09, 0.075), (0.30, 0.12, 0.055), (0.45, 0.140, 0.040), (0.65, 0.166, 0.026), (0.85, 0.188, 0.020),
+             (1.0875, 0.165, 0.015), (1.25, 0.126, 0.012), (1.36, 0.086, 0.010), (1.43, 0.050, 0.007), (PROP_R, 0.012, 0.005))
     pitch = 0.75 * PROP_R * math.tan(math.radians(29))
     for k in range(3):
         spin, rows = 2 * math.pi * k / 3, []

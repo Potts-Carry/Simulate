@@ -89,6 +89,12 @@
   "url": "Naval History and Heritage Command, photograph number 80-G-22158",
   "sha256": "dce9f718af3179b07cb9c276f5a749f0616fff5e6f873005049459408364a855"
  },
+ "tr-639": {
+  "document": "NACA Report No. 639, The Effect of Compressibility on Eight Full-Scale Propellers Operating in the Take-Off and Climbing Range, Biermann and Hartman, 1938; public domain",
+  "tier": "test_report",
+  "url": "https://ntrs.nasa.gov/citations/19930091714",
+  "sha256": "900db3b281f3c4adeaac1377ee4d51e617fb70a7f04915031ea022f15a916f92"
+ },
  "nasm-asi": {
   "document": "Smithsonian A19601008000, airspeed indicator, Japanese Navy Model 3, Tanaka, 80 mm diameter, 40 to 300",
   "tier": "secondary",

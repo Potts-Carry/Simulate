@@ -59,16 +59,24 @@
    "basis": "fitted",
    "note": "so that 35 inHg fails at the tested critical altitude of 16,000 ft"
   },
-  "CD0 0.0195": {
+  "CD0 0.0205": {
    "basis": "fitted",
-   "note": "one value over the seven tested level speeds"
+   "note": "one value over the seven tested level speeds, to the nearest 0.0005; the climbs took no part"
+  },
+  "thrust lost to compressibility at the propeller tips": {
+   "basis": {
+    "sourced": [
+     "tr-639"
+    ]
+   },
+   "note": "Fig. 58 and the appendix method, tools/tip_loss.py. The loss acts as a force against the thrust, because JSBSim's CT_MACH table knows the Mach number but not the blade load. The blade angle shown in flight is the one without the loss, about 2 to 7 degrees too coarse in the climb by an offline check. The chart's measurements end at a tip Mach number of 0.80 to 0.85; the climb runs from 0.78 at sea level to 0.88 at 30,000 ft"
   },
   "Oswald factor 0.80, volumetric efficiency 0.86": {
    "basis": "assumed"
   },
   "propeller": {
-   "basis": "assumed",
-   "note": "see sumitomo_hamilton_3b.json"
+   "basis": "derived",
+   "note": "blade width from the Langley photograph; twist and thickness assumed; see sumitomo_hamilton_3b.json"
   },
   "flap travel 60 degrees, flap and gear drag, flap and gear times": {
    "basis": "estimated"
@@ -124,13 +132,14 @@
   "Reported tail flutter at 313 mph indicated (iis-85 p. 5)"
  ],
  "conflicts": [
-  "Climb: 474 ft/min above the tested 2,380 ft/min at 15,000 ft and 362 above 1,810 ft/min at 20,000 ft; both rows stay failing. taib-3 states the rating, which is applied, but no cowl flap setting and no climbing speed. Scratch runs: extra drag of 0.022 brings the 15,000 ft row to +34 but takes 414 ft/min off the sea level row and 546 off the 30,000 ft row, which now agree; no climbing speed from 95 to 150 kt gives the tested shape. The engine is not the cause, see checks_not_fitted.",
+  "Climb, an excess found to be a propeller fault: the model climbed 474 ft/min too fast at 15,000 ft and 362 at 20,000 ft. The power is right: 935 hp near 14,000 ft against 935 hp at 13,800 ft on taic-1 sheet 851. The propeller was not: it had the 237 mm blade of the P-38 at 0.75 R, where the Langley photograph shows 165 mm, and it lost nothing to tip speed, although tr-639 measures losses of 10 to 25 % in a loaded climb at these tip speeds. With both corrected the four climbs read -266, -130, -178 and -130 ft/min, all inside 350. An offline check shows that 8 % more or less stalled thrust, which goes with blade width, moves the 15,000 ft climb by 150 to 200 ft/min; the width is known to 7 %. taib-3 gives no measured power, no climbing speed and no cowl flap setting; 105 kt stays assumed.",
+  "Level speed, two rows now failing: +11.0 kt at 20,000 ft and -11.7 kt at 30,000 ft, limit 10; they read +8.1 and -5.7 with the wrong blade. The shape over height was the same before, but smaller. No sourced cause was found. The tests in tr-639 ran at up to 115 mph, so the extra tip speed that forward flight adds is not in the chart.",
   "Shape of the climb curve: taib-3 falls steadily from sea level to 14,000 ft at constant boost. The A6M2-N sheet in taic-1 rises to 13,900 ft, as the model does.",
-  "The Japanese type table gives 7 min 27 s to 6,000 m at 2,421 kg; the model needs 6.5 min in steady climb at full rating.",
+  "The Japanese type table gives 7 min 27 s to 6,000 m at 2,421 kg; the model needed 6.5 min in steady climb at full rating before the propeller was corrected, and has not been timed since.",
   "Fuel: iis-59 and taib-3 give 53.4 and 51.5 US gal in each wing and 38 in the fuselage; the model keeps the Japanese 190 L a side."
  ],
  "ground_and_roll_check": {
-  "note": "one scripted flight with a temporary program, normal gross, no wind; no published figure was found to compare",
+  "note": "one scripted flight with a temporary program, normal gross, no wind; no published figure was found to compare. Flown before the propeller was corrected: the ground run and the distance to 50 ft will be longer now",
   "parked_pitch_deg": 11.3,
   "ground_run_ft": 844,
   "lift_off_kcas": 84,

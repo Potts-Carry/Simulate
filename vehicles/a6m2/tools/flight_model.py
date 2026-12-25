@@ -15,6 +15,7 @@ import sys
 
 import details
 import shape
+import tip_loss
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SPEC = os.path.join(ROOT, "design", "sumitomo_hamilton_3b.json")
@@ -26,7 +27,7 @@ RATED_RPM, MAX_RPM, MIN_RPM = 2500.0, 2550.0, 1400.0  # last one ESTIMATE
 MAP_RATED, MAP_TAKEOFF, STATIC_FT = 29.92 + 150 / 25.4, 29.92 + 250 / 25.4, 4200 * FT  # jawiki-sakae
 RAM, BSFC, VE = 0.50, 0.3631, 0.86  # fitted to the critical altitude; fitted to 937 hp at 4,200 m; as vehicles/p38g
 CHARGE_RISE = 158.0  # degR at 2,500 rpm: pressure ratio 2.0 at an ASSUMED 0.65 efficiency
-CD0, OSWALD = 0.0195, 0.80  # fitted; assumed
+CD0, OSWALD = 0.0205, 0.80  # fitted; assumed
 CL_CLEAN, CL_FLAP = 1.38, 1.775  # fitted to the power-off stalls
 FLAP_DEG = 60.0  # ESTIMATE
 EMPTY, OIL_L, GASOLINE = 1754.0, 60.0, 0.72
@@ -228,6 +229,32 @@ def propulsion():
 """
 
 
+def tip_loss_force():
+    """What the propeller tips lose to compressibility, against the thrust (NACA TR 639; see tip_loss.py)."""
+    e = "propulsion/engine[0]"
+    mach = op("quotient", op("product", p(f"{e}/engine-rpm"), v(tip_loss.tip_mach_factor(DIAMETER, GEAR_RATIO))), p("atmosphere/a-fps"))
+    return f"""    <external_reactions>
+        <force name="propeller-tip-loss" frame="BODY">
+            <function>
+                <product>
+                    <max> <property>{e}/thrust-lbs</property> <value> 0 </value> </max>
+                    <difference>
+                        <table>
+                            <independentVar lookup="row">fcs/governor-advance-ratio</independentVar>
+                            <independentVar lookup="column">fcs/governor-power-coefficient</independentVar>
+                            <independentVar lookup="table">fcs/propeller-tip-mach</independentVar>
+{tip_loss.TipLoss(SPEC, bem("ct"), bem("cp")).table(" " * 28)}                        </table>
+                        <value> 1 </value>
+                    </difference>
+                </product>
+            </function>
+            <location unit="IN"> {at(0.35, 0, 0)} </location>
+            <direction> <x> 1 </x> <y> 0 </y> <z> 0 </z> </direction>
+        </force>
+    </external_reactions>
+""", fcs("fcs/propeller-tip-mach", mach)
+
+
 def engine_channel():
     """Automatic mixture, blower heating and the constant-speed governor, as vehicles/p38g does them."""
     e = "propulsion/engine[0]"
@@ -248,6 +275,7 @@ def engine_channel():
     speed = op("pow", op("quotient", p(f"{e}/governor-rpm-req"), v(60 / GEAR_RATIO)), v(3))
     out += fcs("fcs/governor-power-coefficient", op("quotient", power, op("product", p("atmosphere/rho-slugs_ft3"), speed, v(DIAMETER**5))))
     out += fcs("fcs/governor-rpm-trim-rate", op("product", op("difference", p(f"{e}/engine-rpm"), p(f"{e}/governor-rpm-req")), v(0.01)))
+    out += tip_loss_force()[1]
     out += """            <integrator name="fcs/governor-rpm-trim">
                 <input> fcs/governor-rpm-trim-rate </input>
                 <c1> 1.0 </c1>
@@ -434,7 +462,7 @@ def document():
         <vtailarea unit="FT2"> {t["fin_area"] * FT**2:.1f} </vtailarea>
         <vtailarm unit="FT"> {(7.45 - CG) * FT:.2f} </vtailarm>
 {points}    </metrics>
-{mass()}{ground()}{propulsion()}{controls()}{aerodynamics()}</fdm_config>
+{mass()}{ground()}{propulsion()}{controls()}{tip_loss_force()[0]}{aerodynamics()}</fdm_config>
 """
 
 

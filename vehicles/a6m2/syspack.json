@@ -27,8 +27,8 @@
       "size_bytes": 518
     },
     "fdm/a6m2.xml": {
-      "sha256": "0bb3f9cbf1358782614f41fa31d93e2859afeaf5c59e6b61f17912534b54981b",
-      "size_bytes": 38275
+      "sha256": "6ca6aee92d596f56584e87a447f629c9eac15ee0b4be13c20a1e0a861fb27e9c",
+      "size_bytes": 48140
     },
     "geometry/landmarks.json": {
       "sha256": "070cd58e80518a43e9c401c067e4ca314cfcf0e8162c36508188a6ea4a3a9caf",
@@ -47,8 +47,8 @@
       "size_bytes": 4073
     },
     "usd/a6m2_airframe.usda": {
-      "sha256": "b690f34222c8276e65dd87e0c25938fc7e8b1dc437a417d251c49347cdd08d90",
-      "size_bytes": 9728966
+      "sha256": "11102c78362f8d094b5f85ddf91679e194b61ecd4e0bee7139130c35014bce84",
+      "size_bytes": 9735365
     },
     "usd/a6m2_captured.usda": {
       "sha256": "b67c6e465ccbd371d9f092648c12642dd33f71ab7da8024e822962c627647f46",
