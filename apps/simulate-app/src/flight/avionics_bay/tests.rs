@@ -158,6 +158,14 @@ fn an_aircraft_that_a_controller_flies_has_nothing_installed() {
 }
 
 #[test]
+fn a_set_that_reads_and_asks_nothing_by_name_misses_nothing() {
+    let (flight, _) = cessna("n642sp");
+    assert!(flight.avionics().is_some());
+    assert_eq!(flight.untold_signals(), []);
+    assert_eq!(flight.untaken_asks(), []);
+}
+
+#[test]
 fn the_avionics_step_at_their_own_rate_whatever_the_frames() {
     let (mut flight, _) = cessna("n642sp");
     for (seconds, frame_s) in [(2.0, 0.25), (3.0, 1.0 / 60.0)] {

@@ -162,16 +162,12 @@ impl InstalledAvionics for Steady {
         }
     }
 
-    fn asks(&self) -> &[Option<f64>] {
-        self.asks.values()
+    fn asks(&self) -> Option<&Asks> {
+        Some(&self.asks)
     }
 
-    fn wanted_takes(&self) -> Vec<Signal> {
-        self.asks.signals().to_vec()
-    }
-
-    fn wanted_signals(&self) -> Vec<Signal> {
-        self.wanted.signals().to_vec()
+    fn wanted(&self) -> Option<&Wanted> {
+        Some(&self.wanted)
     }
 
     fn copy(&self) -> Box<dyn InstalledAvionics> {

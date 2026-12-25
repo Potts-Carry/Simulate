@@ -3,7 +3,7 @@
 use glam::DQuat;
 use sim_atmosphere::{AtmosphereError, AtmosphereField, AtmosphereSample};
 use sim_avionics_bay::{
-    AirData, HeardTraffic, InstalledAvionics, Readings, SatelliteFix, SatelliteReceiver,
+    AirData, Asks, HeardTraffic, InstalledAvionics, Readings, SatelliteFix, SatelliteReceiver,
     ServoReport, StandbyReadings,
 };
 use sim_core::{SimInstant, TickSpan, VehicleState};
@@ -99,7 +99,8 @@ impl Flight {
             servos: self.servo_report().unwrap_or_default(),
             signals: self.told(),
         });
-        self.pass_on(asked, avionics.asks(), period);
+        let asks = avionics.asks().map_or(&[][..], Asks::values);
+        self.pass_on(asked, asks, period);
     }
 
     fn air(&self, truth: &VehicleState, errors: &SensorErrors) -> Option<AirData> {

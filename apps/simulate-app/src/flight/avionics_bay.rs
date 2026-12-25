@@ -13,7 +13,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use sim_avionics_bay::{
-    Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail, Untold, Wanted,
+    Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail, Untold,
 };
 use sim_core::{SimInstant, TickSpan};
 use sim_navaids::RunwayInUse;
@@ -127,22 +127,16 @@ impl Flight {
     /// aircraft without systems tells none of them.
     #[must_use]
     pub(crate) fn untold_signals(&self) -> Vec<Untold> {
-        let Some(avionics) = self.avionics() else {
-            return Vec::new();
-        };
-        let wanted = Wanted::among(&self.told_names(), avionics.wanted_signals());
-        wanted.untold().to_vec()
+        let wanted = self.avionics().and_then(InstalledAvionics::wanted);
+        wanted.map_or_else(Vec::new, |wanted| wanted.untold().to_vec())
     }
 
     /// What the avionics installed ask of the aircraft's systems by name that the aircraft
     /// does not take as they give it, each with the reason. None of it is ever asked.
     #[must_use]
     pub(crate) fn untaken_asks(&self) -> Vec<Untold> {
-        let Some(avionics) = self.avionics() else {
-            return Vec::new();
-        };
-        let wanted = Wanted::among(&self.taken_names(), avionics.wanted_takes());
-        wanted.untold().to_vec()
+        let asks = self.avionics().and_then(InstalledAvionics::asks);
+        asks.map_or_else(Vec::new, |asks| asks.untaken().to_vec())
     }
 
     /// The avionics of the aircraft flown, to work them.
