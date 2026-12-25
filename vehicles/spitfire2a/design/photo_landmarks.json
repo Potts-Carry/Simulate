@@ -1,0 +1,420 @@
+{
+ "frame": "metres; x right, y forward (= minus station aft of the P7350 spinner tip), z up from the thrust line",
+ "pixels": "original photograph pixels, x right, y down, origin top left",
+ "sigma_px": 2.5,
+ "points": {
+  "SPIN": {
+   "kind": "centre",
+   "start": [0, 0, 0]
+  },
+  "BACKT": {
+   "kind": "centre",
+   "start": [0, -0.65, 0.4]
+  },
+  "BACKB": {
+   "kind": "centre",
+   "start": [0, -0.65, -0.4]
+  },
+  "MASTT": {
+   "kind": "centre",
+   "start": [0, -4.87, 1.34]
+  },
+  "WSF": {
+   "kind": "centre",
+   "start": [0, -3.4, 0.5]
+  },
+  "FINC": {
+   "kind": "centre",
+   "start": [0, -8.53, 1.32]
+  },
+  "TAILLIGHT": {
+   "kind": "centre",
+   "start": [0, -9.12, 0.2]
+  },
+  "TAB_T": {
+   "kind": "centre",
+   "start": [0, -9.05, 0.9]
+  },
+  "KEELEND": {
+   "kind": "centre",
+   "start": [0, -8.5, -0.25]
+  },
+  "TW": {
+   "kind": "centre",
+   "start": [0, -8.6, -0.4]
+  },
+  "INT": {
+   "kind": "centre",
+   "start": [0, -1.85, -0.85]
+  },
+  "NAV": {
+   "kind": "pair",
+   "start": [5.35, -2.45, -0.25]
+  },
+  "WTIP": {
+   "kind": "pair",
+   "start": [5.626, -2.69, -0.23]
+  },
+  "AH_O": {
+   "kind": "pair",
+   "start": [4.93, -3.33, -0.3]
+  },
+  "AB_O": {
+   "kind": "pair",
+   "start": [4.4, -3.4, -0.35]
+  },
+  "AH_I": {
+   "kind": "pair",
+   "start": [2.83, -3.67, -0.52]
+  },
+  "AT_I": {
+   "kind": "pair",
+   "start": [2.83, -4.11, -0.52]
+  },
+  "FH_O": {
+   "kind": "pair",
+   "start": [2.75, -3.95, -0.53]
+  },
+  "FH_I": {
+   "kind": "pair",
+   "start": [0.6, -4.1, -0.75]
+  },
+  "FT_I": {
+   "kind": "pair",
+   "start": [0.6, -4.4, -0.75]
+  },
+  "HHC": {
+   "kind": "pair",
+   "start": [1.52, -8.06, 0.35]
+  },
+  "HTIP": {
+   "kind": "pair",
+   "start": [1.6, -8.3, 0.35]
+  },
+  "CJ": {
+   "kind": "pair",
+   "start": [0.4, -2.4, 0.1]
+  },
+  "ARCHB": {
+   "kind": "pair",
+   "start": [0.3, -4.0, 0.45]
+  },
+  "EXR": {
+   "kind": "pair",
+   "start": [0.42, -2.0, 0.25]
+  },
+  "RND_L": {
+   "kind": "left",
+   "start": [-0.38, -5.6, 0.15]
+  },
+  "OILF_L": {
+   "kind": "left",
+   "start": [-0.95, -2.85, -0.9]
+  },
+  "RADO_R": {
+   "kind": "right",
+   "start": [1.45, -2.6, -1.0]
+  },
+  "RADI_R": {
+   "kind": "right",
+   "start": [0.75, -2.6, -1.0]
+  },
+  "GLZR": {
+   "kind": "pair",
+   "start": [0.3, -4.65, 0.4]
+  },
+  "RND_R": {
+   "kind": "right",
+   "start": [0.33, -5.62, 0.18]
+  },
+  "PITR_L": {
+   "kind": "left",
+   "start": [-4.49, -2.9, -0.56]
+  }
+ },
+ "photos": [
+  {
+   "id": "m16",
+   "file": "orig/m16_p7350_2015_flight_side.jpg",
+   "size": [6000, 4000],
+   "from": [-1, 0, -0.05],
+   "up": [0, 0, 1],
+   "picks": {
+    "SPIN": [103, 1758],
+    "BACKT": [540, 1600],
+    "BACKB": [487, 1996],
+    "MASTT": [3229, 1283],
+    "WSF": [2166, 1727],
+    "FINC": [5532, 1598],
+    "TAILLIGHT": [5820, 2258],
+    "TAB_T": [5803, 1838],
+    "KEELEND": [5433, 2506],
+    "TW": [5390, 2658],
+    "INT": [1296, 2455],
+    "NAV_L": [2190, 1883],
+    "AH_O_L": [2690, 2007],
+    "AB_O_L": [2657, 2065],
+    "AH_I_L": [2627, 2262],
+    "FH_O_L": [2779, 2278],
+    "FH_I_L": [2670, 2513],
+    "CJ_L": [1664, 1943],
+    "ARCHB_L": [2533, 1842],
+    "EXR_L": [1333, 1822],
+    "RND_L": [3643, 2083],
+    "OILF_L": [1899, 2484],
+    "RADO_R": [1698, 2580],
+    "RADI_R": [1757, 2590],
+    "PITR_L": [2382, 2223]
+   },
+   "focal_widths": [17.02127659574468, 0.03, "EXIF 400 mm on the 23.5 mm sensor of a D7100, full frame"],
+   "axis_slope": [0.1275, 0.002, "midline of the spinner outline against the sky, 19 stations"]
+  },
+  {
+   "id": "m11",
+   "file": "orig/m11_p7350_2015_cowling_off_side.jpg",
+   "size": [4929, 3286],
+   "from": [-1, 0.1, -0.02],
+   "up": [0, 0, 1],
+   "picks": {
+    "SPIN": [102, 1175],
+    "MASTT": [2761, 1011],
+    "WSF": [1838, 1308],
+    "FINC": [4649, 1439],
+    "TAILLIGHT": [4845, 2005],
+    "TAB_T": [4859, 1660],
+    "KEELEND": [4500, 2185],
+    "TW": [4455, 2300],
+    "INT": [1056, 1842],
+    "NAV_L": [1692, 1560],
+    "AH_O_L": [2145, 1698],
+    "AB_O_L": [2121, 1733],
+    "FH_O_L": [2248, 1879],
+    "FH_I_L": [2180, 2012],
+    "CJ_L": [1391, 1450],
+    "ARCHB_L": [2129, 1428],
+    "EXR_L": [1110, 1326],
+    "RND_L": [3040, 1712],
+    "OILF_L": [1526, 1935],
+    "GLZR_L": [2580, 1464]
+   },
+   "focal_widths": [6.102657739906674, 0.15, "EXIF 116 mm on a D3200, 6016 px wide; saved 4929 px wide, taken as a crop at full scale"]
+  },
+  {
+   "id": "m08",
+   "file": "orig/m08_p7350_2008_underside.jpg",
+   "size": [1305, 1370],
+   "from": [-0.5, 0.2, -1],
+   "up": [-1, 0, 0],
+   "picks": {
+    "SPIN": [98, 700],
+    "NAV_L": [226, 166],
+    "WTIP_L": [260, 139, 5],
+    "WTIP_R": [547, 1255, 5],
+    "AH_O_L": [339, 216],
+    "AB_O_L": [353, 268],
+    "AH_I_L": [416, 444],
+    "AT_I_L": [478, 440],
+    "FH_I_L": [530, 706],
+    "FT_I_L": [559, 705],
+    "AH_I_R": [561, 1005],
+    "AT_I_R": [620, 1002],
+    "AB_O_R": [578, 1148],
+    "AH_O_R": [587, 1189],
+    "FH_I_R": [548, 771],
+    "FT_I_R": [577, 770],
+    "HHC_L": [1013, 504],
+    "HHC_R": [1088, 808],
+    "HTIP_L": [1037, 496, 3],
+    "HTIP_R": [1115, 816, 3]
+   }
+  },
+  {
+   "id": "m09",
+   "file": "orig/m09_p7350_2015_underside.jpg",
+   "size": [3500, 2333],
+   "from": [-0.6, 0.2, -1],
+   "up": [-1, 0, 0],
+   "picks": {
+    "SPIN": [985, 1049],
+    "NAV_L": [1890, 80],
+    "NAV_R": [1168, 2134],
+    "AH_O_L": [2060, 206, 2],
+    "AH_I_L": [2002, 653],
+    "AT_I_L": [2122, 667],
+    "FH_O_L": [2054, 664],
+    "FH_I_L": [1960, 1177],
+    "FT_I_L": [2015, 1178],
+    "AH_O_R": [1400, 2066],
+    "AB_O_R": [1443, 1995],
+    "AH_I_R": [1623, 1731],
+    "FH_I_R": [1916, 1302],
+    "FT_I_R": [1970, 1302],
+    "HHC_L": [2894, 887],
+    "HHC_R": [2675, 1462],
+    "INT": [1482, 1219],
+    "RADO_R": [1593, 1467],
+    "RADI_R": [1637, 1372],
+    "TW": [2910, 1290, 3],
+    "RND_L": [2243, 1085]
+   },
+   "focal_widths": [16.651785714285715, 0.15, "EXIF 373 mm on the 22.4 mm sensor of an EOS 7D II, crop unknown"]
+  },
+  {
+   "id": "m10",
+   "file": "orig/m10_p7350_2015_gear_down.jpg",
+   "size": [3500, 2333],
+   "from": [-1, 0.9, -0.05],
+   "up": [0, 0, 1],
+   "picks": {
+    "SPIN": [645, 993, 6],
+    "MASTT": [2012, 657, 2],
+    "FINC": [3010, 832, 2],
+    "TW": [2958, 1512, 2],
+    "INT": [1181, 1432, 2],
+    "NAV_L": [2968, 1151, 2],
+    "CJ_L": [1447, 1106, 2],
+    "EXR_L": [1343, 1034, 2],
+    "RND_L": [2275, 1162, 2],
+    "OILF_L": [1700, 1461, 2]
+   },
+   "focal_widths": [22.321428571428573, 0.15, "EXIF 500 mm on the 22.4 mm sensor of an EOS 7D II, crop unknown"],
+   "blur": "1/100 s pan, 500 mm: smeared, so its picks count half"
+  },
+  {
+   "id": "m04",
+   "file": "orig/m04_p7350_2016_stbd_front_quarter.jpg",
+   "size": [4752, 3168],
+   "from": [0.8, 1, -0.05],
+   "up": [0, 0, 1],
+   "picks": {
+    "NAV_R": [168, 1628],
+    "MASTT": [2124, 1350],
+    "FINC": [1625, 1674, 3],
+    "INT": [2705, 1985],
+    "RADO_R": [2052, 2068],
+    "OILF_L": [2920, 2052, 2],
+    "TW": [1668, 2222, 2],
+    "EXR_R": [2475, 1538],
+    "PITR_L": [4061, 1970]
+   },
+   "focal_widths": [1.5246636771300448, 0.04, "EXIF 34 mm on the 22.3 mm sensor of an EOS 500D, full frame"]
+  },
+  {
+   "id": "m05",
+   "file": "orig/m05_p7350_2016_stbd_rear_quarter.jpg",
+   "size": [4752, 3168],
+   "from": [0.6, -1, -0.05],
+   "up": [0, 0, 1],
+   "focal_widths": [1.8385650224215246, 0.04, "EXIF 41 mm on the 22.3 mm sensor of an EOS 500D, full frame"],
+   "picks": {
+    "NAV_R": [4342, 1715],
+    "MASTT": [2021, 1327],
+    "FINC": [1292, 1612, 2],
+    "KEELEND": [1352, 2268],
+    "AT_I_R": [3203, 1970],
+    "RND_R": [2050, 1849]
+   }
+  },
+  {
+   "id": "m07",
+   "file": "photos/m07_p7350_2010_port_front_quarter.jpg",
+   "size": [1920, 1280],
+   "from": [-1, 1, -0.05],
+   "up": [0, 0, 1],
+   "picks": {
+    "MASTT": [1384, 357],
+    "CJ_L": [1018, 591],
+    "ARCHB_L": [1257, 586],
+    "INT": [776, 857],
+    "OILF_L": [1231, 908],
+    "TW": [1852, 1029],
+    "GLZR_L": [1387, 609],
+    "FINC": [1870, 608, 2]
+   }
+  },
+  {
+   "id": "m17",
+   "file": "photos/m17_p7350_2010_flight_above.jpg",
+   "size": [1920, 1280],
+   "from": [1, 0.6, 0.15],
+   "up": [0, 0, 1],
+   "picks": {
+    "NAV_R": [170, 1069],
+    "NAV_L": [1848, 592],
+    "MASTT": [756, 456],
+    "FINC": [283, 456],
+    "TW": [318, 771, 2],
+    "KEELEND": [312, 725],
+    "INT": [1235, 949],
+    "CJ_R": [1084, 778],
+    "TAILLIGHT": [237, 635],
+    "HTIP_R": [57, 685, 2],
+    "RND_R": [629, 705]
+   }
+  },
+  {
+   "id": "w01",
+   "file": "photos/w01_p7420_1940_stbd_side.jpg",
+   "size": [2480, 1748],
+   "from": [1, -0.1, 0.0],
+   "up": [0, 0, 1],
+   "picks": {
+    "MASTT": [850, 600],
+    "FINC": [155, 746],
+    "WSF": [1190, 707],
+    "CJ_R": [1358, 757],
+    "ARCHB_R": [1087, 738],
+    "NAV_R": [1503, 773],
+    "INT": [1459, 899],
+    "RADO_R": [1321, 941],
+    "KEELEND": [207, 1013]
+   }
+  },
+  {
+   "id": "w02",
+   "file": "photos/w02_p7666_1941_port_rear_quarter.jpg",
+   "size": [1920, 954],
+   "from": [-1, -0.2, 0.2],
+   "up": [0, 0, 1],
+   "picks": {
+    "MASTT": [1034, 198],
+    "FINC": [1793, 391],
+    "ARCHB_L": [766, 359, 2],
+    "GLZR_L": [942, 372],
+    "KEELEND": [1724, 688],
+    "TAB_T": [1884, 486],
+    "PITR_L": [198, 666],
+    "BACKT": [207, 202, 2]
+   }
+  },
+  {
+   "id": "w05",
+   "file": "photos/w05_p7895_1941_flight_port_above.jpg",
+   "size": [1920, 1323],
+   "from": [-1, 0.5, 0.4],
+   "up": [0, 0, 1],
+   "picks": {
+    "MASTT": [1217, 363],
+    "TAILLIGHT": [1815, 478, 2],
+    "GLZR_L": [1182, 552],
+    "HHC_L": [1864, 599],
+    "EXR_L": [697, 695],
+    "ARCHB_L": [1035, 582, 2],
+    "WTIP_R": [442, 342, 6]
+   }
+  }
+ ],
+ "known": {
+  "WTIP_x": [5.626, 0.01, "half of 36 ft 11 in, NACA L-334"],
+  "HTIP_x": [1.6, 0.01, "half of 10 ft 6 in, NACA L-334"],
+  "AILERON": [2.089, 0.015, "6 ft 10.25 in, NACA L-334"]
+ },
+ "left_out": {
+  "WSF in oblique photographs": "the front panel foot is about 0.3 m wide, so its outline corner is not on the centreline",
+  "TAILLIGHT and TW on parked aircraft": "rudder and tail wheel turn",
+  "FINC in w05": "the wartime fin flash does not end at the horn line",
+  "i08": "a Mk I; its radiator and oil cooler picks disagree with P7350 by up to 38 px",
+  "EXR_L in w02": "P7666 shows a further dark stub behind the third ejector",
+  "WTIP_R in w05": "kept at a sixth of the weight: it is the outline of the far tip, not the tip point"
+ }
+}
