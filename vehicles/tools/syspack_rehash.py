@@ -9,9 +9,11 @@ Usage:
 The loader is fail-closed on digests, so run this after editing any declared
 asset (FDM, performance JSON, liveries, a face). Pins form a graph that is
 re-pinned bottom-up: typeface packs (`typefaces/<id>`), then the instrument
-packs that pin them in `instruments.json`, then the vehicles that pin an
-instrument pack. Only digest, size and pin fields are rewritten; formatting
-and every other field stay. A pin whose version no longer matches the pinned
+packs that pin them in `instruments.json`, then parts (`parts/<category>/<id>`),
+then the vehicles that pin an instrument pack or parts. A vehicle's variant
+manifests (`variants/*.json`, which share its assets) are rewritten with it.
+Only digest, size and pin fields are rewritten; formatting and every other
+field stay. A pin whose version no longer matches the pinned
 package is an error, never silently moved.
 """
 import glob
@@ -26,7 +28,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 def read(path, files):
     """A file as rewritten so far in this run, or as on disk."""
-    return files[path] if path in files else open(path).read()
+    return files[path] if path in files else open(path, encoding="utf-8", newline="").read()
 
 
 def pinned(kind_dir, package_id, files):
@@ -55,9 +57,32 @@ def repin_typefaces(pack_dir, files):
     files[path] = text
 
 
-def rehash(package_dir, files):
-    """Rewrites one package's asset digests and instrument-pack pin into `files`."""
-    path = os.path.join(package_dir, "syspack.json")
+def repin_parts(path, manifest, text, files):
+    """Re-pins every part a vehicle manifest names, by role."""
+    for pin in manifest.get("parts", []):
+        found = glob.glob(os.path.join(ROOT, "parts", "*", pin["id"], "syspack.json"))
+        if len(found) != 1:
+            sys.exit(f"{path}: expected one parts/*/{pin['id']}, found {len(found)}")
+        category = os.path.relpath(os.path.dirname(os.path.dirname(found[0])), ROOT)
+        version, digest = pinned(category, pin["id"], files)
+        if version != pin["version"]:
+            sys.exit(f"{path}: pins {pin['id']} {pin['version']}, the part is {version}")
+        pattern = (r'("role": "%s",\s*"id": "%s",\s*"version": "[^"]*",\s*"manifest_sha256": ")[0-9a-f]{64}"'
+                   % (re.escape(pin["role"]), re.escape(pin["id"])))
+        text, count = re.subn(pattern, lambda m: f'{m.group(1)}{digest}"', text)
+        if count != 1:
+            sys.exit(f"{path}: expected one pin in role {pin['role']}, found {count}")
+    return text
+
+
+def manifests(package_dir):
+    """The package's manifest and those of its variants, which share its assets."""
+    variants = sorted(glob.glob(os.path.join(package_dir, "variants", "*.json")))
+    return [os.path.join(package_dir, "syspack.json"), *variants]
+
+
+def rehash(package_dir, path, files):
+    """Rewrites one manifest's asset digests and its pins into `files`."""
     text = read(path, files)
     manifest = json.loads(text)
     for asset in manifest["assets"]:
@@ -76,16 +101,17 @@ def rehash(package_dir, files):
         version, digest = pinned("instruments", pin["id"], files)
         if version != pin["version"]:
             sys.exit(f"{path}: pins {pin['id']} {pin['version']}, the pack is {version}")
-        text, count = re.subn(r'("manifest_sha256": ")[0-9a-f]{64}"', lambda m: f'{m.group(1)}{digest}"', text)
+        pattern = r'("instrument_pack": \{[^}]*"manifest_sha256": ")[0-9a-f]{64}"'
+        text, count = re.subn(pattern, lambda m: f'{m.group(1)}{digest}"', text)
         if count != 1:
             sys.exit(f"{path}: expected one instrument-pack pin, found {count}")
-    files[path] = text
+    files[path] = repin_parts(path, manifest, text, files)
 
 
 def all_packages():
-    """Every package directory, in pin order: typefaces, instruments, vehicles."""
+    """Every package directory, in pin order: typefaces, instruments, parts, vehicles."""
     order = []
-    for pattern in ("typefaces/*", "instruments/*", "vehicles/*", "vehicles/*/packages/*"):
+    for pattern in ("typefaces/*", "instruments/*", "parts/*/*", "vehicles/*", "vehicles/*/packages/*"):
         found = glob.glob(os.path.join(ROOT, pattern))
         order += sorted(d for d in found if os.path.exists(os.path.join(d, "syspack.json")))
     return order
@@ -95,7 +121,8 @@ def run(packages):
     files = {}
     for package in packages:
         repin_typefaces(package, files)
-        rehash(package, files)
+        for path in manifests(package):
+            rehash(package, path, files)
     return files
 
 
@@ -107,7 +134,7 @@ def main():
         files = run([os.path.abspath(args[0])])
     else:
         sys.exit(__doc__)
-    changed = [path for path, text in files.items() if open(path).read() != text]
+    changed = [path for path, text in files.items() if open(path, encoding="utf-8", newline="").read() != text]
     if args == ["--check"]:
         if changed:
             names = "\n  ".join(os.path.relpath(p, ROOT) for p in changed)
@@ -115,7 +142,7 @@ def main():
         print(f"syspack pins: {len(files)} files current")
         return
     for path in changed:
-        open(path, "w").write(files[path])
+        open(path, "w", encoding="utf-8", newline="\n").write(files[path])
         print(f"rewrote {os.path.relpath(path, ROOT)}")
 
 

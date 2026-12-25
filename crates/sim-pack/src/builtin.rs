@@ -10,9 +10,15 @@ use crate::{
 };
 
 pub mod codec;
+mod g4m1;
 #[cfg(test)]
 mod tests;
 pub mod usd_layers;
+
+pub use g4m1::{
+    builtin_g4m1_kasei15_package, builtin_g4m1_kasei15_source, builtin_g4m1_package,
+    builtin_g4m1_source,
+};
 
 const C172S_MANIFEST: &[u8] = include_bytes!("../../../vehicles/c172s/syspack.json");
 const P38_MANIFEST: &[u8] = include_bytes!("../../../vehicles/p38g/syspack.json");
