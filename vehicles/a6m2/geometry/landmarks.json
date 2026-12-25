@@ -1,0 +1,41 @@
+{
+  "source_station_offset_in": 0.0,
+  "source_frame": "x inches aft of the spinner tip, y inches right, z inches above the propeller axis.",
+  "height": {
+    "feature": {
+      "rule": "prim_box_centre",
+      "prim_path": "/A6M2/Gear/LeftHub"
+    },
+    "structural_up_in": -57.09,
+    "source": "design/photo_solution.json: main wheel from tyre contact and cover boss on two photographs"
+  },
+  "landmarks": [
+    {
+      "name": "left main axle",
+      "station_in": 77.56,
+      "source": "design/photo_solution.json: main wheel from tyre contact and cover boss on two photographs",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/A6M2/Gear/LeftHub"
+      }
+    },
+    {
+      "name": "right main axle",
+      "station_in": 77.56,
+      "source": "design/photo_solution.json: main wheel from tyre contact and cover boss on two photographs",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/A6M2/Gear/RightHub"
+      }
+    },
+    {
+      "name": "tail wheel axle",
+      "station_in": 340.94,
+      "source": "photograph langley",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/A6M2/Gear/TailTyre"
+      }
+    }
+  ]
+}

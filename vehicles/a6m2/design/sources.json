@@ -1,0 +1,108 @@
+{
+ "jawiki-zero": {
+  "document": "Japanese Wikipedia, Zero fighter article, citing Nozawa 1981 p.189 and others",
+  "tier": "secondary",
+  "url": "https://ja.wikipedia.org/wiki/零式艦上戦闘機"
+ },
+ "jawiki-sakae": {
+  "document": "Japanese Wikipedia, Sakae engine article",
+  "tier": "secondary",
+  "url": "https://ja.wikipedia.org/wiki/栄_(エンジン)"
+ },
+ "ttt-8": {
+  "document": "US Army Tactical and Technical Trends No. 8, Zero fighter article",
+  "tier": "secondary",
+  "url": "https://www.lonesentry.com/articles/ttt08/zero-fighter.html"
+ },
+ "oni-232": {
+  "document": "US Navy ONI 232, recognition views of Zeke, August 1943",
+  "tier": "drawing",
+  "url": "https://www.ibiblio.org/hyperwar/USN/ref/ONI/ONI-232/"
+ },
+ "dunn-zero": {
+  "document": "R. L. Dunn, Zero performance, reporting Informational Intelligence Summary 85 and other tests",
+  "tier": "secondary",
+  "url": "https://www.warbirdforum.com/zerodunn.htm"
+ },
+ "photo-solution": {
+  "document": "design/photo_solution.json, joint solve of the listed photographs",
+  "tier": "photograph"
+ },
+ "phillips-memoir": {
+  "document": "W. H. Phillips, Journey in Aeronautical Research, NASA Monographs in Aerospace History 12, 1998, pp. 63 to 64 and reference 7.1",
+  "tier": "secondary",
+  "url": "https://ntrs.nasa.gov/citations/19990021535",
+  "sha256": "639e1d0985e155d7b59e78f51e6c4382cfd8cd08b4fceacfea5a7b87e272b495"
+ },
+ "iis-85": {
+  "document": "US Army Air Forces Intelligence Service, Informational Intelligence Summary No. 85, Flight Characteristics of the Japanese Zero Fighter, December 1942, 11-page scan, public domain",
+  "tier": "test_report",
+  "url": "https://commons.wikimedia.org/wiki/File:Informational_Intelligence_Summary_No._85.pdf",
+  "sha256": "ee2df9aca3e2337158d24e3b9c0d1a9dc257afe49a1ac86617d3c0d85efd98b4"
+ },
+ "iis-59": {
+  "document": "US Army Air Forces, Informational Intelligence Summary No. 59, The Japanese Zero Fighter, 4 September 1942, 11-page scan",
+  "tier": "research_report",
+  "url": "https://rikukaigun.org/IJN/US%20intelligence%20data%20on%20IJN%20Type%200%20carrier%20fighter%20(A6M,%20Reisen,%20Zero).html",
+  "sha256": "d0184956d5dfcb67fd0365a82c64d5982d0ba8ec408f4db521750e68e0883488"
+ },
+ "taib-3": {
+  "document": "US Navy Bureau of Aeronautics, Technical Aviation Intelligence Brief No. 3, Performance and Characteristics Trials, Japanese Fighter, 4 November 1942, 11-page scan; trials of c/n 4593",
+  "tier": "test_report",
+  "url": "https://rikukaigun.org/IJN/US%20intelligence%20data%20on%20IJN%20Type%200%20carrier%20fighter%20(A6M,%20Reisen,%20Zero).html",
+  "sha256": "a2dde23046055e6b0c5ee763e31f1fc38b55d63672f08363271bc6c382230bd6"
+ },
+ "taic-1": {
+  "document": "Technical Air Intelligence Center, TAIC Manual No. 1, Japanese Aircraft Performance and Characteristics; Rufe 11 sheet 103A-2 (May 1945) and engine sheet 851 (December 1944)",
+  "tier": "research_report",
+  "url": "https://archive.org/details/japanese-aircraft-performance-characteristics-taic-manual",
+  "sha256": "9b9a27d7fc9e1ea44847a02b6fcc22929ec0c9ab1a484b137132c04c11297d5f"
+ },
+ "pw-4593": {
+  "document": "US Navy photographs of the cockpit of c/n 4593 after salvage, July 1942, via 11th Air Force Historical Office, shown by Pacific Wrecks; mid view 400 x 300, vertical view 314 x 400. Site states all rights reserved: used for measuring only",
+  "tier": "photograph",
+  "url": "https://pacificwrecks.com/aircraft/a6m2/4593/salvage/a6m2-zero-cockpit-mid.html",
+  "sha256": "a0a3cfd8443c98e6d3e6942d208ab5bf1168e2682362c4355ffd8b764e98e389",
+  "sha256_vertical_view": "9dd5270682e515c82f8aac87fb6068f3a673aa4e0cb66a0da05ac0dacb03ae9d"
+ },
+ "kou-panel": {
+  "document": "A6M5a (Model 52 Ko) instrument panel, Kakamigahara Aerospace Science Museum, photograph by Motokoka, 9 June 2020, CC BY-SA 4.0. Preserved panel of a later model, not c/n 4593",
+  "tier": "photograph",
+  "url": "https://commons.wikimedia.org/wiki/File:Instrument_panel_of_Mitsubishi_A6M_Zero_Type_52_Kou.jpg",
+  "sha256": "e5c4fc3d3e14d8aaf56871e0203c9d900c8d37432824a7014a08615c6c47dc08"
+ },
+ "iwm-a6m5": {
+  "document": "A6M5 cockpit section, Imperial War Museum London, photograph by PHGCOM, 2007, CC BY-SA 3.0. Later model",
+  "tier": "photograph",
+  "url": "https://commons.wikimedia.org/wiki/File:Cockpit_of_an_A6M5_Zero_Plane.jpg",
+  "sha256": "b541fa04f03b80ef767b73432075b1144942e2a2d9351f2700a8ce1d922f2e4d"
+ },
+ "si-2009-12443": {
+  "document": "Smithsonian National Air and Space Museum photograph SI 2009-12443, restored A6M5 Model 52 cockpit; captioned A6M2 in places. Used for measuring only",
+  "tier": "photograph",
+  "url": "https://airandspace.si.edu/collection-objects/mitsubishi-a6m5-reisen-zero-fighter-model-52-zeke/nasm_A19600335000",
+  "sha256": "effb2fafd58d56c714057a6dbf2a8f4b23e2ef8b81788543087d63452349555a"
+ },
+ "80-g-22158": {
+  "document": "US Navy photograph 80-G-22158, Cockpit of Japanese Type 00 Carrier Fighter that crashed during the Pearl Harbor raid (caption); right side of an A6M2, taken for AI-154; public domain",
+  "tier": "photograph",
+  "url": "Naval History and Heritage Command, photograph number 80-G-22158",
+  "sha256": "dce9f718af3179b07cb9c276f5a749f0616fff5e6f873005049459408364a855"
+ },
+ "tr-639": {
+  "document": "NACA Report No. 639, The Effect of Compressibility on Eight Full-Scale Propellers Operating in the Take-Off and Climbing Range, Biermann and Hartman, 1938; public domain",
+  "tier": "test_report",
+  "url": "https://ntrs.nasa.gov/citations/19930091714",
+  "sha256": "900db3b281f3c4adeaac1377ee4d51e617fb70a7f04915031ea022f15a916f92"
+ },
+ "nasm-asi": {
+  "document": "Smithsonian A19601008000, airspeed indicator, Japanese Navy Model 3, Tanaka, 80 mm diameter, 40 to 300",
+  "tier": "secondary",
+  "url": "https://airandspace.si.edu/collection-objects/indicator-airspeed-japanese-navy-model-3/nasm_A19601008000"
+ },
+ "nasm-boost": {
+  "document": "Smithsonian A19650099000, manifold pressure indicator, Japanese Navy Model 2, Tanaka, 80 mm diameter, -45 to +25",
+  "tier": "secondary",
+  "url": "https://airandspace.si.edu/collection-objects/indicator-manifold-pressure-japanese-navy-model-2/nasm_A19650099000"
+ }
+}

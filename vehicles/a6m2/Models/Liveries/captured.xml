@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <model>
+      <livery>
+        <id type="string">captured</id>
+        <name type="string">As captured, June 1942</name>
+        <variant type="string">Mitsubishi A6M2 Model 21</variant>
+        <serial_number type="string">4593</serial_number>
+        <tail_code type="string">DI-108</tail_code>
+        <tactical_number type="string">DI-108</tactical_number>
+        <unit type="string">Ryujo fighter unit, Imperial Japanese Navy</unit>
+        <pilot type="string">Tadayoshi Koga</pilot>
+        <upper_surface_ana type="string">Mitsubishi overall grey, approximate</upper_surface_ana>
+        <lower_surface_ana type="string">Mitsubishi overall grey, approximate</lower_surface_ana>
+        <flightgear_xml type="string">Models/Liveries/captured.xml</flightgear_xml>
+        <upper_rgb type="string">0.42, 0.43, 0.38</upper_rgb>
+        <lower_rgb type="string">0.42, 0.43, 0.38</lower_rgb>
+        <accent_rgb type="string">0.012, 0.014, 0.018</accent_rgb>
+      </livery>
+    </model>
+  </sim>
+</PropertyList>
