@@ -115,6 +115,7 @@ impl Reader<'_> {
         self.route = followed.waypoints;
         self.ids.name_new_points(&mut self.route);
         self.followed.push(followed.title);
+        self.missing_points.extend(followed.missing_points_note);
         let last_word = place.saturating_add(followed.words_used);
         if followed.words_used > 0
             && let Some(end) = self.parts_at(last_word)

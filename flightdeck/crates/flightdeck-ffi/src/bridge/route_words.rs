@@ -18,7 +18,8 @@ fn text_buffer(text: String) -> FlightDeckByteBuffer {
     FlightDeckByteBuffer::from_vec(text.into_bytes())
 }
 
-/// Reads route text into the points of a route, as JSON `{ waypoints, unread, unresolved, note }`.
+/// Reads route text into the points of a route, as JSON
+/// `{ waypoints, unread, unresolved, note, missingPointsNote }`.
 ///
 /// Airways and procedures are followed in `procedures`, which is null when there are no current ones.
 ///

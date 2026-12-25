@@ -285,6 +285,8 @@ pub struct CifpAssembledProcedure {
     pub vtf_faf_lon_deg: Option<f64>,
     /// VTF inbound true course in degrees.
     pub vtf_inbound_course_true_deg: Option<f64>,
+    /// Which points of the flown part have no position and so are not in `waypoints`, in words.
+    pub missing_points_note: Option<String>,
 }
 
 /// Request payload for splicing an assembled procedure into an existing waypoint list.

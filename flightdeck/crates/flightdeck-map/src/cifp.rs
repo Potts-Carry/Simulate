@@ -7,6 +7,7 @@ pub mod assemble;
 pub mod models;
 pub mod parser;
 mod procedure_chart;
+mod procedure_points;
 pub mod procedures;
 pub mod route_procedure;
 pub mod splice;

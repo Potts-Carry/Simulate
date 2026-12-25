@@ -854,6 +854,8 @@ public struct CompiledRoute: Equatable, Sendable {
     /// The words among them that the pilot has to look at.
     public let unresolvedTokens: [String]
     public let expandedNote: String?
+    /// Which points of its procedures have no position and so are not in `waypoints`, in words.
+    public let missingPointsNote: String?
     public let totalDistanceNm: Double
     public let estimatedEteMinutes: Int?
     public let estimatedFuelGal: Double?
@@ -866,6 +868,7 @@ public struct CompiledRoute: Equatable, Sendable {
         waypoints: [FlightPlanWaypoint],
         unread: UnreadRouteText = UnreadRouteText(),
         expandedNote: String? = nil,
+        missingPointsNote: String? = nil,
         totalDistanceNm: Double = 0.0,
         estimatedEteMinutes: Int? = nil,
         estimatedFuelGal: Double? = nil,
@@ -878,6 +881,7 @@ public struct CompiledRoute: Equatable, Sendable {
         self.unread = unread
         unresolvedTokens = unread.unresolved.map(\.text)
         self.expandedNote = expandedNote
+        self.missingPointsNote = missingPointsNote
         self.totalDistanceNm = totalDistanceNm
         self.estimatedEteMinutes = estimatedEteMinutes
         self.estimatedFuelGal = estimatedFuelGal

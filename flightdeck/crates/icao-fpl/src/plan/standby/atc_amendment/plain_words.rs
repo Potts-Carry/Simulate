@@ -58,7 +58,9 @@ impl<'a> KnownNames<'a> {
                     return matches!(
                         said,
                         Phrase::Direct
+                            | Phrase::RadialFix(_)
                             | Phrase::AsFiled
+                            | Phrase::RestAsFiled(_)
                             | Phrase::FiledBetween
                             | Phrase::Transition(_)
                             | Phrase::Arrival(_)
