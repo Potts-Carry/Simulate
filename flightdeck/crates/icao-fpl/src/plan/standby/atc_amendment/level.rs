@@ -14,7 +14,9 @@ pub(super) fn level<'w, 't>(words: &'w [&'t str]) -> Option<(CruisingLevel, &'w 
     while let ["FT" | "FEET" | "MSL", after @ ..] = rest {
         rest = after;
     }
-    Some((level, rest))
+    // `MAINTAIN 300 KNOTS` assigns a speed.
+    let is_speed = matches!(rest.first(), Some(&("KNOTS" | "KTS" | "KT")));
+    (!is_speed).then_some((level, rest))
 }
 
 /// A level on its own: `FL085`, `F330`, `A070`, or `S1130`.

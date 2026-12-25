@@ -3,29 +3,32 @@
 use super::level::{could_be_an_airway, level, level_alone, level_text};
 use super::phrase::{Phrase, is_place, is_route_word, is_vocabulary, phrase};
 use super::plain_words::{KnownNames, is_airway};
-use super::words::{FILED_BETWEEN, Word};
+use super::way::{Notes, Way};
+use super::words::Word;
 use super::{FiledFlight, ParsedAtcAmendment};
 use crate::clearance::ClearanceLimit;
-use crate::icao::{CruisingLevel, RouteToken, is_procedure_name};
+use crate::icao::{CruisingLevel, RouteToken};
 use crate::plan::WrittenCruise;
-use crate::plan::airways::{RouteData, continue_as_filed, point_name, route_from, route_to};
+use crate::plan::airways::RouteData;
+
+/// The procedure whose published levels the flight follows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    Departure,
+    Arrival,
+}
 
 /// Reads one text. Fields hold what the words so far have said.
 pub(super) struct Reader<'a> {
     aircraft_id: Option<String>,
-    departure: Option<String>,
-    destination: Option<String>,
-    filed_route: Vec<String>,
     data: &'a dyn RouteData,
-    route: Vec<String>,
-    /// The route in front of `./.`, until the next point says how far to follow the filed one.
-    open_join: Option<Vec<String>>,
-    is_as_filed: bool,
+    way: Way<'a>,
+    notes: Notes,
     is_amended: bool,
-    /// The text itself names points or airways, and not only procedures.
-    has_way: bool,
     /// An instruction has started, so later words are not whom the text is addressed to.
     is_under_way: bool,
+    /// `ROUTE:` announces a whole route, and not an instruction about the one flown.
+    is_labelled: bool,
     /// The word before was part of the route.
     is_on_route: bool,
     /// The word before was the last of its sentence.
@@ -35,9 +38,7 @@ pub(super) struct Reader<'a> {
     maintain: Option<CruisingLevel>,
     expect: Option<CruisingLevel>,
     initial: Option<CruisingLevel>,
-    climb: Option<String>,
-    remarks: Vec<String>,
-    unread: Vec<String>,
+    profile: Option<(Profile, Option<CruisingLevel>)>,
 }
 
 impl<'a> Reader<'a> {
@@ -48,20 +49,16 @@ impl<'a> Reader<'a> {
         };
         Self {
             aircraft_id: ident(filed.aircraft_id.as_deref()),
-            departure: ident(filed.departure),
-            destination: ident(filed.destination),
-            filed_route: filed
-                .route
-                .split_whitespace()
-                .map(str::to_ascii_uppercase)
-                .collect(),
             data,
-            route: Vec::new(),
-            open_join: None,
-            is_as_filed: false,
+            way: Way::new(
+                [ident(filed.departure), ident(filed.destination)],
+                filed.route,
+                data,
+            ),
+            notes: Notes::default(),
             is_amended: false,
-            has_way: false,
             is_under_way: false,
+            is_labelled: false,
             is_on_route: false,
             is_new_sentence: false,
             new_departure: None,
@@ -69,16 +66,14 @@ impl<'a> Reader<'a> {
             maintain: None,
             expect: None,
             initial: None,
-            climb: None,
-            remarks: Vec::new(),
-            unread: Vec::new(),
+            profile: None,
         }
     }
 
     pub(super) fn read(mut self, words: &[Word]) -> ParsedAtcAmendment {
         let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
-        let (departure, destination) = (self.departure.as_deref(), self.destination.as_deref());
-        let names = KnownNames::between(departure, destination, self.data);
+        let ends = [self.way.departure(), self.way.destination()].map(|end| end.map(str::to_owned));
+        let names = KnownNames::between(ends[0].as_deref(), ends[1].as_deref(), self.data);
         let mut at = 0_usize;
         while let Some(rest) = texts.get(at..).filter(|rest| !rest.is_empty()) {
             let ahead = words.get(at..).unwrap_or_default();
@@ -90,6 +85,14 @@ impl<'a> Reader<'a> {
                 Some((Phrase::ExpectRoute, after)) => {
                     let said = rest.len().saturating_sub(after.len());
                     said.saturating_add(self.expect_route(ahead.get(said..).unwrap_or_default()))
+                }
+                Some((Phrase::Change(old), after)) => {
+                    self.is_under_way = true;
+                    if self.way.start_change(old.as_deref()) {
+                        rest.len().saturating_sub(after.len())
+                    } else {
+                        self.leave_clause(rest, ahead)
+                    }
                 }
                 Some((phrase, after)) => {
                     let said = rest.len().saturating_sub(after.len());
@@ -107,8 +110,11 @@ impl<'a> Reader<'a> {
         let was_on_route = core::mem::take(&mut self.is_on_route);
         match phrase {
             Phrase::Connective => self.is_on_route = was_on_route,
-            Phrase::Label => self.is_under_way = true,
-            Phrase::Onward | Phrase::ExpectRoute => {}
+            Phrase::Label => {
+                self.is_under_way = true;
+                self.is_labelled = true;
+            }
+            Phrase::Onward | Phrase::ExpectRoute | Phrase::Change(_) => {}
             Phrase::Cleared { is_amended } => self.start(is_amended),
             Phrase::Limit {
                 is_amended,
@@ -117,54 +123,91 @@ impl<'a> Reader<'a> {
             } => {
                 self.start(is_amended);
                 self.new_departure = from.or(self.new_departure.take());
-                self.limit = Some(to);
+                self.take_limit(to);
+            }
+            Phrase::Leaving(point) => self.way.leave_at(&point, said, &mut self.notes),
+            Phrase::Loadable => {
+                self.start(false);
+                let ends_at = self.take_limiting_fix();
+                self.way.load_from_message(ends_at);
             }
             Phrase::Direct => {
-                if self.route.last().is_none_or(|word| word != "DCT") {
-                    self.route.push("DCT".to_owned());
-                }
-                self.has_way = true;
+                self.way.go_direct();
                 self.is_on_route = true;
             }
-            Phrase::AsFiled => self.join_filed(said),
-            Phrase::FiledBetween => self.open_join(said),
-            Phrase::Departure(name) => {
-                self.route.retain(|word| *word != name);
-                self.route.insert(0, name);
+            Phrase::RadialFix(fix) => self.push(&fix),
+            Phrase::AsFiled => {
+                self.is_under_way = true;
+                self.way.join_filed(said, &mut self.notes);
+            }
+            Phrase::RestAsFiled(point) => {
+                self.is_under_way = true;
+                let point = point.or_else(|| self.take_limiting_fix());
+                self.way.join_rest(point, said, &mut self.notes);
+            }
+            Phrase::FiledBetween => self.way.open_join(said, &mut self.notes),
+            Phrase::Departure(name, to) => {
+                self.way.depart_by(name);
+                if let Some(point) = to {
+                    self.take_transition(point);
+                }
+            }
+            Phrase::NoDeparture => {
+                self.way.depart_without_procedure();
+                self.notes.remarks.push("No SID".to_owned());
             }
             Phrase::Transition(point) => self.take_transition(point),
-            Phrase::Arrival(name) => {
-                self.keep_filed_way();
-                let is_replaced = self.route.len() > 1;
-                if is_replaced
-                    && self
-                        .route
-                        .last()
-                        .is_some_and(|word| is_procedure_name(word))
-                {
-                    self.route.pop();
-                }
-                self.route.push(name);
-            }
-            Phrase::Maintain(level) => self.take_level(level),
-            Phrase::ClimbViaSid(top) => {
-                self.initial = top.or(self.initial);
-                self.climb = Some(top.map_or_else(
-                    || "Climb via SID".to_owned(),
-                    |top| format!("Climb via SID except maintain {}", level_text(top)),
-                ));
-            }
-            Phrase::Expect(level, minutes) => {
-                self.expect = Some(level);
-                let when =
-                    minutes.map_or_else(String::new, |n| format!(" {n} min after departure"));
-                self.remarks
-                    .push(format!("Expect {}{when}", level_text(level)));
-            }
-            Phrase::Frequency(frequency) => self.remarks.push(format!("Departure {frequency}")),
-            Phrase::Squawk(code) => self.remarks.push(format!("Squawk {}", code.as_str())),
-            Phrase::Aside => self.unread.push(said.to_owned()),
+            Phrase::Arrival(name) => self.way.arrive_by(name, &mut self.notes),
+            Phrase::Aside => self.notes.unread.push(said.to_owned()),
+            level_or_radio => self.take_level_or_radio(level_or_radio, said),
         }
+    }
+
+    fn take_level_or_radio(&mut self, phrase: Phrase, said: &str) {
+        let remark = match phrase {
+            Phrase::Maintain(level) => return self.take_level(level),
+            Phrase::ClimbVia(name, top) => {
+                if let Some(name) = name {
+                    self.way.depart_by(name);
+                }
+                self.initial = top.or(self.initial);
+                self.profile = Some((Profile::Departure, top));
+                return;
+            }
+            Phrase::DescendVia(name) => {
+                if let Some(name) = name {
+                    self.way.arrive_by(name, &mut self.notes);
+                }
+                self.profile = Some((Profile::Arrival, None));
+                return;
+            }
+            Phrase::ExceptMaintain(level) => {
+                match &mut self.profile {
+                    Some((profile, limit)) => {
+                        *limit = Some(level);
+                        if *profile == Profile::Departure {
+                            self.initial = Some(level);
+                        }
+                    }
+                    None => self.notes.unread.push(said.to_owned()),
+                }
+                return;
+            }
+            Phrase::Cruise(level) => {
+                self.take_level(level);
+                format!("Cruise {}", level_text(level))
+            }
+            Phrase::Expect(level, when) => {
+                self.expect = Some(level);
+                let when = when.map_or_else(String::new, |when| format!(" {when}"));
+                format!("Expect {}{when}", level_text(level))
+            }
+            Phrase::Frequency(frequency) => format!("Departure {frequency}"),
+            Phrase::FrequencyOnChart => "Departure frequency on the SID chart".to_owned(),
+            Phrase::Squawk(code) => format!("Squawk {}", code.as_str()),
+            _ => return,
+        };
+        self.notes.remarks.push(remark);
     }
 
     /// Words in front of the first instruction name the aircraft and the unit, not the route.
@@ -172,8 +215,47 @@ impl<'a> Reader<'a> {
         self.is_amended |= is_amended;
         if !self.is_under_way {
             self.is_under_way = true;
-            self.unread.append(&mut self.route);
+            self.notes.unread.append(&mut self.way.take_address());
         }
+    }
+
+    /// A limit without its kind can be the destination by its short name, `DCA` for `KDCA`.
+    fn take_limit(&mut self, to: ClearanceLimit) {
+        let destination = self.way.destination();
+        let to = match to {
+            ClearanceLimit::Fix { ident }
+                if destination.is_some_and(|place| place.strip_prefix('K') == Some(&ident)) =>
+            {
+                ClearanceLimit::Airport {
+                    ident: format!("K{ident}"),
+                }
+            }
+            other => other,
+        };
+        if let ClearanceLimit::Airport { ident } = &to {
+            self.way.end_at_airport(ident);
+        }
+        self.limit = Some(to);
+    }
+
+    /// The limit, when the words after it make it a point on the way.
+    fn take_limiting_fix(&mut self) -> Option<String> {
+        let ident = match &self.limit {
+            Some(ClearanceLimit::Airport { ident })
+                if self.way.destination() != Some(ident) && self.way.passes(ident) =>
+            {
+                ident.clone()
+            }
+            Some(ClearanceLimit::Fix { ident }) => ident.clone(),
+            _ => return None,
+        };
+        self.limit = None;
+        Some(ident)
+    }
+
+    fn take_transition(&mut self, point: String) {
+        self.way.take_transition(point);
+        self.is_on_route = true;
     }
 
     /// `MAINTAIN 3000 … MAINTAIN FL240`: the first is a stop on the way to the second.
@@ -181,83 +263,6 @@ impl<'a> Reader<'a> {
         if let Some(first) = self.maintain.replace(level) {
             self.initial.get_or_insert(first);
         }
-    }
-
-    /// Behind a departure, and in front of an arrival.
-    fn take_transition(&mut self, point: String) {
-        if self.route.contains(&point) {
-            return;
-        }
-        let is_procedure = |word: Option<&String>| word.is_some_and(|word| is_procedure_name(word));
-        let place = if self.route.len() > 1 && is_procedure(self.route.last()) {
-            self.route.len().saturating_sub(1)
-        } else if is_procedure(self.route.first()) {
-            1
-        } else {
-            self.route.len()
-        };
-        self.route.insert(place, point);
-        self.is_on_route = true;
-    }
-
-    /// A clearance that names only procedures leaves the rest of the route as filed. It does not
-    /// say so, and the pilot has to know.
-    fn keep_filed_way(&mut self) {
-        if !self.has_way && !self.is_as_filed && !self.filed_route.is_empty() {
-            self.join_filed("");
-            self.remarks
-                .push("No route given, so the rest is as filed".to_owned());
-        }
-    }
-
-    fn join_filed(&mut self, said: &str) {
-        self.is_under_way = true;
-        if self.is_as_filed {
-            return;
-        }
-        if self.filed_route.is_empty() {
-            self.unread.push(said.to_owned());
-            return;
-        }
-        if let Some(point) = continue_as_filed(&mut self.route, &self.filed_route, self.data) {
-            self.remarks.push(format!(
-                "{point} was not found on the filed route, so all of it follows"
-            ));
-        }
-        self.is_as_filed = true;
-    }
-
-    fn open_join(&mut self, said: &str) {
-        let meets_filed = self.route.last().is_none_or(|word| {
-            route_from(&self.filed_route, &point_name(word), self.data).is_some()
-        });
-        if meets_filed && !self.filed_route.is_empty() {
-            self.open_join = Some(self.route.clone());
-            continue_as_filed(&mut self.route, &self.filed_route, self.data);
-        } else {
-            self.unread.push(said.to_owned());
-        }
-    }
-
-    /// Ends the part joined by `./.` at `word`. A word that the filed route does not pass leaves
-    /// open how far to follow it, so the part is not taken.
-    fn close_join(&mut self, word: &str) -> bool {
-        let Some(before) = self.open_join.take() else {
-            return false;
-        };
-        if self.is_destination(word) {
-            return false;
-        }
-        let start = before.len().saturating_sub(1);
-        let joined = self.route.get(start..).unwrap_or_default();
-        if let Some(flown) = route_to(joined, &point_name(word), self.data) {
-            self.route.truncate(start);
-            self.route.extend(flown);
-            return true;
-        }
-        self.route = before;
-        self.unread.push(FILED_BETWEEN.to_owned());
-        false
     }
 
     /// Reads a word that starts no phrase, and returns how many words that took.
@@ -277,10 +282,13 @@ impl<'a> Reader<'a> {
             && level_alone(point).is_none()
         {
             self.push(point);
-            if route_from(&self.filed_route, &point_name(point), self.data).is_some() {
-                self.join_filed(point);
+            if self.way.passes(point) {
+                self.way.join_filed(point, &mut self.notes);
             }
             return 2;
+        }
+        if self.way.is_departure(word) && !self.way.is_empty() {
+            return self.take_departure_again(after);
         }
         if let ["FLIGHT", "LEVEL", ..] | ["FL", ..] = rest
             && let Some((level, after)) = level(rest)
@@ -294,7 +302,8 @@ impl<'a> Reader<'a> {
             self.take_level(level);
         } else if let Some(cruise) = WrittenCruise::parse(word) {
             self.take_level(cruise.cruising_level);
-            self.remarks
+            self.notes
+                .remarks
                 .push(format!("Speed {}", cruise.cruising_speed));
         } else if let Some(place) = place_with_time(word).filter(|_| !next_is_route) {
             self.take_airport_with_time(place);
@@ -302,15 +311,31 @@ impl<'a> Reader<'a> {
             let before = self.route_word_before(was_on_route);
             if !names.is_plain_word(word, before, after) {
                 self.push(word);
-            } else if self.is_under_way || !self.route.is_empty() {
+            } else if self.is_under_way || !self.way.is_empty() {
                 return self.leave_clause(rest, ahead);
             } else {
-                self.unread.push(word.to_owned());
+                self.notes.unread.push(word.to_owned());
             }
         } else if is_vocabulary(word) {
             return self.leave_clause(rest, ahead);
         } else {
-            self.unread.push(word.to_owned());
+            self.notes.unread.push(word.to_owned());
+        }
+        1
+    }
+
+    /// The departure airport behind the start of a route: the whole route follows, or it is not
+    /// part of one. A flight back to where it began has it at its end.
+    fn take_departure_again(&mut self, after: &[&str]) -> usize {
+        let is_round_trip = self.way.departure() == self.way.destination();
+        let leads_on = after.first().is_some_and(|next| is_route_word(next))
+            || matches!(phrase(after), Some((Phrase::Direct, _)));
+        if leads_on && !is_round_trip {
+            self.way.start_again();
+            self.is_on_route = true;
+        } else if !is_round_trip {
+            let departure = self.way.departure().map(str::to_owned);
+            self.notes.unread.extend(departure);
         }
         1
     }
@@ -318,7 +343,7 @@ impl<'a> Reader<'a> {
     /// The word of the route that the next one follows. A sentence can stop behind `DIRECT`, but not
     /// behind an airway, which needs its end.
     fn route_word_before(&self, was_on_route: bool) -> Option<&str> {
-        let last = self.route.last().filter(|_| was_on_route)?;
+        let last = self.way.last().filter(|_| was_on_route)?;
         (!self.is_new_sentence || is_airway(last)).then_some(last)
     }
 
@@ -326,31 +351,23 @@ impl<'a> Reader<'a> {
     fn leave_clause(&mut self, rest: &[&str], ahead: &[Word]) -> usize {
         let clause = clause_length(rest, ahead);
         let said = rest.get(..clause).unwrap_or_default().join(" ");
-        self.unread.push(said);
+        self.notes.unread.push(said);
         clause
     }
 
     fn push(&mut self, word: &str) {
         self.is_on_route = true;
-        if self.route.is_empty() && self.departure.as_deref() == Some(word) {
-            return;
-        }
-        self.has_way = true;
-        // An amended portion can repeat the point where it meets the rest.
-        let is_repeated = self.route.last().is_some_and(|last| last == word);
-        if !is_repeated && !self.close_join(word) {
-            self.route.push(word.to_owned());
-        }
+        self.way.push(word, &mut self.notes);
     }
 
     /// Item 13 and Item 16 write a time behind the airport. Behind the last word it is the
     /// destination with its flying time.
     fn take_airport_with_time(&mut self, place: &str) {
-        if self.route.is_empty() && self.departure.as_deref() == Some(place) {
+        if self.way.is_empty() && self.way.is_departure(place) {
             return;
         }
         if self.limit.is_none() {
-            self.limit = Some(ClearanceLimit::Airport {
+            self.take_limit(ClearanceLimit::Airport {
                 ident: place.to_owned(),
             });
         }
@@ -370,36 +387,22 @@ impl<'a> Reader<'a> {
             }
         }
         if route.is_empty() {
-            self.unread.push("EXPECT ROUTE".to_owned());
+            self.notes.unread.push("EXPECT ROUTE".to_owned());
         } else {
-            self.remarks
+            self.notes
+                .remarks
                 .push(format!("Expect route {}", route.join(" ")));
         }
         route.len()
     }
 
-    fn is_destination(&self, word: &str) -> bool {
-        let limit = match &self.limit {
-            Some(ClearanceLimit::Airport { ident }) => Some(ident.as_str()),
-            _ => None,
-        };
-        self.destination.as_deref() == Some(word) || limit == Some(word)
-    }
-
     fn finish(mut self) -> ParsedAtcAmendment {
-        if !self.route.is_empty() {
-            self.keep_filed_way();
-        }
-        if self
-            .route
-            .last()
-            .is_some_and(|word| self.is_destination(word))
-        {
-            self.route.pop();
-        }
-        if self.route.len() > 1 && self.route.last().is_some_and(|word| word == "DCT") {
-            self.route.pop();
-        }
+        let departure = self
+            .new_departure
+            .filter(|place| self.way.departure() != Some(place));
+        let filed_destination = self.way.destination().map(str::to_owned);
+        let is_instruction = self.is_under_way && !self.is_labelled && self.limit.is_none();
+        let mut route = self.way.finish(is_instruction, &mut self.notes);
         let mut remarks = Vec::new();
         let mut destination = None;
         match self.limit.take() {
@@ -407,8 +410,8 @@ impl<'a> Reader<'a> {
             Some(ClearanceLimit::Fix { ident }) => {
                 remarks.push(format!("Cleared only to {ident}"));
                 // The airway in front needs the point it is left at.
-                if self.route.last().is_some_and(|word| is_airway(word)) {
-                    self.route.push(ident);
+                if route.last().is_some_and(|word| is_airway(word)) {
+                    route.push(ident);
                 }
             }
             None => {}
@@ -418,22 +421,31 @@ impl<'a> Reader<'a> {
             Some(expected) => (Some(expected), self.initial.or(self.maintain)),
             None => (self.maintain, self.initial),
         };
-        remarks.extend(self.climb.or_else(|| {
+        remarks.extend(self.profile.map(profile_text).or_else(|| {
             initial_level.map(|level| format!("Maintain {} at first", level_text(level)))
         }));
-        remarks.append(&mut self.remarks);
+        remarks.append(&mut self.notes.remarks);
         ParsedAtcAmendment {
-            route_raw: self.route.join(" "),
+            route_raw: route.join(" "),
             cruising_level,
             initial_level,
-            departure: self
-                .new_departure
-                .filter(|place| self.departure.as_ref() != Some(place)),
-            destination: destination.filter(|place| self.destination.as_ref() != Some(place)),
+            departure,
+            destination: destination.filter(|place| filed_destination.as_ref() != Some(place)),
             remarks,
-            unread: self.unread,
+            unread: self.notes.unread,
         }
     }
+}
+
+fn profile_text((profile, limit): (Profile, Option<CruisingLevel>)) -> String {
+    let via = match profile {
+        Profile::Departure => "Climb via SID",
+        Profile::Arrival => "Descend via STAR",
+    };
+    limit.map_or_else(
+        || via.to_owned(),
+        |level| format!("{via} except maintain {}", level_text(level)),
+    )
 }
 
 /// The airport of `KDOV/0045`.

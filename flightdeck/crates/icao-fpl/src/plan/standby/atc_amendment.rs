@@ -6,6 +6,7 @@ mod plain_words;
 mod reader;
 #[cfg(test)]
 mod tests;
+mod way;
 mod words;
 
 use serde::{Deserialize, Serialize};

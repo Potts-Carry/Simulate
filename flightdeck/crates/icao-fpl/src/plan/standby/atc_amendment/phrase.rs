@@ -1,8 +1,14 @@
-//! The phrases of a clearance: ICAO Doc 4444 (PANS-ATM) 4.5.7.2 and 12.3.2 to 12.3.3, and the
-//! shorter forms that printed clearances use.
+//! The phrases of a clearance: ICAO Doc 4444 (PANS-ATM) 4.5.7.2 and 12.3.2 to 12.3.3, FAA Order
+//! JO 7110.65 4-2-1 to 4-7-1 and 14-1-3, and the text of data link clearances in the CPDLC guide
+//! of the Data Communications Implementation Team (DCIT), chapter 6.
 
-use super::level::{level, level_alone};
-use super::words::{FILED_BETWEEN, has_letter};
+mod levels;
+#[cfg(test)]
+mod tests;
+mod way;
+
+use super::level::level_alone;
+use super::words::has_letter;
 use crate::clearance::{ClearanceLimit, FrequencyKhz, SquawkCode};
 use crate::icao::{CruisingLevel, RouteToken, is_procedure_name};
 
@@ -23,28 +29,48 @@ pub(super) enum Phrase {
         from: Option<String>,
         to: ClearanceLimit,
     },
+    /// `ROUTE CLEARANCE`: the route is in the part of a data link message that is loaded.
+    Loadable,
+    /// `AT SMYRA` in front of a clearance: the flight leaves its route there.
+    Leaving(String),
     /// `DIRECT [TO]`.
     Direct,
-    /// `AS FILED`, `FLIGHT PLANNED ROUTE`, `REST OF CLEARANCE UNCHANGED`.
+    /// `SBY 310 RADIAL 25 MILE FIX`, as `SBY310025`.
+    RadialFix(String),
+    /// `AS FILED`, `FLIGHT PLANNED ROUTE`.
     AsFiled,
+    /// `REST OF CLEARANCE UNCHANGED`, with the point of `AFTER SMYRA` in front of it.
+    RestAsFiled(Option<String>),
     /// The filed route between two points of a dotted route.
     FiledBetween,
-    /// `PORTT FOUR DEPARTURE`, as `PORTT4`.
-    Departure(String),
+    /// `CHANGE V29 DQO TO READ`, or `CHANGE ROUTE TO READ`, which does not say the old portion.
+    Change(Option<Vec<String>>),
+    /// `PORTT FOUR DEPARTURE [TO BLARE]`, as `PORTT4` and `BLARE`.
+    Departure(String, Option<String>),
+    /// `NO SID`.
+    NoDeparture,
     /// `BLARE TRANSITION`.
     Transition(String),
     /// `BLUEZ THREE ARRIVAL`, as `BLUEZ3`.
     Arrival(String),
     /// `MAINTAIN 5000`.
     Maintain(CruisingLevel),
-    /// `CLIMB VIA SID`, with its top level.
-    ClimbViaSid(Option<CruisingLevel>),
-    /// `EXPECT 6000 10 MINUTES AFTER DEPARTURE`.
-    Expect(CruisingLevel, Option<u16>),
+    /// `CRUISE 5000`: any level up to this one.
+    Cruise(CruisingLevel),
+    /// `CLIMB VIA SID`, with its name and its top level.
+    ClimbVia(Option<String>, Option<CruisingLevel>),
+    /// `DESCEND VIA BLUEZ THREE ARRIVAL`.
+    DescendVia(Option<String>),
+    /// `EXCEPT MAINTAIN 5000`, behind the name of the procedure to climb or descend by.
+    ExceptMaintain(CruisingLevel),
+    /// `EXPECT 6000 10 MINUTES AFTER DEPARTURE`, and when as display text.
+    Expect(CruisingLevel, Option<String>),
     /// `EXPECT ROUTE`, in front of a route that is not cleared yet.
     ExpectRoute,
     /// `DEPARTURE FREQUENCY 132.425`.
     Frequency(FrequencyKhz),
+    /// `DEPARTURE FREQUENCY SEE SID`.
+    FrequencyOnChart,
     /// `SQUAWK 4321`.
     Squawk(SquawkCode),
     /// `RADAR VECTORS TO`, `WHEN ABLE`: how the next words are flown, which a route cannot say.
@@ -60,7 +86,9 @@ impl Phrase {
             Self::Connective
                 | Self::Label
                 | Self::Direct
-                | Self::Departure(_)
+                | Self::RadialFix(_)
+                | Self::Departure(..)
+                | Self::NoDeparture
                 | Self::Transition(_)
                 | Self::Arrival(_)
         )
@@ -70,18 +98,20 @@ impl Phrase {
 /// Words that clearances are made of. Outside a phrase they are not read, and never a point.
 ///
 /// `CLR`, `DEP`, and `MIN` are not here: navaids have such names, so these count only in a phrase.
-pub(super) const VOCABULARY: &str = "ABLE ABOVE ACROSS ACTIVE ADVISE ADVISED AERODROME AFTER ALTITUDE APPROACH APPROVED ARRIVAL \
-    AS AT ATIS AVAILABLE BEFORE BELOW BETWEEN BLOCK BY CALL CANCEL CENTER CENTRE CHANGE \
-    CLEARANCE CLEARS CLIMB CONTACT CONTROL CROSS CROSSING DECIMAL DEGREES DELAY DELIVERY DEPART \
-    DEPARTURE DESCEND DUE EAST EDCT EIGHT ENTER EXCEPT EXPECT FEET FILED FINAL FIVE FIX FL \
-    FLIGHT FLY FOR FOUR FREQ FREQUENCY FROM FT FULL FURTHER GROUND HEADING HOLD HOLDING HUNDRED \
-    IF ILS IN INFORMATION INITIAL INITIALLY INTERCEPT INTERSECTION IS JOIN LAND LEAVE LEFT LEVEL \
-    LIMIT LOWER MAINT MAINTAIN MINS MINUTES MONITOR MSL NINE NINER NORTH NOT OF OFF ON ONE OR \
-    ORBIT OUTBOUND OWN PASSING PLAN PLANNED POINT RADAR RADIAL RATE REACHING READ REJOIN RELEASE \
-    RELEASED REMAIN REMAINDER REMARKS REPORT REST RESUME RIGHT RNAV RUNWAY RWY SEVEN SID SIX SOUTH \
-    SPEED SQUAWK STAND STANDARD STANDBY STAR TAXI TEN THOUSAND THREE TIME TO TOWER TRACK TRANS \
-    TRANSITION TURN TWO UNABLE UNCHANGED UNLESS UNTIL VECTOR VECTORS VOID WEST WHEN WIND WITH \
-    WITHIN ZERO";
+/// So do `MILES` and `KNOTS`, which are fixes.
+pub(super) const VOCABULARY: &str = "ABLE ABOVE ACROSS ACTIVE ADVISE ADVISED AERODROME AFTER ALTITUDE AMEND APPROACH APPROVED \
+    ARRIVAL AS AT ATIS AVAILABLE BEFORE BELOW BETWEEN BLOCK BY CALL CANCEL CENTER CENTRE CHANGE \
+    CLEARANCE CLEARS CLIMB CONTACT CONTROL CROSS CROSSING CRUISE DECIMAL DEGREES DELAY DELIVERY \
+    DEPART DEPARTURE DESCEND DEVIATE DISCRETION DPFREQ DPFRQ DUE EAST EDCT EIGHT ENTER EXCEPT \
+    EXPECT FEET FILED FINAL FIVE FIX FL FLIGHT FLY FOR FOUR FREQ FREQUENCY FROM FT FULL FURTHER \
+    GROUND HEADING HOLD HOLDING HUNDRED IF ILS IN INBOUND INFORMATION INITIAL INITIALLY INTERCEPT \
+    INTERSECTION IS JOIN LAND LANDING LEAVE LEFT LEVEL LIMIT LOAD LOWER MAINT MAINTAIN MINS \
+    MINUTES MONITOR MSL NINE NINER NORTH NOT OBSTACLE OF OFF OFFSET ON ONE OR ORBIT OUTBOUND OWN \
+    PASSING PLAN PLANNED POINT RADAR RADIAL RATE REACHING READ REJOIN RELEASE RELEASED REMAIN \
+    REMAINDER REMARKS REPORT REST RESUME RIGHT RNAV RUNWAY RWY SEVEN SID SIX SOUTH SPEED SQUAWK \
+    STAND STANDARD STANDBY STAR SUBSTITUTE TAXI TEN THOUSAND THREE THROUGH TIME TO TOWER TRACK \
+    TRANS TRANSITION TRSN TURN TWO UNABLE UNCHANGED UNCHNGD UNLESS UNTIL VECTOR VECTORS VOID \
+    WAYPOINT WEST WHEN WIND WITH WITHIN ZERO";
 
 pub(super) fn is_vocabulary(word: &str) -> bool {
     VOCABULARY.split(' ').any(|known| known == word)
@@ -93,10 +123,10 @@ type Found<'w, 't> = Option<(Phrase, Words<'w, 't>)>;
 /// The phrase that `words` start with, and the words after it.
 pub(super) fn phrase<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
     limit(words)
-        .or_else(|| way(words))
-        .or_else(|| levels(words))
+        .or_else(|| way::way(words))
+        .or_else(|| levels::levels(words))
         .or_else(|| radio(words))
-        .or_else(|| procedure(words))
+        .or_else(|| way::procedure(words))
         .or_else(|| lead(words))
 }
 
@@ -155,7 +185,8 @@ fn limit<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
 }
 
 /// Tells an airport from a fix. Five letters are a fix, or the name of a town that more words
-/// belong to, as in `DOVER AIRPORT`; such a name is not an identifier.
+/// belong to, as in `DOVER AIRPORT`; such a name is not an identifier. Up to three letters are a
+/// navaid, because an airport with such a code has `AIRPORT` behind it: JO 7110.65 4-2-1.
 fn limit_place<'w, 't>(
     place: &str,
     rest: Words<'w, 't>,
@@ -165,127 +196,19 @@ fn limit_place<'w, 't>(
     }
     let ident = place.to_owned();
     let is_code = place.len() <= 4;
+    let is_navaid = place.len() < 4 && place.bytes().all(|b| b.is_ascii_alphabetic());
     match rest {
         ["AIRPORT" | "ARPT" | "AERODROME", rest @ ..] => {
             is_code.then_some((ClearanceLimit::Airport { ident }, rest))
         }
-        ["VOR" | "VORTAC" | "NDB" | "FIX" | "INTERSECTION", rest @ ..] => {
-            Some((ClearanceLimit::Fix { ident }, rest))
-        }
+        [
+            "VOR" | "VORTAC" | "VOR/DME" | "TACAN" | "NDB" | "FIX" | "INTERSECTION" | "WAYPOINT",
+            rest @ ..,
+        ] => Some((ClearanceLimit::Fix { ident }, rest)),
+        _ if is_navaid => Some((ClearanceLimit::Fix { ident }, rest)),
         _ if is_code => Some((ClearanceLimit::Airport { ident }, rest)),
         _ => (rest.is_empty() || phrase(rest).is_some_and(|(next, _)| next.starts_anew()))
             .then_some((ClearanceLimit::Fix { ident }, rest)),
-    }
-}
-
-fn way<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
-    Some(match words {
-        ["DIRECT" | "DCT", "TO", rest @ ..] | ["DIRECT" | "DCT", rest @ ..] => {
-            (Phrase::Direct, rest)
-        }
-        ["AS", "FILED", rest @ ..]
-        | ["FLIGHT", "PLANNED", "ROUTE", rest @ ..]
-        | [
-            "REST" | "REMAINDER",
-            "OF",
-            "THE",
-            "ROUTE" | "CLEARANCE",
-            "UNCHANGED",
-            rest @ ..,
-        ]
-        | [
-            "REST" | "REMAINDER",
-            "OF",
-            "ROUTE" | "CLEARANCE",
-            "UNCHANGED",
-            rest @ ..,
-        ]
-        | [
-            "REST" | "REMAINDER",
-            "OF",
-            "THE",
-            "ROUTE",
-            "AS",
-            "FILED",
-            rest @ ..,
-        ]
-        | [
-            "REST" | "REMAINDER",
-            "OF",
-            "ROUTE",
-            "AS",
-            "FILED",
-            rest @ ..,
-        ] => (Phrase::AsFiled, rest),
-        [between, rest @ ..] if *between == FILED_BETWEEN => (Phrase::FiledBetween, rest),
-        ["RADAR", "VECTORS" | "VECTOR", "TO", rest @ ..]
-        | ["RADAR", "VECTORS" | "VECTOR", rest @ ..]
-        | ["WHEN", "ABLE", rest @ ..]
-        | ["CTC", "GND" | "GROUND" | "TWR" | "TOWER", rest @ ..] => (Phrase::Aside, rest),
-        _ => return None,
-    })
-}
-
-fn levels<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
-    match words {
-        ["CLIMB" | "CLB", "VIA", "THE", "SID", rest @ ..]
-        | ["CLIMB" | "CLB", "VIA", "SID", rest @ ..] => {
-            let top = match rest {
-                ["TO", rest @ ..] | ["EXCEPT" | "EXC", "MAINTAIN" | "MAINT", rest @ ..] => {
-                    level(rest)
-                }
-                _ => None,
-            };
-            Some(
-                top.map_or((Phrase::ClimbViaSid(None), rest), |(top, rest)| {
-                    (Phrase::ClimbViaSid(Some(top)), rest)
-                }),
-            )
-        }
-        ["EXPECT" | "EXP", "ROUTE", "VIA", rest @ ..] | ["EXPECT" | "EXP", "ROUTE", rest @ ..] => {
-            Some((Phrase::ExpectRoute, rest))
-        }
-        ["EXPECT" | "EXP", rest @ ..] => {
-            let (expected, rest) = level(rest)?;
-            let (minutes, rest) = minutes_after_departure(rest);
-            Some((Phrase::Expect(expected, minutes), rest))
-        }
-        ["CLIMB" | "DESCEND", "AND", "MAINTAIN" | "MAINT", rest @ ..]
-        | ["CLIMB" | "DESCEND", "TO", rest @ ..]
-        | ["CLIMB" | "DESCEND" | "MAINTAIN" | "MAINT", rest @ ..] => {
-            let (assigned, rest) = level(rest)?;
-            Some((Phrase::Maintain(assigned), rest))
-        }
-        _ => None,
-    }
-}
-
-fn minutes_after_departure<'w, 't>(words: Words<'w, 't>) -> (Option<u16>, Words<'w, 't>) {
-    let unit = words
-        .iter()
-        .take(3)
-        .position(|word| matches!(*word, "MINUTES" | "MINS" | "MIN"));
-    if let Some(at) = unit
-        && let Some(minutes) = words.get(..at).and_then(minutes_count)
-        && let Some(["AFTER" | "AFT", "DEPARTURE" | "DEP" | "DP", rest @ ..]) =
-            words.get(at.saturating_add(1)..)
-    {
-        return (Some(minutes), rest);
-    }
-    (None, words)
-}
-
-/// `10`, `TEN`, or `ONE ZERO`.
-fn minutes_count(words: &[&str]) -> Option<u16> {
-    match words {
-        [] => None,
-        ["TEN"] => Some(10),
-        _ => words
-            .iter()
-            .map(|word| spoken_digit(word))
-            .collect::<String>()
-            .parse()
-            .ok(),
     }
 }
 
@@ -312,10 +235,13 @@ fn radio<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
     }
     // A frequency without its unit can be that of ground or tower, so it is not read.
     let (["DEPARTURE" | "DEP", "FREQUENCY" | "FREQ", rest @ ..]
-    | ["DEPARTURE" | "DEP" | "DPFRQ", rest @ ..]) = words
+    | ["DEPARTURE" | "DEP" | "DPFRQ" | "DPFREQ", rest @ ..]) = words
     else {
         return None;
     };
+    if let ["SEE", "SID", rest @ ..] = rest {
+        return Some((Phrase::FrequencyOnChart, rest));
+    }
     let (["IS" | "ON", megahertz, rest @ ..] | [megahertz, rest @ ..]) = rest else {
         return None;
     };
@@ -335,22 +261,6 @@ fn frequency(megahertz: &str) -> Option<FrequencyKhz> {
         .then(|| khz.parse().ok())
         .flatten()
         .and_then(|khz| FrequencyKhz::new(khz).ok())
-}
-
-fn procedure<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
-    if let [point, "TRANSITION" | "TRANS", rest @ ..] = words {
-        return is_route_word(point).then(|| (Phrase::Transition((*point).to_owned()), rest));
-    }
-    let (name, kind, rest) = match words {
-        [name, kind, rest @ ..] if is_published_name(name) => ((*name).to_owned(), kind, rest),
-        [stem, number, kind, rest @ ..] => (spoken_name(stem, number)?, kind, rest),
-        _ => return None,
-    };
-    match *kind {
-        "DEPARTURE" | "DEP" => Some((Phrase::Departure(name), rest)),
-        "ARRIVAL" | "ARR" => Some((Phrase::Arrival(name), rest)),
-        _ => None,
-    }
 }
 
 fn is_published_name(name: &str) -> bool {
@@ -391,8 +301,10 @@ fn lead<'w, 't>(words: Words<'w, 't>) -> Found<'w, 't> {
         ["VIA" | "THEN", rest @ ..] => (Phrase::Onward, rest),
         ["FULL", "ROUTE", "CLEARANCE", rest @ ..]
         | ["AMENDED", "CLEARANCE", rest @ ..]
+        | ["AMEND", "ROUTE" | "ALTITUDE", rest @ ..]
         | ["ROUTE" | "REROUTE" | "AMENDED" | "PDC", rest @ ..] => (Phrase::Label, rest),
-        ["THE" | "AND" | "AIRPORT" | "ARPT", rest @ ..] => (Phrase::Connective, rest),
+        ["DESTINATION", "AS", "FILED", rest @ ..]
+        | ["THE" | "AND" | "AIRPORT" | "ARPT", rest @ ..] => (Phrase::Connective, rest),
         _ => return None,
     })
 }
