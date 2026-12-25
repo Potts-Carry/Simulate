@@ -20,7 +20,8 @@ mod multibody;
 
 pub use devices::{CotsDevice, MountedCotsDevice, PackageCamera};
 
-#[cfg(all(test, feature = "jsbsim"))]
+#[cfg(test)]
+#[cfg(feature = "jsbsim")]
 mod tests;
 
 /// A verified system package bound to this simulator: everything a

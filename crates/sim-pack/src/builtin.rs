@@ -12,7 +12,8 @@ use crate::{
 pub mod codec;
 mod g4m1;
 mod longitude;
-#[cfg(all(test, feature = "jsbsim"))]
+#[cfg(test)]
+#[cfg(feature = "jsbsim")]
 mod tests;
 pub mod usd_layers;
 

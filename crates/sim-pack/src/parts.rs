@@ -16,7 +16,8 @@ use syspack::{MemoryPackageSource, PackageSource, VerifiedSyspack};
 
 use crate::PackError;
 
-#[cfg(all(test, feature = "jsbsim"))]
+#[cfg(test)]
+#[cfg(feature = "jsbsim")]
 mod tests;
 
 /// Where pinned part packages are found: the parts shipped in the binary, or
