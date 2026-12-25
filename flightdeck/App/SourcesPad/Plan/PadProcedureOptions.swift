@@ -165,6 +165,11 @@ struct PadProcedureOptions: View {
                 pointRow(waypoint)
             }
         }
+        if let missing = assembled.missingPointsNote {
+            PadStatusLabel(status: .caution, text: missing)
+                .padding(.horizontal, PadStyle.Space.large)
+                .padding(.bottom, PadStyle.Space.medium)
+        }
         if let note = note(assembled) {
             PadStatusLabel(status: .note, text: note)
                 .padding(.horizontal, PadStyle.Space.large)

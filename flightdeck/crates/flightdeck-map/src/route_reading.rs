@@ -116,6 +116,9 @@ pub struct RouteReading {
     pub unresolved: Vec<String>,
     /// Which airways and procedures were followed, if any were.
     pub note: Option<String>,
+    /// Which points of the followed procedures have no position and so are not in the route, in
+    /// words. A panel that gets this route would fly past them without a word.
+    pub missing_points_note: Option<String>,
 }
 
 /// The data that words are looked up in.
@@ -215,6 +218,7 @@ impl RouteSources<'_> {
         Some(RouteReading {
             waypoints,
             note: Some(format!("Expanded {}", followed.title)),
+            missing_points_note: followed.missing_points_note,
             ..RouteReading::default()
         })
     }

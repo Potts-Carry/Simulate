@@ -216,6 +216,9 @@ struct PadPlanBriefingRow: View {
                         text: "The briefing follows the points of the route. It leaves out \(unread.joined(separator: ", "))."
                     )
                 }
+                if let missing = controller.compiledRoute(for: .active)?.missingPointsNote {
+                    PadStatusLabel(status: .caution, text: missing)
+                }
             }
             Spacer(minLength: PadStyle.Space.medium)
             if controller.isFetchingBriefing {

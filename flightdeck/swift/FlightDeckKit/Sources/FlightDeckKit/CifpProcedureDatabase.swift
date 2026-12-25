@@ -189,6 +189,8 @@ public struct CifpAssembledProcedure: Equatable, Sendable {
     public let vtfFafLatDeg: Double?
     public let vtfFafLonDeg: Double?
     public let vtfInboundCourseTrueDeg: Double?
+    /// Which points of the flown part have no position and so are not in `waypoints`, in words.
+    public let missingPointsNote: String?
 }
 
 /// Zero-copy Rust-backed `FBCIFP01` (`cifp_procedures.bin`) airway & terminal procedure reader.
@@ -348,7 +350,8 @@ public final class CifpProcedureDatabase: Sendable {
                 vtfFafIdent: nil,
                 vtfFafLatDeg: nil,
                 vtfFafLonDeg: nil,
-                vtfInboundCourseTrueDeg: nil
+                vtfInboundCourseTrueDeg: nil,
+                missingPointsNote: nil
             )
         }
         return CifpRustBridge.assembleProcedure(

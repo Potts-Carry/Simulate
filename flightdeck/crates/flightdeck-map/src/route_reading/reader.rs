@@ -41,6 +41,8 @@ pub(super) struct Reader<'a> {
     pending: Vec<String>,
     vectors: Option<Vectors>,
     followed: Vec<String>,
+    /// What is said about points of procedures that have no position.
+    missing_points: Vec<String>,
 }
 
 impl<'a> Reader<'a> {
@@ -89,6 +91,7 @@ impl<'a> Reader<'a> {
             pending: Vec::new(),
             vectors: None,
             followed: Vec::new(),
+            missing_points: Vec::new(),
         }
     }
 
@@ -201,6 +204,8 @@ impl<'a> Reader<'a> {
             unresolved: Vec::new(),
             note: (!self.followed.is_empty())
                 .then(|| format!("Expanded {}", self.followed.join(", "))),
+            missing_points_note: (!self.missing_points.is_empty())
+                .then(|| self.missing_points.join(" ")),
         }
     }
 
