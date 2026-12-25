@@ -21,7 +21,7 @@ struct PadRouteUnreadParts: View {
     private func row(_ part: UnreadRouteText.Unresolved) -> some View {
         HStack(spacing: PadStyle.Space.medium) {
             VStack(alignment: .leading) {
-                Text(part.text).font(.padCode)
+                Text(part.text).font(.padBody)
                 if let place = place(of: part.part) {
                     Text(place).font(.padDetail).foregroundStyle(.secondary)
                 }

@@ -153,7 +153,7 @@ pub fn describe_unresolved_words(words: &[String]) -> String {
     }
     for name in airways {
         sentences.push(format!(
-            "{name} does not fit the route yet. An airway needs the point before it and the point after it. Two airways that meet more than once need the point where the route changes over."
+            "{name} does not fit the route yet. An airway needs the point where the route joins it and the point where the route leaves it."
         ));
     }
     for name in procedures {
