@@ -10,6 +10,8 @@ use crate::pose::PoseBuffer;
 const NEST_EPS_M: f64 = 1e-4;
 /// Volume ratio required for a nested box to take priority over an enclosing box.
 const NEST_VOLUME_RATIO: f64 = 0.99;
+/// Inline candidate capacity before spilling to the heap on unusually crowded rays.
+const MAX_STACK_HITS: usize = 64;
 
 /// A ray in the USD airframe rest coordinate frame (metres).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,6 +53,55 @@ struct Candidate {
     volume: f64,
 }
 
+struct HitCollector {
+    stack: [Option<Candidate>; MAX_STACK_HITS],
+    stack_len: usize,
+    overflow: Vec<Candidate>,
+}
+
+impl HitCollector {
+    fn new() -> Self {
+        Self {
+            stack: [None; MAX_STACK_HITS],
+            stack_len: 0,
+            overflow: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, cand: Candidate) {
+        if let Some(slot) = self.stack.get_mut(self.stack_len) {
+            *slot = Some(cand);
+            self.stack_len = self.stack_len.wrapping_add(1);
+        } else {
+            self.overflow.push(cand);
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = Candidate> + '_ {
+        self.stack
+            .iter()
+            .take(self.stack_len)
+            .copied()
+            .flatten()
+            .chain(self.overflow.iter().copied())
+    }
+
+    fn select_winner(&self) -> Option<Candidate> {
+        let mut best: Option<Candidate> = None;
+        for cand in self.iter() {
+            if self.iter().any(|other| encloses(cand, other)) {
+                continue;
+            }
+            best = match best {
+                None => Some(cand),
+                Some(prev) if cmp_candidate(&cand, &prev).is_lt() => Some(cand),
+                Some(prev) => Some(prev),
+            };
+        }
+        best
+    }
+}
+
 /// Slab intersection against an OBB transformed by a rigid matrix `world`.
 fn ray_obb(origin: DVec3, dir: DVec3, obb: Obb, world: DMat4) -> Option<(f64, f64)> {
     let centre = world.transform_point3(obb.centre);
@@ -79,42 +130,37 @@ fn ray_obb(origin: DVec3, dir: DVec3, obb: Obb, world: DMat4) -> Option<(f64, f6
     (t_max >= 0.0).then_some((t_min, t_max))
 }
 
-fn beats(cand: Candidate, best: Candidate) -> bool {
-    let cand_inside_best =
-        cand.t_enter >= best.t_enter - NEST_EPS_M && cand.t_enter <= best.t_exit + NEST_EPS_M;
-    if cand_inside_best && cand.volume < best.volume * NEST_VOLUME_RATIO {
-        return true;
-    }
-    let best_inside_cand =
-        best.t_enter >= cand.t_enter - NEST_EPS_M && best.t_enter <= cand.t_exit + NEST_EPS_M;
-    if best_inside_cand && best.volume < cand.volume * NEST_VOLUME_RATIO {
-        return false;
-    }
-    match cand.t_enter.total_cmp(&best.t_enter) {
-        std::cmp::Ordering::Less => true,
-        std::cmp::Ordering::Greater => false,
-        std::cmp::Ordering::Equal => match cand.volume.total_cmp(&best.volume) {
-            std::cmp::Ordering::Less => true,
-            std::cmp::Ordering::Greater => false,
-            std::cmp::Ordering::Equal => cand.control < best.control,
-        },
+fn encloses(outer: Candidate, inner: Candidate) -> bool {
+    (inner.control != outer.control || inner.target != outer.target)
+        && inner.t_enter >= outer.t_enter - NEST_EPS_M
+        && inner.t_enter < outer.t_exit - NEST_EPS_M
+        && inner.volume < outer.volume * NEST_VOLUME_RATIO
+}
+
+const fn target_rank(target: HitTarget) -> u8 {
+    match target {
+        HitTarget::Guard => 0,
+        HitTarget::Control => 1,
     }
 }
 
-fn consider(best: &mut Option<Candidate>, cand: Candidate) {
-    match *best {
-        None => *best = Some(cand),
-        Some(prev) if beats(cand, prev) => *best = Some(cand),
-        Some(_) => {}
-    }
+fn cmp_candidate(a: &Candidate, b: &Candidate) -> std::cmp::Ordering {
+    a.t_enter
+        .total_cmp(&b.t_enter)
+        .then_with(|| a.volume.total_cmp(&b.volume))
+        .then_with(|| target_rank(a.target).cmp(&target_rank(b.target)))
+        .then_with(|| a.control.cmp(&b.control))
 }
 
 impl CockpitScene {
     /// Picks the nearest visible control or guard along `ray` using live poses in `poses`.
     ///
     /// A closed cover or wire guard hides its underlying switch and returns
-    /// [`HitTarget::Guard`]. When a smaller touch box lies inside an enclosing parent box,
-    /// the smaller box wins. Performs no heap allocations.
+    /// [`HitTarget::Guard`]. Every intersected box is collected first; any box that encloses
+    /// a strictly smaller hit along the ray (different control or target) is excluded, and
+    /// among the surviving candidates the nearest one wins (ties break by smaller volume,
+    /// guard before control, then [`ControlId`]). The result does not depend on control
+    /// ordering. Performs no heap allocations unless more than 64 boxes intersect one ray.
     #[must_use]
     pub fn pick(&self, ray: Ray, positions: &Positions, poses: &PoseBuffer) -> Option<PickHit> {
         if !ray.origin.is_finite() || !ray.direction.is_finite() {
@@ -125,7 +171,7 @@ impl CockpitScene {
             return None;
         }
         let dir = ray.direction / len_sq.sqrt();
-        let mut best: Option<Candidate> = None;
+        let mut hits = HitCollector::new();
 
         for (ctrl_idx, ctrl) in self.controls.iter().enumerate() {
             let Some(standing) = positions.standing(ctrl.id) else {
@@ -148,7 +194,7 @@ impl CockpitScene {
                 ray.origin,
                 dir,
                 parent_xf * guard_local,
-                &mut best,
+                &mut hits,
             ) {
                 continue;
             }
@@ -159,11 +205,11 @@ impl CockpitScene {
                 parent_xf,
                 guard_local,
                 poses,
-                &mut best,
+                &mut hits,
             );
         }
 
-        best.map(|hit| PickHit {
+        hits.select_winner().map(|hit| PickHit {
             control: hit.control,
             target: hit.target,
             distance_m: hit.t_enter,
@@ -179,7 +225,7 @@ fn test_guard(
     origin: DVec3,
     dir: DVec3,
     world: DMat4,
-    best: &mut Option<Candidate>,
+    hits: &mut HitCollector,
 ) -> bool {
     let Some(guard) = &ctrl.guard else {
         return false;
@@ -188,16 +234,13 @@ fn test_guard(
         && let Some(obb) = guard.touch
         && let Some((t_enter, t_exit)) = ray_obb(origin, dir, obb, world)
     {
-        consider(
-            best,
-            Candidate {
-                control: ctrl.id,
-                target: HitTarget::Guard,
-                t_enter,
-                t_exit,
-                volume: obb.volume,
-            },
-        );
+        hits.push(Candidate {
+            control: ctrl.id,
+            target: HitTarget::Guard,
+            t_enter,
+            t_exit,
+            volume: obb.volume,
+        });
     }
     guard.blocks_when_shut && !guard_open
 }
@@ -209,7 +252,7 @@ fn test_touches(
     parent_xf: DMat4,
     guard_local: DMat4,
     poses: &PoseBuffer,
-    best: &mut Option<Candidate>,
+    hits: &mut HitCollector,
 ) {
     for touch in &ctrl.touches {
         let base_xf = touch
@@ -222,16 +265,13 @@ fn test_touches(
             base_xf
         };
         if let Some((t_enter, t_exit)) = ray_obb(origin, dir, touch.obb, world) {
-            consider(
-                best,
-                Candidate {
-                    control: ctrl.id,
-                    target: HitTarget::Control,
-                    t_enter,
-                    t_exit,
-                    volume: touch.obb.volume,
-                },
-            );
+            hits.push(Candidate {
+                control: ctrl.id,
+                target: HitTarget::Control,
+                t_enter,
+                t_exit,
+                volume: touch.obb.volume,
+            });
         }
     }
 }

@@ -9,6 +9,8 @@ use crate::{
     Cockpit3dError, CockpitScene, HitTarget, PointerEvent, PointerSession, PoseBuffer, Ray,
 };
 
+mod picking;
+
 fn det(name: &str, springs_back: bool) -> Detent {
     Detent {
         name: name.to_owned(),

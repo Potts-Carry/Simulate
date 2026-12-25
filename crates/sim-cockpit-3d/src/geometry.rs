@@ -47,6 +47,10 @@ pub(crate) struct CompiledControl {
 }
 
 /// Validated 3D cockpit scene compiled from `cockpit/controls.json` and a [`Cockpit`].
+///
+/// Hollow or open-framed controls (such as control wheels, yokes, or open handles) should
+/// declare multiple smaller `touch` boxes over their solid limbs rather than a single
+/// enclosing box across the opening; see the crate-level documentation for details.
 #[derive(Debug, Clone)]
 pub struct CockpitScene {
     pub(crate) controls: Vec<CompiledControl>,
@@ -59,6 +63,11 @@ pub struct CockpitScene {
 
 impl CockpitScene {
     /// Parses and validates `json` against `cockpit`.
+    ///
+    /// Hollow or open-framed controls should supply multiple smaller `touch` boxes over
+    /// solid limbs so controls behind an opening remain pickable, list `touch[].prims`
+    /// matching `motion[].prims` for independent motions, and declare `carried_by` on
+    /// controls mounted on moving limbs.
     ///
     /// # Errors
     ///
