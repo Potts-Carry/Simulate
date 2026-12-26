@@ -76,7 +76,8 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `ccsds-ndm` | `crates/ccsds-ndm` | Standalone CCSDS Navigation Data Message reader and writer (OEM, OPM, OMM in KVN, XML, and JSON OMM) |
 | `sim-universe` | `crates/sim-universe` | Vessels on one clock across flight and orbital tiers, and the handoff between them |
 | `spice-kernels` | `crates/spice-kernels` | Standalone NAIF SPICE binary kernel writer, reader, and evaluator; depends on no other workspace crate |
-| `sim-geo` | `crates/sim-geo` | WGS84 and lunar geodesy, local frames, floating origin, pinhole intrinsics |
+| `geodesy` | `crates/geodesy` | Ellipsoids of the Earth, the Moon and Mars, body-fixed coordinates, local frames, and rays that meet the ground, for the simulator and the flight deck |
+| `sim-geo` | `crates/sim-geo` | Inertial frame, field traits, geoid, floating origin, pinhole intrinsics, and UTC, with `geodesy` re-exported |
 | `great-circle` | `crates/great-circle` | Distance, course, destination, and offset from a leg on a sphere, for the simulator and the flight deck |
 | `sim-atmosphere` | `crates/sim-atmosphere` | Atmosphere and cloud fields |
 | `sim-avionics-bay` | `crates/sim-avionics-bay` | Where avionics are installed in an aircraft: what a set reads, what it asks of the servos and what it shares with the cockpit |

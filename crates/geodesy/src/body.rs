@@ -78,13 +78,31 @@ impl BodyEllipsoid {
     }
 
     /// Meridian and prime-vertical radii of curvature `(meridian_m, prime_vertical_m)` at `lat_rad`.
+    #[must_use]
     pub fn radii_of_curvature_m(&self, lat_rad: f64) -> (f64, f64) {
         let a = self.semi_major_m;
         let e2 = self.eccentricity_squared();
-        let sin_lat = lat_rad.sin();
+        let sin_lat = libm::sin(lat_rad);
         let w2 = 1.0 - e2 * sin_lat * sin_lat;
         let w = w2.sqrt();
         (a * (1.0 - e2) / (w2 * w), a / w)
+    }
+
+    /// Radius of the sphere that fits the ellipsoid best around `lat_rad`, metres: the
+    /// geometric mean of the two radii of curvature.
+    #[must_use]
+    pub fn mean_radius_of_curvature_m(&self, lat_rad: f64) -> f64 {
+        let (meridian_m, prime_vertical_m) = self.radii_of_curvature_m(lat_rad);
+        (meridian_m * prime_vertical_m).sqrt()
+    }
+
+    /// Metres toward the north for a radian of latitude, and toward the east for a radian of
+    /// longitude, on the ellipsoid at `lat_rad`. The second stays above zero at a pole, so
+    /// that a length can be divided by it.
+    #[must_use]
+    pub fn metres_per_radian(&self, lat_rad: f64) -> (f64, f64) {
+        let (meridian_m, prime_vertical_m) = self.radii_of_curvature_m(lat_rad);
+        (meridian_m, prime_vertical_m * libm::cos(lat_rad).max(1e-9))
     }
 
     /// Converts a geodetic position to body-fixed metres, delegating oblate math to `world-core`.

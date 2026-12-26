@@ -231,22 +231,18 @@ extension NavigationDatabaseIndex {
         case .earth:
             guard allowEarthDatabase else { break }
             if let data = mappedData, recordCount > 0 {
-                let dLatDeg = (maxRadiusMeters / effBodyR) * (180.0 / .pi)
-                let cosLat = max(cos(latitudeDeg * .pi / 180.0), 0.08)
-                let dLonDeg = min((maxRadiusMeters / (effBodyR * cosLat)) * (180.0 / .pi), 180.0)
-
-                let qLatE6 = Int32((latitudeDeg * 1_000_000.0).rounded())
-                let qLonE6 = Int32((longitudeDeg * 1_000_000.0).rounded())
-                let tolLatE6 = Int32(ceil(dLatDeg * 1_000_000.0)) + 2_000
-                let tolLonE6 = Int32(ceil(dLonDeg * 1_000_000.0)) + 2_000
-
+                let mayBeNear = FlightPlanRustBridge.boxTest(
+                    latDeg: latitudeDeg,
+                    lonDeg: longitudeDeg,
+                    distanceMeters: maxRadiusMeters,
+                    radiusMeters: effBodyR
+                )
                 for idx in 0..<recordCount {
                     let base = tableOffset + idx * recordStride
-                    let recLat = Self.readInt32LE(data, at: base + 12)
-                    if abs(recLat &- qLatE6) > tolLatE6 { continue }
-                    let recLon = Self.readInt32LE(data, at: base + 16)
-                    if abs(recLon &- qLonE6) > tolLonE6 { continue }
-                    guard let ident = readIdent(data: data, index: idx),
+                    guard mayBeNear(
+                        Self.readInt32LE(data, at: base + 12),
+                        Self.readInt32LE(data, at: base + 16)
+                    ), let ident = readIdent(data: data, index: idx),
                           let pt = decodeRecord(data: data, index: idx, ident: ident, airportLookup: airportLookup) else {
                         continue
                     }

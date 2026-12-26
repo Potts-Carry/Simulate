@@ -3,8 +3,8 @@
 //!
 //! The simulator, the flight deck and its bridges all take these numbers from here, so a
 //! distance is the same in the nav log, on the map and in the search list
-//! (`scripts/check-great-circle.sh`). For positions on the ellipsoid, heights and tangent
-//! planes use `world_core`.
+//! (`scripts/check-geometry.sh`). For positions on the ellipsoid, heights and tangent
+//! planes use `geodesy`.
 //!
 //! A coordinate that is not a number gives a result that is not a number. It never gives a
 //! distance of zero, which a search for the nearest point would take for a match.

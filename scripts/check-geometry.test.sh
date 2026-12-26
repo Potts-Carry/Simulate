@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Plants one copy of the spherical geometry per rule in a scratch tree and requires
-# check-great-circle.sh to reject each one, and to accept the clean tree.
+# Plants one copy of the geometry per rule in a scratch tree and requires
+# check-geometry.sh to reject each one, and to accept the clean tree.
 set -euo pipefail
 
-script="$(cd "$(dirname "$0")" && pwd)/check-great-circle.sh"
+script="$(cd "$(dirname "$0")" && pwd)/check-geometry.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 rust="$scratch/tree/crates/a/src/model.rs"
@@ -12,10 +12,11 @@ swift="$scratch/tree/flightdeck/App/View.swift"
 clean_tree() {
     rm -rf "$scratch/tree"
     mkdir -p "$scratch/tree/crates/a/src/model" "$scratch/tree/crates/great-circle/src" \
-        "$scratch/tree/flightdeck/App"
+        "$scratch/tree/crates/geodesy/src" "$scratch/tree/flightdeck/App"
     printf 'fn length(a: LatLon, b: LatLon) -> f64 {\n    Sphere::EARTH.distance_m(a, b)\n}\n' > "$rust"
     printf 'let range = 111_120.0\nlet ceiling = 110_000.0\n' > "$swift"
     echo 'const EARTH_MEAN_RADIUS_M: f64 = 6_371_008.8;' > "$scratch/tree/crates/great-circle/src/sphere.rs"
+    echo 'const F: f64 = 1.0 / 298.257_223_563;' > "$scratch/tree/crates/geodesy/src/ellipsoid.rs"
 }
 
 expect_pass() {
@@ -45,6 +46,9 @@ expect_reject "course from radians" "$rust" 'let y = lat1.to_radians().sin() * l
 expect_reject "flat offset" "$rust" 'let d_lon = east_m / (radius_m * lat.to_radians().cos().max(0.01));'
 expect_reject "flat offset of Swift" "$swift" 'let dLon = reachM / (bodyRadiusM * cosLat)'
 expect_reject "haversine of Swift" "$swift" 'let h = s * s + cos(lat1) * cos(lat2) * t * t'
+expect_reject "flattening" "$swift" 'static let flattening = 1.0 / 298.257_223_563'
+expect_reject "radius of curvature" "$rust" 'let w2 = 1.0 - WGS84_E2 * lat_rad.sin().powi(2);'
+expect_reject "radius of curvature of Swift" "$swift" 'let n = a / sqrt(1.0 - e2 * sinLat * sinLat)'
 
 # Tests may state the number that they expect.
 clean_tree

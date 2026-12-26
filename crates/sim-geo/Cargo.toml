@@ -6,6 +6,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+geodesy = { workspace = true }
 glam = "0.33"
 world-core = { workspace = true }
 

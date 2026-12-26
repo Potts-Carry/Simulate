@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# One great circle: distance, course, destination and offset from a leg come from
-# `crates/great-circle`. This gate rejects, in production Rust and Swift outside that crate:
+# One great circle and one ellipsoid: distance, course, destination and offset from a leg come
+# from `crates/great-circle`; body-fixed coordinates, tangent frames, radii of curvature and rays
+# that meet the ground from `crates/geodesy`. This gate rejects, in production Rust and Swift
+# outside those crates:
 #   1. a radius of the Earth, in metres or nautical miles;
 #   2. a length of a degree, which is the same radius for a flat Earth;
 #   3. sines and cosines of two latitudes multiplied, which is a haversine or a course written out;
-#   4. a distance divided by a radius times the cosine of the latitude, which is a flat offset.
+#   4. a distance divided by a radius times the cosine of the latitude, which is a flat offset;
+#   5. the flattening of the Earth, or a radius of curvature from the eccentricity.
 # Copies disagree: the nav log, the map and the side view then give the same leg three lengths,
 # and a flat copy is hundreds of kilometres wrong in the middle of a long leg.
 set -euo pipefail
@@ -17,7 +20,8 @@ degree='11(0_?[5-9][0-9]{2}|1_?(1[13-9]|[03][0-9])[0-9])(\.[0-9]|[^0-9_]|$)'
 latitude='[a-z0-9_.]*(lat|phi)[a-z0-9_.()]*'
 of_latitude="((sin|cos)\\($latitude\\)|$latitude\\.(sin|cos)\\(\\))"
 offset="/ *\\(*[A-Za-z_.]*(adius|ADIUS|BodyR)[A-Za-z_]* *\\* *(cos_?[Ll]at|$of_latitude)"
-pattern="(^|[^0-9A-Za-z_.])($radius|$degree)|$of_latitude *\\* *$of_latitude|$offset"
+ellipsoid='298[._]*257|1\.0 - [A-Za-z0-9_.:]*([eE]2|eccentricity_squared)(\(\))? \* '
+pattern="(^|[^0-9A-Za-z_.])($radius|$degree)|$of_latitude *\\* *$of_latitude|$offset|$ellipsoid"
 
 # Each allowed exception, with the reason it is not another great circle.
 is_allowed() {
@@ -40,15 +44,13 @@ is_allowed() {
         crates/sim-weather/src/storms/eval.rs) ;;
         # The map grid of an invented ground, and its inverse.
         crates/sim-scenery/src/lunar.rs) ;;
-        # A copy that still has to go. Do not add to this.
-        flightdeck/swift/FlightDeckKit/Sources/FlightDeckKit/NavigationDatabase+TouchPlanning.swift) ;;
         *) return 1 ;;
     esac
 }
 
 failures=0
 fail() {
-    echo "check-great-circle: $*" >&2
+    echo "check-geometry: $*" >&2
     failures=$((failures + 1))
 }
 
@@ -56,7 +58,7 @@ production_sources() {
     find adapters apps crates flightdeck vehicles -type f \( -name '*.rs' -o -name '*.swift' \) \
         -not -path '*/target/*' -not -path '*/.build/*' -not -path '*/tests/*' \
         -not -path '*/Tests/*' -not -name 'tests.rs' -not -name '*Tests.swift' \
-        -not -path 'crates/great-circle/*' 2>/dev/null | sort
+        -not -path 'crates/great-circle/*' -not -path 'crates/geodesy/*' 2>/dev/null | sort
 }
 # The loop below would not notice if xargs did not start.
 xargs true </dev/null || fail "xargs does not start; on Windows, a very long PATH can cause that"
@@ -72,7 +74,7 @@ matches='
 while IFS= read -r hit; do
     [ -n "$hit" ] || continue
     is_allowed "${hit%%:*}" && continue
-    fail "spherical geometry outside crates/great-circle: $hit"
+    fail "geometry outside crates/great-circle and crates/geodesy: $hit"
 done < <(production_sources | tr '\n' '\0' | pattern="$pattern" xargs -0 awk '
     BEGIN { pattern = ENVIRON["pattern"] }'"$matches")
 

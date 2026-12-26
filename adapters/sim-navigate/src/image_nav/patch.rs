@@ -2,7 +2,7 @@
 //! one value per cell, `NaN` where nothing was seen.
 
 use glam::{DMat3, DVec2, DVec3};
-use sim_geo::{Geodetic, SensorIntrinsics, WGS84_A, WGS84_E2};
+use sim_geo::{BodyEllipsoid, Geodetic, SensorIntrinsics};
 use sim_scenery::{CatalogScenery, LumaImage};
 
 /// A square raster on level ground: column `i` runs east, row `j` south, and
@@ -108,14 +108,9 @@ impl GroundPatch {
     }
 }
 
-/// Ellipsoid radii at a latitude: metres per radian north and east.
+/// Metres per radian at a latitude, north and east.
 pub(crate) fn metres_per_radian(lat_rad: f64) -> DVec2 {
-    let w2 = 1.0 - WGS84_E2 * lat_rad.sin().powi(2);
-    let prime_vertical = WGS84_A / w2.sqrt();
-    DVec2::new(
-        prime_vertical * (1.0 - WGS84_E2) / w2,
-        prime_vertical * lat_rad.cos().max(1e-9),
-    )
+    BodyEllipsoid::WGS84.metres_per_radian(lat_rad).into()
 }
 
 /// The reference orthoimagery around `centre` as a patch, from the deepest

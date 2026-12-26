@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 flightbag = { workspace = true }
 flightbag-core = { workspace = true }
+geodesy = { workspace = true }
 glam = { workspace = true }
 great-circle = { workspace = true }
 libm = { workspace = true }

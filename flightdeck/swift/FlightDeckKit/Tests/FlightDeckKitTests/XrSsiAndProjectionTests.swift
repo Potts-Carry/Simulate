@@ -72,23 +72,41 @@ struct XrSsiAndProjectionTests {
         #expect(XrSsiMath.rayIntersectSsiSphere(rayOrigin: origin, rayDir: -hitDir, center: center, radius: radius) == nil)
     }
 
-    @Test("XrSsiMath intersects WGS-84 ellipsoid cleanly from orbital/airborne rays")
-    func wgs84EllipsoidRaycastRoundTrip() {
-        let targetLat = 40.6925
-        let targetLon = -74.1687
-        let surface = XrSsiMath.geodeticToEcef(latDeg: targetLat, lonDeg: targetLon, heightM: 0.0)
-        let origin = XrSsiMath.geodeticToEcef(latDeg: targetLat, lonDeg: targetLon, heightM: 12_000.0)
-        let nadirDir = simd_normalize(surface - origin)
-
-        let hit = XrSsiMath.rayIntersectWgs84Ellipsoid(rayOriginEcef: origin, rayDirEcef: nadirDir)
-        #expect(hit != nil)
-        if let h = hit {
-            #expect(abs(h.latDeg - targetLat) < 1e-4)
-            #expect(abs(h.lonDeg - targetLon) < 1e-4)
+    @Test("A ray from the air meets the ground below, and one toward space meets nothing")
+    func rayMeetsGround() throws {
+        let hit = { (direction: SIMD3<Double>) in
+            FlightPlanRustBridge.rayMeetsGround(
+                anchorLatDeg: 40.6925, anchorLonDeg: -74.1687, anchorHeightM: 0,
+                originEnu: SIMD3(0, 0, 12_000), directionEnu: direction
+            )
         }
+        let below = try #require(hit(SIMD3(0, 0, -1)))
+        #expect(abs(below.latDeg - 40.6925) < 1e-9)
+        #expect(abs(below.lonDeg + 74.1687) < 1e-9)
+        // Half a kilometre east for every kilometre down.
+        let east = try #require(hit(SIMD3(0.5, 0, -1)))
+        #expect(abs(east.latDeg - 40.6925) < 1e-3)
+        #expect(east.lonDeg > -74.1 && east.lonDeg < -74.09)
+        #expect(hit(SIMD3(0, 0, 1)) == nil)
+        #expect(hit(SIMD3(0, 0, 0)) == nil)
+    }
 
-        // Ray pointing straight up into space must miss.
-        #expect(XrSsiMath.rayIntersectWgs84Ellipsoid(rayOriginEcef: origin, rayDirEcef: -nadirDir) == nil)
+    @Test("The box around a touch reaches across the 180° meridian and over a pole")
+    func boxTestAcrossTheDateline() {
+        let nearAttu = FlightPlanRustBridge.boxTest(
+            latDeg: 52, lonDeg: 179.95, distanceMeters: 20_000, radiusMeters: 6_371_008.8
+        )
+        #expect(nearAttu(52_000_000, 179_900_000))
+        #expect(nearAttu(52_000_000, -179_900_000))
+        #expect(!nearAttu(52_000_000, -179_000_000))
+        #expect(!nearAttu(52_000_000, 0))
+        #expect(!nearAttu(53_000_000, 179_950_000))
+
+        let nearPole = FlightPlanRustBridge.boxTest(
+            latDeg: 89.95, lonDeg: 10, distanceMeters: 20_000, radiusMeters: 6_371_008.8
+        )
+        #expect(nearPole(89_950_000, -170_000_000))
+        #expect(!nearPole(89_000_000, 10_000_000))
     }
 
     private static func makeTempController(root: URL, suite: String) throws -> FlightDeckController {
