@@ -120,27 +120,37 @@ def engine(name, hand, c):
     return [case, barrels, baffles]
 
 
-_WIDTH = smooth([0.10, 0.17, 0.27, 0.40, 0.52, 0.66, 0.80, 1.0], [0.40, 0.44, 0.68, 0.92, 1.0, 1.0, 0.95, 0.82])
+TIP = 0.90  # the half-round tip starts here, as a share of the radius
+
+
+def tip_close(r):
+    """Share of the blade's width left at a radius by its half-round tip."""
+    return np.sqrt(1 - np.clip((np.asarray(r, float) - TIP) / (1 - TIP), 0, 1) ** 2)
+
+
+# Width over diameter before the tip closes it. The two points at the root are the estimated shank.
+_R, _C = np.array([[0.10, 0.0317], [0.17, 0.0400], *DIM["blade_outline"]]).T
+_WIDTH = smooth([*_R, 1.0], [*_C / tip_close(_R), _C[-1] / tip_close(_R[-1])])
 _THICK = smooth([0.10, 0.17, 0.25, 0.36, 0.60, 1.0], [0.98, 0.80, 0.42, 0.22, 0.115, 0.075])
 
 
 def blade_rows(r_tip):
     """Sections of one blade in its own frame: across the disc, along the shaft, along the radius.
 
-    The outline closes in a half-round tip and every section is a closed smooth loop, so the
-    normals have no crease.
+    The width follows the outline measured on photographs and closes in a half-round tip. Every
+    section is a closed smooth loop, so the normals have no crease.
     """
     th = np.linspace(0, 2 * np.pi, 49)
     u = (1 - np.cos(th)) / 2
     half = np.sin(th) * (1.0 - 0.32 * (u - 0.35)) * (0.30 * np.exp(-6 * u) + 0.95)
     half = np.where(half > 0, 1.22 * half, 0.78 * half) / 2
     tip = np.linspace(0, np.pi / 2, 26)
-    rr = np.r_[np.linspace(0.10, 0.76, 44), 0.76 + 0.24 * np.sin(tip[1:])]
-    close = np.r_[np.ones(44), np.cos(tip[1:]) ** 0.8]
+    rr = np.r_[np.linspace(0.10, TIP, 52), TIP + (1 - TIP) * np.sin(tip[1:])]
     rows = []
-    for r, k in zip(rr, close):
-        w = DIM["blade_chord"] * float(_WIDTH(r)) * max(k, 0.03)
-        thick = float(_THICK(r)) * DIM["blade_chord"] * float(_WIDTH(r)) * max(k, 0.08) ** 0.6
+    for r, k in zip(rr, tip_close(rr)):
+        full = 2 * r_tip * float(_WIDTH(r))
+        w = full * max(k, 0.03)
+        thick = float(_THICK(r)) * full * max(k, 0.08) ** 0.6
         pitch = np.arctan2(DIM["blade_pitch_075_m"], 2 * np.pi * r * r_tip)
         along, over = (0.42 - u) * w, half * thick
         rows.append(np.stack([along * np.cos(pitch) - over * np.sin(pitch), along * np.sin(pitch) + over * np.cos(pitch), np.full(49, r * r_tip)], -1))

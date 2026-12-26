@@ -155,18 +155,18 @@
   },
   "propeller_diameter": {
    "value": 3.404,
-   "basis": "estimated",
-   "source": "parts/propellers/hamilton-standard-cs-134in-3b"
+   "basis": "published",
+   "source": "3.4 m, secondary (airpages.ru); parts/propellers/hamilton-standard-cs-134in-3b"
   },
   "propeller_phase_deg": {
    "value": 0,
    "basis": "assumed",
    "source": "display position"
   },
-  "blade_chord": {
-   "value": 0.27,
-   "basis": "estimated",
-   "source": "10477 and 10478"
+  "blade_outline": {
+   "value": [[0.2, 0.0492], [0.32, 0.0615], [0.45, 0.0738], [0.58, 0.0785], [0.7, 0.0741], [0.8, 0.0667], [0.88, 0.0566], [0.95, 0.0445]],
+   "basis": "fitted",
+   "source": "blade width over propeller diameter against radius over tip radius, fitted to the edges of two blades each in 10477 and 10478; +-0.006 at 0.75 R. The edges are readable from about 0.3 to 0.96 of the radius: the shank inside and the round tip outside are estimated. Same numbers as parts/propellers/hamilton-standard-cs-134in-3b/propeller.json"
   },
   "blade_pitch_075_m": {
    "value": 3.6,
