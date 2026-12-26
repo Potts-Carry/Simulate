@@ -33,12 +33,17 @@ impl RackKit {
             Unit::Screen => self.screen(sunk, xy, size),
             Unit::Scope => self.scope(sunk, xy, size),
             Unit::Open => self.looms(sunk, xy, size),
+            Unit::Patch => self.patch(sunk, xy, size),
+            Unit::Clocks => self.clocks(sunk, xy, size),
+            Unit::Drives => self.drives(sunk, xy, size),
+            Unit::Door => self.door(sunk, xy, size),
+            Unit::Shelf => self.shelf(sunk, xy, size),
             Unit::Fitted => {}
         }
     }
 
     /// Bow handles at the two ends of a rack unit.
-    fn handles(&mut self, f: Face, [x, y]: [f32; 2], [w, h]: [f32; 2]) {
+    pub(super) fn handles(&mut self, f: Face, [x, y]: [f32; 2], [w, h]: [f32; 2]) {
         let reach = (0.32 * h).min(1.7);
         for side in [-1.0_f32, 1.0] {
             let hx = x + side * (0.5 * w - 0.55);

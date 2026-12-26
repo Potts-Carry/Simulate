@@ -189,7 +189,8 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
 /// Relief, pitch in metres and weathering of a cabin part. The weaves are those of the crew
 /// seats and deck in `cockpit_01`; the headrests' and backrests' pitches come from the spectra
 /// of the same patches there and in our picture of it, the others from the seat widths, and the
-/// smudges of handled paint and the creases, which are assumed.
+/// smudges of handled paint and the creases, which are assumed. The cabin's wall panels are
+/// pierced in square rows (`cabin_03`, `cabin_04`); their pitch is judged by eye.
 fn cabin_relief(path: &str) -> (Relief, f32, f32) {
     let ends = |names: &[&str]| names.iter().any(|name| path.ends_with(name));
     if ends(&["Headrest"]) {
@@ -200,7 +201,10 @@ fn cabin_relief(path: &str) -> (Relief, f32, f32) {
         (Relief::Fleece, 0.0090, 0.0)
     } else if ends(&["Harness", "Webbing"]) {
         (Relief::Webbing, 0.0022, 0.08)
-    } else if ends(&["OrangeCushions", "LifeVests", "Pouches", "Pouch"]) {
+    } else if ends(&["OrangeCushions"]) {
+        // Nubbly wool, its yarns about 3 mm apart (`cabin_08`).
+        (Relief::Tweed, 0.0030, 0.12)
+    } else if ends(&["LifeVests", "Pouches", "Pouch"]) {
         (Relief::Waffle, 0.0030, 0.08)
     } else if ends(&["Shell/Floor"]) {
         (Relief::Tread, 0.0095, 0.30)
@@ -210,7 +214,16 @@ fn cabin_relief(path: &str) -> (Relief, f32, f32) {
         (Relief::Handled, 0.030, 0.0)
     } else if path.starts_with("FlightDeck/") {
         (Relief::Handled, 0.045, 0.12)
+    } else if ends(&["Liner/QuiltedBlankets", "Liner/PaddedDucts", "Liner/Dado"]) {
+        // Taut vinyl: its folds are modelled, and the wrinkled relief would read as marble.
+        (Relief::Leather, 0.030, 0.06)
+    } else if ends(&["Liner/WallPanels"]) {
+        (Relief::Cellular, 0.0065, 0.05)
+    } else if ends(&["Bulkheads/ForwardLining"]) {
+        (Relief::Waffle, 0.0060, 0.08)
+    } else if path.starts_with("MissionCabin/Floor") {
+        (Relief::Plain, 0.0030, 0.42)
     } else {
-        (Relief::Handled, 0.060, 0.12)
+        (Relief::Handled, 0.060, 0.14)
     }
 }

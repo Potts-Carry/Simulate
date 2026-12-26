@@ -1,24 +1,28 @@
 //! Burnt-orange swivel seats of the mission cabin (`cabin_03`, `cabin_04`, `cabin_07`,
 //! `cabin_08`): bouclé cushions with raised side bolsters and a rolled headrest on a red-brown
 //! frame, a grey pedestal, bright deck rails, and a navy life vest strapped round the back.
+//! The rear of the backrest is scaled in `cabin_08` on a back 20 in wide.
+
+use std::f32::consts::{PI, TAU};
 
 use glam::Vec3;
 
 use crate::drawing::station_to_m;
 use crate::faceplate::Face;
 use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed, mat};
-use crate::upholstery::{Headrest, pad, tapered_pad};
+use crate::upholstery::{Headrest, Section, cushion, pad, tapered_pad};
 
 use super::lettering::letter;
 use super::liner::floor_wl;
 use super::materials::{JOINT_SHADOW, PAPER_WHITE, STAINLESS_STEEL, TRACK_ALUMINUM, inches};
 
-const SEAT_ORANGE: Wp3dMaterial = mat([0.50, 0.118, 0.024], 0.0, 0.92);
+const SEAT_ORANGE: Wp3dMaterial = mat([0.43, 0.088, 0.017], 0.0, 0.95);
 const SEAT_FRAME_RED: Wp3dMaterial = mat([0.145, 0.026, 0.018], 0.04, 0.46);
 const PEDESTAL_GREY: Wp3dMaterial = mat([0.060, 0.070, 0.076], 0.30, 0.50);
 const VEST_NAVY: Wp3dMaterial = mat([0.016, 0.024, 0.062], 0.0, 0.80);
-const WEBBING_GREY: Wp3dMaterial = mat([0.105, 0.135, 0.135], 0.0, 0.72);
+const WEBBING_GREY: Wp3dMaterial = mat([0.070, 0.086, 0.086], 0.0, 0.76);
 const POUCH_OLIVE: Wp3dMaterial = mat([0.060, 0.058, 0.032], 0.0, 0.84);
+const TAB_YELLOW: Wp3dMaterial = mat([0.72, 0.36, 0.010], 0.0, 0.60);
 const TAG_CORAL: Wp3dMaterial = mat([0.56, 0.060, 0.040], 0.0, 0.60);
 
 /// Where one seat is fixed and how it is set.
@@ -47,6 +51,7 @@ struct SeatMeshes {
     rails: MeshBuilder,
     buckles: MeshBuilder,
     labels: MeshBuilder,
+    tabs: MeshBuilder,
 }
 
 /// Axes of one seat: `at` maps `[right, forward, up]` inches from the deck under the pedestal.
@@ -116,6 +121,7 @@ pub(super) fn seat_prims(places: &[SeatPlace]) -> Vec<Wp3dMeshPrim> {
         ("Seats/DeckRails", TRACK_ALUMINUM, m.rails),
         ("Seats/Buckles", STAINLESS_STEEL, m.buckles),
         ("Seats/PouchLabels", PAPER_WHITE, m.labels),
+        ("Seats/PouchTabs", TAB_YELLOW, m.tabs),
     ]
     .into_iter()
     .filter(|(_, _, mesh)| !mesh.is_empty())
@@ -132,19 +138,21 @@ pub(super) fn seat_prims(places: &[SeatPlace]) -> Vec<Wp3dMeshPrim> {
 
 fn build_pedestal(m: &mut SeatMeshes, s: SeatFrame, place: SeatPlace) {
     let [fs, bl] = place.at;
+    // Shortened where the wall is near.
+    let reach = (62.0 - bl.abs()).min(17.0);
     // Slotted rails laid across the deck, whatever way the seat is turned (`cabin_03`).
     for side in [-1.0_f32, 1.0] {
         let c = station_to_m(fs + side * 6.7, bl, floor_wl(fs) + 0.45);
         m.rails.slab(
             c,
-            Vec3::X * inches(17.0),
+            Vec3::X * inches(reach),
             Vec3::Y * inches(1.1),
             Vec3::Z * inches(0.12),
         );
         for lip in [-0.95_f32, 0.95] {
             m.rails.slab(
                 c + (Vec3::Y * lip + Vec3::Z * 0.4) * crate::drawing::INCH_M,
-                Vec3::X * inches(17.0),
+                Vec3::X * inches(reach),
                 Vec3::Y * inches(0.14),
                 Vec3::Z * inches(0.45),
             );
@@ -188,32 +196,60 @@ fn build_pedestal(m: &mut SeatMeshes, s: SeatFrame, place: SeatPlace) {
     }
 }
 
+/// Used cushion from `ends`, `across` at each end: sat down in the middle and creased across
+/// where it bends. `sat` is how far it is pressed in, as a share of `through`.
+fn used_cushion(
+    mesh: &mut MeshBuilder,
+    ends: [Vec3; 2],
+    across: [Vec3; 2],
+    through: Vec3,
+    [sat, phase]: [f32; 2],
+) {
+    const STEPS: u32 = 20;
+    let ([start, end], [wide, narrow]) = (ends, across);
+    let sections: Vec<Section> = (0..=STEPS)
+        .map(|i| {
+            let t = i as f32 / STEPS as f32;
+            let edge = (t.min(1.0 - t) / 0.16).clamp(0.0, 1.0);
+            let round = 0.34 + 0.66 * (1.0 - (1.0 - edge) * (1.0 - edge)).max(0.0).sqrt();
+            let pressed = sat * (PI * t).sin().max(0.0);
+            let bend = (0.5 + 0.5 * (TAU * (3.3 * t + phase)).cos()).powi(5);
+            let full = round * (1.0 - pressed) - 0.07 * bend * edge;
+            Section {
+                centre: start.lerp(end, t) - through * (0.5 * pressed),
+                across: wide.lerp(narrow, t) * (0.84 + 0.16 * round - 0.012 * bend),
+                through: through * full,
+            }
+        })
+        .collect();
+    cushion(mesh, &sections);
+}
+
 fn build_cushions(m: &mut SeatMeshes, s: SeatFrame) {
-    pad(
+    used_cushion(
         &mut m.orange,
-        s.at([0.0, -8.0, 18.6]),
-        s.fwd * inches(19.6) + Vec3::Z * inches(0.5),
-        s.right * inches(9.9),
-        Vec3::Z * inches(2.8),
-        0,
+        [s.at([0.0, -8.0, 18.6]), s.at([0.0, 11.6, 18.9])],
+        [s.right * inches(9.9); 2],
+        Vec3::Z * inches(2.9),
+        [0.24, 0.15],
     );
-    // Back shell, its cushion, and the bolsters rising to shoulder height either side.
-    m.frame.casting(
-        s.on_back([0.0, 13.0, -2.2]),
-        s.right * inches(9.2),
-        s.back * inches(12.4),
-        s.chest * inches(0.4),
-        inches(0.35),
+    // Upholstered rear of the back, its cushion, and the bolsters rising to shoulder height.
+    used_cushion(
+        &mut m.orange,
+        [s.on_back([0.0, -0.4, -2.0]), s.on_back([0.0, 26.8, -2.0])],
+        [s.right * inches(10.0), s.right * inches(9.8)],
+        s.chest * inches(1.2),
+        [0.0, 0.6],
     );
-    tapered_pad(
+    used_cushion(
         &mut m.orange,
         [s.on_back([0.0, -0.6, 0.0]), s.on_back([0.0, 27.2, 0.0])],
         [s.right * inches(9.8), s.right * inches(9.0)],
         s.chest * inches(2.0),
-        0,
+        [0.16, 0.42],
     );
     for side in [-1.0_f32, 1.0] {
-        tapered_pad(
+        used_cushion(
             &mut m.orange,
             [
                 s.on_back([side * 8.7, 2.4, 1.5]),
@@ -221,7 +257,7 @@ fn build_cushions(m: &mut SeatMeshes, s: SeatFrame) {
             ],
             [s.right * inches(1.7), s.right * inches(1.9)],
             s.chest * inches(2.5),
-            0,
+            [0.10, 0.5 + 0.2 * side],
         );
     }
     Headrest {
@@ -303,7 +339,7 @@ fn build_belts(m: &mut SeatMeshes, s: SeatFrame) {
             s.on_back([x, 32.0, 2.0]),
             s.on_back([x, 32.5, 0.4]),
             s.on_back([x, 30.0, -1.4]),
-            s.on_back([x, 24.0, -2.8]),
+            s.on_back([x, 27.6, -2.0]),
         ];
         strap(&mut m.webbing, &over, s.chest, 1.5);
     }
@@ -363,33 +399,67 @@ fn build_vest(m: &mut SeatMeshes, s: SeatFrame, tag: &str) {
     letter(&mut m.ink, print, [0.0, 0.0], 1.4, tag);
 }
 
-/// Olive survival pouch hung on the back of the seat, with its instruction card.
+/// Rear of the backrest: headrest tubing, a doubled strap with its adjuster, and the olive
+/// pouch with its flap, instruction card, and yellow tab (`cabin_08`).
 fn build_back_pouch(m: &mut SeatMeshes, s: SeatFrame) {
-    let hang = |u: f32, o: f32| s.on_back([0.0, u, o]);
-    m.pouch.casting(
-        hang(16.6, -3.5),
-        s.right * inches(5.6),
-        s.back * inches(6.4),
-        s.chest * inches(0.95),
-        inches(0.6),
+    let at = |x: f32, u: f32, o: f32| s.on_back([x, u, o]);
+    let block = |mesh: &mut MeshBuilder, c: [f32; 3], half: [f32; 3], radius: f32| {
+        let [x, u, o] = c;
+        let [w, h, d] = half;
+        mesh.casting(
+            at(x, u, o),
+            s.right * inches(w),
+            s.back * inches(h),
+            s.chest * inches(d),
+            inches(radius),
+        );
+    };
+    // Tubing that carries the headrest.
+    let tube = inches(0.38);
+    let bar = [at(-5.6, 28.1, -1.9), at(5.2, 28.1, -1.9)];
+    let [left, right] = bar;
+    m.pedestal.tube(left, right, tube, tube, 10);
+    for x in [-5.6_f32, 5.2] {
+        m.pedestal
+            .tube(at(x, 28.1, -1.9), at(x, 25.0, -1.4), tube, tube, 10);
+    }
+    block(&mut m.pouch, [2.7, 19.6, -3.9], [3.9, 4.6, 0.75], 0.5);
+    block(&mut m.pouch, [2.9, 23.8, -4.7], [4.3, 2.0, 0.22], 0.18);
+    for x in [-0.4_f32, 6.0] {
+        let hung = [at(x + 0.5, 25.6, -4.6), at(x - 0.3, 28.3, -2.4)];
+        strap(&mut m.pouch, &hung, s.chest, 0.9);
+    }
+    m.tag.tube(
+        at(-0.6, 23.4, -4.9),
+        at(-0.6, 23.4, -5.02),
+        inches(0.22),
+        inches(0.22),
+        10,
     );
-    m.pouch.casting(
-        hang(21.4, -4.6),
-        s.right * inches(5.8),
-        s.back * inches(2.2),
-        s.chest * inches(0.25),
-        inches(0.2),
-    );
-    m.labels.slab(
-        hang(15.6, -4.5),
-        s.right * inches(4.1),
-        s.back * inches(1.9),
-        s.chest * inches(0.04),
-    );
-    strap(
-        &mut m.webbing,
-        &[s.on_back([-7.4, 26.8, -2.8]), s.on_back([-7.4, 1.0, -2.8])],
-        s.chest,
-        1.9,
-    );
+    let plate = |mesh: &mut MeshBuilder, c: [f32; 3], half: [f32; 2]| {
+        let [x, u, o] = c;
+        let [w, h] = half;
+        mesh.slab(
+            at(x, u, o),
+            s.right * inches(w),
+            s.back * inches(h),
+            s.chest * inches(0.02),
+        );
+    };
+    plate(&mut m.labels, [2.7, 20.3, -4.68], [3.8, 1.65]);
+    plate(&mut m.labels, [3.4, 16.9, -4.68], [2.2, 0.75]);
+    plate(&mut m.tabs, [0.1, 20.0, -4.73], [0.6, 1.55]);
+    // Pictures and print are too small to read: dark marks only.
+    for x in [1.7_f32, 3.2, 4.7] {
+        plate(&mut m.ink, [x, 20.8, -4.71], [0.42, 0.42]);
+    }
+    for u in [19.9_f32, 19.55, 19.2] {
+        plate(&mut m.ink, [3.5, u, -4.71], [2.5, 0.05]);
+    }
+    plate(&mut m.ink, [2.6, 16.8, -4.71], [0.7, 0.35]);
+    for x in [-3.5_f32, -2.3] {
+        let run = [at(x, 28.4, -2.4), at(x, 26.8, -3.3), at(x, 11.0, -3.3)];
+        strap(&mut m.webbing, &run, s.chest, 1.1);
+    }
+    block(&mut m.buckles, [-2.9, 10.6, -3.4], [1.3, 0.6, 0.16], 0.1);
 }

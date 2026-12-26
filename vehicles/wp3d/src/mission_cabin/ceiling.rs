@@ -17,7 +17,7 @@ use super::materials::{
 /// Underside of the air channel.
 const CHANNEL_WL: f32 = 202.6;
 /// Underside of fittings let into the hung ceiling.
-const FLUSH_WL: f32 = 203.9;
+const FLUSH_WL: f32 = 203.6;
 
 #[derive(Default)]
 struct Fittings {
@@ -44,8 +44,9 @@ pub(super) fn ceiling_prims() -> Vec<Wp3dMeshPrim> {
             loudspeaker(&mut f, fs + 30.0, -9.5);
         }
     }
-    seat_belt_sign(&mut f, 300.2, 0.0, 199.6);
-    seat_belt_sign(&mut f, 706.0, -14.0, 200.8);
+    seat_belt_sign(&mut f, [300.2, 0.0, 199.6], 1.0);
+    // Its end stands about 5 in inboard of the locker below it (`cabin_08`).
+    seat_belt_sign(&mut f, [706.0, -13.4, 200.8], 0.78);
     [
         ("Ceiling/AirChannel", CABINET_CREAM, f.cream),
         ("Ceiling/LouvredDiffusers", DIFFUSER_TAN, f.tan),
@@ -216,19 +217,21 @@ fn eyeball_outlet(f: &mut Fittings, fs: f32, bl: f32) {
     );
 }
 
-/// Cream-boxed `FASTEN SEAT BELT` sign facing the cabin aft of it.
-fn seat_belt_sign(f: &mut Fittings, fs: f32, bl: f32, wl: f32) {
+/// Cream-boxed `FASTEN SEAT BELT` sign facing the cabin aft of it, `size` times the 18.8-inch
+/// one over the flight deck door.
+fn seat_belt_sign(f: &mut Fittings, [fs, bl, wl]: [f32; 3], size: f32) {
+    let (wide, tall) = (9.4 * size, 2.2 * size);
     station_cuboid(
         &mut f.cream,
         [fs, fs + 3.0],
-        [bl - 9.4, bl + 9.4],
-        [wl - 2.2, wl + 2.2],
+        [bl - wide, bl + wide],
+        [wl - tall, wl + tall],
     );
     let face = Face::new(station_to_m(fs + 3.0, bl, wl), Vec3::X, Vec3::Z);
     f.dark.slab(
         face.at([0.0, 0.0]) + face.normal() * 0.0008,
-        Vec3::X * inches(8.6),
-        Vec3::Z * inches(1.45),
+        Vec3::X * inches(8.6 * size),
+        Vec3::Z * inches(1.45 * size),
         Vec3::Y * 0.0008,
     );
     let glass = Face::new(
@@ -236,5 +239,11 @@ fn seat_belt_sign(f: &mut Fittings, fs: f32, bl: f32, wl: f32) {
         Vec3::X,
         Vec3::Z,
     );
-    letter(&mut f.red, glass, [0.0, 0.0], 1.15, "FASTEN SEAT BELT");
+    letter(
+        &mut f.red,
+        glass,
+        [0.0, 0.0],
+        1.15 * size,
+        "FASTEN SEAT BELT",
+    );
 }

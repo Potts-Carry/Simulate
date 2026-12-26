@@ -7,15 +7,16 @@ use glam::Vec3;
 
 use crate::cabin_contract::AVAPS_LAUNCH_CHUTE_FS_BL_IN;
 use crate::drawing::station_to_m;
-use crate::faceplate::{Bank, Face};
+use crate::faceplate::Bank;
 use crate::mesh::{MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
 
+use super::floor_plan::AFT_RACK_FACE_FS;
 use super::liner::floor_wl;
 use super::materials::{
     BEZEL_CHARCOAL, CHUTE_CREAM, DROPSONDE_KRAFT, JOINT_SHADOW, SONDE_CAP, TRACK_ALUMINUM,
     TUBE_OLIVE, VALVE_SAFETY_RED, inches,
 };
-use super::racks::{Finish, Rack, RackKit, Unit, aft_face};
+use super::racks::{Finish, Rack, RackKit, Unit, aft_face, fore_face};
 use super::workstations::{fit_monitor, headset};
 
 /// Station of the front of the AVAPS rack, just ahead of the starboard window at FS 753.
@@ -154,6 +155,14 @@ fn sonde(c: &mut Chutes, foot: Vec3, dir: Vec3) {
     c.kraft.tube(at(1.0), at(15.2), r, r, 22);
     c.paper.tube(at(3.0), at(5.2), r * 1.006, r * 1.006, 22);
     c.paper.tube(at(15.2), at(16.4), r * 1.04, r * 0.98, 22);
+}
+
+/// The end of a sonde lying in the stowage rack; the rest of it cannot be seen.
+fn sonde_end(c: &mut Chutes, foot: Vec3, dir: Vec3) {
+    let r = inches(1.62);
+    let at = |d: f32| foot + dir * inches(d);
+    c.kraft.tube(at(11.0), at(15.2), r, r, 14);
+    c.paper.tube(at(15.2), at(16.4), r * 1.04, r * 0.98, 14);
 }
 
 /// Free-fall chute: a cast elbow with a hinged pressure lid, the long olive tube seated in it.
@@ -312,29 +321,24 @@ fn handwheel(c: &mut Chutes, centre: Vec3, axis: Vec3, radius: f32) {
     }
 }
 
-/// Low stowage rack of packed sondes, their ends facing the aisle.
+/// Stowage rack of packed sondes aft of the chutes, their ends facing the operator.
 fn build_stowage(kit: &mut RackKit, c: &mut Chutes) {
-    let fs = 853.0;
-    let face = Face::new(
-        station_to_m(fs, 36.0, floor_wl(fs) + 4.6),
-        Vec3::NEG_Y,
-        Vec3::Z,
-    );
-    let empty: &[(Unit, f32)] = &[(Unit::Fitted, 18.0)];
+    let face = fore_face(AFT_RACK_FACE_FS, 35.0);
+    let empty: &[(Unit, f32)] = &[(Unit::Fitted, 34.0)];
     kit.rack(&Rack {
         face,
-        size: [30.0, 20.0, 19.0],
+        size: [38.0, 36.0, 26.0],
         bays: &[empty, empty],
     });
-    for row in 0..4_u32 {
-        for column in 0..6_u32 {
-            // Three to a bay, either side of the middle post.
-            let bay = if column < 3 { -7.2 } else { 7.2 };
-            let x = bay + 4.1 * ((column % 3) as f32 - 1.0);
+    for row in 0..7_u32 {
+        for column in 0..8_u32 {
+            // Four to a bay, either side of the middle post.
+            let bay = if column < 4 { -9.3 } else { 9.3 };
+            let x = bay + 4.1 * ((column % 4) as f32 - 1.5);
             let packed = (row * 5 + column * 3) % 7 != 0;
             if packed {
-                let foot = face.at([x, 3.6 + 4.2 * row as f32]) - face.normal() * inches(16.0);
-                sonde(c, foot, face.normal());
+                let foot = face.at([x, 4.0 + 4.5 * row as f32]) - face.normal() * inches(16.0);
+                sonde_end(c, foot, face.normal());
             }
         }
     }

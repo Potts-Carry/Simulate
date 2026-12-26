@@ -12,7 +12,7 @@ use crate::cabin_contract::{
 };
 use crate::drawing::{bl_to_x, fs_to_y, station_to_m, wl_to_z};
 use crate::faceplate::Face;
-use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
+use crate::mesh::{Inside, MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed, mat};
 use crate::stations::{
     PORT_CABIN_WINDOWS, RESCUE_YELLOW, STARBOARD_CABIN_WINDOWS, WindowAperture,
     interpolate_fuselage,
@@ -25,6 +25,10 @@ use super::materials::{
     BEZEL_CHARCOAL, CABINET_CREAM, PAPER_WHITE, SHADE_CANVAS, TRACK_ALUMINUM, VALVE_SAFETY_RED,
     WALL_PANEL, inches, inner_wall_normal, station_cuboid, wall_half_width_in, wall_point,
 };
+use super::racks::fine_sheet;
+
+/// Woven tan lining cloth of the flight-deck bulkhead, judged by eye in `cabin_05`.
+const BULKHEAD_CLOTH: Wp3dMaterial = mat([0.37, 0.30, 0.20], 0.0, 0.88);
 
 #[derive(Default)]
 struct Surrounds {
@@ -44,6 +48,7 @@ pub(super) fn aperture_prims() -> Vec<Wp3dMeshPrim> {
     let mut red_handle = MeshBuilder::new();
     let mut placard = MeshBuilder::new();
     let mut dome = MeshBuilder::new();
+    let mut lining = MeshBuilder::new();
     for (side, windows) in [(-1.0, PORT_CABIN_WINDOWS), (1.0, STARBOARD_CABIN_WINDOWS)] {
         for w in windows
             .iter()
@@ -59,8 +64,8 @@ pub(super) fn aperture_prims() -> Vec<Wp3dMeshPrim> {
         &mut red_handle,
     );
     build_exit_handle(&mut red_handle, &mut placard);
-    build_forward_bulkhead(&mut door_panel);
-    build_aft_pressure_dome(&mut dome, &mut s.strap);
+    build_forward_bulkhead(&mut lining);
+    build_aft_pressure_dome(&mut dome, &mut s.ring);
     [
         ("Windows/RevealTunnels", WALL_PANEL, s.reveal),
         ("Windows/MouldedFrames", CABINET_CREAM, s.frame),
@@ -72,6 +77,7 @@ pub(super) fn aperture_prims() -> Vec<Wp3dMeshPrim> {
         ("EntryDoor/StowedAirstair", TRACK_ALUMINUM, stair_metal),
         ("EntryDoor/LatchHandles", VALVE_SAFETY_RED, red_handle),
         ("EntryDoor/ExitPlacard", PAPER_WHITE, placard),
+        ("Bulkheads/ForwardLining", BULKHEAD_CLOTH, lining),
         ("Bulkheads/AftPressureDome", CABINET_CREAM, dome),
     ]
     .into_iter()
@@ -336,7 +342,7 @@ fn build_door_hardware(
     );
 }
 
-/// Cream cabin-side facing of the flight-deck bulkhead, open at the doorway.
+/// Cloth-lined cabin side of the flight-deck bulkhead, open at the doorway (`cabin_05`).
 fn build_forward_bulkhead(panel: &mut MeshBuilder) {
     const DOOR_HALF_IN: f32 = 13.0;
     const DOOR_TOP_WL: f32 = 197.4;
@@ -362,25 +368,41 @@ fn build_forward_bulkhead(panel: &mut MeshBuilder) {
     station_cuboid(panel, [fs, fs + 0.3], [-14.4, 14.4], [DOOR_TOP_WL, 206.0]);
 }
 
-/// Builds the domed `FS 1117` aft pressure bulkhead with radial stiffeners and access hatch.
-fn build_aft_pressure_dome(frames: &mut MeshBuilder, bezel: &mut MeshBuilder) {
+/// Builds the domed `FS 1117` aft pressure bulkhead with radial stiffeners and access hatch. No
+/// photograph shows it: its ribs, hatch, and latch are estimates.
+fn build_aft_pressure_dome(frames: &mut MeshBuilder, latch: &mut MeshBuilder) {
     let aft_fs = AFT_PRESSURE_BULKHEAD_FS_IN;
     let st = interpolate_fuselage(aft_fs);
     let rx = (st.half_width_in - 3.4).max(20.0);
     let rz = ((st.upper_wl_in - st.lower_wl_in) * 0.5 - 3.4).max(20.0);
     let dome_c = Vec3::new(0.0, fs_to_y(aft_fs), wl_to_z(st.center_wl_in));
-    let rim: Vec<Vec3> = (0..32_usize)
-        .map(|i| {
-            let a = TAU * i as f32 / 32.0;
-            Vec3::new(
-                bl_to_x(rx * a.cos()),
-                fs_to_y(aft_fs),
-                wl_to_z(st.center_wl_in + rz * a.sin()),
-            )
+    // Dished web in rings, so that light can fall off across it.
+    let rings: Vec<Vec<u32>> = (0..=9_u32)
+        .map(|j| {
+            let r = j as f32 / 9.0;
+            (0..=48_u32)
+                .map(|i| {
+                    let (sin, cos) = (TAU * i as f32 / 48.0).sin_cos();
+                    let p = Vec3::new(
+                        bl_to_x(rx * r * cos),
+                        fs_to_y(aft_fs + 6.0 * (1.0 - r * r)),
+                        wl_to_z(st.center_wl_in + rz * r * sin),
+                    );
+                    let slope = Vec3::new(-0.18 * r * cos, 1.0, -0.18 * r * sin);
+                    frames.push_vertex(p, slope, Vec2::new(p.x, p.z))
+                })
+                .collect()
         })
         .collect();
-    let dish_apex = Vec3::new(0.0, fs_to_y(aft_fs + 6.0), wl_to_z(st.center_wl_in));
-    frames.cast_face(&rim, dish_apex, Vec3::Y);
+    for pair in rings.windows(2) {
+        let [near, far] = pair else { continue };
+        for (a, b) in near.windows(2).zip(far.windows(2)) {
+            if let (&[a0, a1], &[b0, b1]) = (a, b) {
+                let _ = frames.push_oriented([a0, b0, b1], Vec3::Y);
+                let _ = frames.push_oriented([a0, b1, a1], Vec3::Y);
+            }
+        }
+    }
     for k in 0..8_usize {
         let a = TAU * k as f32 / 8.0;
         let outer = Vec3::new(
@@ -396,11 +418,26 @@ fn build_aft_pressure_dome(frames: &mut MeshBuilder, bezel: &mut MeshBuilder) {
             6,
         );
     }
-    bezel.casting(
-        Vec3::new(0.0, fs_to_y(aft_fs - 1.2), wl_to_z(168.0)),
+    let hatch = Vec3::new(0.0, fs_to_y(aft_fs - 1.2), wl_to_z(168.0));
+    frames.casting(
+        hatch,
         Vec3::X * inches(11.0),
         Vec3::Z * inches(14.0),
         Vec3::Y * inches(1.0),
         inches(2.5),
+    );
+    let corner = hatch + Vec3::new(inches(8.5), inches(1.02), inches(-11.5));
+    let sheet = Face::new(corner, Vec3::NEG_X, Vec3::Z);
+    fine_sheet(frames, sheet, Vec3::Y, [17.0, 23.0]);
+    let pull = hatch + Vec3::new(inches(8.0), inches(1.0), 0.0);
+    latch.conduit(
+        &[
+            pull - Vec3::Z * inches(2.0),
+            pull + Vec3::new(0.0, inches(1.2), inches(-2.0)),
+            pull + Vec3::new(0.0, inches(1.2), inches(2.0)),
+            pull + Vec3::Z * inches(2.0),
+        ],
+        inches(0.25),
+        8,
     );
 }

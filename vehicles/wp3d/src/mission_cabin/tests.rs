@@ -168,8 +168,8 @@ fn all_scientific_display_screens_clear_their_backing_cabinets() {
     // (`loose_prints_lie_clear_of_the_lid_or_board_behind_them`).
     let loose = ["/laptop_chart/print", "/flight_level_log/print"];
     let expected_min_fs: &[(&str, f32)] = &[
-        ("/FlightDirector/", 318.0),
-        ("/RadarScientist/", 402.0),
+        ("/FlightDirector/", 332.0),
+        ("/RadarScientist/", 488.0),
         ("/AvapsDropsonde/", 735.0),
     ];
     for prim in prims

@@ -265,36 +265,3 @@ pub(crate) fn quilt(
         }
     }
 }
-
-/// Padded run between `ends`, `across` by `through` in half-section, pinched every `pitch_m`.
-pub(crate) fn padded_run(
-    mesh: &mut MeshBuilder,
-    ends: [Vec3; 2],
-    across: Vec3,
-    through: Vec3,
-    pitch_m: f32,
-    slack: f32,
-) {
-    let [start, end] = ends;
-    let length = start.distance(end);
-    let bays = (length / pitch_m).round().clamp(1.0, 64.0);
-    let steps = (bays as u32).saturating_mul(12);
-    let droop = through.normalize_or_zero() * slack;
-    let sections: Vec<Section> = (0..=steps)
-        .map(|i| {
-            let t = i as f32 / steps as f32;
-            let along = t * bays;
-            let swell = (std::f32::consts::PI * along.fract())
-                .sin()
-                .max(0.0)
-                .powf(0.35);
-            let crease = 0.012 * (along * 17.0).sin();
-            Section {
-                centre: start.lerp(end, t) + droop * swell,
-                across: across * (0.93 + 0.07 * swell + crease),
-                through: through * (0.86 + 0.14 * swell - crease),
-            }
-        })
-        .collect();
-    cushion(mesh, &sections);
-}

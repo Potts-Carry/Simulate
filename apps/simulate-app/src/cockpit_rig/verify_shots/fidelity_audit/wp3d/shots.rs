@@ -175,16 +175,16 @@ pub(super) const INTERIOR_SHOTS: &[Shot] = &[
     // 7. Flight director's console beside the port forward bubble.
     shot(
         "cabin_flight_director_console",
-        [-0.88, 6.25, 0.14],
+        [-0.88, 5.90, 0.14],
         [0.92, -0.35, 0.32],
         64.0,
     ),
     // 8. Radar operator's rack at eye height behind the seat.
     shot(
         "cabin_doppler_radar_console",
-        [-0.90, 4.725, 0.33],
-        [0.42, -1.16, 0.36],
-        56.0,
+        [-0.90, 2.545, 0.33],
+        [0.62, -0.85, 0.40],
+        70.0,
     ),
     // 9. Dropsonde station from the solved camera of `cabin_03`.
     shot(
@@ -206,5 +206,26 @@ pub(super) const INTERIOR_SHOTS: &[Shot] = &[
         [-0.35, -8.85, 0.10],
         [0.50, 4.20, 0.42],
         66.0,
+    ),
+    // 12. Electrical load centre along the aisle (`csl_2004_at_work_looking_forward`).
+    shot(
+        "cabin_load_centre",
+        [0.457, 4.777, 0.559],
+        [-0.813, -1.778, 0.254],
+        60.0,
+    ),
+    // 13. Forward-facing tower of science station 3 (`csl_2008_pushing_buttons`).
+    shot(
+        "cabin_science_station_3",
+        [-0.864, 1.094, 0.356],
+        [1.168, 1.651, 0.508],
+        60.0,
+    ),
+    // 14. Galley and table under the port porthole (`csl_2010_coffee_break`).
+    shot(
+        "cabin_galley",
+        [-0.914, -11.606, 0.457],
+        [0.965, 1.524, 0.508],
+        62.0,
     ),
 ];

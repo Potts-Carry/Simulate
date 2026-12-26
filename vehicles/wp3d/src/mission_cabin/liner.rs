@@ -2,7 +2,7 @@
 //! blankets hung over the ceiling and shoulders, hard panels round the windows, a ledge with a
 //! seat track along it, and a tan vinyl dado down to the deck.
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use glam::{Vec2, Vec3};
 
@@ -13,8 +13,9 @@ use crate::cabin_contract::{
 use crate::drawing::station_to_m;
 use crate::mesh::{MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
 use crate::stations::{PORT_CABIN_WINDOWS, STARBOARD_CABIN_WINDOWS, WindowAperture};
-use crate::upholstery::{Opening, QuiltSpan, Section, cushion, padded_run, quilt};
+use crate::upholstery::{Opening, QuiltSpan, Section, cushion, quilt};
 
+use super::folds::{ceiling_sag_in, dado_slack_in, duct_cover, shoulder_sag_in};
 use super::materials::{
     BLANKET_VINYL, CABINET_CREAM, DADO_TAN, JOINT_SHADOW, PANEL_SEAM, TRACK_ALUMINUM, WALL_PANEL,
     inches, inner_wall_normal, wall_half_width_in, wall_point,
@@ -25,11 +26,11 @@ pub(super) const CABIN_START_FS: f32 = COCKPIT_AFT_BULKHEAD_FS_IN + 0.6;
 /// Aft end of the cabin lining.
 pub(super) const CABIN_END_FS: f32 = AFT_PRESSURE_BULKHEAD_FS_IN - 0.5;
 /// Lining thickness inside the skin, inches.
-const WALL_IN: f32 = 3.0;
+pub(super) const WALL_IN: f32 = 3.0;
 /// Top of the sidewall ledge, estimated from `cabin_03` against the window sill (+/-3 in).
 const LEDGE_WL: f32 = 145.0;
 /// Bottom hem of the shoulder blankets, higher to starboard (`cabin_07`, `cabin_08`).
-const fn hem_wl(side: f32) -> f32 {
+pub(super) const fn hem_wl(side: f32) -> f32 {
     if side < 0.0 { 185.0 } else { 189.0 }
 }
 /// Height of the hung ceiling.
@@ -37,7 +38,7 @@ pub(super) const CEILING_WL: f32 = 205.0;
 /// Head of the port entry doorway.
 const DOOR_TOP_WL: f32 = 198.0;
 /// Half-width of the ceiling lining in its own coordinates, inches.
-const CEILING_HALF_IN: f32 = 34.0;
+pub(super) const CEILING_HALF_IN: f32 = 34.0;
 
 /// Builds the cabin lining and its padded ducts.
 pub(super) fn liner_prims() -> Vec<Wp3dMeshPrim> {
@@ -112,19 +113,6 @@ fn window_openings(windows: &[WindowAperture], clearance: f32) -> Vec<Opening> {
         .collect()
 }
 
-/// Slack of the shoulder blankets, inches inboard of the wall, at height fraction `t`: laced
-/// along the ceiling, belling out above the hem, and held back at each frame.
-fn shoulder_sag_in(fs: f32, t: f32, side: f32) -> f32 {
-    let bay = (fs - 302.0) / 57.0 + 0.23 * side;
-    let held = (PI * bay.fract().abs()).sin().max(0.0).powf(0.6);
-    let bell = (PI * t.clamp(0.0, 1.0).powf(0.62)).sin().max(0.0);
-    // Tension folds running down and away from each lacing point.
-    let swing = 0.9 * (fs * 0.057).sin();
-    let folds = ((fs * 0.46 + 4.2 * swing * t).sin() + 0.6 * (fs * 0.83 - 5.1 * t).sin()).abs();
-    let creases = 1.15 * (folds - 0.8);
-    0.5 + bell * (1.5 + 2.6 * held + creases)
-}
-
 fn hang_shoulder(mesh: &mut MeshBuilder, side: f32) {
     let spans: &[[f32; 3]] = if side < 0.0 {
         let (fore, aft) = PORT_ENTRY_DOOR_FS_IN;
@@ -171,11 +159,11 @@ fn hang_shoulder(mesh: &mut MeshBuilder, side: f32) {
 }
 
 /// Ceiling height at `(fs, bl)`: panels laced to battens every 24 inches, sagging between them.
-fn ceiling_wl(fs: f32, bl: f32) -> f32 {
-    let bay = ((fs - 300.0) / 24.0).fract().abs();
-    let slack = (4.0 * bay * (1.0 - bay)).max(0.0).powf(0.6);
+pub(super) fn ceiling_wl(fs: f32, bl: f32) -> f32 {
+    let along = (fs - 300.0) / 24.0;
+    let bay = along.floor();
     let across = (1.0 - (bl / CEILING_HALF_IN).powi(2)).max(0.0);
-    CEILING_WL + 0.6 - (0.35 + 0.65 * slack) * across
+    CEILING_WL + 0.6 - ceiling_sag_in(bay, along - bay, bl) * across
 }
 
 fn hang_ceiling(mesh: &mut MeshBuilder) {
@@ -241,9 +229,8 @@ fn hang_dado(mesh: &mut MeshBuilder, side: f32) {
             let floor = floor_wl(p.x);
             let rise = p.y / (LEDGE_WL - CABIN_FLOOR_WL_IN);
             let wl = floor + (LEDGE_WL - floor) * rise;
-            let slack = 0.9 * (PI * rise.clamp(0.0, 1.0)).sin().max(0.0);
             (
-                wall_point(p.x, wl, side, WALL_IN + 0.3 + slack),
+                wall_point(p.x, wl, side, WALL_IN + 0.3 + dado_slack_in(p.x, rise)),
                 inner_wall_normal(p.x, wl, side),
             )
         });
@@ -372,23 +359,22 @@ fn build_joints(
     }
 }
 
+/// Ducts `([from, to], [BL, WL], half-section)`, inches.
+type Duct = ([f32; 2], [f32; 2], [f32; 2]);
+/// The four covered ducts.
+pub(super) const DUCTS: [Duct; 4] = [
+    ([298.0, 428.0], [-33.0, 197.0], [8.5, 6.5]),
+    ([338.0, 982.0], [-25.5, 202.6], [4.6, 3.0]),
+    ([420.0, 668.0], [-41.5, 192.5], [4.6, 5.2]),
+    ([420.0, 640.0], [41.5, 193.5], [4.2, 4.6]),
+];
+
 /// Vinyl-covered air ducts: the square run beside the ceiling panels and the slack hoses bagged
 /// along the port shoulder (`cabin_05`, `cabin_07`).
 fn build_padded_ducts(mesh: &mut MeshBuilder) {
-    let run = |mesh: &mut MeshBuilder, [from, to]: [f32; 2], bl: f32, wl: f32, half: [f32; 2]| {
-        padded_run(
-            mesh,
-            [station_to_m(from, bl, wl), station_to_m(to, bl, wl)],
-            Vec3::X * inches(half[0]),
-            Vec3::NEG_Z * inches(half[1]),
-            inches(57.0),
-            inches(0.4),
-        );
-    };
-    run(mesh, [298.0, 340.0], -33.0, 197.0, [8.5, 6.5]);
-    run(mesh, [338.0, 982.0], -25.5, 202.6, [4.6, 3.0]);
-    run(mesh, [420.0, 668.0], -41.5, 192.5, [4.6, 5.2]);
-    run(mesh, [420.0, 640.0], 41.5, 193.5, [4.2, 4.6]);
+    for (span, at, half) in DUCTS {
+        duct_cover(mesh, span, at, half);
+    }
     // Elbow bringing the forward duct down through the shoulder lining.
     let sections: Vec<Section> = (0..=10_u32)
         .map(|i| {

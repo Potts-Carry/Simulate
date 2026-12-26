@@ -224,8 +224,46 @@ fn warm_wp3d_harness(h: &mut VerifyHarness) -> Result<(), AppSimError> {
     Ok(())
 }
 
+/// Draws the clay, livery, and macro sets, in flight and parked.
+fn render_exterior_sets(
+    h: &mut VerifyHarness,
+    n43rf: &Arc<UsdAircraftAsset>,
+    dir: &Path,
+) -> Result<(), AppSimError> {
+    let clay = Arc::new(UsdAircraftAsset::wp3d_clay()?);
+    let n42rf = Arc::new(UsdAircraftAsset::wp3d_livery("n42rf")?);
+
+    // 1. Airborne: neutral clay, 3-lighting PBR for n43rf & n42rf, and airborne macros.
+    install_asset(h, Arc::clone(&clay))?;
+    render_set(h, "clay", MIDDAY_SUN, CLAY_AIRBORNE_SHOTS, 0.25, dir)?;
+
+    for (folder, asset) in [("n43rf", Arc::clone(n43rf)), ("n42rf", Arc::clone(&n42rf))] {
+        install_asset(h, asset)?;
+        for &regime in LIGHT_REGIMES {
+            let sub = format!("{folder}/{}", regime.name);
+            render_set(h, &sub, regime, PBR_AIRBORNE_SHOTS, 0.25, dir)?;
+        }
+    }
+    render_set(h, "macros", MIDDAY_SUN, MACRO_N42RF_SHOTS, 0.05, dir)?;
+    install_asset(h, Arc::clone(n43rf))?;
+    render_set(h, "macros", MIDDAY_SUN, MACRO_AIRBORNE_SHOTS, 0.05, dir)?;
+
+    // 2. Parked on gear (flaps extended for Fowler flap & gear bay macros + 3-light parked).
+    prepare_parked(h, 0.75)?;
+    install_asset(h, Arc::clone(n43rf))?;
+    render_set(h, "macros", MIDDAY_SUN, MACRO_PARKED_SHOTS, 0.05, dir)?;
+    for (folder, asset) in [("n43rf", Arc::clone(n43rf)), ("n42rf", Arc::clone(&n42rf))] {
+        install_asset(h, asset)?;
+        for &regime in LIGHT_REGIMES {
+            let sub = format!("{folder}/{}", regime.name);
+            render_set(h, &sub, regime, PBR_PARKED_SHOTS, 0.20, dir)?;
+        }
+    }
+    Ok(())
+}
+
 #[test]
-#[ignore = "writes WP-3D clay, 3-light PBR, 10 exterior macro, and 10 interior audit PNGs into $SIMULATE_VERIFY_OUT"]
+#[ignore = "writes WP-3D clay, 3-light PBR, exterior macro, and interior audit PNGs into $SIMULATE_VERIFY_OUT"]
 fn render_wp3d_fidelity_audit_shots() -> Result<(), AppSimError> {
     let Some(dir) = out_dir()? else {
         return Ok(());
@@ -235,45 +273,15 @@ fn render_wp3d_fidelity_audit_shots() -> Result<(), AppSimError> {
     })?;
     warm_wp3d_harness(&mut h)?;
 
-    let clay = Arc::new(UsdAircraftAsset::wp3d_clay()?);
     let n43rf = UsdAircraftAsset::wp3d_shared()?;
-    let n42rf = Arc::new(UsdAircraftAsset::wp3d_livery("n42rf")?);
-
-    // 1. Airborne: neutral clay, 3-lighting PBR for n43rf & n42rf, and airborne macros.
-    install_asset(&mut h, Arc::clone(&clay))?;
-    render_set(&mut h, "clay", MIDDAY_SUN, CLAY_AIRBORNE_SHOTS, 0.25, &dir)?;
-
-    for (folder, asset) in [("n43rf", Arc::clone(&n43rf)), ("n42rf", Arc::clone(&n42rf))] {
-        install_asset(&mut h, asset)?;
-        for &regime in LIGHT_REGIMES {
-            let sub = format!("{folder}/{}", regime.name);
-            render_set(&mut h, &sub, regime, PBR_AIRBORNE_SHOTS, 0.25, &dir)?;
-        }
-    }
-    render_set(&mut h, "macros", MIDDAY_SUN, MACRO_N42RF_SHOTS, 0.05, &dir)?;
-    install_asset(&mut h, Arc::clone(&n43rf))?;
-    render_set(
-        &mut h,
-        "macros",
-        MIDDAY_SUN,
-        MACRO_AIRBORNE_SHOTS,
-        0.05,
-        &dir,
-    )?;
-
-    // 2. Parked on gear (flaps extended for Fowler flap & gear bay macros + 3-light parked).
-    prepare_parked(&mut h, 0.75)?;
-    install_asset(&mut h, Arc::clone(&n43rf))?;
-    render_set(&mut h, "macros", MIDDAY_SUN, MACRO_PARKED_SHOTS, 0.05, &dir)?;
-    for (folder, asset) in [("n43rf", Arc::clone(&n43rf)), ("n42rf", Arc::clone(&n42rf))] {
-        install_asset(&mut h, asset)?;
-        for &regime in LIGHT_REGIMES {
-            let sub = format!("{folder}/{}", regime.name);
-            render_set(&mut h, &sub, regime, PBR_PARKED_SHOTS, 0.20, &dir)?;
-        }
+    // The clay and N42RF models take long to load, and the interior set draws neither.
+    if std::env::var("SIMULATE_AUDIT_SET").is_ok_and(|only| only.starts_with("interior")) {
+        prepare_parked(&mut h, 0.75)?;
+    } else {
+        render_exterior_sets(&mut h, &n43rf, &dir)?;
     }
 
-    // 3. 10 interior audit shots (SlotCameraRole::CockpitInterior, engines running, live dials).
+    // 3. Interior audit shots (SlotCameraRole::CockpitInterior, engines running, live dials).
     install_asset(&mut h, n43rf)?;
     h.rig
         .supervisor_mut()

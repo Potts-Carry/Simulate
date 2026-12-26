@@ -378,13 +378,13 @@ impl PanelKit {
     /// Square push key with a legend on its cap.
     fn key(&mut self, f: Face, xy: [f32; 2]) {
         let n = f.normal();
-        self.black.casting(
-            f.on_plate(xy) + n * 0.0016,
-            f.right * (0.21 * INCH_M),
-            f.up * (0.19 * INCH_M),
-            n * 0.0016,
-            0.0016,
-        );
+        let cap = f.on_plate(xy) + n * 0.0016;
+        let (across, up) = (f.right * (0.21 * INCH_M), f.up * (0.19 * INCH_M));
+        if self.coarse {
+            self.black.slab(cap, across, up, n * 0.0016);
+        } else {
+            self.black.casting(cap, across, up, n * 0.0016, 0.0016);
+        }
         let c = f.on_plate(xy) + n * 0.0034;
         let (u, v) = (f.right * 0.0022, f.up * 0.0012);
         self.white

@@ -21,7 +21,11 @@ pub(crate) const DADO_TAN: Wp3dMaterial = mat([0.33, 0.28, 0.21], 0.0, 0.66);
 /// Cream enamel of the racks, lockers, ledge, and air channel.
 pub(crate) const CABINET_CREAM: Wp3dMaterial = mat([0.57, 0.52, 0.40], 0.02, 0.42);
 /// Worn brown non-skid deck.
-pub(crate) const DECK_BROWN: Wp3dMaterial = mat([0.158, 0.120, 0.082], 0.02, 0.72);
+pub(crate) const DECK_BROWN: Wp3dMaterial = mat([0.128, 0.107, 0.082], 0.02, 0.72);
+/// Deck plates walked pale along the aisle (`cabin_07`).
+pub(crate) const DECK_WORN: Wp3dMaterial = mat([0.150, 0.128, 0.100], 0.02, 0.66);
+/// Deck plates dark with ground-in dirt.
+pub(crate) const DECK_DIRTY: Wp3dMaterial = mat([0.110, 0.092, 0.071], 0.02, 0.78);
 /// Butt joints between the painted wall panels.
 pub(crate) const PANEL_SEAM: Wp3dMaterial = mat([0.215, 0.190, 0.145], 0.0, 0.85);
 /// Shadowed joints, slots, and panel gaps.
@@ -40,8 +44,9 @@ pub(crate) const FACEPLATE_GREY: Wp3dMaterial = mat([0.40, 0.40, 0.37], 0.25, 0.
 pub(crate) const STAINLESS_STEEL: Wp3dMaterial = mat([0.60, 0.61, 0.62], 0.90, 0.26);
 /// Canvas of the rolled window shades.
 pub(crate) const SHADE_CANVAS: Wp3dMaterial = mat([0.50, 0.45, 0.35], 0.0, 0.86);
-/// Diffuser of the recessed cabin lights.
-pub(crate) const CABIN_FLUORESCENT: Wp3dMaterial = glowing([0.80, 0.74, 0.60], [0.92, 0.80, 0.58]);
+/// Diffuser of the recessed cabin lights. In `cabin_03`, `cabin_07`, and `cabin_08` daylight
+/// from the windows outshines them; their strength is judged by eye.
+pub(crate) const CABIN_FLUORESCENT: Wp3dMaterial = glowing([0.80, 0.74, 0.60], [0.50, 0.44, 0.32]);
 /// Dim red lettering of the `FASTEN SEAT BELT` signs.
 pub(crate) const SIGN_RED: Wp3dMaterial = glowing([0.30, 0.030, 0.015], [0.34, 0.030, 0.012]);
 /// Grey plastic of office printers and laptops lashed to the rack tops.

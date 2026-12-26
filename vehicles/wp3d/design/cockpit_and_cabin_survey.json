@@ -521,45 +521,92 @@
       {
         "id": "flight_director_station",
         "side": "port",
-        "rack_face_fs_in": 318.0,
+        "rack_face_fs_in": 332.0,
         "seat_fs_bl_in": [
-          350.0,
-          -36.0
+          353.0,
+          -39.0
         ],
         "adjacent_window": "PortFwdBubble (FS 343.5)",
-        "equipment": "Double rack with two displays, desk, laptop and headset (cabin_01)"
+        "equipment": "Double rack with two displays, carpeted top with telephone box, desk, laptop and headset (cabin_01)",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations"
       },
       {
-        "id": "radar_station",
-        "side": "port",
-        "rack_face_fs_in": 402.0,
+        "id": "navigator_station",
+        "side": "starboard",
+        "rack_face_fs_in": 332.0,
         "seat_fs_bl_in": [
-          434.0,
-          -36.0
+          352.0,
+          42.0
         ],
-        "equipment": "Double rack with LF and tail Doppler displays, desk and printer",
-        "provenance": "inferred"
+        "adjacent_window": "StbdFwdBubble (FS 343.5)",
+        "equipment": "Rack with keyboard tray, lamp and binders",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations; equipment partly estimated"
+      },
+      {
+        "id": "electronics_lockers",
+        "side": "port",
+        "fs_range_in": [
+          381.0,
+          431.0
+        ],
+        "equipment": "Low lockers with receivers and patch panels, computer chassis on top",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations; height estimated"
       },
       {
         "id": "electrical_load_centre",
         "side": "starboard",
         "fs_range_in": [
-          374.0,
-          456.0
+          376.5,
+          438.5
         ],
-        "equipment": "Tall cabinet row with breaker and distribution panels (cabin_05)",
-        "provenance": "inferred position"
+        "equipment": "Three riveted cabinets with two rows of breakers, charts and vents (cabin_05, csl_2004, csl_2008)",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations"
+      },
+      {
+        "id": "radar_station",
+        "side": "port",
+        "rack_face_fs_in": 488.0,
+        "seat_fs_bl_in": [
+          509.0,
+          -38.0
+        ],
+        "equipment": "Double rack with LF and tail Doppler displays",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations"
       },
       {
         "id": "science_racks",
         "side": "port_and_starboard",
         "rack_face_fs_in": [
-          478.0,
-          548.0,
-          604.0
+          469.0,
+          551.5,
+          635.5
         ],
-        "equipment": "Double racks with receivers, scopes and keyboards (cabin_07, cabin_08)",
-        "provenance": "inferred positions"
+        "seat_fs_bl_in": [
+          [
+            578.0,
+            -24.6
+          ],
+          [
+            579.0,
+            -48.6
+          ],
+          [
+            658.0,
+            -38.0
+          ]
+        ],
+        "equipment": "Starboard rack C3X, port station 3 with a forward-facing tower at FS 530.5, port station 4 (cabin_07, cabin_08, csl_2008)",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations. Station 3 ends 8.5 in short of the plan to clear the window at FS 559.5"
+      },
+      {
+        "id": "overwing_unit",
+        "side": "starboard",
+        "fs_range_in": [
+          521.0,
+          613.0
+        ],
+        "equipment": "Long low unit over the wing box",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations; height estimated"
       },
       {
         "id": "avaps_dropsonde_station",
@@ -614,10 +661,10 @@
           860.0,
           1117.0
         ],
-        "equipment": "Observer seat at the aft bubble, bench, stowage, galley and lavatory ahead of the pressure bulkhead",
-        "provenance": "inferred: no photograph shows this part of the cabin"
+        "equipment": "Starboard locker, table and seat; port dinette under the porthole at FS 1018, galley at FS 1030 to 1057, end lockers; starboard lavatory from FS 1008",
+        "provenance": "scaled: NOAA floor plan of N42RF, SENEX 2013 (layout_senex_2013_n42rf), RMS 2.1 in on five stations. Galley furniture from csl_2010_coffee_break; the starboard seat, the lavatory door and the aft pressure bulkhead with its ribs and hatch are in no photograph found so far and are estimates"
       }
     ]
   },
-  "method": "Flight deck: cockpit_01, cockpit_04 and cockpit_05 were read by casting picked pixels onto the panel, pedestal and overhead planes from cameras solved on known features; windshield corners come from ext_01, ext_08 and ext_09. Mission cabin: cabin_03 was solved against the starboard window at FS 753 and the AVAPS rack; other cabin photographs were compared by eye. Uncertainty is 2 in for the instrument board, 4 in for the windshield and 6 in for cabin furniture unless stated."
+  "method": "Flight deck: cockpit_01, cockpit_04 and cockpit_05 were read by casting picked pixels onto the panel, pedestal and overhead planes from cameras solved on known features; windshield corners come from ext_01, ext_08 and ext_09. Mission cabin: cabin_03 was solved against the starboard window at FS 753 and the AVAPS rack; stations of the other racks, lockers and seats are scaled from NOAA's SENEX 2013 floor plan; the remaining cabin photographs were compared by eye. Uncertainty is 2 in for the instrument board, 4 in for the windshield and 6 in for cabin furniture unless stated."
 }

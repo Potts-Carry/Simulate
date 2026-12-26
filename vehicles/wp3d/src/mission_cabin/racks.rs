@@ -2,7 +2,9 @@
 //! `cabin_08`): enamelled cabinets on coiled-wire shock mounts, their bays filled with grey and
 //! black faceplates, keyboard drawers, and open wiring bays.
 
+mod bays;
 mod office;
+mod sides;
 mod units;
 
 use std::f32::consts::TAU;
@@ -54,6 +56,16 @@ pub(super) enum Unit {
     Scope,
     /// Open bay with cable looms.
     Open,
+    /// Patch panel with looped leads.
+    Patch,
+    /// Time displays over a row of knobs.
+    Clocks,
+    /// Light grey computer chassis with drive slots.
+    Drives,
+    /// Cream storage door.
+    Door,
+    /// Open shelf with a lashed instrument.
+    Shelf,
     /// Space left for a display fitted by the workstation.
     Fitted,
 }
@@ -73,6 +85,15 @@ pub(super) fn aft_face(fs: f32, bl: f32) -> Face {
     Face::new(
         station_to_m(fs, bl, floor_wl(fs) + MOUNT_IN),
         Vec3::X,
+        Vec3::Z,
+    )
+}
+
+/// Face of a rack at `fs`, looking forward up the cabin, centred at `bl`.
+pub(super) fn fore_face(fs: f32, bl: f32) -> Face {
+    Face::new(
+        station_to_m(fs, bl, floor_wl(fs) + MOUNT_IN),
+        Vec3::NEG_X,
         Vec3::Z,
     )
 }
@@ -196,53 +217,84 @@ impl RackKit {
         );
     }
 
-    /// Builds `rack` and everything in its bays.
+    /// [`Self::block`] with its front meshed finely, for doors too broad to be lit from their
+    /// corners alone.
+    pub(super) fn leaf(
+        mesh: &mut MeshBuilder,
+        f: Face,
+        [x, y]: [f32; 2],
+        size: [f32; 3],
+        proud: f32,
+        radius: f32,
+    ) {
+        Self::block(mesh, f, [x, y], size, proud, radius);
+        let [w, h, _] = size;
+        let (w, h) = (w - 2.0 * radius, h - 2.0 * radius);
+        let corner = f.at([x - 0.5 * w, y - 0.5 * h]) + f.normal() * inches(proud + 0.015);
+        let sheet = Face::new(corner, f.right_axis(), f.up_axis());
+        fine_sheet(mesh, sheet, f.normal(), [w, h]);
+    }
+
+    /// Flat mark of `[w, h]` inches at `[x, y]` on `f`, `proud` inches out: a slot, a gap, or a
+    /// printed line.
+    pub(super) fn mark(
+        mesh: &mut MeshBuilder,
+        f: Face,
+        [x, y]: [f32; 2],
+        [w, h]: [f32; 2],
+        proud: f32,
+    ) {
+        let (hw, hh) = (0.5 * w, 0.5 * h);
+        let corners = [
+            [x - hw, y - hh],
+            [x + hw, y - hh],
+            [x + hw, y + hh],
+            [x - hw, y + hh],
+        ]
+        .map(|p| f.at(p) + f.normal() * inches(proud));
+        mesh.polygon(&corners, f.normal());
+    }
+
+    /// Builds `rack`, everything in its bays, and its louvred back.
     pub(super) fn rack(&mut self, rack: &Rack<'_>) {
+        self.cabinet(rack);
+        self.rear(rack.face, rack.size, rack.bays.len());
+    }
+
+    /// Builds `rack` with a plain back, for cabinets fitted out on both sides.
+    pub(super) fn cabinet(&mut self, rack: &Rack<'_>) {
         let (f, [w, h, d]) = (rack.face, rack.size);
         // Carcass set back behind the frame, so the bays read as recesses.
-        Self::block(
-            &mut self.cream,
-            f,
-            [0.0, 0.5 * h],
-            [w, h, d - 1.6],
-            -1.6,
-            0.35,
-        );
-        Self::block(
-            &mut self.shadow,
-            f,
-            [0.0, 0.5 * h],
-            [w - 2.0 * FRAME_IN, h - 2.0 * FRAME_IN, 0.4],
-            -1.35,
-            0.05,
-        );
-        let count = rack.bays.len().max(1) as f32;
+        let middle = [0.0, 0.5 * h];
+        Self::block(&mut self.cream, f, middle, [w, h, d - 1.6], -1.6, 0.35);
+        self.front(f, [w, h], rack.bays);
+        self.mounts(f, [w, d]);
+        self.clad(f, [w, h, d]);
+    }
+
+    /// Frame, drilled rails, and filled bays of one side of a cabinet `[w, h]` inches.
+    pub(super) fn front(&mut self, f: Face, [w, h]: [f32; 2], bays: &[&[(Unit, f32)]]) {
+        let recess = [w - 2.0 * FRAME_IN, h - 2.0 * FRAME_IN, 0.4];
+        Self::block(&mut self.shadow, f, [0.0, 0.5 * h], recess, -1.35, 0.05);
+        let count = bays.len().max(1) as f32;
         let bay_w = (w - FRAME_IN) / count - FRAME_IN;
-        for i in 0..=rack.bays.len() {
+        for i in 0..=bays.len() {
             let x = -0.5 * w + 0.5 * FRAME_IN + i as f32 * (bay_w + FRAME_IN);
-            Self::block(
-                &mut self.cream,
-                f,
-                [x, 0.5 * h],
-                [FRAME_IN, h, 1.7],
-                0.0,
-                0.12,
-            );
+            let post = [FRAME_IN, h, 1.7];
+            Self::block(&mut self.cream, f, [x, 0.5 * h], post, 0.0, 0.12);
         }
         for y in [0.5 * FRAME_IN, h - 0.5 * FRAME_IN] {
             Self::block(&mut self.cream, f, [0.0, y], [w, FRAME_IN, 1.7], 0.0, 0.12);
         }
-        for (i, bay) in rack.bays.iter().enumerate() {
+        for (i, bay) in bays.iter().enumerate() {
             let x = -0.5 * w + FRAME_IN + 0.5 * bay_w + i as f32 * (bay_w + FRAME_IN);
+            self.drilled_rails(f, x, bay_w, [FRAME_IN, h - FRAME_IN]);
             let mut top = h - FRAME_IN - 0.15;
             for &(unit, tall) in *bay {
                 self.unit(f, [x, top - 0.5 * tall], [bay_w - 0.2, tall - 0.12], unit);
                 top -= tall;
             }
         }
-        self.mounts(f, [w, d]);
-        self.clad(f, [w, h, d]);
-        self.rear(f, [w, h, d], rack.bays.len());
     }
 
     /// Screwed-on side and top sheets, meshed finely enough to carry contact shading.
@@ -256,17 +308,27 @@ impl RackKit {
         let foot = f.at([0.0, 0.0]);
         let deep = [d - 1.8, h];
         let set = -n * inches(1.8);
-        for (face, out, [across, tall]) in [
+        let seed = (foot.y.abs() * 31.0) as u32;
+        // Front edge of each side sheet; the top has none.
+        let fronts = [Some(d - 1.8), Some(0.0), None];
+        for ((face, out, [across, tall]), front) in [
             sheet(-r, foot - half + back, n, u, deep),
             sheet(r, foot + half + set, -n, u, deep),
             sheet(u, foot - half + u * inches(h) + set, r, -n, [w, d - 1.8]),
-        ] {
+        ]
+        .into_iter()
+        .zip(fronts)
+        {
             fine_sheet(&mut self.cream, face, out, [across, tall]);
             for i in 0..4_u32 {
                 for y in [1.4, 0.5 * tall, tall - 1.4] {
                     let x = 1.2 + (across - 2.4) * i as f32 / 3.0;
                     self.metal.screw(face.at([x, y]), out, 0.0032, 0.0);
                 }
+            }
+            if let Some(front) = front {
+                let turn = u32::from(front < 1.0);
+                self.dress_side(face, [across, tall], front, seed.wrapping_add(turn));
             }
         }
     }

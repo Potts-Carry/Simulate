@@ -1,4 +1,7 @@
-//! Laptops and printers strapped to the rack tops (`cabin_03`, `cabin_07`).
+//! Laptops, printers, instruments, binders, and papers on the rack tops (`cabin_03`, `cabin_07`,
+//! `csl_2004_at_work_looking_forward`).
+
+use glam::Vec3;
 
 use crate::faceplate::{Bank, Face};
 use crate::mission_cabin::materials::inches;
@@ -76,5 +79,71 @@ impl RackKit {
             at.up_axis() - at.normal() * 0.4,
         );
         self.black.bank(panel, [0.0, 0.0], [9.0, 1.7], Bank::Keys);
+    }
+
+    /// Instrument `[width, height, depth]` lashed to a rack top at `[x, y]` on `f`.
+    pub(in crate::mission_cabin) fn chassis_on_top(
+        &mut self,
+        f: Face,
+        [x, y]: [f32; 2],
+        [w, h, d]: [f32; 3],
+    ) {
+        let mid = [x, y + 0.3 + 0.5 * h];
+        Self::block(&mut self.office, f, mid, [w, h, d], -0.8, 0.3);
+        let front = Face::new(
+            f.at([0.0, 0.0]) - f.normal() * inches(0.8),
+            f.right_axis(),
+            f.up_axis(),
+        );
+        self.grey
+            .bank(front, mid, [w - 0.5, h - 0.4], Bank::Selectors);
+        for side in [-0.36_f32, 0.36] {
+            let strap = [x + side * w, y + 0.32 + 0.5 * h];
+            let size = [1.0, h + 0.14, d + 0.2];
+            Self::block(&mut self.bezel, f, strap, size, -0.72, 0.05);
+        }
+    }
+
+    /// Row of ring binders standing on a rack top from `[x, y]` to the right, `back` inches
+    /// behind the front, each `thick` inches across.
+    pub(in crate::mission_cabin) fn binders(
+        &mut self,
+        f: Face,
+        [x, y]: [f32; 2],
+        back: f32,
+        thick: &[f32],
+    ) {
+        let mut left = x;
+        for (k, &t) in thick.iter().enumerate() {
+            let tall = 11.4 - 0.5 * (k % 3) as f32;
+            let mid = [left + 0.5 * t, y + 0.3 + 0.5 * tall];
+            let mesh = match k % 4 {
+                0 => &mut self.paper,
+                1 => &mut self.bezel,
+                2 => &mut self.office,
+                _ => &mut self.yellow,
+            };
+            Self::block(mesh, f, mid, [t - 0.08, tall, 9.6], -back, 0.12);
+            let label = [mid[0], mid[1] + 1.6];
+            let size = [0.7 * t, 3.4, 0.05];
+            Self::block(&mut self.paper, f, label, size, 0.03 - back, 0.02);
+            left += t;
+        }
+    }
+
+    /// Loose sheets of paper lying flat at `at`, one at each turn in `degrees`.
+    pub(in crate::mission_cabin) fn sheets(&mut self, at: Vec3, degrees: &[f32]) {
+        for (k, deg) in degrees.iter().enumerate() {
+            let (s, c) = deg.to_radians().sin_cos();
+            let (across, along) = (Vec3::new(c, s, 0.0), Vec3::new(-s, c, 0.0));
+            let k = k as f32;
+            let shift = across * inches(1.7 * k) - along * inches(0.9 * k);
+            self.paper.slab(
+                at + shift + Vec3::Z * inches(0.05 + 0.03 * k),
+                across * inches(4.2),
+                along * inches(5.4),
+                Vec3::Z * inches(0.012),
+            );
+        }
     }
 }
