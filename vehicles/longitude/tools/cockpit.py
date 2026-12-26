@@ -1,8 +1,8 @@
 """The flight deck: panel, screens, pedestal, consoles, controls, seats and lining.
 
-Layout from the labelled flight-deck photograph in the Business & Commercial Aviation pilot
-report: three landscape displays, four portrait touch controllers, a standby display between the
-guidance panel and the centre display, and a display controller at each end of the glareshield.
+Layout from published photographs of the flight deck: three landscape displays, four portrait
+touch controllers, a square standby display between the guidance panel and the centre display,
+and a display controller above each pilot's display.
 Positions are ESTIMATES placed from the eye point and the windscreen; no source dimensions them.
 """
 import math
@@ -19,21 +19,21 @@ SCREENS = [
     ("pfd_left", (-0.52, 2.670, 0.075), 0.3024, 0.189, 8, 0),
     ("mfd_center", (0.0, 2.674, 0.025), 0.3024, 0.189, 8, 0),
     ("pfd_right", (0.52, 2.670, 0.075), 0.3024, 0.189, 8, 0),
-    ("standby", (0.0, 2.656, 0.176), 0.110, 0.072, 8, 0),
-    ("controller_pedestal_left", (-0.075, 2.83, -0.235), 0.090, 0.150, 52, 0),
-    ("controller_pedestal_right", (0.075, 2.83, -0.235), 0.090, 0.150, 52, 0),
-    ("controller_outboard_left", (-0.80, 2.86, -0.150), 0.090, 0.150, 55, 0),
-    ("controller_outboard_right", (0.80, 2.86, -0.150), 0.090, 0.150, 55, 0),
-    ("guidance_panel", (0.0, 2.722, 0.300), 0.420, 0.045, 4, 0),
-    ("pfd_controller_left", (-0.52, 2.722, 0.300), 0.150, 0.042, 4, 0),
-    ("pfd_controller_right", (0.52, 2.722, 0.300), 0.150, 0.042, 4, 0),
+    ("standby", (0.0, 2.656, 0.178), 0.065, 0.065, 8, 0),
+    ("controller_pedestal_left", (-0.075, 2.83, -0.235), 0.099, 0.132, 52, 0),
+    ("controller_pedestal_right", (0.075, 2.83, -0.235), 0.099, 0.132, 52, 0),
+    ("controller_outboard_left", (-0.80, 2.86, -0.150), 0.099, 0.132, 55, 0),
+    ("controller_outboard_right", (0.80, 2.86, -0.150), 0.099, 0.132, 55, 0),
+    ("guidance_panel", (0.0, 2.722, 0.292), 0.420, 0.072, 4, 0),
+    ("pfd_controller_left", (-0.52, 2.655, 0.212), 0.150, 0.051, 8, 0),
+    ("pfd_controller_right", (0.52, 2.655, 0.212), 0.150, 0.051, 8, 0),
 ]
 
 # Pixels of each picture by the size of its screen. Any size works; keep the screen's shape,
 # or the picture stretches.
 PIXELS = {
-    (0.3024, 0.189): (1152, 720), (0.110, 0.072): (1100, 720), (0.090, 0.150): (432, 720),
-    (0.420, 0.045): (1400, 150), (0.150, 0.042): (1000, 280),
+    (0.3024, 0.189): (1152, 720), (0.065, 0.065): (720, 720), (0.099, 0.132): (540, 720),
+    (0.420, 0.072): (1400, 240), (0.150, 0.051): (1000, 340),
 }
 
 
@@ -108,18 +108,13 @@ def displays():
         out.append(face)
         x, s, z = centre
         t = math.radians(tilt)
-        m, d = 0.012, 0.030
+        m, d = 0.006 if name.startswith("pfd_controller") else 0.012, 0.030
         ring = [(a * (w / 2 + e), b * (h / 2 + e), f) for e, f in ((0, 0), (m, 0), (m, d)) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
         pt = [at(x + a, s - math.sin(t) * b - math.cos(t) * f, z + math.cos(t) * b - math.sin(t) * f) for a, b, f in ring]
         for k in (0, 4):
             for i in range(4):
                 j = (i + 1) % 4
                 bezel.poly([pt[k + i], pt[k + 4 + i], pt[k + 4 + j], pt[k + j]])
-        if name.startswith("controller"):
-            for i in (-1, 0, 1):
-                b = -h / 2 - 0.030
-                base = (x + i * 0.030, s - math.sin(t) * b, z + math.cos(t) * b)
-                tube(bezel, at(*base), at(base[0], base[1] + math.cos(t) * 0.016, base[2] + math.sin(t) * 0.016), 0.009)
     return out + [bezel]
 
 

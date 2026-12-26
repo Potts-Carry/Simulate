@@ -276,5 +276,5 @@ def orient(p):
 def build():
     P=fuselage()+fairing()+tail()+gear()
     for s in(1,-1): P+=wing(s)+nacelle(s)
-    import cockpit
-    return [orient(p) for p in P+cockpit.build()+details() if p.t]
+    import cockpit,controls
+    return [orient(p) for p in P+cockpit.build()+controls.parts()+details() if p.t]
