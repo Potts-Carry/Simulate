@@ -48,6 +48,7 @@ Flight keys act while held:
 | `W` / `S` | Throttle up / down |
 | `B` | Wheel brakes |
 | `E` | Starter |
+| `Delete` | Push to talk, with avionics that have a radio to talk on |
 
 Cockpit keys act once per press:
 

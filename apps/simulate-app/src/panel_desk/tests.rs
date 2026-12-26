@@ -10,10 +10,14 @@ use std::rc::Rc;
 use sim_avionics_bay::{InstalledAvionics, RoutePoint};
 use sim_core::ControlInputs;
 use sim_flight_chain::ServoShares;
+use sim_input::{InputMapper, ProfileLibrary};
 use sim_maplibre::{GoogleTilesConfig, SecretString};
+use winit::keyboard::KeyCode;
 
 use super::*;
 use crate::bench::Bench;
+use crate::controls::KeyBindings;
+use crate::keyboard::Keyboard;
 use crate::map_rig::ScenerySource;
 use crate::tests::two_axis::panel::{TwoAxisPanel, Watch};
 use crate::tests::two_axis::{Shelf, State, TwoAxis, TwoAxisMaker};
@@ -369,4 +373,26 @@ fn a_set_that_a_rewind_brings_back_has_its_old_number() {
     bench.wear("n642sp").unwrap();
     bench.fly(0.5, FRAME_S, CRUISE).unwrap();
     assert!(seen.panel.borrow().unit > first);
+}
+
+#[test]
+fn the_talk_key_is_held_until_it_is_let_go_or_the_menu_opens() {
+    let (mut bench, _) = bench();
+    bench.fly(0.1, FRAME_S, CRUISE).unwrap();
+    let keys = KeyBindings::default();
+    let mut mapper = InputMapper::new(ProfileLibrary::default());
+    let mut keyboard = Keyboard::default();
+    for pressed in [true, true, false, true] {
+        let flight = &mut bench.flight;
+        let code = KeyCode::Delete;
+        assert!(keyboard.handle_code(code, pressed, &keys, &mut mapper, flight));
+        assert_eq!(state(&bench).talking, pressed);
+    }
+    keyboard.release_all(&mut mapper, &mut bench.flight);
+    assert!(!state(&bench).talking);
+
+    // An aircraft with dials has nothing to talk on, and nothing happens.
+    bench.wear("n172sp").unwrap();
+    bench.fly(0.1, FRAME_S, CRUISE).unwrap();
+    assert!(keyboard.handle_code(KeyCode::Delete, true, &keys, &mut mapper, &mut bench.flight));
 }

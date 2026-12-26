@@ -159,6 +159,13 @@ impl Flight {
         Some(self.bay.fitted.as_mut()?.avionics.as_mut())
     }
 
+    /// Holds the push-to-talk key of the avionics installed, if there are any, or lets go of it.
+    pub(crate) fn hold_talk_key(&mut self, held: bool) {
+        if let Some(avionics) = self.avionics_mut() {
+            avionics.hold_talk_key(held);
+        }
+    }
+
     /// Requests engagement or collects the answer to a startup request once available.
     pub(crate) fn panel_autopilot(&mut self, request: bool) -> Option<bool> {
         let fitted = self.bay.fitted.as_mut()?;

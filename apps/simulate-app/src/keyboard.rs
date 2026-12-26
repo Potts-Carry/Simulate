@@ -324,8 +324,8 @@ fn apply_role_system_action(action: CockpitAction, flight: &mut Flight) {
 }
 
 /// Flight keys (rebindable through [`KeyBindings`]; by default the arrows fly with Down as
-/// stick back, A/D are rudder, W/S move the throttle, B holds wheel brakes, and E holds the
-/// engine starter). The keyboard writes a stick axis only when one of its keys changes, so
+/// stick back, A/D are rudder, W/S move the throttle, B holds wheel brakes, E holds the
+/// engine starter, and Delete talks). The keyboard writes a stick axis only when one of its keys changes, so
 /// it never zeroes a gamepad or yoke that is also connected.
 #[derive(Debug, Default)]
 pub struct Keyboard {
@@ -401,6 +401,10 @@ impl Keyboard {
                 }
                 return true;
             }
+            KeyAction::Talk => {
+                flight.hold_talk_key(pressed);
+                return true;
+            }
             _ => {}
         }
         let (flag, control) = match action {
@@ -411,7 +415,7 @@ impl Keyboard {
             KeyAction::YawLeft => (&mut self.rudder_left, Some(Control::Yaw)),
             KeyAction::YawRight => (&mut self.rudder_right, Some(Control::Yaw)),
             KeyAction::ThrottleUp => (&mut self.throttle_up, None),
-            KeyAction::ThrottleDown | KeyAction::Brakes | KeyAction::Starter => {
+            KeyAction::ThrottleDown | KeyAction::Brakes | KeyAction::Starter | KeyAction::Talk => {
                 (&mut self.throttle_down, None)
             }
         };
@@ -450,8 +454,7 @@ impl Keyboard {
     }
 
     /// Lets go of every held key, centring the stick axes the keyboard was holding off-centre
-    /// and releasing brakes and starter, so nothing stays held while the `Esc` menu has the
-    /// keyboard.
+    /// and releasing brakes, starter and talk key, so nothing is held in the `Esc` menu.
     pub fn release_all(&mut self, mapper: &mut InputMapper, flight: &mut Flight) {
         if self.left || self.right {
             mapper.set(Control::Roll, 0.0);
@@ -475,6 +478,7 @@ impl Keyboard {
             });
         }
         flight.take_hands_off();
+        flight.hold_talk_key(false);
         *self = Self::default();
     }
 
