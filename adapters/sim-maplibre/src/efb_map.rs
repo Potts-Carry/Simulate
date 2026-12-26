@@ -34,7 +34,7 @@ mod plate;
 mod route;
 mod style;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod tracks;
 mod views;
 

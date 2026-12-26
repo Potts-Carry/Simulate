@@ -6,13 +6,12 @@ use maplibre::{
     headless::{CoveringPolicy, MultiViewFrame, SlotView, ViewSlotEntry},
 };
 
-use maplibre::overlay::OverlayMesh;
-
 use super::{EfbDisplayMode, EfbMapSurface, FRAME_INTERVAL, effective_globe_zoom, mode_index};
 use crate::{
     ChartCameraSpec, ChartSymbologyInput, MapAdapterError,
     chart_symbology::{
-        Ground, append_route, append_sigma_rings, append_truth_mark, build_chart_symbology_on,
+        ChartSymbologyParts, Ground, append_route, append_sigma_rings, append_truth_mark,
+        build_chart_symbology_on,
     },
     geodesy::wrap_lon_deg,
     runtime::sample_point_msl,
@@ -88,10 +87,11 @@ impl EfbMapSurface {
             self.sync_airports_for_view(mode, &spec);
         }
         self.sync_navigation_hud(mode, &spec);
-        let mesh = self.overlay(&spec, viewport_px, symbology);
+        let ChartSymbologyParts { lines, aircraft } = self.overlay(&spec, viewport_px, symbology);
         let slot = self.slot_of(mode);
         self.map
-            .set_view_slot_overlay(slot, mesh)
+            .set_view_slot_overlay(slot, lines)
+            .and_then(|()| self.map.set_view_slot_overlay_above_symbols(slot, aircraft))
             .map_err(|source| MapAdapterError::MultiView { source })?;
         let center_lat = spec.center_lat_deg.clamp(-90.0, 90.0);
         let frame = MultiViewFrame {
@@ -115,18 +115,19 @@ impl EfbMapSurface {
     }
 
     /// The symbology and the plan's rings of a view drawn by `spec` over `viewport_px`,
-    /// standing on the terrain the map has loaded under them.
+    /// standing on the terrain the map has loaded under them. The map's labels are drawn
+    /// over the lines and under the aircraft.
     fn overlay(
         &self,
         spec: &ChartCameraSpec,
         viewport_px: [u32; 2],
         symbology: &ChartSymbologyInput<'_>,
-    ) -> OverlayMesh {
+    ) -> ChartSymbologyParts {
         let route = self.layers.route_and_traffic;
         let ratio = self.pixel_ratio();
         let at = |lat: f64, lon: f64| sample_point_msl(&self.map, lat, lon);
         let ground = self.ground(spec, &at);
-        let mut mesh = build_chart_symbology_on(
+        let mut parts = build_chart_symbology_on(
             &ChartSymbologyInput {
                 camera: *spec,
                 viewport_px,
@@ -140,7 +141,7 @@ impl EfbMapSurface {
         let chart = (spec, viewport_px, ratio);
         if route {
             append_route(
-                &mut mesh,
+                &mut parts.lines,
                 chart,
                 ground,
                 &self.plan.plan,
@@ -148,13 +149,18 @@ impl EfbMapSurface {
                 self.plan.leg_drag_preview.as_ref(),
             );
         }
-        append_sigma_rings(&mut mesh, chart, ground, &self.plan.tracks.rings);
+        append_sigma_rings(&mut parts.lines, chart, ground, &self.plan.tracks.rings);
         let marks = self.plan.frame_marks;
-        append_sigma_rings(&mut mesh, chart, ground, marks.ownship_ring.as_slice());
+        append_sigma_rings(
+            &mut parts.aircraft,
+            chart,
+            ground,
+            marks.ownship_ring.as_slice(),
+        );
         if let Some(truth_deg) = marks.truth_deg {
-            append_truth_mark(&mut mesh, chart, ground, truth_deg);
+            append_truth_mark(&mut parts.aircraft, chart, ground, truth_deg);
         }
-        mesh
+        parts
     }
 
     /// The ground a view's marks stand on: the loaded terrain, with the camera's centre

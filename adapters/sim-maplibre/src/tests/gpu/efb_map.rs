@@ -7,7 +7,7 @@ use super::{sample_scenery_and_runtime, try_host_gpu};
 use crate::{
     ApproachPlateOverlay, ChartAssetStore, ChartCameraSpec, ChartOwnship, ChartSymbologyInput,
     EfbDisplayMode, EfbFollowMode, EfbLayerFlags, EfbMapConfig, EfbMapSurface, HybridTileLoader,
-    SceneryEndpoints, SharedMapRuntime, geodesy::destination,
+    SceneryEndpoints, SharedMapRuntime, efb_map::tests::labels::hide_symbols, geodesy::destination,
 };
 
 const COMPACT: [u32; 2] = [96, 72];
@@ -78,13 +78,7 @@ pub(super) fn input(ownship: Option<ChartOwnship>) -> ChartSymbologyInput<'stati
 
 /// Draws until nothing is loading; returns the shown view's last frame.
 fn settle(efb: &mut EfbMapSurface, ownship: Option<ChartOwnship>) -> Vec<u8> {
-    for _ in 0..400 {
-        assert!(efb.render(&input(ownship)).expect("frame").is_some());
-        if !efb.needs_redraw() {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    crate::efb_map::tests::draw_to_rest(efb, &input(ownship)).expect("frame");
     efb.read_active_rgba().expect("rgba")
 }
 
@@ -94,6 +88,8 @@ fn compact_and_expanded_views_switch_without_reloading_tiles() {
         return;
     };
     let ownship = Some(own(THRESHOLD));
+    // A view fades its symbols in anew when it comes back, which takes no tile.
+    hide_symbols(&mut efb, |_| true).expect("style");
     assert_eq!(efb.display_mode(), EfbDisplayMode::CompactCorner);
     let compact = settle(&mut efb, ownship);
     assert_eq!(compact.len(), (COMPACT[0] * COMPACT[1] * 4) as usize);
@@ -112,6 +108,31 @@ fn compact_and_expanded_views_switch_without_reloading_tiles() {
     );
     efb.resize_expanded([200, 150]).expect("resize");
     assert_eq!(efb.active_size(), [200, 150]);
+}
+
+#[test]
+fn an_airport_name_does_not_cover_the_aircraft() {
+    let Some(mut efb) = efb() else {
+        return;
+    };
+    efb.set_display_mode(EfbDisplayMode::ExpandedEfb);
+    let ownship = Some(own(THRESHOLD));
+    let named = settle(&mut efb, ownship);
+    hide_symbols(&mut efb, |_| true).expect("style");
+    let bare = settle(&mut efb, ownship);
+    // The aircraft points up in the middle of the view: its nose is 15 pixels above it.
+    let [x, y] = EXPANDED.map(|side| side as usize / 2);
+    let changed = |columns: std::ops::Range<usize>| {
+        columns
+            .flat_map(|x| (y - 10..y + 6).map(move |y| (x, y)))
+            .filter(|at| luminance(&named, *at) != luminance(&bare, *at))
+            .count()
+    };
+    assert!(
+        changed(x - 24..x + 24) > 20,
+        "the name is beside the aircraft"
+    );
+    assert_eq!(changed(x - 1..x + 1), 0, "and not on its fuselage");
 }
 
 #[test]
