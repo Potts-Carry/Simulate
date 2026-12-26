@@ -10,6 +10,9 @@ use sim_scenery::{LiveDemBridge, TileId, encode_terrarium};
 use super::negative_cache::{NegativeTileCache, fetch_negative_cached};
 use super::{HybridTileLoader, terrarium_tile_id};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod stored_tiles;
+
 const URL: &str = "https://services.arcgisonline.com/tile/19/1/1";
 
 #[test]
