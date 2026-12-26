@@ -42,14 +42,16 @@ assert_scope "efb-map-bridge" "efb" '"sim_maplibre_efb_only": true' \
 assert_scope "icao-fpl-reverse-dep" "efb" '"sim-pilotage"' \
     --files flightdeck/crates/icao-fpl/src/lib.rs
 
-# 5. Scoped `maplibre` rev pin in Cargo.toml + Cargo.lock stays in `efb`
+# 5. `maplibre` rev pin in Cargo.toml + Cargo.lock runs the EFB gates, and the simulator in full
 cat >"$tmp_diff" <<'EOF'
 @@ -172 +172 @@
 -maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "0000" }
 +maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "1111" }
 EOF
-assert_scope "maplibre-pin" "efb" '"sim_maplibre_efb_only": true' \
-    --toml-diff-file "$tmp_diff" --files Cargo.toml Cargo.lock
+for expected in '"sim-maplibre"' '"simulate-app"' '"sim_maplibre_efb_only": false'; do
+    assert_scope "maplibre-pin" "efb" "$expected" \
+        --toml-diff-file "$tmp_diff" --files Cargo.toml Cargo.lock
+done
 
 # 6. Non-EFB `Cargo.toml` edit escalates to `all`
 cat >"$tmp_diff" <<'EOF'

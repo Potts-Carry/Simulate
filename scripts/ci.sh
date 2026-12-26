@@ -117,7 +117,6 @@ run_lint_efb() {
     gate flightdeck/ci.sh --phase lint
     local extra_flags=(-p sim-maplibre)
     for pkg in ${AFFECTED_PACKAGES[@]+"${AFFECTED_PACKAGES[@]}"}; do
-        [[ "$pkg" == "sim-maplibre" || "$pkg" == "simulate-app" ]] && continue
         extra_flags+=(-p "$pkg")
     done
     gate cargo fmt --check "${extra_flags[@]}"
@@ -129,11 +128,16 @@ run_lint_efb() {
     run_static_gates
 }
 
+is_affected() {
+    printf '%s\n' ${AFFECTED_PACKAGES[@]+"${AFFECTED_PACKAGES[@]}"} | grep -qx "$1"
+}
+
 run_test_efb() {
     gate flightdeck/ci.sh --phase test
-    gate cargo test -p sim-maplibre --lib --locked efb_map
+    if ! is_affected sim-maplibre; then
+        gate cargo test -p sim-maplibre --lib --locked efb_map
+    fi
     for pkg in ${AFFECTED_PACKAGES[@]+"${AFFECTED_PACKAGES[@]}"}; do
-        [[ "$pkg" == "sim-maplibre" || "$pkg" == "simulate-app" ]] && continue
         gate cargo test -p "$pkg" --all-targets --locked
     done
 }
@@ -142,10 +146,12 @@ run_release_efb() {
     gate flightdeck/ci.sh --phase release
     local rel_flags=(-p sim-maplibre)
     for pkg in ${AFFECTED_PACKAGES[@]+"${AFFECTED_PACKAGES[@]}"}; do
-        [[ "$pkg" == "sim-maplibre" || "$pkg" == "simulate-app" ]] && continue
         rel_flags+=(-p "$pkg")
     done
     gate cargo build "${rel_flags[@]}" --release --locked
+    if is_affected simulate-app; then
+        (cd apps/simulate-app && gate trunk build --release --locked)
+    fi
 }
 
 run_lint_sim() {
@@ -246,7 +252,7 @@ run_release_phase() {
             ;;
         packages)
             run_release_packages
-            if printf '%s\n' "${AFFECTED_PACKAGES[@]}" | grep -qx 'simulate-app'; then
+            if is_affected simulate-app; then
                 (cd apps/simulate-app && gate trunk build --release --locked)
             fi
             ;;
