@@ -3,10 +3,12 @@
 use std::sync::Arc;
 
 use sim_aircraft_systems::{Cockpit, Positions};
-use sim_cockpit_3d::{CONTROLS_ASSET_PATH, CockpitScene};
+use sim_cockpit_3d::{AirframeCamera, CONTROLS_ASSET_PATH, CockpitScene, Ray, ray_from_screen};
+use sim_scenario::OperatorViewportMode;
 use tracing::{info, warn};
 
 use super::Flight;
+use crate::camera_view::LookOffset;
 
 /// Validated 3D cockpit scene for the active flight, if the aircraft ships one.
 #[derive(Default)]
@@ -73,6 +75,29 @@ impl Flight {
     pub fn cockpit_3d_state(&self) -> Option<(&Cockpit, &Positions)> {
         let fitted = self.fitted()?;
         Some((fitted.cockpit(), fitted.positions()))
+    }
+
+    /// The line of sight through the pixel `at_px` of a window of `window_px`, in the rest
+    /// frame of the airframe, for a crew that turns its head by `look`.
+    pub(crate) fn cockpit_ray(
+        &self,
+        look: &LookOffset,
+        at_px: [f64; 2],
+        window_px: [u32; 2],
+    ) -> Option<Ray> {
+        let mode = OperatorViewportMode::Cockpit;
+        let vehicle = self.display_vehicle_state();
+        let ahead = self.display_camera(mode).ok()?;
+        let camera = look.apply_on(self.world().body(), mode, ahead, &vehicle);
+        let camera = AirframeCamera {
+            eye_ecef: camera.pose.position_ecef,
+            orientation_ecef: camera.pose.orientation,
+            fov_y_rad: camera.fov_y_rad,
+            vehicle_ecef: vehicle.position_ecef,
+            vehicle_attitude: vehicle.attitude,
+            model_origin_from_cg_frd_m: self.model_origin_from_cg_frd_m(),
+        };
+        ray_from_screen(&camera, at_px, window_px)
     }
 
     /// Generation bumped whenever the flight reloads its 3D cockpit scene.

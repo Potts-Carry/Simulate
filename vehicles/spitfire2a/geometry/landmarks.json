@@ -1,0 +1,41 @@
+{
+  "source_station_offset_in": 0.0,
+  "source_frame": "x inches aft of the spinner tip, y inches right, z inches above the propeller axis.",
+  "height": {
+    "feature": {
+      "rule": "prim_box_centre",
+      "prim_path": "/Spitfire2a/Gear/LeftTyre"
+    },
+    "structural_up_in": -62.91,
+    "source": "design/photo_solution.json: gear solved on m04, m07 and m10"
+  },
+  "landmarks": [
+    {
+      "name": "left main axle",
+      "station_in": 95.28,
+      "source": "design/photo_solution.json: gear solved on m04, m07 and m10",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Spitfire2a/Gear/LeftTyre"
+      }
+    },
+    {
+      "name": "right main axle",
+      "station_in": 95.28,
+      "source": "design/photo_solution.json: gear solved on m04, m07 and m10",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Spitfire2a/Gear/RightTyre"
+      }
+    },
+    {
+      "name": "tail wheel axle",
+      "station_in": 337.01,
+      "source": "photograph m16",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Spitfire2a/Gear/TailTyre"
+      }
+    }
+  ]
+}

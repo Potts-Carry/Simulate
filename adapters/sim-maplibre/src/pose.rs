@@ -13,7 +13,7 @@ use maplibre::{
     projection::body::Body,
     render::{
         camera::{EyeFrustum, OPENGL_TO_WGPU_MATRIX, REVERSED_Z},
-        view_state::{ExternalAnchor, ExternalView},
+        view_state::{ExternalAnchor, ExternalView, SymbolUp},
     },
 };
 use sim_core::{CameraMount, CameraPoseEcef, SimInstant, VehicleState};
@@ -213,6 +213,7 @@ pub fn external_view_from_pose_on(
         },
         view: Matrix4::from(rot),
         frustum,
+        symbol_up: SymbolUp::Ground,
     };
     Ok((anchor, view))
 }

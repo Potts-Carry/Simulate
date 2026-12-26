@@ -38,7 +38,10 @@ impl LimitedDevice {
             .or_worse_values_from(&adapter.limits());
         // maplibre times its terrain drapes with timestamp queries; without them it
         // assumes a mobile GPU's cost per drape and re-bakes fewer while the view moves.
-        let required_features = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        // It also keeps depth as floating point where the device can; otherwise it falls back
+        // to 24-bit fixed point, too coarse to order distant ground, water and buildings.
+        let required_features = adapter.features()
+            & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::DEPTH32FLOAT_STENCIL8);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("simulate device"),
@@ -189,6 +192,10 @@ impl SurfaceGpu {
             .ok_or(RenderError::UnsupportedSurface {
                 adapter: adapter_name,
             })?;
+        // The default is whichever mode the driver lists first, which on some drivers does
+        // not wait for the display. The app draws again as soon as a frame is presented, so
+        // it needs a mode that waits. Every surface has this one.
+        config.present_mode = wgpu::PresentMode::Fifo;
         let capabilities = surface.get_capabilities(&adapter);
         if let Some(srgb) = capabilities.formats.iter().copied().find(|f| f.is_srgb()) {
             config.format = srgb;

@@ -41,6 +41,7 @@ mod atmosphere;
 mod celestial;
 mod dials;
 mod display_only;
+mod frame_times;
 mod ground;
 mod operator_view;
 mod ownship;
@@ -53,6 +54,7 @@ mod weather;
 pub use celestial::{
     CelestialDisc, CelestialEarthShadow, CelestialSkyInput, CelestialStar, CelestialTwilight,
 };
+pub use frame_times::SceneSpan;
 pub use slots::TruthSlotMask;
 
 /// Viewport and overscan settings for [`TruthSceneMap`].

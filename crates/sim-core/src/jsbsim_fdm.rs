@@ -4,7 +4,8 @@ use sim_geo::Geodetic;
 
 use crate::instrument_panel::MAX_ENGINES;
 use crate::{
-    Block, BlockError, ControlInputs, KinematicInput, TICKS_PER_SECOND, TickSpan, VehicleState,
+    AirframeArticulation, Block, BlockError, ControlInputs, EngineStartMode, EngineStatus,
+    KinematicInput, SystemControls, TICKS_PER_SECOND, TickSpan, VehicleState,
 };
 
 mod articulation;
@@ -16,10 +17,8 @@ mod system;
 mod weather;
 mod wired;
 
-pub use articulation::{AirframeArticulation, MAX_DOORS, PropellerVisualState};
 use nodes::Nodes;
 pub use start::StartConditions;
-pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
 use wired::{WiredValues, Wiring};
 
 #[cfg(test)]
@@ -341,21 +340,24 @@ impl JsbsimFdmBlock {
 
     fn write_controls(&mut self, controls: ControlInputs) -> Result<(), BlockError> {
         let eff_throttle = (controls.throttle * self.latest.weather_power_scale).clamp(0.0, 1.0);
-        let commands = [
+        let held = |node| self.wiring.is_held(&self.latest.wired, node);
+        // The system nodes already drive throttle zero, including weather,
+        // feather and split-throttle corrections. Do not send a preliminary value.
+        for (node, value) in [
             (self.nodes.aileron, controls.roll),
             (self.nodes.elevator, -controls.pitch),
             (self.nodes.rudder, -controls.yaw),
-            (self.nodes.throttle, eff_throttle),
-        ];
-        for (node, value) in commands {
-            self.fdm.write_node(node, value).map_err(fdm_error)?;
+        ] {
+            if !held(node) {
+                self.fdm.write_node(node, value).map_err(fdm_error)?;
+            }
         }
         let selector_held = self
             .nodes
             .system
             .engine_selector()
             .is_some_and(|node| self.wiring.is_held(&self.latest.wired, node));
-        self.nodes.system.write_step(
+        self.nodes.system.unclaimed(held).write_step(
             &mut self.fdm,
             eff_throttle,
             self.latest.system,

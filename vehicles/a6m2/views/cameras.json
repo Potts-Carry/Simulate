@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "views": [
+    {
+      "id": "chase",
+      "title": "Chase",
+      "fov_y_deg": 52.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "chase",
+        "back_m": 15.0,
+        "up_m": 3.6
+      }
+    },
+    {
+      "id": "side_right",
+      "title": "Side Profile, Right",
+      "fov_y_deg": 30.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -1.9,
+          21.0,
+          -0.2
+        ],
+        "target_frd_m": [
+          -1.9,
+          0.0,
+          -0.2
+        ]
+      }
+    },
+    {
+      "id": "rear_quarter",
+      "title": "Rear Quarter, Right",
+      "fov_y_deg": 38.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -11.0,
+          9.0,
+          -1.6
+        ],
+        "target_frd_m": [
+          -1.0,
+          0.0,
+          -0.1
+        ]
+      }
+    },
+    {
+      "id": "front_quarter",
+      "title": "Front Quarter, Right, High",
+      "fov_y_deg": 38.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          9.0,
+          9.0,
+          -4.0
+        ],
+        "target_frd_m": [
+          -1.4,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "underside",
+      "title": "Underside",
+      "fov_y_deg": 40.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -1.5,
+          0.0,
+          17.0
+        ],
+        "target_frd_m": [
+          -1.5,
+          0.0,
+          0.0
+        ],
+        "up_frd": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "top_down",
+      "title": "Planform",
+      "fov_y_deg": 40.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -1.5,
+          0.0,
+          -17.0
+        ],
+        "target_frd_m": [
+          -1.5,
+          0.0,
+          0.0
+        ],
+        "up_frd": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "canopy",
+      "title": "Canopy Close-up",
+      "fov_y_deg": 34.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          -0.7,
+          4.2,
+          -1.6
+        ],
+        "target_frd_m": [
+          -1.0,
+          0.0,
+          -0.7
+        ]
+      }
+    },
+    {
+      "id": "cowling",
+      "title": "Cowling Close-up",
+      "fov_y_deg": 36.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [
+          5.0,
+          -3.4,
+          0.4
+        ],
+        "target_frd_m": [
+          1.4,
+          0.0,
+          0.1
+        ]
+      }
+    },
+    {
+      "id": "pilot_eye",
+      "title": "Pilot eye",
+      "fov_y_deg": 65.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -10.0
+      }
+    },
+    {
+      "id": "cockpit_panel",
+      "title": "Instrument panel",
+      "fov_y_deg": 50.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -36.0
+      }
+    }
+  ]
+}

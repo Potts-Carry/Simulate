@@ -15,6 +15,7 @@ use indicate_instrument_scene::{Anchor, HAlign, LayerId, PaintMode, Rgba8, Scene
 use sim_render::{FdaiMarkerDir, VectorVertex};
 
 use super::scene::{SceneResult, centre, paint_banner, tessellate};
+use super::view::word_wrap::wrap_words;
 use super::view::{Palette, glyph_safe};
 use crate::cockpit_rig::Performance;
 use crate::cockpit_rig::efb_chrome::EfbChrome;
@@ -168,32 +169,8 @@ fn wrap_attribution_lines(attribution: &str, design_w: f32) -> Vec<String> {
     let max_chars = ((design_w - 20.0) / (7.5 * super::view::ADVANCE_PER_SIZE))
         .floor()
         .clamp(48.0, 220.0) as usize;
-    let clean = glyph_safe(attribution, 512);
-    if clean.is_empty() {
-        return Vec::new();
-    }
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for word in clean.split_whitespace() {
-        let candidate_len = if current.is_empty() {
-            word.len()
-        } else {
-            current.len().saturating_add(1).saturating_add(word.len())
-        };
-        if !current.is_empty() && candidate_len > max_chars {
-            lines.push(std::mem::take(&mut current));
-            if lines.len() >= 3 {
-                return lines;
-            }
-        }
-        if !current.is_empty() {
-            current.push(' ');
-        }
-        current.push_str(word);
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
+    let mut lines = wrap_words(&glyph_safe(attribution, 512), max_chars);
+    lines.truncate(3);
     lines
 }
 

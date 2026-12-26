@@ -249,6 +249,11 @@ impl C172Airframe {
         &self.fdm
     }
 
+    /// Exclusive model access for resolving and holding installed systems properties.
+    pub const fn fdm_mut(&mut self) -> &mut JsbsimFdmBlock {
+        &mut self.fdm
+    }
+
     /// The specific force of the last step, body forward-right-down axes,
     /// m/s².
     pub const fn specific_force_body_m_s2(&self) -> DVec3 {

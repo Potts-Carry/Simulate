@@ -29,9 +29,13 @@
     <ixz unit="SLUG*FT2"> 0 </ixz>
     <iyz unit="SLUG*FT2"> 0 </iyz>
     <!-- N642SP basic empty weight 1697.42 lb at FS 40.26, weighed 6 Feb 2026, with
-         unusable fuel and full oil. -->
-    <emptywt unit="LBS"> 1697.42 </emptywt>
-    <location name="CG" unit="IN"> <x> 119.14 </x> <y> 0.0000 </y> <z> 0.0000 </z> </location>
+         unusable fuel and full oil. POH 6 (PDF p.141) assigns 18 lb to FS 46.
+         Drained weight 1679.42 lb at FS (1697.42*40.26 - 18*46)/1679.42.
+         Both physical tanks carry their trapped 9 lb at the usable station 48.
+         Subtract that extra 18*(48-46) lb in from the fixed moment once, so
+         every loading has the scale moment plus usable fuel at FS 48. -->
+    <emptywt unit="LBS"> 1679.42 </emptywt>
+    <location name="CG" unit="IN"> <x> 119.05574278858177 </x> <y> 0.0000 </y> <z> 0.0000 </z> </location>
     <!-- POH Figure 6-3 loading stations; the first carries a payload set as one item. -->
     <pointmass name="front-seats">
       <weight unit="LBS"> 340.0 </weight>
@@ -106,14 +110,14 @@
     <!-- Two 28 gal wing tanks, 26.5 gal usable each, usable fuel at FS 48.0 (POH
          Figure 6-3); the selector on BOTH feeds from both. -->
     <tank type="FUEL">
-      <location unit="IN"> <x> 126.88 </x> <y> -62.0 </y> <z> 30.0 </z> </location>
+      <location unit="IN"> <x> 126.8787 </x> <y> -62.0 </y> <z> 30.0 </z> </location>
       <density unit="LBS/GAL"> 6.0 </density>
       <capacity unit="LBS"> 168.0 </capacity>
       <unusable-volume unit="GAL"> 1.5 </unusable-volume>
       <contents unit="LBS"> 125.6634 </contents>
     </tank>
     <tank type="FUEL">
-      <location unit="IN"> <x> 126.88 </x> <y> 62.0 </y> <z> 30.0 </z> </location>
+      <location unit="IN"> <x> 126.8787 </x> <y> 62.0 </y> <z> 30.0 </z> </location>
       <density unit="LBS/GAL"> 6.0 </density>
       <capacity unit="LBS"> 168.0 </capacity>
       <unusable-volume unit="GAL"> 1.5 </unusable-volume>
@@ -248,6 +252,10 @@
     <!-- Wheel speed fairings: the POH speeds assume them (about 2 kt); N642SP flies
          without them, so a handbook test card sets this to 1. -->
     <property value="0"> systems/wheel-fairings-installed </property>
+    <!-- Optional linkage input in degrees, right positive. Keep direct pedal
+         steering when no linkage is connected (172S POH section 7, PDF 174). -->
+    <property value="0"> systems/nosewheel-linked </property>
+    <property value="0"> systems/nosewheel-deg </property>
     <!-- Control travel: elevator 28 up / 23 down, ailerons 20 up / 15 down (their
          mean, as one surface), rudder 16 each way. -->
     <channel name="Pitch">
@@ -278,12 +286,28 @@
         <range> <min> -0.2793 </min> <max> 0.2793 </max> </range>
         <output>fcs/rudder-pos-rad</output>
       </aerosurface_scale>
+      <switch name="fcs/direct-pedals">
+        <default value="1"/>
+        <test logic="AND" value="0"> systems/nosewheel-linked NE 0 </test>
+      </switch>
+    </channel>
+    <channel name="Pedal steering" execute="fcs/direct-pedals">
       <!-- JSBSim's positive rudder yaws the nose left and its positive steering
            turns right, so the pedal linkage reverses the sign. -->
       <pure_gain name="fcs/nose-wheel-steering">
         <input>fcs/rudder-cmd-norm</input>
         <gain> -1.0 </gain>
         <output>fcs/steer-cmd-norm</output>
+      </pure_gain>
+    </channel>
+    <!-- A connected system supplies the complete sprung wheel angle including
+         brake-assisted travel. Only one channel sets the wheel in a step. -->
+    <channel name="Linked steering" execute="systems/nosewheel-linked">
+      <pure_gain name="fcs/linked-steering">
+        <input>systems/nosewheel-deg</input>
+        <gain> 1 </gain>
+        <clipto> <min> -30 </min> <max> 30 </max> </clipto>
+        <output>fcs/steer-pos-deg</output>
       </pure_gain>
     </channel>
     <channel name="Flaps">

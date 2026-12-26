@@ -219,12 +219,12 @@ impl UsdAircraftAsset {
         Self::compose_layers(root, layers, None)
     }
 
-    /// The package supplies validated instrument bindings for the stage's
+    /// The package supplies validated instrument bindings and dial artwork for the stage's
     /// display surfaces. A bare stage has no authority to choose a pack.
     fn compose_layers_with_donor(
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
-        instruments: Option<&sim_pack::InstrumentPackDocument>,
+        package: Option<&sim_pack::LoadedSyspack>,
         donor: Option<&UsdAircraftAsset>,
     ) -> Result<Self, MapAdapterError> {
         let mut resolver = EmbeddedUsdResolver::default();
@@ -236,16 +236,16 @@ impl UsdAircraftAsset {
             resolver,
             None,
             donor,
-            instruments,
+            package,
         )
     }
 
     fn compose_layers(
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
-        instruments: Option<&sim_pack::InstrumentPackDocument>,
+        package: Option<&sim_pack::LoadedSyspack>,
     ) -> Result<Self, MapAdapterError> {
-        Self::compose_layers_with_donor(root, layers, instruments, None)
+        Self::compose_layers_with_donor(root, layers, package, None)
     }
 
     pub(crate) fn from_parts(parts: Vec<UsdMeshPart>) -> Self {
@@ -460,11 +460,9 @@ impl UsdAircraftAsset {
                 opacity,
                 emissive_scale,
                 // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc
-                    && (part.prim_path.starts_with("/P38g/")
-                        || part.prim_path.starts_with("/Wp3d/"))
-                {
-                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
+                prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
+                    let phase = joints::shaft_sign(part) as f32 * prop_vis.phase_rad;
+                    (-phase).rem_euclid(std::f32::consts::TAU)
                 } else {
                     prop_vis.phase_rad
                 },

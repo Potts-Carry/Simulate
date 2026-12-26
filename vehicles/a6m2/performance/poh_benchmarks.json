@@ -1,0 +1,147 @@
+{
+  "type_designator": "A6M2",
+  "reference_document": "Informational Intelligence Summary No. 85 (US Army Air Forces, December 1942), Navy trials of the repaired A6M2 c/n 4593 at San Diego: calibrated maximum speeds, rates of climb and indicated stalling speeds; full military load 5,555 lb. The Navy brief on the same trials (Technical Aviation Intelligence Brief No. 3, 4 November 1942) states 5,555 lb, 35 inHg, 2,550 to 2,575 rpm in climb and level flight, mixture set by hand. It states no cowl flap setting and no climbing speed: 105 kt is ASSUMED. Calibrated stall speeds use its airspeed calibration, extrapolated below 120 kt.",
+  "rated_bhp": 937.0,
+  "tail_profile": null,
+  "tolerances": {
+    "stall_kt": 4.0,
+    "climb_fpm": 350.0,
+    "cruise_ktas": 10.0,
+    "cruise_gph": 40.0,
+    "cruise_pct_bhp": 10.0
+  },
+  "static_runup": null,
+  "stalls": [
+    {
+      "label": "Gear and flaps up, power off",
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 2519.71,
+      "target_kias": 67.8,
+      "target_kcas": 70.6,
+      "gear_down": false
+    },
+    {
+      "label": "Gear and flaps down, power off",
+      "flap_deg": 60.0,
+      "flap_norm": 1.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 2519.71,
+      "target_kias": 60.0,
+      "target_kcas": 62.4,
+      "gear_down": true
+    }
+  ],
+  "climb_points": [
+    {
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 2519.71,
+      "climb_kcas": 105.0,
+      "target_kias": 100.6,
+      "lean_best_power": false,
+      "target_fpm": 2750.0,
+      "target_map_inhg": 35.0
+    },
+    {
+      "pressure_alt_ft": 15000.0,
+      "gross_mass_kg": 2519.71,
+      "climb_kcas": 105.0,
+      "target_kias": 100.6,
+      "lean_best_power": false,
+      "target_fpm": 2380.0,
+      "target_map_inhg": 35.0
+    },
+    {
+      "pressure_alt_ft": 20000.0,
+      "gross_mass_kg": 2519.71,
+      "climb_kcas": 105.0,
+      "target_kias": 100.6,
+      "lean_best_power": false,
+      "target_fpm": 1810.0,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 30000.0,
+      "gross_mass_kg": 2519.71,
+      "climb_kcas": 105.0,
+      "target_kias": 100.6,
+      "lean_best_power": false,
+      "target_fpm": 850.0,
+      "target_map_inhg": null
+    }
+  ],
+  "cruise_points": [
+    {
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 234.6,
+      "target_gph": null,
+      "target_map_inhg": 35.0
+    },
+    {
+      "pressure_alt_ft": 5000.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 249.4,
+      "target_gph": null,
+      "target_map_inhg": 35.0
+    },
+    {
+      "pressure_alt_ft": 10000.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": null,
+      "target_ktas": 265.0,
+      "target_gph": null,
+      "target_map_inhg": 35.0
+    },
+    {
+      "pressure_alt_ft": 16000.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": null,
+      "target_pct_bhp": 96.1,
+      "target_ktas": 283.3,
+      "target_gph": null,
+      "target_map_inhg": 35.0
+    },
+    {
+      "pressure_alt_ft": 20000.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 279.4,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 25000.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 273.7,
+      "target_gph": null,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 30000.0,
+      "gross_mass_kg": 2519.71,
+      "target_rpm": 2550.0,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 265.9,
+      "target_gph": null,
+      "target_map_inhg": null
+    }
+  ],
+  "empirical_segments": []
+}

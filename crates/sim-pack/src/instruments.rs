@@ -20,6 +20,28 @@ const GA_ANALOG_SIX_PACK_MANIFEST: &[u8] =
     include_bytes!("../../../instruments/ga-analog-six-pack/syspack.json");
 const GA_ANALOG_SIX_PACK_INSTRUMENTS: &[u8] =
     include_bytes!("../../../instruments/ga-analog-six-pack/instruments.json");
+const IJN_1941_BOMBER_MANIFEST: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-bomber/syspack.json");
+const IJN_1941_BOMBER_INSTRUMENTS: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-bomber/instruments.json");
+const IJN_1941_BOMBER_PROVENANCE: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-bomber/PROVENANCE.md");
+const LUFTWAFFE_1940_FIGHTER_MANIFEST: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/syspack.json");
+const LUFTWAFFE_1940_FIGHTER_INSTRUMENTS: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/instruments.json");
+const LUFTWAFFE_1940_FIGHTER_ARTWORK: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/artwork.json");
+const LUFTWAFFE_1940_FIGHTER_PROVENANCE: &[u8] =
+    include_bytes!("../../../instruments/luftwaffe-1940-fighter/PROVENANCE.md");
+const RAF_1940_FIGHTER_MANIFEST: &[u8] =
+    include_bytes!("../../../instruments/raf-1940-fighter/syspack.json");
+const RAF_1940_FIGHTER_INSTRUMENTS: &[u8] =
+    include_bytes!("../../../instruments/raf-1940-fighter/instruments.json");
+const RAF_1940_FIGHTER_ARTWORK: &[u8] =
+    include_bytes!("../../../instruments/raf-1940-fighter/artwork.json");
+const RAF_1940_FIGHTER_PROVENANCE: &[u8] =
+    include_bytes!("../../../instruments/raf-1940-fighter/PROVENANCE.md");
 const USAAF_1943_FIGHTER_MANIFEST: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/syspack.json");
 const USAAF_1943_FIGHTER_INSTRUMENTS: &[u8] =
@@ -34,10 +56,25 @@ const WP3D_ORION_INSTRUMENTS: &[u8] =
 const WP3D_ORION_ARTWORK: &[u8] = include_bytes!("../../../instruments/wp3d-orion/artwork.json");
 const WP3D_ORION_PROVENANCE: &[u8] =
     include_bytes!("../../../instruments/wp3d-orion/PROVENANCE.md");
+const IJN_1941_FIGHTER_MANIFEST: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-fighter/syspack.json");
+const IJN_1941_FIGHTER_INSTRUMENTS: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-fighter/instruments.json");
+const IJN_1941_FIGHTER_ARTWORK: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-fighter/artwork.json");
+const IJN_1941_FIGHTER_PROVENANCE: &[u8] =
+    include_bytes!("../../../instruments/ijn-1941-fighter/PROVENANCE.md");
 
 /// Ids of the instrument packs shipped in the binary.
-pub const BUILTIN_INSTRUMENT_PACKS: [&str; 3] =
-    ["ga-analog-six-pack", "usaaf-1943-fighter", "wp3d-orion"];
+pub const BUILTIN_INSTRUMENT_PACKS: [&str; 7] = [
+    "ga-analog-six-pack",
+    "ijn-1941-bomber",
+    "ijn-1941-fighter",
+    "luftwaffe-1940-fighter",
+    "raf-1940-fighter",
+    "usaaf-1943-fighter",
+    "wp3d-orion",
+];
 
 /// The shipped instrument pack with `id`, as package files.
 #[must_use]
@@ -46,6 +83,40 @@ pub fn builtin_instrument_pack_source(id: &str) -> Option<MemoryPackageSource> {
         "ga-analog-six-pack" => Some(MemoryPackageSource::from_embedded(
             GA_ANALOG_SIX_PACK_MANIFEST,
             &[(syspack::INSTRUMENTS_ASSET, GA_ANALOG_SIX_PACK_INSTRUMENTS)],
+        )),
+        "ijn-1941-bomber" => Some(MemoryPackageSource::from_embedded(
+            IJN_1941_BOMBER_MANIFEST,
+            &[
+                (syspack::INSTRUMENTS_ASSET, IJN_1941_BOMBER_INSTRUMENTS),
+                ("PROVENANCE.md", IJN_1941_BOMBER_PROVENANCE),
+            ],
+        )),
+        "ijn-1941-fighter" => Some(MemoryPackageSource::from_embedded(
+            IJN_1941_FIGHTER_MANIFEST,
+            &[
+                (syspack::INSTRUMENTS_ASSET, IJN_1941_FIGHTER_INSTRUMENTS),
+                ("artwork.json", IJN_1941_FIGHTER_ARTWORK),
+                ("PROVENANCE.md", IJN_1941_FIGHTER_PROVENANCE),
+            ],
+        )),
+        "luftwaffe-1940-fighter" => Some(MemoryPackageSource::from_embedded(
+            LUFTWAFFE_1940_FIGHTER_MANIFEST,
+            &[
+                (
+                    syspack::INSTRUMENTS_ASSET,
+                    LUFTWAFFE_1940_FIGHTER_INSTRUMENTS,
+                ),
+                ("artwork.json", LUFTWAFFE_1940_FIGHTER_ARTWORK),
+                ("PROVENANCE.md", LUFTWAFFE_1940_FIGHTER_PROVENANCE),
+            ],
+        )),
+        "raf-1940-fighter" => Some(MemoryPackageSource::from_embedded(
+            RAF_1940_FIGHTER_MANIFEST,
+            &[
+                (syspack::INSTRUMENTS_ASSET, RAF_1940_FIGHTER_INSTRUMENTS),
+                ("artwork.json", RAF_1940_FIGHTER_ARTWORK),
+                ("PROVENANCE.md", RAF_1940_FIGHTER_PROVENANCE),
+            ],
         )),
         "usaaf-1943-fighter" => Some(MemoryPackageSource::from_embedded(
             USAAF_1943_FIGHTER_MANIFEST,

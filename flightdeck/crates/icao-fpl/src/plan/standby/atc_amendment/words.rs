@@ -21,7 +21,37 @@ pub(super) fn words(text: &str) -> Vec<Word> {
         }
         end_sentence(&mut words);
     }
-    words
+    join_airways(words)
+}
+
+/// Makes `VICTOR 29` and `Q 75` the one word that Item 15 has for the airway. FAA JO 7110.65 2-5-1
+/// has them said this way.
+fn join_airways(words: Vec<Word>) -> Vec<Word> {
+    let mut joined: Vec<Word> = Vec::with_capacity(words.len());
+    for word in words {
+        let is_number =
+            (1..=3).contains(&word.text.len()) && word.text.bytes().all(|b| b.is_ascii_digit());
+        let letter = joined
+            .last()
+            .filter(|last| is_number && !last.ends_sentence)
+            .and_then(|last| match last.text.as_str() {
+                "VICTOR" | "V" => Some('V'),
+                "TANGO" | "T" => Some('T'),
+                "J" => Some('J'),
+                "Q" => Some('Q'),
+                _ => None,
+            });
+        if let Some(letter) = letter {
+            joined.pop();
+            joined.push(Word {
+                text: format!("{letter}{}", word.text),
+                ..word
+            });
+        } else {
+            joined.push(word);
+        }
+    }
+    joined
 }
 
 fn split_punctuation(piece: &str, words: &mut Vec<Word>) {

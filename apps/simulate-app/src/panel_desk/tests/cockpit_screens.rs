@@ -6,9 +6,11 @@ use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
 use super::*;
 use crate::avionics_panel::{
-    AvionicsPanel, CockpitScreen, Finger, PanelFrame, ScreenPicture, ScreenPlace, Unit,
+    AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace,
+    ScreenTouch, Unit,
 };
 use crate::camera_view::LookOffset;
+use crate::cockpit_rig::SightedFinger;
 use crate::sky_rig::SkyFrame;
 
 const WINDOW: [u32; 2] = [960, 540];
@@ -33,6 +35,10 @@ struct Deck {
     dark: bool,
     /// The steps to tell in place of the avionics' own.
     stopped_at: Option<u64>,
+    /// What it was told of fingers on its screens.
+    touches: Vec<(String, FingerPhase, [f64; 2])>,
+    /// Whether it leaves the fingers alone.
+    no_touch_screens: bool,
 }
 
 /// Fills every screen of the flight deck with one colour, and shows nothing in the window.
@@ -90,6 +96,13 @@ impl AvionicsPanel for Colours {
         false
     }
 
+    fn touch_screen(&mut self, _: &mut dyn InstalledAvionics, touch: ScreenTouch<'_>) -> bool {
+        let mut deck = self.deck.borrow_mut();
+        let told = (touch.screen.to_owned(), touch.phase, touch.at_px);
+        deck.touches.push(told);
+        !deck.no_touch_screens
+    }
+
     fn turn(&mut self, _: &mut dyn InstalledAvionics, _: [f64; 2], _: f64) -> bool {
         false
     }
@@ -111,6 +124,26 @@ fn longitude() -> Option<(Bench, Rc<RefCell<Deck>>)> {
     Some((bench, deck))
 }
 
+fn head_down(down_deg: f64) -> LookOffset {
+    let mut look = LookOffset::default();
+    look.nudge(0.0, -down_deg.to_radians());
+    look
+}
+
+/// Has the mouse do `phase` at a pixel of the window, with the head 25 degrees down. Returns
+/// whether a screen has it.
+fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
+    let sight = bench.flight.cockpit_ray(&head_down(25.0), at_px, WINDOW);
+    let finger = SightedFinger {
+        id: Finger::MOUSE,
+        phase,
+        sight,
+        control_m: None,
+    };
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.touch_screen(&mut bench.flight, finger)
+}
+
 /// Draws the flight deck as the pilot sees it with the head `down_deg` below level.
 fn look_down(bench: &mut Bench, down_deg: f64) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
@@ -118,8 +151,7 @@ fn look_down(bench: &mut Bench, down_deg: f64) {
     let flight = &bench.flight;
     let mode = OperatorViewportMode::Cockpit;
     let ahead = flight.display_camera(mode).unwrap();
-    let mut look = LookOffset::default();
-    look.nudge(0.0, -down_deg.to_radians());
+    let look = head_down(down_deg);
     let truth = flight.display_vehicle_state();
     let camera = look.apply_on(flight.world().body(), mode, ahead, &truth);
     let screen = bench.screen.as_mut().unwrap();
@@ -214,4 +246,59 @@ fn another_aircraft_has_none_of_the_screens() {
     assert!(maps.screen_places().is_empty());
     assert!(!maps.reads_cockpit_screens());
     assert_eq!(deck.borrow().places.len(), 11, "it is not drawn there");
+}
+
+#[test]
+fn a_finger_on_a_screen_reaches_the_avionics_with_its_place_on_the_picture() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    look_down(&mut bench, 25.0);
+    // Where in the window the captain's primary display is.
+    let grid = (0..27).flat_map(|row| (0..48).map(move |column| [column, row]));
+    let mut on_pfd = Vec::new();
+    for at in grid.map(|cell| cell.map(|n| f64::from(n) * 20.0 + 10.0)) {
+        if point(&mut bench, FingerPhase::Down, at) {
+            assert!(point(&mut bench, FingerPhase::Up, at));
+            let touches = std::mem::take(&mut deck.borrow_mut().touches);
+            let [down, up] = touches.try_into().unwrap();
+            assert_eq!((down.1, up.1), (FingerPhase::Down, FingerPhase::Up));
+            assert_eq!((&down.0, down.2), (&up.0, up.2));
+            if down.0 == "pfd_left" {
+                on_pfd.push((at, down.2));
+            }
+        }
+    }
+    let [wide, high] = {
+        let deck = deck.borrow();
+        let pfd = deck.places.iter().find(|place| place.name == "pfd_left");
+        pfd.unwrap().size_px.map(f64::from)
+    };
+    assert!(on_pfd.len() > 20, "{on_pfd:?}");
+    for (window, [x, y]) in &on_pfd {
+        assert!((0.0..wide).contains(x) && (0.0..high).contains(y));
+        for (other, [other_x, other_y]) in &on_pfd {
+            if window[1] == other[1] && window[0] < other[0] {
+                assert!(x < other_x, "right is right");
+            }
+            if window[0] == other[0] && window[1] < other[1] {
+                assert!(y < other_y, "down is down");
+            }
+        }
+    }
+
+    // One that no screen takes is left to the rest of the cockpit.
+    let at = on_pfd[0].0;
+    deck.borrow_mut().no_touch_screens = true;
+    assert!(!point(&mut bench, FingerPhase::Down, at));
+    assert!(!point(&mut bench, FingerPhase::Up, at));
+    deck.borrow_mut().no_touch_screens = false;
+
+    // Hands taken off the cockpit ask for nothing.
+    assert!(point(&mut bench, FingerPhase::Down, at));
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.let_go_of_screens(&mut bench.flight);
+    assert!(!point(&mut bench, FingerPhase::Up, at));
+    let last = deck.borrow().touches.last().cloned();
+    assert_eq!(last.unwrap().1, FingerPhase::Cancel);
 }

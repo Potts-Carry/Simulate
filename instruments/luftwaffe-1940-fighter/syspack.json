@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "id": "luftwaffe-1940-fighter",
+  "name": "Luftwaffe fighter panel, 1939 to 1941 (Bf 109 E)",
+  "version": "0.1.0",
+  "kind": "InstrumentPack",
+  "assets": {
+    "PROVENANCE.md": {
+      "sha256": "aeb7acdba6b611e708dbef44a68729673228ae3fd7cc48c35a08becd18c062ac",
+      "size_bytes": 2224
+    },
+    "artwork.json": {
+      "sha256": "5e81d69f39bf6ba9f14a0f38bb726e725dbb01eae8532193d4135955f967ce40",
+      "size_bytes": 438
+    },
+    "instruments.json": {
+      "sha256": "ff5978ce33a43f20d7910860d324e68bd8336b8dd7907590660e391d85e7f3a6",
+      "size_bytes": 19566
+    }
+  },
+  "components": [
+    {
+      "key": "panel",
+      "name": "Instrument cases on the panel plane",
+      "parent": null,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 4.0,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": "None",
+  "devices": []
+}

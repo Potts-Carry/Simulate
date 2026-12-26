@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::AirspeedEnvelope;
+use crate::calibration::climb_time::ClimbTimeResult;
 use crate::calibration::jet_results::{DescentResult, LandingResult, StaticThrustResult};
 use crate::calibration::schema::{EmpiricalSegmentMode, TailProfile};
 
@@ -169,6 +170,8 @@ pub struct CalibrationReport {
     pub stalls: Vec<StallResult>,
     /// Full-throttle steady climb benchmark results.
     pub climbs: Vec<ClimbResult>,
+    /// Time-to-climb benchmark results.
+    pub climb_times: Vec<ClimbTimeResult>,
     /// Level cruise `(Alt, RPM/Throttle)` benchmark results.
     pub cruises: Vec<CruiseResult>,
     /// Replayed real-world flight segment results.
@@ -458,6 +461,7 @@ pub(super) struct RawSuiteEvaluation {
     pub static_thrust: Option<StaticThrustResult>,
     pub stalls: Vec<StallResult>,
     pub climbs: Vec<ClimbResult>,
+    pub climb_times: Vec<ClimbTimeResult>,
     pub cruises: Vec<CruiseResult>,
     pub empirical: Vec<EmpiricalSegmentResult>,
     pub takeoffs: Vec<TakeoffResult>,

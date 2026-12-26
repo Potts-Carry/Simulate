@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use glam::DVec3;
+use sim_cockpit_3d::Glass;
 use sim_core::SimInstant;
 use sim_scenario::OperatorViewportMode;
 use tracing::warn;
@@ -11,8 +12,11 @@ use super::{MapFrameInput, MapLibreRig};
 use crate::avionics_panel::{CockpitScreen, ScreenPicture, ScreenPlace};
 use crate::error::AppSimError;
 
+mod glass;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use glass::glass_of;
 
 /// Longest time of the flight that avionics may stand still behind a lit screen, seconds.
 const SILENT_S: f64 = 1.0;
@@ -221,6 +225,18 @@ impl MapLibreRig {
                 name: name.to_owned(),
                 size_px,
             })
+            .collect()
+    }
+
+    /// The same screens, each with its glass in the aircraft frame of the drawn model.
+    pub(crate) fn screen_glasses(&self) -> Vec<(ScreenPlace, Glass)> {
+        let Some(asset) = self.truth.active_ownship_asset() else {
+            return Vec::new();
+        };
+        let places = self.screen_places().into_iter();
+        places
+            .filter_map(|place| Some((glass_of(&asset, &place.name)?, place)))
+            .map(|(glass, place)| (place, glass))
             .collect()
     }
 

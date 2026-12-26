@@ -43,6 +43,8 @@ pub(crate) enum TravelMap {
         travel_most: f64,
     },
     RangeMarks(Vec<(f64, f64)>),
+    /// The travel of one step of a knob without ends.
+    Endless(f64),
 }
 
 impl TravelMap {
@@ -80,6 +82,7 @@ impl TravelMap {
                 }
             }
             (Self::RangeMarks(points), Place::At(val)) => lerp_points(points, val),
+            (Self::Endless(step), Place::Turned(steps)) => step * f64::from(steps),
             _ => 0.0,
         }
     }
@@ -239,5 +242,12 @@ pub(crate) fn compile_travel(
             }
             Err(miss("least/most".to_owned()))
         }
+        Travel::Endless => ms
+            .travel
+            .get("step")
+            .copied()
+            .filter(|v| v.is_finite() && *v != 0.0)
+            .map(TravelMap::Endless)
+            .ok_or_else(|| miss("step".to_owned())),
     }
 }

@@ -192,7 +192,11 @@ impl Flight {
         if self.page.is_some() {
             return None;
         }
-        let aircraft = self.vehicle_aircraft_id(vehicle)?;
+        self.tail_for(self.vehicle_aircraft_id(vehicle)?)
+    }
+
+    /// Shared by systems during spawning and avionics on the active flight.
+    pub(super) fn tail_for<'a>(&'a self, aircraft: &'a str) -> Option<Tail<'a>> {
         let (_, livery) = self.liveries.active_livery(aircraft)?;
         Some(Tail {
             aircraft,

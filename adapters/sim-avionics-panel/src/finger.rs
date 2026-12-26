@@ -28,3 +28,20 @@ pub enum FingerPhase {
     /// The system took it away, and it asks for nothing.
     Cancel,
 }
+
+/// A finger on a screen of the drawn flight deck, or the mouse.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ScreenTouch<'a> {
+    /// The [`ScreenPlace::name`](crate::ScreenPlace::name) of the screen it was put down on.
+    /// It stays that one until the finger is lifted.
+    pub screen: &'a str,
+    /// Which finger; [`Finger::MOUSE`] for the mouse. Several can be on the screens at once.
+    pub id: u64,
+    /// What it does.
+    pub phase: FingerPhase,
+    /// The pixel of the screen's picture it is at, from the top left corner, whichever way the
+    /// crew looks at the screen. It is on the picture when the finger is put down. One that
+    /// slides off the edge goes on beside the picture: below zero, or from the width or height
+    /// up.
+    pub at_px: [f64; 2],
+}

@@ -1,0 +1,468 @@
+{
+ "airframe": {
+  "construction_number": "4593",
+  "type": "A6M2 Model 21",
+  "original_state": "tail code DI-108, light finish, black cowling, before 4 June 1942",
+  "repaired_state": "US test aircraft from September 1942; keep separate from the original state",
+  "test_report": "Informational Intelligence Summary No. 85, December 1942, read from the scan (iis-85). Its starred critical altitude reads 16,000 ft in the scan; the Wikisource transcription prints 15,000 ft."
+ },
+ "dimensions": {
+  "span": {
+   "value": 12.0,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "wing_area": {
+   "value": 22.44,
+   "unit": "m2",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "height": {
+   "value": 3.53,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "length_secondary": {
+   "value": 9.05,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "length_oni": {
+   "value": 9.22,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "oni-232"
+    ]
+   },
+   "note": "printed as 30 ft 3 in"
+  },
+  "aileron_span": {
+   "value": 3.302,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "130 in"
+  },
+  "aileron_chord_inboard": {
+   "value": 0.419,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "16.5 in"
+  },
+  "aileron_chord_outboard": {
+   "value": 0.203,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "8 in"
+  },
+  "tail_half_span": {
+   "value": 2.03,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "about 6 ft 8 in each side"
+  },
+  "tail_root_chord": {
+   "value": 1.448,
+   "unit": "m",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   },
+   "note": "4 ft 9 in"
+  }
+ },
+ "wing_ribs": [
+  {
+   "y_m": 0.125,
+   "chord_m": 2.58816,
+   "thickness_m": 0.3692,
+   "incidence_deg": 2.0,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  {
+   "y_m": 2.475,
+   "chord_m": 2.03571,
+   "thickness_m": 0.28934,
+   "incidence_deg": 2.0,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  {
+   "y_m": 3.825,
+   "chord_m": 1.60081,
+   "thickness_m": 0.17794,
+   "incidence_deg": 0.0,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  {
+   "y_m": 4.875,
+   "chord_m": 1.2722,
+   "thickness_m": 0.11472,
+   "incidence_deg": -0.5,
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  }
+ ],
+ "mass": {
+  "empty": {
+   "value": 1754,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "normal_gross": {
+   "value": 2421,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "overload": {
+   "value": 2757,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "jawiki-zero"
+    ]
+   }
+  },
+  "empty_ttt8": {
+   "value": 1715,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   }
+  },
+  "gross_ttt8": {
+   "value": 2365.3,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "ttt-8"
+    ]
+   }
+  },
+  "test_full_military_load": {
+   "value": 2519.7,
+   "unit": "kg",
+   "basis": {
+    "sourced": [
+     "iis-85"
+    ]
+   },
+   "note": "5,555 lb"
+  }
+ },
+ "engine": {
+  "takeoff_power": {
+   "value": 940,
+   "unit": "PS",
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   },
+   "note": "2,550 rpm, +250 mmHg"
+  },
+  "rated_power": {
+   "value": 950,
+   "unit": "PS",
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   },
+   "note": "2,500 rpm, +150 mmHg at 4,200 m"
+  },
+  "reduction": {
+   "value": 0.6875,
+   "unit": null,
+   "basis": {
+    "sourced": [
+     "jawiki-sakae"
+    ]
+   }
+  }
+ },
+ "speed_tests": [
+  {
+   "mph": 270,
+   "altitude_ft": 0
+  },
+  {
+   "mph": 287,
+   "altitude_ft": 5000
+  },
+  {
+   "mph": 305,
+   "altitude_ft": 10000
+  },
+  {
+   "mph": 326,
+   "altitude_ft": 16000
+  },
+  {
+   "mph": 321.5,
+   "altitude_ft": 20000
+  },
+  {
+   "mph": 315,
+   "altitude_ft": 25000
+  },
+  {
+   "mph": 306,
+   "altitude_ft": 30000
+  }
+ ],
+ "speed_tests_basis": {
+  "sourced": [
+   "iis-85"
+  ]
+ },
+ "unknown": [
+  "dihedral as a printed figure",
+  "cowl flap setting and climbing speed used in the San Diego runs: neither report states them",
+  "tail areas",
+  "wheel track as a printed figure",
+  "what the printed length and wing area include",
+  "flying qualities figures: W. H. Phillips, Preliminary Measurements of Flying Qualities of the Japanese Mitsubishi 00 Pursuit Airplane, NACA memorandum report for the Bureau of Aeronautics, May 1943, was not found on the NASA Technical Reports Server or archive.org under that title; the Wayback Machine was offline when tried. His memoir confirms the test, from one flight, but prints no figures.",
+  "port cowling side: ground4 shows no rocker bumps there, so none are drawn",
+  "panel joints on the upper wing: no photograph used resolves them",
+  "control surface fabric rib spacing: no photograph used shows rib tapes, so none are drawn",
+  "where the wing root panel, the long joint under the canopy and three joints under the wing end: they are left out"
+ ],
+ "conflicts": [
+  "Length, resolved as a scale fault: with scale from the TTT 8 aileron span, five photographs give 9.13 m, sigma 0.08 m. Over leave-one-out runs aileron scale gave 9.10 to 9.29 m and tail scale 9.08 to 9.23 m. The earlier 9.41 m came from one view, sep13, that alone carried the span. LENGTH stays at the printed 9.05 m. No source found says whether 9.05 or 9.22 m is level or three-point, or whether it includes the spinner and tail light.",
+  "Wing taper: photograph sep13, taken square-on from above, gives chord ratios 0.84 and 0.72 at y = 3.825 and 4.875 m against y = 2.475 m, with both wings agreeing within about 30 mm. ONI 232 gives 0.81 and 0.67 and the printed rib table 0.79 and 0.63. The model follows sep13. Its chord at the fuselage is 2.53 m; TTT 8 prints 2.515 m, which the fit did not use.",
+  "Wing area, unexplained: the sep13 outline gives 22.98 m2 with carry-through, ailerons and tips but without fillets; 22.7 to 23.2 m2 over the assumed camera distances of 60 to 17 m. The printed figure is 22.44 m2, and no source found says what it includes. Counting rules tried on the sep13 outline: straight edges carried to 6 m without tip rounding 23.47, whole outline 22.97, only to the fold at 5.49 m 22.09, without the part inside the fuselage 19.95. The printed rib chords give 21.84 with straight edges to 6 m and 21.57 with the photographed tip. No rule gives 22.44, so the check keeps its 0.2 m2 tolerance and fails.",
+  "Deck ahead of the windscreen: the ONI outline sags 10 to 50 mm below the skylines of langley, gpn, sep2 and sep6 between s 1.8 and 2.2. The model follows the photographs, whose edges scatter about it by up to 36 mm (two weak edges in gpn left out): langley and gpn from the ground lie lower, sep2 and sep6 from the air higher.",
+  "ONI side outline includes the aerial mast at one station and the oil cooler on the belly; both are left out of the hull loft.",
+  "Photograph sep14 is probably a later 11 m span Zero, not c/n 4593: its aileron runs to the curved tip with no fold line.",
+  "Photograph sep13 shows later US markings and its construction number is not verified. Its span to length ratio of 1.32 fits a 12 m Zero, not the 11 m A6M5.",
+  "Tailplane: the ONI plan puts the trailing edge 0.1 to 0.2 m further forward than sep13 does. sep13 gives a root chord of 1.45 m, as TTT 8 prints (4 ft 9 in), and the fairing behind the elevator root in langley and gpn starts at the same station. The model follows sep13.",
+  "Inboard trailing edge, resolved as a height fault: it sat 49 to 75 mm below the photographs. An earlier reading, that the leading edge fits and the incidence is about 1.8 degrees too large, was wrong: against 5 photographs the leading edge was low as well, and so was the lower skin (70 mm at the inner aileron hinge corner). The wing height had been fitted to hinge corners as if they lay at mid thickness, while the photographs mostly show the lower skin there. Error over all wing edges, aileron corners and hinge corners, 9.0 px rms as first drawn. In fits that change one thing alone, height leaves 4.9 px, incidence 5.7, a reflexed aft section 6.4 and camber 8.4. A chord line measured from another datum is the same as a change of incidence for the section. With height and dihedral refitted, the error is 5.0 px at the rib table's 2 degrees, 4.7 at 1.5, 5.0 at 1.0, 6.8 at 3.0 and 6.3 at 0.2; camber 4.8 px at none, 4.7 at half and 5.5 at one and a half times. So the photographs cannot tell 1 to 2 degrees or 0 to 1 times the camber apart, and neither is the cause: the rib table and the camber stay. Read again round the raised wing, 44 readings leave 5.6 px, and a new fit moves the wing by less than 2 mm. The wing went up 49 mm at the root and its dihedral slope from 0.1236 to 0.1159. Fitted without one photograph, each of the five is matched better than before (8.8 to 6.2, 6.4 to 3.3, 7.8 to 7.2, 10.5 to 5.3 and 10.2 to 6.8 px; langley, gpn, sep2, sep4, sep6). Left over: the solved inner and outer aileron trailing corners lie 31 and 11 mm above the model and the fillet's trailing corner 28 mm (x 0.693, s 4.212, z -0.443). Solve sigma is 0.15 m along and 0.14 m up.",
+  "Span, resolved as a fault of the picking: the joint solve gives 12.33 m against the printed 12.0 m. The tip is round, so its outermost point as seen lies at a different place on the outline in each photograph, from s 2.32 to 3.06 m, and the solve joins them as one point. Where each photograph's own ray meets the drawn wing, the tips lie at 5.90, 6.00, 5.88 and 5.93 m (gpn, sep4, sep6, sep2 port); sep2 starboard gives 6.48 and is not explained. The drawn outline passes 5.7, 2.5 and 0.7 px from the picks in gpn, sep6 and sep2 port, but 31 and 33 px in sep4 and sep2 starboard. Left out of the solve one or two at a time, the tips give spans from 11.88 to 12.45 m, sigma about 0.13 m on the span, so the photographs do not contradict 12.0 m. Raising the wing 49 mm did not cause or cure it: the solve does not use the drawn wing, and at the tip the wing moved only about 10 mm. The solved aileron ends, 2.256 and 5.558 m, both lie about 67 mm outboard of the drawn 2.19 and 5.49; the drawn places come from the overhead photograph and stay.",
+  "Main wheel, a fault of the comparison: with the tail down the tyre meets the ground 60 mm aft of its axle line. Measured at the contact point the error is 15 mm out, 8 mm along and 26 mm up."
+ ],
+ "loader_changes_needed": [
+  "optional: the loader stops drawing wheels once a leg is stowed (usd_aircraft/gear.rs, gear_part_stowed). The stowed tail tyre stands about 3 cm below the hull here and so disappears in flight"
+ ],
+ "exterior_estimates": [
+  "propeller blade twist, thickness and root; the chord from 0.45 m out is fitted to the Langley photograph",
+  "width of the hollow between fillet joints",
+  "wheel well roof height and inner door outline",
+  "height of the leg pivot: set so that the stowed wheel and leg clear the wing skin and the well roof",
+  "engine cylinder places fore and aft, fin count and pushrod layout",
+  "depth of the rocker bumps and gun troughs",
+  "muzzle fairing size",
+  "rollover pylon half width and headrest size",
+  "tail wheel boot width",
+  "aileron bracket and balance arm size",
+  "panel joint width as drawn, 5 mm",
+  "section of the rail under the sliding hood",
+  "16 mm by which the fixed canopy frames run on under the hood",
+  "how the raised deck ahead of the windscreen fades across the fuselage section and under the windscreen",
+  "port side of fuselage, canopy and fin mirrored from starboard photographs",
+  "all paint colours, because every photograph used is monochrome",
+  "propeller and spinner colour of the captured scheme",
+  "the drawn wheels carry the parked load; the flight model compresses them again by about 27 mm, so it parks that much low",
+  "web that closes the gap ahead of the rudder horn",
+  "upper edge of the cover behind the engine",
+  "frame joint at 4.487 m carried round the belly"
+ ],
+ "livery_omissions": [
+  "tail code DI-108: its colour cannot be read from a monochrome print, so it is not drawn",
+  "fuselage bands, data plates and stencils",
+  "wing walkway and fold markings",
+  "US serial or station lettering",
+  "paint wear and exhaust stains"
+ ],
+ "speed_test_conflict": {
+  "mph": 335,
+  "altitude_ft": 16000,
+  "note": "BuAer memo 19 October 1942, later revised",
+  "basis": {
+   "sourced": [
+    "dunn-zero"
+   ]
+  }
+ },
+ "movement": {
+  "doors": {
+   "0": "folding wing tips",
+   "1": "cowl flaps",
+   "7": "arrestor hook"
+  },
+  "note": "Doors follow systems/door[n]/pos-norm in the flight model. Main and tail wheels spin about their own axles and retract with the gear. The simulator has no pilot input for tips, cowl flaps or hook yet; they answer systems/wing-fold-cmd-norm and systems/hook-cmd-norm, and the cowl flaps open while the wheels carry weight, which is ASSUMED.",
+  "estimates": [
+   "fold hinge on the crest of the wing, 90 degrees",
+   "hook lowered 50 degrees"
+  ]
+ },
+ "dimension_evidence_not_applied": {
+  "length": "iis-59: 30 ft 3 in (9.220 m) from tail light to spinner; taib-3: 29 ft 6 5/8 in (9.008 m); the model keeps the provisional 9.05 m. The photographs put the tail cone 79 mm further aft than drawn",
+  "wing_area": "taib-3: 248 sq ft (23.04 m2); jawiki-zero: 22.44 m2; drawn: 22.97 m2",
+  "basis": {
+   "sourced": [
+    "iis-59",
+    "taib-3"
+   ]
+  }
+ },
+ "controls_evidence": {
+  "wing_tips": "iis-59 p. 3: folding is controllable from the ground, not from the cockpit; a red tab shows an unlocked tip. So no cockpit control is drawn",
+  "arrestor_hook": "iis-59 pp. 4 to 5: hook pawl released and arm retracted by cables from the cockpit; handle position not given",
+  "cowl_flaps": "iis-85 p. 4: cowl flaps and oil cooler flaps manually operated. A community list places the crank on the right of the floor, just ahead of the box with three T-handles; not confirmed by a photograph, so it is not drawn",
+  "basis": {
+   "sourced": [
+    "iis-59",
+    "iis-85"
+   ]
+  },
+  "magneto_switch": "on the panel of the later A6M5a; pw-4593 shows a gauge in that hole, and its place in c/n 4593 was not found, so none is drawn",
+  "gear_and_flap_levers": "80-g-22158 shows a lever with a black knob right of the seat; which it is was not established, so it is drawn without a joint"
+ },
+ "cockpit": {
+  "by_feature": {
+   "panel, which gauge sits in which hole": "c/n 4593 itself (pw-4593)",
+   "hole positions and dial scales": "A6M5a panel (kou-panel), matched to pw-4593: 11 holes, 1.5 mm rms",
+   "case size": "Smithsonian Navy instruments of 80 mm (nasm-asi, nasm-boost)",
+   "gyro housing, compass case, posts and recesses": "c/n 4593 itself (pw-4593)",
+   "sight, gun breeches, stick height, foot plates, left console": "A6M5 Model 52 (si-2009-12443). Sight and guns were already gone from 4593 when it was photographed, so both liveries show equipment that the aircraft may not have carried in the US tests",
+   "radio boxes, vent, crank, seat side": "A6M2 AI-154 (80-g-22158)",
+   "lever order and rudder bar": "captured Model 21 (iis-59)"
+  },
+  "camera_check": {
+   "photograph": "si-2009-12443",
+   "points": 14,
+   "rms_px": 8.2,
+   "image_px": [
+    926,
+    1200
+   ],
+   "panel_holes_px": [
+    1,
+    6
+   ],
+   "worst_px": {
+    "top corners of the flat pane": 19
+   },
+   "read_against_model_px": {
+    "stick top": [
+     45,
+     2
+    ],
+    "left foot plate": [
+     10,
+     0
+    ],
+    "right foot plate": [
+     11,
+     8
+    ],
+    "left gun, rear face": [
+     3,
+     33
+    ],
+    "sight pad": [
+     17,
+     9
+    ],
+    "reflector glass": [
+     16,
+     2
+    ],
+    "front console gauge": [
+     15,
+     21
+    ],
+    "rear console gauge": [
+     1,
+     17
+    ],
+    "windscreen arch": [
+     6,
+     1
+    ]
+   },
+   "note": "stick, foot plates and guns were placed with this camera, so their small errors are no independent proof; the arch, sight pad and console gauges were placed before it"
+  },
+  "eye_point": {
+   "s": 3.25,
+   "z": 0.86,
+   "note": "ESTIMATE from headrest and hood; the reflector glass stands level with it"
+  },
+  "estimates": [
+   "panel station and height along the fuselage",
+   "all box, lever, seat and gun sizes",
+   "control travels: stick 15 degrees each way, foot bar 15, levers 50, trim wheel 270",
+   "wall frames and longeron",
+   "interior paint colours: no colour photograph of 4593 was found",
+   "floor height, set just above the wing skin that passes under the pilot",
+   "footwell size"
+  ],
+  "left_out": [
+   "quantity shown by five panel dials and two console gauges",
+   "headphone and oxygen gear, bomb levers, pipes, wiring, lamps and placards",
+   "harness",
+   "stencils and Japanese lettering on the dials"
+  ],
+  "loader_changes_needed": [
+   "A cockpit light table (.light) can only be made with the shared generator, and the package cannot name one"
+  ]
+ }
+}

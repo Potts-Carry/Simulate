@@ -53,9 +53,10 @@ pub(super) const AIRWAYS: [(&str, &[&str]); 9] = [
     ("ZK6", &["HERE", "MXE"]),
 ];
 
-/// Airport, name, family and parts of the procedures. Family 0 departs, family 1 arrives.
+/// Airport, name, family and parts of the procedures. Family 0 departs, family 1 arrives. A point
+/// without a position starts with `-`, and a leg without a point is `-` alone.
 type Part<'a> = (&'a str, u8, &'a [&'a str]);
-const PROCEDURES: [(&str, &str, u8, &[Part<'static>]); 4] = [
+const PROCEDURES: [(&str, &str, u8, &[Part<'static>]); 5] = [
     (
         "KQQA",
         "GOING2",
@@ -67,7 +68,8 @@ const PROCEDURES: [(&str, &str, u8, &[Part<'static>]); 4] = [
         ],
     ),
     ("KQQA", "PLAIN1", 0, &[("", 1, &["CLIMB", "SBJ"])]),
-    ("KQQA", "RADAR3", 0, &[("", 1, &["-VECT"])]),
+    ("KQQA", "RADAR3", 0, &[("", 1, &["-"])]),
+    ("KQQA", "HOLED1", 0, &[("", 1, &["CLIMB", "-LOST", "GATE"])]),
     (
         "KQQB",
         "INTO4",

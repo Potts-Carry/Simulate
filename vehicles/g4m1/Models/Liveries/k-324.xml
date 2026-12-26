@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <model>
+      <livery>
+        <id type="string">k-324</id>
+        <name type="string">K-324, Kanoya Kokutai</name>
+        <variant type="string">Mitsubishi G4M1 Model 11 (Kasei 11)</variant>
+        <serial_number type="string">unknown</serial_number>
+        <tail_code type="string">K-324</tail_code>
+        <tactical_number type="string">324</tactical_number>
+        <unit type="string">Kanoya Kokutai</unit>
+        <pilot type="string">unknown</pilot>
+        <upper_surface_ana type="string">IJN dark green, standard not identified (approximate RGB)</upper_surface_ana>
+        <lower_surface_ana type="string">Not visible in the photograph; drawn as the upper surface</lower_surface_ana>
+        <upper_rgb type="string">0.085, 0.115, 0.075</upper_rgb>
+        <lower_rgb type="string">0.085, 0.115, 0.075</lower_rgb>
+        <accent_rgb type="string">0.78, 0.77, 0.73</accent_rgb>
+        <metallic type="double">0.0</metallic>
+        <roughness type="double">0.62</roughness>
+      </livery>
+    </model>
+  </sim>
+</PropertyList>

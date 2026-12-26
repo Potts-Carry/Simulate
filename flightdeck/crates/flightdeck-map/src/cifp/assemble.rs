@@ -10,6 +10,7 @@ use super::models::{
     CifpTransitionSummary,
 };
 use super::parser::CifpDatabase;
+use super::procedure_points::{ProcedurePoint, cut, missing_note, waypoints};
 
 impl CifpDatabase {
     /// Assembles ordered waypoints, vector diagnostics, VTF course geometry, and partial slices.
@@ -23,39 +24,25 @@ impl CifpDatabase {
             .into_iter()
             .find(|p| p.procedure_ident.eq_ignore_ascii_case(&req.procedure_ident))?;
 
-        let rwy_tr = req.runway_transition_ident.as_deref().and_then(|want| {
+        let transition = req
+            .enroute_or_feeder_transition_ident
+            .as_deref()
+            .filter(|_| !req.is_vectors_to_final);
+        let has_part = |phase: u8, ident: Option<&str>| {
             procedure
                 .transitions
                 .iter()
-                .find(|t| t.phase == 0 && t.ident == want)
-        });
-        let core_tr = procedure.transitions.iter().find(|t| t.phase == 1);
-        let enr_tr = if req.is_vectors_to_final {
-            None
-        } else {
-            req.enroute_or_feeder_transition_ident
-                .as_deref()
-                .and_then(|want| {
-                    procedure
-                        .transitions
-                        .iter()
-                        .find(|t| t.phase == 2 && t.ident == want)
-                })
+                .any(|t| t.phase == phase && ident == Some(t.ident.as_str()))
         };
-
-        let ordered_transitions: Vec<&CifpTransitionSummary> = match procedure.kind {
-            0 => [rwy_tr, core_tr, enr_tr].into_iter().flatten().collect(),
-            _ => [enr_tr, core_tr, rwy_tr].into_iter().flatten().collect(),
-        };
-
-        let (preview_legs, mut assembled) = self.collect_assembled_legs(
+        let (preview_legs, mut points) = self.procedure_points(
             &procedure,
-            &ordered_transitions,
+            req.runway_transition_ident.as_deref(),
+            transition,
             req.include_missed_approach,
         );
-        let vtf = apply_vtf_trim(procedure.kind, req.is_vectors_to_final, &mut assembled);
-        let did_slice_partial = apply_partial_slices(
-            &mut assembled,
+        let vtf = apply_vtf_trim(procedure.kind, req.is_vectors_to_final, &mut points);
+        let did_slice_partial = cut(
+            &mut points,
             req.partial_start_fix_ident.as_deref(),
             req.partial_exit_fix_ident.as_deref(),
         );
@@ -70,11 +57,14 @@ impl CifpDatabase {
             .filter(|t| t.phase == 0)
             .count();
         let is_partial = did_slice_partial
-            || (procedure.kind == 0 && enr_tr.is_none() && has_enroute)
-            || (procedure.kind == 0 && rwy_tr.is_none() && rwy_count > 1);
+            || (procedure.kind == 0 && !has_part(2, transition) && has_enroute)
+            || (procedure.kind == 0
+                && !has_part(0, req.runway_transition_ident.as_deref())
+                && rwy_count > 1);
 
         Some(CifpAssembledProcedure {
-            waypoints: assembled,
+            missing_points_note: missing_note(&points, &procedure.short_badge),
+            waypoints: waypoints(points),
             preview_legs,
             has_vector_legs,
             is_vectors_to_final: procedure.kind == 2 && req.is_vectors_to_final,
@@ -86,37 +76,53 @@ impl CifpDatabase {
         })
     }
 
-    fn collect_assembled_legs(
+    /// The legs of the common part and of the named transitions, and the points they lead through.
+    pub(super) fn procedure_points(
         &self,
         procedure: &CifpProcedureSummary,
-        transitions: &[&CifpTransitionSummary],
+        runway: Option<&str>,
+        transition: Option<&str>,
         include_missed: bool,
-    ) -> (Vec<CifpLegSummary>, Vec<FlightPlanWaypoint>) {
+    ) -> (Vec<CifpLegSummary>, Vec<ProcedurePoint>) {
+        let part = |phase: u8, ident: Option<&str>| {
+            procedure
+                .transitions
+                .iter()
+                .find(|t| t.phase == phase && ident.is_none_or(|ident| t.ident == ident))
+        };
+        let runway = runway.and_then(|ident| part(0, Some(ident)));
+        let transition = transition.and_then(|ident| part(2, Some(ident)));
+        let common = part(1, None);
+        let ordered: [Option<&CifpTransitionSummary>; 3] = match procedure.kind {
+            0 => [runway, common, transition],
+            _ => [transition, common, runway],
+        };
         let mut preview_legs = Vec::new();
-        let mut assembled: Vec<FlightPlanWaypoint> = Vec::new();
-        for tr in transitions {
-            for leg in self.legs_for_transition(tr.first_leg_index, tr.leg_count) {
+        let mut points: Vec<ProcedurePoint> = Vec::new();
+        for part in ordered.into_iter().flatten() {
+            for leg in self.legs_for_transition(part.first_leg_index, part.leg_count) {
                 if leg.is_missed_approach && !include_missed {
                     continue;
                 }
                 preview_legs.push(leg.clone());
-                if !leg.has_coordinates || leg.fix_ident.is_empty() {
-                    continue;
+                if leg.has_coordinates && !leg.fix_ident.is_empty() {
+                    push_or_merge_leg_waypoint(&mut points, procedure, &leg);
+                } else if !leg.fix_ident.is_empty() {
+                    points.push(ProcedurePoint::Missing(leg.fix_ident));
                 }
-                push_or_merge_leg_waypoint(&mut assembled, procedure, &leg);
             }
         }
-        (preview_legs, assembled)
+        (preview_legs, points)
     }
 }
 
 fn push_or_merge_leg_waypoint(
-    assembled: &mut Vec<FlightPlanWaypoint>,
+    points: &mut Vec<ProcedurePoint>,
     procedure: &CifpProcedureSummary,
     leg: &CifpLegSummary,
 ) {
     let leg_constraint = leg.combined_constraint_label();
-    if let Some(last) = assembled.last_mut()
+    if let Some(last) = points.last_mut().and_then(ProcedurePoint::placed_mut)
         && last.ident == leg.fix_ident
     {
         if !leg_constraint.is_empty() {
@@ -155,7 +161,7 @@ fn push_or_merge_leg_waypoint(
     } else {
         format!("{} \u{00b7} {leg_constraint}", procedure.human_title)
     };
-    assembled.push(FlightPlanWaypoint {
+    points.push(ProcedurePoint::Placed(Box::new(FlightPlanWaypoint {
         id: String::new(),
         point_key: format!(
             "cifp:{}:{}:{}",
@@ -186,31 +192,35 @@ fn push_or_merge_leg_waypoint(
         tot_utc_s: None,
         joins_procedure: false,
         airway_leg: None,
-    });
+    })));
 }
 
+/// Starts an approach at its final approach fix, or else at the point before the last one.
 fn apply_vtf_trim(
     kind: u8,
     is_vtf: bool,
-    assembled: &mut Vec<FlightPlanWaypoint>,
+    points: &mut Vec<ProcedurePoint>,
 ) -> (Option<String>, Option<f64>, Option<f64>, Option<f64>) {
-    if kind != 2 || !is_vtf || assembled.is_empty() {
+    if kind != 2 || !is_vtf {
         return (None, None, None, None);
     }
-    let faf_idx = assembled
-        .iter()
-        .position(|w| w.procedure_role_tag.contains("FAF"))
-        .unwrap_or_else(|| {
-            if assembled.len() >= 2 {
-                assembled.len().saturating_sub(2)
-            } else {
-                0
-            }
-        });
-    if faf_idx > 0 && faf_idx < assembled.len() {
-        assembled.drain(0..faf_idx);
-    }
-    let Some(first) = assembled.first_mut() else {
+    let is_faf = |point: &ProcedurePoint| {
+        point
+            .placed()
+            .is_some_and(|w| w.procedure_role_tag.contains("FAF"))
+    };
+    let placed = |(at, point): (usize, &ProcedurePoint)| point.placed().map(|_| at);
+    let start = points.iter().position(is_faf).or_else(|| {
+        let mut from_end = points.iter().enumerate().rev().filter_map(placed);
+        let last = from_end.next();
+        from_end.next().or(last)
+    });
+    let Some(start) = start else {
+        return (None, None, None, None);
+    };
+    points.drain(..start);
+    let mut flown = points.iter_mut().filter_map(ProcedurePoint::placed_mut);
+    let Some(first) = flown.next() else {
         return (None, None, None, None);
     };
     if !first.procedure_role_tag.contains("VTF") {
@@ -220,54 +230,20 @@ fn apply_vtf_trim(
             format!("VTF\u{00b7}{}", first.procedure_role_tag)
         };
     }
-    let faf_ident = Some(first.ident.clone());
-    let faf_lat = Some(first.latitude_deg);
-    let faf_lon = Some(first.longitude_deg);
-    let course = if let (Some(a), Some(b)) = (assembled.first(), assembled.get(1)) {
-        Some(
-            compute_leg_metrics(
-                a.latitude_deg,
-                a.longitude_deg,
-                b.latitude_deg,
-                b.longitude_deg,
-                6_371_000.0,
-            )
-            .initial_bearing_true_deg,
+    let course = flown.next().map(|next| {
+        compute_leg_metrics(
+            first.latitude_deg,
+            first.longitude_deg,
+            next.latitude_deg,
+            next.longitude_deg,
+            6_371_000.0,
         )
-    } else {
-        None
-    };
-    (faf_ident, faf_lat, faf_lon, course)
-}
-
-/// Cuts off what lies before `partial_start` and after `partial_exit`, where the points have them.
-pub(super) fn apply_partial_slices(
-    assembled: &mut Vec<FlightPlanWaypoint>,
-    partial_start: Option<&str>,
-    partial_exit: Option<&str>,
-) -> bool {
-    let mut sliced = false;
-    if let Some(start) = partial_start
-        .map(|s| s.trim().to_ascii_uppercase())
-        .filter(|s| !s.is_empty())
-        && let Some(idx) = assembled
-            .iter()
-            .position(|w| w.ident.eq_ignore_ascii_case(&start))
-        && idx > 0
-    {
-        assembled.drain(0..idx);
-        sliced = true;
-    }
-    if let Some(exit) = partial_exit
-        .map(|s| s.trim().to_ascii_uppercase())
-        .filter(|s| !s.is_empty())
-        && let Some(idx) = assembled
-            .iter()
-            .rposition(|w| w.ident.eq_ignore_ascii_case(&exit))
-        && idx.wrapping_add(1) < assembled.len()
-    {
-        assembled.truncate(idx.wrapping_add(1));
-        sliced = true;
-    }
-    sliced
+        .initial_bearing_true_deg
+    });
+    (
+        Some(first.ident.clone()),
+        Some(first.latitude_deg),
+        Some(first.longitude_deg),
+        course,
+    )
 }

@@ -1,0 +1,168 @@
+{
+ "stbd_side": {
+  "held_back": false,
+  "rms_mm": 20.4,
+  "error_mm": {
+   "SPIN": 19,
+   "RUDAFT": 17,
+   "RHORN": 11,
+   "RBOTF": 32,
+   "MASTT": 18,
+   "EXR_R": 20,
+   "RGL_R": 20,
+   "STRL_R": 20
+  }
+ },
+ "stbd_front_quarter": {
+  "held_back": false,
+  "rms_mm": 17.9,
+  "error_mm": {
+   "SPIN": 22,
+   "MASTT": 15,
+   "EXR_R": 8,
+   "WSL_R": 13,
+   "RADO_R": 9,
+   "RADI_R": 30
+  }
+ },
+ "port_front_quarter": {
+  "held_back": false,
+  "rms_mm": 19.3,
+  "error_mm": {
+   "SPIN": 6,
+   "MASTT": 21,
+   "EXR_L": 32,
+   "WSL_L": 19,
+   "RGL_L": 10,
+   "RADO_L": 17,
+   "RADI_L": 19
+  }
+ },
+ "stbd_rear_quarter": {
+  "held_back": false,
+  "rms_mm": 35.5,
+  "error_mm": {
+   "RUDAFT": 64,
+   "RHORN": 7,
+   "RBOTF": 30,
+   "MASTT": 28,
+   "EXR_R": 16,
+   "RGL_R": 18,
+   "STRL_R": 49
+  }
+ },
+ "museum_1990": {
+  "held_back": false,
+  "rms_mm": 33.9,
+  "error_mm": {
+   "SPIN": 62,
+   "RHORN": 11,
+   "RBOTF": 35,
+   "MASTT": 25,
+   "EXR_R": 17,
+   "WSL_R": 21,
+   "RGL_R": 43,
+   "STRL_R": 36,
+   "TIPF_R": 25
+  }
+ },
+ "low_front": {
+  "held_back": false,
+  "rms_mm": 22.2,
+  "error_mm": {
+   "SPIN": 22,
+   "EXR_R": 11,
+   "RGL_R": 28,
+   "TIPR_R": 23,
+   "TIPF_R": 29,
+   "RADO_R": 13,
+   "RADI_R": 23
+  }
+ },
+ "stbd_low": {
+  "held_back": false,
+  "rms_mm": 39.1,
+  "error_mm": {
+   "SPIN": 70,
+   "EXR_R": 11,
+   "WSL_R": 30,
+   "STRL_R": 47,
+   "HTIP_R": 50,
+   "TIPR_R": 32,
+   "TIPF_R": 35,
+   "RADO_R": 16,
+   "RADI_R": 25
+  }
+ },
+ "front_gear": {
+  "held_back": false,
+  "rms_mm": 25.7,
+  "error_mm": {
+   "SPIN": 0,
+   "HTIP_R": 43,
+   "HTIP_L": 24,
+   "RADO_R": 15
+  }
+ },
+ "dg200_flight": {
+  "held_back": false,
+  "rms_mm": 35.6,
+  "error_mm": {
+   "SPIN": 33,
+   "RHORN": 10,
+   "EXR_L": 29,
+   "WSL_L": 25,
+   "STRL_L": 41,
+   "HTIP_L": 55,
+   "TIPR_L": 39,
+   "TIPF_L": 44,
+   "RADO_L": 38,
+   "RADI_L": 21
+  }
+ },
+ "dg200_snow": {
+  "held_back": false,
+  "rms_mm": 30.0,
+  "error_mm": {
+   "SPIN": 4,
+   "MASTT": 21,
+   "WSL_L": 28,
+   "RGL_L": 22,
+   "STRL_L": 34,
+   "HTIP_L": 53,
+   "TIPR_L": 33,
+   "TIPF_L": 20
+  }
+ },
+ "dg200_above": {
+  "held_back": false,
+  "rms_mm": 68.2,
+  "error_mm": {
+   "RHORN": 7,
+   "RBOTF": 60,
+   "WSL_R": 26,
+   "RGL_R": 50,
+   "HTIP_R": 145,
+   "TIPR_R": 40,
+   "TIPR_L": 51,
+   "TIPF_R": 72
+  }
+ },
+ "manston": {
+  "held_back": true,
+  "rms_mm": 60.0,
+  "error_mm": {
+   "SPIN": 63,
+   "RUDAFT": 62,
+   "RHORN": 20,
+   "MASTT": 17,
+   "EXR_L": 28,
+   "WSL_L": 31,
+   "RGL_L": 28,
+   "STRL_L": 50,
+   "HTIP_L": 146,
+   "TIPR_L": 45,
+   "TIPF_L": 52
+  }
+ }
+}

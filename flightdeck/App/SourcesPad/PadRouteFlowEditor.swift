@@ -509,6 +509,7 @@ struct PadRouteFlowEditor: View {
     private func take(_ point: NavigationPoint) {
         let words = RouteAsciiInput.words(from: draft)
         var unread = Array(words.dropLast())
+        var missing: String?
         var added = FlightPlanWaypoint(point: point)
         if let altitude = RouteAsciiInput.splitWaypointAndAltitude(words.last ?? "").constraint {
             added.altitudeConstraint = altitude
@@ -531,10 +532,13 @@ struct PadRouteFlowEditor: View {
             replaceSlotWaypoints(read.waypoints)
             moveInsertionIndex(from: place, by: slotWaypoints.count - route.count, count: slotWaypoints.count)
             unread = read.unresolved
+            missing = read.missingPointsNote
         }
         draft = FlightPlanRustBridge.routeFieldText(unread: unread)
         notice = nil
-        if !unread.isEmpty { show(.caution(FlightPlanRustBridge.describeUnresolved(unread))) }
+        let cautions = [unread.isEmpty ? nil : FlightPlanRustBridge.describeUnresolved(unread), missing]
+        let caution = cautions.compactMap { $0 }.joined(separator: " ")
+        if !caution.isEmpty { show(.caution(caution)) }
     }
 
     /// Reads finished words into the route. `open` is the word that is still being typed after them.
@@ -556,7 +560,9 @@ struct PadRouteFlowEditor: View {
 
         let left = FlightPlanRustBridge.routeFieldText(unread: unresolved, open: open)
         draft = left
-        if unresolved.isEmpty {
+        if unresolved.isEmpty, let missing = read.missingPointsNote {
+            show(.caution(missing))
+        } else if unresolved.isEmpty {
             notice = nil
             let sources = read.note.map { PadRouteWords.expanded($0, of: tokens) } ?? []
             if !sources.isEmpty {
@@ -570,7 +576,8 @@ struct PadRouteFlowEditor: View {
                     + "Get the current cycle in Downloads."
             ))
         } else {
-            show(.caution(FlightPlanRustBridge.describeUnresolved(unresolved)))
+            let cautions = [FlightPlanRustBridge.describeUnresolved(unresolved), read.missingPointsNote]
+            show(.caution(cautions.compactMap { $0 }.joined(separator: " ")))
         }
         return left
     }

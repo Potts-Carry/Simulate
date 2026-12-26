@@ -39,7 +39,9 @@ pub use calibration::{Wp3dBlueprintCalibrationReport, verify_wp3d_three_view_and
 pub use flight_deck::{Wp3dPlacard, wp3d_flood_lamp_m, wp3d_instrument_pack, wp3d_placards};
 pub use fuselage::HF_WIRE_RADIUS_M;
 pub use mesh::{Wp3dControlJoint, Wp3dMaterial, Wp3dMeshPrim, Wp3dMeshVertex, Wp3dPartRole};
-pub use package::{Wp3dUsdError, wp3d_mesh_prims, wp3d_package_source, wp3d_usda};
+pub use package::{
+    Wp3dUsdError, wp3d_airframe_prims, wp3d_mesh_prims, wp3d_package_source, wp3d_usda,
+};
 pub use skin::{
     MarkingKind, MarkingSite, SkinPaint, SkinQuery, Wp3dLivery, Wp3dSkin, Wp3dSkinError,
 };

@@ -17,33 +17,48 @@ use crate::stations::{
     PROP_RADIUS_M, RADOME_GLOSS_BLACK,
 };
 
-/// Chord-over-diameter station table from `design/hamilton_standard_54h60_4b.json`.
+/// Chord-over-diameter stations: the outline from engine #1's upright blades in `ext_04` and
+/// `ext_06`, the width from the four blades of engine #2 in `ext_05`, which face the camera;
+/// uncertainty about `+-0.004`. The propeller maps use the wider chord of
+/// `design/hamilton_standard_54h60_4b.json`, which is fitted to the takeoff. The black cuff is
+/// wide at the spinner and necks in at its outer end. The tip rounding is applied separately.
 const CHORD_OVER_D: &[(f32, f32)] = &[
-    (0.18, 0.068),
-    (0.25, 0.088),
-    (0.35, 0.105),
-    (0.45, 0.114),
-    (0.55, 0.116),
-    (0.65, 0.115),
-    (0.75, 0.112),
-    (0.85, 0.106),
-    (0.95, 0.095),
-    (1.00, 0.080),
+    (0.16, 0.1270),
+    (0.19, 0.1230),
+    (0.25, 0.1080),
+    (0.32, 0.0990),
+    (0.40, 0.0965),
+    (0.46, 0.1020),
+    (0.57, 0.1090),
+    (0.68, 0.1115),
+    (0.80, 0.1110),
+    (0.90, 0.1085),
+    (1.00, 0.1080),
 ];
 
-/// Thickness-over-chord station table from `design/hamilton_standard_54h60_4b.json`.
+/// Thickness-over-chord stations: the absolute thickness (estimated) follows
+/// `design/hamilton_standard_54h60_4b.json`, the chord the photographs.
 const THICKNESS_OVER_C: &[(f32, f32)] = &[
-    (0.18, 0.340),
-    (0.25, 0.240),
-    (0.35, 0.165),
-    (0.45, 0.120),
-    (0.55, 0.092),
-    (0.65, 0.075),
-    (0.75, 0.062),
-    (0.85, 0.052),
-    (0.95, 0.045),
-    (1.00, 0.040),
+    (0.18, 0.219),
+    (0.25, 0.227),
+    (0.35, 0.202),
+    (0.45, 0.154),
+    (0.55, 0.113),
+    (0.65, 0.088),
+    (0.75, 0.070),
+    (0.85, 0.056),
+    (0.95, 0.044),
+    (1.00, 0.033),
 ];
+
+/// Length of the rounded blade tip, inches: a half ellipse in outline (`ext_04`, `ext_06`).
+const TIP_ROUNDING_IN: f32 = 10.5;
+/// Outer end of the black cuff as a share of the radius (`ext_04`, `ext_06`).
+const CUFF_END: f32 = 0.417;
+/// Spinner length from its blunt nose to the base at the cowl, inches.
+const SPINNER_LENGTH_IN: f32 = 47.5;
+/// Widths of the red, white, and blue tip bands from the tip inwards, inches (`ext_04`, `ext_06`).
+const TIP_BANDS_IN: [f32; 3] = [3.5, 4.3, 4.0];
 
 /// Builds all 4 spinners, 16 pitchable paddle blades, and 4 motion-blur discs.
 pub(super) fn build_propellers(prims: &mut Vec<Wp3dMeshPrim>) {
@@ -61,23 +76,25 @@ pub(super) fn build_propellers(prims: &mut Vec<Wp3dMeshPrim>) {
     }
 }
 
-/// Long straight-sided gloss-black spinner that fills the round front of the cowl: `57 in`
-/// from tip to base and `31 in` across (`ext_09` close-up).
+/// Straight-sided gloss-black spinner that fills the round front of the cowl, `31 in` across.
+///
+/// The nose is cut off square at a `4.3 in` ring. Its station (`+-2 in`) is measured in `ext_02`,
+/// `ext_03`, and `ext_04`, and the taper in a Defense Department photograph of `N43RF` (7943727).
 fn build_spinner(prims: &mut Vec<Wp3dMeshPrim>, prop_name: &str, hub_rest: DMat4, nose_len: f32) {
     let segs = circle_segments(0.40).max(48);
     // `(distance aft of the tip, radius)`, inches.
     let profile = [
-        (0.0_f32, 0.25_f32),
-        (0.7, 1.05),
-        (2.0, 1.90),
-        (6.0, 3.75),
-        (12.0, 6.35),
-        (20.0, 9.55),
-        (27.0, 12.00),
-        (33.0, 13.65),
-        (40.0, 14.95),
-        (47.0, 15.60),
-        (54.5, 15.75),
+        (0.0_f32, 1.60_f32),
+        (0.1, 2.00),
+        (0.5, 2.30),
+        (4.0, 3.80),
+        (9.0, 5.70),
+        (15.0, 8.30),
+        (21.0, 10.60),
+        (27.0, 12.60),
+        (33.0, 14.25),
+        (39.0, 15.35),
+        (SPINNER_LENGTH_IN, 15.75),
     ];
     let rings: Vec<Vec<Vec3>> = profile
         .iter()
@@ -95,7 +112,7 @@ fn build_spinner(prims: &mut Vec<Wp3dMeshPrim>, prop_name: &str, hub_rest: DMat4
 
     // Rear bulkhead band and the four rubber-sealed blade cut-outs, all black.
     let mut seals = MeshBuilder::new();
-    let base = nose_len - 54.5 * INCH_M;
+    let base = nose_len - SPINNER_LENGTH_IN * INCH_M;
     let band = [
         circle_xz(base - 0.012, 15.2 * INCH_M, segs),
         circle_xz(base, 15.9 * INCH_M, segs),
@@ -172,30 +189,29 @@ struct BladeZones {
 }
 
 fn build_54h60_blade_zones() -> BladeZones {
-    // Tip bands verified in `ext_05` & `wp3d_equipment_and_livery_spec.json`:
-    // inner navy blue (3 in) -> white (5 in) -> outer red cap (3 in).
-    let r_red0 = PROP_RADIUS_M - 3.0 * INCH_M;
-    let r_white0 = r_red0 - 5.0 * INCH_M;
-    let r_blue0 = r_white0 - 3.0 * INCH_M;
-    let r_boot_end = 0.43 * PROP_RADIUS_M;
+    let [red, white, blue] = TIP_BANDS_IN;
+    let r_red0 = PROP_RADIUS_M - red * INCH_M;
+    let r_white0 = r_red0 - white * INCH_M;
+    let r_blue0 = r_white0 - blue * INCH_M;
+    let r_boot_end = CUFF_END * PROP_RADIUS_M;
 
-    let boot_rs = [0.16_f32, 0.19, 0.22, 0.26, 0.31, 0.37, 0.43].map(|x| x * PROP_RADIUS_M);
+    let boot_rs = [0.16_f32, 0.19, 0.22, 0.26, 0.31, 0.37, CUFF_END].map(|x| x * PROP_RADIUS_M);
     let mut boot = MeshBuilder::new();
-    let boot_rings: Vec<Vec<Vec3>> = boot_rs.iter().map(|&r| blade_ring(r, 1.0)).collect();
+    let boot_rings: Vec<Vec<Vec3>> = boot_rs.iter().map(|&r| blade_ring(r)).collect();
     boot.loft(&boot_rings, false, Inside::Axis);
 
     let mut body = MeshBuilder::new();
     let body_rings: Vec<Vec<Vec3>> = (0..=16_usize)
         .map(|i| {
             let r = r_boot_end + (r_blue0 - r_boot_end) * (i as f32 / 16.0);
-            blade_ring(r, 1.0)
+            blade_ring(r)
         })
         .collect();
     body.loft(&body_rings, false, Inside::Axis);
 
     let tip_blue = loft_blade_band(r_blue0, r_white0, 4, false);
     let tip_white = loft_blade_band(r_white0, r_red0, 5, false);
-    let tip_red = loft_blade_band(r_red0, PROP_RADIUS_M, 6, true);
+    let tip_red = loft_blade_band(r_red0, PROP_RADIUS_M, 9, true);
     BladeZones {
         boot,
         body,
@@ -210,14 +226,9 @@ fn loft_blade_band(r0: f32, r1: f32, steps: usize, cap_tip: bool) -> MeshBuilder
     let rings: Vec<Vec<Vec3>> = (0..=steps)
         .map(|i| {
             let t = i as f32 / steps as f32;
-            let r = r0 + (r1 - r0) * t;
-            let scale = if cap_tip && t > 0.55 {
-                let u = (t - 0.55) / 0.45;
-                1.0 - 0.28 * u * u
-            } else {
-                1.0
-            };
-            blade_ring(r, scale)
+            // Rings crowd toward the tip, where the outline turns fastest.
+            let t = if cap_tip { t * (2.0 - t) } else { t };
+            blade_ring(r0 + (r1 - r0) * t)
         })
         .collect();
     mesh.loft(&rings, false, Inside::Axis);
@@ -258,10 +269,17 @@ fn interp_table(table: &[(f32, f32)], x: f32) -> f32 {
     last.1
 }
 
+/// Share of the full chord left at radius `r_m` by the rounded tip; a small flat stays at the end.
+fn tip_outline(r_m: f32) -> f32 {
+    let from_tip = (PROP_RADIUS_M - r_m) / (TIP_ROUNDING_IN * INCH_M);
+    let inward = 1.0 - from_tip.clamp(0.0, 1.0);
+    (1.0 - inward * inward).sqrt().max(0.10)
+}
+
 /// Evaluates one cross-section ring of the clockwise-rotating `54H60-77` paddle blade at radius `r_m`.
-fn blade_ring(r_m: f32, chord_scale: f32) -> Vec<Vec3> {
+fn blade_ring(r_m: f32) -> Vec<Vec3> {
     let x = (r_m / PROP_RADIUS_M).clamp(0.16, 1.0);
-    let chord = interp_table(CHORD_OVER_D, x) * (2.0 * PROP_RADIUS_M) * chord_scale;
+    let chord = interp_table(CHORD_OVER_D, x) * (2.0 * PROP_RADIUS_M) * tip_outline(r_m);
     let half_t = 0.5 * interp_table(THICKNESS_OVER_C, x) * chord;
     // Constant-pitch twist matched to design advance ratio J = 2.35 at 0.75R.
     let pitch = 2.35 / std::f32::consts::PI;
@@ -271,7 +289,7 @@ fn blade_ring(r_m: f32, chord_scale: f32) -> Vec<Vec3> {
     // Clockwise viewed from cockpit (+Y): at +X the leading edge sweeps downward (-Z) and forward (+Y).
     let front = Vec3::new(0.0, sb, -cb);
     let normal = Vec3::new(0.0, cb, sb);
-    let blend = ((x - 0.18) / 0.10).clamp(0.0, 1.0);
+    let blend = ((x - 0.155) / 0.035).clamp(0.0, 1.0);
     let blend = blend * blend * (3.0 - 2.0 * blend);
     (0..40_u32)
         .map(|i| {
@@ -303,7 +321,36 @@ mod tests {
     use crate::drawing::{
         INBOARD_NACELLE_BL_IN, INBOARD_PROP_FS_IN, INBOARD_THRUST_WL_IN, bl_to_x, fs_to_y, wl_to_z,
     };
+    use crate::drawing::{INCH_M, PROP_DIAMETER_IN};
     use crate::powerplant::powerplant_prims;
+
+    use super::{blade_ring, tip_outline};
+
+    /// Blade widths read off engine #1 in `ext_04` and `ext_06`. The former blade had a cuff
+    /// `11 in` wide at the spinner and a square tip.
+    #[test]
+    fn blade_outline_matches_the_photographs() {
+        let radius_in = 0.5 * PROP_DIAMETER_IN;
+        for (from_tip_in, width_in, tolerance_in) in [
+            (3.3_f32, 13.5_f32, 1.0_f32),
+            (7.5, 17.2, 1.5),
+            (16.2, 19.0, 1.5),
+            (48.6, 16.2, 1.5),
+            (65.6, 20.7, 2.0),
+        ] {
+            let ring = blade_ring((radius_in - from_tip_in) * INCH_M);
+            let width = ring
+                .iter()
+                .flat_map(|a| ring.iter().map(move |b| a.distance(*b)))
+                .fold(0.0_f32, f32::max)
+                / INCH_M;
+            assert!(
+                (width - width_in).abs() < tolerance_in,
+                "{from_tip_in} in from the tip: model {width:.1} in, photographs {width_in} in"
+            );
+        }
+        assert!(tip_outline(radius_in * INCH_M) <= 0.101);
+    }
 
     #[test]
     fn powerplant_exports_four_prop_discs_and_valid_meshes() {

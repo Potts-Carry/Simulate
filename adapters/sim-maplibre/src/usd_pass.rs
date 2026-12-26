@@ -44,7 +44,7 @@ pub(crate) mod vertex;
 pub(crate) use gpu::{DialLayer, UsdPassState, create_draw_bind_group_layout};
 pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub use library::{OwnshipVisualKind, StructuralDatum, TrafficModelId};
-pub(crate) use node::{USD_SHADOW_PASS, cabin_silhouette, draw_reflected_ownship};
+pub(crate) use node::{USD_SHADOW_PASS, cabin_silhouette, draw_reflected_ownship, resolves_scene};
 pub(crate) use shadow::{ShadowFrame, ownship_in, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
 pub(crate) use sky::SkyLight;
@@ -358,7 +358,7 @@ fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio
     if disc {
         if part.prim_path.contains("Wp3d") || part.prim_path.contains("4Blade") {
             3.8
-        } else if part.prim_path.contains("P38") {
+        } else if part.prim_path.contains("P38") || part.prim_path.contains("3Blade") {
             3.0
         } else {
             2.0

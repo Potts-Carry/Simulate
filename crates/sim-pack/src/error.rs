@@ -5,6 +5,7 @@ use syspack::SyspackError;
 #[derive(Debug, thiserror::Error)]
 pub enum PackError {
     /// An `ace-rs` design could not be read or compared with a package.
+    #[cfg(feature = "jsbsim")]
     #[error(transparent)]
     AceBridge(#[from] crate::calibration::AceBridgeError),
     /// The package itself did not verify, or does not hold what was asked of
@@ -120,6 +121,16 @@ pub enum PackError {
     Typeface {
         /// The pinned typeface's id.
         typeface: String,
+        /// Why it was refused.
+        detail: String,
+    },
+    /// A part the vehicle pins could not be found or installed.
+    #[error("part {id:?} in role {role:?} refused: {detail}")]
+    Part {
+        /// The role the vehicle pins it in.
+        role: String,
+        /// The pinned part's id.
+        id: String,
         /// Why it was refused.
         detail: String,
     },

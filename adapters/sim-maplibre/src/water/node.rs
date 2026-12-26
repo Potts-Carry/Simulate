@@ -184,6 +184,7 @@ impl Node for OsmWaterSurfaceNode {
             multisampling_texture.as_ref(),
             depth_texture,
             stencil,
+            !crate::usd_pass::resolves_scene(world),
         );
         pass.set_bind_group(1, env_bg.as_ref().unwrap_or(&gpu.fallback_env_bg), &[]);
         draw_surfaces(&mut pass, gpu, slot_gpu, use_cutout, has_stencil);
@@ -418,9 +419,10 @@ fn begin_surface_pass<'e>(
     multisampling_texture: Option<&'e Texture>,
     depth_texture: &'e Texture,
     stencil: StencilPlan,
+    resolve: bool,
 ) -> wgpu::RenderPass<'e> {
     let (view, resolve_target) = match multisampling_texture {
-        Some(texture) => (&**texture, Some(render_target)),
+        Some(texture) => (&**texture, resolve.then_some(render_target)),
         None => (render_target, None),
     };
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -6,8 +6,8 @@ use crate::flight_plan::{
     is_departure_point, normalize_ascii_route_ident, remove_arrival, remove_departure,
 };
 
-use super::assemble::apply_partial_slices;
 use super::models::{SpliceProcedureRequest, SpliceProcedureResult};
+use super::procedure_points::{ProcedurePoint, cut, waypoints};
 
 /// Normalizes route token strings and expands dot-chained airway expressions (`SBJ.V3.MXE` -> `["SBJ", "V3", "MXE"]`)
 /// while keeping decimal slash/comma coordinates (`40.58/-74.70`, `38.39,-119.55`) intact.
@@ -63,6 +63,19 @@ pub fn splice_procedure_waypoints(req: &SpliceProcedureRequest) -> SpliceProcedu
     }
 }
 
+fn cut_route(
+    legs: Vec<FlightPlanWaypoint>,
+    start: Option<&str>,
+    exit: Option<&str>,
+) -> Vec<FlightPlanWaypoint> {
+    let mut points = legs
+        .into_iter()
+        .map(|point| ProcedurePoint::Placed(Box::new(point)))
+        .collect();
+    cut(&mut points, start, exit);
+    waypoints(points)
+}
+
 fn splice_sid(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
     let mut current = req.current_waypoints.clone();
     let mut legs = req.raw_legs.clone();
@@ -70,7 +83,7 @@ fn splice_sid(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
         let exit = current
             .iter()
             .rfind(|w| w.airway_or_procedure_tag == req.short_badge);
-        apply_partial_slices(&mut legs, None, exit.map(|w| w.ident.as_str()));
+        legs = cut_route(legs, None, exit.map(|w| w.ident.as_str()));
     }
     if let Some((_, on_the_way)) = legs.split_last() {
         leave_points_to(on_the_way, &mut current, is_departure_point);
@@ -135,7 +148,7 @@ fn splice_star(req: &SpliceProcedureRequest) -> SpliceProcedureResult {
         let entry = current
             .iter()
             .find(|w| w.airway_or_procedure_tag == req.short_badge);
-        apply_partial_slices(&mut legs, entry.map(|w| w.ident.as_str()), None);
+        legs = cut_route(legs, entry.map(|w| w.ident.as_str()), None);
     }
     if let Some((_, on_the_way)) = legs.split_first() {
         leave_points_to(on_the_way, &mut current, is_arrival_point);

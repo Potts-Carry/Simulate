@@ -79,9 +79,14 @@ fn slot_mask_steps_only_requested_slots() {
         polar_runway: None,
     };
 
+    assert!(truth.take_frame_spans().is_empty());
+    truth.record_frame_spans(4);
     truth
         .render_frame_slots(frame(16), TruthSlotMask::OTW_ONLY)
         .expect("otw frame");
+    let spans = truth.take_frame_spans();
+    assert!(spans.iter().any(|span| !span.on_gpu));
+    assert!(truth.take_frame_spans().is_empty());
     assert!(truth.last_otw_stamp().is_some());
     assert!(truth.last_sensor_stamp().is_none());
 

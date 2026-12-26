@@ -1,0 +1,41 @@
+{
+  "source_station_offset_in": 28.63,
+  "source_frame": "Inches aft of the nose as ONI 232 draws it. The offset puts the quarter chord of the fitted wing's mean aerodynamic chord at the flight model's reference, 283 in.",
+  "height": {
+    "feature": {
+      "rule": "prim_box_centre",
+      "prim_path": "/G4m1/Gear/LeftTyre"
+    },
+    "structural_up_in": -71.65,
+    "source": "Loaded main wheel centre; joint camera fit to eight photographs, design/photo-match.json."
+  },
+  "landmarks": [
+    {
+      "name": "left main wheel",
+      "station_in": 243.31,
+      "source": "joint camera fit to eight photographs, design/photo-match.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/G4m1/Gear/LeftTyre"
+      }
+    },
+    {
+      "name": "right main wheel",
+      "station_in": 243.31,
+      "source": "joint camera fit to eight photographs, design/photo-match.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/G4m1/Gear/RightTyre"
+      }
+    },
+    {
+      "name": "tail wheel",
+      "station_in": 623.28,
+      "source": "joint camera fit to eight photographs, design/photo-match.json",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/G4m1/Gear/TailTyre"
+      }
+    }
+  ]
+}

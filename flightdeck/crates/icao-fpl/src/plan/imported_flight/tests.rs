@@ -1,9 +1,9 @@
 use super::{ImportedAlternates, ImportedFlight};
 use crate::exchange::parse_route_text_or_url;
-use crate::icao::AerodromeLocation;
+use crate::icao::{AerodromeLocation, CruisingLevel, CruisingSpeed};
 use crate::identity::AuthSessionGate;
+use crate::plan::AlternateRoutePlan;
 use crate::plan::test_records::{T0, ifr_draft};
-use crate::plan::{AlternateRoutePlan, WrittenCruise};
 use crate::viewmodel::plan_form::FlightPlanFormState;
 
 fn place(name: &str) -> AerodromeLocation {
@@ -12,11 +12,11 @@ fn place(name: &str) -> AerodromeLocation {
 
 fn alternates(names: &[&str]) -> ImportedFlight {
     ImportedFlight {
-        cruise: None,
         alternates: Some(ImportedAlternates {
             places: names.iter().map(|name| place(name)).collect(),
             ..ImportedAlternates::default()
         }),
+        ..ImportedFlight::default()
     }
 }
 
@@ -26,14 +26,23 @@ fn a_route_without_a_message_leaves_the_alternates_as_planned() {
     record.plan.alternate_1 = Some(place("KILG"));
     let before = record.clone();
     let flight = ImportedFlight {
-        cruise: WrittenCruise::parse("M082F350"),
-        alternates: None,
+        cruising_speed: CruisingSpeed::parse("M082").ok(),
+        cruising_level: CruisingLevel::parse("F350").ok(),
+        ..ImportedFlight::default()
     };
     flight.apply_to(&mut record);
     assert_eq!(record.plan.cruising_speed.to_icao(), "M082");
     assert_eq!(record.plan.cruising_level.to_icao(), "F350");
     assert_eq!(record.plan.alternate_1, before.plan.alternate_1);
     assert_eq!(flight.note(), "Cruise M082 F350.");
+
+    let speed_only = ImportedFlight {
+        cruising_speed: CruisingSpeed::parse("N0115").ok(),
+        ..ImportedFlight::default()
+    };
+    speed_only.apply_to(&mut record);
+    assert_eq!(record.plan.cruising_speed.to_icao(), "N0115");
+    assert_eq!(record.plan.cruising_level.to_icao(), "F350");
 
     let mut record = before.clone();
     ImportedFlight::default().apply_to(&mut record);

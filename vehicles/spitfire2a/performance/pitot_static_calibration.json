@@ -1,0 +1,126 @@
+{
+  "type_designator": "SPITFIRE2A",
+  "reference_document": "A&AEE performance trials of Spitfire II P7280, Merlin XII, Rotol propeller, 6,172 lb (1940), position errors of the climb and level speed tables, 100 to 294 mph. EXTRAPOLATED outside; below 100 mph fitted to the stalls. The same line is ASSUMED with flaps down.",
+  "curves": [
+    {
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 54.7,
+          "kcas": 70.6
+        },
+        {
+          "kias": 63.4,
+          "kcas": 79.8
+        },
+        {
+          "kias": 75.6,
+          "kcas": 88.4
+        },
+        {
+          "kias": 86.9,
+          "kcas": 96.5
+        },
+        {
+          "kias": 99.1,
+          "kcas": 106.2
+        },
+        {
+          "kias": 112.1,
+          "kcas": 116.4
+        },
+        {
+          "kias": 120.8,
+          "kcas": 123.6
+        },
+        {
+          "kias": 132.1,
+          "kcas": 132.8
+        },
+        {
+          "kias": 141.6,
+          "kcas": 140.8
+        },
+        {
+          "kias": 146.0,
+          "kcas": 144.4
+        },
+        {
+          "kias": 179.0,
+          "kcas": 173.5
+        },
+        {
+          "kias": 202.5,
+          "kcas": 195.7
+        },
+        {
+          "kias": 218.1,
+          "kcas": 210.8
+        },
+        {
+          "kias": 255.5,
+          "kcas": 248.1
+        },
+        {
+          "kias": 391.0,
+          "kcas": 383.7
+        }
+      ]
+    },
+    {
+      "flap_deg": 85.0,
+      "flap_norm": 1.0,
+      "points": [
+        {
+          "kias": 0.0,
+          "kcas": 0.0
+        },
+        {
+          "kias": 54.7,
+          "kcas": 70.6
+        },
+        {
+          "kias": 63.4,
+          "kcas": 79.8
+        },
+        {
+          "kias": 75.6,
+          "kcas": 88.4
+        },
+        {
+          "kias": 86.9,
+          "kcas": 96.5
+        },
+        {
+          "kias": 99.1,
+          "kcas": 106.2
+        },
+        {
+          "kias": 112.1,
+          "kcas": 116.4
+        },
+        {
+          "kias": 120.8,
+          "kcas": 123.6
+        },
+        {
+          "kias": 132.1,
+          "kcas": 132.8
+        },
+        {
+          "kias": 141.6,
+          "kcas": 140.8
+        },
+        {
+          "kias": 146.0,
+          "kcas": 144.4
+        }
+      ]
+    }
+  ]
+}

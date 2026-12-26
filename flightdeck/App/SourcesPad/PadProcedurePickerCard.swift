@@ -248,6 +248,7 @@ struct PadProcedurePickerCard: View {
                 airport: airport,
                 charts: airport.map { controller.availablePlates(forAirport: $0) } ?? [],
                 isLibraryEmpty: controller.plateLibrary.isEmpty,
+                isOnMap: { controller.shownMapPlate($0) != nil },
                 onOpen: { openChart($0) },
                 onPin: { pin($0) }
             )
@@ -426,7 +427,9 @@ struct PadProcedurePickerCard: View {
     }
 
     private func pin(_ chart: ProcedurePlateDescriptor, of procedure: CifpProcedureSummary? = nil) {
-        if let pinned = pinned(chart, of: procedure) {
+        // The list of charts names no procedure; a chart on the map for one must not lose it.
+        let shown = procedure == nil ? controller.shownMapPlate(chart) : nil
+        if let pinned = shown ?? pinned(chart, of: procedure) {
             notice = .good("\(chart.title) is on the map.")
             onPinnedPlateToMap(pinned)
         } else {
@@ -457,15 +460,18 @@ struct PadProcedurePickerCard: View {
             notice = .caution("\(procedure.humanTitle) has no points to add with these choices.")
             return
         }
-        let added = "Added \(procedure.humanTitle) at \(procedure.airportIdent), \(PadRouteWords.points(count))."
+        let missing = controller.activeCifpDatabase?.assemble(procedure, with: choice).missingPointsNote
+        let points = "Added \(procedure.humanTitle) at \(procedure.airportIdent), \(PadRouteWords.points(count))."
+        let added = [points, missing].compactMap { $0 }.joined(separator: " ")
+        let status: PadStatus = missing == nil ? .good : .caution
         var chartOnMap: PinnedMapPlate?
         if pinsChart, let chart, chart.supportsMapOverlay {
             chartOnMap = pinned(chart, of: procedure)
             notice = chartOnMap == nil
                 ? .caution("\(added) \(controller.platePinProblem?.words ?? "Its chart cannot be placed on the map.")")
-                : .good("\(added) Its chart is on the map.")
+                : PadRouteNotice(status: status, text: "\(added) Its chart is on the map.")
         } else {
-            notice = .good(added)
+            notice = PadRouteNotice(status: status, text: added)
         }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             openRow = nil

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <model>
+      <livery>
+        <id type="string">us_test</id>
+        <name type="string">Repaired, US Navy tests, 1942 to 1943</name>
+        <variant type="string">Mitsubishi A6M2 Model 21</variant>
+        <serial_number type="string">4593</serial_number>
+        <tail_code type="string">none</tail_code>
+        <tactical_number type="string">none</tactical_number>
+        <unit type="string">US Navy, San Diego; NACA Langley</unit>
+        <pilot type="string">none</pilot>
+        <upper_surface_ana type="string">US Navy non-specular blue gray, approximate</upper_surface_ana>
+        <lower_surface_ana type="string">US Navy non-specular light gray, approximate</lower_surface_ana>
+        <flightgear_xml type="string">Models/Liveries/us_test.xml</flightgear_xml>
+        <upper_rgb type="string">0.18, 0.23, 0.28</upper_rgb>
+        <lower_rgb type="string">0.5, 0.51, 0.5</lower_rgb>
+        <accent_rgb type="string">0.012, 0.022, 0.075</accent_rgb>
+      </livery>
+    </model>
+  </sim>
+</PropertyList>
