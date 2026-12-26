@@ -97,6 +97,17 @@ pub enum RenderError {
         /// Largest buffer the device allows.
         max: u64,
     },
+    /// The device had no memory for a buffer.
+    #[error("the GPU has no memory for {what} ({bytes} bytes)")]
+    OutOfMemory {
+        /// Which buffer.
+        what: &'static str,
+        /// Requested size.
+        bytes: u64,
+        /// wgpu's report of the failure.
+        #[source]
+        source: wgpu::Error,
+    },
     /// Uploaded RGBA8 byte slice did not match the panel texture's tight dimensions.
     #[error("RGBA upload supplied {actual} bytes; expected {expected}")]
     InvalidUploadBytes {

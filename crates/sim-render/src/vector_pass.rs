@@ -7,6 +7,7 @@ mod direct;
 mod target;
 #[cfg(test)]
 mod tests;
+mod vertices;
 
 pub use direct::{DirectVectorDraw, DirectVectorPass, DirectVectorTarget, MAX_DIRECT_VECTOR_DRAWS};
 pub use target::{VECTOR_COLOUR_FORMAT, VECTOR_SAMPLE_COUNT, VectorTarget};
