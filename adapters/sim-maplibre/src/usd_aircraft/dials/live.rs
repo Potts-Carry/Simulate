@@ -5,7 +5,9 @@
 //! every screen named after it. It is refreshed in bands of rows, so a host can
 //! spread one redraw over several frames.
 
-use super::atlas::{coarser_texel, linear_table};
+use std::borrow::Cow;
+
+use super::atlas::{downsample, linear_table};
 use super::{FACE_PX, placard};
 use crate::MapAdapterError;
 use crate::usd_aircraft::{PartSurface, UsdMeshPart};
@@ -19,36 +21,27 @@ pub const LIVE_FACE_PX: u32 = FACE_PX;
 pub const LIVE_FACE_BAND_PX: u32 = 64;
 /// Bands in one face.
 pub(crate) const BANDS: usize = (FACE_PX / LIVE_FACE_BAND_PX) as usize;
-/// Mip levels on which a face still covers whole texels.
-const LEVELS: u32 = FACE_PX.trailing_zeros() + 1;
 const ROW_BYTES: usize = (FACE_PX * 4) as usize;
 
-/// A square sRGB picture with its mip levels, and which bands changed when.
+/// A square sRGB picture, and which bands of it changed when.
 /// `a` goes unused.
 #[derive(Clone, Debug)]
 pub(crate) struct LiveFace {
     linear: [f32; 256],
-    levels: Vec<Vec<u8>>,
+    picture: Vec<u8>,
     /// The redraw that last changed each band, counted from one.
     revisions: [u64; BANDS],
     redraws: u64,
 }
 
 /// Part of one mip level of a [`LiveFace`]: whole rows, tightly packed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FaceRows<'a> {
     /// Side of the level, texels.
     pub(crate) side: u32,
     pub(crate) first_row: u32,
     pub(crate) rows: u32,
-    pub(crate) rgba: &'a [u8],
-}
-
-/// Rows of `level` that `band` covers, wholly or in part.
-const fn level_rows(level: u32, band: u32) -> [u32; 2] {
-    let first = band * LIVE_FACE_BAND_PX;
-    let last = first + LIVE_FACE_BAND_PX - 1;
-    [first >> level, (last >> level) + 1]
+    pub(crate) rgba: Cow<'a, [u8]>,
 }
 
 impl LiveFace {
@@ -56,9 +49,7 @@ impl LiveFace {
     pub(crate) fn dark() -> Self {
         Self {
             linear: linear_table(),
-            levels: (0..LEVELS)
-                .map(|level| vec![0; ((FACE_PX >> level).pow(2) * 4) as usize])
-                .collect(),
+            picture: vec![0; ROW_BYTES * FACE_PX as usize],
             revisions: [0; BANDS],
             redraws: 0,
         }
@@ -72,54 +63,25 @@ impl LiveFace {
             && !rgba.is_empty()
             && rgba.len().is_multiple_of(band_bytes);
         let place = self
-            .levels
-            .first_mut()
-            .and_then(|finest| finest.get_mut(at..at + rgba.len()))
+            .picture
+            .get_mut(at..at + rgba.len())
             .filter(|_| whole)
             .ok_or(MapAdapterError::LiveFaceRows {
                 first_row,
                 bytes: rgba.len(),
             })?;
         self.redraws = self.redraws.wrapping_add(1);
-        let mut changed = [false; BANDS];
-        let first_band = first_row / LIVE_FACE_BAND_PX;
-        for ((band, old), new) in (first_band..)
-            .zip(place.chunks_exact_mut(band_bytes))
-            .zip(rgba.chunks_exact(band_bytes))
-        {
+        let first_band = (first_row / LIVE_FACE_BAND_PX) as usize;
+        let bands = place
+            .chunks_exact_mut(band_bytes)
+            .zip(rgba.chunks_exact(band_bytes));
+        for ((old, new), revision) in bands.zip(self.revisions.iter_mut().skip(first_band)) {
             if *old != *new {
                 old.copy_from_slice(new);
-                if let Some(flag) = changed.get_mut(band as usize) {
-                    *flag = true;
-                }
-            }
-        }
-        for (band, _) in (0u32..).zip(changed).filter(|(_, changed)| *changed) {
-            self.coarsen(band);
-            if let Some(revision) = self.revisions.get_mut(band as usize) {
                 *revision = self.redraws;
             }
         }
         Ok(())
-    }
-
-    /// Averages `band` of the finest level down through the others.
-    fn coarsen(&mut self, band: u32) {
-        let mut finer: Option<&Vec<u8>> = None;
-        for (level, texels) in (0u32..).zip(&mut self.levels) {
-            if let Some(source) = finer {
-                let side = FACE_PX >> level;
-                let [first, end] = level_rows(level, band);
-                let row = (side * 4) as usize;
-                let places = texels.chunks_exact_mut(row).zip(0u32..);
-                for (out, y) in places.skip(first as usize).take((end - first) as usize) {
-                    for (px, x) in out.as_chunks_mut::<4>().0.iter_mut().zip(0u32..) {
-                        *px = coarser_texel(source, [side * 2; 2], [x, y], &self.linear);
-                    }
-                }
-            }
-            finer = Some(texels);
-        }
     }
 
     /// The redraw that last changed each band; zero where none has.
@@ -127,18 +89,29 @@ impl LiveFace {
         self.revisions
     }
 
-    /// `band` as it stands on every mip level, finest first.
-    pub(crate) fn band(&self, band: u32) -> impl Iterator<Item = FaceRows<'_>> {
-        (0u32..).zip(&self.levels).filter_map(move |(level, all)| {
-            let side = FACE_PX >> level;
-            let [first, end] = level_rows(level, band);
-            let row = (side * 4) as usize;
-            Some(FaceRows {
-                side,
-                first_row: first,
-                rows: end - first,
-                rgba: all.get(first as usize * row..end as usize * row)?,
-            })
+    /// `band` averaged down to a face that leaves out its `dropped` finest levels; `None`
+    /// for a band off the face, or with too few rows for that.
+    pub(crate) fn band(&self, band: u32, dropped: u32) -> Option<FaceRows<'_>> {
+        if dropped > LIVE_FACE_BAND_PX.trailing_zeros() {
+            return None;
+        }
+        let bytes = ROW_BYTES * LIVE_FACE_BAND_PX as usize;
+        let finest = self.picture.chunks_exact(bytes).nth(band as usize)?;
+        let mut rgba = Cow::Borrowed(finest);
+        for level in 0..dropped {
+            let coarser = downsample(
+                &rgba,
+                FACE_PX >> level,
+                LIVE_FACE_BAND_PX >> level,
+                &self.linear,
+            );
+            rgba = Cow::Owned(coarser);
+        }
+        Some(FaceRows {
+            side: FACE_PX >> dropped,
+            first_row: (band * LIVE_FACE_BAND_PX) >> dropped,
+            rows: LIVE_FACE_BAND_PX >> dropped,
+            rgba,
         })
     }
 }

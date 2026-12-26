@@ -35,6 +35,8 @@ impl AvionicsMaker for Fitter {
 #[derive(Default)]
 pub(super) struct Deck {
     places: Vec<ScreenPlace>,
+    /// Whether it draws in blue.
+    blue: bool,
     pub(super) dark: bool,
     /// The steps to tell in place of the avionics' own.
     pub(super) stopped_at: Option<u64>,
@@ -51,6 +53,7 @@ pub(super) struct Deck {
 struct Colours {
     deck: Rc<RefCell<Deck>>,
     pictures: Vec<(ScreenPlace, Vec<u8>)>,
+    blue: bool,
     steps: u64,
     dark: bool,
     empty: bool,
@@ -61,14 +64,20 @@ impl AvionicsPanel for Colours {
 
     fn draw(&mut self, avionics: &dyn InstalledAvionics, frame: &PanelFrame<'_>) {
         let places = frame.cockpit_screens();
-        if self.pictures.len() != places.len() {
+        let mut deck = self.deck.borrow_mut();
+        if self.pictures.len() != places.len() || self.blue != deck.blue {
+            self.blue = deck.blue;
+            let colour = if deck.blue {
+                [0, 0, 255, 255]
+            } else {
+                [0, 255, 0, 255]
+            };
             let fill = |place: ScreenPlace| {
                 let [wide, high] = place.size_px;
-                (place, [0, 255, 0, 255].repeat((wide * high) as usize))
+                (place, colour.repeat((wide * high) as usize))
             };
             self.pictures = places.iter().cloned().map(fill).collect();
         }
-        let mut deck = self.deck.borrow_mut();
         deck.places = places;
         self.dark = deck.dark;
         self.empty = deck.empty;
@@ -92,7 +101,7 @@ impl AvionicsPanel for Colours {
                     ScreenPicture::Srgb {
                         size_px: place.size_px,
                         rgba,
-                        drawing: 1,
+                        drawing: 1 + u64::from(self.blue),
                     }
                 },
             })
@@ -232,6 +241,33 @@ fn the_flight_deck_shows_the_avionics_and_the_dock_gives_way() {
     let dark = green(&bench);
     assert!(dark * 20 < lit, "{dark} of {lit} pixels are left");
     assert_eq!(quads(&bench), docked, "the docked instruments are back");
+}
+
+#[test]
+fn avionics_that_nobody_sees_do_not_draw_and_come_back_with_a_new_picture() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    look_down(&mut bench, 25.0);
+    let lit = green(&bench);
+    assert!(lit > 40_000, "{lit} pixels of the screens are seen");
+    let view = |bench: &mut Bench, mode| {
+        let rig = &mut bench.screen.as_mut().unwrap().rig;
+        rig.supervisor_mut().set_viewport_mode(mode);
+    };
+
+    view(&mut bench, OperatorViewportMode::ChartMap);
+    draw(&mut bench, 3);
+    assert!(deck.borrow().places.is_empty(), "no screen is asked for");
+    deck.borrow_mut().blue = true;
+    view(&mut bench, OperatorViewportMode::Cockpit);
+    look_down(&mut bench, 25.0);
+    assert_eq!(deck.borrow().places.len(), 11);
+    let old = green(&bench);
+    assert!(
+        old * 100 < lit,
+        "{old} of {lit} pixels show the old picture"
+    );
 }
 
 #[test]

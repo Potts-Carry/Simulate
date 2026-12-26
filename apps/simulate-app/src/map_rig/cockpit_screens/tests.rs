@@ -91,6 +91,54 @@ fn screens_that_change_together_are_drawn_in_turn() {
 }
 
 #[test]
+fn screens_that_come_back_into_sight_are_all_drawn_first() {
+    let mut deck = CockpitScreens::default();
+    let names = ["left", "middle", "right"];
+    let places = names.map(place);
+    let mut turn = |step, drawings: [u64; 3], lost| {
+        if lost {
+            deck.lose_sight();
+        }
+        let screens = names.iter().zip(drawings);
+        let screens = screens.map(|(name, nth)| screen(name, step, picture([2, 1], nth)));
+        let handed = HandedScreens {
+            unit: 1,
+            screens: screens.collect(),
+        };
+        let changes = deck.turn(&places, &handed, after(step));
+        changes.iter().map(|change| change.nth).collect::<Vec<_>>()
+    };
+    assert_eq!(turn(1, [1, 1, 1], false), [0, 1, 2]);
+    // A minute later two have gone on, and none may show what it had.
+    assert_eq!(turn(600, [9, 1, 9], true), [0, 2]);
+    assert_eq!(turn(601, [10, 1, 10], false), [0], "in turn again");
+}
+
+#[test]
+fn the_screens_are_in_sight_of_a_seat_and_from_outside() {
+    use OperatorViewportMode::{ChartMap, Chase, Cockpit, HudForward, SensorAperture};
+    use SlotCameraRole::{BellyNadir, CockpitInterior, External, LeftCabinWindow};
+    let forward = SlotCameraRole::HudForward;
+    for (mode, window, other, seen) in [
+        (Cockpit, CockpitInterior, BellyNadir, true),
+        (Cockpit, SlotCameraRole::PilotEye, BellyNadir, true),
+        (Chase, External, BellyNadir, true),
+        (Cockpit, forward, BellyNadir, false),
+        (HudForward, forward, LeftCabinWindow, false),
+        (HudForward, forward, External, true),
+        (ChartMap, External, BellyNadir, false),
+        (SensorAperture, External, BellyNadir, false),
+        (SensorAperture, External, External, true),
+    ] {
+        assert_eq!(
+            in_sight(mode, window, other),
+            seen,
+            "{mode:?} {window:?} {other:?}"
+        );
+    }
+}
+
+#[test]
 fn a_screen_whose_avionics_stop_goes_dark_and_comes_back_with_them() {
     let mut deck = CockpitScreens::default();
     let mut turn = |steps, at| {

@@ -5,12 +5,15 @@ use std::collections::BTreeMap;
 use glam::DVec3;
 use sim_cockpit_3d::Glass;
 use sim_core::SimInstant;
+use sim_maplibre::SlotCameraRole;
+use sim_scenario::{OperatorViewportMode, ScenarioProfile};
 use tracing::warn;
 
-use super::aircraft::draws_flight_deck;
+use super::aircraft::{draws_flight_deck, virtual_camera_role};
 use super::{MapFrameInput, MapLibreRig};
 use crate::avionics_panel::{CockpitScreen, ScreenPicture, ScreenPlace};
 use crate::error::AppSimError;
+use crate::supervisor_rig::SupervisorRig;
 
 mod glass;
 #[cfg(test)]
@@ -65,6 +68,8 @@ struct Screen {
     shown: Shown,
     /// The frame it was last drawn in.
     drawn_in: u64,
+    /// No camera saw it for a while, so its picture may be an old one.
+    lost: bool,
     pulse: Option<Pulse>,
 }
 
@@ -75,6 +80,7 @@ impl Screen {
             size_px,
             shown: Shown::Dark,
             drawn_in: 0,
+            lost: false,
             pulse: None,
         }
     }
@@ -134,6 +140,8 @@ struct Change<'a> {
 pub(super) struct CockpitScreens {
     screens: BTreeMap<String, Screen>,
     frame: u64,
+    /// Whether the avionics were asked for pictures for this frame.
+    asked: bool,
     /// Whether the crew can fly by a screen of the present aircraft.
     readable: bool,
 }
@@ -142,7 +150,7 @@ impl CockpitScreens {
     /// Turns the screens at `places` to what is `handed` over for them, and returns what has
     /// to be drawn for that. Cutting a picture up takes milliseconds, so of the screens that
     /// go on from one picture to the next only the one that waited longest is among them. A
-    /// screen that goes dark or comes on never waits.
+    /// screen that goes dark, comes on or was out of sight never waits.
     fn turn<'a>(
         &mut self,
         places: &[ScreenPlace],
@@ -160,15 +168,16 @@ impl CockpitScreens {
             let resized = std::mem::replace(&mut screen.size_px, place.size_px) != place.size_px;
             let (was, is) = (screen.shown.unit(), shown.unit());
             let rgba = is.map(|_| rgba);
-            if !resized && was.is_some() && was == is {
-                let waits = shown != screen.shown;
+            let waits = shown != screen.shown;
+            let back = std::mem::take(&mut screen.lost) && is.is_some() && waits;
+            if !resized && !back && was.is_some() && was == is {
                 if waits && next.as_ref().is_none_or(|(at, ..)| screen.drawn_in < *at) {
                     next = Some((screen.drawn_in, shown, Change { nth, rgba }));
                 }
                 continue;
             }
             screen.shown = shown;
-            if resized || was != is {
+            if resized || back || was != is {
                 screen.drawn_in = self.frame;
                 changes.push(Change { nth, rgba });
             }
@@ -184,11 +193,29 @@ impl CockpitScreens {
         changes
     }
 
+    /// Notes that no camera sees the screens in this frame.
+    fn lose_sight(&mut self) {
+        self.readable = false;
+        for screen in self.screens.values_mut() {
+            screen.lost = true;
+        }
+    }
+
     /// Whether the screen `name` shows a picture.
     fn lit(&self, name: &str) -> bool {
         let screen = self.screens.get(name);
         screen.is_some_and(|screen| screen.shown.unit().is_some())
     }
+}
+
+/// Whether the window, which sees the aircraft in the role `window` in `mode`, or the
+/// supervisor's camera of the role `other` is drawn the screens.
+fn in_sight(mode: OperatorViewportMode, window: SlotCameraRole, other: SlotCameraRole) -> bool {
+    let window_drawn = !matches!(
+        mode,
+        OperatorViewportMode::ChartMap | OperatorViewportMode::SensorAperture
+    );
+    (window_drawn && window.sees_screens()) || other.sees_screens()
 }
 
 /// The bytes of a picture with `width` by `height` pixels.
@@ -251,15 +278,54 @@ impl MapLibreRig {
         self.cockpit_screens.readable = false;
     }
 
+    /// Whether the avionics have to draw for the screens in the coming frame: whether one of
+    /// its cameras sees them.
+    pub(crate) fn ask_for_screens(
+        &mut self,
+        supervisor: &SupervisorRig,
+        profile: Option<ScenarioProfile>,
+        show_cockpit_interior: bool,
+    ) -> bool {
+        let asked = self.sees_screens(supervisor, profile, show_cockpit_interior);
+        self.cockpit_screens.asked = asked;
+        asked
+    }
+
+    fn sees_screens(
+        &self,
+        supervisor: &SupervisorRig,
+        profile: Option<ScenarioProfile>,
+        show_cockpit_interior: bool,
+    ) -> bool {
+        let mode = supervisor.viewport_mode();
+        let window = self.window_role_in(mode, show_cockpit_interior);
+        let (_, other) = supervisor.active_virtual_camera_on_body(profile);
+        in_sight(mode, window, virtual_camera_role(&other))
+    }
+
     /// Puts what the avionics hand over on the screens of the ownship's flight deck, and
     /// darkens the others. A changed screen shows with the next fresh drawing of the world,
-    /// which is at most a thirtieth of a second away.
+    /// which is at most a thirtieth of a second away. Leaves the screens alone while no
+    /// camera sees them; one that comes back into sight is drawn first.
     pub(super) fn show_cockpit_screens(
         &mut self,
         input: &MapFrameInput<'_>,
     ) -> Result<(), AppSimError> {
+        let asked = self.cockpit_screens.asked;
+        if !asked
+            && !self.sees_screens(input.supervisor, input.profile, input.show_cockpit_interior)
+        {
+            self.cockpit_screens.lose_sight();
+            return Ok(());
+        }
         let places = self.screen_places();
-        let handed = &input.cockpit_screens;
+        // Seen after all: dark for this frame is better than an old picture.
+        let nothing = HandedScreens::default();
+        let handed = if asked {
+            &input.cockpit_screens
+        } else {
+            &nothing
+        };
         for change in self.cockpit_screens.turn(&places, handed, input.timestamp) {
             let Some(place) = places.get(change.nth) else {
                 continue;

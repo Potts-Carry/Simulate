@@ -178,10 +178,22 @@ impl MapLibreRig {
 
     /// Which parts of the ownship the window sees through the pilot's eye or from outside.
     pub(super) fn window_role(&self, input: &MapFrameInput<'_>) -> SlotCameraRole {
-        aircraft::window_camera_role_for(
+        self.window_role_in(
             input.supervisor.viewport_mode(),
-            self.ownship_visual,
             input.show_cockpit_interior,
+        )
+    }
+
+    /// The same in `mode`, with the flight deck shown around the seat or not.
+    pub(super) fn window_role_in(
+        &self,
+        mode: OperatorViewportMode,
+        show_cockpit_interior: bool,
+    ) -> SlotCameraRole {
+        aircraft::window_camera_role_for(
+            mode,
+            self.ownship_visual,
+            show_cockpit_interior,
             self.has_flight_deck(),
         )
     }

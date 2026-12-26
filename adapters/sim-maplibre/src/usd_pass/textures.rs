@@ -14,6 +14,9 @@ use crate::usd_aircraft::{DisplayAtlas, SkinFormat, SkinMap, SkinTextures};
 const SKIN_ANISOTROPY: u16 = 16;
 /// Anisotropic taps for a dial seen at a glancing angle.
 const DISPLAY_ANISOTROPY: u16 = 8;
+/// What every texture of an asset is for: it is filled once and sampled.
+const TEXTURE_USAGE: wgpu::TextureUsages =
+    wgpu::TextureUsages::TEXTURE_BINDING.union(wgpu::TextureUsages::COPY_DST);
 
 /// An asset's textures once uploaded.
 pub(crate) struct UploadedTextures {
@@ -61,7 +64,7 @@ impl AssetTexturesGpu {
         let display_sampler = sampler(device, "usd display atlas", DISPLAY_ANISOTROPY);
         // Never sampled by a part that draws from them, so wgpu's zeroed
         // contents serve.
-        let blank = |format| device.create_texture(&descriptor(format, 1, 1, 1));
+        let blank = |format| device.create_texture(&descriptor((format, TEXTURE_USAGE), 1, 1, 1));
         let blank_maps = [
             blank(SkinFormat::Srgba8),
             blank(SkinFormat::Normal8),
@@ -100,17 +103,10 @@ impl AssetTexturesGpu {
             [&skin.albedo, &skin.normal, &skin.orm].map(|map| upload(device, queue, map, limit))
         });
         let atlas = atlas.map(|atlas| {
-            let (width, height) = atlas.size();
-            let levels = atlas.levels();
-            upload_levels(
-                device,
-                queue,
-                SkinFormat::Srgba8,
-                width,
-                height,
-                levels,
-                limit,
-            )
+            // A live face is copied over its baked one, and its coarser levels are drawn.
+            let usage = TEXTURE_USAGE | wgpu::TextureUsages::RENDER_ATTACHMENT;
+            let kind = (SkinFormat::Srgba8, usage);
+            upload_levels(device, queue, kind, atlas.size(), atlas.levels(), limit)
         });
         let [blank_albedo, blank_normal, blank_orm, blank_atlas] = &self.blank_maps;
         let [albedo, normal, orm] = skin
@@ -207,25 +203,16 @@ fn upload(
     map: &SkinMap,
     limit: u32,
 ) -> wgpu::Texture {
-    let (width, height) = map.size();
-    upload_levels(
-        device,
-        queue,
-        map.format(),
-        width,
-        height,
-        map.levels(),
-        limit,
-    )
+    let kind = (map.format(), TEXTURE_USAGE);
+    upload_levels(device, queue, kind, map.size(), map.levels(), limit)
 }
 
 /// Uploads `levels` from the first one no wider or taller than `limit`.
 fn upload_levels(
     device: &wgpu::Device,
     queue: &impl TextureUpload,
-    format: SkinFormat,
-    width: u32,
-    height: u32,
+    kind: (SkinFormat, wgpu::TextureUsages),
+    (width, height): (u32, u32),
     levels: &[Vec<u8>],
     limit: u32,
 ) -> wgpu::Texture {
@@ -233,12 +220,7 @@ fn upload_levels(
     let kept = levels.get(skip as usize..).unwrap_or(&[]);
     let bytes: Vec<u8> = kept.iter().flatten().copied().collect();
     let mips = u32::try_from(kept.len()).unwrap_or(1).max(1);
-    let desc = descriptor(
-        format,
-        (width >> skip).max(1),
-        (height >> skip).max(1),
-        mips,
-    );
+    let desc = descriptor(kind, (width >> skip).max(1), (height >> skip).max(1), mips);
     queue.texture_with_data(device, &desc, &bytes)
 }
 
@@ -253,7 +235,7 @@ pub(crate) fn first_fitting_level(width: u32, height: u32, limit: u32) -> u32 {
 }
 
 fn descriptor(
-    format: SkinFormat,
+    (format, usage): (SkinFormat, wgpu::TextureUsages),
     width: u32,
     height: u32,
     mips: u32,
@@ -273,8 +255,7 @@ fn descriptor(
             SkinFormat::Normal8 => wgpu::TextureFormat::Rg8Unorm,
             SkinFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
         },
-        // A live face is copied over its baked one.
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage,
         view_formats: &[],
     }
 }
