@@ -15,3 +15,16 @@ fn two_units_have_a_control_of_one_name() {
     assert_ne!(one.id(), other.id());
     assert_ne!(one.signal(), other.signal());
 }
+
+#[test]
+fn the_control_that_repeats_a_name_is_found() {
+    let on = |unit| PanelControl::key(unit, "menu", "MENU");
+    let heading = PanelControl::knob("left", "heading", "HDG");
+    let apart = [on("left"), heading, on("right")];
+    assert_eq!(PanelControl::first_repeated(&apart), None);
+    assert_eq!(PanelControl::first_repeated(&[]), None);
+    // Of another kind and label, and still the same name.
+    let again = PanelControl::knob("right", "menu", "Menu knob");
+    let twice = [apart.as_slice(), &[again.clone(), on("left")]].concat();
+    assert_eq!(PanelControl::first_repeated(&twice), Some(&again));
+}

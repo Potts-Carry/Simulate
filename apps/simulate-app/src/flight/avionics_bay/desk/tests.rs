@@ -185,6 +185,9 @@ fn a_name_that_stands_twice_is_refused() {
     let twice = [controls(), controls()].concat();
     let refused = Desk::new(&twice, &Cockpit::default());
     let id = "left.menu".to_owned();
+    // A maker finds the same one in a test of its own.
+    let found = PanelControl::first_repeated(&twice).map(PanelControl::id);
+    assert_eq!(found.as_ref(), Some(&id));
     assert_eq!(refused.unwrap_err(), CockpitError::Twice { id });
 }
 
