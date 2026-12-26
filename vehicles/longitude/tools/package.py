@@ -8,6 +8,7 @@ import json
 import os
 
 import flight_model as fm
+import controls
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 KG = 0.45359237
@@ -137,4 +138,5 @@ if __name__ == "__main__":
     if os.path.exists(os.path.join(ROOT, "tools", "liveries.py")):
         import liveries
         liveries.write(put)
+    controls.write()
     manifest()

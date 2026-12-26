@@ -13,6 +13,10 @@
       "sha256": "d1f92e4607f07bee210e07ef21bddfd819d14d2f3b93116fa95816fc4013b2e6",
       "size_bytes": 1034
     },
+    "cockpit/controls.json": {
+      "sha256": "0c223b85083a3979105994e545f1012c1be5fbcddc3422b79bea2e270d95120c",
+      "size_bytes": 43831
+    },
     "fdm/longitude.xml": {
       "sha256": "9efed48a5c94eb0aee4a1ebe3fee069c47fd6e198643480b62d80d66bd6d62e5",
       "size_bytes": 35577
@@ -42,8 +46,8 @@
       "size_bytes": 245
     },
     "usd/longitude_airframe.usda": {
-      "sha256": "f618e9563a842c6e0124d6413523190eb8a3374921a83bc4a9c0f204b6a6aeba",
-      "size_bytes": 3592024
+      "sha256": "abfa8111f94c212b7d0f97198028d6afd4116852e6d74e8780662e53ee55c40d",
+      "size_bytes": 4104155
     },
     "views/cameras.json": {
       "sha256": "4e82b27e46e8222593ad4abc97034c929eeb4a08493dae28b1f0ff7970070222",
