@@ -65,14 +65,23 @@ pub(crate) struct CloudsPipelines {
 #[derive(Default)]
 pub(crate) struct CloudsPassState {
     pub(crate) pipelines: Option<CloudsPipelines>,
+    /// The driver can't compile the shaders. Asking again would only cost time.
+    pub(super) refused: bool,
 }
 
 pub(crate) fn ensure_pipelines(world: &mut World, device: &wgpu::Device) {
     let Some(state) = world.resources.get_mut::<CloudsPassState>() else {
         return;
     };
-    if state.pipelines.is_none() {
-        state.pipelines = Some(CloudsPipelines::new(device));
+    if state.pipelines.is_some() || state.refused {
+        return;
+    }
+    match super::compile::checked(device, || CloudsPipelines::new(device)) {
+        Ok(pipelines) => state.pipelines = Some(pipelines),
+        Err(error) => {
+            tracing::warn!(%error, "the graphics driver refuses the cloud shaders: no clouds");
+            state.refused = true;
+        }
     }
 }
 

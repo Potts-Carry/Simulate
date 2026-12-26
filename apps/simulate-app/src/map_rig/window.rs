@@ -28,6 +28,11 @@ struct SlotStamps {
 }
 
 impl MapLibreRig {
+    /// Whether the graphics driver can't draw clouds, known after the first 3D picture.
+    pub fn clouds_refused(&self) -> bool {
+        self.truth.clouds_refused()
+    }
+
     /// The slots to draw. The operator's `own_eye` in the sensor slot replaces
     /// the window's.
     fn window_mask(
