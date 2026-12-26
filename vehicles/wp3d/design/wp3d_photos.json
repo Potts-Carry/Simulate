@@ -849,7 +849,7 @@
       "variant": "Classic analog 4x4 Allison T56-A-14 center engine block, 4 glareshield fire E-handles, dual 4+4 ganged power levers, 5-tank fuel control deck, AFCS autopilot & WING FLAPS T-handle, twin Lockheed W-yokes",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Primary 3-crew flight-deck wide interior reference. Its landmarks lie nearly in one plane, so focal length was solved separately from the engine instrument columns (3.6 in pitch) and fire handles with the camera standing at FS 280, WL 186 (assumed, +/-8 in).",
+      "resection_note": "Primary 3-crew flight-deck wide interior reference. Its landmarks lie nearly in one plane, so the focal length is taken from the file's Exif record (Panasonic DMC-ZS3, 25 mm equivalent on a 4:3 frame), 740 px. With it the camera solves from twelve engine dials (3.6 in column pitch) to FS 284.8, BL 1.4, WL 195.6 with 0.47 px RMS.",
       "sun": null,
       "landmarks_px": {
         "fd_compass_mount": [
@@ -923,7 +923,7 @@
           318
         ]
       },
-      "focal_px": 673.0
+      "focal_px": 740.0
     },
     {
       "id": "wp3d_11_n42rf_flight_station_overhead",
