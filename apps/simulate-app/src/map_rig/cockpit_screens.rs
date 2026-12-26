@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use glam::DVec3;
 use sim_cockpit_3d::Glass;
 use sim_core::SimInstant;
-use sim_scenario::OperatorViewportMode;
 use tracing::warn;
 
+use super::aircraft::draws_flight_deck;
 use super::{MapFrameInput, MapLibreRig};
 use crate::avionics_panel::{CockpitScreen, ScreenPicture, ScreenPlace};
 use crate::error::AppSimError;
@@ -279,9 +279,10 @@ impl MapLibreRig {
         Ok(())
     }
 
+    /// Whether the window shows the whole of a lit screen to fly by. It asks for what is drawn
+    /// of the aircraft: where the flight deck is left out, its screens are lit in vain.
     fn primary_screen_in_window(&self, input: &MapFrameInput<'_>) -> bool {
-        let at_the_seat = input.show_cockpit_interior
-            && input.supervisor.viewport_mode() == OperatorViewportMode::Cockpit;
+        let at_the_seat = draws_flight_deck(self.window_role(input));
         let mut primary = input.cockpit_screens.screens.iter().filter(|screen| {
             at_the_seat && screen.primary && self.cockpit_screens.lit(screen.name)
         });

@@ -373,6 +373,7 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
     // Stretch the ice along the outflow. Both the inner veil and the
     // feeder bands follow this sheared, continuous Cartesian field.
     var crystal = 0.0;
+    var combed = 0.0;
     let jet = undo_rotation(q.xy, storm.z * log(x));
     let streak = cloud_noise(vec3<f32>(jet / 24600.0, 0.40 * h) + humidity.gba * 0.14);
     if (x > 1.05 && h > 0.61) {
@@ -393,6 +394,8 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let lean = vec2<f32>(5200.0, 2100.0) * (h - 0.75);
         let comb = ice_fibres(q.xy, x, storm.z);
         let fibre = cloud_noise(vec3<f32>((comb + lean) / 3400.0, h * 8.0) + 0.35 * outrush.gba);
+        // Grooves along the outflow in the top of the shield, as photos from orbit show them.
+        combed = smoothstep(1.05, 1.35, x) * (0.6 * (outrush.g - 0.47) + 0.4 * (fibre.g - 0.47));
         let frayed = smoothstep(1.5, 2.6, x) * (0.42 * (fibre.g - 0.47) + 0.30 * (fibre.b - 0.47)
             + 0.36 * (outrush.b - 0.47));
         let closed = 0.45 * (1.0 - smoothstep(0.30, 0.75, radius));
@@ -416,7 +419,8 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let granular = mix(0.33, 1.0, activity) * smoothstep(0.68, 0.92, h) * (1.0 - spread);
         let fringe = smoothstep(1.19, 1.95, x - 0.20 * humid - 0.16 * (streak.g - 0.48));
         let shelf = min(0.986, 0.936 + arcs + 0.05 * lane - 0.063 * abs(1.27 - x) + 0.057 * humid
-            + 0.049 * (humidity.g - 0.48) + 0.021 * (streak.b - 0.48) + 0.03 * (billows.g - 0.48));
+            + 0.049 * (humidity.g - 0.48) + 0.021 * (streak.b - 0.48) + 0.03 * (billows.g - 0.48)
+            + 0.12 * combed);
         let y = x - 0.588 * h - 0.036 * (1.0 - smoothstep(0.63, 0.90, h))
             + 0.014 * sin(3.0 * theta) + 0.064 * humid - 0.55 * bend
             + 0.032 * (humidity.b - 0.48) + 0.020 * (streak.b - 0.48);

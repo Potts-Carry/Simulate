@@ -89,6 +89,7 @@ sim-pilotage = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+sha2 = { workspace = true }
 wgpu = { workspace = true, features = ["noop"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -48,6 +48,7 @@ Flight keys act while held:
 | `W` / `S` | Throttle up / down |
 | `B` | Wheel brakes |
 | `E` | Starter |
+| `Delete` | Push to talk, with avionics that have a radio to talk on |
 
 Cockpit keys act once per press:
 
@@ -60,6 +61,7 @@ Cockpit keys act once per press:
 | `K` | Next aerodrome; respawns there |
 | `Tab` | Cycle the operator view: cockpit, chase, sensor aperture, chart map, volumetric scene |
 | `C` | Cycle the virtual camera |
+| `Insert` | In the cockpit, look at the instrument panel, or ahead again |
 | `H` | Show or hide the glass PFD/MFD/HSI dock |
 | `F6` / `F7` | Toggle the PFD or HSI overlay |
 | `F8` | Toggle the cockpit interior |
@@ -78,6 +80,10 @@ Cockpit keys act once per press:
 | `I` | P-38G coolant and oil cooler flaps |
 | `Z` / `X` | P-38G feather left / right propeller |
 | `Cmd+Q` / `Super+Q` | Quit |
+
+Hold the middle mouse button and move the mouse to turn the view. The right
+button does the same where it is not on a switch guard. In the cockpit the view
+stays where you leave it until you press `Insert`.
 
 Aircraft system keys only act on aircraft that have the system. The package's
 `controls` section declares which ones it has (see [The `syspack` Vehicle

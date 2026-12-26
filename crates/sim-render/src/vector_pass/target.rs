@@ -1,4 +1,5 @@
-use super::{MIN_VERTEX_CAPACITY, VectorVertex, too_large};
+use super::VectorVertex;
+use super::vertices::VertexStore;
 use crate::RenderError;
 use crate::gpu::DEPTH_FORMAT;
 
@@ -52,8 +53,7 @@ pub struct VectorTarget {
     attachments: Attachments,
     viewport: wgpu::Buffer,
     bind_group: Option<wgpu::BindGroup>,
-    vertices: Option<wgpu::Buffer>,
-    capacity_bytes: u64,
+    pub(super) vertices: VertexStore,
     size: [u32; 2],
 }
 
@@ -90,8 +90,7 @@ impl VectorTarget {
             attachments: att,
             viewport,
             bind_group: None,
-            vertices: None,
-            capacity_bytes: 0,
+            vertices: VertexStore::new(label),
             size: [width, height],
         })
     }
@@ -168,8 +167,8 @@ impl VectorTarget {
         }
     }
 
-    pub(super) const fn draw_resources(&self) -> Option<(&wgpu::BindGroup, &wgpu::Buffer)> {
-        match (&self.bind_group, &self.vertices) {
+    pub(super) fn draw_resources(&self) -> Option<(&wgpu::BindGroup, &wgpu::Buffer)> {
+        match (&self.bind_group, self.vertices.buffer()) {
             (Some(bg), Some(buf)) => Some((bg, buf)),
             _ => None,
         }
@@ -181,31 +180,7 @@ impl VectorTarget {
         queue: &wgpu::Queue,
         vertices: &[VectorVertex],
     ) -> Result<(), RenderError> {
-        let bytes: &[u8] = bytemuck::cast_slice(vertices);
-        let needed = bytes.len() as u64;
-        if self.vertices.is_none() || needed > self.capacity_bytes {
-            let max = device.limits().max_buffer_size;
-            let stride = std::mem::size_of::<VectorVertex>() as u64;
-            let capacity = needed
-                .max(MIN_VERTEX_CAPACITY * stride)
-                .checked_next_power_of_two()
-                .unwrap_or(needed)
-                .min(max);
-            if needed > capacity {
-                return Err(too_large(device, vertices.len()));
-            }
-            self.vertices = Some(device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(self.label),
-                size: capacity,
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
-            self.capacity_bytes = capacity;
-        }
-        if let Some(buffer) = &self.vertices {
-            queue.write_buffer(buffer, 0, bytes);
-        }
-        Ok(())
+        self.vertices.upload(device, queue, vertices)
     }
 }
 

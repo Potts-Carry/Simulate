@@ -28,10 +28,12 @@ const COCKPIT_STICK_YAW_DEG: f64 = 100.0;
 const COCKPIT_STICK_PITCH_DEG: f64 = 55.0;
 const COCKPIT_STICK_SLEW_PER_S: f64 = 12.0;
 
+mod resting;
 #[cfg(test)]
 mod tests;
 mod vehicle_suite;
 
+pub use resting::{RestingView, panel_look};
 pub use vehicle_suite::{DEFAULT_CHASE_BACK_UP_M, VehicleCameraSuite, vehicle_camera_suite};
 
 /// Near clip distance for cockpit and close virtual-camera mounts (metres).
@@ -374,8 +376,8 @@ impl LookOffset {
     }
 
     /// Spring-centred cockpit head look: slews smoothly toward `axes` (`[pan right, tilt up]`,
-    /// `-1..=1`) and returns smoothly to dead-ahead `(0, 0)` when the stick is released.
-    pub fn follow_stick(&mut self, axes: [f64; 2], dt_s: f64) {
+    /// `-1..=1`) from `rest`, and returns smoothly to `rest` when the stick is released.
+    pub fn follow_stick(&mut self, rest: Self, axes: [f64; 2], dt_s: f64) {
         if !(dt_s.is_finite() && dt_s > 0.0) {
             return;
         }
@@ -386,16 +388,20 @@ impl LookOffset {
                 0.0
             }
         });
-        let target_yaw = pan * COCKPIT_STICK_YAW_DEG.to_radians();
-        let target_pitch = tilt * COCKPIT_STICK_PITCH_DEG.to_radians();
+        let yaw_max = LOOK_YAW_LIMIT_DEG.to_radians();
+        let pitch_max = LOOK_PITCH_LIMIT_DEG.to_radians();
+        let target_yaw =
+            (rest.yaw_rad + pan * COCKPIT_STICK_YAW_DEG.to_radians()).clamp(-yaw_max, yaw_max);
+        let target_pitch = (rest.pitch_rad + tilt * COCKPIT_STICK_PITCH_DEG.to_radians())
+            .clamp(-pitch_max, pitch_max);
         let blend = 1.0 - (-COCKPIT_STICK_SLEW_PER_S * dt_s).exp();
         self.yaw_rad += (target_yaw - self.yaw_rad) * blend;
         self.pitch_rad += (target_pitch - self.pitch_rad) * blend;
-        if pan == 0.0 && self.yaw_rad.abs() < 1e-4 {
-            self.yaw_rad = 0.0;
+        if pan == 0.0 && (self.yaw_rad - rest.yaw_rad).abs() < 1e-4 {
+            self.yaw_rad = rest.yaw_rad;
         }
-        if tilt == 0.0 && self.pitch_rad.abs() < 1e-4 {
-            self.pitch_rad = 0.0;
+        if tilt == 0.0 && (self.pitch_rad - rest.pitch_rad).abs() < 1e-4 {
+            self.pitch_rad = rest.pitch_rad;
         }
     }
 

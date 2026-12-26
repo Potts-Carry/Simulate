@@ -14,20 +14,20 @@
       "size_bytes": 2807
     },
     "design/sources.json": {
-      "sha256": "3b853b58b95e1f4ab38cf632c42860c5be017cd190fe76338118eac16a47f581",
-      "size_bytes": 8270
+      "sha256": "e75e8879b4bbfc7244274b47d71ea760ee9e42d96c3407cbf829311da56d1d56",
+      "size_bytes": 9878
     },
     "fdm/g4m1.xml": {
-      "sha256": "a30ba1e81803b7fd88ea7d104c4f4b457c8ea2a62310143cdd16065bd6a895a9",
-      "size_bytes": 33848
+      "sha256": "788128a4df73b828f6fb27e4bfd94d6fa331a6fb0cbe46f1a76f7fc36dfe9e18",
+      "size_bytes": 35485
     },
     "performance/kasei15/poh_benchmarks.json": {
-      "sha256": "4ac8abdcc3991ac3c6451f37b4eeafe9e03588484ce56934797d1f2945f21a66",
-      "size_bytes": 4368
+      "sha256": "9cdf8ad90c62df2886ec0f4a814f7f45f010e706be8f6fa025a465ecca9a5404",
+      "size_bytes": 3783
     },
     "performance/kasei15/validation.json": {
-      "sha256": "b1f0faaae0bd47bdbc1e0e749519e9f0ec12e150c5e9b7fccf4be32f103c5ca6",
-      "size_bytes": 2551
+      "sha256": "5467c924d1b318bac7a431375edbaaa9f4d2539218977829d28793c46a7a9133",
+      "size_bytes": 2160
     }
   },
   "components": [
@@ -344,13 +344,13 @@
       "role": "propeller0",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
+      "manifest_sha256": "df0095eab0c6b94024f3815ac191bc76a33362121cee15dc5798ed903f8846a5"
     },
     {
       "role": "propeller1",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
+      "manifest_sha256": "df0095eab0c6b94024f3815ac191bc76a33362121cee15dc5798ed903f8846a5"
     }
   ],
   "instrument_pack": {

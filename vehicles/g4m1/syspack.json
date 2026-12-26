@@ -34,16 +34,16 @@
       "size_bytes": 33995
     },
     "design/shape.json": {
-      "sha256": "7c9ac1e0b3e9d61b33b7167ff1a0c481be2c8f1d2e7e7a2e8f0fd263d3a3102c",
-      "size_bytes": 16670
+      "sha256": "4b7855b7dabf42ef0d22cbb19d19f6b3f83405ff81f7f0c181148bbcb246de96",
+      "size_bytes": 17149
     },
     "design/sources.json": {
-      "sha256": "3b853b58b95e1f4ab38cf632c42860c5be017cd190fe76338118eac16a47f581",
-      "size_bytes": 8270
+      "sha256": "e75e8879b4bbfc7244274b47d71ea760ee9e42d96c3407cbf829311da56d1d56",
+      "size_bytes": 9878
     },
     "fdm/g4m1.xml": {
-      "sha256": "a30ba1e81803b7fd88ea7d104c4f4b457c8ea2a62310143cdd16065bd6a895a9",
-      "size_bytes": 33848
+      "sha256": "788128a4df73b828f6fb27e4bfd94d6fa331a6fb0cbe46f1a76f7fc36dfe9e18",
+      "size_bytes": 35485
     },
     "g4m1-set.xml": {
       "sha256": "7104bf4eafc42d70df0a71c8626271f69bef76b25dfec21010b1e4708fbca3e2",
@@ -54,16 +54,16 @@
       "size_bytes": 1280
     },
     "performance/kasei11/poh_benchmarks.json": {
-      "sha256": "748931237146a61dcd43f5fa4a146f8d3e74c7a70a25bb83acfd948e29ffa53d",
-      "size_bytes": 4200
+      "sha256": "5a920420fcfa68f0ab22aa8da01b303c708f73597f9b22729537e230d373e2a3",
+      "size_bytes": 4276
     },
     "performance/kasei11/validation.json": {
-      "sha256": "cff9134d10cc32d5c77311c35790daa93088e35813c8e212018cc73855450761",
-      "size_bytes": 1200
+      "sha256": "8829a777fb88a5d1657cf57cdea5f72d6e1dd7fb2981243623fb4c1a746106d1",
+      "size_bytes": 925
     },
     "usd/g4m1_airframe.usda": {
-      "sha256": "3a4eb007077b5757558f8e0597dc8363cf5a398fdee342f1e0680992e8c52b76",
-      "size_bytes": 18425402
+      "sha256": "9d07561c05590ae4476160c0d4e31757246d0c0a09deff5118158f6c002c9d16",
+      "size_bytes": 18660590
     },
     "usd/g4m1_k324.usda": {
       "sha256": "8f1c0967a557634036580ab9aa1bc97c79ff0ef019ecc3842658114e2aa93fd9",
@@ -388,13 +388,13 @@
       "role": "propeller0",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
+      "manifest_sha256": "df0095eab0c6b94024f3815ac191bc76a33362121cee15dc5798ed903f8846a5"
     },
     {
       "role": "propeller1",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
+      "manifest_sha256": "df0095eab0c6b94024f3815ac191bc76a33362121cee15dc5798ed903f8846a5"
     }
   ],
   "instrument_pack": {

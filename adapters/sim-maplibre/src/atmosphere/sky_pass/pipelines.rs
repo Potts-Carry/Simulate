@@ -404,6 +404,26 @@ fn terrain_scale_and_rock_lift_require_a_resolved_sunlit_outcrop()
     )
 }
 
+// Straight down on calm water, or with the sun right behind the viewer, two of the
+// directions in a reflection are equal, and rounding puts their cosine just above one.
+#[test]
+fn equal_directions_give_a_finite_reflection() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check_complete(
+        &format!("const TARGET_ENCODES: bool = false;\n{SKY_TERRAIN_SHADER}"),
+        r"
+        for (var i = 1u; i < 4000u; i++) {
+            let turn = 0.37 * f32(i);
+            let v = normalize(vec3<f32>(cos(turn), sin(turn), 0.2 + 0.001 * f32(i)));
+            let light = glint(vec3<f32>(0.0, 0.0, 1.0), v, v, 0.14);
+            if ((bitcast<u32>(light) & 0x7f800000u) == 0x7f800000u) { return 1u; }
+            let facing = pow(grazing(dot(v, v)), 5.0);
+            if ((bitcast<u32>(facing) & 0x7f800000u) == 0x7f800000u) { return 2u; }
+        }
+        if (grazing(1.0000002) != 0.0 || grazing(0.0) != 1.0) { return 3u; }
+        ",
+    )
+}
+
 #[test]
 fn zero_weight_skips_the_noise_volume_and_bed_uses_unmodified_rgb() -> Result<(), String> {
     use wgpu::naga::Statement;

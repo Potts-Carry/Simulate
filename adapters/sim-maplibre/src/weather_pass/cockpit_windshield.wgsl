@@ -351,7 +351,7 @@ fn voronoi_crystal(p: vec2<f32>) -> vec2<f32> {
 fn ggx_spec(normal_g: vec3<f32>, light_g: vec3<f32>, view_g: vec3<f32>, rough: f32) -> f32 {
     let h = normalize(light_g + view_g);
     let ndh = max(dot(normal_g, h), 0.0);
-    let ndv = max(dot(normal_g, view_g), 0.04);
+    let ndv = clamp(dot(normal_g, view_g), 0.04, 1.0);
     let a = rough * rough;
     let a2 = a * a;
     let d_den = ndh * ndh * (a2 - 1.0) + 1.0;
