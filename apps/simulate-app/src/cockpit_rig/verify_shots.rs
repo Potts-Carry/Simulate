@@ -92,7 +92,7 @@ impl VerifyHarness {
             queue: gpu.queue.clone(),
         };
         let hud_pass = pollster::block_on(VectorScenePass::new(&gpu.device))?;
-        let menu_pass = pollster::block_on(VectorScenePass::new(&gpu.device))?;
+        let menu_pass = hud_pass.clone();
         let compositor = pollster::block_on(CompositorPass::new(
             &gpu.device,
             wgpu::TextureFormat::Rgba8UnormSrgb,
