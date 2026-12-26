@@ -4,7 +4,10 @@ use glam::{DQuat, DVec3};
 use maplibre::headless::TerrainDrapeMode;
 use sim_core::{CameraMount, SimInstant};
 
-use super::{sample_scenery_and_runtime, try_host_gpu, verify_volumetric_patch_export};
+use super::{
+    LOADING, frames_within, sample_scenery_and_runtime, try_host_gpu,
+    verify_volumetric_patch_export,
+};
 use crate::{
     AvionicsMapSet, ChartCameraSpec, ChartFrameOutcome, ConformalMapFrame, InstrumentMapMode,
     InstrumentMapSpec, InstrumentMapSurface, MapAdapterError, SceneryEndpoints,
@@ -12,7 +15,7 @@ use crate::{
     symmetric_frustum, tests::sample_vehicle_at,
 };
 
-fn chart_spec(id: &str, size: [u32; 2]) -> InstrumentMapSpec {
+pub(super) fn chart_spec(id: &str, size: [u32; 2]) -> InstrumentMapSpec {
     let geojson = sim_scenery::OsmAerodromeDiagram::builtin_all_merged_geojson().expect("osm");
     InstrumentMapSpec {
         id: id.to_owned(),
@@ -37,7 +40,7 @@ pub(super) fn svs_spec() -> InstrumentMapSpec {
     }
 }
 
-fn camera() -> ChartCameraSpec {
+pub(super) fn camera() -> ChartCameraSpec {
     ChartCameraSpec {
         center_lat_deg: 39.0,
         center_lon_deg: -75.5,
@@ -258,14 +261,19 @@ fn a_chart_letters_its_features_only_when_asked() {
             },
         )
         .expect("chart");
-        for frame in 1..=400_u64 {
+        // A map that cannot letter its symbol layers never comes to rest.
+        let limit = if labels {
+            LOADING
+        } else {
+            Duration::from_secs(2)
+        };
+        for frame in frames_within(limit) {
             chart
                 .render_chart_if_dirty(Duration::from_millis(frame * 50), camera(), None)
                 .expect("chart frame");
             if !chart.needs_redraw() {
                 break;
             }
-            std::thread::yield_now();
         }
         let rgba = chart.read_rgba().expect("rgba");
         rgba.as_chunks::<4>()
