@@ -64,7 +64,10 @@ jobs:
       - name: Workspace tests
         run: cargo test --workspace --exclude sim-maplibre --all-targets --locked --no-fail-fast
 
-      # The software adapter crashes when several tests draw on one device at the same time.
+      # The software adapter crashes when several tests draw on one device at the same time, and
+      # in the skipped test also when it runs alone. A graphics card runs that test on Windows.
       - name: Map tests
         if: ${{ !cancelled() }}
-        run: cargo test -p sim-maplibre --all-targets --locked --no-fail-fast -- --test-threads 1
+        run: >-
+          cargo test -p sim-maplibre --all-targets --locked --no-fail-fast --
+          --test-threads 1 --skip exiting_anvil_clear_eye_and_elevated_receivers
