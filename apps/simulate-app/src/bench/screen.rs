@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use sim_cockpit_3d::PoseBuffer;
 use sim_maplibre::HostGpu;
 use sim_render::{CompositorPass, CompositorTarget, HeadlessGpu, VectorScenePass};
 
@@ -25,6 +26,8 @@ pub(crate) struct Screen {
     compositor: CompositorPass,
     target: wgpu::Texture,
     pub(crate) rig: CockpitRig,
+    /// Counts the frames whose controls were handed to the rig.
+    poses_revision: u64,
 }
 
 impl Screen {
@@ -57,6 +60,7 @@ impl Screen {
             target: create_target_texture(&gpu.device, size_px),
             rig,
             gpu,
+            poses_revision: 0,
         };
         Ok(Some((screen, surface)))
     }
@@ -67,6 +71,7 @@ impl Screen {
         flight: &Flight,
         look: LookOffset,
     ) -> Result<(), AppSimError> {
+        self.show_controls(flight);
         let mode = self.rig.supervisor().viewport_mode();
         let ahead = flight.display_camera(mode)?;
         let shown = flight.display_vehicle_state();
@@ -79,6 +84,22 @@ impl Screen {
         self.wait_blocking()?;
         std::thread::sleep(BETWEEN_FRAMES);
         Ok(())
+    }
+
+    /// Has the cockpit show its controls where they stand in `flight`.
+    fn show_controls(&mut self, flight: &Flight) {
+        let (Some(scene), Some((_, positions))) =
+            (flight.cockpit_3d_scene(), flight.cockpit_3d_state())
+        else {
+            self.rig.clear_cockpit_3d_poses();
+            return;
+        };
+        let mut poses = PoseBuffer::default();
+        scene.evaluate(&positions, &mut poses);
+        self.poses_revision = self.poses_revision.wrapping_add(1);
+        let (paths, moved) = (scene.prim_paths(), poses.prim_transforms());
+        self.rig
+            .set_cockpit_3d_poses(paths, moved, self.poses_revision);
     }
 
     /// Saves the last frame drawn in `file`.
