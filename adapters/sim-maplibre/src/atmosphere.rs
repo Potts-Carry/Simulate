@@ -24,6 +24,7 @@ mod compile;
 pub(crate) mod cumulus;
 mod field;
 pub(crate) mod gpu;
+mod ground_textures;
 mod luts;
 mod noise_gen;
 pub(crate) mod post;
