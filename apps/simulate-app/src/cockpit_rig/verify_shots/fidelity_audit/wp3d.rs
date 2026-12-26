@@ -163,6 +163,10 @@ fn render_set(
     })?;
     let sky = sky_for_regime(h, regime);
     for s in shots {
+        // A run that was stopped goes on from here; a picture cut short does not open.
+        if image::open(sub.join(format!("{}.png", s.name))).is_ok() {
+            continue;
+        }
         draw_wp3d_shot(h, s, &sky, near_m, &sub)?;
     }
     Ok(())

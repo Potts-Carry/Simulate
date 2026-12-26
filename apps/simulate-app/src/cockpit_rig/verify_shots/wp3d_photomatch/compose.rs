@@ -40,7 +40,7 @@ impl Framing {
     }
 }
 
-fn out_path(dir: &Path, id: &str, kind: &str) -> PathBuf {
+pub(super) fn out_path(dir: &Path, id: &str, kind: &str) -> PathBuf {
     dir.join(format!("{id}_{kind}.png"))
 }
 

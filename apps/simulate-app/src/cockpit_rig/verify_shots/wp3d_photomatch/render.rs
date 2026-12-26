@@ -17,7 +17,7 @@ use sim_scenery::{AerodromeId, OsmAerodromeDiagram};
 use super::super::photomatch::PinholePose;
 use super::super::vehicle_views::capture_camera_lit;
 use super::super::{SHOT_SIZE, VerifyHarness};
-use super::compose::{Framing, write_comparisons};
+use super::compose::{Framing, out_path, write_comparisons};
 use super::landmarks::wp3d_landmarks;
 use super::{PhotoCategory, Wp3dMatch, match_wp3d_photo, wp3d_photos};
 use crate::error::AppSimError;
@@ -85,6 +85,12 @@ fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
         } else {
             Arc::clone(&asset_n42)
         };
+        // A run that was stopped goes on from here; a picture cut short does not open.
+        let drawn = |kind| image::open(out_path(&out, &photo.id, kind)).is_ok();
+        if drawn("pair") && drawn("overlay") {
+            summary.push(solution_json(&matched, stands_parked(&matched)));
+            continue;
+        }
         let parked = pose_wp3d(&mut h, &matched)?;
         let framing = Framing::new(&matched.solved.pose, photo.size_px, SHOT_SIZE);
         let (shown, hidden) = capture_pair(&mut h, &matched, &framing, livery_asset)?;
@@ -173,11 +179,16 @@ fn capture_one(
     capture_camera_lit(h, camera, sun)
 }
 
+/// Whether the photograph shows the aircraft standing on its wheels.
+fn stands_parked(matched: &Wp3dMatch) -> bool {
+    matched.photo.category == PhotoCategory::Exterior
+        && !matched.photo.airborne
+        && eye_above_wheels_m(&matched.solved.pose).is_some_and(|m| m >= MIN_EYE_ABOVE_WHEELS_M)
+}
+
 fn pose_wp3d(h: &mut VerifyHarness, matched: &Wp3dMatch) -> Result<bool, AppSimError> {
     let photo = &matched.photo;
-    let parked = photo.category == PhotoCategory::Exterior
-        && !photo.airborne
-        && eye_above_wheels_m(&matched.solved.pose).is_some_and(|m| m >= MIN_EYE_ABOVE_WHEELS_M);
+    let parked = stands_parked(matched);
     let mode = if parked {
         SpawnMode::Threshold
     } else {
