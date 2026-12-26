@@ -21,7 +21,8 @@ set -euo pipefail
 
 FLIGHTBAG_REPO="${FLIGHTBAG_REPO:-SokolySystems/Flightbag}"
 FLIGHTBAG_TAG="${FLIGHTBAG_TAG:-airac-2026-12-24}"
-CHART_TAG="${FLIGHTBAG_CHART_TAG:-airac-2026-10-29}"
+# Charts are published every second cycle, so their release is named on its own.
+CHART_TAG="${FLIGHTBAG_CHART_TAG:-airac-2026-12-24}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RES_DIR="${RES_DIR:-${REPO_ROOT}/target/ipad-bundle-resources}"
 FORCE=0
@@ -162,8 +163,14 @@ fetch "${FLIGHTBAG_TAG}" dtpp_plates.bin
 fetch "${FLIGHTBAG_TAG}" airport_surface_faa_airport_surface.json
 fetch "${FLIGHTBAG_TAG}" cifp_faa_cifp.json
 fetch "${FLIGHTBAG_TAG}" dtpp_faa_dtpp.json
-fetch "${CHART_TAG}" chart_faa_ifr_low.json
-fetch "${CHART_TAG}" chart_faa_ifr_high.json
+for chart in chart_faa_ifr_low.json chart_faa_ifr_high.json; do
+  fetch "${CHART_TAG}" "$chart"
+  expires="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["expires_date"])' "$RES_DIR/$chart")"
+  if [[ ! "$expires" > "${FLIGHTBAG_TAG#airac-}" ]]; then
+    echo "$chart of $CHART_TAG expired on $expires; name the chart release that goes with $FLIGHTBAG_TAG" >&2
+    exit 1
+  fi
+done
 
 # The airspace style lives in the Flightbag tree, not in a release asset; take it
 # from the same tag so it matches airspace.pmtiles.
