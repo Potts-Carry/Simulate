@@ -1,5 +1,7 @@
 //! The keys and knobs that a set of avionics brings into the cockpit.
 
+use std::collections::BTreeSet;
+
 use crate::Signal;
 
 /// A key or a knob on the face of one of the units of a set.
@@ -94,6 +96,15 @@ impl PanelControl {
     #[must_use]
     pub fn id(&self) -> String {
         format!("{}.{}", self.unit, self.name)
+    }
+
+    /// The first of `controls` that has the [`id`](Self::id) of one before it. With such a
+    /// one a set is left without any controls, so a maker's own test should find none.
+    /// Whether the aircraft has the same name too is not known here.
+    #[must_use]
+    pub fn first_repeated(controls: &[Self]) -> Option<&Self> {
+        let mut seen = BTreeSet::new();
+        controls.iter().find(|control| !seen.insert(control.id()))
     }
 
     /// The signal by which the set reads the control: for a key a state, `out` or `in`, for

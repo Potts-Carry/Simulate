@@ -29,9 +29,16 @@ pub trait AvionicsMaker {
     /// The keys and knobs that a set brings into the aircraft `tail`, which it
     /// [`fits`](Self::fits), each under a name of its own. The set finds how they stand among
     /// [`PowerOn::signals`]: all of them in this order, whatever the model of the aircraft has
-    /// a place for. A name that stands twice, here or in the aircraft, leaves the set without
-    /// any. It is asked just before a set is switched on. None in a set that
+    /// a place for. It is asked just before a set is switched on. None in a set that
     /// is worked in a window of its own, or by [`PanelKey`](crate::PanelKey) alone.
+    ///
+    /// A name that stands twice, here or in the aircraft, leaves the set without any, and
+    /// only the log says so. [`PanelControl::first_repeated`] finds one within the set, for a
+    /// test of the maker's.
+    ///
+    /// In what order different controls were worked within one step is not told: a knob that
+    /// is pushed, let go and turned within one step is read as turned while it is in, because
+    /// the release waits for the next step.
     fn controls(&self, _tail: &Tail<'_>) -> Vec<PanelControl> {
         Vec::new()
     }
