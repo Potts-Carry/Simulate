@@ -359,11 +359,11 @@ fn hangar_lists_distinct_airframes_and_keeps_every_plant_reachable() {
 fn hangar_livery_chips_select_tail_and_trigger_external_import() {
     let mut hub = Hub::opened();
     hub.input(MenuInput::Tab(HubTab::Hangar));
-    hub.status.hangar_liveries = [("N642SP", "SP"), ("N172SP", "Gold")]
+    hub.status.hangar.liveries = [("N642SP", "SP"), ("N172SP", "Gold")]
         .into_iter()
         .map(|(t, n)| (t.to_owned(), n.to_owned()))
         .collect();
-    hub.status.active_livery_index = Some(0);
+    hub.status.hangar.livery_index = Some(0);
     let sel = MenuOutcome::Command(MenuCommand::SelectLivery(1));
     assert_eq!(hub.click(WidgetId::LiveryChoice(1)), sel);
     let imp = MenuOutcome::Command(MenuCommand::ImportExternalLivery);

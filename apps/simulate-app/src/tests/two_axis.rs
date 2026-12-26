@@ -145,6 +145,10 @@ impl AvionicsMaker for TwoAxisMaker {
         tail.aircraft == "c172s" && tail.livery == self.livery
     }
 
+    fn name(&self) -> Option<&str> {
+        Some("Two Axis")
+    }
+
     fn controls(&self, _tail: &Tail<'_>) -> Vec<PanelControl> {
         self.controls.clone()
     }

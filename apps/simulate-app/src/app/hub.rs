@@ -167,8 +167,6 @@ impl FlightApp {
         let profile = self.flight.profile();
         let rig = self.cockpit_rig.as_ref();
         let sup = rig.map(|r| r.supervisor());
-        let (hangar_liveries, active_livery_index, active_livery_name) =
-            self.hangar_livery_status();
         let weather = self.flight.weather_status();
         let linked = self.flight.weather_selected();
         MenuStatus {
@@ -223,9 +221,7 @@ impl FlightApp {
             },
             scenery: self.hub.scenery,
             auto_rotate: self.hangar.as_ref().is_none_or(|h| h.auto_rotate()),
-            hangar_liveries,
-            active_livery_index,
-            active_livery_name,
+            hangar: self.hangar_status(),
             npc_count: self.flight.npc_count(),
             google_key_active: self.google_key_active(),
             google_3dtiles_status: self.google_3dtiles_status(),

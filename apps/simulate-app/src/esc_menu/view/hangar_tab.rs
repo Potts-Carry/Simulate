@@ -23,7 +23,7 @@ pub(super) fn build(
     status: &MenuStatus,
     [x, y, w, h]: [f32; 4],
 ) {
-    registry(view, menu, catalog, [x, y, h]);
+    registry(view, (menu, catalog, status), [x, y, h]);
     let px = x + LIST_W + 24.0;
     let pw = w - LIST_W - 24.0;
     let card = [px, y, pw, PREVIEW_H];
@@ -44,7 +44,7 @@ pub(super) fn build(
         WidgetStyle::Chip,
         false,
     );
-    if !status.hangar_liveries.is_empty() {
+    if !status.hangar.liveries.is_empty() {
         view.widget(
             WidgetId::ImportLivery,
             [px + 262.0, controls_y, 140.0, 30.0],
@@ -67,7 +67,7 @@ pub(super) fn build(
         details(view, vehicle, mode, status, [px, controls_y + 36.0, pw]);
         let has_modes = vehicle.modes().len() > 1;
         let ly = y + h - 88.0;
-        if !status.hangar_liveries.is_empty() {
+        if !status.hangar.liveries.is_empty() {
             let max_w = pw - 270.0 - 16.0;
             livery_chips(view, status, [px, ly, max_w]);
         }
@@ -110,7 +110,7 @@ fn clear_npc_chip(view: &mut HubView, npc_count: usize, [x, y]: [f32; 2]) {
 fn livery_chips(view: &mut HubView, status: &MenuStatus, [x, y, max_w]: [f32; 3]) {
     view.text([x, y - 10.0], 10.0, HAlign::Left, Palette::LABEL, "LIVERY");
     let mut cx = x;
-    for (idx, (tail, _name)) in status.hangar_liveries.iter().enumerate() {
+    for (idx, (tail, _name)) in status.hangar.liveries.iter().enumerate() {
         let width = tail.len() as f32 * 11.0 * ADVANCE_PER_SIZE + 26.0;
         if cx > x && (cx + width - x) > max_w {
             break;
@@ -120,7 +120,7 @@ fn livery_chips(view: &mut HubView, status: &MenuStatus, [x, y, max_w]: [f32; 3]
             [cx, y, width, CHIP_H],
             tail,
             WidgetStyle::Chip,
-            status.active_livery_index == Some(idx),
+            status.hangar.livery_index == Some(idx),
         );
         cx += width + 8.0;
     }
@@ -155,7 +155,11 @@ fn mode_chips(
     }
 }
 
-fn registry(view: &mut HubView, menu: &EscMenu, catalog: &HubCatalog, [x, y, h]: [f32; 3]) {
+fn registry(
+    view: &mut HubView,
+    (menu, catalog, status): (&EscMenu, &HubCatalog, &MenuStatus),
+    [x, y, h]: [f32; 3],
+) {
     view.text(
         [x, y + 6.0],
         11.0,
@@ -190,10 +194,13 @@ fn registry(view: &mut HubView, menu: &EscMenu, catalog: &HubCatalog, [x, y, h]:
             WidgetStyle::Row,
             index == menu.vehicle(),
         );
-        let sub = match vehicle.modes().len() {
+        let mut sub = match vehicle.modes().len() {
             0 | 1 => format!("{}  {}", vehicle.role, vehicle.fdm(None).badge()),
             n => format!("{}  {n} FLIGHT MODELS", vehicle.role),
         };
+        if let Some(Some(avionics)) = status.hangar.avionics.get(index) {
+            sub = format!("{avionics} AVIONICS  {sub}");
+        }
         view.text_fit(
             [x + 14.0, ry + ROW_H - 16.0],
             9.5,
@@ -222,7 +229,7 @@ fn details(
         "LUNAR DESCENT".to_owned()
     };
     let role_or_family = vehicle.family_title.as_deref().unwrap_or(&vehicle.role);
-    let livery_line = status.active_livery_name.as_deref().map_or_else(
+    let livery_line = status.hangar.livery_name.as_deref().map_or_else(
         || "MOVE STICK OR KEYS TO TEST CONTROL SURFACES".to_owned(),
         |liv| format!("ACTIVE LIVERY {liv}"),
     );
