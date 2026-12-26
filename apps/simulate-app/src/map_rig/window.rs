@@ -5,7 +5,8 @@ use std::time::Duration;
 use sim_core::{SensorExposureEvent, VirtualCameraSpec};
 use sim_geo::BodyEllipsoid;
 use sim_maplibre::{
-    CockpitDeviceTier, ConformalFrameStamp, TruthSceneFrame, TruthSlotMask, ViewSlotMask,
+    CockpitDeviceTier, ConformalFrameStamp, SlotCameraRole, TruthSceneFrame, TruthSlotMask,
+    ViewSlotMask,
 };
 use sim_scenario::OperatorViewportMode;
 
@@ -146,12 +147,7 @@ impl MapLibreRig {
         let window_role = if mode == OperatorViewportMode::SensorAperture {
             sensor_role
         } else {
-            aircraft::window_camera_role_for(
-                mode,
-                self.ownship_visual,
-                input.show_cockpit_interior,
-                self.has_cockpit_3d(),
-            )
+            self.window_role(input)
         };
         let polar_runway = input.supervisor.active_landing_runway(input.profile);
         input.apply_runway_lighting(&mut self.truth, polar_runway.as_ref());
@@ -180,8 +176,22 @@ impl MapLibreRig {
         Ok(window)
     }
 
-    pub(super) fn has_cockpit_3d(&self) -> bool {
+    /// Which parts of the ownship the window sees through the pilot's eye or from outside.
+    pub(super) fn window_role(&self, input: &MapFrameInput<'_>) -> SlotCameraRole {
+        aircraft::window_camera_role_for(
+            input.supervisor.viewport_mode(),
+            self.ownship_visual,
+            input.show_cockpit_interior,
+            self.has_flight_deck(),
+        )
+    }
+
+    /// Whether the package of the ownship describes a flight deck: controls to work, or
+    /// screens for avionics to draw on.
+    fn has_flight_deck(&self) -> bool {
+        let asset = self.truth.active_ownship_asset();
         !self.cockpit_3d_prim_paths.is_empty()
+            || asset.is_some_and(|asset| asset.live_screens().next().is_some())
     }
 
     fn sync_cockpit_3d_poses(&mut self) -> Result<bool, AppSimError> {
