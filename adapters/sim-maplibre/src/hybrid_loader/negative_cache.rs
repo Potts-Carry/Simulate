@@ -35,6 +35,12 @@ impl NegativeTileCache {
         self.missing.contains(url)
     }
 
+    fn remove(&mut self, url: &str) {
+        if self.missing.remove(url) {
+            self.order.retain(|known| known != url);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.missing.len()
@@ -52,6 +58,14 @@ impl NegativeTileCache {
             }
         }
     }
+}
+
+/// Lets the server be asked for `url` again.
+pub(crate) fn forget(cache: &Mutex<NegativeTileCache>, url: &str) {
+    cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(url);
 }
 
 /// Answers `url` from `cache` when it is known missing, otherwise runs `fetch` and remembers
