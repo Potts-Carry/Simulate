@@ -14,7 +14,7 @@ mod tests;
 /// The avionics of all three projects. Those of Sim3X read their options from `arguments`. The
 /// aircraft of Sim1000 is written into `folder`.
 ///
-/// Without that aircraft the others still fly, so what is wrong with it is only told.
+/// Without that aircraft the others still fly, so the hangar only tells what is wrong with it.
 pub(crate) fn installed(
     arguments: impl Iterator<Item = String>,
     folder: &Path,
@@ -31,8 +31,9 @@ pub(crate) fn installed(
                 .with_package_dir(package);
         }
         Err(error) => {
-            let told = format!("simulate: the aircraft with Sim1000 is missing: {error}");
-            writeln!(std::io::stderr(), "{told}").ok();
+            let told = format!("The aircraft with Sim1000 is missing: {error}");
+            writeln!(std::io::stderr(), "simulate: {told}").ok();
+            equipment = equipment.with_missing_aircraft(told);
         }
     }
     Ok(equipment)
