@@ -249,7 +249,7 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let roughness = finish.roughness;
     let albedo = finish.albedo;
     let n_dot_l = max(dot(n, l), 0.0);
-    let n_dot_v = max(dot(n, v), 0.001);
+    let n_dot_v = clamp(dot(n, v), 0.001, 1.0);
     let f0 = mix(vec3<f32>(0.04), albedo, metallic);
     let f = fresnel(f0, dot(h, v));
     let spec = f * ggx(max(dot(n, h), 0.0), roughness) * 0.25 / max(n_dot_v * max(n_dot_l, 0.001), 0.05);

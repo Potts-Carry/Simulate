@@ -234,7 +234,7 @@ fn remote_ocean(ground: vec3<f32>, albedo: vec3<f32>, p: vec3<f32>, sun: vec3<f3
     let sky = sample_skyview(reflected, sun, u_atmo.observer_and_time.x * 0.001, u_atmo.observer_and_time.y * 0.001);
     let wind = surface_wind(p.xy, u_atmo.wind_and_post.x);
     let sigma = 0.103 + 0.009 * sqrt(max(wind, 0.0));
-    let fresnel = 0.0204 + 0.9796 * pow(1.0 - max(dot(n, v), 0.65 * sigma), 5.0);
+    let fresnel = 0.0204 + 0.9796 * pow(grazing(max(dot(n, v), 0.65 * sigma)), 5.0);
     let day = u_atmo.observer_and_time.w;
     let direct = day * u_atmo.sun_dir_and_vis.w * shadow;
     let night = 1.0 - smoothstep(-0.06, 0.08, sun.z);
@@ -344,7 +344,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     var land = albedo * (direct_light + moon_light + sky_fill * (0.72 + 0.28 * nearby)) + sky_fill * (0.65 * wet_fres);
     if (ground.damp > 0.0) {
         let reflection = sample_skyview(reflect(rd, n), sun_dir, h_km, rg_km);
-        let weight = 0.038 + pow(1.0 - max(0.0, dot(n,-rd)), 4.0);
+        let weight = 0.038 + pow(grazing(dot(n,-rd)), 4.0);
         land = mix(land,reflection,ground.damp * weight);
         land += solar_glitter(n,-rd,sun_dir,0.14,direct_light) * (0.19 * ground.damp);
     }
