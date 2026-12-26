@@ -69,6 +69,8 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
 struct TerrainSurface {
     normal: vec3<f32>,
     texel_m: f32,
+    across: vec2<f32>, // metres east and north to the next pixel of the row
+    down: vec2<f32>,
 };
 
 // The longest world-space span of a pixel is the largest singular value
@@ -83,7 +85,8 @@ fn terrain_texel(dx: vec3<f32>, dy: vec3<f32>) -> f32 {
 
 fn terrain_from_depth(depth_px: vec2<i32>, p_c: vec3<f32>) -> TerrainSurface {
     // At silhouettes and invalid depth steps keep the photograph alone.
-    let fallback = TerrainSurface(vec3<f32>(0.0, 0.0, 1.0), MATERIAL_LIMIT_M);
+    let fallback = TerrainSurface(vec3<f32>(0.0, 0.0, 1.0), MATERIAL_LIMIT_M,
+        vec2<f32>(MATERIAL_LIMIT_M, 0.0), vec2<f32>(0.0, MATERIAL_LIMIT_M));
     let dims = vec2<i32>(textureDimensions(terrain_depth_tex));
     let inv_dims = vec2<f32>(1.0) / max(vec2<f32>(dims), vec2<f32>(1.0));
     let has_l = depth_px.x > 0;
@@ -149,7 +152,7 @@ fn terrain_from_depth(depth_px: vec2<i32>, p_c: vec3<f32>) -> TerrainSurface {
         up_n,
         smoothstep(0.05, 0.25, length(up_n.xy)),
     ));
-    return TerrainSurface(normal, terrain_texel(dx, dy));
+    return TerrainSurface(normal, terrain_texel(dx, dy), dx.xy, dy.xy);
 }
 
 // Balance the one-pixel slope with a second estimate at DEM spacing.
@@ -311,7 +314,8 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     // Only the unperturbed terrain can establish that a photographic
     // shadow is inconsistent with the current sun. Reuse both shadow tests.
     let visibility = min(min(self_sh, cloud_sh), min(sun_vis, global_cloud_dim));
-    let ground = ground_material(world_enu, slope, albedo_raw, surface.texel_m, sun_dir, visibility);
+    let foot = Footprint(surface.across, surface.down, clamp(raw.a, 0.0, 1.0));
+    let ground = ground_material(world_enu, slope, albedo_raw, surface.texel_m, sun_dir, visibility, foot);
     let n = ground.normal;
     let sun_tr = sample_transmittance(rg_km + max((u_atmo.observer_and_time.x + world_enu.z) * 0.001, 0.0), max(sun_dir.z, 0.01), rg_km);
     let n_dot_l = max(dot(n, sun_dir), 0.0);

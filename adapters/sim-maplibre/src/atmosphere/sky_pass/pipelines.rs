@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU64;
 
-use super::super::gpu::UNIFORM_BYTES;
+use super::super::{gpu::UNIFORM_BYTES, ground_textures::GroundTextures};
 
 /// Depth of the nearest surface in a pixel and the share of the pixel that it covers.
 pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
@@ -15,6 +15,7 @@ const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../terrain_shadow.wgsl"),
     include_str!("../../water/shore_domain.wgsl"),
     include_str!("../terrain_material.wgsl"),
+    include_str!("../ground_detail.wgsl"),
     include_str!("../sky_terrain.wgsl"),
     include_str!("../lightning.wgsl"),
     include_str!("../cloud_field.wgsl"),
@@ -215,6 +216,7 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     };
     let [depth, compare] = super::super::sunlight::layout(11, wgpu::ShaderStages::FRAGMENT);
     let [cumulus, places] = super::super::cumulus::layout(15, wgpu::ShaderStages::FRAGMENT);
+    let [tiles, along] = GroundTextures::layout(17);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo sky terrain"),
         entries: &[
@@ -239,6 +241,8 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_f(3),
             tex_f(4),
             tex_f(5),
+            tiles,
+            along,
             wgpu::BindGroupLayoutEntry {
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },

@@ -19,6 +19,7 @@ use super::{
     AtmosphereQuality, AtmosphereWeatherParams, RegionalWeatherMap, SharedAtmosphereSlots,
     SharedRegionalWeather, SlotAtmosphereFrame,
     cumulus::{CumulusTable, CumulusVolume},
+    ground_textures::GroundTextures,
     luts::AtmosphereLuts,
     noise_gen::CloudNoiseTextures,
     sky_pass::DEPTH_FORMAT,
@@ -27,7 +28,7 @@ use super::{
 use crate::clip_from_anchor_enu;
 use textures::{BLOOM_LEVELS, make_bloom_chain, make_tex_view};
 
-pub(crate) const UNIFORM_BYTES: usize = 752;
+pub(crate) const UNIFORM_BYTES: usize = 768;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
@@ -49,6 +50,7 @@ pub(crate) struct AtmosphereUniformGpu {
     pub(super) surface_grid: [f32; 4],
     pub(super) maplibre_twilight: [f32; 4],
     pub(super) eye: [f32; 4],
+    pub(super) ground_grid: [f32; 4],
 }
 
 const _: () = assert!(std::mem::size_of::<AtmosphereUniformGpu>() == UNIFORM_BYTES);
@@ -189,6 +191,7 @@ pub(crate) struct AtmosphereGpu {
     clear_sun: super::sunlight::SunMap,
     pub(crate) luts: AtmosphereLuts,
     pub(crate) noise: CloudNoiseTextures,
+    pub(crate) ground: GroundTextures,
     cumulus: CumulusVolume,
     pub(crate) clamp_sampler: wgpu::Sampler,
     pub(crate) repeat_sampler: wgpu::Sampler,
@@ -275,6 +278,7 @@ impl AtmosphereGpu {
             luts,
             cumulus: CumulusVolume::new(device, queue),
             noise,
+            ground: GroundTextures::new(device, queue),
             clamp_sampler,
             repeat_sampler,
             skyview_sampler,
@@ -444,5 +448,6 @@ fn pack_uniform(
         surface_grid: crate::landcover::atlas::projection(&frame.stamp),
         maplibre_twilight,
         eye: [1.0, super::field::flash_number(frame), cabin, 0.0],
+        ground_grid: super::ground_textures::grid(&frame.stamp),
     }
 }
