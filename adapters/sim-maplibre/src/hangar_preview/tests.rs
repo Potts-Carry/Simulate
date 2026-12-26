@@ -7,17 +7,8 @@ use super::*;
 const SIZE: [u32; 2] = [256, 160];
 
 fn try_device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    pollster::block_on(async {
-        let instance = wgpu::Instance::default();
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions::default())
-            .await
-            .ok()?;
-        adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
-            .await
-            .ok()
-    })
+    let gpu = crate::tests::gpu::try_host_gpu()?;
+    Some((gpu.device, gpu.queue))
 }
 
 fn read_rgba(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {

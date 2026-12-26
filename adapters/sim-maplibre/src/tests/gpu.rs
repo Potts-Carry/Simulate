@@ -1,4 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use super::{sample_panel_data, sample_vehicle_at};
 use glam::{DQuat, DVec3};
@@ -44,8 +47,15 @@ pub(crate) fn validation_gpu() -> Result<HostGpu, &'static str> {
         .ok_or("no validation device")
 }
 
+/// The one device that all tests of this process share.
+///
+/// NVIDIA's driver on Windows can deadlock when one thread creates a device while another
+/// that has used one ends, as the threads of finished tests do.
 pub(crate) fn try_host_gpu() -> Option<HostGpu> {
-    request_gpu(wgpu::Instance::default())
+    static SHARED: OnceLock<Option<HostGpu>> = OnceLock::new();
+    SHARED
+        .get_or_init(|| request_gpu(wgpu::Instance::default()))
+        .clone()
 }
 
 fn request_gpu(instance: wgpu::Instance) -> Option<HostGpu> {
