@@ -25,11 +25,13 @@ pub enum KeyAction {
     Brakes,
     /// Engine starter while held.
     Starter,
+    /// Push to talk on the avionics' radio while held.
+    Talk,
 }
 
 impl KeyAction {
     /// Every action in display order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::RollLeft,
         Self::RollRight,
         Self::PitchUp,
@@ -40,6 +42,7 @@ impl KeyAction {
         Self::ThrottleDown,
         Self::Brakes,
         Self::Starter,
+        Self::Talk,
     ];
 
     /// Display name.
@@ -56,6 +59,7 @@ impl KeyAction {
             Self::ThrottleDown => "Throttle down",
             Self::Brakes => "Brakes",
             Self::Starter => "Starter",
+            Self::Talk => "Push to talk",
         }
     }
 
@@ -71,6 +75,7 @@ impl KeyAction {
             Self::ThrottleDown => KeyCode::KeyS,
             Self::Brakes => KeyCode::KeyB,
             Self::Starter => KeyCode::KeyE,
+            Self::Talk => KeyCode::Delete,
         }
     }
 }

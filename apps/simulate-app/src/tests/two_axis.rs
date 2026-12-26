@@ -69,6 +69,8 @@ pub(crate) struct State {
     pub(crate) offered: Vec<RoutePoint>,
     pub(crate) active: usize,
     pub(crate) keys: Vec<PanelKey>,
+    /// The push-to-talk key is held.
+    pub(crate) talking: bool,
     pub(crate) gyro_failed: bool,
     /// It tests itself and does not engage until it is done.
     pub(crate) testing: bool,
@@ -149,6 +151,7 @@ impl AvionicsMaker for TwoAxisMaker {
                 offered: Vec::new(),
                 active: 0,
                 keys: Vec::new(),
+                talking: false,
                 gyro_failed: false,
                 testing: false,
                 handed_over: 0,
@@ -381,6 +384,10 @@ impl InstalledAvionics for TwoAxis {
             PanelKey::HeadingRight => self.hold(self.state.selected_deg + KEY_TURN_DEG),
             _ => {}
         }
+    }
+
+    fn hold_talk_key(&mut self, held: bool) {
+        self.state.talking = held;
     }
 
     fn faults(&self) -> Vec<Fault> {

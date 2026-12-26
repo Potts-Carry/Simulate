@@ -5,6 +5,7 @@ use std::path::Path;
 use sim_maplibre::HostGpu;
 use sim_render::{CompositorPass, CompositorTarget, HeadlessGpu, VectorScenePass};
 
+use crate::camera_view::LookOffset;
 use crate::cockpit_rig::CockpitRig;
 use crate::error::AppSimError;
 use crate::flight::Flight;
@@ -60,9 +61,16 @@ impl Screen {
         Ok(Some((screen, surface)))
     }
 
-    /// Draws one frame of `flight`.
-    pub(super) fn draw_blocking(&mut self, flight: &Flight) -> Result<(), AppSimError> {
-        let camera = flight.display_camera(self.rig.supervisor().viewport_mode())?;
+    /// Draws one frame of `flight` for a head turned by `look`.
+    pub(super) fn draw_blocking(
+        &mut self,
+        flight: &Flight,
+        look: LookOffset,
+    ) -> Result<(), AppSimError> {
+        let mode = self.rig.supervisor().viewport_mode();
+        let ahead = flight.display_camera(mode)?;
+        let shown = flight.display_vehicle_state();
+        let camera = look.apply_on(flight.world().body(), mode, ahead, &shown);
         let sky = SkyFrame::of_world(flight.world());
         let queue = &self.gpu.queue;
         let _globe = self
