@@ -62,4 +62,9 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
       - name: Workspace tests
-        run: cargo test --workspace --all-targets --locked --no-fail-fast
+        run: cargo test --workspace --exclude sim-maplibre --all-targets --locked --no-fail-fast
+
+      # The software adapter crashes when several tests draw on one device at the same time.
+      - name: Map tests
+        if: ${{ !cancelled() }}
+        run: cargo test -p sim-maplibre --all-targets --locked --no-fail-fast -- --test-threads 1
