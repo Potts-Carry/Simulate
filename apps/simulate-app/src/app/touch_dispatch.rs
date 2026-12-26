@@ -146,8 +146,7 @@ impl FlightApp {
                 crate::efb_plan::EfbPlanAction::ToggleAutopilot,
             )),
             TouchAction::ResetLook => {
-                self.look.reset();
-                self.touch.clear_manual_look();
+                self.reset_look();
             }
             other => self.handle_rig_touch_action(other),
         }

@@ -39,6 +39,7 @@ mod efb_input;
 mod frame;
 mod hub;
 mod installed_avionics;
+mod look;
 mod occlusion;
 mod pace;
 pub(crate) mod page_panels;
@@ -210,7 +211,7 @@ impl FlightApp {
             occluded: false,
             handheld: platform::is_handheld_browser(),
             has_drawn_world: false,
-            touch: touch::TouchTracker::default(),
+            touch: touch::TouchTracker::with_kept_views(),
             #[cfg(target_arch = "wasm32")]
             touch_cockpit: None,
             host,

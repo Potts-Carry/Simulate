@@ -249,10 +249,11 @@ impl FlightApp {
         });
     }
 
-    /// Handles a right mouse press as a dedicated guard press on the control under the cursor.
-    pub(super) fn cockpit_3d_guard_pressed(&mut self) {
+    /// Handles a right mouse press as a dedicated guard press on the control under the cursor;
+    /// returns whether it holds one.
+    pub(super) fn cockpit_3d_guard_pressed(&mut self) -> bool {
         if !self.cockpit_3d_active() || self.cockpit_3d_over_efb(self.cursor_px) {
-            return;
+            return false;
         }
         if let Some(ray) = self.cockpit_3d_ray(self.cursor_px) {
             self.dispatch_cockpit_3d(PointerEvent::GuardPress {
@@ -260,6 +261,7 @@ impl FlightApp {
                 ray,
             });
         }
+        self.cockpit_3d.session.is_holding_hand(MOUSE_RIGHT_HAND)
     }
 
     /// Releases the right mouse button if it holds a guard.

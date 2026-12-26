@@ -3,6 +3,7 @@
 //! such as `ZMRS` Bolshoy Moskvoretsky Bridge).
 
 mod enroute;
+mod speeds;
 
 use std::f64::consts::PI;
 
@@ -10,6 +11,7 @@ use glam::{DVec2, DVec3};
 use sim_core::{AirframeArticulation, ControlInputs, VehicleState};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
 use sim_maplibre::RouteProgress;
+use sim_pack::ResolvedAirspeedEnvelope;
 use sim_scenery::LandingRunwayGeometry;
 
 use super::tokens::RouteToken;
@@ -85,6 +87,8 @@ pub struct AutopilotOutput {
     pub flaps_norm: f64,
     /// Target symmetric wheel-brake pressure (`0.0..=1.0`).
     pub wheel_brake_norm: f64,
+    /// Whether the landing gear has to be down.
+    pub gear_down: bool,
     /// Active phase after mode transitions.
     pub phase: EfbAutopilotPhase,
 }
@@ -117,6 +121,7 @@ pub struct EfbAutopilot {
     hold_elapsed_s: f64,
     hold_altitude_ellip_m: Option<f64>,
     hold_track_rad: Option<f64>,
+    faster: Option<speeds::FasterAircraft>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -139,6 +144,8 @@ pub(super) struct GuidanceTarget {
     pub(super) lookahead_m: f64,
     pub(super) target_ellip_m: f64,
     pub(super) height_gain: f64,
+    /// Climb rate of the path itself, which the height error adds to.
+    pub(super) path_climb_m_s: f64,
     pub(super) target_speed_m_s: f64,
     pub(super) flaps_norm: f64,
 }
@@ -154,6 +161,11 @@ impl EfbAutopilot {
     #[must_use]
     pub const fn is_engaged(&self) -> bool {
         !matches!(self.phase, EfbAutopilotPhase::Off)
+    }
+
+    /// Takes the speeds to fly from the aircraft's `envelope` where the C172's are too low.
+    pub fn fly_by(&mut self, envelope: Option<&ResolvedAirspeedEnvelope>) {
+        self.faster = envelope.and_then(speeds::FasterAircraft::from_envelope);
     }
 
     /// Engages LNAV/APP guidance, resetting inner-loop integrators cleanly.
@@ -225,11 +237,18 @@ impl EfbAutopilot {
             &mut self.hold_elapsed_s,
             step_dt,
         )?;
+        let height_msl_m = aero.geo.height_m - geoid_undulation_m;
+        let target_speed_m_s = speeds::clean(self.faster, target.target_speed_m_s, height_msl_m);
+        let target = GuidanceTarget {
+            target_speed_m_s,
+            ..target
+        };
         let controls = self.track_target(&aero, state.position_ecef, &target, step_dt);
         Some(AutopilotOutput {
             controls,
             flaps_norm: target.flaps_norm,
             wheel_brake_norm: 0.0,
+            gear_down: false,
             phase: self.phase,
         })
     }
@@ -271,7 +290,8 @@ impl EfbAutopilot {
             self.phase = EfbAutopilotPhase::Rollout;
             return Some(self.step_rollout(aero, rwy.true_bearing_rad, right_m, dt_s));
         }
-        if matches!(self.phase, EfbAutopilotPhase::Flare) || (along_m >= -75.0 && deck_agl_m <= 6.2)
+        if matches!(self.phase, EfbAutopilotPhase::Flare)
+            || (along_m >= -75.0 && deck_agl_m <= 6.2 * speeds::ratio(self.faster))
         {
             self.phase = EfbAutopilotPhase::Flare;
             return Some(self.step_flare(aero, rwy.true_bearing_rad, right_m, deck_agl_m, dt_s));
@@ -306,21 +326,25 @@ impl EfbAutopilot {
         let dist_to_aim = (aimpoint_m - along_m).max(0.0);
         let glide_above_m = dist_to_aim * rwy.glidepath_rad.tan() + 1.35;
         let dist_out = (-along_m).max(0.0);
-        let flaps_norm = if dist_out < 950.0 && aero.speed_m_s < 43.5 {
+        let faster = speeds::ratio(self.faster);
+        let gate_m = |laid_out_m: f64| speeds::way_to_slow_down_m(self.faster, laid_out_m);
+        let (part_flaps_m_s, full_flaps_m_s) = speeds::flap_gates(self.faster);
+        let flaps_norm = if dist_out < gate_m(950.0) && aero.speed_m_s < full_flaps_m_s {
             1.0
-        } else if dist_out < 1_850.0 && aero.speed_m_s < 47.0 {
+        } else if dist_out < gate_m(1_850.0) && aero.speed_m_s < part_flaps_m_s {
             0.67
         } else {
             0.33
         };
-        let base_app_speed = if ultra_short {
+        let laid_out_m_s = if ultra_short {
             28.2
         } else if short_strip {
             29.8
         } else {
             33.0
         };
-        let target_speed_m_s = if dist_out > 1_800.0 {
+        let base_app_speed = speeds::approach(self.faster, laid_out_m_s);
+        let target_speed_m_s = if dist_out > gate_m(1_800.0) {
             base_app_speed + 5.0
         } else {
             base_app_speed
@@ -329,9 +353,14 @@ impl EfbAutopilot {
             line_origin_ecef: thr_ecef,
             line_frame: thr_frame,
             line_bearing_rad: rwy.true_bearing_rad,
-            lookahead_m: dist_out.clamp(135.0, 260.0),
+            lookahead_m: dist_out.clamp(135.0, 260.0) * faster,
             target_ellip_m: deck_ellip_m + glide_above_m,
-            height_gain: 0.30,
+            height_gain: 0.30 / faster,
+            path_climb_m_s: speeds::path_climb_m_s(
+                self.faster.filter(|_| dist_to_aim > 0.0),
+                aero.speed_m_s,
+                rwy.glidepath_rad,
+            ),
             target_speed_m_s,
             flaps_norm,
         };
@@ -340,6 +369,7 @@ impl EfbAutopilot {
             controls,
             flaps_norm,
             wheel_brake_norm: 0.0,
+            gear_down: true,
             phase: EfbAutopilotPhase::Approach,
         }
     }
@@ -354,7 +384,8 @@ impl EfbAutopilot {
     ) -> AutopilotOutput {
         let speed = aero.speed_m_s.max(16.0);
         let bank_cmd = (-0.018 * right_m).clamp(-0.10, 0.10);
-        let target_sink_m_s = (-0.20 * (deck_agl_m - 1.25).max(0.0) - 0.35).clamp(-1.6, -0.25);
+        let target_sink_m_s = (-0.20 * (deck_agl_m - 1.25).max(0.0) - 0.35)
+            .clamp(-1.6 * speeds::ratio(self.faster), -0.25);
         let path_cmd = (target_sink_m_s / speed).clamp(-0.09, 0.04).asin();
         let bank_rate = BANK_GAIN * angle_diff(bank_cmd, aero.bank_rad);
         let pitch_rate = 1.35 * (path_cmd - aero.flight_path_rad);
@@ -370,6 +401,7 @@ impl EfbAutopilot {
             controls,
             flaps_norm: 1.0,
             wheel_brake_norm: 0.0,
+            gear_down: true,
             phase: EfbAutopilotPhase::Flare,
         }
     }
@@ -400,6 +432,7 @@ impl EfbAutopilot {
             },
             flaps_norm: 0.0,
             wheel_brake_norm: brake,
+            gear_down: true,
             phase: EfbAutopilotPhase::Rollout,
         }
     }
@@ -427,14 +460,16 @@ impl EfbAutopilot {
             .atan()
             .clamp(-MAX_BANK_RAD, MAX_BANK_RAD);
 
-        let climb_cmd =
-            (target.height_gain * (target.target_ellip_m - aero.geo.height_m)).clamp(-4.2, 3.4);
+        let faster = speeds::ratio(self.faster);
+        let climb_cmd = (target.path_climb_m_s
+            + target.height_gain * (target.target_ellip_m - aero.geo.height_m))
+            .clamp(-4.2 * faster, 3.4);
         let path_cmd = (climb_cmd / speed).clamp(-0.13, 0.13).asin();
 
         let (sin_bank, cos_bank) = aero.bank_rad.sin_cos();
         let (sin_pitch, cos_pitch) = aero.pitch_rad.sin_cos();
         let bank_rate = BANK_GAIN * angle_diff(bank_cmd, aero.bank_rad);
-        let pitch_rate = FLIGHT_PATH_GAIN * (path_cmd - aero.flight_path_rad);
+        let pitch_rate = FLIGHT_PATH_GAIN / faster * (path_cmd - aero.flight_path_rad);
         let turn_rate = (GRAVITY_M_S2 * aero.bank_rad.tan() / speed)
             .clamp(-MAX_TURN_RATE_RAD_S, MAX_TURN_RATE_RAD_S);
         let p = bank_rate - turn_rate * sin_pitch;

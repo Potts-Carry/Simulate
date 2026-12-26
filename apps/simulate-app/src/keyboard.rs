@@ -24,6 +24,8 @@ pub enum CockpitAction {
     CycleViewport,
     /// `C`: cycle virtual camera (`Nose Nav`, `Belly Nadir`, `Pattern Window`, `Tower PTZ`, `Threshold Final`).
     CycleVirtualCamera,
+    /// `Insert`: cycle the cockpit view (`Ahead`, `Panel`), from a turned view back to `Ahead`.
+    CycleCockpitLook,
     /// `K`: cycle home airport (`KDOV` Dover, `47N` Central Jersey, `KEWR` Newark Liberty) in free flight.
     CycleAirport,
     /// `V`: cycle free-flight vehicle (`C172`, `P-38G`, `Aviate X500`, `Aviate Fixed-Wing`, `Kinematic`).
@@ -65,8 +67,7 @@ pub enum CockpitAction {
     CycleSensorRealism,
     /// `J`: expand the top-right EFB moving map into the EFB tablet, or minimize it again.
     ToggleEfb,
-    /// `Q`: toggle the switch that only this type has: the yaw damper of the WP-3D, or the
-    /// `CLOSED` hold valve of the P-38G's hydraulic Fowler flaps (`T.O. 01-75F-1`).
+    /// `Q`: toggle the WP-3D's yaw damper or the P-38G's flap hold valve (`T.O. 01-75F-1`).
     ToggleTypeSwitch,
     /// `I`: cycle radiator coolant flaps & oil cooler shutters (`20%` → `60%` → `100%` → `0%`).
     CycleCoolingFlaps,
@@ -140,6 +141,7 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
     match code {
         KeyCode::Tab => Some(CockpitAction::CycleViewport),
         KeyCode::KeyC => Some(CockpitAction::CycleVirtualCamera),
+        KeyCode::Insert => Some(CockpitAction::CycleCockpitLook),
         KeyCode::KeyK => Some(CockpitAction::CycleAirport),
         KeyCode::KeyV => Some(CockpitAction::CycleVehicle),
         KeyCode::KeyH => Some(CockpitAction::ToggleInstruments),
@@ -252,6 +254,7 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
         CockpitAction::Radio(_)
         | CockpitAction::CycleViewport
         | CockpitAction::CycleVirtualCamera
+        | CockpitAction::CycleCockpitLook
         | CockpitAction::CycleAirport
         | CockpitAction::CycleVehicle
         | CockpitAction::ToggleInstruments

@@ -221,6 +221,13 @@ fn aerial_transmittance(dist_m: f32, rd: vec3<f32>, h_obs_m: f32, world_enu: vec
     return exp(-(atmo_ext + vec3<f32>(precip_ext_km + imc_ext_km)) * dist_km);
 }
 
+// How far a view has turned from the normal of a surface towards grazing it, from 0 to 1.
+// Rounding can make the cosine of two equal directions a little larger than one. A power of
+// the negative rest is not a number, and the bloom would spread it into a black patch.
+fn grazing(cosine: f32) -> f32 {
+    return clamp(1.0 - cosine, 0.0, 1.0);
+}
+
 // Beckmann distribution of unresolved facet slopes. Integrate the
 // Fresnel term and grazing-angle masking before exposing the glints.
 fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, sigma: f32) -> f32 {
@@ -231,7 +238,7 @@ fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, sigma: f32) -> f32 {
     let nv = max(dot(n, v), 0.025);
     let a2 = sigma * sigma;
     let density = exp((nh2 - 1.0) / (nh2 * a2)) / (PI * a2 * nh2 * nh2);
-    let fresnel = 0.0204 + 0.9796 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+    let fresnel = 0.0204 + 0.9796 * pow(grazing(dot(v, h)), 5.0);
     let mask = (nv / mix(nv, 1.0, 0.5 * sigma)) * (nl / mix(nl, 1.0, 0.5 * sigma));
     return (density * fresnel * mask) / (4.0 * nv);
 }
