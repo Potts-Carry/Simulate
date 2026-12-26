@@ -242,8 +242,8 @@ def tip_loss_force():
                     <max> <property>{e}/thrust-lbs</property> <value> 0 </value> </max>
                     <difference>
                         <table>
-                            <independentVar lookup="row">fcs/governor-advance-ratio</independentVar>
-                            <independentVar lookup="column">fcs/governor-power-coefficient</independentVar>
+                            <independentVar lookup="row">fcs/propeller-advance-ratio</independentVar>
+                            <independentVar lookup="column">fcs/propeller-power-coefficient</independentVar>
                             <independentVar lookup="table">fcs/propeller-tip-mach</independentVar>
 {PROPELLER.loss_table(" " * 28)}                        </table>
                         <value> 1 </value>
@@ -273,6 +273,16 @@ def engine_channel():
     out += fcs(f"{e}/governor-rpm-req", op("sum", v(MIN_RPM), op("product", p("fcs/advance-cmd-norm[0]"), v(MAX_RPM - MIN_RPM))))
     out += fcs("fcs/governor-advance-ratio", op("quotient", p("velocities/vt-fps"), op("product", p(f"{e}/governor-rpm-req"), v(disc))))
     out += tip_loss_force()[1]
+    # The same two ratios at the speed the engine really has, which is lower while the blade rests on its fine stop.
+    turning = op("max", p(f"{e}/engine-rpm"), v(300))
+    out += fcs("fcs/propeller-advance-ratio", op("quotient", p("velocities/vt-fps"), op("product", turning, v(disc))))
+    out += fcs("fcs/propeller-power-coefficient", op("quotient", op("product", op("max", p(f"{e}/power-hp"), v(0)), v(550)), op("product", p("atmosphere/rho-slugs_ft3"), op("pow", op("quotient", turning, v(60 / GEAR_RATIO)), v(3)), v(DIAMETER**5))))
+    stop = f"""<table>
+                    <independentVar lookup="row">fcs/propeller-advance-ratio</independentVar>
+                    <independentVar lookup="column">fcs/propeller-tip-mach</independentVar>
+                    <tableData>
+{PROPELLER.stop_table(" " * 20)}                    </tableData>
+                </table>"""
     ready = op("product", op("difference", p(f"{e}/map-inhg"), v(10)), p(f"{e}/charge-density-factor"), v(READY))
     power = op("product", op("max", p(f"{e}/power-hp"), ready), v(550))
     speed = op("pow", op("quotient", p(f"{e}/governor-rpm-req"), v(60 / GEAR_RATIO)), v(3))
@@ -291,7 +301,7 @@ def engine_channel():
 {PROPELLER.body("beta")}
                     </tableData>
                 </table>"""
-    return out + fcs("fcs/governor-blade-angle", op("max", v(22.5), op("min", v(60), op("sum", beta, p("fcs/governor-rpm-trim")))), f"{e}/blade-angle")
+    return out + fcs("fcs/governor-blade-angle", op("max", stop, op("min", v(60), op("sum", beta, p("fcs/governor-rpm-trim")))), f"{e}/blade-angle")
 
 
 def surface(name, source, low, high, output):
@@ -434,6 +444,30 @@ def tail_terms():
     }
 
 
+INDUCED = AREA / (math.pi * SPAN**2)  # ideal induced drag for a lift coefficient of 1
+GROUND = "aero/ground-influence"  # share of the ideal induced drag and angle that the ground takes away
+
+
+def ground_influence():
+    """The mirror wing under the ground, by Wieselsberger and Prandtl (NACA TM 77, equations 3 and 4)."""
+    # The report's h is the distance to the mirror wing: twice the height that JSBSim gives in spans. It starts at 1/15.
+    height = op("max", v(1 / 30), p("aero/h_b-mac-ft"))
+    share = op("max", v(0), op("quotient", op("difference", v(1), op("product", v(1.32), height)), op("sum", v(1.05), op("product", v(7.4), height))))
+    # The same share of the induced angle is saved: angle = share * INDUCED * lift coefficient, solved with the straight lift curve.
+    slope = math.degrees(SLOPE)
+    free = op("sum", op("product", v(slope), op("difference", p("aero/alpha-rad"), v(math.radians(ZERO)))), lookup("fcs/flap-pos-deg", [(f, x[0]) for f, x in FLAPS.items()]))
+    carried = op("max", v(0), op("min", lookup("fcs/flap-pos-deg", [(f, x[1]) for f, x in FLAPS.items()]), free))
+    saved = op("product", p(GROUND), v(INDUCED))
+    angle = op("sum", p("aero/alpha-rad"), op("quotient", op("product", saved, carried), op("difference", v(1), op("product", saved, v(slope)))))
+    return f"""        <function name="{GROUND}">
+            {share}
+        </function>
+        <function name="aero/wing-alpha-rad">
+            {angle}
+        </function>
+"""
+
+
 def aerodynamics():
     """The six axes."""
     t = tail_terms()
@@ -443,7 +477,7 @@ def aerodynamics():
                     {p(Q)}
                     {p(SW)}
                     <table>
-                        <independentVar lookup="row">aero/alpha-rad</independentVar>
+                        <independentVar lookup="row">aero/wing-alpha-rad</independentVar>
                         <independentVar lookup="column">fcs/flap-pos-deg</independentVar>
                         <tableData>
 {lift_table()}
@@ -452,7 +486,7 @@ def aerodynamics():
                 </product>
             </function>
 """ + term("CLde", Q, SW, "fcs/elevator-pos-rad", 0.36)
-    drag = term("CD0", Q, SW, CD0) + term("CDi", Q, SW, "aero/cl-squared", 1 / (math.pi * SPAN**2 / AREA * OSWALD))
+    drag = term("CD0", Q, SW, CD0) + term("CDi", Q, SW, "aero/cl-squared", op("difference", v(INDUCED / OSWALD), op("product", v(INDUCED), p(GROUND))))
     drag += term("CDstall", Q, SW, lookup("aero/alpha-rad", [(-0.35, 0.10), (-0.21, 0.0), (0.21, 0.0), (0.31, 0.06), (0.44, 0.18), (1.57, 1.1)]))
     drag += term("CDmach", Q, SW, lookup("velocities/mach", wave))
     drag += term("CDflap", Q, SW, "fcs/flap-pos-norm", 0.060) + term("CDgear", Q, SW, "gear/gear-pos-norm", 0.026)
@@ -472,7 +506,7 @@ def aerodynamics():
     wash = f"""        <function name="{QT}">
             {op("product", v(0.5), p("atmosphere/rho-slugs_ft3"), op("pow", wake, v(2)))}
         </function>
-"""
+{ground_influence()}"""
     return "    <aerodynamics>\n" + wash + "".join(f"""        <axis name="{n}">\n{body}        </axis>\n""" for n, body in axes) + "    </aerodynamics>\n"
 
 

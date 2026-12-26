@@ -86,6 +86,12 @@
   "url": "http://www.kurfurst.org/Performance_tests/109E_V15a/Geschw_109V15a.html",
   "sha256": "c07a58d25abc86411e4ca3f90715ee29aa85f091404a5f8cefb096fa4bb9aa95"
  },
+ "tm-77": {
+  "document": "NACA Technical Memorandum No. 77, Wing Resistance near the Ground, C. Wieselsberger, 1922, equations 3 and 4; public domain",
+  "tier": "test_report",
+  "url": "https://ntrs.nasa.gov/citations/19930081293",
+  "sha256": "688d1f2df42fecbc5d8b0fa5f0235a843c6bfc4579f2199dec926fd054d2da2a"
+ },
  "photo_solution": {
   "document": "design/photo_solution.json: joint solve of eleven photographs of W.Nr 4101 (Manston 1940 held back), points and picks in design/photo_landmarks.json",
   "tier": "photograph"

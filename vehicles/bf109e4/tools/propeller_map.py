@@ -68,9 +68,9 @@ class Propeller:
         share = self.at("ct", j, angle) / loss["thrust_coefficient_at_stall"]
         return read(loss["share_of_stalled_thrust"], loss["tip_mach"], loss[{"ct": "thrust_factor", "cp": "power_factor"}[what]], share, mach)
 
-    def angle(self, j, power, mach=None):
-        """The blade angle between the stops that absorbs a power coefficient."""
-        low, high = self.spec["governing_stops_deg"]
+    def angle(self, j, power, mach=None, stops=None):
+        """The blade angle that absorbs a power coefficient, between `stops` or anywhere on the map."""
+        low, high = stops or (self.angles[0], self.angles[-1])
         for _ in range(40):
             middle = (low + high) / 2
             if self.at("cp", j, middle) * self.factor("cp", j, middle, mach) < power:
@@ -84,20 +84,20 @@ class Propeller:
         columns = self.spec["governor_cp_columns"] if what == "beta" else self.angles
         out = [" " * 28 + "".join(f"{c:>9g}" for c in columns)]
         for n, j in enumerate(RATIOS):
-            row = [self.angle(j, c) for c in columns] if what == "beta" else self.tables[what][n]
+            row = [self.angle(j, c, stops=self.spec["governing_stops_deg"]) for c in columns] if what == "beta" else self.tables[what][n]
             out.append(" " * 20 + f"{j:>8.1f}" + "".join(f"{x:>9.2f}" if what == "beta" else f"{x:>9.4f}" for x in row))
         return "\n".join(out)
 
     def loss_table(self, pad):
         """Net over low-speed thrust at the same shaft power: advance ratio down, power across, one block for each tip Mach number.
 
-        Kept to 1: the report's factors also rise above 1, and on the fine stop, where the governor cannot take the
-        extra power out again, that would make a gain in thrust out of a loss.
+        No stop limits the two angles, or they would be equal there; `stop_table` holds the blade instead. Kept to 1,
+        because some of the report's factors rise above 1 and a loss must not turn into a gain.
         """
-        out, powers = "", [c for c in self.spec["governor_cp_columns"] if c > 0]
+        out, powers = "", self.spec["tip_loss_cp_columns"]
         for mach in self.spec["tip_loss"]["tip_mach"]:
             out += f'{pad}<tableData breakPoint="{mach:g}">\n{pad}      ' + "".join(f"{c:>9g}" for c in powers) + "\n"
-            for j in RATIOS[:14]:
+            for j in (n / 10 for n in range(27)):
                 line = ""
                 for power in powers:
                     plain, angle = self.at("ct", j, self.angle(j, power)), self.angle(j, power, mach)
@@ -105,6 +105,21 @@ class Propeller:
                     line += f"{min(max(ratio, 0.4), 1.0):>9.4f}"
                 out += f"{pad}{j:>6.1f}{line}\n"
             out += f"{pad}</tableData>\n"
+        return out
+
+
+    def stop_table(self, pad):
+        """The fine stop as JSBSim must see it: advance ratio down, tip Mach number across.
+
+        At high tip speed a blade on its stop absorbs more power than JSBSim's map says, and the engine turns slower.
+        The angle given here absorbs that much at low tip speed; `loss_table` then takes the thrust back to the stop's.
+        """
+        stop, machs = self.spec["governing_stops_deg"][0], self.spec["tip_loss"]["tip_mach"]
+        out = pad + "      " + "".join(f"{m:>9g}" for m in machs) + "\n"
+        for j in (n / 10 for n in range(21)):
+            power = self.at("cp", j, stop)
+            row = [max(stop, self.angle(j, power * self.factor("cp", j, stop, m))) if power > 0.005 else stop for m in machs]
+            out += f"{pad}{j:>6.1f}" + "".join(f"{x:>9.3f}" for x in row) + "\n"
         return out
 
 
