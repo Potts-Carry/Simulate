@@ -100,6 +100,10 @@ impl FlightApp {
             return false;
         }
         if event.state != ElementState::Pressed {
+            // A flight key held since before the box took the keyboard is let go of here.
+            let keys = self.controls.keys();
+            self.keyboard
+                .handle(event, keys, &mut self.mapper, &mut self.flight);
             return true;
         }
         match event.physical_key {
