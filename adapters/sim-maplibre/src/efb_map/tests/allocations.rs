@@ -70,8 +70,6 @@ fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting()
         origin: Some([40.69, -74.17]),
         fixes: vec![fix(0, 40.69, -74.14), fix(1, 40.71, -74.12)],
     };
-    efb.set_all_views_shown(true);
-    efb.set_display_mode(EfbDisplayMode::ExpandedEfb);
     efb.set_follow_mode(EfbFollowMode::FollowNorthUp);
     let own = ChartOwnship {
         lat_deg: 40.70,
@@ -86,6 +84,12 @@ fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting()
         runway: None,
         traffic: &[],
     };
+    // The symbols of each view arrive after its tiles, which the counters alone don't tell.
+    for mode in [EfbDisplayMode::CompactCorner, EfbDisplayMode::ExpandedEfb] {
+        efb.set_display_mode(mode);
+        super::draw_to_rest(&mut efb, &symbology).expect("frame");
+    }
+    efb.set_all_views_shown(true);
     let frame = |efb: &mut super::EfbMapSurface, step: u32| {
         if step.is_multiple_of(5) {
             let progress = RouteProgress::after_sequenced(Some((0, step.is_multiple_of(10))));

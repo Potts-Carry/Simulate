@@ -1,7 +1,7 @@
 //! The EFB map's style: the dark aeronautical chart with an approach-plate image layer and
 //! airspace boundaries between the basemap (relief, hillshade, vector features) and the
-//! airport surface diagram. Ownship, route and traffic symbology draws above every layer
-//! as the slot's overlay.
+//! airport surface diagram. The route draws above every layer but the labels, and ownship
+//! and traffic above those too, as the slot's overlays.
 
 use std::sync::Arc;
 
@@ -14,6 +14,7 @@ use maplibre::{
     overlay::OverlayPlugin,
     plugin::Plugin,
     raster::{DefaultRasterTransferables, RasterPlugin},
+    sdf::SdfPlugin,
     style::{Style, source::Source},
     terrain::transferables::DefaultDemTransferables,
     vector::{DefaultVectorTransferables, VectorPlugin},
@@ -171,6 +172,7 @@ pub(super) fn plugins(tier: CockpitDeviceTier) -> Vec<Box<dyn Plugin<HeadlessEnv
         Box::new(RasterPlugin::<DefaultRasterTransferables>::default()),
         Box::new(VectorPlugin::<DefaultVectorTransferables>::default()),
         Box::new(HillshadePlugin),
+        Box::new(SdfPlugin::<DefaultVectorTransferables>::default()),
         Box::new(TerrainPlugin::<DefaultDemTransferables>::default()),
         Box::new(DrapeBudgetPlugin(tier.otw_drape_budget())),
         Box::new(PolarElevationsPlugin(EARTH_POLAR_ELEVATIONS)),
