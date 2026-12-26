@@ -13,10 +13,10 @@ use maplibre::io::{
     source_client::{HttpClient, SourceFetchError},
 };
 
-use super::{instrument_maps, try_host_gpu};
+use super::{efb_map, instrument_maps, try_host_gpu};
 use crate::{
-    AvionicsMapSet, ChartFrameOutcome, CockpitDeviceTier, GlobePickerSurface, InstrumentMapSurface,
-    SharedMapRuntime,
+    AvionicsMapSet, ChartAssetStore, ChartFrameOutcome, CockpitDeviceTier, EfbMapConfig,
+    EfbMapSurface, GlobePickerSurface, InstrumentMapSurface, SceneryEndpoints, SharedMapRuntime,
 };
 
 const CHART: &str = "mfd_nav_chart";
@@ -143,6 +143,33 @@ fn a_still_chart_asks_again_when_its_time_comes() {
     };
     let answered = |_| server.served() > 0;
     poll("the chart's tile", draw_in_time, answered);
+}
+
+#[test]
+fn a_still_efb_asks_again_by_itself() {
+    let server = BusyServer::new();
+    let Some(runtime) = server.runtime() else {
+        return;
+    };
+    let diagram = sim_scenery::OsmAerodromeDiagram::builtin_all_merged_geojson().expect("osm");
+    let config = EfbMapConfig {
+        compact_size: [96, 72],
+        expanded_size: [128, 96],
+        initial_center: [40.7, -74.2],
+    };
+    let endpoints = SceneryEndpoints::catalog(0, 0);
+    let charts = ChartAssetStore::new();
+    let mut efb = EfbMapSurface::new(&runtime, charts, &endpoints, diagram, config).expect("efb");
+    let mut draw = || {
+        let ready = efb.has_ready_work();
+        if ready {
+            assert!(efb.render(&efb_map::input(None)).expect("frame").is_some());
+        }
+        ready
+    };
+    poll("a rest", &mut draw, at_rest(&server));
+    server.recover();
+    poll("the EFB's tile", &mut draw, |_| server.served() > 0);
 }
 
 #[test]

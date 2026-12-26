@@ -57,7 +57,7 @@ fn own(lon_lat: [f64; 2]) -> ChartOwnship {
     }
 }
 
-fn input(ownship: Option<ChartOwnship>) -> ChartSymbologyInput<'static> {
+pub(super) fn input(ownship: Option<ChartOwnship>) -> ChartSymbologyInput<'static> {
     ChartSymbologyInput {
         camera: ChartCameraSpec {
             center_lat_deg: 0.0,
