@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::{
     ChartAssetStore, MapAdapterError, SceneryEndpoints, SharedMapRuntime, chart_url,
-    runtime::{pixel_ratio_update, resolve_or_strip_tile_json, validate_size},
+    runtime::{FrameClock, pixel_ratio_update, resolve_or_strip_tile_json, validate_size},
 };
 
 mod airports;
@@ -60,7 +60,7 @@ pub use tracks::{
 use camera::EfbCamera;
 use style::{AERODROME_SOURCE, AIRSPACE_SOURCE, NO_PLATE_CHART_ID, PLATE_LAYER, PLATE_SOURCE};
 
-/// Frame interval of the EFB's own frame clock.
+/// Shortest frame interval of the EFB's own frame clock.
 const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 
 /// Viewport sizes of the EFB map.
@@ -104,7 +104,7 @@ pub struct EfbMapSurface {
     plate: Option<ApproachPlateOverlay>,
     plate_opacity: f32,
     pixel_ratio: Option<f64>,
-    frames: u64,
+    clock: FrameClock,
     navigation: maplibre::navigation::NavigationState,
     plan: plan::PlanState,
 }
@@ -173,7 +173,7 @@ impl EfbMapSurface {
             plate: None,
             plate_opacity: style::DEFAULT_PLATE_OPACITY,
             pixel_ratio: None,
-            frames: 0,
+            clock: FrameClock::default(),
             navigation,
             plan: plan::PlanState::default(),
         })
@@ -401,10 +401,11 @@ impl EfbMapSurface {
         self.map.needs_redraw()
     }
 
-    /// Whether dirty state, animations, or arrived worker tiles are ready to draw right now.
+    /// Whether dirty state, animations, or arrived worker tiles are ready to draw right now,
+    /// or a refused tile is to be asked for again.
     #[must_use]
     pub fn has_ready_work(&self) -> bool {
-        self.map.has_ready_work()
+        self.map.has_ready_work_at(Some(self.clock.now()))
     }
 
     /// Copies the shown view's last frame into tight RGBA8 bytes.

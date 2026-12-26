@@ -94,10 +94,8 @@ impl EfbMapSurface {
             .set_view_slot_overlay(slot, mesh)
             .map_err(|source| MapAdapterError::MultiView { source })?;
         let center_lat = spec.center_lat_deg.clamp(-90.0, 90.0);
-        self.frames = self.frames.wrapping_add(1);
         let frame = MultiViewFrame {
-            timestamp: FRAME_INTERVAL
-                .saturating_mul(u32::try_from(self.frames).unwrap_or(u32::MAX)),
+            timestamp: self.clock.next_frame(FRAME_INTERVAL),
             opaque_environment: true,
             request_overscan: 1.0,
             slots: vec![ViewSlotEntry {

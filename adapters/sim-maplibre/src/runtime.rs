@@ -29,6 +29,7 @@ use maplibre::{
 
 use crate::{CockpitDeviceTier, MapAdapterError};
 
+mod frame_clock;
 mod instrument_map;
 mod map_set;
 mod pacing;
@@ -39,6 +40,7 @@ mod svs_dem;
 pub(crate) mod tile_json;
 mod truth;
 
+pub(crate) use frame_clock::FrameClock;
 pub use instrument_map::{
     ChartCameraSpec, ChartFrameOutcome, ConformalMapFrame, InstrumentMapMode, InstrumentMapSpec,
     InstrumentMapSurface,
