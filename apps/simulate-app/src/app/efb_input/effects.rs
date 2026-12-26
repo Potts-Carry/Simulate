@@ -276,6 +276,8 @@ impl FlightApp {
             .destination_landing_runway(&self.catalog, surface)
             .map(|(_, geom)| geom);
         let dt_s = (1.0 / 60.0) * time_scale.factor().clamp(0.1, 4.0);
+        let envelope = self.flight.resolved_airspeed_envelope();
+        self.efb_workspace.autopilot.fly_by(envelope.as_ref());
         let Some(out) = self.efb_workspace.autopilot.step(
             &est,
             &art,
@@ -291,6 +293,7 @@ impl FlightApp {
         self.flight.update_system_controls(|sys| {
             sys.flaps_norm = out.flaps_norm;
             sys.wheel_brake_norm = if stopped { 1.0 } else { out.wheel_brake_norm };
+            sys.gear_down |= out.gear_down;
         });
         self.mapper.set(Control::Throttle, out.controls.throttle);
         out.controls
