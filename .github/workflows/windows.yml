@@ -23,7 +23,8 @@ env:
 jobs:
   test-windows:
     runs-on: windows-latest
-    timeout-minutes: 180
+    # Mostly under two hours, but some runners compile at a third of the speed.
+    timeout-minutes: 330
     defaults:
       run:
         shell: bash
