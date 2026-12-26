@@ -25,7 +25,7 @@ mod world_tab;
 
 pub use palette::Palette;
 pub use status::{
-    AirportLightingUiStatus, CockpitStatus, ControlsStatus, MenuStatus, WeatherStatus,
+    AirportLightingUiStatus, CockpitStatus, ControlsStatus, HangarStatus, MenuStatus, WeatherStatus,
 };
 pub use widget_id::{
     CockpitOption, MenuCommand, RadarKnob, TimelineScrub, WeatherParamId, WidgetIcon, WidgetId,
