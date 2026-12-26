@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{sample_scenery_and_runtime, try_host_gpu};
+use super::{LOADING, frames_within, sample_scenery_and_runtime, try_host_gpu};
 use crate::{GlobeAirportMarker, GlobePickerSurface, GlobeRunwayEndOverlay};
 
 const SIZE: [u32; 2] = [160, 120];
@@ -17,12 +17,11 @@ fn picker() -> Option<GlobePickerSurface> {
 
 /// Draws frames until nothing is loading or waiting to be drawn; returns the last frame.
 fn settle(picker: &mut GlobePickerSurface) -> Vec<u8> {
-    for _ in 0..400 {
+    for _ in frames_within(LOADING) {
         assert!(picker.render().expect("frame").is_some(), "colour texture");
         if !picker.needs_redraw() {
             break;
         }
-        std::thread::yield_now();
     }
     picker.read_rgba().expect("rgba")
 }
