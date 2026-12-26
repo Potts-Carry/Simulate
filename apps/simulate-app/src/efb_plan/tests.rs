@@ -1,6 +1,7 @@
 //! Deterministic unit and closed-loop JSBSim bridge-landing tests for `efb_plan`.
 
 mod guidance;
+mod other_aircraft;
 
 use glam::DVec3;
 use sim_geo::{LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
