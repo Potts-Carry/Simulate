@@ -1,6 +1,8 @@
 use super::{VectorScenePass, VectorTarget, VectorVertex};
 use crate::{HeadlessGpu, RenderError, padded_bytes_per_row};
 
+mod memory;
+
 const SIZE: u32 = 32;
 const FULL_CLIP: [f32; 4] = [0.0, 0.0, SIZE as f32, SIZE as f32];
 
