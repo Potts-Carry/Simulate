@@ -220,6 +220,34 @@ fn the_flight_deck_shows_the_avionics_and_the_dock_gives_way() {
 }
 
 #[test]
+fn the_bench_shows_what_the_pilot_turns_to() {
+    let Some((mut bench, _)) = longitude() else {
+        return;
+    };
+    let (ahead, docked) = (green(&bench), quads(&bench));
+    bench.look(0.0, -25.0);
+    draw(&mut bench, 1);
+    let down = green(&bench);
+    assert!(
+        down > 40_000 && down > ahead,
+        "{down} pixels, {ahead} ahead"
+    );
+    assert!(quads(&bench) < docked, "the captain reads the flight deck");
+
+    // Out of the left window there are no screens.
+    bench.look(-90.0, 0.0);
+    draw(&mut bench, 1);
+    let left = green(&bench);
+    assert!(left * 20 < down, "{left} of {down} pixels");
+
+    // It is told from straight ahead, not from where the head was.
+    bench.look(f64::NAN, 0.0);
+    draw(&mut bench, 1);
+    assert!(green(&bench).abs_diff(ahead) * 10 < ahead);
+    assert_eq!(quads(&bench), docked);
+}
+
+#[test]
 fn screens_go_dark_when_the_avionics_behind_them_stop() {
     let Some((mut bench, deck)) = longitude() else {
         return;
