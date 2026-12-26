@@ -131,6 +131,10 @@ impl ConvectiveCell {
     }
 }
 
+/// Metres north and east from a storm that drifts to `pos`.
+///
+/// This is a plane through the storm, not a great circle: every phenomenon asks for it in every
+/// cell of the air, and a storm is small enough for a plane.
 pub(super) fn advected_offset_m(
     pos: &Geodetic,
     lat0_deg: f64,
@@ -248,14 +252,17 @@ fn apply_convective_cell(
 }
 
 fn squall_distance_m(s: &SquallLine, pos: &Geodetic, utc: UtcTime) -> f64 {
-    let dt = utc.unix_seconds() - s.reference_utc_s;
-    let cos_lat = libm::cos(pos.lat_rad).abs().max(0.1);
-    let shift_lat = s.velocity_ned_m_s[0] * dt / 111_320.0;
-    let shift_lon = s.velocity_ned_m_s[1] * dt / (111_320.0 * cos_lat);
-    let ax = (s.start_lat_lon[1] + shift_lon - pos.lon_rad.to_degrees()) * 111_320.0 * cos_lat;
-    let ay = (s.start_lat_lon[0] + shift_lat - pos.lat_rad.to_degrees()) * 111_320.0;
-    let bx = (s.end_lat_lon[1] + shift_lon - pos.lon_rad.to_degrees()) * 111_320.0 * cos_lat;
-    let by = (s.end_lat_lon[0] + shift_lat - pos.lat_rad.to_degrees()) * 111_320.0;
+    let [(ay, ax), (by, bx)] = [s.start_lat_lon, s.end_lat_lon].map(|[lat_deg, lon_deg]| {
+        let (north_m, east_m) = advected_offset_m(
+            pos,
+            lat_deg,
+            lon_deg,
+            s.reference_utc_s,
+            s.velocity_ned_m_s,
+            utc,
+        );
+        (-north_m, -east_m)
+    });
     let abx = bx - ax;
     let aby = by - ay;
     let len2 = (abx * abx + aby * aby).max(1.0);

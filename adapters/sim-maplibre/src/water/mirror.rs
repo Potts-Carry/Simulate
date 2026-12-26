@@ -10,6 +10,7 @@ use std::{num::NonZeroU64, sync::OnceLock};
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
+use great_circle::{LatLon, Sphere};
 use maplibre::{
     context::MapContext, headless::ViewSlotId, render::upload_queue::UploadQueue, tcs::world::World,
 };
@@ -47,11 +48,12 @@ pub(super) fn view(
     let eye = frame.stamp.anchor;
     let radius = frame.stamp.render_body.radius_meters;
     let level_at = |fraction: f32| {
-        let lat = eye.lat_deg + (f64::from(centre.y * fraction) / radius).to_degrees();
-        let lon = eye.lon_deg
-            + (f64::from(centre.x * fraction) / (radius * lat.to_radians().cos().max(0.01)))
-                .to_degrees();
-        let patch = manager.surface_at(tiles, lat, (lon + 180.0).rem_euclid(360.0) - 180.0)?;
+        let below = Sphere::new(radius).moved(
+            LatLon::new(eye.lat_deg, eye.lon_deg),
+            f64::from(centre.y * fraction),
+            f64::from(centre.x * fraction),
+        );
+        let patch = manager.surface_at(tiles, below.lat_deg, below.lon_deg)?;
         Some((patch.render_level_m(cutout)? - eye.altitude_msl_m) as f32)
     };
     let level = reflecting_level(centre.z, level_at)?;

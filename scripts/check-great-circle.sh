@@ -3,7 +3,8 @@
 # `crates/great-circle`. This gate rejects, in production Rust and Swift outside that crate:
 #   1. a radius of the Earth, in metres or nautical miles;
 #   2. a length of a degree, which is the same radius for a flat Earth;
-#   3. sines and cosines of two latitudes multiplied, which is a haversine or a course written out.
+#   3. sines and cosines of two latitudes multiplied, which is a haversine or a course written out;
+#   4. a distance divided by a radius times the cosine of the latitude, which is a flat offset.
 # Copies disagree: the nav log, the map and the side view then give the same leg three lengths,
 # and a flat copy is hundreds of kilometres wrong in the middle of a long leg.
 set -euo pipefail
@@ -13,9 +14,10 @@ cd "$root"
 
 radius='(6_?37[01]_?[0-9]{3}|3_?4(37|40)\.[0-9])'
 degree='11(0_?[5-9][0-9]{2}|1_?(1[13-9]|[03][0-9])[0-9])(\.[0-9]|[^0-9_]|$)'
-latitude='[a-z0-9_.]*(lat|phi)[a-z0-9_.]*'
+latitude='[a-z0-9_.]*(lat|phi)[a-z0-9_.()]*'
 of_latitude="((sin|cos)\\($latitude\\)|$latitude\\.(sin|cos)\\(\\))"
-pattern="(^|[^0-9A-Za-z_.])($radius|$degree)|$of_latitude *\\* *$of_latitude"
+offset="/ *\\(*[A-Za-z_.]*(adius|ADIUS|BodyR)[A-Za-z_]* *\\* *(cos_?[Ll]at|$of_latitude)"
+pattern="(^|[^0-9A-Za-z_.])($radius|$degree)|$of_latitude *\\* *$of_latitude|$offset"
 
 # Each allowed exception, with the reason it is not another great circle.
 is_allowed() {
@@ -35,7 +37,11 @@ is_allowed() {
         flightdeck/crates/flightdeck-notam/src/textgeo/corridor.rs) ;;
         flightdeck/swift/FlightDeckKit/Sources/FlightDeckKit/FlightDeckController+ProceduresAndSummary.swift) ;;
         # The flat frame that a storm drifts in, evaluated for every cell of the air.
-        crates/sim-weather/src/ingest/nexrad.rs | crates/sim-weather/src/storms/eval.rs) ;;
+        crates/sim-weather/src/storms/eval.rs) ;;
+        # The map grid of an invented ground, and its inverse.
+        crates/sim-scenery/src/lunar.rs) ;;
+        # A copy that still has to go. Do not add to this.
+        flightdeck/swift/FlightDeckKit/Sources/FlightDeckKit/NavigationDatabase+TouchPlanning.swift) ;;
         *) return 1 ;;
     esac
 }

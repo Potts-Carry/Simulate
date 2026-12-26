@@ -41,6 +41,9 @@ expect_reject "metres in a degree" "$rust" 'let north_m = d_lat * 111_320.0;'
 expect_reject "metres in a degree of Swift" "$swift" 'let d = hypot(dLat * 110_540, 0)'
 expect_reject "haversine" "$rust" 'let h = s * s + lat1.cos() * lat2.cos() * t * t;'
 expect_reject "course" "$rust" 'let x = lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlon.cos();'
+expect_reject "course from radians" "$rust" 'let y = lat1.to_radians().sin() * lat2.to_radians().cos();'
+expect_reject "flat offset" "$rust" 'let d_lon = east_m / (radius_m * lat.to_radians().cos().max(0.01));'
+expect_reject "flat offset of Swift" "$swift" 'let dLon = reachM / (bodyRadiusM * cosLat)'
 expect_reject "haversine of Swift" "$swift" 'let h = s * s + cos(lat1) * cos(lat2) * t * t'
 
 # Tests may state the number that they expect.
