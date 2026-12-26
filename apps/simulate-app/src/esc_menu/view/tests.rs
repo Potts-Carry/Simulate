@@ -263,12 +263,12 @@ fn timeline_scrubs_both_ways_and_only_live_is_highlighted() {
 fn hangar_npc_and_livery_controls_never_overlap_or_clip() {
     let mut hub = Hub::opened();
     hub.status = populated_status();
-    hub.status.hangar_liveries = vec![
+    hub.status.hangar.liveries = vec![
         ("RF-94121".to_owned(), "RED 21".to_owned()),
         ("RF-94102".to_owned(), "RED 02".to_owned()),
     ];
-    hub.status.active_livery_index = Some(0);
-    hub.status.active_livery_name = Some("RF-94121".to_owned());
+    hub.status.hangar.livery_index = Some(0);
+    hub.status.hangar.livery_name = Some("RF-94121".to_owned());
     hub.status.npc_count = 3;
     hub.input(MenuInput::Tab(HubTab::Hangar));
     let view = hub.view();
@@ -289,6 +289,19 @@ fn hangar_npc_and_livery_controls_never_overlap_or_clip() {
             );
         }
     }
+}
+
+#[test]
+fn the_hangar_names_the_avionics_of_an_aircraft() {
+    let mut hub = Hub::opened();
+    hub.input(MenuInput::Tab(HubTab::Hangar));
+    let named = |hub: &Hub| {
+        let texts = text_boxes(&hub.view()).into_iter();
+        texts.filter(|(_, text)| text.contains("AVIONICS")).count()
+    };
+    assert_eq!(named(&hub), 0);
+    hub.status.hangar.avionics = vec![None, Some("Sim3X".to_owned())];
+    assert_eq!(named(&hub), 1);
 }
 
 #[test]

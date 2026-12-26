@@ -26,6 +26,12 @@ pub trait AvionicsMaker {
     /// Whether the avionics belong in the aircraft `tail`.
     fn fits(&self, tail: &Tail<'_>) -> bool;
 
+    /// What the hangar calls the avionics, such as `Sim3X`. Without a name the hangar does not
+    /// mention them.
+    fn name(&self) -> Option<&str> {
+        None
+    }
+
     /// The keys and knobs that a set brings into the aircraft `tail`, which it
     /// [`fits`](Self::fits), each under a name of its own. The set finds how they stand among
     /// [`PowerOn::signals`]: all of them in this order, whatever the model of the aircraft has

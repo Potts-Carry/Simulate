@@ -258,6 +258,12 @@ impl Flight {
         })
     }
 
+    /// What the avionics are called that `aircraft` has in the livery chosen for it.
+    pub(crate) fn avionics_name(&self, aircraft: &str) -> Option<&str> {
+        let tail = self.tail_for(aircraft)?;
+        self.bay.makers.iter().find(|m| m.fits(&tail))?.name()
+    }
+
     /// The maker that equips the aircraft flown, by its number, and the aircraft.
     fn wanted_avionics(&self) -> Option<(usize, Tail<'_>)> {
         let tail = self.tail()?;

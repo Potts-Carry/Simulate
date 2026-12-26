@@ -30,6 +30,15 @@ fn cessna(livery: &str) -> (Flight, Rc<Shelf>) {
     (flight, shelf)
 }
 
+#[test]
+fn the_livery_decides_which_avionics_the_hangar_names() {
+    let (n642sp, _) = cessna("n642sp");
+    assert_eq!(n642sp.avionics_name("c172s"), Some("Two Axis"));
+    assert_eq!(n642sp.avionics_name("c172p"), None);
+    let (n172sp, _) = cessna("n172sp");
+    assert_eq!(n172sp.avionics_name("c172s"), None);
+}
+
 fn cruise() -> ControlInputs {
     ControlInputs {
         throttle: 0.72,

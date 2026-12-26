@@ -5,20 +5,27 @@ use tracing::{info, warn};
 
 use super::super::FlightApp;
 use crate::esc_menu::catalog::HangarModel;
+use crate::esc_menu::view::HangarStatus;
 
 impl FlightApp {
-    /// Returns `(hangar_liveries, active_livery_index, active_livery_name)` for the airframe
-    /// currently highlighted in the Hangar tab.
-    pub(super) fn hangar_livery_status(
-        &self,
-    ) -> (Vec<(String, String)>, Option<usize>, Option<String>) {
+    /// The liveries of the airframe highlighted in the Hangar tab, and the avionics of all.
+    pub(super) fn hangar_status(&self) -> HangarStatus {
+        let avionics_of = |aircraft_id: &str| self.flight.avionics_name(aircraft_id);
+        let avionics = self.catalog.vehicles.iter().map(|vehicle| {
+            let name = vehicle.aircraft_id.as_deref().and_then(avionics_of);
+            name.map(str::to_owned)
+        });
+        let avionics = avionics.collect();
         let Some(aircraft_id) = self
             .catalog
             .vehicles
             .get(self.esc_menu.vehicle())
             .and_then(|v| v.aircraft_id.as_deref())
         else {
-            return (Vec::new(), None, None);
+            return HangarStatus {
+                avionics,
+                ..HangarStatus::default()
+            };
         };
         let session = self.flight.liveries();
         let chips: Vec<(String, String)> = session
@@ -41,7 +48,12 @@ impl FlightApp {
         {
             active_name = Some(format!("Downloading {pack_id}.simpack..."));
         }
-        (chips, active_idx, active_name)
+        HangarStatus {
+            liveries: chips,
+            livery_index: active_idx,
+            livery_name: active_name,
+            avionics,
+        }
     }
 
     /// Hydrates any newly downloaded `.simpack` archives and completes deferred launches.

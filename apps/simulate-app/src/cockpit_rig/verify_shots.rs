@@ -329,7 +329,7 @@ impl VerifyHarness {
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
-            hangar_liveries: Vec::new(),
+            hangar: crate::esc_menu::view::HangarStatus::default(),
             npc_count: 0,
             google_key_active: false,
             google_3dtiles_status: sim_maplibre::GoogleTilesStatus::Disabled,
