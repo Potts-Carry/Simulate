@@ -20,6 +20,19 @@ impl FlightApp {
         }
     }
 
+    /// Gives the aircraft that flies now the view it was left with, and keeps a new one once
+    /// the mouse lets go of it.
+    pub(super) fn keep_resting_look(&mut self) {
+        let vehicle = self.flight.free_vehicle();
+        let aircraft = vehicle.and_then(|vehicle| self.flight.vehicle_aircraft_id(vehicle));
+        if let Some(aircraft) = aircraft
+            && !matches!(self.hub.drag, Some(PointerDrag::Look { .. }))
+        {
+            let touch = &mut self.touch;
+            touch.kept.follow(aircraft, &mut touch.resting);
+        }
+    }
+
     /// Back to the view a flight starts with.
     pub(super) fn reset_look(&mut self) {
         self.look.reset();

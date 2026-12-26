@@ -3,6 +3,7 @@ use sim_core::VehicleState;
 use sim_geo::Geodetic;
 use sim_scenario::OperatorViewportMode;
 
+mod kept;
 mod resting;
 
 use super::{LookOffset, viewport_camera};

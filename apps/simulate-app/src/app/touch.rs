@@ -9,6 +9,7 @@ use winit::event::{Touch, TouchPhase};
 use winit::event_loop::ActiveEventLoop;
 
 use super::FlightApp;
+use crate::camera_view::{KeptViews, kept_views_file};
 use crate::esc_menu::MenuInput;
 
 const HUB_SCROLL_SLOP_PX: f64 = 10.0;
@@ -68,9 +69,19 @@ pub(super) struct TouchTracker {
     persistent_look: bool,
     /// Where the cockpit view returns to when it is let go.
     pub(super) resting: crate::camera_view::RestingView,
+    /// The cockpit view of each aircraft, also from earlier starts.
+    pub(super) kept: KeptViews,
 }
 
 impl TouchTracker {
+    /// With the cockpit views that earlier starts kept.
+    pub(super) fn with_kept_views() -> Self {
+        Self {
+            kept: KeptViews::open(kept_views_file()),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn is_idle(&self) -> bool {
         self.active.is_empty() && matches!(self.single, SingleTouchMode::Idle) && self.two.is_none()
     }
