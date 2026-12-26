@@ -39,6 +39,7 @@ mod efb_input;
 mod frame;
 mod hub;
 mod installed_avionics;
+mod look;
 mod occlusion;
 mod pace;
 pub(crate) mod page_panels;
