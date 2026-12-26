@@ -8,8 +8,8 @@ use glam::Vec3;
 
 use super::pedestal::{AFT_FACE_FS_IN, shelf_wl};
 use super::{
-    BRUSHED_STEEL, CONSOLE_SLATE, DECK_GREY, GRIP_TAN, HAZARD_YELLOW, MACHINED_ALU, POINTER_WHITE,
-    TRIM_WHEEL_CREAM, control, interior, turn,
+    BEZEL_BLACK, BRUSHED_STEEL, DECK_GREY, FLAP_BROWN, GRIP_TAN, HAZARD_YELLOW, MACHINED_ALU,
+    POINTER_WHITE, TRIM_WHEEL_GREY, control, interior, turn,
 };
 use crate::drawing::{INCH_M, station_to_m};
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, fair_curve};
@@ -45,7 +45,7 @@ fn quadrant_ribs() -> Wp3dMeshPrim {
     let mut ribs = MeshBuilder::new();
     for side in [-1.0_f32, 1.0] {
         for k in 0..5_u32 {
-            let bl = side * (9.8 + 1.24 * k as f32);
+            let bl = side * (9.45 + 1.24 * k as f32);
             let rows: Vec<Vec<Vec3>> = (0..=20_u32)
                 .map(|i| {
                     let a = -0.78 + 1.46 * i as f32 / 20.0;
@@ -81,17 +81,14 @@ fn power_levers() -> Vec<Wp3dMeshPrim> {
         let joint = [turn(channel, pivot, Vec3::NEG_X, 0.62, 0.0)];
         let mut shanks = MeshBuilder::new();
         let mut grips = MeshBuilder::new();
-        let mut triggers = MeshBuilder::new();
         let mirrored = LEVER_BL_IN.iter().rev().nth(idx).copied().unwrap_or(bl);
         for lever_bl in [-mirrored, bl] {
-            add_power_lever(&mut shanks, &mut grips, &mut triggers, lever_bl);
+            add_power_lever(&mut shanks, &mut grips, lever_bl);
         }
         let eng = idx.wrapping_add(1);
-        for (suffix, material, mesh) in [
-            ("Shanks", BRUSHED_STEEL, shanks),
-            ("Grips", GRIP_TAN, grips),
-            ("Triggers", CONSOLE_SLATE, triggers),
-        ] {
+        for (suffix, material, mesh) in
+            [("Shanks", MACHINED_ALU, shanks), ("Grips", GRIP_TAN, grips)]
+        {
             let path = format!("/Wp3d/FlightDeck/Controls/PowerLever{eng}{suffix}");
             out.push(control(&path, material, mesh, &joint));
         }
@@ -99,13 +96,12 @@ fn power_levers() -> Vec<Wp3dMeshPrim> {
     out
 }
 
+/// How far inboard of its grip a shank enters its slot, inches: the shanks sweep across one
+/// another in `cockpit_01`.
+const SHANK_SWEEP_IN: f32 = 0.35;
+
 /// Flat S-bent shank with a barrel grip that sits flush against its neighbours.
-fn add_power_lever(
-    shanks: &mut MeshBuilder,
-    grips: &mut MeshBuilder,
-    triggers: &mut MeshBuilder,
-    bl: f32,
-) {
+fn add_power_lever(shanks: &mut MeshBuilder, grips: &mut MeshBuilder, bl: f32) {
     let bend = [
         (3.0_f32, -0.01_f32),
         (7.5, -0.05),
@@ -113,7 +109,10 @@ fn add_power_lever(
         (12.0, 0.01),
         (14.5, 0.0),
     ]
-    .map(|(r, a)| on_quadrant(bl, r, LEVER_LEAN + a));
+    .map(|(r, a)| {
+        let sweep = SHANK_SWEEP_IN * ((13.6 - r) / 3.8).clamp(0.0, 1.0);
+        on_quadrant(bl - bl.signum() * sweep, r, LEVER_LEAN + a)
+    });
     let path = fair_curve(&bend, 5);
     let rows: Vec<Vec<Vec3>> = path
         .iter()
@@ -148,8 +147,6 @@ fn add_power_lever(
         ],
         22,
     );
-    let below = on_quadrant(bl, 12.8, LEVER_LEAN);
-    triggers.slab(below, Vec3::X * 0.0065, Vec3::Y * 0.010, Vec3::Z * 0.006);
 }
 
 fn condition_levers() -> Vec<Wp3dMeshPrim> {
@@ -221,14 +218,14 @@ fn flap_lever() -> Vec<Wp3dMeshPrim> {
         ),
         control(
             "/Wp3d/FlightDeck/Controls/FlapLeverHandle",
-            GRIP_TAN,
+            FLAP_BROWN,
             handle,
             &joint,
         ),
     ]
 }
 
-/// Large cream elevator trim wheels on both flanks, and the rudder and aileron trim knobs on
+/// Large pale elevator trim wheels on both flanks, and the rudder and aileron trim knobs on
 /// the pedestal's aft face (`cockpit_05`, `cockpit_06`).
 fn trims() -> Vec<Wp3dMeshPrim> {
     let hub = station_to_m(214.5, 0.0, 152.2);
@@ -238,7 +235,19 @@ fn trims() -> Vec<Wp3dMeshPrim> {
     let radius = 7.0 * INCH_M;
     for side in [-1.0_f32, 1.0] {
         let base = station_to_m(214.5, side * 15.45, 152.2);
-        wheels.fluted(base, Vec3::X * side, radius, 0.024, 40);
+        wheels.revolve(
+            base,
+            Vec3::X * side,
+            &[
+                [0.0, 0.0],
+                [0.0, radius - 0.004],
+                [0.004, radius],
+                [0.018, radius],
+                [0.024, radius - 0.006],
+                [0.024, 0.0],
+            ],
+            64,
+        );
         for k in 0..12_u32 {
             let (s, c) = (TAU * k as f32 / 12.0).sin_cos();
             let p = base + Vec3::new(side * 0.0242, s * 0.80 * radius, c * 0.80 * radius);
@@ -263,12 +272,12 @@ fn trims() -> Vec<Wp3dMeshPrim> {
         (mesh, [turn(channel, centre, Vec3::NEG_Y, 1.6, 0.0)])
     };
     let (rudder, rudder_joint) = knob(AFT_FACE_FS_IN + 0.1, -1.9, 147.9, 0.043, "trim_rudder");
-    let (aileron, aileron_joint) = knob(AFT_FACE_FS_IN + 0.1, 1.9, 149.4, 0.019, "trim_aileron");
+    let (aileron, aileron_joint) = knob(AFT_FACE_FS_IN + 0.1, 1.75, 149.15, 0.019, "trim_aileron");
     let path = |name: &str| format!("/Wp3d/FlightDeck/Controls/{name}");
     vec![
         control(
             &path("ElevatorTrimWheels"),
-            TRIM_WHEEL_CREAM,
+            TRIM_WHEEL_GREY,
             wheels,
             &elevator,
         ),
@@ -281,7 +290,7 @@ fn trims() -> Vec<Wp3dMeshPrim> {
         control(&path("RudderTrimKnob"), MACHINED_ALU, rudder, &rudder_joint),
         control(
             &path("AileronTrimKnob"),
-            MACHINED_ALU,
+            BEZEL_BLACK,
             aileron,
             &aileron_joint,
         ),

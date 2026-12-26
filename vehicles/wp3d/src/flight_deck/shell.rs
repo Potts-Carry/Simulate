@@ -85,6 +85,7 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     [
         ("Shell/Floor", DECK_WORN, floor),
         ("Shell/Treadplate", DECK_WORN, treadplate::build()),
+        ("Shell/SeatRails", DECK_GREY, treadplate::seat_rails()),
         ("Shell/ForwardBulkhead", CONSOLE_SLATE, bulkhead),
         ("Shell/LowerSidewalls", SIDEWALL_PAD, pads),
         ("Shell/WindshieldPosts", DECK_GREY, posts),
@@ -99,14 +100,14 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
         ("Shell/SillNosing", CONSOLE_SLATE, nosing),
         ("Shell/SillLedge", DECK_GREY, ledge),
         ("Shell/AftBulkhead", CABIN_QUILT_CREAM, partition),
-        ("Shell/TracksAndFootrests", MACHINED_ALU, tracks),
+        ("Shell/DoorSill", MACHINED_ALU, tracks),
         ("Shell/DoorwayCurtain", CURTAIN_GREY, curtain),
         ("Shell/FastenSeatBeltBox", LAMP_AMBER, sign_amber),
     ]
     .into_iter()
     .map(|(name, material, mesh)| {
         let mut prim = interior(name, material, mesh);
-        prim.double_sided = !name.ends_with("Footrests") && !name.ends_with("Box");
+        prim.double_sided = !name.ends_with("DoorSill") && !name.ends_with("Box");
         prim
     })
     .collect()
@@ -141,36 +142,6 @@ fn build_floor_deck(floor: &mut MeshBuilder, tracks: &mut MeshBuilder) {
         station_to_m(295.6, -hw, deck - 0.6),
         station_to_m(294.0, hw, deck + 0.08),
     );
-
-    // Pilot and co-pilot seat tracks, then the flight engineer's centre tracks.
-    for (bl, fs0, fs1) in [
-        (-31.5_f32, 226.0_f32, 262.0_f32),
-        (-16.5, 226.0, 262.0),
-        (16.5, 226.0, 262.0),
-        (31.5, 226.0, 262.0),
-        (-8.2, 238.0, 286.0),
-        (8.2, 238.0, 286.0),
-    ] {
-        tracks.cuboid(
-            station_to_m(fs1, bl - 0.7, deck),
-            station_to_m(fs0, bl + 0.7, deck + 0.45),
-        );
-    }
-    // Flight engineer ribbed footrests on the aft foot of the pedestal.
-    for side in [-1.0_f32, 1.0] {
-        let bl = side * 6.2;
-        tracks.cuboid(
-            station_to_m(235.0, bl - 5.0, deck),
-            station_to_m(230.8, bl + 5.0, deck + 0.8),
-        );
-        for rib in -2..=2_i32 {
-            let r_bl = bl + rib as f32 * 1.9;
-            tracks.cuboid(
-                station_to_m(234.4, r_bl - 0.25, deck + 0.8),
-                station_to_m(231.4, r_bl + 0.25, deck + 1.1),
-            );
-        }
-    }
 }
 
 /// Height of the sidewall pads at the aft bulkhead, inches.

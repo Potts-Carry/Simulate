@@ -34,10 +34,34 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
 /// Backrest height of all three seats, metres (`cockpit_01`; `cockpit_03` shows the engineer's
 /// from behind, as tall as the pilots').
 const BACK_M: f32 = 0.60;
-/// How far aft and up of its working place the engineer's empty seat is parked, inches. In
-/// `cockpit_01` its headrest is 635 px wide; one as wide as the pilots' then stands near
-/// `FS 274`, `WL 177`. It also stands 2.8 in to starboard there, which is not followed.
-const ENGINEER_PARKED_IN: [f32; 2] = [7.9, 2.7];
+/// How an empty seat is left standing (`cockpit_01`).
+struct Parked {
+    /// How far to starboard, aft and up of its working place it stands, inches.
+    moved_in: [f32; 3],
+    /// Lean of the backrest from upright, degrees.
+    lean_deg: f32,
+    /// Middle of the headrest above the top of the backrest, metres.
+    head_m: f32,
+}
+
+/// Where the seat of `role` is parked. The pilots' places and leans were solved from the rear
+/// corners of their backs, standing straight; two corners each leave no spare measurement. The
+/// headrests' heights are read off to about 2 cm. The engineer's headrest is as wide in the
+/// photograph as one of the pilots' at `FS 274`, `WL 177`; it also appears 2.9 in to starboard,
+/// which no other photograph confirms and is not followed.
+fn parked(role: &str) -> Parked {
+    let (moved_in, lean_deg, head_m) = match role {
+        "FlightEngineer" => ([0.0, 7.9, 4.1], 10.0, 0.067),
+        "Captain" => ([1.8, -0.3, 4.8], 10.6, 0.022),
+        _ => ([-0.9, -1.8, 0.2], 10.3, 0.050),
+    };
+    Parked {
+        moved_in,
+        lean_deg,
+        head_m,
+    }
+}
+
 /// A seat's reference point with the directions and height of its backrest.
 #[derive(Clone, Copy)]
 pub(super) struct SeatFrame {
@@ -45,6 +69,8 @@ pub(super) struct SeatFrame {
     pub(super) up: Vec3,
     pub(super) fwd: Vec3,
     pub(super) height: f32,
+    /// Middle of the headrest above the top of the backrest, metres.
+    pub(super) head_m: f32,
     /// Whether this is the seat of the flight engineer.
     pub(super) engineer: bool,
 }
@@ -63,10 +89,14 @@ impl SeatFrame {
 
 fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPrim> {
     let is_fe = station.role_name == "FlightEngineer";
-    let [aft, lift] = if is_fe { ENGINEER_PARKED_IN } else { [0.0; 2] };
-    let srp =
-        Vec3::from_array(station.seat_reference_point_m) + Vec3::new(0.0, -aft, lift) * INCH_M;
-    let recline = station.seat_back_recline_deg.to_radians();
+    let Parked {
+        moved_in: [starboard, aft, lift],
+        lean_deg,
+        head_m,
+    } = parked(station.role_name);
+    let srp = Vec3::from_array(station.seat_reference_point_m)
+        + Vec3::new(starboard, -aft, lift) * INCH_M;
+    let recline = lean_deg.to_radians();
     let back_up = Vec3::new(0.0, -recline.sin(), recline.cos()).normalize_or(Vec3::Z);
     let back_fwd = Vec3::new(0.0, recline.cos(), recline.sin()).normalize_or(Vec3::Y);
     let seat = SeatFrame {
@@ -74,6 +104,7 @@ fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPr
         up: back_up,
         fwd: back_fwd,
         height: BACK_M,
+        head_m,
         engineer: is_fe,
     };
 
@@ -202,9 +233,9 @@ fn build_seat_cushions(
 pub(super) fn crew_headrest(seat: SeatFrame) -> Headrest {
     let foot = seat.foot();
     Headrest {
-        centre: foot + seat.up * (seat.height + 0.085) + seat.fwd * 0.012,
-        across: Vec3::X * 0.205,
-        up: seat.up * 0.068,
+        centre: foot + seat.up * (seat.height + seat.head_m) + seat.fwd * 0.012,
+        across: Vec3::X * if seat.engineer { 0.205 } else { 0.190 },
+        up: seat.up * 0.050,
         forward: seat.fwd * 0.050,
         curl: [0.55, 1.1],
     }

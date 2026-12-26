@@ -1,24 +1,15 @@
-//! Padded glareshield running from the windshield sills to a rolled aft lip, the engine fire
-//! panel under its centre arch, and the master warning lamps at its outboard ends
+//! Padded glareshield running from the windshield sills to a rolled aft lip, and the master
+//! warning lamps at its outboard ends
 //! (`cockpit_01`, `cockpit_04`).
 
 use glam::{FloatExt, Vec3};
 
 use super::shell::{inner_half_bl, post_inward};
-use super::{
-    COAMING_VINYL, GUARD_RED, HAZARD_YELLOW, LAMP_RED, POINTER_WHITE, SHIELD_CLOTH, interior,
-};
+use super::{COAMING_VINYL, LAMP_RED, SHIELD_CLOTH, interior};
 use crate::drawing::{INCH_M, station_to_m};
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
 use crate::fuselage::windshield_pillar_ends;
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim};
-
-/// Buttlines of the four fire handles, engine 1 to engine 4.
-const FIRE_HANDLE_BL_IN: [f32; 4] = [-5.55, -1.85, 1.85, 5.55];
-
-/// How far the handles hang below the height first taken for them, inches: `cockpit_01`, solved
-/// on the engine dials, shows them this much lower.
-const FIRE_DROP_IN: f32 = 1.25;
 
 /// Half-width of the hood along its aft lip, inches.
 const HOOD_HALF_BL_IN: f32 = 44.0;
@@ -67,62 +58,22 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut cover = interior("Glareshield/GlareshieldCover", SHIELD_CLOTH, cloth);
     cover.double_sided = true;
 
-    let mut kit = PanelKit::default();
-    let mut yellow = MeshBuilder::new();
     let mut black = MeshBuilder::new();
-    let mut red = MeshBuilder::new();
     let mut lamps = MeshBuilder::new();
-    let mut white = MeshBuilder::new();
-    let face = Face::new(
-        station_to_m(203.7, 0.0, 178.2 - FIRE_DROP_IN),
-        Vec3::X,
-        Vec3::Z,
-    );
-    // The upper corners fall with the shoulders of the hood.
-    let plate = [
-        [14.8, -2.0],
-        [14.8, -0.3],
-        [12.7, 1.2],
-        [10.0, 2.3],
-        [-10.0, 2.3],
-        [-12.7, 1.2],
-        [-14.8, -0.3],
-        [-14.8, -2.0],
-    ];
-    kit.plate_outline(face, &plate);
-    for (i, bl) in FIRE_HANDLE_BL_IN.into_iter().enumerate() {
-        add_fire_handle(&mut yellow, &mut black, &mut lamps, bl);
-        add_engine_numeral(&mut white, i, bl);
-        for (dx, dz) in [
-            (-1.15_f32, 1.1_f32),
-            (1.15, 1.1),
-            (-1.15, -0.4),
-            (1.15, -0.4),
-        ] {
-            red.tube(
-                face.at([bl + dx, dz]) + Vec3::NEG_Y * 0.002,
-                face.at([bl + dx, dz]) + Vec3::NEG_Y * 0.006,
-                0.0062,
-                0.0056,
-                14,
-            );
-        }
-    }
-    add_extinguisher_panels(&mut kit, &mut yellow, &mut black, &mut red, face);
     add_warning_lamps(&mut black, &mut lamps);
     add_cover_clips(&mut black);
-
-    let mut out = vec![
+    vec![
         hood,
         cover,
-        interior("Glareshield/FireHandlesYellow", HAZARD_YELLOW, yellow),
-        interior("Glareshield/FireHandlesStripe", COAMING_VINYL, black),
-        interior("Glareshield/FireGuards", GUARD_RED, red),
-        interior("Glareshield/FireAndWarningRed", LAMP_RED, lamps),
-        interior("Glareshield/FireHandleNumerals", POINTER_WHITE, white),
-    ];
-    out.extend(kit.into_prims("/Wp3d/FlightDeck/Glareshield/FirePanel", FACEPLATE_BLACK));
-    out
+        interior("Glareshield/Fittings", COAMING_VINYL, black),
+        interior("Glareshield/MasterWarningRed", LAMP_RED, lamps),
+    ]
+}
+
+/// How much further than its even width the cover hangs over the edge at buttline `bl`: old
+/// cloth pulled down unevenly between the clips. Set by eye after `cockpit_01`.
+fn slack(bl: f32) -> f32 {
+    0.30 * (bl * 0.62 + 0.4).sin() + 0.22 * (bl * 1.37 + 2.0).sin()
 }
 
 /// The pale cover over the top, drawn down round the aft edge and clipped there, and the dark
@@ -146,7 +97,7 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
         bls.iter()
             .map(|&bl| {
                 let (fs, wl) = lip(bl);
-                station_to_m(fs + aft, bl, wl - drop)
+                station_to_m(fs + aft, bl, wl - drop - drop.min(0.52) * slack(bl))
             })
             .collect()
     };
@@ -177,11 +128,11 @@ fn add_cover_clips(black: &mut MeshBuilder) {
     ] {
         let (fs, wl) = lip(bl);
         black.casting(
-            station_to_m(fs + 0.1, bl, wl - 0.22),
-            Vec3::X * 0.011,
-            Vec3::Z * 0.0085,
-            Vec3::Y * 0.0065,
-            0.003,
+            station_to_m(fs + 0.22, bl, wl - 0.30 - 0.6 * slack(bl)),
+            Vec3::X * 0.012,
+            Vec3::Z * 0.0062,
+            Vec3::Y * 0.0030,
+            0.002,
         );
     }
 }
@@ -210,130 +161,6 @@ fn build_backing(vinyl: &mut MeshBuilder) {
         ],
         Inside::ReverseWinding,
     );
-}
-
-/// Tapered T-shaped pull handle in diagonal yellow and black, over its dark slot.
-fn add_fire_handle(
-    yellow: &mut MeshBuilder,
-    black: &mut MeshBuilder,
-    lamps: &mut MeshBuilder,
-    bl: f32,
-) {
-    let fs = 204.35_f32;
-    let half_width = |wl: f32| 0.34 + 0.30 * ((wl - 176.9) / 3.2).clamp(0.0, 1.0);
-    let front = |bl_off: f32, wl: f32| station_to_m(fs, bl + bl_off, wl - FIRE_DROP_IN);
-    let outline = [
-        front(-half_width(176.9), 176.9),
-        front(half_width(176.9), 176.9),
-        front(half_width(180.1), 180.1),
-        front(-half_width(180.1), 180.1),
-    ];
-    yellow.polygon(&outline, Vec3::NEG_Y);
-    let depth = Vec3::Y * (0.5 * INCH_M);
-    for (a, b) in outline.iter().zip(outline.iter().cycle().skip(1)) {
-        let outward = (*a + *b) * 0.5 - station_to_m(fs, bl, 178.5 - FIRE_DROP_IN);
-        yellow.polygon(&[*a, *b, *b + depth, *a + depth], outward);
-    }
-    for band in 0..3_u32 {
-        let wl = 177.35 + 0.80 * band as f32;
-        let w = half_width(wl);
-        let lift = Vec3::NEG_Y * 0.0004;
-        black.polygon(
-            &[
-                front(-w, wl) + lift,
-                front(w, wl + 0.42) + lift,
-                front(w, wl + 0.78) + lift,
-                front(-w, wl + 0.36) + lift,
-            ],
-            Vec3::NEG_Y,
-        );
-    }
-    lamps.cuboid(
-        station_to_m(203.95, bl - 0.36, 176.35 - FIRE_DROP_IN),
-        station_to_m(203.70, bl + 0.36, 176.80 - FIRE_DROP_IN),
-    );
-}
-
-/// Strokes of the numerals 1 to 4 on a unit cell, as `(x0, y0, x1, y1)`.
-fn numeral_strokes(index: usize) -> &'static [[f32; 4]] {
-    match index {
-        0 => &[[0.5, 0.0, 0.5, 1.0]],
-        1 => &[
-            [0.0, 1.0, 1.0, 1.0],
-            [1.0, 1.0, 1.0, 0.5],
-            [1.0, 0.5, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-        ],
-        2 => &[
-            [0.0, 1.0, 1.0, 1.0],
-            [1.0, 1.0, 1.0, 0.0],
-            [0.2, 0.5, 1.0, 0.5],
-            [1.0, 0.0, 0.0, 0.0],
-        ],
-        _ => &[
-            [0.0, 1.0, 0.0, 0.4],
-            [0.0, 0.4, 1.0, 0.4],
-            [0.8, 1.0, 0.8, 0.0],
-        ],
-    }
-}
-
-fn add_engine_numeral(white: &mut MeshBuilder, index: usize, bl: f32) {
-    let at = |x: f32, y: f32| {
-        station_to_m(
-            204.40,
-            bl - 0.13 + 0.26 * x,
-            179.55 - FIRE_DROP_IN + 0.40 * y,
-        )
-    };
-    for &[x0, y0, x1, y1] in numeral_strokes(index) {
-        let (a, b) = (at(x0, y0), at(x1, y1));
-        let along = (b - a) * 0.5;
-        let side = along.cross(Vec3::Y).normalize_or(Vec3::X);
-        white.slab((a + b) * 0.5, along, side * 0.0009, Vec3::Y * 0.0004);
-    }
-}
-
-/// Hatched extinguisher transfer plates with their selector, flanked by red guarded switches.
-fn add_extinguisher_panels(
-    kit: &mut PanelKit,
-    yellow: &mut MeshBuilder,
-    black: &mut MeshBuilder,
-    red: &mut MeshBuilder,
-    face: Face,
-) {
-    let n = face.normal();
-    for side in [-1.0_f32, 1.0] {
-        let c = face.at([side * 10.4, 0.35]) + n * 0.0032;
-        yellow.slab(c, Vec3::X * 0.036, Vec3::Z * 0.026, n * 0.0008);
-        for stripe in -2..=2_i32 {
-            let mid = c + n * 0.0011 + Vec3::X * (0.0145 * stripe as f32);
-            black.slab(
-                mid,
-                Vec3::new(0.0055, 0.0, 0.0255),
-                Vec3::X * 0.0032,
-                n * 0.0002,
-            );
-        }
-        black.fluted(c + n * 0.0008, n, 0.0115, 0.014, 8);
-        red.casting(
-            face.at([side * 8.0, 0.0]) + n * 0.008,
-            Vec3::X * 0.0085,
-            Vec3::Z * 0.0185,
-            n * 0.007,
-            0.003,
-        );
-        for (x, y) in [
-            (12.5_f32, 0.2_f32),
-            (13.5, -0.4),
-            (12.5, -1.2),
-            (13.5, -1.4),
-        ] {
-            kit.toggle(face, [side * x, y]);
-        }
-        kit.legend(face, [side * 10.4, -1.25], 2.6);
-        kit.legend(face, [side * 10.4, -1.60], 1.9);
-    }
 }
 
 fn add_warning_lamps(black: &mut MeshBuilder, lamps: &mut MeshBuilder) {

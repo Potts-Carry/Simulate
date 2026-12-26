@@ -1,7 +1,8 @@
 //! Sewn box covers of the crew seats' backs: a flat rear panel, side panels that splay forward,
 //! the draw strap down the middle, and the fleece that shows past the edges (`cockpit_01`).
 //!
-//! Proportions were read off the two pilots' seats there against the 0.44 m width of the back;
+//! The co-pilot's back was fitted through that photograph's camera (0.2 px): 0.35 m wide at the
+//! hem, 0.39 m at the top, 0.56 m tall;
 //! the cloth's slack is posed by eye.
 
 use glam::Vec3;
@@ -13,7 +14,7 @@ use crate::upholstery::pad;
 /// Depth of the back's rear and front faces from its middle, metres.
 const HALF_DEPTH_M: f32 = 0.056;
 /// How much wider the front of the cover is than its rear panel, each side, metres.
-const SPLAY_M: f32 = 0.030;
+const SPLAY_M: f32 = 0.012;
 /// Height of the hem above the foot of the back, metres: the orange shell shows below it.
 const HEM_M: f32 = 0.045;
 /// Rows of cloth from the hem to the top.
@@ -23,7 +24,7 @@ const REAR_POINTS: u32 = 28;
 
 /// Half-width of the rear panel `t` of the way up from the hem.
 fn rear_half_m(t: f32) -> f32 {
-    0.196 - 0.030 * t
+    0.177 + 0.016 * t
 }
 
 /// Slack of the rear panel at `x` of its half-width and `t` of its height, metres outward.
@@ -119,16 +120,16 @@ pub(super) fn folded_armrest(
     seat: SeatFrame,
     side: f32,
 ) {
-    let foot = seat.foot() + Vec3::X * (side * 0.252);
+    let foot = seat.foot() + Vec3::X * (side * 0.226);
     pads.casting(
-        foot + seat.up * 0.330 + seat.fwd * 0.012,
+        foot + seat.up * 0.258 + seat.fwd * 0.012,
         seat.fwd * 0.036,
-        seat.up * 0.165,
+        seat.up * 0.120,
         Vec3::X * 0.026,
         0.014,
     );
     plates.casting(
-        foot + seat.up * 0.115 + seat.fwd * 0.040,
+        foot - Vec3::X * (side * 0.012) + seat.up * 0.115 + seat.fwd * 0.040,
         seat.fwd * 0.060,
         seat.up * 0.105,
         Vec3::X * 0.007,

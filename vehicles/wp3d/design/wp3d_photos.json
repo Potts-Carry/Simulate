@@ -837,7 +837,7 @@
       "source_page_url": "https://commons.wikimedia.org/wiki/File:Cockpit_of_NOAA_Lockheed_WP-3D_Orion_\"Hurricane_Hunter\"_(N42RF).jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Cockpit_of_NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_%28N42RF%29.jpg",
       "licence": "CC BY 2.0",
-      "author": "NOAA / SENEX Field Campaign (Wikimedia Commons CC BY 2.0)",
+      "author": "obz3rv3r (Wikimedia Commons, CC BY 2.0)",
       "date": "2013-06-21",
       "sha256": "dce848f4f92d498322f2040e4a15bc29d2a36084fa6f262fe2c496f0de2036ac",
       "size_px": [
@@ -849,9 +849,59 @@
       "variant": "Classic analog 4x4 Allison T56-A-14 center engine block, 4 glareshield fire E-handles, dual 4+4 ganged power levers, 5-tank fuel control deck, AFCS autopilot & WING FLAPS T-handle, twin Lockheed W-yokes",
       "airborne": false,
       "gear_down": true,
-      "resection_note": "Primary 3-crew flight-deck wide interior reference. Its landmarks lie nearly in one plane, so the focal length is taken from the file's Exif record (Panasonic DMC-ZS3, 25 mm equivalent on a 4:3 frame), 740 px. With it the camera solves from twelve engine dials (3.6 in column pitch) to FS 284.8, BL 1.4, WL 195.6 with 0.47 px RMS.",
+      "resection_note": "Primary 3-crew flight-deck wide interior reference. Its landmarks lie nearly in one plane, so the focal length is taken from the file's Exif record (Panasonic DMC-ZS3, 25 mm equivalent on a 4:3 frame), 740 px. With it the camera solves from twelve engine dials (3.6 in column pitch) to FS 284.8, BL 1.4, WL 195.6 with 0.47 px RMS. The eleven points used before are kept as features: with them the camera stood 10 in lower and missed the pedestal's corners by 24 px RMS, against 5 px now.",
       "sun": null,
       "landmarks_px": {
+        "fd_dial_a1": [
+          487.5,
+          233.5
+        ],
+        "fd_dial_a2": [
+          520.3,
+          234
+        ],
+        "fd_dial_a3": [
+          553.2,
+          235.5
+        ],
+        "fd_dial_a4": [
+          586.5,
+          236.5
+        ],
+        "fd_dial_c1": [
+          487.5,
+          290.5
+        ],
+        "fd_dial_c2": [
+          519,
+          291
+        ],
+        "fd_dial_c3": [
+          551,
+          291.5
+        ],
+        "fd_dial_c4": [
+          582.5,
+          292
+        ],
+        "fd_dial_d1": [
+          487.5,
+          308
+        ],
+        "fd_dial_d2": [
+          519,
+          308.5
+        ],
+        "fd_dial_d3": [
+          550.5,
+          309
+        ],
+        "fd_dial_d4": [
+          582,
+          310
+        ]
+      },
+      "features_px": {
         "fd_compass_mount": [
           500,
           122
@@ -895,9 +945,7 @@
         "fd_rudder_trim_knob": [
           474,
           558
-        ]
-      },
-      "features_px": {
+        ],
         "fire_handle_2": [
           481,
           178
@@ -1057,6 +1105,79 @@
           390
         ]
       }
+    },
+    {
+      "id": "wp3d_13_p3c_panel",
+      "file": "cockpit_04_p3c_panel_dn_st_86.jpg",
+      "title": "P-3C cockpit DN-ST-86-05938",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:P-3C_cockpit_DN-ST-86-05938.JPEG",
+      "licence": "Public domain",
+      "author": "Don S. Montgomery, USN (ret.)",
+      "date": "1985-09-02",
+      "sha256": "4f7288ce0ac802c04f3a95788cdfe8b2e6145bb77a9efe2c9b8173a17cb04763",
+      "size_px": [
+        1920,
+        1257
+      ],
+      "category": "interior_flight_deck",
+      "identity": "US Navy Lockheed P-3C, not a WP-3D: evidence for the structure both share only",
+      "variant": "Engine dials, fire panel, fuel panel and lever quadrants; its large radar scope, blue grips and pedestal keyboard are not N42RF's",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Solved from twelve engine dials. They lie in one plane and do not fix the focal length, so 2000 px is an estimate that puts the camera between the seats. The fire handles of this aircraft stand about 1.3 in higher than those of N42RF.",
+      "sun": null,
+      "focal_px": 2000.0,
+      "landmarks_px": {
+        "fd_dial_a1": [
+          745.0,
+          391.0
+        ],
+        "fd_dial_a2": [
+          879.5,
+          389.0
+        ],
+        "fd_dial_a3": [
+          1015.5,
+          387.5
+        ],
+        "fd_dial_a4": [
+          1150.5,
+          386.0
+        ],
+        "fd_dial_c1": [
+          753.0,
+          631.0
+        ],
+        "fd_dial_c2": [
+          883.0,
+          628.5
+        ],
+        "fd_dial_c3": [
+          1014.5,
+          625.5
+        ],
+        "fd_dial_c4": [
+          1147.0,
+          623.5
+        ],
+        "fd_dial_d1": [
+          752.0,
+          710.0
+        ],
+        "fd_dial_d2": [
+          884.5,
+          708.0
+        ],
+        "fd_dial_d3": [
+          1016.0,
+          705.5
+        ],
+        "fd_dial_d4": [
+          1146.5,
+          702.5
+        ]
+      },
+      "features_px": {}
     }
   ]
 }

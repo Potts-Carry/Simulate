@@ -272,7 +272,7 @@ fn match_wp3d_photo(photo: &Wp3dPhoto) -> Option<Wp3dMatch> {
     let mut sq_sum = 0.0_f64;
     let mut holdout_count = 0_usize;
     for (id, [u, v]) in &photo.features_px {
-        if let Some((_, p3)) = feat_pts.iter().find(|(fid, _)| fid == id)
+        if let Some((_, p3)) = feat_pts.iter().chain(&mesh).find(|(fid, _)| fid == id)
             && let Some([pu, pv]) = solved.pose.project(*p3)
         {
             sq_sum += (pu - u).powi(2) + (pv - v).powi(2);
@@ -295,8 +295,8 @@ fn wp3d_photomatch_resection_meets_accuracy_gates() {
     let all = wp3d_photos();
     assert_eq!(
         all.len(),
-        12,
-        "expected 9 exterior + 3 interior WP-3D photomatch entries"
+        13,
+        "expected 9 exterior + 4 interior WP-3D photomatch entries"
     );
     let mut ext_ok = 0_usize;
     let mut int_ok = 0_usize;
@@ -357,5 +357,5 @@ fn wp3d_photomatch_resection_meets_accuracy_gates() {
         }
     }
     assert_eq!(ext_ok, 9, "expected 9 exterior resected photos");
-    assert_eq!(int_ok, 3, "expected 3 interior resected photos");
+    assert_eq!(int_ok, 4, "expected 4 interior resected photos");
 }

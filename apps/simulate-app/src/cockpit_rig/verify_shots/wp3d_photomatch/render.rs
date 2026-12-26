@@ -69,9 +69,7 @@ fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
     h.flight.select_vehicle(FreeFlightVehicle::JsbsimWp3d)?;
     draw_first_frame(&mut h)?;
 
-    let asset_n43 = Arc::new(UsdAircraftAsset::wp3d_livery("n43rf").map_err(|e| shot_err(&e))?);
-    let asset_n42 = Arc::new(UsdAircraftAsset::wp3d_livery("n42rf").map_err(|e| shot_err(&e))?);
-
+    let mut liveries: Vec<(&'static str, Arc<UsdAircraftAsset>)> = Vec::new();
     let mut summary = Vec::new();
     for photo in wp3d_photos() {
         let Some(matched) = match_wp3d_photo(&photo) else {
@@ -80,17 +78,13 @@ fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
         let Ok(image) = image::open(images.join(&photo.file)) else {
             continue;
         };
-        let livery_asset = if photo.livery_id == "n43rf" {
-            Arc::clone(&asset_n43)
-        } else {
-            Arc::clone(&asset_n42)
-        };
         // A run that was stopped goes on from here; a picture cut short does not open.
         let drawn = |kind| image::open(out_path(&out, &photo.id, kind)).is_ok();
         if drawn("pair") && drawn("overlay") {
             summary.push(solution_json(&matched, stands_parked(&matched)));
             continue;
         }
+        let livery_asset = livery_for(&mut liveries, photo.livery_id)?;
         let parked = pose_wp3d(&mut h, &matched)?;
         let framing = Framing::new(&matched.solved.pose, photo.size_px, SHOT_SIZE);
         let (shown, hidden) = capture_pair(&mut h, &matched, &framing, livery_asset)?;
@@ -108,6 +102,20 @@ fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
     std::fs::write(out.join("solutions.json"), doc).map_err(|e| shot_err(&e))?;
     h.gpu.check_device()?;
     Ok(())
+}
+
+/// The aircraft in the colours of `id`, built when a photograph first needs them: a build takes
+/// minutes while the light tables do not fit the mesh.
+fn livery_for(
+    built: &mut Vec<(&'static str, Arc<UsdAircraftAsset>)>,
+    id: &'static str,
+) -> Result<Arc<UsdAircraftAsset>, AppSimError> {
+    if let Some((_, asset)) = built.iter().find(|(known, _)| *known == id) {
+        return Ok(Arc::clone(asset));
+    }
+    let asset = Arc::new(UsdAircraftAsset::wp3d_livery(id).map_err(|e| shot_err(&e))?);
+    built.push((id, Arc::clone(&asset)));
+    Ok(asset)
 }
 
 /// Draws one frame, which switches the renderer to the WP-3D. The switch drops any livery that

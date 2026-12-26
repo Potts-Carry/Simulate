@@ -45,7 +45,7 @@ pub(super) fn prims(seat: SeatFrame, floor_z: f32, tag: &str) -> Vec<Wp3dMeshPri
         build_carriage(&mut m, seat, floor_z);
     }
     [
-        ("RearStraps", HARNESS_SLATE, m.webbing),
+        ("RearWebbing", HARNESS_SLATE, m.webbing),
         ("StrapFittings", BRUSHED_STEEL, m.metal),
         ("SurvivalPouch", POUCH_OLIVE, m.canvas),
         ("KitCard", KIT_CARD, m.card),

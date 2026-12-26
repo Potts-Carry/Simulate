@@ -12,6 +12,10 @@ use super::panel_bezels::{
     FACE_RECESS_M, FRONT_Y_M, add_cover_glass, add_stepped_bezel, dial_face,
 };
 use super::panel_layout::fuel_dials;
+use super::pedestal_details::{
+    EDGE_RADIUS_IN, add_fuel_lines, add_selector_heads, add_shelf_details, add_trim_plate,
+    round_end,
+};
 use super::{
     CADMIUM, CONSOLE_SLATE, COVER_GLASS, DECK_GREY, DIAL_BLANK, LAMP_GREEN, MACHINED_ALU,
     PLACARD_BLUE_GLASS, control_bezel, interior,
@@ -57,22 +61,29 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut kit = PanelKit::default();
     add_fuel_deck(&mut kit);
     add_display_unit_and_selectors(&mut kit);
-    add_shelf(&mut kit);
     let [mut pale, mut white, mut grey] = [(); 3].map(|()| MeshBuilder::new());
+    add_shelf(&mut kit, &mut pale, &mut grey);
     add_radio_stacks(&mut kit, &mut pale, &mut white);
     add_course_knobs(&mut pale, &mut grey);
-    add_aft_face(&mut kit);
+    add_aft_face(&mut kit, &mut pale);
     let mut foot = MeshBuilder::new();
     extrude(
         &mut foot,
         &[
             (209.0, FLIGHT_DECK_FLOOR_WL_IN),
             (209.0, 147.0),
-            (223.0, 147.0),
-            (223.0, FLIGHT_DECK_FLOOR_WL_IN),
+            (219.0, 147.0),
+            (219.0, FLIGHT_DECK_FLOOR_WL_IN),
         ],
         -11.0,
         11.0,
+    );
+    // Dark bar across the floor behind the pedestal, and the post that holds it.
+    let bar = |bl: f32| station_to_m(222.6, bl, 135.4);
+    foot.tube(bar(-17.4), bar(17.4), 0.016, 0.016, 18);
+    foot.cuboid(
+        station_to_m(223.4, -3.6, FLIGHT_DECK_FLOOR_WL_IN),
+        station_to_m(221.0, -0.6, 145.6),
     );
 
     let mut out = vec![
@@ -119,33 +130,26 @@ fn casting() -> MeshBuilder {
         9.6,
     );
     let (radio_fore, radio_aft) = RADIO_DECK;
+    let ahead = [
+        (207.4, 145.4),
+        (207.4, 156.6),
+        (210.5, 157.0),
+        (221.8, 155.6),
+        (222.4, 145.4),
+    ];
+    let behind = [
+        (221.8, 145.4),
+        radio_fore,
+        radio_aft,
+        (229.9, 149.6),
+        (229.9, 145.4),
+    ];
     for side in [-1.0_f32, 1.0] {
-        let (a, b) = (side * 9.2, side * 15.3);
-        extrude(
-            &mut body,
-            &[
-                (207.4, 145.4),
-                (207.4, 156.6),
-                (210.5, 157.0),
-                (221.8, 155.6),
-                (222.4, 145.4),
-            ],
-            a.min(b),
-            a.max(b),
-        );
-        let (a, b) = (side * 8.5, side * 15.3);
-        extrude(
-            &mut body,
-            &[
-                (221.8, 145.4),
-                radio_fore,
-                radio_aft,
-                (229.9, 149.6),
-                (229.9, 145.4),
-            ],
-            a.min(b),
-            a.max(b),
-        );
+        for (profile, inboard) in [(ahead, 9.2_f32), (behind, 8.5)] {
+            let (a, b) = (side * inboard, side * (15.3 - EDGE_RADIUS_IN));
+            extrude(&mut body, &profile, a.min(b), a.max(b));
+            round_end(&mut body, &profile, b, side);
+        }
     }
     add_shelf_box(&mut body);
     body
@@ -168,19 +172,19 @@ fn add_shelf_box(body: &mut MeshBuilder) {
         &[
             station_to_m(edge_fs, -5.4, edge_wl),
             station_to_m(edge_fs, 5.4, edge_wl),
-            face(5.4, 152.4),
-            face(-5.4, 152.4),
+            face(5.4, 153.4),
+            face(-5.4, 153.4),
         ],
         Vec3::new(0.0, -1.0, 1.0),
     );
     body.polygon(
         &[
-            face(-5.4, 152.4),
-            face(5.4, 152.4),
-            face(8.5, 149.6),
+            face(-5.4, 153.4),
+            face(5.4, 153.4),
+            face(8.5, 150.8),
             face(8.5, 145.4),
             face(-8.5, 145.4),
-            face(-8.5, 149.6),
+            face(-8.5, 150.8),
         ],
         Vec3::NEG_Y,
     );
@@ -189,8 +193,8 @@ fn add_shelf_box(body: &mut MeshBuilder) {
             &[
                 station_to_m(226.6, side * 8.5, shelf_wl(226.6)),
                 station_to_m(edge_fs, side * 5.4, edge_wl),
-                face(side * 5.4, 152.4),
-                face(side * 8.5, 149.6),
+                face(side * 5.4, 153.4),
+                face(side * 8.5, 150.8),
             ],
             Vec3::new(side, -1.0, 0.6),
         );
@@ -198,7 +202,7 @@ fn add_shelf_box(body: &mut MeshBuilder) {
             &[
                 station_to_m(222.0, side * 8.5, 156.4),
                 station_to_m(226.6, side * 8.5, shelf_wl(226.6)),
-                face(side * 8.5, 149.6),
+                face(side * 8.5, 150.8),
                 face(side * 8.5, 145.4),
                 station_to_m(222.0, side * 8.5, 145.4),
             ],
@@ -241,6 +245,7 @@ fn add_fuel_deck(kit: &mut PanelKit) {
         kit.lamp(f, [x, 2.4], i % 2 == 0);
     }
     kit.legend(f, [3.2, 2.2], 1.8);
+    add_fuel_lines(kit, f);
 }
 
 /// The two live fuel gauges in the fuel panel's row of five.
@@ -290,7 +295,7 @@ fn add_display_unit_and_selectors(kit: &mut PanelKit) {
     kit.plate(f, [-6.4, -0.4], [6.4, 4.6]);
     kit.bank(f, [-6.4, -4.0], [6.4, 2.5], Bank::Keys);
     kit.plate(f, [-6.4, -6.5], [6.4, 2.3]);
-    kit.bank(f, [3.3, -3.7], [12.4, 2.4], Bank::Selectors);
+    add_selector_heads(kit, f);
     kit.bank(f, [6.5, -6.3], [6.0, 2.5], Bank::Switches);
 }
 
@@ -324,13 +329,12 @@ fn add_course_knobs(pale: &mut MeshBuilder, grey: &mut MeshBuilder) {
     }
 }
 
-/// Push-light column panel, turn knob plate, and flap detent plate on the shelf.
-fn add_shelf(kit: &mut PanelKit) {
+/// Push-cap column panel, turn knob plate, and flap detent plate on the shelf.
+fn add_shelf(kit: &mut PanelKit, pale: &mut MeshBuilder, grey: &mut MeshBuilder) {
     let f = deck_face(0.0, SHELF);
     kit.plate(f, [-5.6, 0.2], [5.4, 6.4]);
     for x in [-7.3_f32, -5.6, -3.9] {
         kit.toggle(f, [x, 1.9]);
-        kit.readout(f, [x, -0.2], [0.9, 0.62]);
         kit.legend(f, [x, 2.9], 0.9);
         kit.legend(f, [x, -0.9], 0.8);
         kit.toggle(f, [x, -2.0]);
@@ -339,6 +343,8 @@ fn add_shelf(kit: &mut PanelKit) {
     for y in [2.4_f32, 0.9, -0.6] {
         kit.legend(f, [6.9, y], 1.4);
     }
+    add_shelf_details(kit, pale, f);
+    add_trim_plate(grey, f);
 }
 
 /// Radio heads on the falling flanks, a different set on each (`cockpit_01`): to port a white
@@ -388,14 +394,21 @@ fn add_radio_stacks(kit: &mut PanelKit, pale: &mut MeshBuilder, white: &mut Mesh
     }
 }
 
-fn add_aft_face(kit: &mut PanelKit) {
+/// Plates of the two trim knobs. The starboard one also carries a black selector and a white
+/// rocker (`cockpit_01`).
+fn add_aft_face(kit: &mut PanelKit, pale: &mut MeshBuilder) {
     let f = Face::new(station_to_m(AFT_FACE_FS_IN, 0.0, 148.6), Vec3::X, Vec3::Z);
     kit.plate(f, [-1.9, 0.0], [4.2, 4.6]);
     kit.plate(f, [2.9, 0.0], [4.8, 4.6]);
     kit.legend(f, [-1.9, 1.9], 2.4);
-    kit.toggle(f, [4.4, 1.1]);
-    kit.knob(f, [3.4, -0.7], 0.40);
-    kit.knob(f, [4.6, -0.8], 0.28);
+    kit.knob(f, [3.35, -0.95], 0.50);
+    pale.casting(
+        f.on_plate([4.25, 0.6]) + f.normal() * 0.0024,
+        f.right_axis() * 0.0115,
+        f.up_axis() * 0.0160,
+        f.normal() * 0.0024,
+        0.0018,
+    );
 }
 
 /// AFCS artwork, the iconic turn control knob, and the lit control display unit screen.

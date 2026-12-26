@@ -239,8 +239,8 @@ fn append_interior_landmarks(prims: &[Wp3dMeshPrim], out: &mut Vec<(&'static str
     out.push(("fd_overhead_light_bar", light_bar));
     const STATIONS: &[(&str, f32, f32, f32)] = &[
         ("fd_compass_mount", 199.5, -0.5, 182.3),
-        ("fd_fire_handle_1", 204.35, -5.55, 177.25),
-        ("fd_fire_handle_4", 204.35, 5.55, 177.25),
+        ("fd_fire_handle_1", 204.35, -6.05, 177.25),
+        ("fd_fire_handle_4", 204.35, 4.8, 177.25),
         ("fd_power_levers_port", 218.0, -12.3, 163.2),
         ("fd_power_levers_stbd", 218.0, 12.3, 163.2),
         ("fd_flap_handle", 225.2, 5.2, 159.2),
@@ -258,6 +258,34 @@ fn append_interior_landmarks(prims: &[Wp3dMeshPrim], out: &mut Vec<(&'static str
     ];
     for &(id, fs, bl, wl) in STATIONS {
         out.push((id, station_to_m(fs, bl, wl).as_dvec3()));
+    }
+    push_engine_dials(out);
+}
+
+/// Middles of the engine dials on the leaning board: engines 1 to 4 across, and the rows of
+/// torque, fuel flow and oil dials that `cockpit_01` shows clearly.
+fn push_engine_dials(out: &mut Vec<(&'static str, DVec3)>) {
+    const ROWS: [(f32, [&str; 4]); 3] = [
+        (
+            171.7,
+            ["fd_dial_a1", "fd_dial_a2", "fd_dial_a3", "fd_dial_a4"],
+        ),
+        (
+            165.45,
+            ["fd_dial_c1", "fd_dial_c2", "fd_dial_c3", "fd_dial_c4"],
+        ),
+        (
+            163.35,
+            ["fd_dial_d1", "fd_dial_d2", "fd_dial_d3", "fd_dial_d4"],
+        ),
+    ];
+    let (sin, cos) = 8.0_f32.to_radians().sin_cos();
+    for (wl, ids) in ROWS {
+        let rise = wl - 168.0;
+        for (id, bl) in ids.into_iter().zip([-1.8_f32, 1.8, 5.4, 9.0]) {
+            let at = station_to_m(206.0 - rise * sin, bl, 168.0 + rise * cos);
+            out.push((id, at.as_dvec3()));
+        }
     }
 }
 

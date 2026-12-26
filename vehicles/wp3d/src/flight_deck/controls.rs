@@ -7,8 +7,8 @@
 use glam::Vec3;
 
 use super::{
-    BRUSHED_STEEL, CADMIUM, COAMING_VINYL, CONSOLE_SLATE, DECK_GREY, GUARD_RED, MACHINED_ALU,
-    POINTER_WHITE, control, interior, turn,
+    BRUSHED_STEEL, CADMIUM, COAMING_VINYL, COLUMN_GREY, CONSOLE_SLATE, GRIP_WORN, GUARD_RED,
+    MACHINED_ALU, POINTER_WHITE, control, interior, turn,
 };
 use crate::cabin_contract::{PILOT_BL_IN, RUDDER_PEDAL_FS_IN, wp3d_cockpit_contract};
 use crate::drawing::{INCH_M, station_to_m};
@@ -104,6 +104,7 @@ fn build_column_and_yoke(label: &str, side: f32, base: Vec3, hub: Vec3) -> Vec<W
 
     let (boot, column_tube, collar) = build_column_assembly(base, hub, axle);
     let mut yoke_rim = MeshBuilder::new();
+    let mut grips = MeshBuilder::new();
     let mut yoke_boss = MeshBuilder::new();
     let mut clipboard = MeshBuilder::new();
     let mut clip_metal = MeshBuilder::new();
@@ -112,6 +113,7 @@ fn build_column_and_yoke(label: &str, side: f32, base: Vec3, hub: Vec3) -> Vec<W
 
     build_lockheed_w_yoke(
         &mut yoke_rim,
+        &mut grips,
         &mut yoke_boss,
         &mut trim_btn,
         &mut spokes,
@@ -133,9 +135,10 @@ fn build_column_and_yoke(label: &str, side: f32, base: Vec3, hub: Vec3) -> Vec<W
     };
     vec![
         interior(&format!("Controls/{label}ColumnBoot"), COAMING_VINYL, boot),
-        ctl("Column", DECK_GREY, column_tube, &[pitch]),
+        ctl("Column", COLUMN_GREY, column_tube, &[pitch]),
         ctl("ColumnHead", CONSOLE_SLATE, collar, &[pitch]),
         ctl("YokeHorns", COAMING_VINYL, yoke_rim, &both),
+        ctl("YokeGrips", GRIP_WORN, grips, &both),
         ctl("YokeHub", CONSOLE_SLATE, yoke_boss, &both),
         ctl("YokeSpokes", CONSOLE_SLATE, spokes, &both),
         ctl("YokeChecklist", POINTER_WHITE, clipboard, &both),
@@ -195,6 +198,7 @@ fn build_column_assembly(
 #[allow(clippy::too_many_arguments)]
 fn build_lockheed_w_yoke(
     rim: &mut MeshBuilder,
+    grips: &mut MeshBuilder,
     boss: &mut MeshBuilder,
     trim_btn: &mut MeshBuilder,
     spokes: &mut MeshBuilder,
@@ -223,14 +227,20 @@ fn build_lockheed_w_yoke(
             at(s * 0.985, 0.055, 0.022),
             at(s * 0.95, 0.090, 0.018),
         ];
-        rim.conduit(&fair_curve(&horn, 6), 0.0145, 16);
+        grips.conduit(&fair_curve(&horn, 6), 0.0145, 16);
+        // The switch cord laid along the inside of the grip.
+        let cord = [-0.045_f32, -0.01, 0.03, 0.07, 0.10].map(|z| {
+            let slack = 0.004 * (z * 70.0 + s).sin();
+            at(s * 0.94, z, 0.036 + slack) - Vec3::X * (s * 0.006)
+        });
+        rim.conduit(&fair_curve(&cord, 6), 0.0024, 7);
         // Moulded finger rests under the switch head.
         for k in 0..3_u8 {
             let rest = at(s * 0.99, -0.004 + 0.019 * f32::from(k), 0.0335);
-            rim.ellipsoid(rest, Vec3::new(0.0125, 0.0070, 0.0085), 10, 6);
+            grips.ellipsoid(rest, Vec3::new(0.0125, 0.0070, 0.0085), 10, 6);
         }
         let head = at(s * 0.945, 0.103, 0.020);
-        rim.casting(head, Vec3::X * 0.019, up * 0.018, axle * 0.017, 0.009);
+        grips.casting(head, Vec3::X * 0.019, up * 0.018, axle * 0.017, 0.009);
         boss.tube(head - axle * 0.017, head - axle * 0.021, 0.0075, 0.0068, 14);
         spokes.conduit(
             &fair_curve(

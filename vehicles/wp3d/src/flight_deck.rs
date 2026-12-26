@@ -6,6 +6,7 @@
 
 mod centre_displays;
 mod controls;
+mod fire_panel;
 mod fittings;
 mod glareshield;
 mod headliner;
@@ -19,6 +20,7 @@ mod panel_bezels;
 mod panel_displays;
 mod panel_layout;
 mod pedestal;
+mod pedestal_details;
 mod placards;
 mod seat_covers;
 mod seat_rear;
@@ -85,6 +87,7 @@ pub(crate) fn flight_deck_prims() -> Vec<Wp3dMeshPrim> {
     prims.extend(fittings::prims());
     prims.extend(loose_gear::prims());
     prims.extend(glareshield::prims());
+    prims.extend(fire_panel::prims());
     prims.extend(glareshield::outboard_subpanels());
     prims.extend(panel::prims());
     prims.extend(pedestal::prims());
@@ -99,7 +102,7 @@ pub(crate) fn flight_deck_prims() -> Vec<Wp3dMeshPrim> {
 // --- Shared flight-deck linear PBR material palette ---
 
 /// Matte dark charcoal instrument board (`FS 36118` / classic NOAA finish).
-pub(super) const BOARD_CHARCOAL: Wp3dMaterial = mat([0.036, 0.042, 0.039], 0.14, 0.62);
+pub(super) const BOARD_CHARCOAL: Wp3dMaterial = mat([0.034, 0.035, 0.036], 0.14, 0.62);
 /// Anodized satin black instrument bezel metal.
 pub(super) const BEZEL_BLACK: Wp3dMaterial = mat([0.022, 0.023, 0.026], 0.36, 0.38);
 /// Matte black dial blank backing (visible only when a display atlas is absent).
@@ -121,8 +124,12 @@ pub(super) const BRUSHED_STEEL: Wp3dMaterial = mat([0.58, 0.59, 0.60], 0.88, 0.2
 pub(super) const MACHINED_ALU: Wp3dMaterial = mat([0.66, 0.68, 0.70], 0.86, 0.24);
 /// Cadmium-plated steel fittings, screw heads, and toggle switch bats.
 pub(super) const CADMIUM: Wp3dMaterial = mat([0.42, 0.41, 0.37], 0.82, 0.34);
-/// Cream enamel of the large elevator trim wheels (`cockpit_05`).
-pub(super) const TRIM_WHEEL_CREAM: Wp3dMaterial = mat([0.48, 0.45, 0.36], 0.0, 0.48);
+/// Worn pale grey rim of the large elevator trim wheels (`cockpit_01`).
+pub(super) const TRIM_WHEEL_GREY: Wp3dMaterial = mat([0.36, 0.37, 0.35], 0.0, 0.52);
+/// Yoke grips, worn down to pale metal (`cockpit_01`).
+pub(super) const GRIP_WORN: Wp3dMaterial = mat([0.30, 0.31, 0.30], 0.35, 0.50);
+/// Light grey paint of the control columns (`cockpit_01`).
+pub(super) const COLUMN_GREY: Wp3dMaterial = mat([0.44, 0.45, 0.43], 0.0, 0.50);
 /// Semi-gloss blue-grey paint of the overhead switch panels. Beside the seats and posts of
 /// `cockpit_01` and `cockpit_02` it is dark; in `cockpit_03` it shines with the sky ahead.
 pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.086, 0.097, 0.101], 0.03, 0.42);
@@ -136,6 +143,12 @@ pub(super) const GRIP_TAN: Wp3dMaterial = mat([0.56, 0.46, 0.33], 0.04, 0.38);
 pub(super) const HAZARD_YELLOW: Wp3dMaterial = mat([0.78, 0.58, 0.02], 0.05, 0.38);
 /// Crimson red for fire guard covers, switch caps, and warning bezels.
 pub(super) const GUARD_RED: Wp3dMaterial = mat([0.55, 0.022, 0.022], 0.08, 0.36);
+/// Worn brown handle of the flap lever.
+pub(super) const FLAP_BROWN: Wp3dMaterial = mat([0.27, 0.135, 0.050], 0.0, 0.45);
+/// Faded red of the guards on the fire panel.
+pub(super) const GUARD_DULL: Wp3dMaterial = mat([0.30, 0.075, 0.055], 0.0, 0.55);
+/// Red lens with its lamp off.
+pub(super) const LENS_UNLIT: Wp3dMaterial = mat([0.060, 0.012, 0.010], 0.0, 0.22);
 /// Glowing warm-red fire annunciator / master warning lamp lens.
 pub(super) const LAMP_RED: Wp3dMaterial = glowing([0.45, 0.02, 0.015], [0.85, 0.06, 0.03]);
 /// Glowing amber engine flag / master caution / fasten-seat-belt annunciator lens.

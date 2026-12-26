@@ -37,7 +37,7 @@ const CHECKLISTS: [(&str, &str); 2] = [
 /// Optional sRGB ink override for high-visibility or illuminated WP-3D placards.
 pub(super) const fn stencil_ink_srgb(name: &str) -> Option<[u8; 3]> {
     match name.as_bytes() {
-        b"FireEHandleChecklist" | b"EmergencyExitDitching" => Some([252, 232, 92]),
+        b"EmergencyExitDitching" => Some([252, 232, 92]),
         b"FastenSeatBelt" => Some([28, 16, 10]),
         _ => None,
     }
@@ -104,7 +104,7 @@ fn on_main_panel(
     }
 }
 
-fn panel_and_glareshield_placards() -> [Wp3dPlacard; 6] {
+fn panel_and_glareshield_placards() -> [Wp3dPlacard; 5] {
     [
         on_main_panel(
             "VmoMmoLimits",
@@ -130,13 +130,6 @@ fn panel_and_glareshield_placards() -> [Wp3dPlacard; 6] {
             5.6,
             1.7,
         ),
-        Wp3dPlacard {
-            name: "FireEHandleChecklist",
-            text: "ENGINE FIRE E-HANDLES 1-4\n1. PULL HANDLE  2. AGENT SWITCH\n3. VERIFY PROP FEATHERED",
-            centre_m: station_to_m(203.55, 0.0, 179.45).to_array(),
-            right_m: [2.6 * INCH_M, 0.0, 0.0],
-            up_m: [0.0, 0.0, 0.34 * INCH_M],
-        },
         on_main_panel(
             "RadioCallSign",
             "NOAA 42   N42RF\nLOCKHEED WP-3D ORION",
@@ -209,7 +202,7 @@ fn pedestal_console_and_bulkhead_placards() -> [Wp3dPlacard; 6] {
 
 fn placard_backing(name: &str) -> Wp3dMaterial {
     match name {
-        "FireEHandleChecklist" | "EmergencyExitDitching" => GUARD_RED,
+        "EmergencyExitDitching" => GUARD_RED,
         "FastenSeatBelt" => LAMP_AMBER,
         "CaptainChecklist" | "CoPilotChecklist" => CHECKLIST_PAPER,
         _ => COAMING_VINYL,
