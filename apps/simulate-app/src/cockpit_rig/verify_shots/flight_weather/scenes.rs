@@ -105,6 +105,14 @@ pub(super) const VIEWS: &[View] = &[
         weather: WeatherPreset::Custom,
     },
     View {
+        name: "meadow",
+        location: [46.6762, 7.8760, 626.0],
+        heading_deg: 60.0,
+        depression_deg: 14.0,
+        sun_deg: [140.0, 34.0],
+        weather: WeatherPreset::ClearIsa,
+    },
+    View {
         name: "aletsch",
         location: [46.5406, 8.0278, 3880.0],
         heading_deg: 341.0,

@@ -205,7 +205,7 @@ fn inland_rock(p: vec3<f32>, grid: vec4<f32>) -> f32 {
 }
 
 fn ground_material(p: vec3<f32>, n: vec3<f32>, base: vec3<f32>, texel: f32,
-                   sun: vec3<f32>, visibility: f32) -> Ground {
+                   sun: vec3<f32>, visibility: f32, foot: Footprint) -> Ground {
     let plain = Ground(base, n, 0.0);
     if (texel >= MATERIAL_LIMIT_M) { return plain; }
     let grid = u_atmo.surface_grid;
@@ -263,6 +263,8 @@ fn ground_material(p: vec3<f32>, n: vec3<f32>, base: vec3<f32>, texel: f32,
             * smoothstep(0.025, 0.10, min(base.r, base.g) - base.b);
         ground = foreshore(p, ground.normal, ground.albedo, texel, sand, land.b, exposed);
     }
+    let free = (1.0 - min(exposure, 1.0)) * (1.0 - ice) * (1.0 - sand) * (1.0 - 0.6 * pasture);
+    ground = ground_detail(ground, base, p, grass, free, foot);
     // Classify from the original photograph throughout. Recovery only
     // scales the shaded material and cannot affect the packed bed signal.
     ground.albedo *= gain;
