@@ -33,14 +33,20 @@ fn picture(efb: &mut EfbMapSurface) -> Result<Vec<u8>, MapAdapterError> {
 /// How many pixels change when the symbol layers over `source` are hidden.
 fn pixels_of_symbols(efb: &mut EfbMapSurface, source: &str) -> Result<usize, MapAdapterError> {
     let with = picture(efb)?;
+    hide_symbols(efb, |of| of == source)?;
+    let without = picture(efb)?;
+    Ok(changed(&with, &without))
+}
+
+/// Hides the symbol layers over the sources that `of` names.
+pub(crate) fn hide_symbols(efb: &mut EfbMapSurface, of: impl Fn(&str) -> bool) -> Outcome {
     let empty = json!({ "type": "FeatureCollection", "features": [] });
     for layer in &efb_style(&SceneryEndpoints::catalog(0, 0), empty)?.layers {
-        if layer.type_ == "symbol" && layer.source.as_deref() == Some(source) {
+        if layer.type_ == "symbol" && layer.source.as_deref().is_some_and(&of) {
             hide(efb, &layer.id)?;
         }
     }
-    let without = picture(efb)?;
-    Ok(changed(&with, &without))
+    Ok(())
 }
 
 fn hide(efb: &mut EfbMapSurface, layer: &str) -> Outcome {

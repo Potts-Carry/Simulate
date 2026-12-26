@@ -1,7 +1,7 @@
 //! The EFB map's style: the dark aeronautical chart with an approach-plate image layer and
 //! airspace boundaries between the basemap (relief, hillshade, vector features) and the
-//! airport surface diagram. Ownship, route and traffic symbology draws above every layer
-//! as the slot's overlay.
+//! airport surface diagram. The route draws above every layer but the labels, and ownship
+//! and traffic above those too, as the slot's overlays.
 
 use std::sync::Arc;
 

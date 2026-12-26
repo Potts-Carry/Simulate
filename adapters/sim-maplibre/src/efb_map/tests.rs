@@ -353,6 +353,6 @@ mod allocations;
 mod hold;
 mod hud_and_crispness;
 #[cfg(not(target_arch = "wasm32"))]
-mod labels;
+pub(crate) mod labels;
 mod plan;
 mod terrain;
