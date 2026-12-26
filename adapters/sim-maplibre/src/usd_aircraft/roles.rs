@@ -20,6 +20,15 @@ pub enum SlotCameraRole {
     External,
 }
 
+impl SlotCameraRole {
+    /// Whether such a camera is drawn the screens in ownship's cabin, close by or through
+    /// the windows.
+    #[must_use]
+    pub fn sees_screens(self) -> bool {
+        role_visible_to_camera(PartRole::DisplaySurface, self)
+    }
+}
+
 /// Semantic articulation role authored via `custom token sim:partRole` on each USD `Mesh`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartRole {

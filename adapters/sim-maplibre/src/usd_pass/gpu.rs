@@ -171,7 +171,9 @@ pub(super) fn prepare(
     });
     if let Ok(library) = library.try_borrow() {
         gpu.upload_new_assets(device, queue, &library);
-        gpu.live_faces.refresh(queue, &library);
+        if let Some(levels) = gpu.live_faces.refresh(device, queue, &library) {
+            queue.inner().submit([levels]);
+        }
     }
     let Ok(frames) = draws.try_borrow() else {
         return;
