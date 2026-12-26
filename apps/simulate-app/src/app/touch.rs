@@ -66,6 +66,8 @@ pub(super) struct TouchTracker {
     last_tap: Option<(Instant, [f64; 2])>,
     look: TouchLook,
     persistent_look: bool,
+    /// Where the cockpit view returns to when it is let go.
+    pub(super) resting: crate::camera_view::RestingView,
 }
 
 impl TouchTracker {
@@ -388,8 +390,7 @@ impl FlightApp {
                             <= DOUBLE_TAP_DIST_PX
                 });
                 if is_double {
-                    self.look.reset();
-                    self.touch.clear_manual_look();
+                    self.reset_look();
                     self.touch.last_tap = None;
                 } else {
                     self.touch.last_tap = Some((now, origin));
