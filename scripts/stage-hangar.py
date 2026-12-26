@@ -118,6 +118,8 @@ def main() -> int:
     parser.add_argument("--web", action="store_true", help="Write to $TRUNK_STAGING_DIR/hangar.")
     parser.add_argument("--out", help="Explicit output directory.")
     args = parser.parse_args()
+    # The output path may hold characters that the console's encoding lacks, as on Windows.
+    sys.stdout.reconfigure(errors="backslashreplace")
 
     root = repo_root()
     out_dir = resolve_output_dir(args)
@@ -147,7 +149,7 @@ def main() -> int:
         print(f"stage-hangar: {filename} ({len(blob):,} bytes)")
 
     index = {"version": 1, "packs": index_packs}
-    (out_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"stage-hangar: staged {len(index_packs)} packs ({total_bytes:,} bytes total) into {out_dir}")
     return 0
 

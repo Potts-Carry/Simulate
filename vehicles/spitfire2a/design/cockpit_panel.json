@@ -1,0 +1,471 @@
+{
+ "note": "Instrument panel of the Spitfire Mk IIa. Pixels of photograph i09, 960 x 640, x right and y down as the pilot sees them.",
+ "sources": {
+  "i09": "Panel of a recovered Spitfire Mk I, Hooton Park Trust, geograph.org.uk 5870260, CC BY-SA 2.0: a wreck on a rebuilt frame, square on. All positions, outlines and hole sizes.",
+  "k02": "Cockpit of a Mk I of 19 Squadron, Fowlmere, September 1940, IWM CH 1373, public domain: scales of tachometer and climb indicator, station and height of the panel, stick, sight, spare lamps, primer.",
+  "ap1565b": "A.P. 1565B, Pilot's Notes for the Spitfire IIA and IIB, paragraphs 8 to 43 and keyed Figures 1 and 2: which item sits where in a Mk II.",
+  "x02": "Panel of a Mk IX, Aviation Museum Prague Kbely, public domain. NEIGHBOURING VARIANT: scale angles of airspeed, boost, radiator and fuel dials, shape of small controls. Its airspeed and climb dials have changed places against the standard panel of A.P. 1565B.",
+  "x01": "Side of a Mk IX cockpit, Public domain. NEIGHBOURING VARIANT: shapes of the undercarriage selector, seat, column and wall frames only.",
+  "k01": "Undated view into an early cockpit, Wikimedia Commons Spitfire_Cockpit_ExCC, public domain, 321 x 445: agrees with the arrangement."
+ },
+ "links": {
+  "i09": "https://commons.wikimedia.org/wiki/File:Hooton_Park_Trust,_Ellesmere_Port,_museum_exhibit,_Spitfire_Mk_I_cockpit_(2)_-_geograph.org.uk_-_5870260.jpg",
+  "k02": "https://commons.wikimedia.org/wiki/File:Flying_Officer_Leonard_%27Ace%27_Haines_of_No._19_Squadron_on_his_Supermarine_Spitfire_Mk_I_at_Fowlmere_near_Duxford,_September_1940._CH1373.jpg",
+  "x02": "https://commons.wikimedia.org/wiki/File:Spitifire_controls.jpg",
+  "x01": "https://commons.wikimedia.org/wiki/File:Spitfire_cockpit.jpg",
+  "k01": "https://commons.wikimedia.org/wiki/File:Spitfire_Cockpit_ExCC.jpg"
+ },
+ "scale": {
+  "metres_per_px": 0.00083,
+  "centre_px": [
+   462,
+   343
+  ],
+  "face_station_m": 3.295,
+  "centre_height_m": 0.135,
+  "basis": "fitted: the camera of k02 was solved from six hull landmarks together with nine dials on this layout: 0.84 mm per pixel, station 3.30 +- 0.02 m, height 0.142 +- 0.011 m. Residuals are large, 15 px rms on dials and up to 53 px on hull points, because the hull points are few and near. Two checks agree: the big round hole becomes 84 mm (the 3 1/8 in dial with its flange), and the panel's width the hull less its frames."
+ },
+ "differences": "The lower round hole at 718, 490 of the Mk I panel has no item in the key of A.P. 1565B and is left out. The upper edgewise gauge is keyed 59 fuel pressure, the lower one 69 oil pressure.",
+ "outline_px": [
+  [
+   5,
+   522
+  ],
+  [
+   8,
+   420
+  ],
+  [
+   22,
+   320
+  ],
+  [
+   48,
+   235
+  ],
+  [
+   90,
+   165
+  ],
+  [
+   150,
+   105
+  ],
+  [
+   215,
+   72
+  ],
+  [
+   290,
+   52
+  ],
+  [
+   345,
+   45
+  ],
+  [
+   350,
+   92
+  ],
+  [
+   570,
+   92
+  ],
+  [
+   575,
+   48
+  ],
+  [
+   640,
+   55
+  ],
+  [
+   720,
+   82
+  ],
+  [
+   790,
+   125
+  ],
+  [
+   848,
+   190
+  ],
+  [
+   888,
+   265
+  ],
+  [
+   918,
+   350
+  ],
+  [
+   938,
+   440
+  ],
+  [
+   944,
+   520
+  ],
+  [
+   935,
+   547
+  ],
+  [
+   480,
+   549
+  ],
+  [
+   60,
+   545
+  ]
+ ],
+ "blind_outline_px": [
+  [
+   253,
+   447
+  ],
+  [
+   253,
+   300
+  ],
+  [
+   262,
+   215
+  ],
+  [
+   285,
+   185
+  ],
+  [
+   340,
+   163
+  ],
+  [
+   430,
+   147
+  ],
+  [
+   520,
+   149
+  ],
+  [
+   590,
+   163
+  ],
+  [
+   635,
+   190
+  ],
+  [
+   650,
+   235
+  ],
+  [
+   651,
+   452
+  ]
+ ],
+ "holes": [
+  {
+   "slot": "airspeed",
+   "at_px": [
+    338,
+    232
+   ],
+   "case_m": 0.084,
+   "instrument": "airspeed",
+   "key": 28
+  },
+  {
+   "slot": "horizon",
+   "at_px": [
+    455,
+    226
+   ],
+   "case_m": 0.1,
+   "instrument": "gyro_horizon",
+   "key": 29
+  },
+  {
+   "slot": "climb",
+   "at_px": [
+    574,
+    231
+   ],
+   "case_m": 0.084,
+   "instrument": "rate_of_climb",
+   "key": 49
+  },
+  {
+   "slot": "altimeter",
+   "at_px": [
+    333,
+    341
+   ],
+   "case_m": 0.084,
+   "instrument": "altimeter",
+   "key": 30
+  },
+  {
+   "slot": "gyro",
+   "at_px": [
+    452,
+    350
+   ],
+   "case_m": 0.084,
+   "instrument": "directional_gyro",
+   "key": 31
+  },
+  {
+   "slot": "turn",
+   "at_px": [
+    578,
+    347
+   ],
+   "case_m": 0.1,
+   "instrument": "turn_and_bank",
+   "key": 48
+  },
+  {
+   "slot": "tachometer",
+   "at_px": [
+    741,
+    226
+   ],
+   "case_m": 0.088,
+   "instrument": "tachometer",
+   "key": 58
+  },
+  {
+   "slot": "boost",
+   "at_px": [
+    820,
+    320
+   ],
+   "case_m": 0.074,
+   "instrument": "boost",
+   "key": 61
+  },
+  {
+   "slot": "oil_temperature",
+   "at_px": [
+    775,
+    406
+   ],
+   "case_m": 0.064,
+   "instrument": "oil_temperature",
+   "key": 67
+  },
+  {
+   "slot": "radiator",
+   "at_px": [
+    866,
+    412
+   ],
+   "case_m": 0.064,
+   "instrument": "radiator_temperature",
+   "key": 63
+  },
+  {
+   "slot": "fuel",
+   "at_px": [
+    828,
+    490
+   ],
+   "case_m": 0.08,
+   "instrument": "fuel_contents",
+   "key": 46
+  },
+  {
+   "slot": "clock",
+   "at_px": [
+    97,
+    355
+   ],
+   "case_m": 0.084,
+   "instrument": "clock",
+   "key": 20
+  },
+  {
+   "slot": "trim",
+   "at_px": [
+    214,
+    405
+   ],
+   "case_m": 0.064,
+   "print": "trim_face",
+   "key": 21
+  },
+  {
+   "slot": "brakes",
+   "at_px": [
+    133,
+    474
+   ],
+   "case_m": 0.074,
+   "print": "brake_face",
+   "key": 18
+  },
+  {
+   "slot": "oxygen_flow",
+   "at_px": [
+    138,
+    250
+   ],
+   "case_m": 0.058,
+   "print": "oxygen_flow_face",
+   "key": 23
+  },
+  {
+   "slot": "oxygen_supply",
+   "at_px": [
+    213,
+    248
+   ],
+   "case_m": 0.058,
+   "print": "oxygen_supply_face",
+   "key": 23
+  }
+ ],
+ "edgewise_px": {
+  "fuel_pressure": [
+   706,
+   314
+  ],
+  "oil_pressure": [
+   700,
+   403
+  ]
+ },
+ "knobs_px": {
+  "starter": [
+   690,
+   520
+  ],
+  "dimmer_left": [
+   433,
+   476
+  ],
+  "dimmer_right": [
+   655,
+   476
+  ],
+  "nav_lights": [
+   175,
+   142
+  ],
+  "landing_lamps": [
+   219,
+   481
+  ],
+  "generator": [
+   703,
+   147
+  ],
+  "ignition_1": [
+   45,
+   450
+  ],
+  "ignition_2": [
+   61,
+   450
+  ],
+  "flap_lever": [
+   226,
+   130
+  ],
+  "undercarriage_indicator": [
+   203,
+   325
+  ]
+ },
+ "scale_angles": {
+  "basis": "read from the printed numbers, degrees clockwise from twelve o'clock, angles beyond 360 are a second turn; a number stands beside its mark, so single angles are good to about 5 degrees",
+  "airspeed_mph": {
+   "source": "x02",
+   "60": 216,
+   "80": 237,
+   "100": 256,
+   "120": 278,
+   "140": 305,
+   "160": 334,
+   "180": 359,
+   "200": 385,
+   "220": 412,
+   "240": 438,
+   "260": 465,
+   "280": 496,
+   "300": 528,
+   "320": 562,
+   "360": 629,
+   "400": 695,
+   "440": 755,
+   "480": 818
+  },
+  "tachometer_rpm": {
+   "source": "k02, corrected for the slanted view",
+   "1800": 235,
+   "2000": 263,
+   "2200": 293,
+   "2400": 326,
+   "2600": 354,
+   "2800": 386,
+   "3000": 412,
+   "3200": 434,
+   "3400": 457,
+   "3600": 481,
+   "3800": 499,
+   "4000": 521
+  },
+  "climb_1000_fpm": {
+   "source": "k02 above zero, mirrored below",
+   "-4": -140,
+   "-3": -95,
+   "-2": -47,
+   "-1": -21,
+   "0": 0,
+   "1": 21,
+   "2": 47,
+   "3": 95,
+   "4": 140
+  },
+  "boost_psi": {
+   "source": "x02, 10.8 degrees to the pound; the range of a Mk II dial is not readable in k02 and is ASSUMED",
+   "-8": -86,
+   "-4": -43,
+   "0": 0,
+   "4": 43,
+   "8": 87,
+   "12": 130,
+   "16": 173
+  },
+  "radiator_c": {
+   "source": "x02",
+   "40": 214,
+   "60": 238,
+   "80": 272,
+   "100": 333,
+   "120": 405,
+   "140": 526
+  },
+  "oil_c": {
+   "source": "k02: six numbers at these angles; their values 0 to 100 are ASSUMED",
+   "0": 229,
+   "20": 270,
+   "40": 318,
+   "60": 372,
+   "80": 447,
+   "100": 532
+  },
+  "fuel_gallons": {
+   "source": "x02 has the hand above the middle, turning anticlockwise; the shared gauge cannot, so the numbers run clockwise over the top, ESTIMATE",
+   "0": 300,
+   "5": 316,
+   "10": 330,
+   "20": 363,
+   "30": 393,
+   "37": 420
+  }
+ }
+}

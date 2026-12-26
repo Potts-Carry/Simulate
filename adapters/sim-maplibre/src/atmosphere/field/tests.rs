@@ -313,3 +313,33 @@ fn the_accumulated_picture_is_as_fine_as_the_view_up_to_full_hd() {
         cloud_resolution(size, compact)
     );
 }
+
+#[test]
+fn air_without_its_clouds_leaves_nothing_to_march() -> Result<(), crate::MapAdapterError> {
+    let mut cloudy = test_frame()?;
+    cloudy.weather.cirrus_cover = 0.4;
+    cloudy.weather.precipitation = 0.7;
+    cloudy.flight.cloud_count = 1;
+    cloudy.flight.clouds = [sim_render::CloudLayerRender {
+        base_m: 1_000.0,
+        top_m: 2_000.0,
+        coverage: 0.8,
+        ..cloudy.flight.clouds[0]
+    }; 4];
+    cloudy.flight.storm_count = 1;
+    cloudy.flight.hurricane.active = true;
+    cloudy.flight.overcast_ambient_dim = 0.5;
+    let mut history = None;
+    let _ = CloudFieldGpu::prepare(&cloudy, &mut history, [640, 360]);
+    assert!(history.is_some());
+
+    let clear = cloudy.without_clouds();
+    let _ = CloudFieldGpu::prepare(&clear, &mut history, [640, 360]);
+    assert!(
+        history.is_none(),
+        "the cloud passes run only with a history"
+    );
+    assert_eq!(clear.flight.overcast_ambient_dim, 0.0);
+    assert_eq!(clear.weather.precipitation, 0.7, "rain can still be drawn");
+    Ok(())
+}

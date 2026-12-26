@@ -2,12 +2,61 @@
 
 use tracing::info;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::window::Window;
 
 use super::FlightApp;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::cockpit_rig::CockpitRig;
 
+/// Whether a window of this size is minimised. Only Windows tells it by an empty size; other
+/// systems send `Occluded`.
+const fn is_minimised(width: u32, height: u32, windows: bool) -> bool {
+    windows && (width == 0 || height == 0)
+}
+
+/// Offers `rig` one refresh of the display, telling it first how fast the display is if the
+/// window may have changed to another one.
+pub(super) fn offer_refresh(rig: &mut CockpitRig, window: Option<&Window>, wall_s: f64) {
+    if rig.needs_display_rate() {
+        let rate = window
+            .and_then(Window::current_monitor)
+            .and_then(|monitor| monitor.refresh_rate_millihertz());
+        rig.set_display_rate(rate.map(|millihertz| f64::from(millihertz) / 1000.0));
+    }
+    rig.offer_display_refresh(wall_s);
+}
+
 impl FlightApp {
+    /// Has the rate of the display read again after the window moved.
+    pub(super) fn window_moved(&mut self) {
+        if let Some(rig) = self.cockpit_rig.as_mut() {
+            rig.forget_display_rate();
+        }
+    }
+
+    /// Fits the surface to the window, or goes on in the background while it is minimised.
+    pub(super) fn window_resized(&mut self, width: u32, height: u32) {
+        let minimised = is_minimised(width, height, cfg!(windows));
+        if !minimised {
+            self.apply_window_resize(width, height);
+        }
+        if cfg!(windows) {
+            self.set_occluded(minimised);
+        }
+    }
+
+    /// Draws the frame and, on Windows, asks for the next one at once. While the title bar or
+    /// an edge is held, Windows runs a message loop of its own that still paints but never gets
+    /// to [`Self::pace_after_events`].
+    pub(super) fn redraw_requested(&mut self, event_loop: &ActiveEventLoop) {
+        self.redraw_when_due(event_loop);
+        if cfg!(windows)
+            && !self.occluded
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+    }
+
     pub(super) fn set_occluded(&mut self, occluded: bool) {
         if self.occluded == occluded {
             return;
@@ -81,5 +130,17 @@ impl FlightApp {
         {
             event_loop.set_control_flow(ControlFlow::Wait);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_minimised;
+
+    #[test]
+    fn an_empty_window_is_minimised_on_windows_only() {
+        assert!(is_minimised(0, 0, true));
+        assert!(!is_minimised(1280, 720, true));
+        assert!(!is_minimised(0, 0, false));
     }
 }

@@ -139,7 +139,7 @@ pub(super) fn pack_draws(
 fn pack_part(part: &UsdMeshPart, draw: &UsdPartDraw, rig: &StudioRig) -> (bool, f64, HangarDraw) {
     let translucent = draw.is_prop_disc || draw.opacity < 0.999;
     let kind = if draw.is_prop_disc {
-        if part.prim_path.contains("P38") {
+        if part.prim_path.contains("P38") || part.prim_path.contains("3Blade") {
             3.0
         } else {
             2.0

@@ -55,6 +55,8 @@ pub struct HubSettings {
     pub control: bool,
     /// Seconds left on the takeover hint.
     pub hint_s: f64,
+    /// Word of clouds that can't be drawn.
+    pub clouds: super::cloud_notice::CloudNotice,
     /// What a held left button is dragging.
     pub drag: Option<super::pointer::PointerDrag>,
     /// The airframe whose default overlays the cockpit last took.
@@ -76,6 +78,7 @@ impl HubSettings {
             command: false,
             control: false,
             hint_s: 0.0,
+            clouds: Default::default(),
             drag: None,
             overlays: overlay_defaults::OverlayDefaults::default(),
         }
@@ -254,6 +257,7 @@ impl FlightApp {
     /// scripted scenario.
     pub(super) fn update_takeover_hint(&mut self, elapsed_s: f64) {
         self.flight.tick_role_notice(elapsed_s);
+        self.update_cloud_notice(elapsed_s);
         let live = self.mapper.controls();
         let deflected = [Control::Roll, Control::Pitch, Control::Yaw]
             .into_iter()
@@ -297,6 +301,7 @@ impl FlightApp {
             .or_else(|| self.radio_hint())
             .or_else(|| self.flight.role_notice())
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT))
+            .or_else(|| self.hub.clouds.text())
             .or(control_hint.as_deref());
         let page = self.cockpit_page_picture();
         let attribution = self.google_3dtiles_attribution();

@@ -6,8 +6,10 @@ use core::slice;
 use std::path::Path;
 
 use flightdeck_map::cifp::{
-    AssembleProcedureRequest, CifpDatabase, SpliceProcedureRequest, splice_procedure_waypoints,
+    AssembleProcedureRequest, ChartListing, CifpDatabase, CodedProcedure, SpliceProcedureRequest,
+    chart_of_procedure, procedure_of_chart, splice_procedure_waypoints,
 };
+use serde::Deserialize;
 
 use super::FlightDeckByteBuffer;
 use super::fpl::{json_err, json_ok, read_str};
@@ -239,4 +241,58 @@ pub unsafe extern "C" fn flightdeck_cifp_splice_procedure_json(
         Err(err) => return json_err("ParseError", err),
     };
     json_ok(&splice_procedure_waypoints(&req))
+}
+
+#[derive(Deserialize)]
+struct ChartOfProcedureRequest {
+    procedure: CodedProcedure,
+    charts: Vec<ChartListing>,
+}
+
+#[derive(Deserialize)]
+struct ProcedureOfChartRequest {
+    chart: ChartListing,
+    procedures: Vec<CodedProcedure>,
+}
+
+/// Finds the chart of a procedure.
+///
+/// Takes `{"procedure": {"kind", "ident"}, "charts": [{"kind", "title", "codedIdent"}]}`, all of one
+/// airport, and returns the index of the chart, or JSON `null` when none shows the procedure.
+///
+/// # Safety
+///
+/// `request_json` must be null or a valid NUL-terminated UTF-8 JSON payload.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_chart_of_procedure_json(
+    request_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    let Some(raw) = (unsafe { read_str(request_json) }) else {
+        return json_err("InvalidInput", "request_json is null or invalid UTF-8");
+    };
+    match serde_json::from_str::<ChartOfProcedureRequest>(raw) {
+        Ok(req) => json_ok(&chart_of_procedure(&req.procedure, &req.charts)),
+        Err(err) => json_err("ParseError", err),
+    }
+}
+
+/// Finds the procedure that a chart shows.
+///
+/// Takes `{"chart": {"kind", "title", "codedIdent"}, "procedures": [{"kind", "ident"}]}`, all of one
+/// airport, and returns the index of the procedure, or JSON `null` when the chart shows none.
+///
+/// # Safety
+///
+/// `request_json` must be null or a valid NUL-terminated UTF-8 JSON payload.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_procedure_of_chart_json(
+    request_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    let Some(raw) = (unsafe { read_str(request_json) }) else {
+        return json_err("InvalidInput", "request_json is null or invalid UTF-8");
+    };
+    match serde_json::from_str::<ProcedureOfChartRequest>(raw) {
+        Ok(req) => json_ok(&procedure_of_chart(&req.chart, &req.procedures)),
+        Err(err) => json_err("ParseError", err),
+    }
 }

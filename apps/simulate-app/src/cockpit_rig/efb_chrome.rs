@@ -8,6 +8,7 @@
 //! The chrome is laid out once per frame in window fractions; drawing and mouse hit
 //! testing read the same rectangles, so a click acts on exactly what is drawn.
 
+mod status_footer;
 pub mod workspace;
 
 use indicate_instrument_scene::Rgba8;

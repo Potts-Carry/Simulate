@@ -7,8 +7,8 @@ struct PadPlateBar: View {
     let shown: PresentedPlateRequest
     @Binding var isDark: Bool
     let onBack: () -> Void
-    /// Called with the plate and the airport it was listed under.
-    let onChoose: (ProcedurePlateDescriptor, String) -> Void
+    /// Called with the plate the pilot picks from the list.
+    let onChoose: (ProcedurePlateDescriptor) -> Void
     let onShowOnMap: () -> Void
     let onAddToRoute: (CifpProcedureSummary) -> Void
 
@@ -50,7 +50,7 @@ struct PadPlateBar: View {
                 Menu {
                     ForEach(airports, id: \.ident) { airport in
                         Section(airport.ident) {
-                            ForEach(airport.plates) { choice($0, ofAirport: airport.ident) }
+                            ForEach(airport.plates) { choice($0) }
                         }
                     }
                 } label: {
@@ -66,8 +66,8 @@ struct PadPlateBar: View {
         .padClearGlassRounded(cornerRadius: PadStyle.target / 2)
     }
 
-    private func choice(_ plate: ProcedurePlateDescriptor, ofAirport airport: String) -> some View {
-        Button { onChoose(plate, airport) } label: {
+    private func choice(_ plate: ProcedurePlateDescriptor) -> some View {
+        Button { onChoose(plate) } label: {
             if plate.id == shown.descriptor.id {
                 Label(plate.title, systemImage: "checkmark")
             } else {

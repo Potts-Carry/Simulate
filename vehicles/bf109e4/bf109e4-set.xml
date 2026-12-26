@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+  <sim>
+    <description>Messerschmitt Bf 109 E-4, W.Nr 4101</description>
+    <author>Simulate Reference Flight Dynamics</author>
+    <status>beta</status>
+    <flight-model>jsb</flight-model>
+    <aero>fdm/bf109e4</aero>
+    <variant-of>bf109e4</variant-of>
+    <model>
+      <livery>
+        <file type="string">black_12</file>
+      </livery>
+    </model>
+    <flaps>
+      <setting>0.000</setting>
+      <setting>0.476</setting>
+      <setting>1.000</setting>
+    </flaps>
+  </sim>
+</PropertyList>

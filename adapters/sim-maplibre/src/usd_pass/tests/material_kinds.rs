@@ -29,6 +29,8 @@ fn propeller_disc_kind_distinguishes_two_three_and_four_blade_discs() {
     assert_eq!(material_kind(&part, true, true, false), 2.0);
     part.prim_path = "/P38g/PropDiscLeft".to_owned();
     assert_eq!(material_kind(&part, true, true, false), 3.0);
+    part.prim_path = "/Test/Propeller/Disc3Blade".to_owned();
+    assert_eq!(material_kind(&part, true, true, false), 3.0);
     part.prim_path = "/Wp3d/PropDisc1".to_owned();
     assert_eq!(material_kind(&part, true, true, false), 3.8);
     part.prim_path = "/Test/4BladeDisc".to_owned();

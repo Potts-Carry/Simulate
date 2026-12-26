@@ -27,6 +27,8 @@ public struct RouteReading: Sendable {
     public var unresolved: [String] = []
     /// Which airways and procedures were followed, if any were.
     public var note: String?
+    /// Which points of the followed procedures have no position and so are not in the route, in words.
+    public var missingPointsNote: String?
 }
 
 /// The parts of a route text that no point stands for. They stay in the text until the pilot takes
@@ -109,7 +111,8 @@ extension FlightDeckController {
             waypoints: read.waypoints.map { $0.toSwift() },
             unread: read.unread,
             unresolved: read.unresolved,
-            note: read.note
+            note: read.note,
+            missingPointsNote: read.missingPointsNote
         )
         rememberAltitudes(in: reading, readFrom: text)
         return reading
@@ -136,6 +139,7 @@ private struct WireReading: Decodable {
     let unread: UnreadRouteText
     let unresolved: [String]
     let note: String?
+    let missingPointsNote: String?
 }
 
 private struct RouteReadRequest: Encodable {

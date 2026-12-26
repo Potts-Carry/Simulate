@@ -35,6 +35,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - ● No capsules around text that cannot be tapped. A state is a symbol and a word.
 - Spacing comes from `PadStyle.Space`. Rows and buttons are at least 44 points high.
 - Values that are compared stand in columns, right-aligned.
+- ● Column heads (`static func header`) stay on one line. Where the columns do not fit, the values go below the name.
 - Glass belongs to controls that float over the map, not to content in sheets.
 
 ## States

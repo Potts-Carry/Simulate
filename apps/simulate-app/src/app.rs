@@ -31,6 +31,7 @@ use crate::telemetry;
 mod actions;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod cadence;
+mod cloud_notice;
 mod cockpit_3d;
 mod cockpit_page;
 mod cockpit_screens;
@@ -452,7 +453,7 @@ impl ApplicationHandler<AppEvent> for FlightApp {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => self.apply_window_resize(size.width, size.height),
+            WindowEvent::Resized(size) => self.window_resized(size.width, size.height),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.sync_window_surface();
                 info!(scale_factor, "display scale factor changed");
@@ -474,9 +475,10 @@ impl ApplicationHandler<AppEvent> for FlightApp {
             WindowEvent::PinchGesture { delta, .. } => self.pinch_gesture(delta),
             WindowEvent::RotationGesture { delta, .. } => self.rotation_gesture(delta),
             WindowEvent::Touch(touch) => self.touch_event(event_loop, touch),
+            WindowEvent::Moved(_) => self.window_moved(),
             WindowEvent::Occluded(occluded) => self.set_occluded(occluded),
             WindowEvent::Focused(false) => self.release_on_focus_loss(),
-            WindowEvent::RedrawRequested => self.redraw_when_due(event_loop),
+            WindowEvent::RedrawRequested => self.redraw_requested(event_loop),
             _ => {}
         }
     }

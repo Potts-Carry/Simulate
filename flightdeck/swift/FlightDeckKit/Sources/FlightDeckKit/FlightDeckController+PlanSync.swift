@@ -83,13 +83,19 @@ extension FlightDeckController {
         var depProc: LoadedProcedureSelection?
         var arrProc: LoadedProcedureSelection?
         var appProc: LoadedProcedureSelection?
+        // The route text names the departure and the arrival, but never the approach.
+        var approachNote: String?
 
         if slot == .active {
             let ext = record.navExtensions
             if let db = activeCifpDatabase {
-                depProc = ext.sid.flatMap { spliceProcedureIntent($0, kind: .sid, into: &route, using: db) }
-                arrProc = ext.star.flatMap { spliceProcedureIntent($0, kind: .star, into: &route, using: db) }
-                appProc = ext.approach.flatMap { spliceProcedureIntent($0, kind: .approach, into: &route, using: db) }
+                depProc = ext.sid.flatMap { spliceProcedureIntent($0, kind: .sid, into: &route, using: db)?.loaded }
+                arrProc = ext.star.flatMap { spliceProcedureIntent($0, kind: .star, into: &route, using: db)?.loaded }
+                let approach = ext.approach.flatMap {
+                    spliceProcedureIntent($0, kind: .approach, into: &route, using: db)
+                }
+                appProc = approach?.loaded
+                approachNote = approach?.missingPointsNote
             }
             if !ext.waypointOverrides.isEmpty {
                 route.waypoints = FlightPlanRustBridge.applyWaypointOverrides(
@@ -105,11 +111,13 @@ extension FlightDeckController {
             ? (Double(eteMins ?? 0) / 60.0) * plannedFuelFlowGph
             : nil
 
+        let missing = [reading.missingPointsNote, approachNote].compactMap { $0 }
         return CompiledRoute(
             slot: slot,
             waypoints: route.waypoints,
             unread: route.unread,
             expandedNote: reading.note,
+            missingPointsNote: missing.isEmpty ? nil : missing.joined(separator: " "),
             totalDistanceNm: distanceNm,
             estimatedEteMinutes: eteMins,
             estimatedFuelGal: fuelGal,
@@ -180,6 +188,7 @@ extension FlightDeckController {
                 waypoints: pre.waypoints,
                 unread: pre.unread,
                 expandedNote: nil,
+                missingPointsNote: compiledRaw.active.missingPointsNote,
                 totalDistanceNm: activeDistance,
                 estimatedEteMinutes: eteMins,
                 estimatedFuelGal: fuelGal,
@@ -653,13 +662,14 @@ extension FlightDeckController {
         )
     }
 
-    /// Puts a loaded procedure into `route`, or returns nil when it is not published any more.
+    /// Puts a loaded procedure into `route` and says which of its points have no position. Returns nil
+    /// when it is not published any more.
     private func spliceProcedureIntent(
         _ intent: ProcedureIntent,
         kind: CifpProcedureKind,
         into route: inout FlightPlanState,
         using db: CifpProcedureDatabase
-    ) -> LoadedProcedureSelection? {
+    ) -> (loaded: LoadedProcedureSelection, missingPointsNote: String?)? {
         guard let proc = db.procedures(forAirport: intent.airportIdent, kind: kind).first(where: {
             $0.procedureIdent.caseInsensitiveCompare(intent.procedureIdent) == .orderedSame
         }) else {
@@ -681,7 +691,7 @@ extension FlightDeckController {
             keepsEnds: true
         )
         route = FlightPlanReducer.reduce(route, action: .setWaypoints(spliced.waypoints)).state
-        return LoadedProcedureSelection(
+        let loaded = LoadedProcedureSelection(
             kind: proc.kind,
             airportIdent: proc.airportIdent,
             procedureIdent: proc.procedureIdent,
@@ -698,6 +708,7 @@ extension FlightDeckController {
             vtfFafLonDeg: assembled.vtfFafLonDeg,
             vtfInboundCourseTrueDeg: assembled.vtfInboundCourseTrueDeg
         )
+        return (loaded, assembled.missingPointsNote)
     }
 
     private static func toProcedureIntent(_ sel: LoadedProcedureSelection) -> ProcedureIntent {

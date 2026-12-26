@@ -583,10 +583,15 @@ struct FlightDeckKitTests {
         let seLat = pinned.cornersLonLat[5]
         #expect(nwLat > 40.74 && seLat < 40.52)
         #expect(nwLon < -74.80 && neLon > -74.45)
+        #expect(controller.shownMapPlate(r22Plate) == pinned)
+        controller.pinnedPlateVisible = false
+        #expect(controller.shownMapPlate(r22Plate) == nil)
+        controller.pinnedPlateVisible = true
 
         // 3. Airport Diagram (`KEWR` `00285AD.PDF`) loads raw PDF bytes for `PDFKit` full-plate inspection.
         let kewrDiagrams = controller.availablePlates(forAirport: "KEWR", kind: .airportDiagram)
         let kewrAd = try #require(kewrDiagrams.first)
+        #expect(controller.shownMapPlate(kewrAd) == nil)
         let adPdf = try #require(controller.loadPlatePdfData(for: kewrAd))
         #expect(adPdf.count > 10_000)
 
@@ -1126,6 +1131,10 @@ struct FlightDeckKitTests {
         )
         #expect(ffRes.succeeded)
         #expect(controller.flightPlanWaypoints.map(\.ident) == ["KISP", "BDR", "KHFD"])
+        #expect(ffRes.message.hasSuffix("Cruise N0110 A070."))
+        #expect(controller.plannedCruiseKtas == 110)
+        #expect(controller.plannedCruiseAltitudeFt == 7000)
+        #expect(controller.authoritativePlanRecord?.plan.cruisingLevel.icaoString == "A070")
         let launchUrl = try #require(
             FlightPlanExchange.foreFlightLaunchURL(
                 waypoints: controller.flightPlanWaypoints,
@@ -1958,6 +1967,8 @@ struct FlightDeckKitTests {
 
         let storeDir = tmpDir.appendingPathComponent("AeroDataStore", isDirectory: true)
         let store = AeroDataPackStore(storeDirectory: storeDir)
+        // The public gateways would add the real charts of today to the lists of this server.
+        store.publicIpfsGatewayBaseUrls = ["\(baseUrl)/ipfs"]
         let evalUtc = try #require(AiracCycleGrid.parseIso8601Utc("2026-11-28T23:00:00Z"))
         store.setReferenceUtcOverride(evalUtc)
 

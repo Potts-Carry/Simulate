@@ -1,4 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, OnceLock},
+    time::{Duration, Instant},
+};
 
 use super::{sample_panel_data, sample_vehicle_at};
 use glam::{DQuat, DVec3};
@@ -21,6 +24,7 @@ mod efb_map;
 mod globe_picker;
 mod instrument_maps;
 mod polar_nzsp;
+mod refused_tiles;
 mod slots;
 mod svs_sky;
 
@@ -44,8 +48,43 @@ pub(crate) fn validation_gpu() -> Result<HostGpu, &'static str> {
         .ok_or("no validation device")
 }
 
+/// The one device that the tests of this process share.
 pub(crate) fn try_host_gpu() -> Option<HostGpu> {
-    request_gpu(wgpu::Instance::default())
+    let (shared, _) = devices();
+    shared.clone()
+}
+
+/// A second device, for the one test that counts what is alive on its device. No other test
+/// may use it.
+pub(crate) fn try_lone_gpu() -> Option<HostGpu> {
+    let (_, lone) = devices();
+    lone.clone()
+}
+
+/// Both devices, created before any test uses one. NVIDIA's driver on Windows can deadlock
+/// when one thread creates a device while another that has used one ends, as the threads of
+/// finished tests do.
+fn devices() -> &'static (Option<HostGpu>, Option<HostGpu>) {
+    static DEVICES: OnceLock<(Option<HostGpu>, Option<HostGpu>)> = OnceLock::new();
+    DEVICES.get_or_init(|| {
+        let device = || request_gpu(wgpu::Instance::default());
+        (device(), device())
+    })
+}
+
+/// How long a test waits at most for a map to load.
+pub(crate) const LOADING: Duration = Duration::from_secs(30);
+
+/// Numbers the frames, from one, that a test draws within `limit`. A count of frames would say
+/// nothing about how far the workers are on a busy machine.
+pub(crate) fn frames_within(limit: Duration) -> impl Iterator<Item = u64> {
+    let end = Instant::now() + limit;
+    (1..).take_while(move |frame| {
+        if *frame > 1 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Instant::now() < end
+    })
 }
 
 fn request_gpu(instance: wgpu::Instance) -> Option<HostGpu> {

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "aircraft_id": "bf109e4",
+  "family": "bf109",
+  "family_name": "Messerschmitt Bf 109",
+  "flightgear_set_file": "bf109e4-set.xml",
+  "default_livery": "black_12",
+  "dlc_mount_point": "dlc/liveries/bf109e4",
+  "liveries": [
+    {
+      "id": "black_12",
+      "name": "Black 12, Manston, 27 November 1940",
+      "variant": "Messerschmitt Bf 109 E-4",
+      "serial_number": "4101",
+      "tail_code": "12",
+      "tactical_number": "12",
+      "unit": "I. (Jagd)/LG 2",
+      "pilot": "Wolfgang Teumer",
+      "upper_surface_ana": "RLM 71 and RLM 02, assumed",
+      "lower_surface_ana": "RLM 65, assumed",
+      "flightgear_xml": "Models/Liveries/black_12.xml",
+      "upper_rgb": [
+        0.05,
+        0.062,
+        0.04
+      ],
+      "lower_rgb": [
+        0.3,
+        0.4,
+        0.42
+      ],
+      "accent_rgb": [
+        0.7,
+        0.42,
+        0.012
+      ],
+      "metallic": 0.0,
+      "roughness": 0.62,
+      "dlc_pack": null,
+      "usd_root_layer": "usd/bf109e4_black_12.usda",
+      "usd_sublayers": [
+        "usd/bf109e4_airframe.usda"
+      ],
+      "livery_spec_path": null
+    }
+  ]
+}
