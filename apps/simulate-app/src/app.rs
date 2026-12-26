@@ -31,6 +31,7 @@ use crate::telemetry;
 mod actions;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod cadence;
+mod cloud_notice;
 mod cockpit_3d;
 mod cockpit_page;
 mod cockpit_screens;

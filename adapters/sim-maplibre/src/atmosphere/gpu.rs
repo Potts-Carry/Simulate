@@ -317,6 +317,7 @@ pub(crate) fn prepare(
     super::post::ensure_pipelines(&mut ctx.world, device, format, samples);
     let [sun_u, tw_u] = maplibre::celestial::lighting(&ctx.world).daylight_uniforms();
     let maplibre_twilight = [tw_u[0], tw_u[1], tw_u[2], sun_u[3]];
+    let cloudless = super::clouds_refused(&ctx.world);
     let Some(state) = ctx.world.resources.get_mut::<AtmosphereState>() else {
         return;
     };
@@ -331,7 +332,10 @@ pub(crate) fn prepare(
     let Ok(slot_frames) = slots.try_borrow() else {
         return;
     };
-    let Some(frame) = slot_frames.get(&slot).copied() else {
+    let Some(frame) = slot_frames
+        .get(&slot)
+        .map(|frame| frame.drawable(cloudless))
+    else {
         if let Some(target) = gpu.slots.get_mut(&slot) {
             target.active = false;
             target.history = None;
