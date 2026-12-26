@@ -31,6 +31,8 @@ BSFC, VE = 0.3631, 0.86  # fitted to 937 hp at 4,200 m; as vehicles/p38g
 CHARGE_RISE = 158.0  # degR at 2,500 rpm: pressure ratio 2.0 at an ASSUMED 0.65 efficiency
 CD0, OSWALD = 0.0205, 0.80  # fitted; assumed
 CL_CLEAN, CL_FLAP = 1.38, 1.775  # fitted to the power-off stalls
+LIFT_SLOPE, LIFT_ZERO, FLAP_LIFT = 0.081, -3.0, 0.62  # per degree, degrees: lifting line at aspect ratio 6.4; mean incidence 1.2 deg on a 2 % cambered section
+WING_BELOW = 0.14 / 12.0  # spans: the area-weighted mean height of the drawn wing under the propeller axis
 FLAP_DEG = 60.0  # ESTIMATE
 EMPTY, OIL_L, GASOLINE = 1754.0, 60.0, 0.72
 
@@ -345,8 +347,8 @@ def controls():
 
 def lift_table():
     """Lift coefficient by body angle of attack and flap angle: straight, then a rounded, gentle stall."""
-    slope, zero = 0.081, -3.0  # lifting line at aspect ratio 6.4; mean incidence 1.2 deg on a 2 % cambered section
-    flaps = {0: (0.0, CL_CLEAN), FLAP_DEG: (0.62, CL_FLAP)}
+    slope, zero = LIFT_SLOPE, LIFT_ZERO
+    flaps = {0: (0.0, CL_CLEAN), FLAP_DEG: (FLAP_LIFT, CL_FLAP)}
     alphas = [-20, -12, -4, 0, 4, 6, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 25, 30, 40, 90]
     out = [" " * 34 + "".join(f"{f:>10g}" for f in flaps)]
     for a in alphas:
@@ -376,6 +378,7 @@ def term(name, *factors):
 
 Q, SW, BW, CW = "aero/qbar-psf", "metrics/Sw-sqft", "metrics/bw-ft", "metrics/cbarw-ft"
 QT = "aero/tail-qbar-psf"
+GROUND, INDUCED = "aero/ground-influence", AREA / (math.pi * SPAN**2)  # share of the induced drag saved; induced drag and angle per lift coefficient, squared and single
 WASH = 0.8  # share of the far wake speed that reaches the tail, ESTIMATE
 B2, C2 = "aero/bi2vel", "aero/ci2vel"
 ROLL, PITCH, YAW = "velocities/p-aero-rad_sec", "velocities/q-aero-rad_sec", "velocities/r-aero-rad_sec"
@@ -398,6 +401,27 @@ def tail_terms():
     }
 
 
+def ground_influence():
+    """The mirror wing under the ground, by Wieselsberger and Prandtl (NACA TM 77, equations 3 and 4)."""
+    # The report's h is the distance to the mirror wing: twice the height that JSBSim gives in spans.
+    height = op("max", v(1 / 30), op("difference", p("aero/h_b-mac-ft"), v(WING_BELOW)))
+    share = op("max", v(0), op("quotient", op("difference", v(1), op("product", v(1.32), height)), op("sum", v(1.05), op("product", v(7.4), height))))
+    # The same share of the induced angle is saved: angle = share * INDUCED * lift coefficient, solved with the straight part of the lift curve.
+    slope = math.degrees(LIFT_SLOPE)
+    gain = op("product", p(GROUND), v(INDUCED))
+    straight = op("sum", op("product", v(slope), op("difference", p("aero/alpha-rad"), v(math.radians(LIFT_ZERO)))), op("product", v(FLAP_LIFT), p("fcs/flap-pos-norm")))
+    knee = op("sum", v(CL_CLEAN - 2.5 * LIFT_SLOPE), op("product", v(CL_FLAP - CL_CLEAN), p("fcs/flap-pos-norm")))
+    lifting = op("max", v(0), op("min", knee, straight))
+    angle = op("sum", p("aero/alpha-rad"), op("quotient", op("product", gain, lifting), op("difference", v(1), op("product", gain, v(slope)))))
+    return f"""        <function name="{GROUND}">
+            {share}
+        </function>
+        <function name="aero/wing-alpha-rad">
+            {angle}
+        </function>
+"""
+
+
 def aerodynamics():
     """The six axes."""
     t = tail_terms()
@@ -407,7 +431,7 @@ def aerodynamics():
                     {p(Q)}
                     {p(SW)}
                     <table>
-                        <independentVar lookup="row">aero/alpha-rad</independentVar>
+                        <independentVar lookup="row">aero/wing-alpha-rad</independentVar>
                         <independentVar lookup="column">fcs/flap-pos-deg</independentVar>
                         <tableData>
 {lift_table()}
@@ -416,7 +440,7 @@ def aerodynamics():
                 </product>
             </function>
 """ + term("CLde", Q, SW, "fcs/elevator-pos-rad", 0.36)
-    drag = term("CD0", Q, SW, CD0) + term("CDi", Q, SW, "aero/cl-squared", 1 / (math.pi * SPAN**2 / AREA * OSWALD))
+    drag = term("CD0", Q, SW, CD0) + term("CDi", Q, SW, "aero/cl-squared", op("difference", v(INDUCED / OSWALD), op("product", v(INDUCED), p(GROUND))))
     drag += term("CDstall", Q, SW, lookup("aero/alpha-rad", [(-0.35, 0.10), (-0.21, 0.0), (0.21, 0.0), (0.31, 0.06), (0.44, 0.18), (1.57, 1.1)]))
     drag += term("CDmach", Q, SW, lookup("velocities/mach", wave))
     drag += term("CDflap", Q, SW, "fcs/flap-pos-norm", 0.060) + term("CDgear", Q, SW, "gear/gear-pos-norm", 0.022)
@@ -435,7 +459,7 @@ def aerodynamics():
     wash = f"""        <function name="{QT}">
             {op("product", v(0.5), p("atmosphere/rho-slugs_ft3"), op("pow", wake, v(2)))}
         </function>
-"""
+{ground_influence()}"""
     return "    <aerodynamics>\n" + wash + "".join(f"""        <axis name="{n}">\n{body}        </axis>\n""" for n, body in axes) + "    </aerodynamics>\n"
 
 

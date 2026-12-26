@@ -61,7 +61,7 @@
   },
   "blade_width_ratio": 0.933,
   "measured": {
-    "source": "NACA TR 658 (Biermann and Hartman, 1939), Figs. 15 and 16: propeller 5868-9, three blades of 10 ft, Clark Y, with spinner, liquid-cooled nacelle, tip speed 525 ft/s and less; read from the scan at every 0.2 of advance ratio, to about 0.001 in thrust and 0.002 in power",
+    "source": "NACA TR 658 (Biermann and Hartman, 1939), Figs. 15 and 16: propeller 5868-9, three blades of 10 ft, Clark Y, with spinner, liquid-cooled nacelle, tip speed 525 ft/s and less; read from the scan at every 0.2 of advance ratio, to about 0.001 in thrust and 0.002 in power. Read twice; the second reading corrected two power figures at 35 degrees",
     "curves": [
       {
         "blade_angle_deg": 15,
@@ -86,7 +86,7 @@
       {
         "blade_angle_deg": 35,
         "thrust": [0.179, 0.174, 0.1665, 0.16, 0.155, 0.146, 0.12, 0.0835, 0.0465, 0.01],
-        "power": [0.2625, 0.2525, 0.24, 0.223, 0.2105, 0.1995, 0.1755, 0.1365, 0.0885, 0.028]
+        "power": [0.2625, 0.2525, 0.24, 0.223, 0.2105, 0.1995, 0.1755, 0.135, 0.086, 0.028]
       },
       {
         "blade_angle_deg": 40,
