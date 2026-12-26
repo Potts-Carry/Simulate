@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod clouds;
+mod compile;
 pub(crate) mod cumulus;
 mod field;
 pub(crate) mod gpu;
@@ -227,6 +228,32 @@ pub(crate) struct SlotAtmosphereFrame {
     pub(crate) prev_clip_from_curr_enu: DMat4,
 }
 
+impl SlotAtmosphereFrame {
+    /// The frame as this graphics driver can draw it.
+    fn drawable(&self, cloudless: bool) -> Self {
+        if cloudless {
+            self.without_clouds()
+        } else {
+            *self
+        }
+    }
+
+    /// The same air without any cloud, for a graphics driver that can't draw them. Their
+    /// shade goes with them, so that nothing unseen darkens the ground.
+    fn without_clouds(mut self) -> Self {
+        self.weather.cloud_cover = 0.0;
+        self.weather.cirrus_cover = 0.0;
+        let clear = sim_render::WeatherRenderFrame::CLEAR;
+        self.flight.cloud_count = clear.cloud_count;
+        self.flight.storm_count = clear.storm_count;
+        self.flight.hurricane = clear.hurricane;
+        self.flight.column_cloud_cover = clear.column_cloud_cover;
+        self.flight.in_cloud_fraction = clear.in_cloud_fraction;
+        self.flight.overcast_ambient_dim = clear.overcast_ambient_dim;
+        self
+    }
+}
+
 /// Shared per-slot atmosphere frame table updated by `TruthSceneMap` before rendering.
 pub(crate) type SharedAtmosphereSlots = Rc<RefCell<BTreeMap<ViewSlotId, SlotAtmosphereFrame>>>;
 
@@ -247,6 +274,14 @@ impl AtmospherePlugin {
             regional_weather: Rc::clone(regional_weather),
         }
     }
+}
+
+/// Whether the graphics driver refused the cloud shaders, so that no clouds are drawn.
+pub(crate) fn clouds_refused(world: &World) -> bool {
+    world
+        .resources
+        .get::<clouds::CloudsPassState>()
+        .is_some_and(|state| state.refused)
 }
 
 impl Plugin<HeadlessEnvironment> for AtmospherePlugin {
