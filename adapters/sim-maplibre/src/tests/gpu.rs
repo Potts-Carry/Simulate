@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use super::{sample_panel_data, sample_vehicle_at};
@@ -56,6 +56,21 @@ pub(crate) fn try_host_gpu() -> Option<HostGpu> {
     SHARED
         .get_or_init(|| request_gpu(wgpu::Instance::default()))
         .clone()
+}
+
+/// How long a test waits at most for a map to load.
+pub(crate) const LOADING: Duration = Duration::from_secs(30);
+
+/// Numbers the frames, from one, that a test draws within `limit`. A count of frames would say
+/// nothing about how far the workers are on a busy machine.
+pub(crate) fn frames_within(limit: Duration) -> impl Iterator<Item = u64> {
+    let end = Instant::now() + limit;
+    (1..).take_while(move |frame| {
+        if *frame > 1 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Instant::now() < end
+    })
 }
 
 fn request_gpu(instance: wgpu::Instance) -> Option<HostGpu> {
