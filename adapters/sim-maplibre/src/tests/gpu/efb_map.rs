@@ -78,13 +78,7 @@ pub(super) fn input(ownship: Option<ChartOwnship>) -> ChartSymbologyInput<'stati
 
 /// Draws until nothing is loading; returns the shown view's last frame.
 fn settle(efb: &mut EfbMapSurface, ownship: Option<ChartOwnship>) -> Vec<u8> {
-    for _ in 0..400 {
-        assert!(efb.render(&input(ownship)).expect("frame").is_some());
-        if !efb.needs_redraw() {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    crate::efb_map::tests::draw_to_rest(efb, &input(ownship)).expect("frame");
     efb.read_active_rgba().expect("rgba")
 }
 
