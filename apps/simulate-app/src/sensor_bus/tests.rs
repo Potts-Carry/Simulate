@@ -200,3 +200,32 @@ fn a_blocked_static_port_leaves_the_temperature_alone() {
     let off_k = ports.temperature_k.unwrap() - high.1.temperature_k;
     assert!(off_k.abs() < 1e-6, "{off_k} K off");
 }
+
+/// The vertical speed that the static pressure error alone gives in level flight, ft/min, by
+/// the filter that joins a pressure altitude to an accelerometer without error.
+fn false_climb_ft_min(unit: u8) -> f64 {
+    const BANDWIDTH_RAD_S: f64 = 0.8;
+    const DAMPING: f64 = 0.8;
+    const METRES_PER_PA: f64 = 0.0832;
+    let realism = SensorRealism::Realistic;
+    let mut errors = UnitErrors::of_unit(unit, realism);
+    let mut height_m = -errors.current().static_pa * METRES_PER_PA;
+    let mut climb_m_s = 0.0;
+    for _ in 0..(30 * 120) {
+        errors.step(realism, STEP_S);
+        let off_m = -errors.current().static_pa * METRES_PER_PA - height_m;
+        climb_m_s += BANDWIDTH_RAD_S * BANDWIDTH_RAD_S * off_m * STEP_S;
+        height_m += (climb_m_s + 2.0 * DAMPING * BANDWIDTH_RAD_S * off_m) * STEP_S;
+    }
+    climb_m_s * 196.850_394
+}
+
+/// A certified air data computer is sold with a vertical speed within 5 % or 30 ft/min,
+/// whichever is more. Two standard deviations over the units have to stay inside that.
+#[test]
+fn the_static_pressure_error_is_no_climb_in_level_flight() {
+    let squares = (0..=u8::MAX).map(|unit| false_climb_ft_min(unit).powi(2));
+    let spread_ft_min = (squares.sum::<f64>() / 256.0).sqrt();
+    assert!(spread_ft_min > 0.0, "the error is still there");
+    assert!(2.0 * spread_ft_min < 30.0, "{spread_ft_min} ft/min");
+}
