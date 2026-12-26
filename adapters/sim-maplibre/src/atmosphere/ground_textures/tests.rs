@@ -104,9 +104,9 @@ fn the_tiles_repeat_without_a_seam_and_keep_the_mean_of_the_photograph() {
     let Some(gpu) = crate::tests::gpu::try_host_gpu() else {
         return;
     };
-    let tiles = GroundTextures::new(&gpu.device, &gpu.queue);
+    let tiles = bake(&gpu.device, &gpu.queue, wgpu::TextureUsages::COPY_SRC);
     for layer in 0..LAYERS {
-        let full = level(&gpu, &tiles.texture, layer, 0);
+        let full = level(&gpu, &tiles, layer, 0);
         let tone = mean(&full, 2) * 3.0 / 255.0;
         let hue = mean(&full, 3) * 2.0 / 255.0;
         assert!((tone - 1.0).abs() < 0.04, "layer {layer}: tone {tone}");
@@ -119,7 +119,7 @@ fn the_tiles_repeat_without_a_seam_and_keep_the_mean_of_the_photograph() {
         let inside = jump(300, 301).max(jump(511, 512));
         assert!(inside > 0.5, "layer {layer} has no detail");
         assert!(jump(side - 1, 0) < 1.6 * inside, "layer {layer} has a seam");
-        let top = level(&gpu, &tiles.texture, layer, MIPS - 1);
+        let top = level(&gpu, &tiles, layer, MIPS - 1);
         assert!(
             (f64::from(top[2]) - 85.0).abs() < 2.0,
             "layer {layer}: {top:?}"

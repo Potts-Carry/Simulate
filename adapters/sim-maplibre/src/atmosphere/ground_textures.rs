@@ -34,13 +34,7 @@ impl Drop for GroundTextures {
 
 impl GroundTextures {
     pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let texture = tiles(device, "ground tiles", PACKED_FORMAT);
-        let raw = tiles(device, "ground tiles raw", RAW_FORMAT);
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("ground tiles"),
-        });
-        Baker::new(device).record(device, &mut encoder, &raw, &texture);
-        queue.submit([encoder.finish()]);
+        let texture = bake(device, queue, wgpu::TextureUsages::empty());
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("ground tiles"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -95,6 +89,23 @@ impl GroundTextures {
     }
 }
 
+/// Draw the textures. The checks add a use, to read them back.
+fn bake(device: &wgpu::Device, queue: &wgpu::Queue, more: wgpu::TextureUsages) -> wgpu::Texture {
+    let texture = tiles(device, "ground tiles", PACKED_FORMAT, more);
+    let raw = tiles(
+        device,
+        "ground tiles raw",
+        RAW_FORMAT,
+        wgpu::TextureUsages::empty(),
+    );
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("ground tiles"),
+    });
+    Baker::new(device).record(device, &mut encoder, &raw, &texture);
+    queue.submit([encoder.finish()]);
+    texture
+}
+
 /// Tile coordinate at the eye and tiles per metre east and north. Mercator keeps the pattern
 /// square everywhere. Its size is right to a fifth, in steps, so that it lies still.
 pub(super) fn grid(stamp: &ConformalFrameStamp) -> [f32; 4] {
@@ -120,7 +131,12 @@ fn grid_at(lat_deg: f64, lon_deg: f64, radius_m: f64) -> [f32; 4] {
     ]
 }
 
-fn tiles(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) -> wgpu::Texture {
+fn tiles(
+    device: &wgpu::Device,
+    label: &str,
+    format: wgpu::TextureFormat,
+    more: wgpu::TextureUsages,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -132,9 +148,7 @@ fn tiles(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) -> wgp
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | more,
         view_formats: &[],
     })
 }
