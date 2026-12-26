@@ -19,10 +19,10 @@
     "parameters": {
       "diameter": "3.404 m",
       "blade_count": 3,
-      "static_efficiency": 0.343,
-      "cruise_efficiency": 0.835,
-      "maximum_efficiency": 0.835,
-      "climb_installation_factor": 0.857,
+      "static_efficiency": 0.349,
+      "cruise_efficiency": 0.845,
+      "maximum_efficiency": 0.852,
+      "climb_installation_factor": 0.859,
       "tip_mach_limit": 0.85
     }
   }
