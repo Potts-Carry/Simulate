@@ -2,7 +2,7 @@
 //! buffer or texture lives on until the page's garbage collector frees it, so a frame or a
 //! plan update that allocated would grow the tab however promptly the Rust side dropped it.
 
-use super::plan::sample_efb;
+use super::plan::sample_efb_alone;
 use crate::{
     ChartOwnship, ChartSymbologyInput, EfbDisplayMode, EfbFollowMode, EfbTracks, FixId, FlightPlan,
     RouteFix, RouteProgress, SigmaRing, TrackLine,
@@ -62,7 +62,7 @@ const WARM_UP_LIMIT: u32 = 3000;
 #[test]
 fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting()
 -> Result<(), wgpu::PollError> {
-    let Some(mut efb) = sample_efb() else {
+    let Some(mut efb) = sample_efb_alone() else {
         return Ok(());
     };
     let device = efb.runtime.host_gpu().device.clone();
