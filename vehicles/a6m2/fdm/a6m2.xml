@@ -10,21 +10,21 @@
     <metrics>
         <wingarea unit="FT2"> 241.54 </wingarea>
         <wingspan unit="FT"> 39.370 </wingspan>
-        <chord unit="FT"> 6.705 </chord>
+        <chord unit="FT"> 6.589 </chord>
         <htailarea unit="FT2"> 51.5 </htailarea>
-        <htailarm unit="FT"> 15.44 </htailarm>
+        <htailarm unit="FT"> 15.45 </htailarm>
         <vtailarea unit="FT2"> 18.8 </vtailarea>
-        <vtailarm unit="FT"> 16.59 </vtailarm>
-        <location name="AERORP" unit="IN"> <x> 92.59 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
+        <vtailarm unit="FT"> 16.60 </vtailarm>
+        <location name="AERORP" unit="IN"> <x> 92.52 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
         <location name="EYEPOINT" unit="IN"> <x> 127.95 </x> <y> 0.00 </y> <z> 33.86 </z> </location>
-        <location name="VRP" unit="IN"> <x> 92.59 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
+        <location name="VRP" unit="IN"> <x> 92.52 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
     </metrics>
     <mass_balance>
         <ixx unit="SLUG*FT2"> 2911 </ixx>
         <iyy unit="SLUG*FT2"> 3825 </iyy>
         <izz unit="SLUG*FT2"> 5449 </izz>
         <emptywt unit="LBS"> 3866.9 </emptywt>
-        <location name="CG" unit="IN"> <x> 94.20 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
+        <location name="CG" unit="IN"> <x> 94.10 </x> <y> 0.00 </y> <z> 0.00 </z> </location>
         <pointmass name="Pilot and parachute">
             <weight unit="LBS"> 176.4 </weight>
             <location name="POINTMASS" unit="IN"> <x> 120.08 </x> <y> 0.00 </y> <z> 9.84 </z> </location>
@@ -770,7 +770,7 @@
                     <property>metrics/Sw-sqft</property>
                     <property>metrics/cbarw-ft</property>
                     <property>aero/alpha-rad</property>
-                    <value> -0.6736074 </value>
+                    <value> -0.6904287 </value>
                 </product>
             </function>
             <function name="aero/coefficient/Cmde">
@@ -779,7 +779,7 @@
                     <property>metrics/Sw-sqft</property>
                     <property>metrics/cbarw-ft</property>
                     <property>fcs/elevator-pos-rad</property>
-                    <value> -0.8396431 </value>
+                    <value> -0.8549352 </value>
                 </product>
             </function>
             <function name="aero/coefficient/Cmq">
@@ -789,7 +789,7 @@
                     <property>metrics/cbarw-ft</property>
                     <property>aero/ci2vel</property>
                     <property>velocities/q-aero-rad_sec</property>
-                    <value> -9.364687 </value>
+                    <value> -9.708905 </value>
                 </product>
             </function>
             <function name="aero/coefficient/Cmadot">
@@ -799,7 +799,7 @@
                     <property>metrics/cbarw-ft</property>
                     <property>aero/ci2vel</property>
                     <property>aero/alphadot-rad_sec</property>
-                    <value> -3.664443 </value>
+                    <value> -3.799137 </value>
                 </product>
             </function>
             <function name="aero/coefficient/Cmflap">
@@ -819,7 +819,7 @@
                     <property>metrics/Sw-sqft</property>
                     <property>metrics/bw-ft</property>
                     <property>aero/beta-rad</property>
-                    <value> 0.0603117 </value>
+                    <value> 0.06036146 </value>
                 </product>
             </function>
             <function name="aero/coefficient/Cnr">
@@ -829,7 +829,7 @@
                     <property>metrics/bw-ft</property>
                     <property>aero/bi2vel</property>
                     <property>velocities/r-aero-rad_sec</property>
-                    <value> -0.09533582 </value>
+                    <value> -0.09541973 </value>
                 </product>
             </function>
             <function name="aero/coefficient/Cnp">
@@ -848,7 +848,7 @@
                     <property>metrics/Sw-sqft</property>
                     <property>metrics/bw-ft</property>
                     <property>fcs/rudder-pos-rad</property>
-                    <value> -0.05242143 </value>
+                    <value> -0.05244881 </value>
                 </product>
             </function>
         </axis>

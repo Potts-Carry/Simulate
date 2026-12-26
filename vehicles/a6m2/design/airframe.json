@@ -287,8 +287,8 @@
  ],
  "conflicts": [
   "Length, resolved as a scale fault: with scale from the TTT 8 aileron span, five photographs give 9.13 m, sigma 0.08 m. Over leave-one-out runs aileron scale gave 9.10 to 9.29 m and tail scale 9.08 to 9.23 m. The earlier 9.41 m came from one view, sep13, that alone carried the span. LENGTH stays at the printed 9.05 m. No source found says whether 9.05 or 9.22 m is level or three-point, or whether it includes the spinner and tail light.",
-  "Wing taper: photograph sep13, taken square-on from above, gives chord ratios 0.84 and 0.72 at y = 3.825 and 4.875 m against y = 2.475 m, with both wings agreeing within about 30 mm. ONI 232 gives 0.81 and 0.67 and the printed rib table 0.79 and 0.63. The model follows sep13. Its chord at the fuselage is 2.53 m; TTT 8 prints 2.515 m, which the fit did not use.",
-  "Wing area, unexplained: the sep13 outline gives 22.98 m2 with carry-through, ailerons and tips but without fillets; 22.7 to 23.2 m2 over the assumed camera distances of 60 to 17 m. The printed figure is 22.44 m2, and no source found says what it includes. Counting rules tried on the sep13 outline: straight edges carried to 6 m without tip rounding 23.47, whole outline 22.97, only to the fold at 5.49 m 22.09, without the part inside the fuselage 19.95. The printed rib chords give 21.84 with straight edges to 6 m and 21.57 with the photographed tip. No rule gives 22.44, so the check keeps its 0.2 m2 tolerance and fails.",
+  "Wing taper: photograph sep13, taken square-on from above, gives chord ratios 0.85 and 0.72 at y = 3.825 and 4.875 m against y = 2.475 m, with both wings agreeing within about 30 mm. ONI 232 gives 0.81 and 0.67 and the printed rib table 0.79 and 0.63. The model follows sep13. Its chord at the fuselage is 2.48 m; TTT 8 prints 2.515 m, which the fit did not use, and was nearer with the earlier 2.53 m.",
+  "Wing area, resolved as a scale fault: the outline from sep13 gave 22.97 m2 because it was corrected for an assumed camera distance of 25 m. The wing root lies lower than the tips that set the scale, so the distance decides how large the root looks. The two printed root chords, 2,617.5 mm at the axis and 2,500 mm at 0.5 m, give 95 m, to -2 and +3 mm, and the area is 22.62 m2; the printed ribs 1 and 12, which took no part, are then -1 and +15 mm off. The printed 22.44 m2 is the whole outline with carry-through, ailerons and tips; taic-1 gives 241.3 sq ft (22.42 m2) for the A6M2-N with the same wing. The 0.18 m2 left is unexplained. The match with the other photographs is mixed: outline edges 5.61 to 5.98 px with each photograph's own scale, 6.59 to 6.14 px on the printed length; aileron corners 5.81 to 6.81 px on the printed length.",
   "Deck ahead of the windscreen: the ONI outline sags 10 to 50 mm below the skylines of langley, gpn, sep2 and sep6 between s 1.8 and 2.2. The model follows the photographs, whose edges scatter about it by up to 36 mm (two weak edges in gpn left out): langley and gpn from the ground lie lower, sep2 and sep6 from the air higher.",
   "ONI side outline includes the aerial mast at one station and the oil cooler on the belly; both are left out of the hull loft.",
   "Photograph sep14 is probably a later 11 m span Zero, not c/n 4593: its aileron runs to the curved tip with no fold line.",
@@ -355,7 +355,7 @@
  },
  "dimension_evidence_not_applied": {
   "length": "iis-59: 30 ft 3 in (9.220 m) from tail light to spinner; taib-3: 29 ft 6 5/8 in (9.008 m); the model keeps the provisional 9.05 m. The photographs put the tail cone 79 mm further aft than drawn",
-  "wing_area": "taib-3: 248 sq ft (23.04 m2); jawiki-zero: 22.44 m2; drawn: 22.97 m2",
+  "wing_area": "taib-3: 248 sq ft (23.04 m2); jawiki-zero: 22.44 m2; drawn: 22.62 m2",
   "basis": {
    "sourced": [
     "iis-59",

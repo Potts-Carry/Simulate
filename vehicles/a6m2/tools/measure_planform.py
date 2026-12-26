@@ -2,7 +2,7 @@
 """Measures the wing edges in the overhead photograph sep13 and writes design/wing_planform.json.
 
 Usage: measure_planform.py PHOTO OVERLAY. The printed 12.0 m span sets the scale at the wing tips. The camera
-height is unknown, so depth is corrected for an assumed range and the spread is reported.
+height is not recorded: it is solved from the two printed chords at the wing root, which lie lower than the tips.
 """
 import json
 import pathlib
@@ -19,6 +19,8 @@ START = ((1.72, 0.055), (4.27, -0.165))  # first guess of leading and trailing e
 BLIND = (3.1, 4.8)  # left leading edge here lies against dark buildings
 KNEE = 4.7  # the straight panel ends and the rounded tip begins
 TIP_ROW = 215.0  # pixel row of both tips
+ROOT_CHORDS = ((0.0, 2.61754), (0.5, 2.5))  # jawiki-zero, note on the centre chord: y and chord, metres
+RIB_CHORDS = ((0.125, 2.58816), (2.475, 2.03571))  # printed ribs 1 and 12, a check that takes no part
 
 
 def samples(image):
@@ -74,22 +76,34 @@ def bent(y, curve, end, knee, power):
     return np.polyval(curve, y) + (end - np.polyval(curve, 6.0)) * (1 - (1 - x**power) ** (1 / power))
 
 
+def camera_distance(points):
+    """Camera distance in metres at which the photographed root chords agree best with the printed ones."""
+    def miss(distance):
+        edge, _ = fit(points, distance)
+        return sum((edge(1, y) - edge(0, y) - chord) ** 2 for y, chord in ROOT_CHORDS)
+    return min((float(d) for d in range(15, 301, 5)), key=miss)
+
+
 def main():
     """Measures, reports the effect of the camera distance, and writes the table."""
     image = Image.open(sys.argv[1]).convert("RGB")
     points, areas = samples(image), {}
-    for distance in (17.0, 25.0, 60.0):
+    solved = camera_distance(points)
+    for distance in sorted({25.0, 60.0, solved, 200.0}):
         edge, spread = fit(points, distance)
         areas[distance] = round(2 * sum((edge(1, y) - edge(0, y)) * 0.01 for y in np.arange(0.005, 6, 0.01)), 2)
         print(f"camera {distance:.0f} m: area {areas[distance]} m2, root edges {edge(0, 0.0):.3f} {edge(1, 0.0):.3f}, scatter lead, trail, lead at tip, trail at tip {[round(v * 1000) for v in spread]} mm")
-    edge, spread = fit(points, 25.0)
+    edge, spread = fit(points, solved)
+    miss = lambda chords: [round((edge(1, y) - edge(0, y) - chord) * 1000) for y, chord in chords]
+    print(f"camera solved at {solved:.0f} m; photo less printed chord: root {miss(ROOT_CHORDS)} mm, ribs 1 and 12 {miss(RIB_CHORDS)} mm")
     stations = [round(0.25 * i, 3) for i in range(19)] + [KNEE + (6 - KNEE) * float(np.sin(np.pi / 2 * i / 14)) for i in range(15)]
     draw = ImageDraw.Draw(image)
     for r in points:
         for p in r[5:7]:
             draw.point((r[4], p), (255, 0, 0))
     image.save(sys.argv[2])
-    out = {"basis": "fitted", "note": "Leading and trailing edge in metres aft of the spinner tip, both wings averaged. Scale: printed 12.0 m span. Camera distance 25 m is ASSUMED.",
+    out = {"basis": "fitted", "note": "Leading and trailing edge in metres aft of the spinner tip, both wings averaged. Scale: printed 12.0 m span. Camera distance solved from the printed chords at the wing root; the printed area and ribs took no part.",
+           "camera_distance_m": solved, "photo_less_printed_chord_mm": {"root, fitted": miss(ROOT_CHORDS), "ribs 1 and 12, not fitted": miss(RIB_CHORDS)},
            "photo": "sep13", "identity": "12 m Zero in later US markings; construction number not verified. Span to length in pixels is 1.32, so not an 11 m A6M5.",
            "scatter_mm": [round(s * 1000) for s in spread], "area_m2_by_camera_distance_m": areas,
            "rows": [[round(y, 4), round(edge(0, y), 4), round(edge(1, y), 4)] for y in stations]}

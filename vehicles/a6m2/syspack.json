@@ -27,8 +27,8 @@
       "size_bytes": 518
     },
     "fdm/a6m2.xml": {
-      "sha256": "867e07b3431d15940d07a08e8c899001e691361c1d23d7a2d990cf3b9e54f5e8",
-      "size_bytes": 67883
+      "sha256": "872156e9218e32a9c069b425e2cf5d8899c301d322488b70f3905db27ff04824",
+      "size_bytes": 67884
     },
     "geometry/landmarks.json": {
       "sha256": "070cd58e80518a43e9c401c067e4ca314cfcf0e8162c36508188a6ea4a3a9caf",
@@ -47,16 +47,16 @@
       "size_bytes": 4273
     },
     "usd/a6m2_airframe.usda": {
-      "sha256": "6b37c68d3bb26df861a7b671eb4c2803ca9b21f74095ac052726e33fe8b325cb",
-      "size_bytes": 9743014
+      "sha256": "954ab3cbb1bf21f76e591a7c60107194ed16920c27bf245af149c140f110e1d2",
+      "size_bytes": 9746196
     },
     "usd/a6m2_captured.usda": {
-      "sha256": "b67c6e465ccbd371d9f092648c12642dd33f71ab7da8024e822962c627647f46",
-      "size_bytes": 906880
+      "sha256": "28cf3fc25163ae1486e546a279db8371c71119859fdf6d7c7fb6a105a68123ca",
+      "size_bytes": 906938
     },
     "usd/a6m2_us_test.usda": {
-      "sha256": "9a087548c34913ad5aeca5f0bc498017f44f5e659ee10e1ff6649234b8c4057c",
-      "size_bytes": 2476590
+      "sha256": "66ad43a6476adc95c312c75e2c56ffe907d6f3930a2e9352c2ae3e29bc30ea8a",
+      "size_bytes": 2476492
     },
     "views/cameras.json": {
       "sha256": "8b874e47e8c309283091399084c3aaa891f2051bf9dfaf484828c54873271859",
@@ -69,7 +69,7 @@
       "name": "Airframe, engine and propeller",
       "parent": null,
       "translation_m": [
-        0.03265,
+        0.03529,
         0,
         0
       ],
@@ -108,7 +108,7 @@
       "name": "Left wing tank",
       "parent": "airframe",
       "translation_m": [
-        -0.00725,
+        -0.00989,
         -1.05,
         0.2
       ],
@@ -147,7 +147,7 @@
       "name": "Right wing tank",
       "parent": "airframe",
       "translation_m": [
-        -0.00725,
+        -0.00989,
         1.05,
         0.2
       ],
@@ -186,7 +186,7 @@
       "name": "Fuselage tank",
       "parent": "airframe",
       "translation_m": [
-        0.41275,
+        0.41011,
         0.0,
         -0.05
       ],
@@ -225,7 +225,7 @@
       "name": "Pilot and parachute",
       "parent": "airframe",
       "translation_m": [
-        -0.65725,
+        -0.65989,
         0,
         -0.25
       ],
@@ -264,7 +264,7 @@
       "name": "Engine oil, 60 L",
       "parent": "airframe",
       "translation_m": [
-        0.77275,
+        0.77011,
         0,
         -0.0
       ],
@@ -303,7 +303,7 @@
       "name": "Ammunition: 120 rounds 20 mm, 1,400 rounds 7.7 mm",
       "parent": "airframe",
       "translation_m": [
-        0.04275,
+        0.04011,
         0,
         0.05
       ],
@@ -342,7 +342,7 @@
       "name": "Radio, sight, guns and other normal load, by difference",
       "parent": "airframe",
       "translation_m": [
-        -0.60725,
+        -0.60989,
         0,
         -0.0
       ],
@@ -420,7 +420,7 @@
       "name": "Barometer mount",
       "parent": "airframe",
       "translation_m": [
-        -0.60725,
+        -0.60989,
         0,
         0
       ],
@@ -459,7 +459,7 @@
       "name": "Forward camera mount",
       "parent": "airframe",
       "translation_m": [
-        -0.20725,
+        -0.20989,
         0,
         -0.75
       ],
@@ -565,12 +565,12 @@
       "kind": {
         "PitotStatic": {
           "pitot_body_m": [
-            0.81824,
+            0.83245,
             -4.75,
             -0.08724
           ],
           "static_body_m": [
-            0.71824,
+            0.73245,
             -4.75,
             -0.08724
           ],
