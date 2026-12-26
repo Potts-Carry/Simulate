@@ -11,7 +11,8 @@ const PANEL_VIEW: &str = "cockpit_panel";
 const USUAL_PANEL_DOWN_DEG: f64 = 22.0;
 
 /// What the pilot looks at with the stick released.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RestingView {
     /// Over the nose, the view a flight starts with.
     #[default]
@@ -30,6 +31,18 @@ impl RestingView {
         match self {
             Self::Ahead if panel.is_some() => Self::Panel,
             Self::Ahead | Self::Panel | Self::Turned(_) => Self::Ahead,
+        }
+    }
+
+    /// The same view, turned no farther than the head goes.
+    pub(super) fn within_limits(self) -> Self {
+        match self {
+            Self::Turned(look) => {
+                let mut reached = LookOffset::default();
+                reached.nudge(look.yaw_rad, look.pitch_rad);
+                Self::Turned(reached)
+            }
+            Self::Ahead | Self::Panel => self,
         }
     }
 
