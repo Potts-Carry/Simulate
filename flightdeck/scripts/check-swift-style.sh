@@ -106,6 +106,21 @@ if [[ -n "$brands" ]]; then
     failures=$((failures + 1))
 fi
 
+# The heads of a table share one line height, and a narrow column breaks them inside a word.
+heads="$(grep -rlE 'static func header\(' "$pad_dir" --include='*.swift' | LC_ALL=C sort | xargs awk '
+    FNR == 1 { inside = 0 }
+    /static func header\(/ { inside = 1; kept = 0; line = FNR; indent = match($0, /[^ ]/) }
+    inside && /\.lineLimit\(1\)/ { kept = 1 }
+    inside && /^ *}$/ && match($0, /}/) == indent {
+        if (!kept) { print FILENAME ":" line }
+        inside = 0
+    }
+')"
+if [[ -n "$heads" ]]; then
+    echo "check-swift-style: column heads can break inside a word:"$'\n'"${heads//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
 # A path in someone's home folder works on one computer only.
 homes="$(grep -rnE '"/(Users|home)/' "$root/flightdeck" \
     --include='*.swift' --include='*.rs' --include='*.py' \
