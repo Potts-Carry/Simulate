@@ -204,6 +204,18 @@ def surface(name, source, low, high, output):
 """
 
 
+def steering(limit_deg):
+    """The nose wheel, turned by the pedals."""
+    return f"""            <!-- JSBSim's positive rudder yaws the nose left and its positive steering turns
+                 right, so the linkage from the pedals reverses the sign. -->
+            <pure_gain name="fcs/nosewheel-steering">
+                <input>fcs/rudder-cmd-norm</input>
+                <gain> -{limit_deg} </gain>
+                <output>fcs/steer-pos-deg</output>
+            </pure_gain>
+"""
+
+
 def total(name, inputs):
     """A command summed from pilot, trim and damper, held to full travel."""
     lines = "".join(f"                <input>{i}</input>\n" for i in inputs)
@@ -250,7 +262,7 @@ def controls():
                     gear/unit[2]/WOW eq 0
                 </test>
             </switch>
-{total("fcs/yaw-sum", ["fcs/rudder-cmd-norm", "fcs/yaw-trim-cmd-norm", "fcs/yaw-damper-output"])}{surface("fcs/rudder-control", "fcs/yaw-sum", -0.44, 0.44, "fcs/rudder-pos-rad")}{surface("fcs/nosewheel-steering", "fcs/rudder-cmd-norm", -80.0, 80.0, "fcs/steer-pos-deg")}        </channel>
+{total("fcs/yaw-sum", ["fcs/rudder-cmd-norm", "fcs/yaw-trim-cmd-norm", "fcs/yaw-damper-output"])}{surface("fcs/rudder-control", "fcs/yaw-sum", -0.44, 0.44, "fcs/rudder-pos-rad")}{steering(80.0)}        </channel>
         <channel name="Flaps">
             <fcs_function name="fcs/flap-detents">
                 <function>
