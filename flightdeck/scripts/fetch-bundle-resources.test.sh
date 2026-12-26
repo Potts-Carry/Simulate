@@ -7,11 +7,11 @@ script="$(cd "$(dirname "$0")" && pwd)/fetch-bundle-resources.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 export RELEASES="$scratch/releases" DOWNLOADS="$scratch/downloads" RES_DIR="$scratch/resources"
-export FLIGHTBAG_TAG=airac-now FLIGHTBAG_CHART_TAG=airac-charts
+export FLIGHTBAG_TAG=airac-2026-12-24 FLIGHTBAG_CHART_TAG=airac-charts
 unset FLIGHTBAG_DIST FLIGHTBAG_NASR_ZIP
 export PATH="$scratch/bin:$PATH"
 
-mkdir -p "$scratch/bin" "$RELEASES/airac-now" "$RELEASES/airac-charts" "$RES_DIR/fonts"
+mkdir -p "$scratch/bin" "$RELEASES/airac-2026-12-24" "$RELEASES/airac-charts" "$RES_DIR/fonts"
 touch "$DOWNLOADS" "$RES_DIR/world_basemap.pmtiles" "$RES_DIR/airport_beacons.json"
 cat > "$scratch/bin/gh" <<'GH'
 #!/usr/bin/env bash
@@ -38,7 +38,7 @@ publish() {
 }
 
 publish_airspace() {
-    python3 - "$RELEASES/airac-now" "$1" "$(dirname "$script")/stage-airspace.py" <<'PY'
+    python3 - "$RELEASES/airac-2026-12-24" "$1" "$(dirname "$script")/stage-airspace.py" <<'PY'
 import hashlib, json, pathlib, runpy, struct, sys
 folder, name = pathlib.Path(sys.argv[1]), sys.argv[2]
 fields = dict.fromkeys(runpy.run_path(sys.argv[3])["FIELDS"], "String")
@@ -69,10 +69,10 @@ expect() {
 
 for asset in nasr_waypoints.bin airport_surface.pmtiles cifp_procedures.bin dtpp_plates.bin \
     airport_surface_faa_airport_surface.json cifp_faa_cifp.json dtpp_faa_dtpp.json; do
-    publish airac-now "$asset" "first $asset"
+    publish airac-2026-12-24 "$asset" "first $asset"
 done
-publish airac-charts chart_faa_ifr_low.json low
-publish airac-charts chart_faa_ifr_high.json high
+publish airac-charts chart_faa_ifr_low.json '{"expires_date": "2027-02-18"}'
+publish airac-charts chart_faa_ifr_high.json '{"expires_date": "2027-02-18"}'
 publish_airspace first
 
 run
@@ -80,20 +80,20 @@ run
 run
 expect "nothing was published again" ""
 
-publish airac-now cifp_procedures.bin corrected
-publish airac-now cifp_faa_cifp.json '{"correction": {"number": 1}}'
+publish airac-2026-12-24 cifp_procedures.bin corrected
+publish airac-2026-12-24 cifp_faa_cifp.json '{"correction": {"number": 1}}'
 OFFLINE=1 run
 expect "without a connection" ""
 grep -q "note   cifp_procedures.bin is not checked" "$scratch/out" ||
     { echo "fetch-bundle-resources: a file that was not checked is not reported" >&2; exit 1; }
 run
 expect "a corrected pack" cifp_procedures.bin cifp_faa_cifp.json
-cmp "$RELEASES/airac-now/cifp_procedures.bin" "$RES_DIR/cifp_procedures.bin"
+cmp "$RELEASES/airac-2026-12-24/cifp_procedures.bin" "$RES_DIR/cifp_procedures.bin"
 
 publish_airspace corrected
 run
 expect "a corrected airspace archive" airspace.pmtiles manifest.json
-cmp "$RELEASES/airac-now/airspace.pmtiles" "$RES_DIR/airspace.pmtiles"
+cmp "$RELEASES/airac-2026-12-24/airspace.pmtiles" "$RES_DIR/airspace.pmtiles"
 
 # An archive that was rebuilt on this machine stands for the release it was rebuilt from.
 python3 - "$RES_DIR" <<'PY'
@@ -113,7 +113,7 @@ expect "an archive that was rebuilt here" ""
 # stage_next <edition>: an archive of the release, rebuilt on this machine ahead of its date.
 stage_next() {
     mkdir -p "$RES_DIR/nasr-next"
-    python3 - "$RELEASES/airac-now" "$RES_DIR/nasr-next" "$1" <<'PY'
+    python3 - "$RELEASES/airac-2026-12-24" "$RES_DIR/nasr-next" "$1" <<'PY'
 import hashlib, json, pathlib, sys
 release, folder = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 published = (release / "airspace.pmtiles").read_bytes()
@@ -127,7 +127,7 @@ PY
 }
 
 publish_airspace "the next edition"
-stage_next now
+stage_next 2026-12-24
 cp "$RES_DIR/nasr-next/airspace.pmtiles" "$scratch/staged"
 run
 expect "the upcoming edition became the current one" ""
@@ -136,9 +136,15 @@ cmp "$scratch/staged" "$RES_DIR/airspace.pmtiles"
     { echo "fetch-bundle-resources: the current edition is still staged as the next one" >&2; exit 1; }
 
 publish_airspace "one more edition"
-stage_next later
+stage_next 2027-01-21
 run
 expect "another edition is staged" airspace.pmtiles manifest.json
-cmp "$RELEASES/airac-now/airspace.pmtiles" "$RES_DIR/airspace.pmtiles"
+cmp "$RELEASES/airac-2026-12-24/airspace.pmtiles" "$RES_DIR/airspace.pmtiles"
+
+publish airac-charts chart_faa_ifr_high.json '{"expires_date": "2026-12-24"}'
+if "$script" > "$scratch/out" 2>&1 || ! grep -q "chart_faa_ifr_high.json of airac-charts expired" "$scratch/out"; then
+    echo "fetch-bundle-resources: an expired chart must stop the build" >&2
+    exit 1
+fi
 
 echo "fetch-bundle-resources: test ok"

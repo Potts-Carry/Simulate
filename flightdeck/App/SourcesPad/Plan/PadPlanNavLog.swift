@@ -71,7 +71,9 @@ struct PadPlanNavLogSection: View {
                     PadNavLogRow(
                         controller: controller, waypoint: waypoint, leg: leg, isActive: isActiveLeg, isPassed: isPassed, layout: layout,
                         onEdit: isActive ? { presented = .waypoint(waypoint.id) } : nil,
-                        onDirect: isActive ? { controller.activateDirectTo(waypointId: waypoint.id) } : nil
+                        // The departure starts the first leg and is never flown to.
+                        onDirect: isActive && waypoint.id != points.first?.id
+                            ? { controller.activateDirectTo(waypointId: waypoint.id) } : nil
                     )
                 }
             }
@@ -88,6 +90,7 @@ struct PadPlanNavLogSection: View {
             Spacer()
             Text("\(PadFormat.nearest(100, change.altitudeFt)), "
                 + "\(String(format: "%.0f NM", change.distanceNm)) from departure, \(PadFormat.zulu(change.atUnix))")
+                .multilineTextAlignment(.trailing)
         }
         .font(.padNote)
         .foregroundStyle(.secondary)
@@ -120,7 +123,23 @@ private struct PadPlanLoadedProcedures: View {
     }
 }
 
+private struct PadNavLogColumns: ViewModifier {
+    let isPassed: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(isPassed ? .secondary : .primary)
+            .padding(.horizontal, PadStyle.Space.large)
+            .padding(.vertical, PadStyle.Space.small)
+            .frame(minHeight: PadStyle.target)
+    }
+}
+
 private struct PadNavLogRow: View {
+    /// A phone has no room for the values beside the name, so `narrow` puts them below it. `stacked`
+    /// gives every value a line, for the largest text sizes.
     enum Layout { case wide, narrow, stacked }
 
     /// Two values in one column, as on a paper nav log.
@@ -145,12 +164,16 @@ private struct PadNavLogRow: View {
     private static let directWidth: CGFloat = 64
 
     var body: some View {
-        if layout == .stacked { stacked } else { columns }
+        switch layout {
+        case .wide: columns
+        case .narrow: folded
+        case .stacked: stacked
+        }
     }
 
     static func header(_ layout: Layout, canGoDirect: Bool) -> some View {
         HStack(alignment: .bottom, spacing: PadStyle.Space.small) {
-            Text("Point").frame(width: nameWidth, alignment: .leading)
+            if layout == .wide { Text("Point").frame(width: nameWidth, alignment: .leading) }
             ForEach(shown(cells(nil), in: layout), id: \.name) { cell in
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(cell.name)
@@ -158,8 +181,10 @@ private struct PadNavLogRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            if canGoDirect { Color.clear.frame(width: directWidth, height: 1) }
+            if canGoDirect, layout == .wide { Color.clear.frame(width: directWidth, height: 1) }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .font(.padNote)
         .foregroundStyle(.secondary)
         .padding(.horizontal, PadStyle.Space.large)
@@ -169,30 +194,48 @@ private struct PadNavLogRow: View {
 
     private var columns: some View {
         HStack(spacing: PadStyle.Space.small) {
-            PadRowButton(action: onEdit) {
+            editable {
                 HStack(spacing: PadStyle.Space.small) {
                     name.frame(width: Self.nameWidth, alignment: .leading)
-                    ForEach(Self.shown(Self.cells(leg), in: layout), id: \.name) { cell in
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(cell.top).font(.padValue)
-                            Text(cell.bottom).font(.padNote).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
+                    values
                 }
-                .contentShape(Rectangle())
             }
+            if let onDirect { direct(onDirect) }
+        }
+        .modifier(PadNavLogColumns(isPassed: isPassed))
+    }
+
+    private var folded: some View {
+        editable {
+            VStack(alignment: .leading, spacing: PadStyle.Space.tight) {
+                name
+                    .padding(.trailing, onDirect == nil ? 0 : Self.directWidth + PadStyle.Space.small)
+                    .frame(maxWidth: .infinity, minHeight: PadStyle.target, alignment: .leading)
+                if leg != nil { HStack(spacing: PadStyle.Space.small) { values } }
+            }
+        }
+        // The button stands beside the name, and is read after the leg as it is in the wide layout.
+        .accessibilitySortPriority(1)
+        .overlay(alignment: .topTrailing) { if let onDirect { direct(onDirect) } }
+        .modifier(PadNavLogColumns(isPassed: isPassed))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var values: some View {
+        ForEach(Self.shown(Self.cells(leg), in: layout), id: \.name) { cell in
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(cell.top).font(.padValue)
+                Text(cell.bottom).font(.padNote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func editable(@ViewBuilder _ content: () -> some View) -> some View {
+        PadRowButton(action: onEdit) { content().contentShape(Rectangle()) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
             .accessibilityHint(onEdit == nil ? "" : "Changes altitude and turn")
-            if let onDirect { direct(onDirect) }
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .foregroundStyle(isPassed ? .secondary : .primary)
-        .padding(.horizontal, PadStyle.Space.large)
-        .padding(.vertical, PadStyle.Space.small)
-        .frame(minHeight: PadStyle.target)
     }
 
     private var stacked: some View {
@@ -262,7 +305,8 @@ private struct PadNavLogRow: View {
                     .accessibilityLabel("Fly direct to \(waypoint.ident)")
             }
         }
-        .frame(width: Self.directWidth, alignment: .trailing)
+        .fixedSize(horizontal: layout == .stacked, vertical: false)
+        .frame(width: layout == .stacked ? nil : Self.directWidth, alignment: .trailing)
         .frame(minHeight: PadStyle.target)
     }
 
