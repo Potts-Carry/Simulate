@@ -441,8 +441,7 @@
 
     <external_reactions>
         <!-- What compressibility at the blade tips takes from each propeller's thrust: NACA TR 639, worked
-             out by the propeller part's system. Negative for a loss, as in every graded climb and level
-             flight; past the blades' stall the measured factors can give a small gain. -->
+             out by the propeller part's system. The value is zero or negative and acts at the propeller. -->
         <force name="propeller-tip-loss-0" frame="BODY">
             <function>
                 <property>fcs/propeller-tip-loss-lbs-0</property>

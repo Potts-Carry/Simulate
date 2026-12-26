@@ -12,11 +12,11 @@
     "climb rate 31693 ft"
   ],
   "failing_residuals": {
-    "to 3,000 m": "+8.8 % (model slow)",
-    "to 8,000 m": "-6.3 % (model fast)",
-    "8,000 m to ceiling": "-53.2 % (model fast)",
-    "climb rate at 9,660 m": "+285 ft/min (383 against 98)"
+    "to 3,000 m": "+7.4 % (model slow)",
+    "to 8,000 m": "-7.7 % (model fast)",
+    "8,000 m to ceiling": "-53.6 % (model fast)",
+    "climb rate at 9,660 m": "+294 ft/min (392 against 98)"
   },
-  "note": "Nothing in the airframe or propeller was fitted to No. 241; the level speeds (-2.8 and +3.6 kt) are an out-of-sample pass. The former estimated propeller gave +5.4, -9.9 and -56.5 % and 409 ft/min: the time to 3,000 m became worse, the other climb rows a little better.",
-  "known_failure": "No sourced cause found. Tested one at a time, with the drag and the climb schedule refitted to the Kasei 11 only where stated. In JSBSim: NACA TR 639 tip loss, measured blade width and 20-40 deg pitch range (flown now), -53 % from 8,000 m to the ceiling. In a quasi-steady calculation corrected to JSBSim's base values: the measured three-blade map of NACA TR 658 instead of the blade-element map, refitted, -47 to -55 %; the supercharger change at the 3,750 and 4,900 m read from the blog's chart, no change of the ceiling rows. To reach 98 ft/min at 9,660 m No. 241 would need one of: 17 % less power (then 21 kt too slow), 38 % more zero-lift drag (26 kt too slow), 44 % more induced drag or 1,790 kg more weight, and each breaks other rows. The level speeds support the Kasei 15's power. The sources disagree on the climb: this card pair puts the ceilings 140 m apart, JA Wikipedia (citing 世界の傑作機 No. 60 p. 17) 640 m, and the blog calls much of the Kasei 11 aircraft's data estimated. The original test reports would settle it."
+  "note": "Nothing in the airframe or propeller was fitted to No. 241; the level speeds (-1.8 and +3.6 kt) are an out-of-sample pass. The former estimated propeller gave +5.4, -9.9 and -56.5 % and 409 ft/min: the time to 3,000 m became worse, the other climb rows a little better.",
+  "known_failure": "No sourced cause found. Tested one at a time, with the drag and the climb schedule refitted to the Kasei 11 only where stated. In JSBSim: NACA TR 639 tip loss, measured blade width and 20-40 deg pitch range (flown now), -54 % from 8,000 m to the ceiling. In a quasi-steady calculation corrected to JSBSim's base values: the measured three-blade map of NACA TR 658 instead of the blade-element map, refitted, -47 to -55 %; the supercharger change at the 3,750 and 4,900 m read from the blog's chart, no change of the ceiling rows. The blades carry at most 56 % of the stalled thrust in the climb and rest on no pitch stop there. To reach 98 ft/min at 9,660 m No. 241 would need one of: 17 % less power (then 21 kt too slow), 38 % more zero-lift drag (26 kt too slow), 44 % more induced drag or 1,790 kg more weight, and each breaks other rows. The level speeds support the Kasei 15's power. The sources disagree on the climb: this card pair puts the ceilings 140 m apart, JA Wikipedia (citing 世界の傑作機 No. 60 p. 17) 640 m, and the blog calls much of the Kasei 11 aircraft's data estimated. The original test reports would settle it."
 }

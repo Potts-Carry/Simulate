@@ -367,7 +367,7 @@ def propeller_xml(doc, ct, cp):
 
 
 def tip_loss_functions(spec, ct, cp, reduction, n):
-    """Tip Mach number and the thrust change from compressibility in pounds, negative for a loss."""
+    """Tip Mach number and the thrust lost to compressibility in pounds, zero or negative."""
     e = f"propulsion/engine[{n}]"
     factor = tip_loss.tip_mach_factor(spec["diameter_in"] / 12.0, reduction)
     out = fn(f"fcs/propeller-tip-mach-{n}", f"""            <quotient>
@@ -475,7 +475,7 @@ def propeller_system(doc, ct, cp, beta, n):
      remaining RPM error; the lever selects {rpm_lo:.0f}-{rpm_hi:.0f} engine rpm (ESTIMATED). Being algebraic it holds
      through JSBSim's trim, whose 0.5 s steady-state steps make JSBSim's own RPM-error governor oscillate.
      Reads propulsion/engine[{n}]/available-power-hp from the engine part's system.
-     fcs/propeller-tip-loss-lbs-{n} is the thrust change from compressibility at the tips, negative for a loss (NACA TR 639,
+     fcs/propeller-tip-loss-lbs-{n} is what compressibility at the tips takes from the thrust, zero or negative (NACA TR 639,
      vehicles/tools/tip_loss.py). JSBSim's CT_MACH knows the Mach number but not the blade load, so the aircraft
      must apply this force at the propeller. -->
 <system name="{doc['id']}-propeller{n}">

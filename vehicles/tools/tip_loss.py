@@ -5,8 +5,10 @@ with measured factors on the thrust and power coefficients, by tip Mach number a
 stalled thrust coefficient the blades carry: a loaded climb loses far more than level flight. JSBSim's
 own CT_MACH table knows only the Mach number, so the loss goes in as a force against the thrust.
 """
-import json
 import math
+
+RATIOS = [n / 10 for n in range(25)]  # advance ratios of the loss table
+POWERS = [0.02 + n / 100 for n in range(29)] + [0.35, 0.4, 0.45, 0.55]  # and its power coefficients
 
 
 def grid(text):
@@ -32,19 +34,20 @@ def read(table, row, column):
 class TipLoss:
     """Net thrust over the thrust of the low-speed tables, at the same shaft power."""
 
-    def __init__(self, spec_path, ct, cp):
-        spec = spec_path if isinstance(spec_path, dict) else json.load(open(spec_path, encoding="utf-8"))
+    def __init__(self, spec, ct, cp):
         loss = spec["tip_loss"]
-        self.stops, self.powers = spec["governing_stops_deg"], [c for c in spec["governor_cp_columns"] if c > 0]
         self.stall, self.machs = loss["thrust_coefficient_at_stall"], loss["tip_mach"]
         self.ct, self.cp = grid(ct), grid(cp)
         self.thrust, self.power = ((self.machs, loss["share_of_stalled_thrust"], loss[k]) for k in ("thrust_factor", "power_factor"))
 
     def coefficient(self, j, power, mach):
-        """Thrust coefficient at the blade angle that absorbs `power`; `mach` None leaves the loss out."""
+        """Thrust coefficient at the blade angle that absorbs `power`; `mach` None leaves the loss out.
+
+        The stops do not limit the angle: at a stop both angles would be equal and hide the loss.
+        """
         def factor(table, angle):
             return 1.0 if mach is None else read(table, read(self.ct, j, angle) / self.stall, mach)
-        low, high = self.stops
+        low, high = self.ct[0][0], self.ct[0][-1]
         for _ in range(40):
             angle = (low + high) / 2
             if read(self.cp, j, angle) * factor(self.power, angle) < power:
@@ -54,16 +57,19 @@ class TipLoss:
         return read(self.ct, j, angle) * factor(self.thrust, angle)
 
     def table(self, pad):
-        """Three-way JSBSim table: advance ratio down, power coefficient across, one block for each tip Mach number."""
+        """Three-way JSBSim table: advance ratio down, power coefficient across, one block for each tip Mach number.
+
+        The steps are fine because the loss changes quickly near the stall. It is never a gain.
+        """
         out = ""
         for mach in self.machs:
-            out += f'{pad}<tableData breakPoint="{mach:g}">\n{pad}      ' + "".join(f"{c:>9g}" for c in self.powers) + "\n"
-            for j in (n / 5 for n in range(13)):
+            out += f'{pad}<tableData breakPoint="{mach:g}">\n{pad}      ' + "".join(f"{c:>9g}" for c in POWERS) + "\n"
+            for j in RATIOS:
                 line = ""
-                for power in self.powers:
+                for power in POWERS:
                     plain = self.coefficient(j, power, None)
                     ratio = self.coefficient(j, power, mach) / plain if plain > 0.005 else 1.0
-                    line += f"{min(max(ratio, 0.4), 1.1):>9.4f}"
+                    line += f"{min(max(ratio, 0.4), 1.0):>9.4f}"
                 out += f"{pad}{j:>6.1f}{line}\n"
             out += f"{pad}</tableData>\n"
         return out

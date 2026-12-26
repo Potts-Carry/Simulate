@@ -34,16 +34,16 @@
       "size_bytes": 33995
     },
     "design/shape.json": {
-      "sha256": "7c9ac1e0b3e9d61b33b7167ff1a0c481be2c8f1d2e7e7a2e8f0fd263d3a3102c",
-      "size_bytes": 16670
+      "sha256": "4b7855b7dabf42ef0d22cbb19d19f6b3f83405ff81f7f0c181148bbcb246de96",
+      "size_bytes": 17149
     },
     "design/sources.json": {
       "sha256": "e75e8879b4bbfc7244274b47d71ea760ee9e42d96c3407cbf829311da56d1d56",
       "size_bytes": 9878
     },
     "fdm/g4m1.xml": {
-      "sha256": "0f46d20bebee1753a523e310ea91d5bafd87ec095710dfca701217e7c58ac0fa",
-      "size_bytes": 35572
+      "sha256": "788128a4df73b828f6fb27e4bfd94d6fa331a6fb0cbe46f1a76f7fc36dfe9e18",
+      "size_bytes": 35485
     },
     "g4m1-set.xml": {
       "sha256": "7104bf4eafc42d70df0a71c8626271f69bef76b25dfec21010b1e4708fbca3e2",
@@ -58,12 +58,12 @@
       "size_bytes": 4276
     },
     "performance/kasei11/validation.json": {
-      "sha256": "08fd5d58f3c0646c6cdaae5ba7721738331e035b42a909a87a7541b7014b7e25",
-      "size_bytes": 923
+      "sha256": "8829a777fb88a5d1657cf57cdea5f72d6e1dd7fb2981243623fb4c1a746106d1",
+      "size_bytes": 925
     },
     "usd/g4m1_airframe.usda": {
-      "sha256": "3a4eb007077b5757558f8e0597dc8363cf5a398fdee342f1e0680992e8c52b76",
-      "size_bytes": 18425402
+      "sha256": "9d07561c05590ae4476160c0d4e31757246d0c0a09deff5118158f6c002c9d16",
+      "size_bytes": 18660590
     },
     "usd/g4m1_k324.usda": {
       "sha256": "8f1c0967a557634036580ab9aa1bc97c79ff0ef019ecc3842658114e2aa93fd9",
@@ -388,13 +388,13 @@
       "role": "propeller0",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "83796bf89bee4bb796b32eb9c3533ac207eced26b1c0f139de49945abccb9834"
+      "manifest_sha256": "df0095eab0c6b94024f3815ac191bc76a33362121cee15dc5798ed903f8846a5"
     },
     {
       "role": "propeller1",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "83796bf89bee4bb796b32eb9c3533ac207eced26b1c0f139de49945abccb9834"
+      "manifest_sha256": "df0095eab0c6b94024f3815ac191bc76a33362121cee15dc5798ed903f8846a5"
     }
   ],
   "instrument_pack": {
