@@ -134,8 +134,15 @@ fn a_still_chart_asks_again_when_its_time_comes() {
     at += pause;
     assert!(!chart.has_ready_work(), "nothing else asks for a frame");
     assert!(chart.has_ready_work_at(at));
+    // The loader leaves a server that refused alone by the wall clock, so the host's time has
+    // to go on as it does in flight, even while nothing is drawn.
+    let (woken, since) = (at, Instant::now());
+    let draw_in_time = || {
+        at = at.max(woken + since.elapsed());
+        draw(chart, &mut at)
+    };
     let answered = |_| server.served() > 0;
-    poll("the chart's tile", || draw(chart, &mut at), answered);
+    poll("the chart's tile", draw_in_time, answered);
 }
 
 #[test]
