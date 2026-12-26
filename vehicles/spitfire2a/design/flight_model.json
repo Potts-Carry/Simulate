@@ -4,7 +4,11 @@
     "AP1565B": "A.P. 1565B, Pilot's Notes Spitfire IIA and IIB: limits, tank capacities, position error",
     "NACA_L334": "NACA WR L-334, Spitfire VA: dimensions, centre of gravity, control areas and travels",
     "NACA_L353": "NACA WR L-353, Spitfire VA: maximum lift",
-    "ARC_RM2535": "ARC R&M 2535, Spitfire I tunnel model: tail area and arm, height of the centre of gravity"
+    "ARC_RM2535": "ARC R&M 2535, Spitfire I tunnel model: tail area and arm, height of the centre of gravity, drag polar at a Reynolds number of 4.8 million",
+    "NACA_TR658": "NACA TR 658, 1939: thrust and power of propeller 5868-9 with a spinner, full scale",
+    "NACA_TR639": "NACA TR 639, 1938: loss of the same propeller at high tip speed",
+    "NACA_TM77": "NACA TM 77, Wieselsberger 1922: wing near the ground",
+    "NACA_TR583": "NACA TR 583, Wetmore 1937: rolling friction of aircraft wheels"
   },
   "values": {
     "weights: tare 4,783, service load 735.5, fuel 605, oil 49 lb": {"basis": "read", "source": "AAEE_P7280"},
@@ -20,15 +24,20 @@
     "lift from the propeller wash, 13.5 % of the wing": {"basis": "estimated", "note": "half of the area behind the propeller"},
     "static full-throttle height and ram factor": {"basis": "fitted", "note": "to the full-throttle heights of 17,550 ft in level flight and 12,800 ft in the climb"},
     "blower heating": {"basis": "derived", "note": "pressure ratio 2.7, assumed efficiency 0.65, less the evaporating fuel"},
-    "propeller": {"basis": "mixed", "note": "see design/rotol_3b.json"},
+    "propeller thrust and power": {"basis": "read", "source": "NACA_TR658, NACA_TR639", "note": "another three-blade propeller of the period, scaled by blade width; see design/rotol_3b.json"},
+    "propeller stops, 23 and 58 deg": {"basis": "derived", "source": "AAEE_P7280", "note": "from 2,840 rpm standing on the ground at +8.4 lb/sq in"},
+    "exhaust thrust, 0.068 lb for each bhp": {"basis": "secondary", "note": "70 lb at 300 mph for the ejector exhausts, as later books quote Rolls-Royce. No report by Rolls-Royce or the RAE was found. NACA WR L-680 tested such stacks and could not part thrust from drag"},
     "maximum lift 1.18 and 1.51": {"basis": "read", "source": "NACA_L353", "note": "a Mk Va with the throttle closed. The position error below 100 mph is extrapolated so that P7280's indicated stalls agree with them, so the two stall rows are no independent evidence"},
-    "zero-lift drag": {"basis": "fitted", "note": "one number for all level speeds"},
-    "span efficiency 0.80, drag rise with Mach number, drag of flaps, gear and radiator flap": {"basis": "estimated"},
+    "zero-lift drag": {"basis": "fitted", "note": "one number for all level speeds, fitted with an earlier propeller table and kept: the present model is 1 to 7 kt fast"},
+    "span efficiency 0.98": {"basis": "derived", "source": "ARC_RM2535", "note": "slope of drag against lift squared, 0.0575, at lift coefficients of 0.035 to 0.48 on a tunnel model of the Mk I"},
+    "lift and induced drag near the ground": {"basis": "derived", "source": "NACA_TM77", "note": "equations 3 and 4; the smaller downwash at the tail is left out"},
+    "rolling friction 0.035": {"basis": "read", "source": "NACA_TR583", "note": "high-pressure tyres on firm turf, 0.033 to 0.037"},
+    "drag rise with Mach number, drag of flaps, gear and radiator flap": {"basis": "estimated"},
     "stability and control derivatives": {"basis": "estimated", "note": "strip theory on the sourced areas"},
     "aileron stiffening with speed": {"basis": "estimated", "note": "NACA_L334 describes very heavy ailerons"},
     "brake force, 0.28 of the wheel load": {"basis": "estimated", "note": "a little under the 0.29 that lifts the tail of the standing aircraft"},
     "gear and flap operating times": {"basis": "estimated", "note": "no source found"},
     "oleo stiffness": {"basis": "derived", "note": "43 mm of travel at rest, which the solved photographs of the standing aircraft show"}
   },
-  "not_modelled": ["the float carburettor cutting out under negative g", "coolant and oil temperature against the radiator flap", "tip Mach number losses of the propeller, which the fitted drag absorbs"]
+  "not_modelled": ["the float carburettor cutting out under negative g", "coolant and oil temperature against the radiator flap", "exhaust thrust falling or rising with speed and height at the same power"]
 }

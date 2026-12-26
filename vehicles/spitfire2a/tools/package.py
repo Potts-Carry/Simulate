@@ -19,6 +19,8 @@ HELD = round(29.92 + fm.BOOST * fm.PSI, 2)
 # height ft, rate ft/min, ASI mph, position error mph; 2,850 rpm nominal
 CLIMBS = ((1000, 2915, 168, -1.8), (5000, 2955, 168, -1.8), (10000, 2995, 168, -1.8), (12800, 3025, 168, -1.8), (20000, 2175, 152, 0.8), (26000, 1470, 139, 3.2), (30000, 995, 129, 5.0))
 LEVELS = ((1000, 290), (5000, 306), (10000, 325), (15000, 344), (17550, 354), (20000, 350), (23000, 344), (26000, 335), (30000, 321))
+# height ft against true speed mph in the same climb
+CLIMB_SPEEDS = ((1000, 168), (2000, 171), (3000, 173), (5000, 179), (6500, 183), (10000, 193), (12800, 201.5), (16500, 205), (18000, 206), (20000, 208), (23000, 212), (26000, 215), (28000, 217), (30000, 218), (33000, 210))
 FULL_THROTTLE_CLIMB, FULL_THROTTLE_LEVEL = 12800, 17550
 # ASI mph against position error mph: P7280 from 100 up. Below that EXTRAPOLATED so that the 73 and 63 mph stalls
 # of P7280 agree with the lift coefficients of NACA L-353.
@@ -42,6 +44,19 @@ def corrected(asi):
     return asi + ERRORS[-1][1]
 
 
+def energy_rate(alt, fpm):
+    """The tested rate of climb as a rate of energy height, which is what the test card asks of a propeller aircraft.
+
+    The trial held the indicated speed, so the true speed rose with height and part of the power went into it.
+    The speed gradient comes from the neighbouring rows of the trial's own table; at 12,800 ft, where the full
+    throttle height bends the curve, from the row below.
+    """
+    k = [h for h, _ in CLIMB_SPEEDS].index(alt)
+    low, high = CLIMB_SPEEDS[max(k - 1, 0)], CLIMB_SPEEDS[k if alt == FULL_THROTTLE_CLIMB else k + 1]
+    speed, gradient = CLIMB_SPEEDS[k][1] * 5280 / 3600, (high[1] - low[1]) * 5280 / 3600 / (high[0] - low[0])
+    return round(fpm * (1 + speed * gradient / 32.174), 0)
+
+
 def card():
     """The tested speeds, climbs, stalls and take-off."""
     mass = round(TEST_KG, 2)
@@ -50,7 +65,7 @@ def card():
         "target_kias": round(asi * KT, 1), "target_kcas": round(corrected(asi) * KT, 1), "gear_down": down}
     return {
         "type_designator": "SPITFIRE2A",
-        "reference_document": f"{REPORT}, held against +8.8 lb/sq in below the full-throttle heights. Calibrated speeds are indicated speeds plus the tested position error; below 100 mph that error is EXTRAPOLATED. The climbs are flown here with the radiator flap at minimum drag, crates/sim-pack/tests/spitfire2a_flight_test.rs also flies them with it open; the report does not state it. Lift-off and 50 ft speeds are ESTIMATES.",
+        "reference_document": f"{REPORT}, held against +8.8 lb/sq in below the full-throttle heights. Calibrated speeds are indicated speeds plus the tested position error; below 100 mph that error is EXTRAPOLATED. The climbs are flown here with the radiator flap at minimum drag, crates/sim-pack/tests/spitfire2a_flight_test.rs also flies them with it open; the report does not state it. The card's climb rates are rates of energy height, as its format asks for propeller aircraft: the printed 2,915, 2,955, 2,995, 3,025, 2,175, 1,470 and 995 ft/min plus the gain of true speed with height in the same table. Lift-off and 50 ft speeds are ESTIMATES.",
         "rated_bhp": fm.RATED_HP,
         "tail_profile": None,
         "tolerances": {"stall_kt": 4.0, "climb_fpm": 350.0, "cruise_ktas": 10.0, "cruise_gph": 40.0, "cruise_pct_bhp": 10.0, "takeoff_pct": 15.0},
@@ -59,7 +74,7 @@ def card():
         "takeoff_points": [{"label": "Take-off, flaps up, zero wind", "pressure_alt_ft": 0.0, "gross_mass_kg": mass, "flap_norm": 0.0, "lift_off_kcas": 80.0, "obstacle_kcas": 90.0,
                       "target_ground_roll_ft": 690.0, "target_total_50ft_ft": 1200.0}],
         "climb_points": [{"pressure_alt_ft": float(alt), "gross_mass_kg": mass, "climb_kcas": round((asi + error) * KT, 1), "target_kias": round(asi * KT, 1), "lean_best_power": False,
-                          "target_fpm": float(fpm), "target_map_inhg": HELD if alt <= FULL_THROTTLE_CLIMB else None, "target_rpm": 2850.0} for alt, fpm, asi, error in CLIMBS],
+                          "target_fpm": energy_rate(alt, fpm), "target_map_inhg": HELD if alt <= FULL_THROTTLE_CLIMB else None, "target_rpm": 2850.0} for alt, fpm, asi, error in CLIMBS],
         "cruise_points": [{"pressure_alt_ft": float(alt), "gross_mass_kg": mass, "target_rpm": 2990.0, "fixed_throttle": 1.0 if alt > FULL_THROTTLE_LEVEL else None, "target_pct_bhp": None,
                            "target_ktas": round(mph * KT, 1), "target_gph": None, "target_map_inhg": HELD if alt <= FULL_THROTTLE_LEVEL else None} for alt, mph in LEVELS],
         "empirical_segments": []}

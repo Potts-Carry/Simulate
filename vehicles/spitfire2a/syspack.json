@@ -19,8 +19,8 @@
       "size_bytes": 1058
     },
     "fdm/spitfire2a.xml": {
-      "sha256": "0e6b42d96c8f8db9ac94211e26ede8ce5c9c8e879bbf29e399e47e93b4e8853c",
-      "size_bytes": 42438
+      "sha256": "abdb681e91f41c07fb38759d9cbae9013f5ccc678769db49490c01f1932623aa",
+      "size_bytes": 80006
     },
     "geometry/landmarks.json": {
       "sha256": "95ce4f1afd5eb9c25864490eeea25e237ed8c4770fc014bd6d77a1287339ef75",
@@ -35,8 +35,8 @@
       "size_bytes": 2380
     },
     "performance/poh_benchmarks.json": {
-      "sha256": "1cdb738731a90fb6ee58ecd8284c695007ff26983fb658d00ead1856f37b3dad",
-      "size_bytes": 5694
+      "sha256": "adb286e72c1bdb942b55f197f2c5db5077490b6c029a96a379cf3dc2e0788d66",
+      "size_bytes": 5915
     },
     "spitfire2a-set.xml": {
       "sha256": "7facc1b1abef389187bd56822be88a2829d61e93c1cfa110409254e295e2141c",
