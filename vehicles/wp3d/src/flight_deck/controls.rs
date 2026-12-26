@@ -57,11 +57,28 @@ fn yoke_joints(base: Vec3, hub: Vec3) -> [Wp3dControlJoint; 2] {
     ]
 }
 
+/// Half width and half height of the paper on the wheel at `side`, metres: a card on the
+/// captain's hub, and loose sheets under a binder clip on the co-pilot's (`cockpit_01`). The
+/// sheets there are about a fifth larger, and hide the displays.
+const fn sheet_half_m(side: f32) -> [f32; 2] {
+    if side < 0.0 {
+        [0.036, 0.052]
+    } else {
+        [0.066, 0.084]
+    }
+}
+
 /// Middle of the clipboard on the wheel at `hub`, and the direction up it.
 fn clipboard_frame(hub: Vec3) -> [Vec3; 2] {
     let axle = yoke_axle();
     let up = Vec3::X.cross(axle).normalize_or(Vec3::Z);
-    [hub - axle * 0.032 + up * 0.012, up]
+    // The captain's card is fixed to the port side of the hub (`cockpit_01`).
+    let [x, z] = if hub.x < 0.0 {
+        [-0.066, 0.055]
+    } else {
+        [0.0, 0.012]
+    };
+    [hub - axle * 0.034 + Vec3::X * x + up * z, up]
 }
 
 /// Printed face of the sheet on the yoke of pilot `crew` (0 the captain): its middle, half
@@ -71,10 +88,11 @@ pub(super) fn checklist_sheet(crew: usize) -> Option<([Vec3; 3], [Wp3dControlJoi
     let base = Vec3::from_array(*contract.control_column_bases_m.get(crew)?);
     let hub = Vec3::from_array(*contract.control_wheel_hubs_m.get(crew)?);
     let [board, up] = clipboard_frame(hub);
+    let [wide, tall] = sheet_half_m(if crew == 0 { -1.0 } else { 1.0 });
     // Below the clip, and just proud of the paper.
     let middle = board - yoke_axle() * 0.0050 - up * 0.006;
     Some((
-        [middle, Vec3::X * 0.050, up * 0.058],
+        [middle, Vec3::X * (wide - 0.002), up * (tall - 0.007)],
         yoke_joints(base, hub),
     ))
 }
@@ -90,16 +108,20 @@ fn build_column_and_yoke(label: &str, side: f32, base: Vec3, hub: Vec3) -> Vec<W
     let mut clipboard = MeshBuilder::new();
     let mut clip_metal = MeshBuilder::new();
     let mut trim_btn = MeshBuilder::new();
+    let mut spokes = MeshBuilder::new();
 
     build_lockheed_w_yoke(
         &mut yoke_rim,
         &mut yoke_boss,
         &mut trim_btn,
+        &mut spokes,
         hub,
         axle,
         side,
     );
-    build_yoke_clipboard(&mut yoke_boss, &mut clipboard, &mut clip_metal, hub, axle);
+    let board = clipboard_frame(hub);
+    let half = sheet_half_m(side);
+    build_yoke_clipboard(&mut yoke_boss, &mut clipboard, &mut clip_metal, board, half);
 
     let ctl = |suffix: &str, mat, mesh, joints: &[crate::mesh::Wp3dControlJoint]| {
         control(
@@ -115,6 +137,7 @@ fn build_column_and_yoke(label: &str, side: f32, base: Vec3, hub: Vec3) -> Vec<W
         ctl("ColumnHead", CONSOLE_SLATE, collar, &[pitch]),
         ctl("YokeHorns", COAMING_VINYL, yoke_rim, &both),
         ctl("YokeHub", CONSOLE_SLATE, yoke_boss, &both),
+        ctl("YokeSpokes", CONSOLE_SLATE, spokes, &both),
         ctl("YokeChecklist", POINTER_WHITE, clipboard, &both),
         ctl("YokeClip", BRUSHED_STEEL, clip_metal, &both),
         ctl("YokeTrimSwitch", GUARD_RED, trim_btn, &both),
@@ -151,62 +174,89 @@ fn build_column_assembly(
     column_tube.tube(base + Vec3::Z * 0.04, knee, 0.029, 0.026, 20);
     column_tube.ellipsoid(knee, Vec3::splat(0.028), 14, 8);
     column_tube.tube(knee, head, 0.026, 0.024, 20);
+    // The slimmer tube beside it, tied to it at both ends.
+    let beside = Vec3::X * (0.058 * if base.x < 0.0 { 1.0 } else { -1.0 });
+    let (low, high) = (base + Vec3::Z * 0.13, head - Vec3::Z * 0.075);
+    column_tube.tube(low + beside, high + beside, 0.0135, 0.0135, 16);
+    for tie in [low, high] {
+        column_tube.casting(
+            tie + beside * 0.5,
+            beside * 0.72,
+            Vec3::Y * 0.017,
+            Vec3::Z * 0.011,
+            0.006,
+        );
+    }
     collar.casting(head, Vec3::X * 0.044, Vec3::Z * 0.042, axle * 0.040, 0.010);
     collar.tube(head, hub - axle * 0.015, 0.022, 0.020, 20);
     (boot, column_tube, collar)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_lockheed_w_yoke(
     rim: &mut MeshBuilder,
     boss: &mut MeshBuilder,
     trim_btn: &mut MeshBuilder,
+    spokes: &mut MeshBuilder,
     hub: Vec3,
     axle: Vec3,
     side: f32,
 ) {
     let up = Vec3::X.cross(axle).normalize_or(Vec3::Z);
-    let hw = 7.75 * INCH_M;
-    // Lockheed P-3/Electra open-top W-horn silhouette (sweeps down from hub, curves out & up).
-    let raw = [
-        hub + Vec3::X * (-hw * 0.96) + up * 0.092 - axle * 0.018,
-        hub + Vec3::X * (-hw * 1.00) + up * 0.015 - axle * 0.024,
-        hub + Vec3::X * (-hw * 0.86) - up * 0.078 - axle * 0.016,
-        hub + Vec3::X * (-hw * 0.45) - up * 0.118 - axle * 0.008,
-        hub - up * 0.110 - axle * 0.004,
-        hub + Vec3::X * (hw * 0.45) - up * 0.118 - axle * 0.008,
-        hub + Vec3::X * (hw * 0.86) - up * 0.078 - axle * 0.016,
-        hub + Vec3::X * (hw * 1.00) + up * 0.015 - axle * 0.024,
-        hub + Vec3::X * (hw * 0.96) + up * 0.092 - axle * 0.018,
+    let hw = 6.8 * INCH_M;
+    // Slim W below the hub, and stout grips where the hands go (`cockpit_01`, `cockpit_02`).
+    let at = |x: f32, z: f32, y: f32| hub + Vec3::X * (hw * x) + up * z - axle * y;
+    let bottom = [
+        at(-1.00, -0.010, 0.022),
+        at(-0.86, -0.078, 0.016),
+        at(-0.45, -0.116, 0.008),
+        at(0.0, -0.108, 0.004),
+        at(0.45, -0.116, 0.008),
+        at(0.86, -0.078, 0.016),
+        at(1.00, -0.010, 0.022),
     ];
-    let smooth = fair_curve(&raw, 6);
-    rim.conduit(&smooth, 0.0145, 16);
-    // Tapered upper horn end caps.
-    if let (Some(&left_tip), Some(&right_tip)) = (raw.first(), raw.last()) {
-        rim.ellipsoid(left_tip, Vec3::splat(0.015), 12, 8);
-        rim.ellipsoid(right_tip, Vec3::splat(0.015), 12, 8);
+    rim.conduit(&fair_curve(&bottom, 6), 0.0092, 14);
+    for s in [-1.0_f32, 1.0] {
+        let horn = [
+            at(s * 0.985, -0.030, 0.021),
+            at(s * 1.00, 0.015, 0.024),
+            at(s * 0.985, 0.055, 0.022),
+            at(s * 0.95, 0.090, 0.018),
+        ];
+        rim.conduit(&fair_curve(&horn, 6), 0.0145, 16);
+        // Moulded finger rests under the switch head.
+        for k in 0..3_u8 {
+            let rest = at(s * 0.99, -0.004 + 0.019 * f32::from(k), 0.0335);
+            rim.ellipsoid(rest, Vec3::new(0.0125, 0.0070, 0.0085), 10, 6);
+        }
+        let head = at(s * 0.945, 0.103, 0.020);
+        rim.casting(head, Vec3::X * 0.019, up * 0.018, axle * 0.017, 0.009);
+        boss.tube(head - axle * 0.017, head - axle * 0.021, 0.0075, 0.0068, 14);
+        spokes.conduit(
+            &fair_curve(
+                &[
+                    at(s * 0.20, -0.004, 0.006),
+                    at(s * 0.62, -0.020, 0.014),
+                    at(s * 0.99, 0.000, 0.022),
+                ],
+                6,
+            ),
+            0.0066,
+            12,
+        );
     }
-    // Central vertical spoke connecting lower W-arch to the rotary hub boss.
-    boss.tube(hub, hub - up * 0.112, 0.022, 0.018, 16);
-    boss.casting(
-        hub - axle * 0.008,
-        Vec3::X * 0.042,
-        up * 0.036,
-        axle * 0.020,
-        0.008,
-    );
+    // Deep hub drum with its cap, and the post down to the W.
+    boss.tube(hub + axle * 0.040, hub - axle * 0.020, 0.043, 0.043, 32);
+    boss.tube(hub - axle * 0.020, hub - axle * 0.026, 0.043, 0.036, 32);
+    boss.tube(hub, hub - up * 0.106, 0.013, 0.010, 16);
 
-    // Outboard horn electric pitch-trim thumb switch + AP disconnect red button.
-    let outboard = if side < 0.0 {
-        hub + Vec3::X * (-hw * 0.96) + up * 0.088 - axle * 0.028
-    } else {
-        hub + Vec3::X * (hw * 0.96) + up * 0.088 - axle * 0.028
-    };
-    boss.cuboid(outboard - Vec3::splat(0.015), outboard + Vec3::splat(0.015));
+    // Electric pitch-trim switch and red autopilot release on the outboard horn.
+    let outboard = at(side * 0.945, 0.103, 0.037);
     trim_btn.tube(
-        outboard - axle * 0.012,
-        outboard - axle * 0.022,
-        0.0055,
-        0.005,
+        outboard + Vec3::X * (side * 0.010),
+        outboard + Vec3::X * (side * 0.010) - axle * 0.008,
+        0.0050,
+        0.0044,
         10,
     );
 }
@@ -215,19 +265,24 @@ fn build_yoke_clipboard(
     boss: &mut MeshBuilder,
     paper: &mut MeshBuilder,
     clip: &mut MeshBuilder,
-    hub: Vec3,
-    axle: Vec3,
+    [board_c, up]: [Vec3; 2],
+    [wide, tall]: [f32; 2],
 ) {
-    let [board_c, up] = clipboard_frame(hub);
-    boss.slab(board_c, Vec3::X * 0.058, up * 0.072, axle * 0.003);
+    let axle = yoke_axle();
+    boss.slab(
+        board_c,
+        Vec3::X * (wide + 0.004),
+        up * (tall + 0.004),
+        axle * 0.003,
+    );
     paper.slab(
         board_c - axle * 0.0035,
-        Vec3::X * 0.052,
-        up * 0.065,
+        Vec3::X * wide,
+        up * tall,
         axle * 0.001,
     );
     clip.slab(
-        board_c - axle * 0.006 + up * 0.062,
+        board_c - axle * 0.006 + up * (tall - 0.003),
         Vec3::X * 0.022,
         up * 0.009,
         axle * 0.004,

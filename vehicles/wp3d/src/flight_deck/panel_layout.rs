@@ -59,19 +59,17 @@ pub(super) fn board_dials() -> Vec<DialSpec> {
     d
 }
 
-/// Captain's columns beside the two square displays, read off `cockpit_01` (N42RF) at its
-/// 9 px per inch, and the two fuel gauges under the radar.
-const fn captain_dials() -> [DialSpec; 9] {
+/// Captain's columns beside the two square displays, cast from `cockpit_01` (N42RF) onto
+/// the board.
+const fn captain_dials() -> [DialSpec; 7] {
     [
-        large("flight_airspeed", "airspeed", [-34.3, 167.8]),
-        small("clock", "clock", [-22.9, 173.6]),
-        small("captain_angle_of_attack", "gauge", [-19.7, 174.15]),
-        small("standby_attitude", "gauge", [-16.9, 173.9]),
-        large("flight_vertical_speed", "vertical_speed", [-19.6, 171.2]),
-        large("flight_altimeter", "altimeter", [-19.6, 167.85]),
-        large("captain_radar_altimeter", "gauge", [-19.6, 164.5]),
-        small("fuel_qty_left", "fuel_qty_left", [-14.6, 163.4]),
-        small("fuel_qty_right", "fuel_qty_right", [-6.0, 163.4]),
+        large("flight_airspeed", "airspeed", [-34.6, 166.8]),
+        small("clock", "clock", [-22.8, 173.0]),
+        small("captain_angle_of_attack", "gauge", [-19.6, 173.7]),
+        small("standby_attitude", "gauge", STANDBY_BL_WL_IN),
+        large("flight_vertical_speed", "vertical_speed", CLIMB_BL_WL_IN),
+        large("flight_altimeter", "altimeter", [-19.2, 166.95]),
+        large("captain_radar_altimeter", "gauge", [-19.2, 163.45]),
     ]
 }
 
@@ -85,9 +83,9 @@ const fn copilot_dials() -> [DialSpec; 10] {
         large("copilot_airspeed", "airspeed", [18.75, 167.9]),
         large("copilot_altimeter", "altimeter", [18.75, 164.5]),
         small("air_temperature", "gauge", [18.75, 161.6]),
-        small("copilot_vertical_speed", "vertical_speed", [21.4, 173.9]),
-        small("copilot_clock", "clock", [24.1, 173.5]),
-        large("copilot_climb_repeater", "vertical_speed", [33.8, 168.2]),
+        small("copilot_vertical_speed", "vertical_speed", [20.8, 173.6]),
+        small("copilot_clock", "clock", [23.2, 172.95]),
+        large("copilot_climb_repeater", "vertical_speed", [33.8, 167.5]),
         small("brake_pressure", "gauge", [11.8, 163.6]),
     ]
 }
@@ -137,48 +135,61 @@ fn engine_matrix_dials() -> Vec<DialSpec> {
 
 /// Waterline of the horsepower gauges.
 pub(super) const TORQUE_WL_IN: f32 = 171.7;
-/// Weather radar indicator centre `[BL, WL]` and half-size, inches.
-pub(super) const RADAR_BL_WL_IN: [f32; 2] = [-10.3, 170.1];
-/// Half-width of the square weather radar screen, inches.
-pub(super) const RADAR_HALF_IN: f32 = 4.05;
+/// Middle of the boxed standby horizon `[BL, WL]`, inches.
+pub(super) const STANDBY_BL_WL_IN: [f32; 2] = [-14.05, 173.4];
+/// Middle of the captain's climb indicator in its square case `[BL, WL]`, inches.
+pub(super) const CLIMB_BL_WL_IN: [f32; 2] = [-19.25, 170.4];
+
+/// The two live fuel gauges stand on the pedestal's fuel panel, second and fourth of its row of
+/// five. There each gauge reads one tank; here the two repeat the pack's port and starboard sums.
+pub(super) const fn fuel_dials() -> [(DialSpec, [f32; 2]); 2] {
+    const fn gauge(slot: &'static str) -> DialSpec {
+        DialSpec {
+            slot,
+            instrument: slot,
+            centre: [0.0, 0.0],
+            case_diameter_m: CASE_ENGINE_SMALL_M,
+            dial_diameter_m: 0.044,
+        }
+    }
+    [
+        (gauge("fuel_qty_left"), [0.8, 0.6]),
+        (gauge("fuel_qty_right"), [5.6, 0.6]),
+    ]
+}
 
 /// Both pilots' compass and attitude displays, left to right. The attitude pictures sit
 /// deeper: their horizons turn behind the board and the display beside them.
 pub(super) const fn electronic_displays() -> [ElectronicDisplay; 4] {
-    const WL_IN: f32 = 169.4;
+    const PORT_WL_IN: f32 = 168.35;
+    const STARBOARD_WL_IN: f32 = 168.85;
     [
         ElectronicDisplay {
             path: "/Wp3d/FlightDeck/InstrumentPanel/directional_gyro/directional_gyro",
-            centre: board_xz(-29.7, WL_IN),
+            centre: board_xz(-29.85, PORT_WL_IN),
             depth_m: 0.0050,
         },
         ElectronicDisplay {
             path: "/Wp3d/FlightDeck/InstrumentPanel/gyro_horizon/gyro_horizon",
-            centre: board_xz(-23.9, WL_IN),
+            centre: board_xz(-24.15, PORT_WL_IN),
             depth_m: 0.0085,
         },
         ElectronicDisplay {
             path: "/Wp3d/FlightDeck/InstrumentPanel/copilot_situation/display",
-            centre: board_xz(23.3, WL_IN),
+            centre: board_xz(23.3, STARBOARD_WL_IN),
             depth_m: 0.0050,
         },
         ElectronicDisplay {
             path: "/Wp3d/FlightDeck/InstrumentPanel/copilot_attitude/display",
-            centre: board_xz(29.1, WL_IN),
+            centre: board_xz(28.9, STARBOARD_WL_IN),
             depth_m: 0.0085,
         },
     ]
 }
 
 /// Rectangular cutouts for flat faces `(slot_path, centre_xz, half_wh)`.
-pub(super) fn fixed_display_slots() -> [(&'static str, [f32; 2], [f32; 2]); 3] {
-    let [radar_bl, radar_wl] = RADAR_BL_WL_IN;
+pub(super) fn fixed_display_slots() -> [(&'static str, [f32; 2], [f32; 2]); 2] {
     [
-        (
-            "/Wp3d/FlightDeck/InstrumentPanel/weather_radar_ppi/empty",
-            board_xz(radar_bl, radar_wl),
-            [RADAR_HALF_IN * INCH_M; 2],
-        ),
         (
             "/Wp3d/FlightDeck/InstrumentPanel/master_caution_annunciator/empty",
             board_xz(12.1, 169.8),
@@ -192,16 +203,21 @@ pub(super) fn fixed_display_slots() -> [(&'static str, [f32; 2], [f32; 2]); 3] {
     ]
 }
 
-/// Outer CW contour of the WP-3D main instrument board in panel-local `(x, z)` metres.
+/// Outer CW contour of the WP-3D main instrument board in panel-local `(x, z)` metres. Its upper
+/// corners are cut back, which leaves a dark recess under the glareshield (`cockpit_01`).
 pub(super) fn board_contour() -> Vec<[f32; 2]> {
     [
         (-40.0_f32, 168.0_f32),
-        (-36.0, 172.6),
-        (-30.0, 174.4),
-        (-20.0, 175.6),
-        (20.0, 175.6),
-        (30.0, 174.4),
-        (36.0, 172.6),
+        (-36.2, 170.2),
+        (-32.6, 171.3),
+        (-26.6, 172.7),
+        (-23.4, 175.0),
+        (-21.5, 175.6),
+        (21.5, 175.6),
+        (23.4, 175.4),
+        (27.1, 172.8),
+        (32.6, 171.8),
+        (36.2, 170.2),
         (40.0, 168.0),
         (40.0, 159.6),
         (17.0, 159.6),

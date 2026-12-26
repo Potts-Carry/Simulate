@@ -6,16 +6,22 @@
 //! from a camera solved on the instrument board; panel contents follow `cockpit_04` and
 //! `cockpit_05`.
 
-use glam::Vec3;
+use glam::{DMat4, Mat3, Quat, Vec3};
 
+use super::panel_bezels::{
+    FACE_RECESS_M, FRONT_Y_M, add_cover_glass, add_stepped_bezel, dial_face,
+};
+use super::panel_layout::fuel_dials;
 use super::{
-    CONSOLE_SLATE, DIAL_BLANK, LAMP_GREEN, MACHINED_ALU, PLACARD_BLUE_GLASS, control_bezel,
-    interior,
+    CADMIUM, CONSOLE_SLATE, COVER_GLASS, DECK_GREY, DIAL_BLANK, LAMP_GREEN, MACHINED_ALU,
+    PLACARD_BLUE_GLASS, control_bezel, interior,
 };
 use crate::cabin_contract::FLIGHT_DECK_FLOOR_WL_IN;
 use crate::drawing::{INCH_M, station_to_m};
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
-use crate::mesh::{MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
+use crate::mesh::{
+    MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, centroid_glass_prim, fixed, mat,
+};
 use crate::stations::PEDESTAL_GREY;
 
 /// Forward and aft edges of the fuel deck `(FS, WL)`, inches.
@@ -24,6 +30,10 @@ const FUEL_DECK: ((f32, f32), (f32, f32)) = ((207.6, 162.1), (222.0, 156.4));
 const SHELF: ((f32, f32), (f32, f32)) = ((222.0, 156.4), (229.2, 153.7));
 /// Forward and aft edges of the falling radio stacks `(FS, WL)`, inches.
 const RADIO_DECK: ((f32, f32), (f32, f32)) = ((222.4, 155.4), (229.6, 150.1));
+/// Worn pale plastic of the radio keys and course knobs (`cockpit_01`).
+const CAP_GREY: Wp3dMaterial = mat([0.36, 0.36, 0.33], 0.0, 0.55);
+/// White face of the port radio head (`cockpit_01`).
+const HEAD_WHITE: Wp3dMaterial = mat([0.52, 0.52, 0.49], 0.0, 0.50);
 /// Station of the vertical aft trim face, inches.
 pub(super) const AFT_FACE_FS_IN: f32 = 230.6;
 
@@ -48,7 +58,9 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     add_fuel_deck(&mut kit);
     add_display_unit_and_selectors(&mut kit);
     add_shelf(&mut kit);
-    add_radio_stacks(&mut kit);
+    let [mut pale, mut white, mut grey] = [(); 3].map(|()| MeshBuilder::new());
+    add_radio_stacks(&mut kit, &mut pale, &mut white);
+    add_course_knobs(&mut pale, &mut grey);
     add_aft_face(&mut kit);
     let mut foot = MeshBuilder::new();
     extrude(
@@ -66,7 +78,11 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut out = vec![
         interior("CenterPedestal/Housing", PEDESTAL_GREY, casting()),
         interior("CenterPedestal/Foot", CONSOLE_SLATE, foot),
+        interior("CenterPedestal/PaleKeys", CAP_GREY, pale),
+        interior("CenterPedestal/WhiteRadioHead", HEAD_WHITE, white),
+        interior("CenterPedestal/EmbossedPlate", DECK_GREY, grey),
     ];
+    out.extend(fuel_gauges());
     out.extend(autopilot_and_display());
     out.extend(kit.into_prims("/Wp3d/FlightDeck/CenterPedestal/", FACEPLATE_BLACK));
     out
@@ -104,7 +120,7 @@ fn casting() -> MeshBuilder {
     );
     let (radio_fore, radio_aft) = RADIO_DECK;
     for side in [-1.0_f32, 1.0] {
-        let (a, b) = (side * 9.2, side * 14.5);
+        let (a, b) = (side * 9.2, side * 15.3);
         extrude(
             &mut body,
             &[
@@ -117,7 +133,7 @@ fn casting() -> MeshBuilder {
             a.min(b),
             a.max(b),
         );
-        let (a, b) = (side * 8.5, side * 14.6);
+        let (a, b) = (side * 8.5, side * 15.3);
         extrude(
             &mut body,
             &[
@@ -206,7 +222,10 @@ fn add_fuel_deck(kit: &mut PanelKit) {
     kit.plate(f, [3.3, 2.7], [12.4, 10.0]);
     kit.meter(f, [3.2, 6.2], 0.78, 0.7);
     for (i, x) in [-1.7_f32, 0.8, 3.2, 5.6, 8.0].into_iter().enumerate() {
-        kit.meter(f, [x, 0.6], 0.98, -1.4 + 0.45 * i as f32);
+        // The second and fourth are the live gauges (`fuel_gauges`).
+        if i % 2 == 0 {
+            kit.meter(f, [x, 0.6], 0.98, -1.4 + 0.45 * i as f32);
+        }
         kit.toggle(f, [x, -1.5]);
     }
     for x in [-2.3_f32, 8.8] {
@@ -224,6 +243,46 @@ fn add_fuel_deck(kit: &mut PanelKit) {
     kit.legend(f, [3.2, 2.2], 1.8);
 }
 
+/// The two live fuel gauges in the fuel panel's row of five.
+fn fuel_gauges() -> Vec<Wp3dMeshPrim> {
+    let f = deck_face(0.0, FUEL_DECK);
+    let (right, up, n) = (f.right_axis(), f.up_axis(), f.normal());
+    let [mut bezels, mut screws, mut glass] = [(); 3].map(|()| MeshBuilder::new());
+    let turn = Quat::from_mat3(&Mat3::from_cols(right, -n, up));
+    let mut out = Vec::with_capacity(5);
+    for (dial, xy) in fuel_dials() {
+        // Raised so that the whole case, face included, stands on the unpierced plate.
+        let seat = f.on_plate(xy) + n * (FRONT_Y_M + FACE_RECESS_M);
+        let place = DMat4::from_rotation_translation(turn.as_dquat(), seat.as_dvec3());
+        let [mut b, mut s, mut g] = [(); 3].map(|()| MeshBuilder::new());
+        add_stepped_bezel(&mut b, &mut s, dial);
+        add_cover_glass(&mut g, dial);
+        // The case between the plate and the bezel's flange.
+        let (r, rise) = (dial.hole_radius(), FACE_RECESS_M + 0.0002);
+        let wall = [
+            [0.0, r],
+            [rise, r],
+            [rise, r - 0.0006],
+            [0.0, r - 0.0006],
+            [0.0, r],
+        ];
+        bezels.revolve(f.on_plate(xy), n, &wall, 48);
+        bezels.join(b.placed(seat, turn));
+        screws.join(s.placed(seat, turn));
+        glass.join(g.placed(seat, turn));
+        out.push(dial_face(place, dial));
+    }
+    out.push(control_bezel("CenterPedestal/FuelGaugeBezels", bezels));
+    out.push(interior("CenterPedestal/FuelGaugeScrews", CADMIUM, screws));
+    let pane = Wp3dMaterial {
+        opacity: 1.0 - (1.0 - COVER_GLASS.opacity).sqrt(),
+        ..COVER_GLASS
+    };
+    let path = "/Wp3d/FlightDeck/CenterPedestal/FuelGaugeCoverGlass";
+    out.push(centroid_glass_prim(path, pane, glass));
+    out
+}
+
 /// Control display unit keyboard, course knobs, and the selector rows aft of the fuel panel.
 fn add_display_unit_and_selectors(kit: &mut PanelKit) {
     let f = deck_face(0.0, FUEL_DECK);
@@ -231,15 +290,38 @@ fn add_display_unit_and_selectors(kit: &mut PanelKit) {
     kit.plate(f, [-6.4, -0.4], [6.4, 4.6]);
     kit.bank(f, [-6.4, -4.0], [6.4, 2.5], Bank::Keys);
     kit.plate(f, [-6.4, -6.5], [6.4, 2.3]);
-    for (x, r) in [(-8.5_f32, 0.40_f32), (-6.6, 0.32), (-4.4, 0.40)] {
-        kit.knob(f, [x, -6.5], r);
-    }
     kit.bank(f, [3.3, -3.7], [12.4, 2.4], Bank::Selectors);
-    kit.plate(f, [0.1, -6.3], [6.0, 2.5]);
-    for y in [-5.7_f32, -6.3, -6.9] {
-        kit.legend(f, [0.1, y], 5.0);
-    }
     kit.bank(f, [6.5, -6.3], [6.0, 2.5], Bank::Switches);
+}
+
+/// Three pale stacked knobs, and the grey plate beside them with its three embossed rows.
+fn add_course_knobs(pale: &mut MeshBuilder, grey: &mut MeshBuilder) {
+    let f = deck_face(0.0, FUEL_DECK);
+    let n = f.normal();
+    for x in [-8.4_f32, -6.4, -4.5] {
+        let base = f.on_plate([x, -6.7]);
+        pale.fluted(base, n, 0.0115, 0.011, 12);
+        pale.fluted(base + n * 0.011, n, 0.0080, 0.014, 10);
+    }
+    grey.casting(
+        f.at([0.1, -6.4]) + n * 0.0016,
+        f.right_axis() * (3.0 * INCH_M),
+        f.up_axis() * (1.2 * INCH_M),
+        n * 0.0016,
+        0.004,
+    );
+    for y in [-5.7_f32, -6.4, -7.1] {
+        for i in 0..9_u8 {
+            let at = f.at([-2.3 + 0.6 * f32::from(i), y]) + n * 0.0032;
+            grey.casting(
+                at,
+                f.right_axis() * 0.0056,
+                f.up_axis() * 0.0034,
+                n * 0.0008,
+                0.0012,
+            );
+        }
+    }
 }
 
 /// Push-light column panel, turn knob plate, and flap detent plate on the shelf.
@@ -259,24 +341,50 @@ fn add_shelf(kit: &mut PanelKit) {
     }
 }
 
-/// NAV, UHF, and flight director heads on the falling flanks (`cockpit_05`).
-fn add_radio_stacks(kit: &mut PanelKit) {
-    for side in [-1.0_f32, 1.0] {
-        let f = deck_face(side * 11.55, RADIO_DECK);
-        kit.plate(f, [0.0, 3.4], [5.8, 1.8]);
-        kit.knob(f, [-1.6, 3.4], 0.40);
-        kit.knob(f, [0.6, 3.4], 0.28);
-        kit.legend(f, [2.0, 3.4], 1.1);
-        for x in [-1.46_f32, 1.46] {
-            kit.plate(f, [x, 1.3], [2.85, 2.3]);
-            kit.readout(f, [x, 1.75], [2.0, 0.72]);
-            kit.knob(f, [x - 0.6, 0.65], 0.26);
-            kit.knob(f, [x + 0.6, 0.65], 0.26);
+/// Radio heads on the falling flanks, a different set on each (`cockpit_01`): to port a white
+/// one with a dark window, over two rows of pale keys; to starboard six pale keys over two knobs.
+fn add_radio_stacks(kit: &mut PanelKit, pale: &mut MeshBuilder, white: &mut MeshBuilder) {
+    let mut keys = |f: Face, xs: &[f32], ys: &[f32]| {
+        for &x in xs {
+            for &y in ys {
+                pale.casting(
+                    f.on_plate([x, y]) + f.normal() * 0.0022,
+                    f.right_axis() * 0.0098,
+                    f.up_axis() * 0.0086,
+                    f.normal() * 0.0022,
+                    0.0018,
+                );
+            }
         }
-        kit.bank(f, [-0.85, -2.2], [4.1, 4.3], Bank::Keys);
-        kit.plate(f, [2.1, -2.2], [1.6, 4.3]);
-        kit.knob(f, [2.1, -1.1], 0.44);
-        kit.knob(f, [2.1, -3.1], 0.36);
+    };
+    let port = deck_face(-11.9, RADIO_DECK);
+    white.casting(
+        port.at([0.0, 0.2]) + port.normal() * 0.0016,
+        port.right_axis() * (3.0 * INCH_M),
+        port.up_axis() * (1.2 * INCH_M),
+        port.normal() * 0.0016,
+        0.002,
+    );
+    kit.readout(port, [0.0, 0.55], [2.0, 0.72]);
+    for x in [-2.2_f32, 2.2] {
+        kit.knob(port, [x, 0.2], 0.34);
+    }
+    kit.plate(port, [0.0, -2.75], [6.2, 3.5]);
+    keys(port, &[-2.3, -1.25, -0.2, 0.85], &[-1.9, -3.1]);
+    kit.knob(port, [2.2, -2.7], 0.40);
+    let starboard = deck_face(11.9, RADIO_DECK);
+    kit.plate(starboard, [0.0, 0.1], [6.2, 4.3]);
+    keys(starboard, &[-1.3, 0.0, 1.3], &[1.3, -0.5]);
+    kit.legend(starboard, [0.0, -1.5], 3.4);
+    kit.plate(starboard, [0.0, -3.3], [6.2, 2.4]);
+    for x in [-2.1_f32, 1.7] {
+        kit.knob(starboard, [x, -3.0], 0.46);
+    }
+    for f in [port, starboard] {
+        kit.plate(f, [0.0, 3.1], [6.2, 1.6]);
+        kit.knob(f, [-1.6, 3.0], 0.36);
+        kit.knob(f, [0.6, 3.0], 0.28);
+        kit.legend(f, [2.0, 3.0], 1.1);
     }
 }
 

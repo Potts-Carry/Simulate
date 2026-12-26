@@ -174,7 +174,7 @@ pub(super) fn add_instrument_knobs(knobs: &mut MeshBuilder, stems: &mut MeshBuil
 /// Builds the glareshield-mounted Standby Magnetic Compass (`magnetic_compass` live slot),
 /// deviation card plate, brass compensating screws, and `/Wp3d/FlightDeck/InstrumentPanel/Compass/CoverGlass`.
 pub(super) fn magnetic_compass_prims() -> Vec<Wp3dMeshPrim> {
-    let origin = station_to_m(200.0, 0.0, 183.7);
+    let origin = station_to_m(199.5, -0.5, 182.3);
     let frame = DMat4::from_translation(DVec3::new(
         f64::from(origin.x),
         f64::from(origin.y),

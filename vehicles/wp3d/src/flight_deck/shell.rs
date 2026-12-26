@@ -1,13 +1,12 @@
 //! Flight-deck structural shell (`FS 166..295`): raised non-skid floor with toe boards and
-//! flight engineer footrests, seat tracks, padded sidewalls, quilted vinyl headliner cut out
-//! round the port escape window, canted forward pressure bulkhead, and the `FS 295` bulkhead
+//! flight engineer footrests, seat tracks, padded sidewalls, canted forward pressure bulkhead, and the `FS 295` bulkhead
 //! with its open doorway and step down into the mission cabin.
 
 use glam::{Vec2, Vec3};
 
 use super::{
-    CONSOLE_SLATE, CURTAIN_GREY, DECK_GREY, DECK_WORN, HEADLINER_VINYL, LAMP_AMBER, MACHINED_ALU,
-    SIDEWALL_PAD, interior,
+    COAMING_VINYL, CONSOLE_SLATE, CURTAIN_GREY, DECK_GREY, DECK_WORN, LAMP_AMBER, MACHINED_ALU,
+    SIDEWALL_PAD, interior, treadplate,
 };
 use crate::cabin_contract::{
     CABIN_FLOOR_WL_IN, COCKPIT_AFT_BULKHEAD_FS_IN, FLIGHT_DECK_FLOOR_WL_IN,
@@ -18,16 +17,14 @@ use crate::fuselage::{
     flight_deck_lining, fuselage_theta_for_wl, sculpted_fuselage_normal, sculpted_fuselage_point,
     windshield_pillar_ends,
 };
-use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim};
-use crate::stations::{CABIN_QUILT_CREAM, PORT_CABIN_WINDOWS, interpolate_fuselage};
-use crate::upholstery::{Opening, QuiltSpan, quilt};
+use crate::mesh::{Inside, MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, mat};
+use crate::stations::{CABIN_QUILT_CREAM, PEDESTAL_GREY, interpolate_fuselage};
+use crate::upholstery::{QuiltSpan, quilt};
 
 /// Skin + structural frame radial inset from outer mould line to flight-deck lining, inches.
 const LINING_INSET_IN: f32 = 3.2;
 /// Depth of the painted lining round the windows, which the pads and headliner stand clear of.
 const SURROUND_INSET_M: f32 = 0.030;
-/// Nominal radius used to measure round the headliner arch in inches.
-const LINING_RADIUS_IN: f32 = 64.0;
 
 /// Inner fuselage half-width (inches) at station `fs_in` and waterline `wl_in`.
 pub(super) fn inner_half_bl(fs_in: f32, wl_in: f32) -> f32 {
@@ -61,40 +58,45 @@ pub(super) fn lining(fs: f32, theta: f32) -> (Vec3, Vec3) {
     )
 }
 
-/// Builds the structural flight-deck floor, tracks, sidewalls, headliner, and bulkheads.
+/// Builds the structural flight-deck floor, tracks, sidewalls, posts, and bulkheads.
 pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut floor = MeshBuilder::new();
     let mut tracks = MeshBuilder::new();
     let mut bulkhead = MeshBuilder::new();
     let mut pads = MeshBuilder::new();
-    let mut liner = MeshBuilder::new();
     let mut posts = MeshBuilder::new();
-    let mut trim = MeshBuilder::new();
+    let mut post_core = MeshBuilder::new();
+    let mut post_strips = MeshBuilder::new();
+    let mut sealant = MeshBuilder::new();
     let mut ledge = MeshBuilder::new();
+    let mut nosing = MeshBuilder::new();
     let mut partition = MeshBuilder::new();
     let mut curtain = MeshBuilder::new();
     let mut sign_amber = MeshBuilder::new();
 
     build_floor_deck(&mut floor, &mut tracks);
     build_sidewall_pads(&mut pads);
-    build_sill_ledge(&mut ledge, &mut trim);
-    build_headliner(&mut liner, &mut trim);
+    build_sill_ledge(&mut ledge, &mut nosing);
     build_window_posts(&mut posts);
+    dress_window_posts(&mut post_core, &mut post_strips, &mut sealant);
     build_fwd_bulkhead(&mut bulkhead);
     build_aft_bulkhead_doorway(&mut partition, &mut tracks, &mut curtain, &mut sign_amber);
 
     [
         ("Shell/Floor", DECK_WORN, floor),
+        ("Shell/Treadplate", DECK_WORN, treadplate::build()),
         ("Shell/ForwardBulkhead", CONSOLE_SLATE, bulkhead),
         ("Shell/LowerSidewalls", SIDEWALL_PAD, pads),
-        ("Shell/Headliner", HEADLINER_VINYL, liner),
         ("Shell/WindshieldPosts", DECK_GREY, posts),
+        ("Shell/WindshieldPostCores", COAMING_VINYL, post_core),
+        ("Shell/WindshieldPostStrips", PEDESTAL_GREY, post_strips),
+        ("Shell/WindshieldSealant", SEALANT_GREEN, sealant),
         (
             "Shell/WindowSurrounds",
             CONSOLE_SLATE,
             flight_deck_lining(SURROUND_INSET_M),
         ),
-        ("Shell/WindowTrim", CONSOLE_SLATE, trim),
+        ("Shell/SillNosing", CONSOLE_SLATE, nosing),
         ("Shell/SillLedge", DECK_GREY, ledge),
         ("Shell/AftBulkhead", CABIN_QUILT_CREAM, partition),
         ("Shell/TracksAndFootrests", MACHINED_ALU, tracks),
@@ -230,99 +232,13 @@ fn build_sill_ledge(ledge: &mut MeshBuilder, nosing: &mut MeshBuilder) {
     }
 }
 
-/// How far the loose vinyl arch behind the overhead panel hangs below the frames, inches.
-fn arch_sag_in(fs: f32, arch_in: f32) -> f32 {
-    let along = ((258.0 - fs) / 26.0).clamp(0.0, 1.0);
-    let across = 1.0 - (arch_in / 62.0).powi(2).min(1.0);
-    let tuft = 0.8 * (arch_in * 0.21).cos() * (1.0 - along);
-    (5.6 * along * along + 1.6 * (along * std::f32::consts::PI).sin() + tuft) * across
-}
-
-/// Grey vinyl headliner arching from the overhead panel to the aft bulkhead, with the port
-/// escape window left clear (`cockpit_03`).
-fn build_headliner(liner: &mut MeshBuilder, trim: &mut MeshBuilder) {
-    let openings: Vec<Opening> = PORT_CABIN_WINDOWS
-        .iter()
-        .filter(|w| w.fs_in < COCKPIT_AFT_BULKHEAD_FS_IN)
-        .map(|w| Opening {
-            centre: Vec2::new(
-                w.fs_in,
-                LINING_RADIUS_IN * fuselage_theta_for_wl(w.fs_in, w.wl_in, -1.0),
-            ),
-            half: Vec2::new(0.5 * w.width_in + 0.6, 0.5 * w.height_in + 0.8),
-            oval: true,
-        })
-        .collect();
-    let edge = arch_edge_in();
-    let mut hang = |from: Vec2, to: Vec2, holes: &[Opening]| {
-        let span = QuiltSpan {
-            from,
-            to,
-            step: 1.2,
-            pitch_m: 0.34,
-            relief: 1.0,
-        };
-        quilt(liner, span, holes, headliner);
-    };
-    // Between the eyebrow windows, then the full arch aft of the side windows.
-    hang(Vec2::new(232.0, -27.5), Vec2::new(241.5, 27.5), &[]);
-    hang(Vec2::new(241.5, -edge), Vec2::new(295.0, edge), &openings);
-    for hole in openings {
-        let rim: Vec<Vec3> = (0..=40_u32)
-            .map(|i| {
-                let (s, c) = (std::f32::consts::TAU * i as f32 / 40.0).sin_cos();
-                let (p, n) = headliner(hole.centre + Vec2::new(c, s) * hole.half);
-                p + n * 0.004
-            })
-            .collect();
-        trim.conduit(&rim, 0.011, 10);
-    }
-    for side in [-1.0_f32, 1.0] {
-        trim.conduit(&arch_moulding(side), 0.013, 10);
-    }
-}
-
-/// Lower edge of the headliner round the arch, inches: it hides behind the sidewall pads.
-fn arch_edge_in() -> f32 {
-    LINING_RADIUS_IN * fuselage_theta_for_wl(262.0, SIDE_WINDOW_SILL_WL_IN - 5.0, 1.0)
-}
-
-/// Surface of the headliner at `(fs, inches round the arch)`: point and inward normal.
-fn headliner(p: Vec2) -> (Vec3, Vec3) {
-    let (at, inward) = lining(p.x, p.y / LINING_RADIUS_IN);
-    (at + inward * (arch_sag_in(p.x, p.y) * INCH_M), inward)
-}
-
-/// Edge moulding of the headliner down the aft post of one side window, proud of its face.
-fn arch_moulding(side: f32) -> Vec<Vec3> {
-    let ends = windshield_pillar_ends();
-    let post = if side < 0.0 {
-        ends.first()
-    } else {
-        ends.last()
-    };
-    let face = post.map(|&(sill, header)| {
-        let mid = (sill + header) * 0.5;
-        let depth = post_inward(mid) * (POST_DEPTH_M + POST_HALF_THICK_M);
-        // The post leans in with the hull, and so does its face.
-        let along = (header - sill).normalize_or(Vec3::Z);
-        let n = depth.reject_from_normalized(along).normalize_or(Vec3::X);
-        (mid + depth, n)
-    });
-    (0..=24_u32)
-        .map(|i| {
-            let v = 27.5 + (arch_edge_in() - 27.5) * i as f32 / 24.0;
-            let (p, n) = headliner(Vec2::new(241.5, side * v));
-            let p = p + n * 0.006;
-            face.map_or(p, |(at, n)| p + n * (0.004 - (p - at).dot(n)).max(0.0))
-        })
-        .collect()
-}
-
 /// Depth of the windshield's inner posts behind the glass line, metres.
-const POST_DEPTH_M: f32 = 0.077;
+pub(super) const POST_DEPTH_M: f32 = 0.077;
 /// Half the thickness of those posts, metres.
-const POST_HALF_THICK_M: f32 = 0.010;
+pub(super) const POST_HALF_THICK_M: f32 = 0.010;
+
+/// Yellow-green sealant bead round the panes.
+const SEALANT_GREEN: Wp3dMaterial = mat([0.30, 0.31, 0.10], 0.0, 0.60);
 
 /// Direction from a windshield post towards the crew.
 pub(super) fn post_inward(p: Vec3) -> Vec3 {
@@ -353,6 +269,34 @@ fn build_window_posts(posts: &mut MeshBuilder) {
             let (na, nb) = (post_inward(a), post_inward(b));
             posts.tube(a + na * 0.070, b + nb * 0.070, r, r, 10);
         }
+    }
+}
+
+/// Dark channel down the middle of each post between two pale strips held by bolts, and the
+/// bead of sealant along the panes' lower edge (`cockpit_01`, `cockpit_02`).
+fn dress_window_posts(core: &mut MeshBuilder, strips: &mut MeshBuilder, sealant: &mut MeshBuilder) {
+    let ends = windshield_pillar_ends();
+    for (sill, header) in ends {
+        let mid = (sill + header) * 0.5;
+        let n = post_inward(mid);
+        let along = (header - sill) * 0.5;
+        let wide = along.cross(n).normalize_or(Vec3::X);
+        // The casting's own `w` is `n`, so its face lies this far along it.
+        let face = mid + n * (POST_DEPTH_M + POST_HALF_THICK_M);
+        core.casting(face, wide * 0.011, along * 0.985, n * 0.0022, 0.002);
+        for side in [-1.0_f32, 1.0] {
+            let edge = face + wide * (side * 0.046);
+            strips.casting(edge, wide * 0.0050, along * 0.985, n * 0.0045, 0.002);
+            for k in 0..5_u8 {
+                let at = edge + along * (-0.84 + 0.42 * f32::from(k));
+                strips.screw(at + n * 0.0045, n, 0.0042, 0.7 * f32::from(k));
+            }
+        }
+    }
+    for pair in ends.windows(2) {
+        let &[(a, _), (b, _)] = pair else { continue };
+        let lift = |p: Vec3| p + post_inward(p) * 0.055 + Vec3::Z * 0.012;
+        sealant.tube(lift(a), lift(b), 0.0045, 0.0045, 6);
     }
 }
 

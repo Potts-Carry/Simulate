@@ -1,14 +1,14 @@
 //! Flight-deck side consoles (nosewheel steering wheel, oxygen regulators, communication
-//! boxes, map lights, and headsets) and the padded band over the windshield.
+//! boxes, and map lights) and the padded band over the windshield.
 
 use glam::Vec3;
 
-use super::shell::{lining, post_inward};
-use super::{CADMIUM, COAMING_VINYL, CONSOLE_SLATE, LAMP_WARM, interior, overhead};
+use super::shell::post_inward;
+use super::{CADMIUM, COAMING_VINYL, CONSOLE_SLATE, DECK_GREY, LAMP_WARM, interior, overhead};
 use crate::cabin_contract::FLIGHT_DECK_FLOOR_WL_IN;
 use crate::drawing::station_to_m;
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
-use crate::fuselage::{fuselage_theta_for_wl, windshield_pillar_ends};
+use crate::fuselage::windshield_pillar_ends;
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim};
 
 /// Inboard face of the side consoles, inches from the centreline.
@@ -29,6 +29,7 @@ fn side_consoles() -> Vec<Wp3dMeshPrim> {
     let mut dark = MeshBuilder::new();
     let mut warm = MeshBuilder::new();
     let mut kit = PanelKit::default();
+    let mut covers = PanelKit::default();
     for side in [-1.0_f32, 1.0] {
         let (a, b) = (side * CONSOLE_FACE_BL_IN, side * 51.0);
         body.cuboid(
@@ -49,24 +50,26 @@ fn side_consoles() -> Vec<Wp3dMeshPrim> {
             Vec3::NEG_Y * side,
             Vec3::Z,
         );
-        kit.bank(inboard, [-13.0 * side, 0.0], [13.0, 9.0], Bank::Breakers);
-        kit.bank(inboard, [0.0, 0.0], [12.0, 9.0], Bank::Meters);
-        kit.bank(inboard, [13.0 * side, 0.0], [13.0, 9.0], Bank::Breakers);
-        add_lamp_and_headset(side, &mut metal, &mut dark, &mut warm);
+        // No photograph shows the inboard sides: plain access covers, screwed on.
+        for (x, w) in [(-13.0_f32, 13.0_f32), (0.0, 12.0), (13.0, 13.0)] {
+            covers.plate(inboard, [x * side, 0.0], [w, 9.0]);
+        }
+        add_map_lamp(side, &mut metal, &mut dark, &mut warm);
     }
     build_nosewheel_tiller(&mut dark, &mut metal);
     let mut out = vec![
         interior("SideConsoles/Body", CONSOLE_SLATE, body),
         interior("SideConsoles/Hardware", CADMIUM, metal),
-        interior("SideConsoles/TillerAndHeadsets", COAMING_VINYL, dark),
+        interior("SideConsoles/TillerAndLamps", COAMING_VINYL, dark),
         interior("SideConsoles/MapLamps", LAMP_WARM, warm),
     ];
     out.extend(kit.into_prims("/Wp3d/FlightDeck/SideConsoles/", FACEPLATE_BLACK));
+    out.extend(covers.into_prims("/Wp3d/FlightDeck/SideConsoles/Access", DECK_GREY));
     out
 }
 
-/// Gooseneck map light on the sidewall and a headset hung on the lining behind the side window.
-fn add_lamp_and_headset(
+/// Gooseneck map light on the sidewall.
+fn add_map_lamp(
     side: f32,
     metal: &mut MeshBuilder,
     dark: &mut MeshBuilder,
@@ -84,25 +87,6 @@ fn add_lamp_and_headset(
     let aim = Vec3::new(inward * 0.5, -0.2, -0.8).normalize_or(Vec3::NEG_Z);
     dark.tube(head - aim * 0.012, head + aim * 0.026, 0.012, 0.017, 16);
     warm.ellipsoid(head + aim * 0.025, Vec3::splat(0.011), 10, 6);
-
-    let (hook, _) = lining(269.0, fuselage_theta_for_wl(269.0, 187.0, side));
-    metal.tube(hook, hook + Vec3::X * inward * 0.070, 0.004, 0.004, 8);
-    let hang = hook + Vec3::X * inward * 0.062;
-    let band: Vec<Vec3> = (0..=14_u32)
-        .map(|i| {
-            let a = std::f32::consts::PI * i as f32 / 14.0;
-            hang + Vec3::new(0.0, 0.078 * a.cos(), -0.086 + 0.080 * a.sin())
-        })
-        .collect();
-    dark.conduit(&band, 0.0065, 8);
-    for ear in [-0.078_f32, 0.078] {
-        dark.ellipsoid(
-            hang + Vec3::new(0.0, ear, -0.118),
-            Vec3::new(0.030, 0.021, 0.040),
-            16,
-            10,
-        );
-    }
 }
 
 fn build_nosewheel_tiller(dark: &mut MeshBuilder, metal: &mut MeshBuilder) {

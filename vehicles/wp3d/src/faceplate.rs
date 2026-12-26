@@ -215,6 +215,20 @@ impl PanelKit {
         }
     }
 
+    /// Printed line from `a` to `b`, inches.
+    pub(crate) fn rule(&mut self, f: Face, a: [f32; 2], b: [f32; 2]) {
+        let (n, a, b) = (f.normal(), f.on_plate(a), f.on_plate(b));
+        let along = (b - a).normalize_or_zero() * 0.0005;
+        let side = n.cross(along);
+        let ends = [
+            a - along - side,
+            b + along - side,
+            b + along + side,
+            a - along + side,
+        ];
+        self.ink.polygon(&ends.map(|p| p + n * 0.0002), n);
+    }
+
     /// Bat toggle with its legend.
     pub(crate) fn toggle(&mut self, f: Face, [x, y]: [f32; 2]) {
         let lean = if pick([x, y], 1, 1, 3) == 0 {

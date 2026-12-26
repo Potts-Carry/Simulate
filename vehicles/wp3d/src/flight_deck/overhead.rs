@@ -1,16 +1,13 @@
 //! WP-3D overhead switch panels (`FS 204..229`) read from `cockpit_01`, `cockpit_02`, and
 //! `cockpit_03`: the exterior-light bar over the centre windshield, a broad centre panel dense
 //! with electrical, start, and anti-ice switches, two short wings falling outboard, the
-//! engine oil gauges to starboard, and the lamp box and ditching hatch behind. The plates are
-//! pale grey with black lettering; only the light bar is black.
-//!
-//! Widths scale from the light bar, which spans the same `31.5 in` in all three photographs.
+//! engine oil gauges to starboard, and the lamp box and ditching hatch behind.
 
 use glam::Vec3;
 
 use super::{
     BRUSHED_STEEL, CONSOLE_SLATE, DECK_GREY, HAZARD_YELLOW, LAMP_RED, LAMP_WARM, MACHINED_ALU,
-    OVERHEAD_BLUE_GREY, SWITCH_COVER, interior, overhead_gauges, wp3d_flood_lamp_m,
+    OVERHEAD_BLUE_GREY, interior, overhead_centre, overhead_gauges, wp3d_flood_lamp_m,
 };
 use crate::drawing::{INCH_M, station_to_m};
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit, outline_block};
@@ -34,6 +31,10 @@ const FRONT_Y_IN: f32 = -11.6;
 /// Rays through that corner in `cockpit_01` and `cockpit_02` agree on one fall (19 to 23 degrees)
 /// only if it lies 6 to 8 inches back, which also keeps the panel behind the windshield header.
 const WING_SWEEP_IN: f32 = 6.5;
+
+/// Half-width of the exterior light bar, inches. Its corners in `cockpit_01`, cast onto its
+/// plane from the camera solved on the engine dials, lie 14.7 to port and 13.9 to starboard.
+const BAR_HALF_BL_IN: f32 = 14.3;
 
 /// Panel waterline at station `fs` on the centreline, inches.
 pub(super) fn overhead_wl(fs: f32) -> f32 {
@@ -99,12 +100,10 @@ fn wing_outline(side: f32, inset: f32, aft: f32) -> [[f32; 2]; 4] {
 /// Builds all overhead panel, light bar, gauge block, flood lamp, and ditching-hatch prims.
 pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut kit = PanelKit::default();
-    let mut covers = MeshBuilder::new();
-    add_centre_banks(&mut kit, &mut covers);
     add_wing_banks(&mut kit);
     let mut out = forward_light_bar();
     out.push(interior("Overhead/ConsoleTray", DECK_GREY, tray()));
-    out.push(interior("Overhead/SwitchCovers", SWITCH_COVER, covers));
+    out.extend(overhead_centre::prims(centre_face()));
     out.extend(overhead_gauges::prims(wing_face(-1.0), wing_face(1.0)));
     out.extend(kit.into_prims("/Wp3d/FlightDeck/Overhead/", OVERHEAD_BLUE_GREY));
     out.extend(lamps_and_ditching_hatch());
@@ -142,77 +141,6 @@ fn tray() -> MeshBuilder {
     mesh
 }
 
-/// Switch banks of the centre panel: five columns, front row first.
-const CENTRE_BANKS: [[Bank; 5]; 3] = [
-    [
-        Bank::Meters,
-        Bank::Switches,
-        Bank::Selectors,
-        Bank::Switches,
-        Bank::Meters,
-    ],
-    [
-        Bank::Switches,
-        Bank::Selectors,
-        Bank::Switches,
-        Bank::Switches,
-        Bank::Selectors,
-    ],
-    [
-        Bank::Selectors,
-        Bank::Switches,
-        Bank::Selectors,
-        Bank::Switches,
-        Bank::Switches,
-    ],
-];
-
-fn add_centre_banks(kit: &mut PanelKit, covers: &mut MeshBuilder) {
-    let f = centre_face();
-    let columns = [
-        (-21.2_f32, 10.2_f32),
-        (-10.9, 10.0),
-        (0.0, 11.4),
-        (10.9, 10.0),
-        (21.2, 10.2),
-    ];
-    for (banks, (y, h)) in
-        CENTRE_BANKS
-            .into_iter()
-            .zip([(-9.0_f32, 5.2_f32), (-3.0, 6.4), (3.7, 6.6)])
-    {
-        for (kind, (x, w)) in banks.into_iter().zip(columns) {
-            kit.bank(f, [x, y], [w, h], kind);
-        }
-    }
-    // Rows of switches along the aft edge, a few guarded (`cockpit_03`).
-    let n = f.normal();
-    for (i, (x, w)) in columns.into_iter().enumerate() {
-        kit.plate(f, [x, 9.4], [w, 4.4]);
-        for k in 0..4_u32 {
-            let at = [x + (k as f32 - 1.5) * 2.3, 9.9];
-            match (i, k) {
-                (0 | 1, _) => continue,
-                (3, 1 | 2) => kit.guard(f, at),
-                (2, _) => kit.knob(f, at, 0.30),
-                _ => kit.toggle(f, at),
-            }
-            kit.legend(f, [at[0], 8.0], 1.3);
-        }
-    }
-    // Four large clear covers over the port columns.
-    for x in [-23.4_f32, -18.8, -13.5, -8.9] {
-        covers.casting(
-            f.on_plate([x, 9.7]) + n * 0.012,
-            Vec3::X * 0.041,
-            f.up_axis() * 0.036,
-            n * 0.012,
-            0.005,
-        );
-        kit.legend(f, [x, 7.75], 2.6);
-    }
-}
-
 fn add_wing_banks(kit: &mut PanelKit) {
     let port = wing_face(-1.0);
     kit.plate_outline(port, &wing_outline(-1.0, 0.15, 3.1));
@@ -231,13 +159,13 @@ fn forward_light_bar() -> Vec<Wp3dMeshPrim> {
     let n = f.normal();
     housing.slab(
         f.at([0.0, 0.0]) - n * 0.022,
-        Vec3::X * (15.8 * INCH_M),
+        Vec3::X * (BAR_HALF_BL_IN * INCH_M),
         Vec3::Z * (1.55 * INCH_M),
         n * 0.0215,
     );
-    kit.plate(f, [0.0, 0.0], [31.4, 3.0]);
+    kit.plate(f, [0.0, 0.0], [2.0 * BAR_HALF_BL_IN - 0.2, 3.0]);
     for i in 0..15_u32 {
-        let x = -13.6 + 1.94 * i as f32;
+        let x = -12.25 + 1.75 * i as f32;
         match i {
             7 => {}
             0 | 1 | 13 | 14 => kit.knob(f, [x, -0.25], 0.40),
@@ -268,6 +196,21 @@ fn lamps_and_ditching_hatch() -> Vec<Wp3dMeshPrim> {
     let mut hatch = MeshBuilder::new();
     let mut handle = MeshBuilder::new();
     let mut lamp_box = MeshBuilder::new();
+    let (mut gussets, mut holes) = (MeshBuilder::new(), MeshBuilder::new());
+    for (fs, bl) in [
+        (261.0_f32, -17.5_f32),
+        (261.0, 17.5),
+        (287.0, -17.5),
+        (287.0, 17.5),
+    ] {
+        let corner = station_to_m(fs, bl, 207.6);
+        let along = Vec3::X * (bl.signum() * -0.10);
+        overhead_centre::hatch_gussets(
+            &mut gussets,
+            &mut holes,
+            [corner, along, Vec3::NEG_Z * 0.09],
+        );
+    }
     lamp_box.casting(
         station_to_m(231.6, 0.0, 201.4),
         Vec3::X * (20.0 * INCH_M),
@@ -311,5 +254,7 @@ fn lamps_and_ditching_hatch() -> Vec<Wp3dMeshPrim> {
         interior("Overhead/DitchingHatchFrame", HAZARD_YELLOW, surround),
         interior("Overhead/DitchingHatchPanel", DECK_GREY, hatch),
         interior("Overhead/DitchingHatchHandle", MACHINED_ALU, handle),
+        interior("Overhead/HatchGussets", DECK_GREY, gussets),
+        interior("Overhead/HatchGussetHoles", CONSOLE_SLATE, holes),
     ]
 }

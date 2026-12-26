@@ -1,12 +1,12 @@
 //! Punched matte-charcoal WP-3D main & center instrument panel board (`FS 206`, 8° rake):
 //! - Both pilots' flight instruments: two square displays each, with columns of round dials
 //! - Center 4×4 Allison `T56-A-14` engine matrix (16 live Indicate slots + 4 red/amber flag pods)
-//! - Dual live wing fuel quantity gauges (`fuel_qty_left`, `fuel_qty_right`)
-//! - Weather radar screen, master caution annunciator, and landing gear indicator
+//! - Boxed displays and control heads left of the engines (`centre_displays`), master caution annunciator, and landing gear indicator
 //! - Articulated wheel-shaped Landing Gear Handle (`gear_lever`)
 
 use glam::{DMat4, DVec3, Quat, Vec3};
 
+use super::centre_displays;
 use super::panel_bezels::{
     BEZEL_PROUD_M, DialSpec, FRONT_Y_M, PANEL_KNOB_METAL, PANEL_SCREW_METAL, PANEL_SUBFRAME_GREY,
     STOCK_M, add_cover_glass, add_instrument_knobs, add_stepped_bezel, dial_face,
@@ -14,12 +14,11 @@ use super::panel_bezels::{
 };
 use super::panel_displays::{self, WINDOW_HALF_M};
 use super::panel_layout::{
-    ENGINE_COLUMN_BL_IN, RADAR_BL_WL_IN, RADAR_HALF_IN, TORQUE_WL_IN, board_contour, board_dials,
-    board_xz, electronic_displays, fixed_display_slots,
+    ENGINE_COLUMN_BL_IN, TORQUE_WL_IN, board_contour, board_dials, board_xz, electronic_displays,
+    fixed_display_slots,
 };
 use super::{BEZEL_BLACK, BOARD_CHARCOAL, COAMING_VINYL, COVER_GLASS, control, turn};
 use crate::cabin_contract::wp3d_cockpit_contract;
-use crate::drawing::INCH_M;
 use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, mat, part, plate};
 
 /// Panel-local rigid frame to aircraft (`+X` right, `+Z` up tilted face, `-Y` toward crew).
@@ -49,7 +48,8 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut prims = vec![panel_part("Board", BOARD_CHARCOAL, frame, board)];
     prims.extend(build_dials_and_displays(frame, &dials, &displays));
     prims.extend(panel_displays::prims(frame, &screens));
-    prims.extend(build_engine_flags_and_radar_hood(frame));
+    prims.extend(centre_displays::prims(frame));
+    prims.extend(build_engine_flags_and_numbers(frame));
     prims.extend(build_landing_gear_handle(frame));
     prims.extend(magnetic_compass_prims());
     prims
@@ -82,7 +82,7 @@ struct DialMeshes {
 fn build_dials_and_displays(
     frame: DMat4,
     dials: &[DialSpec],
-    displays: &[(&'static str, [f32; 2], [f32; 2]); 3],
+    displays: &[(&'static str, [f32; 2], [f32; 2]); 2],
 ) -> Vec<Wp3dMeshPrim> {
     let mut m = DialMeshes::default();
     let mut out = Vec::with_capacity(42);
@@ -134,8 +134,8 @@ const FLAG_RED_UNLIT: Wp3dMaterial = mat([0.150, 0.018, 0.018], 0.0, 0.30);
 const NUMBER_YELLOW: Wp3dMaterial = mat([0.56, 0.54, 0.24], 0.0, 0.70);
 
 /// Builds the subpanel plates, the four engine warning flag pods above the engine columns
-/// (`cockpit_04`), and the radar visor and knobs.
-fn build_engine_flags_and_radar_hood(frame: DMat4) -> Vec<Wp3dMeshPrim> {
+/// (`cockpit_04`).
+fn build_engine_flags_and_numbers(frame: DMat4) -> Vec<Wp3dMeshPrim> {
     let mut subpanel = MeshBuilder::new();
     let mut studs = MeshBuilder::new();
     let mut housings = MeshBuilder::new();
@@ -145,24 +145,20 @@ fn build_engine_flags_and_radar_hood(frame: DMat4) -> Vec<Wp3dMeshPrim> {
     add_subpanel_edges(&mut subpanel, &mut studs);
     add_engine_numbers(&mut tabs);
     add_engine_stack_flags(&mut housings, &mut red);
-    add_radar_visor(&mut housings);
 
     vec![
         panel_part("SubpanelEdges", PANEL_SUBFRAME_GREY, frame, subpanel),
         panel_part("SubpanelStuds", PANEL_SCREW_METAL, frame, studs),
-        panel_part("RadarAndFlagHousings", BEZEL_BLACK, frame, housings),
+        panel_part("EngineFlagHousings", BEZEL_BLACK, frame, housings),
         panel_part("EngineFlagsRed", FLAG_RED_UNLIT, frame, red),
         panel_part("EngineNumbers", NUMBER_YELLOW, frame, tabs),
     ]
 }
 
-/// Raised worn edges and mounting studs of the radar and engine subpanels. The pilots'
+/// Raised worn edges and mounting studs of the engine subpanel. The pilots'
 /// instruments are let into the board itself (`cockpit_06`).
 fn add_subpanel_edges(edges: &mut MeshBuilder, studs: &mut MeshBuilder) {
-    for (bl0, bl1, wl0, wl1) in [
-        (-15.6_f32, -4.0_f32, 162.0_f32, 175.3_f32),
-        (-3.8, 13.45, 162.0, 175.3),
-    ] {
+    for (bl0, bl1, wl0, wl1) in [(-3.8_f32, 13.45_f32, 162.0_f32, 175.3_f32)] {
         let ([x0, z0], [x1, z1]) = (board_xz(bl0, wl0), board_xz(bl1, wl1));
         let (w, lift) = (0.0012_f32, 0.0012_f32);
         for (a, b) in [
@@ -265,37 +261,6 @@ fn add_engine_stack_flags(housings: &mut MeshBuilder, red: &mut MeshBuilder) {
             strip.cuboid(
                 Vec3::new(bx - 0.0042, FRONT_Y_M - 0.0072, z - 0.0105),
                 Vec3::new(bx + 0.0042, FRONT_Y_M - 0.005, z + 0.0105),
-            );
-        }
-    }
-}
-
-fn add_radar_visor(housings: &mut MeshBuilder) {
-    let [radar_bl, radar_wl] = RADAR_BL_WL_IN;
-    let [rx, rz] = board_xz(radar_bl, radar_wl);
-    let half = RADAR_HALF_IN * INCH_M;
-    housings.cuboid(
-        Vec3::new(rx - half - 0.008, FRONT_Y_M - 0.024, rz + half + 0.004),
-        Vec3::new(rx + half + 0.008, FRONT_Y_M, rz + half + 0.008),
-    );
-    for side in [-1.0_f32, 1.0] {
-        let x = rx + side * (half + 0.006);
-        housings.cuboid(
-            Vec3::new(x - 0.002, FRONT_Y_M - 0.016, rz - half),
-            Vec3::new(x + 0.002, FRONT_Y_M, rz + half + 0.008),
-        );
-        for (row, r) in [
-            (0.75_f32, 0.0085_f32),
-            (0.35, 0.0065),
-            (-0.05, 0.0065),
-            (-0.45, 0.0085),
-        ] {
-            housings.fluted(
-                Vec3::new(rx + side * (half + 0.021), FRONT_Y_M, rz + row * half),
-                Vec3::NEG_Y,
-                r,
-                0.012,
-                10,
             );
         }
     }

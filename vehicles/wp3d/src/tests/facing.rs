@@ -12,7 +12,7 @@ use crate::wp3d_mesh_prims;
 const FOLDED: [&str; 7] = [
     "Fuselage/UpperWhite",
     "Shell/WindowSurrounds",
-    "Shell/Headliner",
+    "Shell/HeadlinerUpholstery",
     "Shell/LowerSidewalls",
     "Liner/WallPanels",
     "Liner/Dado",

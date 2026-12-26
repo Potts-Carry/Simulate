@@ -8,8 +8,8 @@ use glam::Vec3;
 
 use super::pedestal::{AFT_FACE_FS_IN, shelf_wl};
 use super::{
-    BRUSHED_STEEL, CONSOLE_SLATE, DECK_GREY, FLAP_BLUE, GRIP_TAN, HAZARD_YELLOW, MACHINED_ALU,
-    POINTER_WHITE, TRIM_WHEEL_CREAM, control, interior, turn,
+    BRUSHED_STEEL, CONSOLE_SLATE, DECK_GREY, GRIP_TAN, HAZARD_YELLOW, MACHINED_ALU, POINTER_WHITE,
+    TRIM_WHEEL_CREAM, control, interior, turn,
 };
 use crate::drawing::{INCH_M, station_to_m};
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, fair_curve};
@@ -17,7 +17,7 @@ use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim, fair_curve};
 /// Power lever pivot station and waterline, inches.
 const QUADRANT_FS_WL_IN: (f32, f32) = (214.5, 149.2);
 /// Unsigned buttlines of one flank's four power levers, inboard to outboard.
-const LEVER_BL_IN: [f32; 4] = [10.0, 11.2, 12.4, 13.6];
+const LEVER_BL_IN: [f32; 4] = [10.4, 11.65, 12.9, 14.15];
 /// Crest radius of the ribs between the lever slots, inches.
 const RIB_RADIUS_IN: f32 = 9.5;
 /// Lean of the authored power levers toward the crew, radians.
@@ -45,7 +45,7 @@ fn quadrant_ribs() -> Wp3dMeshPrim {
     let mut ribs = MeshBuilder::new();
     for side in [-1.0_f32, 1.0] {
         for k in 0..5_u32 {
-            let bl = side * (9.45 + 1.18 * k as f32);
+            let bl = side * (9.8 + 1.24 * k as f32);
             let rows: Vec<Vec<Vec3>> = (0..=20_u32)
                 .map(|i| {
                     let a = -0.78 + 1.46 * i as f32 / 20.0;
@@ -134,7 +134,7 @@ fn add_power_lever(
         .collect();
     shanks.loft(&rows, true, Inside::Axis);
     let head = on_quadrant(bl, 14.5, LEVER_LEAN);
-    let half = Vec3::X * (0.59 * INCH_M);
+    let half = Vec3::X * (0.61 * INCH_M);
     grips.revolve(
         head - half,
         Vec3::X,
@@ -221,7 +221,7 @@ fn flap_lever() -> Vec<Wp3dMeshPrim> {
         ),
         control(
             "/Wp3d/FlightDeck/Controls/FlapLeverHandle",
-            FLAP_BLUE,
+            GRIP_TAN,
             handle,
             &joint,
         ),
@@ -237,7 +237,7 @@ fn trims() -> Vec<Wp3dMeshPrim> {
     let mut stripes = MeshBuilder::new();
     let radius = 7.0 * INCH_M;
     for side in [-1.0_f32, 1.0] {
-        let base = station_to_m(214.5, side * 14.7, 152.2);
+        let base = station_to_m(214.5, side * 15.45, 152.2);
         wheels.fluted(base, Vec3::X * side, radius, 0.024, 40);
         for k in 0..12_u32 {
             let (s, c) = (TAU * k as f32 / 12.0).sin_cos();

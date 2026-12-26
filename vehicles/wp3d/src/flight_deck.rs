@@ -4,11 +4,15 @@
 //! overhead systems and engine oil gauges, dual Lockheed W-yokes and rudder
 //! pedals, three crew seats with Captain pilot figure, and engraved placards.
 
+mod centre_displays;
 mod controls;
 mod fittings;
 mod glareshield;
+mod headliner;
 mod levers;
+mod loose_gear;
 mod overhead;
+mod overhead_centre;
 mod overhead_gauges;
 mod panel;
 mod panel_bezels;
@@ -16,11 +20,13 @@ mod panel_displays;
 mod panel_layout;
 mod pedestal;
 mod placards;
+mod seat_covers;
 mod seat_rear;
 mod seats;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod treadplate;
 
 use glam::Vec3;
 
@@ -75,7 +81,9 @@ pub const fn wp3d_flood_lamp_m() -> [f32; 3] {
 pub(crate) fn flight_deck_prims() -> Vec<Wp3dMeshPrim> {
     let mut prims = Vec::with_capacity(140);
     prims.extend(shell::prims());
+    prims.extend(headliner::prims());
     prims.extend(fittings::prims());
+    prims.extend(loose_gear::prims());
     prims.extend(glareshield::prims());
     prims.extend(glareshield::outboard_subpanels());
     prims.extend(panel::prims());
@@ -118,14 +126,12 @@ pub(super) const TRIM_WHEEL_CREAM: Wp3dMaterial = mat([0.48, 0.45, 0.36], 0.0, 0
 /// Semi-gloss blue-grey paint of the overhead switch panels. Beside the seats and posts of
 /// `cockpit_01` and `cockpit_02` it is dark; in `cockpit_03` it shines with the sky ahead.
 pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.086, 0.097, 0.101], 0.03, 0.42);
-/// Yellowed clear plastic of the large switch covers (`cockpit_03`).
+/// Tan card on the overhead panel (`cockpit_03`).
 pub(super) const SWITCH_COVER: Wp3dMaterial = mat([0.46, 0.38, 0.24], 0.0, 0.30);
 /// Dark coated face of an electronic display.
 pub(super) const PLACARD_BLUE_GLASS: Wp3dMaterial = mat([0.010, 0.013, 0.018], 0.0, 0.16);
 /// Tan/beige phenolic power lever grips (verified on NOAA `N42RF` `cockpit_01`).
 pub(super) const GRIP_TAN: Wp3dMaterial = mat([0.56, 0.46, 0.33], 0.04, 0.38);
-/// Sky-blue anodized `WING FLAPS` T-handle grip.
-pub(super) const FLAP_BLUE: Wp3dMaterial = mat([0.14, 0.36, 0.56], 0.30, 0.36);
 /// Hazard yellow for engine fire E-handles and emergency exit frames.
 pub(super) const HAZARD_YELLOW: Wp3dMaterial = mat([0.78, 0.58, 0.02], 0.05, 0.38);
 /// Crimson red for fire guard covers, switch caps, and warning bezels.

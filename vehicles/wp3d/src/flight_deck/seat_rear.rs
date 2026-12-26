@@ -7,13 +7,13 @@ use glam::Vec3;
 use super::seats::{SeatFrame, crew_headrest};
 use super::{
     BRUSHED_STEEL, COAMING_VINYL, DECK_GREY, HARNESS_SLATE, HAZARD_YELLOW, MACHINED_ALU,
-    POUCH_OLIVE, interior,
+    POUCH_OLIVE, interior, seat_covers,
 };
 use crate::mesh::{Inside, MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, fair_curve, mat};
 use crate::upholstery::pad;
 
 /// Orange primer of the seat shell where the upholstery leaves it bare.
-const SHELL_ORANGE: Wp3dMaterial = mat([0.40, 0.078, 0.030], 0.0, 0.56);
+pub(super) const SHELL_ORANGE: Wp3dMaterial = mat([0.40, 0.078, 0.030], 0.0, 0.56);
 /// Printed card on the kit pouch.
 const KIT_CARD: Wp3dMaterial = mat([0.56, 0.56, 0.53], 0.0, 0.74);
 /// Half the width of the 2 in webbing, metres.
@@ -38,6 +38,7 @@ pub(super) fn prims(seat: SeatFrame, floor_z: f32, tag: &str) -> Vec<Wp3dMeshPri
     for side in [-1.0_f32, 1.0] {
         hang_strap(&mut m, seat, side);
     }
+    seat_covers::draw_strap(&mut m.webbing, seat);
     hang_pouch(&mut m, seat);
     build_shell(&mut m, seat);
     if !seat.engineer {
@@ -67,12 +68,7 @@ fn hang_strap(m: &mut Rear, seat: SeatFrame, side: f32) {
     let at = |x: f32, up: f32, behind: f32| seat.behind(side * x, up, behind);
     // No two straps hang alike.
     let sway = 0.010 * (seat.srp.x * 9.0 + side * 1.9).sin();
-    // The engineer's low back leaves no room above the pouch, so the hook lies on its flap.
-    let [grip, hook] = if seat.engineer {
-        [[0.264, 0.106], [0.168, 0.152]]
-    } else {
-        [[top * 0.72, 0.066], [0.272, 0.094]]
-    };
+    let [grip, hook] = [[top * 0.72, 0.066], [0.272, 0.094]];
     let adjuster = at(0.084 + 0.3 * sway, grip[0], grip[1]);
     let end = at(0.112 + sway, hook[0], hook[1]);
     let down = [
@@ -91,7 +87,7 @@ fn hang_strap(m: &mut Rear, seat: SeatFrame, side: f32) {
         if !seat.engineer {
             let headrest = crew_headrest(seat);
             let x = side * 0.086 + half;
-            path.push(at(0.090, top - 0.05, -0.064) + Vec3::X * half);
+            path.push(at(0.090, top - 0.05, -0.082) + Vec3::X * half);
             path.extend(headrest.over(x / headrest.across.x));
         }
         path.extend(down.map(|p| p + Vec3::X * half));
@@ -221,15 +217,15 @@ fn hang_pouch(m: &mut Rear, seat: SeatFrame) {
 /// Bare orange shell below the upholstery, held by a row of screws.
 fn build_shell(m: &mut Rear, seat: SeatFrame) {
     m.shell.slab(
-        seat.behind(0.0, -0.036, 0.0),
-        Vec3::X * 0.200,
-        seat.up * 0.042,
+        seat.behind(0.0, 0.004, 0.0),
+        Vec3::X * 0.188,
+        seat.up * 0.082,
         seat.fwd * 0.044,
     );
     for i in 0..4_u32 {
         let x = -0.165 + 0.110 * i as f32;
         m.metal
-            .screw(seat.behind(x, -0.050, 0.044), -seat.fwd, 0.0045, x * 31.0);
+            .screw(seat.behind(x, 0.018, 0.044), -seat.fwd, 0.0045, x * 31.0);
     }
 }
 

@@ -238,11 +238,11 @@ fn append_interior_landmarks(prims: &[Wp3dMeshPrim], out: &mut Vec<(&'static str
         .unwrap_or_else(|| station_to_m(204.5, 0.0, 191.2).as_dvec3());
     out.push(("fd_overhead_light_bar", light_bar));
     const STATIONS: &[(&str, f32, f32, f32)] = &[
-        ("fd_compass_mount", 200.0, 0.0, 183.7),
-        ("fd_fire_handle_1", 204.35, -5.55, 178.5),
-        ("fd_fire_handle_4", 204.35, 5.55, 178.5),
-        ("fd_power_levers_port", 218.0, -11.8, 163.2),
-        ("fd_power_levers_stbd", 218.0, 11.8, 163.2),
+        ("fd_compass_mount", 199.5, -0.5, 182.3),
+        ("fd_fire_handle_1", 204.35, -5.55, 177.25),
+        ("fd_fire_handle_4", 204.35, 5.55, 177.25),
+        ("fd_power_levers_port", 218.0, -12.3, 163.2),
+        ("fd_power_levers_stbd", 218.0, 12.3, 163.2),
         ("fd_flap_handle", 225.2, 5.2, 159.2),
         ("fd_afcs_turn_knob", 226.4, 0.1, 155.4),
         ("fd_rudder_trim_knob", 231.4, -1.9, 147.9),
