@@ -146,6 +146,7 @@ impl FlightApp {
             }
             CockpitAction::ToggleEfb => self.efb_command(EfbCommand::ToggleExpanded),
             CockpitAction::ToggleCockpitPage => self.toggle_cockpit_page(),
+            CockpitAction::CycleCockpitLook => self.cycle_cockpit_look(),
             CockpitAction::CycleMagnetos
                 if self.flight.profile().is_some() || self.flight.in_space() =>
             {

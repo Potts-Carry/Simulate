@@ -170,8 +170,7 @@ impl FlightApp {
         self.flight
             .sync_role_axes(self.mapper.controls(), self.keyboard.throttle_held());
         if self.controls.take_look_reset() {
-            self.look.reset();
-            self.touch.clear_manual_look();
+            self.reset_look();
         }
         let look_axes = self.controls.camera_look_axes();
         if look_axes != [0.0, 0.0] {
@@ -182,7 +181,8 @@ impl FlightApp {
             OperatorViewportMode::Cockpit | OperatorViewportMode::HudForward
         ) {
             if look_axes != [0.0, 0.0] || !self.touch.hold_glance(web_time::Instant::now()) {
-                self.look.follow_stick(look_axes, elapsed_s);
+                let rest = self.resting_look(viewport_mode);
+                self.look.follow_stick(rest, look_axes, elapsed_s);
             }
         } else {
             self.look.integrate(look_axes, elapsed_s);

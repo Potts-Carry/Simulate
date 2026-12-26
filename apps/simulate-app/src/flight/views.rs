@@ -1,7 +1,9 @@
 //! The flying vehicle's own camera views and chase distance.
 
 use glam::{DQuat, DVec3};
-use sim_core::{AirframeArticulation, AirframeVisibility, CameraPoseEcef, VirtualCameraSpec};
+use sim_core::{
+    AirframeArticulation, AirframeVisibility, CameraMount, CameraPoseEcef, VirtualCameraSpec,
+};
 use sim_geo::BodyEllipsoid;
 use sim_render::Camera;
 use sim_scenario::OperatorViewportMode;
@@ -10,10 +12,11 @@ use super::Flight;
 use super::display;
 use super::mode::Mode;
 use crate::camera_view::{
-    DEFAULT_CHASE_BACK_UP_M, camera_from_posed_spec, pilot_eye_mount_with_override,
-    vehicle_camera_suite, viewport_camera_for,
+    DEFAULT_CHASE_BACK_UP_M, LookOffset, camera_from_posed_spec, panel_look,
+    pilot_eye_mount_with_override, vehicle_camera_suite, viewport_camera_for,
 };
 use crate::error::AppSimError;
+use crate::vehicles::FreeFlightVehicle;
 
 /// The chase camera's distance behind and above `Raketa`'s centre of gravity,
 /// metres: far enough to hold the whole hull in view.
@@ -36,6 +39,24 @@ impl Flight {
                 ),
             Mode::Scenario(_) | Mode::Space(_) => &[],
         }
+    }
+
+    /// The turn of the pilot's head to the instrument panel, if the aircraft has a view of it.
+    #[must_use]
+    pub fn panel_look(&self) -> Option<LookOffset> {
+        let Mode::Free { vehicle, .. } = &self.mode else {
+            return None;
+        };
+        panel_look(self.vehicle_cameras(), &self.pilot_eye(*vehicle))
+    }
+
+    /// Where the pilot of `vehicle` sits, and what the view starts at.
+    fn pilot_eye(&self, vehicle: FreeFlightVehicle) -> CameraMount {
+        let external = vehicle
+            .external_slot()
+            .and_then(|slot| self.liveries.external_meta(slot))
+            .map(|m| m.pilot_eye_frd_m);
+        pilot_eye_mount_with_override(vehicle, external)
     }
 
     /// How far behind and above the vehicle the chase camera rides, metres.
@@ -103,14 +124,9 @@ impl Flight {
     /// airframe.
     pub fn aboard_eye_pose(&self) -> Result<CameraPoseEcef, AppSimError> {
         match &self.mode {
-            Mode::Free { vehicle, world, .. } => {
-                let ext_eye = vehicle
-                    .external_slot()
-                    .and_then(|slot| self.liveries.external_meta(slot))
-                    .map(|m| m.pilot_eye_frd_m);
-                Ok(pilot_eye_mount_with_override(*vehicle, ext_eye)
-                    .pose(&world.truth_state(), -self.model_origin_from_cg_frd_m()))
-            }
+            Mode::Free { vehicle, world, .. } => Ok(self
+                .pilot_eye(*vehicle)
+                .pose(&world.truth_state(), -self.model_origin_from_cg_frd_m())),
             Mode::Scenario(run) => Ok(run.eye_pose()?),
             Mode::Space(world) => Ok(world.eye_pose()),
         }
