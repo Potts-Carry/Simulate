@@ -1,0 +1,73 @@
+name: Windows
+
+# The other jobs run on Linux. This one is too slow for every pull request, and a cache of its
+# own would push theirs out of the repository's cache, so it runs once a day without one.
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Debug information would fill the disk of the runner.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    # Mostly under two hours, but some runners compile at a third of the speed.
+    timeout-minutes: 330
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install protoc
+        env:
+          PROTOC_ZIP: protoc-36.2-win64.zip
+          PROTOC_SHA256: f0c128dc0d8492eceece83bb459a4c0e316764b929ffbf1aa416357fd644edd3
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/protocolbuffers/protobuf/releases/download/v36.2/$PROTOC_ZIP"
+          echo "$PROTOC_SHA256  $PROTOC_ZIP" | sha256sum --check
+          7z x -bso0 -oprotoc "$PROTOC_ZIP"
+          cygpath -w "$PWD/protoc/bin" >> "$GITHUB_PATH"
+
+      # The runner has no GPU, so the GPU tests run on Windows' software adapter. The shader
+      # compiler that Windows has built in fails on the cloud shader; wgpu takes this one when
+      # it is on the path.
+      - name: Install the DirectX shader compiler
+        env:
+          DXC_ZIP: dxc_2026_09_29.zip
+          DXC_SHA256: ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/$DXC_ZIP"
+          echo "$DXC_SHA256  $DXC_ZIP" | sha256sum --check
+          7z x -bso0 -odxc "$DXC_ZIP"
+          test -f dxc/bin/x64/dxcompiler.dll
+          cygpath -w "$PWD/dxc/bin/x64" >> "$GITHUB_PATH"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Workspace tests
+        run: cargo test --workspace --exclude sim-maplibre --all-targets --locked --no-fail-fast
+
+      # The software adapter crashes when several tests draw on one device at the same time, and
+      # in the skipped test also when it runs alone. A graphics card runs that test on Windows.
+      - name: Map tests
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test -p sim-maplibre --all-targets --locked --no-fail-fast --
+          --test-threads 1 --skip exiting_anvil_clear_eye_and_elevated_receivers
