@@ -28,11 +28,13 @@ const COCKPIT_STICK_YAW_DEG: f64 = 100.0;
 const COCKPIT_STICK_PITCH_DEG: f64 = 55.0;
 const COCKPIT_STICK_SLEW_PER_S: f64 = 12.0;
 
+mod kept;
 mod resting;
 #[cfg(test)]
 mod tests;
 mod vehicle_suite;
 
+pub use kept::{KeptViews, kept_views_file};
 pub use resting::{RestingView, panel_look};
 pub use vehicle_suite::{DEFAULT_CHASE_BACK_UP_M, VehicleCameraSuite, vehicle_camera_suite};
 
@@ -347,7 +349,7 @@ impl ExternalFrame {
 }
 
 /// Pilot camera look away from the default view, steered by the right stick.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LookOffset {
     /// Pan right of the default view, radians.
     pub yaw_rad: f64,

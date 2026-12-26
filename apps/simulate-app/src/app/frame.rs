@@ -172,6 +172,7 @@ impl FlightApp {
         if self.controls.take_look_reset() {
             self.reset_look();
         }
+        self.keep_resting_look();
         let look_axes = self.controls.camera_look_axes();
         if look_axes != [0.0, 0.0] {
             self.touch.clear_manual_look();
