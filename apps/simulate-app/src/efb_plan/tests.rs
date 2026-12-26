@@ -390,8 +390,8 @@ fn route_leg_split_and_airport_tap_insert_at_expected_positions() {
 
 #[test]
 fn panel_route_lnav_and_alt_hold_fly_c172_closed_loop() {
-    use super::navlog::distance_and_bearing_nm;
     use flightdeck_ownship::RouteWaypoint;
+    use great_circle::{LatLon, Sphere};
 
     let (catalog, surface) = seeded_catalog_and_surface();
     let mut flight = Flight::with_surface(surface.clone())
@@ -430,7 +430,8 @@ fn panel_route_lnav_and_alt_hold_fly_c172_closed_loop() {
     ];
     let mut ws = EfbWorkspace::default();
     assert!(ws.apply_panel_route(&route, &catalog, true));
-    let start_dist = distance_and_bearing_nm([s_lat, s_lon], [t_lat, t_lon]).0;
+    let start_dist =
+        Sphere::EARTH.distance_nm(LatLon::new(s_lat, s_lon), LatLon::new(t_lat, t_lon));
 
     let dt_s = 1.0 / 60.0;
     for _ in 0..(45 * 60) {
@@ -458,8 +459,10 @@ fn panel_route_lnav_and_alt_hold_fly_c172_closed_loop() {
         );
     }
     let end_geo = ecef_to_geodetic(flight.vehicle_state().position_ecef);
-    let end_dist =
-        distance_and_bearing_nm([end_geo.lat_deg(), end_geo.lon_deg()], [t_lat, t_lon]).0;
+    let end_dist = Sphere::EARTH.distance_nm(
+        LatLon::new(end_geo.lat_deg(), end_geo.lon_deg()),
+        LatLon::new(t_lat, t_lon),
+    );
     assert!(
         start_dist - end_dist > 0.6,
         "expected >0.6 NM progress toward TGT1, got {:.2} NM",

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use glam::DVec3;
+use great_circle::{LatLon, Sphere};
 use sim_geo::{Geodetic, UtcTime};
 use sim_radar::{
     PpiScreen, PpiStyle, RadarControls, RadarError, RadarPlatform, RadarSpec, ScopeUp, WeatherRadar,
@@ -91,11 +92,8 @@ fn main() -> Result<(), ScopeError> {
             ..RadarControls::default()
         });
         let position = |flown_m: f64| {
-            Geodetic::from_degrees(
-                26.12 + (north_m + flown_m) / 111_320.0,
-                -75.82 + east_m / (111_320.0 * 26.12_f64.to_radians().cos()),
-                HEIGHT_M,
-            )
+            let at = Sphere::EARTH.moved(LatLon::new(26.12, -75.82), north_m + flown_m, east_m);
+            Geodetic::from_degrees(at.lat_deg, at.lon_deg, HEIGHT_M)
         };
         let started = std::time::Instant::now();
         let mut painted = 0u32;

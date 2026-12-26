@@ -34,18 +34,8 @@ is_allowed() {
         flightdeck/crates/flightdeck-map/src/georef/apd_thresholds.rs) ;;
         flightdeck/crates/flightdeck-notam/src/textgeo/corridor.rs) ;;
         flightdeck/swift/FlightDeckKit/Sources/FlightDeckKit/FlightDeckController+ProceduresAndSummary.swift) ;;
-        # Copies that still have to go. Do not add to these.
-        adapters/sim-link-host/src/chain.rs | adapters/sim-link-host/src/flyable.rs) ;;
-        adapters/sim-link-host/src/flyable/cifp.rs | crates/sim-scenery/src/ad_hoc.rs) ;;
-        adapters/sim-maplibre/src/geodesy.rs) ;;
-        apps/simulate-app/src/efb_plan/navlog.rs) ;;
-        apps/simulate-app/src/platform/web/monitor_view/match_panel.rs) ;;
-        apps/simulate-app/src/weather_rig/startup/showcases.rs) ;;
-        apps/simulate-app/src/weather_showcase/specs.rs) ;;
-        crates/sim-radar/examples/hurricane_console.rs) ;;
-        crates/sim-radar/examples/hurricane_scope.rs) ;;
-        crates/sim-weather/src/dead_reckoning.rs | crates/sim-weather/src/storms/eval.rs) ;;
-        crates/sim-weather/src/ingest/nexrad.rs | crates/sim-weather/src/ingest/notam.rs) ;;
+        # The flat frame that a storm drifts in, evaluated for every cell of the air.
+        crates/sim-weather/src/ingest/nexrad.rs | crates/sim-weather/src/storms/eval.rs) ;;
         *) return 1 ;;
     esac
 }

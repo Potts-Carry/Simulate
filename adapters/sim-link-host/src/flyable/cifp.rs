@@ -1,6 +1,7 @@
 //! ARINC 424 / CIFP leg paths, altitude windows, holding patterns, flight-phase
 //! roles, and WMM2025 course-to-altitude projection for `#v=2` links.
 
+use great_circle::{LatLon, METRES_PER_NM, Sphere};
 use sim_link::{
     Bearing, Height, HeightUnit, HoldLength, Leg, Limit, Micro, Milli, North, Role, SimulationLink,
     TurnDirection,
@@ -8,10 +9,6 @@ use sim_link::{
 use world_core::{DecimalYear, GeodeticPosition};
 use world_geomag::wmm2025;
 
-/// Mean Earth radius for nominal `CA` corridor projection, metres.
-const MEAN_EARTH_RADIUS_M: f64 = 6_371_008.8;
-/// Exact ICAO nautical mile in metres.
-const METRES_PER_NM: f64 = 1_852.0;
 /// Seconds in one mean Julian year for WMM2025 epoch conversion.
 const SECONDS_PER_YEAR: f64 = 31_557_600.0;
 
@@ -241,21 +238,17 @@ pub(super) fn project_course_to_altitude(
             true_rad += field.declination_rad();
         }
     }
-    let lat1 = lat1_deg.to_radians();
-    let lon1 = lon1_deg.to_radians();
-    let angular = distance_m / MEAN_EARTH_RADIUS_M;
-    let sin_lat2 = lat1.sin() * angular.cos() + lat1.cos() * angular.sin() * true_rad.cos();
-    let lat2 = sin_lat2.clamp(-1.0, 1.0).asin();
-    let y = true_rad.sin() * angular.sin() * lat1.cos();
-    let x = angular.cos() - lat1.sin() * lat2.sin();
-    let lon2 = lon1 + y.atan2(x);
-    let lon2_deg = ((lon2.to_degrees() + 540.0).rem_euclid(360.0)) - 180.0;
+    let end = Sphere::EARTH.destination(
+        LatLon::new(lat1_deg, lon1_deg),
+        true_rad.to_degrees(),
+        distance_m,
+    );
     let to_micro = |deg: f64, limit: i64| {
         let scaled = (deg * 1_000_000.0).round() as i64;
         Micro::from_scaled(scaled.clamp(-limit, limit))
     };
     (
-        to_micro(lat2.to_degrees(), 90_000_000),
-        to_micro(lon2_deg, 180_000_000),
+        to_micro(end.lat_deg, 90_000_000),
+        to_micro(end.lon_deg, 180_000_000),
     )
 }

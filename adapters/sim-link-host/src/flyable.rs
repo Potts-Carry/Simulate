@@ -9,6 +9,7 @@
 //! and vertical-angle data) is refused by its leg number and code so a link
 //! never flies a different route than it states.
 
+use great_circle::LatLon;
 use sim_link::{
     Fix, HeightUnit, HoldLength, Leg, Limit, Micro, North, PathTerminator, Role, SimulationLink,
     TurnDirection,
@@ -314,14 +315,8 @@ fn try_terminal_hold(leg: &Leg, fixes: &[FlyableFix]) -> Result<Option<TerminalH
 /// The true course of the great circle from `from` to `to` where it reaches
 /// `to`, degrees: the course the mission's hold takes as its inbound course.
 pub fn final_course_deg(from: &FlyableFix, to: &FlyableFix) -> f64 {
-    let (lat1, lon1) = (
-        from.lat.as_f64().to_radians(),
-        from.lon.as_f64().to_radians(),
-    );
-    let (lat2, lon2) = (to.lat.as_f64().to_radians(), to.lon.as_f64().to_radians());
-    let y = (lon1 - lon2).sin() * lat1.cos();
-    let x = lat2.cos() * lat1.sin() - lat2.sin() * lat1.cos() * (lon1 - lon2).cos();
-    (y.atan2(x).to_degrees() + 180.0).rem_euclid(360.0)
+    let place = |fix: &FlyableFix| LatLon::new(fix.lat.as_f64(), fix.lon.as_f64());
+    (place(to).initial_bearing_deg(place(from)) + 180.0).rem_euclid(360.0)
 }
 
 /// The path terminator in words.

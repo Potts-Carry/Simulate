@@ -6693,6 +6693,7 @@ name = "sim-link-host"
 version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
+ "great-circle",
  "image",
  "navigate-celestial",
  "navigate-contract",
@@ -6958,6 +6959,7 @@ name = "sim-radar"
 version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
+ "great-circle",
  "image",
  "libm",
  "sim-atmosphere",
@@ -7073,6 +7075,7 @@ dependencies = [
  "flightbag",
  "flightbag-airports",
  "glam 0.33.12",
+ "great-circle",
  "image",
  "serde",
  "serde_json",
@@ -7139,6 +7142,7 @@ version = "0.1.0"
 dependencies = [
  "airmass-awc",
  "glam 0.33.12",
+ "great-circle",
  "libm",
  "mbd-core",
  "serde",

@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 flightbag = { workspace = true }
 flightbag-airports = { workspace = true }
+great-circle = { workspace = true }
 sim-geo = { workspace = true }
 sim-spacetime = { workspace = true }
 world-core = { workspace = true }

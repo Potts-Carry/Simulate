@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 airmass-awc = { workspace = true }
 glam = { workspace = true }
+great-circle = { workspace = true }
 libm = { workspace = true }
 mbd-core = { workspace = true }
 serde = { workspace = true }

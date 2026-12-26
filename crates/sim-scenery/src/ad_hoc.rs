@@ -11,6 +11,7 @@ pub use presets::MATHIAS_RUST_1987_WAYPOINTS;
 use std::fmt;
 
 use flightbag::{AuthoritySource, FacilityCode, ParkingKind, ParkingSpot};
+use great_circle::LatLon;
 use serde_json::Value;
 use sim_geo::{Geodetic, ecef_to_geodetic, geodetic_to_ecef};
 use world_core::GeodeticPosition;
@@ -266,13 +267,10 @@ pub fn approx_magnetic_variation_deg(lat_deg: f64, lon_deg: f64) -> f32 {
     if !lat_deg.is_finite() || !lon_deg.is_finite() {
         return 0.0;
     }
-    let pole_lat = 80.7_f64.to_radians();
-    let pole_lon = (-72.7_f64).to_radians();
-    let lat = lat_deg.clamp(-89.5, 89.5).to_radians();
-    let d_lon = pole_lon - lon_deg.to_radians();
-    let y = pole_lat.cos() * d_lon.sin();
-    let x = lat.cos() * pole_lat.sin() - lat.sin() * pole_lat.cos() * d_lon.cos();
-    (y.atan2(x).to_degrees().clamp(-45.0, 45.0)) as f32
+    let pole = LatLon::new(80.7, -72.7);
+    let to_pole_deg = LatLon::new(lat_deg.clamp(-89.5, 89.5), lon_deg).initial_bearing_deg(pole);
+    let east_deg = (to_pole_deg + 180.0).rem_euclid(360.0) - 180.0;
+    east_deg.clamp(-45.0, 45.0) as f32
 }
 
 fn valid_lat_lon(lat_deg: f64, lon_deg: f64) -> bool {

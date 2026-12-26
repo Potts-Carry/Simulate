@@ -4,15 +4,15 @@
 use std::f64::consts::PI;
 
 use glam::DVec3;
+use great_circle::{LatLon, Sphere};
 use sim_core::VehicleState;
 use sim_geo::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 use sim_maplibre::RouteProgress;
 
 use super::{AeroState, GuidanceTarget};
-use crate::efb_plan::navlog::{active_leg_of, distance_and_bearing_nm};
+use crate::efb_plan::navlog::active_leg_of;
 use crate::efb_plan::tokens::{HoldTurn, RouteToken};
 
-const METRES_PER_NM: f64 = 1_852.0;
 const METRES_PER_FOOT: f64 = 0.3048;
 
 #[allow(clippy::too_many_arguments)]
@@ -51,8 +51,7 @@ pub(super) fn build_enroute_target(
     let target_ellip_m = to.altitude_ft.map_or(hold_altitude_ellip_m, |ft| {
         f64::from(ft) * METRES_PER_FOOT + geoid_undulation_m
     });
-    let (_, inbound_deg) =
-        distance_and_bearing_nm([from.lat_deg, from.lon_deg], [to.lat_deg, to.lon_deg]);
+    let inbound_deg = from.position().initial_bearing_deg(to.position());
     let to_geo = Geodetic::from_degrees(to.lat_deg, to.lon_deg, target_ellip_m);
     if progress.hold.is_some()
         && let Some(hold) = to.hold
@@ -74,19 +73,17 @@ pub(super) fn build_enroute_target(
             target_ellip_m,
         ));
     }
-    let (dist_nm, direct_deg) = distance_and_bearing_nm(
-        [aero.geo.lat_deg(), aero.geo.lon_deg()],
-        [to.lat_deg, to.lon_deg],
-    );
+    let own = LatLon::new(aero.geo.lat_deg(), aero.geo.lon_deg());
+    let direct = Sphere::EARTH.leg(own, to.position());
     Some(GuidanceTarget {
         line_origin_ecef: geodetic_to_ecef(&to_geo),
         line_frame: LocalFrame::at(&to_geo),
-        line_bearing_rad: if dist_nm > 25.0 {
-            direct_deg.to_radians()
+        line_bearing_rad: if direct.distance_nm() > 25.0 {
+            direct.initial_bearing_deg.to_radians()
         } else {
             inbound_deg.to_radians()
         },
-        lookahead_m: (dist_nm * METRES_PER_NM * 0.25).clamp(260.0, 1_200.0),
+        lookahead_m: (direct.distance_m * 0.25).clamp(260.0, 1_200.0),
         target_ellip_m,
         height_gain: 0.20,
         target_speed_m_s: 52.0,
@@ -109,15 +106,13 @@ fn build_single_waypoint_target(
         return hold_heading_altitude_target(&aero.geo, hold_track_rad, target_ellip_m);
     }
     let to_geo = Geodetic::from_degrees(to.lat_deg, to.lon_deg, target_ellip_m);
-    let (dist_nm, direct_deg) = distance_and_bearing_nm(
-        [aero.geo.lat_deg(), aero.geo.lon_deg()],
-        [to.lat_deg, to.lon_deg],
-    );
+    let own = LatLon::new(aero.geo.lat_deg(), aero.geo.lon_deg());
+    let direct = Sphere::EARTH.leg(own, to.position());
     GuidanceTarget {
         line_origin_ecef: geodetic_to_ecef(&to_geo),
         line_frame: LocalFrame::at(&to_geo),
-        line_bearing_rad: direct_deg.to_radians(),
-        lookahead_m: (dist_nm * METRES_PER_NM * 0.25).clamp(300.0, 1_200.0),
+        line_bearing_rad: direct.initial_bearing_deg.to_radians(),
+        lookahead_m: (direct.distance_m * 0.25).clamp(300.0, 1_200.0),
         target_ellip_m,
         height_gain: 0.20,
         target_speed_m_s: 52.0,

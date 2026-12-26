@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use glam::DVec3;
+use great_circle::{LatLon, Sphere};
 use sim_atmosphere::AtmosphereField;
 use sim_geo::{Geodetic, UtcTime};
 use sim_radar::{
@@ -55,7 +56,8 @@ fn main() -> Result<(), ConsoleError> {
     for second in 0..=720_u32 {
         let flown_s = f64::from(second);
         let north_m = FROM_M + GROUND_SPEED_M_S * flown_s;
-        let position = Geodetic::from_degrees(26.12 + north_m / 110_800.0, -75.82, HEIGHT_M);
+        let at = Sphere::EARTH.destination(LatLon::new(26.12, -75.82), 0.0, north_m);
+        let position = Geodetic::from_degrees(at.lat_deg, at.lon_deg, HEIGHT_M);
         let velocity = DVec3::X * GROUND_SPEED_M_S;
         let now = utc.advanced_by(flown_s);
         let aboard = air.sample(&position, now).map_err(|source| RfError::Air {
