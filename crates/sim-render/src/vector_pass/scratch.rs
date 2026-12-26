@@ -9,6 +9,14 @@ use std::sync::{Mutex, PoisonError};
 use super::target::{VECTOR_COLOUR_FORMAT, texture};
 use crate::gpu::DEPTH_FORMAT;
 
+/// Transient textures live in tile memory alone where the graphics chip has it, as Apple's
+/// do. Browsers may not know the flag yet.
+const USAGE: wgpu::TextureUsages = if cfg!(target_arch = "wasm32") {
+    wgpu::TextureUsages::RENDER_ATTACHMENT
+} else {
+    wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::TRANSIENT_ATTACHMENT)
+};
+
 /// Attachments a pass clears at its start and discards at its end.
 pub(super) struct Scratch {
     size: [u32; 2],
@@ -34,8 +42,7 @@ impl Scratch {
             depth_or_array_layers: 1,
         };
         let attachment = |format| {
-            let usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-            let made = texture(device, label, extent, sample_count, format, usage);
+            let made = texture(device, label, extent, sample_count, format, USAGE);
             let view = made.create_view(&wgpu::TextureViewDescriptor::default());
             (made, view)
         };
