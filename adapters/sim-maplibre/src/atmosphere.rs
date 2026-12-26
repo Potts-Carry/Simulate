@@ -26,6 +26,7 @@ mod field;
 pub(crate) mod gpu;
 mod ground_textures;
 mod luts;
+pub(crate) mod mountain_shade;
 mod noise_gen;
 pub(crate) mod post;
 pub(crate) mod sky_pass;
@@ -297,9 +298,13 @@ impl Plugin<HeadlessEnvironment> for AtmospherePlugin {
         world.resources.insert(sky_pass::SkyPassState::default());
         world.resources.insert(clouds::CloudsPassState::default());
         world.resources.insert(post::PostPassState::default());
+        world
+            .resources
+            .insert(mountain_shade::MountainShade::default());
         let slots = Rc::clone(&self.slots);
         let regional_weather = Rc::clone(&self.regional_weather);
         schedule.add_system_to_stage(RenderStageLabel::Prepare, move |ctx: &mut _| {
+            mountain_shade::prepare(ctx, &slots);
             gpu::prepare(ctx, &slots, &regional_weather);
             Ok(())
         })?;

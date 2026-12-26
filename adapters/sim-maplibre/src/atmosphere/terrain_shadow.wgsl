@@ -11,7 +11,12 @@ fn terrain_visibility(nearby: f32, p: vec3<f32>, normal: vec3<f32>, sun: vec3<f3
     // Below the daylight threshold the horizon curve can fall below the floor.
     if (sun.z <= 0.015) { return min(nearby, smoothstep(-0.02, 0.015, sun.z)); }
     if (nearby <= RELIEF_FLOOR) { return nearby; }
-    return min(nearby, terrain_self_shadow(p, normal, sun, uv));
+    let far = mountain_light(p);
+    let visible = min(nearby, mix(RELIEF_FLOOR, 1.0, far.x));
+    // Far off, the tables show all that a pixel can. Close by, the picture has finer relief.
+    let fine = 1.0 - far.y * smoothstep(9000.0, 14000.0, length(p));
+    if (visible <= RELIEF_FLOOR + 0.004 || fine <= 0.0) { return visible; }
+    return min(visible, mix(1.0, terrain_self_shadow(p, normal, sun, uv), fine));
 }
 
 fn terrain_self_shadow(p_enu: vec3<f32>, n_enu: vec3<f32>, sun_dir: vec3<f32>, uv: vec2<f32>) -> f32 {

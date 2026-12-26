@@ -106,14 +106,16 @@ impl Node for AtmosphereSkyNode {
 
         let coast = crate::water::coast_view(world).unwrap_or(&pipes.empty_coast);
         let land = crate::landscape::materials(world).unwrap_or(&pipes.empty_coast);
+        let Some(mountains) = super::mountain_shade::tables(world, slot) else {
+            return;
+        };
         let sky_bg = create_sky_bind_group(
             &pipes.sky_layout,
             device,
             gpu,
             target,
             render_target,
-            coast,
-            land,
+            [coast, land, mountains],
         );
         run_hdr_sky_pass(
             encoder,
@@ -166,8 +168,7 @@ fn create_sky_bind_group(
     gpu: &AtmosphereGpu,
     target: &super::gpu::SlotAtmosphereTargets,
     render_target: &wgpu::TextureView,
-    coast: &wgpu::TextureView,
-    land: &wgpu::TextureView,
+    [coast, land, mountains]: [&wgpu::TextureView; 3],
 ) -> wgpu::BindGroup {
     let [depth, compare] = gpu.sunlight(target).entries(11);
     let [cumulus, places] = target.cumulus.map.entries(15);
@@ -225,6 +226,10 @@ fn create_sky_bind_group(
             wgpu::BindGroupEntry {
                 binding: 14,
                 resource: wgpu::BindingResource::TextureView(land),
+            },
+            wgpu::BindGroupEntry {
+                binding: 19,
+                resource: wgpu::BindingResource::TextureView(mountains),
             },
             wgpu::BindGroupEntry {
                 binding: 13,
