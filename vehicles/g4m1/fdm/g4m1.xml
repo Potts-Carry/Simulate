@@ -100,6 +100,10 @@
          chord in each. What is not measured is the centre of gravity: with it at 25 % of the chord, the
          photographed wheels would leave a tip-over angle of only about 7 deg, where 240 in gives 24 deg.
          The ONI drawing puts them 0.96 m ahead (about 22 deg), near the 1.09 m flown here.
+         Tried with the wheels at 271.9 in: the aircraft stands, but goes over on its nose with full
+         brakes held at rest and when braked from 60 kt at 0.3 of full brake, where 240 in goes over only
+         with full brakes. So the wheels and a CG at 25 % cannot both be right. The one published figure
+         is a bound: the later Model 34's CG had moved back to about 32 % (JA Wikipedia citing 秋本 1995).
          KEPT AS A KNOWN MISMATCH: the drawn wheels stand 0.8 m aft of the flown ones. The flight
          cards are not refitted to a centre of gravity without a source; a sourced one would settle
          it. See design/sources.json. -->
@@ -435,6 +439,42 @@
         </channel>
     </flight_control>
 
+    <external_reactions>
+        <!-- What compressibility at the blade tips takes from each propeller's thrust: NACA TR 639, worked
+             out by the propeller part's system. Negative for a loss, as in every graded climb and level
+             flight; past the blades' stall the measured factors can give a small gain. -->
+        <force name="propeller-tip-loss-0" frame="BODY">
+            <function>
+                <property>fcs/propeller-tip-loss-lbs-0</property>
+            </function>
+            <location unit="IN">
+                <x> 118.0 </x>
+                <y> -138.0 </y>
+                <z> -6.0 </z>
+            </location>
+            <direction>
+                <x> 1.0 </x>
+                <y> 0.0 </y>
+                <z> 0.0 </z>
+            </direction>
+        </force>
+        <force name="propeller-tip-loss-1" frame="BODY">
+            <function>
+                <property>fcs/propeller-tip-loss-lbs-1</property>
+            </function>
+            <location unit="IN">
+                <x> 118.0 </x>
+                <y> 138.0 </y>
+                <z> -6.0 </z>
+            </location>
+            <direction>
+                <x> 1.0 </x>
+                <y> 0.0 </y>
+                <z> 0.0 </z>
+            </direction>
+        </force>
+    </external_reactions>
+
     <aerodynamics>
         <axis name="LIFT">
             <function name="aero/force/Lift_alpha">
@@ -506,11 +546,11 @@
                 <product>
                     <property>aero/qbar-psf</property>
                     <property>metrics/Sw-sqft</property>
-                    <value> 0.0247 </value>
+                    <value> 0.0255 </value>
                 </product>
             </function>
             <function name="aero/force/Drag_induced">
-                <!-- k = 1 / (pi AR e), e = 0.70, FITTED to the test's 8,000 m-to-ceiling climb band and
+                <!-- k = 1 / (pi AR e), e = 0.67, FITTED to the test's 8,000 m-to-ceiling climb band and
                      its 9,520 m service ceiling, which the card grades. The two speed points barely
                      constrain it (CL 0.2-0.3). -->
                 <description>Induced drag</description>
@@ -518,7 +558,7 @@
                     <property>aero/qbar-psf</property>
                     <property>metrics/Sw-sqft</property>
                     <property>aero/cl-squared</property>
-                    <value> 0.057 </value>
+                    <value> 0.0604 </value>
                 </product>
             </function>
             <function name="aero/force/Drag_stall">

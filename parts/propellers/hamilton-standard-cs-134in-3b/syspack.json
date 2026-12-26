@@ -6,32 +6,32 @@
   "kind": "Propeller",
   "assets": {
     "ace/catalog-entry.json": {
-      "sha256": "52dd95a6fc32a8825bdbb5a30dffb340d8dd604b4633c1956c3b76fc899c54b6",
+      "sha256": "99ad8c87ff5aa71b279a14bad4323f0dc64e31c132ce519357505228730b869b",
       "size_bytes": 977
     },
     "jsbsim/propeller.xml": {
-      "sha256": "18b29fa57590d1248408198abd438ddbb5e65e951cb3c298fec0b6e1e024441a",
-      "size_bytes": 8025
+      "sha256": "36f1bc5c8ccb1111c0abd0271127428dd170c15124b41743d2530b0dd30f9442",
+      "size_bytes": 7562
     },
     "jsbsim/system-0.xml": {
-      "sha256": "8f0dd2ea36fb92575eba8f5abf8e43932f8a41bd18f9db8bec169cd3e04eb557",
-      "size_bytes": 6370
+      "sha256": "719f8bbd5647cda7e1e1f4e49167651364cbd6a77730354befd641548f3f81b5",
+      "size_bytes": 16764
     },
     "jsbsim/system-1.xml": {
-      "sha256": "c81a18360608292aa71b9cbbdea69284534a6735f0730c1b61c0a5fbec71c892",
-      "size_bytes": 6370
+      "sha256": "4ee9ce7fc5d646c8d0c5169b0ccc9ee5d2eab67ce13ba3b715bc639f7f8b4348",
+      "size_bytes": 16764
     },
     "jsbsim/system-2.xml": {
-      "sha256": "3def62932eae56798760c7ad378b10c368a90bae6f96e3bbb4a50620022a6969",
-      "size_bytes": 6370
+      "sha256": "1213c4d1a88686eeed1ace1f174748dc433e7afbf22a908d998214925a416774",
+      "size_bytes": 16764
     },
     "jsbsim/system-3.xml": {
-      "sha256": "5fd789660c74d3a1145e9b50f3bbb08050ec4c791629313ab5acfbbcfdc1fb55",
-      "size_bytes": 6370
+      "sha256": "25bcb8c523bf22c35a47231196dee732ae476e97b046607b33fa42856a730f3a",
+      "size_bytes": 16764
     },
     "propeller.json": {
-      "sha256": "bf17e5789379fe415719dace99d127e69deaae5a71eaa8d65d3d81ad6d4ae89a",
-      "size_bytes": 3123
+      "sha256": "9e71c1f507194efd471456adee6d7b6e2bf4309126b1056bff716d901cbba0e1",
+      "size_bytes": 6681
     }
   },
   "components": [

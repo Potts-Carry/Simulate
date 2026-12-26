@@ -38,12 +38,12 @@
       "size_bytes": 16670
     },
     "design/sources.json": {
-      "sha256": "3b853b58b95e1f4ab38cf632c42860c5be017cd190fe76338118eac16a47f581",
-      "size_bytes": 8270
+      "sha256": "e75e8879b4bbfc7244274b47d71ea760ee9e42d96c3407cbf829311da56d1d56",
+      "size_bytes": 9878
     },
     "fdm/g4m1.xml": {
-      "sha256": "a30ba1e81803b7fd88ea7d104c4f4b457c8ea2a62310143cdd16065bd6a895a9",
-      "size_bytes": 33848
+      "sha256": "0f46d20bebee1753a523e310ea91d5bafd87ec095710dfca701217e7c58ac0fa",
+      "size_bytes": 35572
     },
     "g4m1-set.xml": {
       "sha256": "7104bf4eafc42d70df0a71c8626271f69bef76b25dfec21010b1e4708fbca3e2",
@@ -54,12 +54,12 @@
       "size_bytes": 1280
     },
     "performance/kasei11/poh_benchmarks.json": {
-      "sha256": "748931237146a61dcd43f5fa4a146f8d3e74c7a70a25bb83acfd948e29ffa53d",
-      "size_bytes": 4200
+      "sha256": "5a920420fcfa68f0ab22aa8da01b303c708f73597f9b22729537e230d373e2a3",
+      "size_bytes": 4276
     },
     "performance/kasei11/validation.json": {
-      "sha256": "cff9134d10cc32d5c77311c35790daa93088e35813c8e212018cc73855450761",
-      "size_bytes": 1200
+      "sha256": "08fd5d58f3c0646c6cdaae5ba7721738331e035b42a909a87a7541b7014b7e25",
+      "size_bytes": 923
     },
     "usd/g4m1_airframe.usda": {
       "sha256": "3a4eb007077b5757558f8e0597dc8363cf5a398fdee342f1e0680992e8c52b76",
@@ -388,13 +388,13 @@
       "role": "propeller0",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
+      "manifest_sha256": "83796bf89bee4bb796b32eb9c3533ac207eced26b1c0f139de49945abccb9834"
     },
     {
       "role": "propeller1",
       "id": "hamilton-standard-cs-134in-3b",
       "version": "1.0.0",
-      "manifest_sha256": "9395b65cca1bd8610f10dd446513f21acaff40087d6003786620072328f834de"
+      "manifest_sha256": "83796bf89bee4bb796b32eb9c3533ac207eced26b1c0f139de49945abccb9834"
     }
   ],
   "instrument_pack": {
