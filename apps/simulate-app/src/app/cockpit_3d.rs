@@ -16,8 +16,8 @@ use tracing::debug;
 use winit::event::TouchPhase;
 
 use super::FlightApp;
+use super::avionics_keys::AvionicsKeys;
 use super::pointer::PointerDrag;
-use super::softkeys::Softkeys;
 use super::surface_scale::capped_surface_size;
 
 const MOUSE_LEFT_HAND: u64 = 0;
@@ -36,7 +36,7 @@ pub(super) struct Cockpit3dState {
     hover_sign: Option<String>,
     touch_last: HashMap<u64, [f64; 2]>,
     wheel_accum: f64,
-    pub(super) softkeys: Softkeys,
+    pub(super) avionics_keys: AvionicsKeys,
 }
 
 impl Cockpit3dState {

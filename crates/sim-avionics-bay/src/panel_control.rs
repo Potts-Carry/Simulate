@@ -59,6 +59,34 @@ pub enum PanelUse {
     Autopilot,
     /// The softkey of this number on its unit, counted from one at the left.
     Softkey(u8),
+    /// The knob of the selected altitude.
+    Altitude,
+    /// The key by which the autopilot flies the selected heading.
+    HeadingMode,
+    /// The key by which it follows the navigation source.
+    NavigationMode,
+    /// The key by which it flies the approach.
+    ApproachMode,
+    /// The key by which it holds the altitude.
+    AltitudeMode,
+    /// The key by which it holds a vertical speed.
+    VerticalSpeedMode,
+    /// The key by which it climbs or descends at an airspeed.
+    AirspeedMode,
+    /// The key by which it levels the aircraft.
+    Level,
+    /// The button that only ever lets the autopilot go, as on the yoke.
+    Disconnect,
+    /// The button that begins a go-around, as at the throttle.
+    GoAround,
+    /// The key of a display that flies straight to a point.
+    DirectTo,
+    /// The key of a display that lists what is nearest.
+    Nearest,
+    /// The key of a display that opens its menu.
+    Menu,
+    /// The key of a display that goes back.
+    Back,
 }
 
 impl PanelControl {
