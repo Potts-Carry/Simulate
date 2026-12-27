@@ -58,6 +58,7 @@ const SHADER: &str = concat!(
     include_str!("atmosphere/cumulus.wgsl"),
     include_str!("atmosphere/surface.wgsl"),
     include_str!("atmosphere/sunlight.wgsl"),
+    include_str!("atmosphere/mountain_shade.wgsl"),
     include_str!("atmosphere/terrain_shadow.wgsl"),
     include_str!("water/draw.wgsl"),
     include_str!("water/shore_domain.wgsl"),
