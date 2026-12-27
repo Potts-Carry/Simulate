@@ -11,29 +11,52 @@ impl Desk {
     /// The first control used as `used_as` that turns without an end, or is pressed, as the
     /// key wants to work it.
     fn used_as(&self, used_as: PanelUse, turns: bool) -> Option<ControlId> {
-        let fits = |id| {
-            let control = self.cockpit().control(id);
-            control.is_some_and(|control| matches!(control.travel, Travel::Endless) == turns)
-        };
         let mut all = self.used().filter(|(_, other)| *other == used_as);
-        all.find_map(|(id, _)| fits(id).then_some(id))
+        all.find_map(|(id, _)| (self.is_key(id) != turns).then_some(id))
     }
 
     /// The softkey `number` of the unit the crew points at if that one has softkeys, else of
     /// the first unit that has it.
     fn softkey(&self, number: u8, pointed: Option<&str>) -> Option<ControlId> {
-        let panels = &self.cockpit().panels;
-        let unit = |id: ControlId| panels.get(usize::from(id.panel)).map(|panel| &panel.id);
-        let there = self.used().filter(|(id, used_as)| {
-            matches!(used_as, PanelUse::Softkey(_)) && unit(*id).map(String::as_str) == pointed
-        });
-        let wanted = |(id, used_as)| (used_as == PanelUse::Softkey(number)).then_some(id);
-        let there: Vec<_> = there.collect();
-        if there.is_empty() {
-            self.used_as(PanelUse::Softkey(number), false)
+        let wanted = PanelUse::Softkey(number);
+        if self
+            .on(pointed)
+            .any(|(_, used_as)| matches!(used_as, PanelUse::Softkey(_)))
+        {
+            self.key_on(wanted, pointed)
         } else {
-            there.into_iter().find_map(wanted)
+            self.used_as(wanted, false)
         }
+    }
+
+    /// The key used as `used_as` of the unit the crew points at if that one has it, else of
+    /// the first unit that does.
+    fn key(&self, used_as: PanelUse, pointed: Option<&str>) -> Option<ControlId> {
+        self.key_on(used_as, pointed)
+            .or_else(|| self.used_as(used_as, false))
+    }
+
+    fn key_on(&self, used_as: PanelUse, unit: Option<&str>) -> Option<ControlId> {
+        let mut there = self.on(unit);
+        there.find_map(|(id, other)| (other == used_as && self.is_key(id)).then_some(id))
+    }
+
+    /// What the keyboard uses on `unit`.
+    fn on(&self, unit: Option<&str>) -> impl Iterator<Item = (ControlId, PanelUse)> {
+        let panels = &self.cockpit().panels;
+        let name = |id: ControlId| {
+            panels
+                .get(usize::from(id.panel))
+                .map(|panel| panel.id.as_str())
+        };
+        self.used()
+            .filter(move |(id, _)| unit.is_some() && name(*id) == unit)
+    }
+
+    /// Whether the control `id` is pressed; the others turn without an end.
+    fn is_key(&self, id: ControlId) -> bool {
+        let control = self.cockpit().control(id);
+        control.is_some_and(|control| !matches!(control.travel, Travel::Endless))
     }
 }
 
@@ -56,10 +79,18 @@ impl Flight {
         true
     }
 
-    /// The softkey `number` of the avionics installed, of the unit `pointed` at if that has
-    /// softkeys.
-    pub(crate) fn softkey(&self, number: u8, pointed: Option<&str>) -> Option<ControlId> {
-        self.bay.desk()?.softkey(number, pointed)
+    /// The key of the avionics installed that they use as `used_as`, of the unit `pointed` at
+    /// if that has it. A unit with softkeys has no use for those of another.
+    pub(crate) fn avionics_key(
+        &self,
+        used_as: PanelUse,
+        pointed: Option<&str>,
+    ) -> Option<ControlId> {
+        let desk = self.bay.desk()?;
+        match used_as {
+            PanelUse::Softkey(number) => desk.softkey(number, pointed),
+            _ => desk.key(used_as, pointed),
+        }
     }
 
     /// Holds the key `id` of the avionics in, or lets go of it.
