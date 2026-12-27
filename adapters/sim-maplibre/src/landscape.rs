@@ -27,11 +27,16 @@ use std::{collections::BTreeMap, rc::Rc};
 mod far_crowns;
 mod geometry;
 mod gpu;
+mod houses;
+mod places;
 mod relief;
 mod scatter;
+mod streets;
 mod surface;
 
 const PASS: &str = "landscape";
+/// Higher than this, trees and buildings are out of range or too small to see.
+const MAX_ALTITUDE_M: f64 = 5_100.0;
 
 pub(crate) struct LandscapePlugin {
     source: SharedWaterManager,
@@ -74,8 +79,17 @@ impl Plugin<HeadlessEnvironment> for LandscapePlugin {
 struct State {
     objects: scatter::Instances,
     terrain: relief::Relief,
+    streets: streets::Streets,
     slots: BTreeMap<ViewSlotId, gpu::Batch>,
     pipeline: Option<gpu::Pipelines>,
+}
+
+/// Draw nothing for this eye until its frame is prepared.
+fn rest(world: &mut World, slot: ViewSlotId) {
+    let state = world.resources.get_mut::<State>();
+    if let Some(batch) = state.and_then(|state| state.slots.get_mut(&slot)) {
+        batch.rest();
+    }
 }
 
 fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWaterSlotFrames) {
@@ -87,14 +101,7 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
     else {
         return;
     };
-    if let Some(batch) = ctx
-        .world
-        .resources
-        .get_mut::<State>()
-        .and_then(|state| state.slots.get_mut(&slot))
-    {
-        batch.rest();
-    }
+    rest(&mut ctx.world, slot);
     let Some((stand, cover, atmo)) =
         ctx.world
             .resources
@@ -145,11 +152,15 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
         .pipeline
         .get_or_insert_with(|| gpu::Pipelines::new(renderer));
     batch.plant(renderer, pipelines, &mut stand.objects, view.as_ref());
+    let terrain = (cover, &ctx.world.tiles);
+    let quarter = &mut batch.quarter;
+    stand
+        .streets
+        .prepare(&frame.stamp, &manager.towns, terrain, renderer, quarter);
+    quarter.places.upload(renderer, &pipelines.places);
     let objects = &stand.objects;
-    let casters = !batch.ground.is_empty() || objects.casts_shadows();
-    if !casters && batch.crowns.is_empty() && objects.visible.iter().all(Vec::is_empty) {
-        return;
-    }
+    let casters =
+        objects.casts_shadows() || batch.quarter.casts_shadows() || !batch.ground.is_empty();
     if frame.sun_enu.z > 0.01 && casters {
         target
             .local_shadows

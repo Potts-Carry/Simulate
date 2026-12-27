@@ -13,6 +13,7 @@ use crate::{
     SharedMapRuntime,
     landcover::{LandCover, RasterGrid},
     pose::{sphere_enu_basis, unit_sphere_from_geodetic},
+    towns::Town,
 };
 
 use super::super::{
@@ -46,6 +47,11 @@ pub(super) enum WaterEvent {
     VectorTile {
         generation: u64,
         payload: Box<WaterTilePayload>,
+    },
+    Town {
+        generation: u64,
+        key: (u32, u32),
+        result: Result<Option<Box<Town>>, ()>,
     },
 }
 
@@ -216,27 +222,23 @@ pub(super) fn spawn_tilejson_fetch(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn spawn_tile_fetch(
+/// Fetch `url` and decode it away from the frame. `decode` gets `None` when the fetch fails.
+pub(super) fn spawn_fetch(
     runtime: &SharedMapRuntime,
     channel: &EventChannel,
-    generation: u64,
     loader: SharedLoader,
     url: String,
-    tx_coord: u32,
-    ty_coord: u32,
-    radius_m: f64,
+    decode: impl Fn(Option<Vec<u8>>) -> WaterEvent + Clone + Send + 'static,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let tx = channel.tx.clone();
         runtime.spawn_detached(async move {
             let fetched = loader.fetch(&url).await.ok();
-            let event = tokio::task::spawn_blocking(move || {
-                decode_water_event(generation, tx_coord, ty_coord, radius_m, fetched)
-            })
-            .await
-            .unwrap_or_else(|_| failed_water_event(generation, tx_coord, ty_coord));
+            let failed = decode.clone();
+            let event = tokio::task::spawn_blocking(move || decode(fetched))
+                .await
+                .unwrap_or_else(|_| failed(None));
             let _sent = tx.send(event);
         });
     }
@@ -246,9 +248,7 @@ pub(super) fn spawn_tile_fetch(
         let queue = Rc::clone(&channel.queue);
         wasm_bindgen_futures::spawn_local(async move {
             let fetched = loader.fetch(&url).await.ok();
-            queue.borrow_mut().push(decode_water_event(
-                generation, tx_coord, ty_coord, radius_m, fetched,
-            ));
+            queue.borrow_mut().push(decode(fetched));
         });
     }
 }
@@ -267,7 +267,7 @@ fn failed_water_event(generation: u64, x: u32, y: u32) -> WaterEvent {
     }
 }
 
-fn decode_water_event(
+pub(super) fn decode_water_event(
     generation: u64,
     x: u32,
     y: u32,

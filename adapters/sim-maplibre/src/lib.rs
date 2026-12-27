@@ -22,6 +22,7 @@ mod runtime;
 mod scenery_loader;
 mod streaming;
 mod style_policy;
+mod towns;
 mod usd_aircraft;
 mod usd_pass;
 mod volume_patch;

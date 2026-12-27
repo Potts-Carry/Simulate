@@ -147,7 +147,8 @@ fn terrain_from_depth(depth_px: vec2<i32>, p_c: vec3<f32>) -> TerrainSurface {
         return fallback;
     }
     let n_unit = n / len_n;
-    let up_n = select(-n_unit, n_unit, n_unit.z >= 0.0);
+    // Walls of buildings are upright. Noise in the depth must not turn them from the eye.
+    let up_n = select(-n_unit, n_unit, n_unit.z >= -0.1);
     let normal = normalize(mix(
         vec3<f32>(0.0, 0.0, 1.0),
         up_n,

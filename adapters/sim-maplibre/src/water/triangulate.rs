@@ -367,7 +367,7 @@ pub(super) fn clean_ring(raw: &[[f64; 2]]) -> Vec<[f64; 2]> {
 
 /// Retain native ring topology. Hand-bridging an island to the nearest
 /// exterior vertex can cross a second island and leave a fan of missing faces.
-fn triangulate_rings(vertices: &[[f64; 2]], holes: &[usize]) -> Vec<[[f64; 2]; 3]> {
+pub(crate) fn triangulate_rings(vertices: &[[f64; 2]], holes: &[usize]) -> Vec<[[f64; 2]; 3]> {
     let mut indices = Vec::new();
     earcut::Earcut::new().earcut(vertices.iter().copied(), holes, &mut indices);
     indices
