@@ -394,15 +394,6 @@ dependencies = [
 [[package]]
 name = "avionics-base"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
-dependencies = [
- "libm",
- "serde",
-]
-
-[[package]]
-name = "avionics-base"
-version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "libm",
@@ -414,7 +405,7 @@ name = "avionics-plan"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
 ]
 
 [[package]]
@@ -425,23 +416,9 @@ source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c018126768
 [[package]]
 name = "avionics-simulate"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
-dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
- "sim-avionics-bay",
- "sim-core",
- "sim-transponder",
- "thiserror 2.0.21",
- "world-core",
- "world-geomag",
-]
-
-[[package]]
-name = "avionics-simulate"
-version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "avionics-variation",
  "cockpit-link",
  "glam 0.33.12",
@@ -459,7 +436,7 @@ name = "avionics-systems"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "serde",
 ]
 
@@ -468,7 +445,7 @@ name = "avionics-variation"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "world-core",
  "world-geomag",
 ]
@@ -798,7 +775,7 @@ name = "cockpit-link"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
 ]
 
 [[package]]
@@ -2197,7 +2174,7 @@ version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "avionics-scales",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
 ]
 
 [[package]]
@@ -3875,9 +3852,9 @@ dependencies = [
  "js-sys",
  "log",
  "lyon",
- "maplibre-build-tools 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9)",
- "maplibre-coords 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9)",
- "maplibre-tcs 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9)",
+ "maplibre-build-tools",
+ "maplibre-coords",
+ "maplibre-tcs",
  "moxcms 0.9.2",
  "png",
  "prost",
@@ -3903,71 +3880,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "maplibre"
-version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
-dependencies = [
- "async-trait",
- "bytemuck",
- "bytemuck_derive",
- "cgmath",
- "cint",
- "csscolorparser",
- "downcast-rs 2.0.2",
- "earcut",
- "fixed_decimal",
- "flate2",
- "futures",
- "geo",
- "geo-types",
- "geozero",
- "icu_collator",
- "icu_decimal",
- "icu_locale_core",
- "image",
- "instant",
- "js-sys",
- "log",
- "lyon",
- "maplibre-build-tools 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7)",
- "maplibre-coords 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7)",
- "maplibre-tcs 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7)",
- "moxcms 0.9.2",
- "png",
- "prost",
- "prost-build",
- "rstar 0.12.2",
- "rustc-hash 2.1.3",
- "serde",
- "serde_json",
- "smallvec",
- "thiserror 2.0.21",
- "tile-grid",
- "tracing",
- "unicode-bidi",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wgpu",
-]
-
-[[package]]
 name = "maplibre-build-tools"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
-dependencies = [
- "flate2",
- "log",
- "naga",
- "serde_json",
- "thiserror 2.0.21",
- "walkdir",
-]
-
-[[package]]
-name = "maplibre-build-tools"
-version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
 dependencies = [
  "flate2",
  "log",
@@ -3990,35 +3905,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "maplibre-coords"
-version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
-dependencies = [
- "bytemuck",
- "bytemuck_derive",
- "cgmath",
- "serde",
- "tracing",
-]
-
-[[package]]
 name = "maplibre-tcs"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "downcast-rs 2.0.2",
- "maplibre-coords 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9)",
- "rustc-hash 2.1.3",
- "smallvec",
-]
-
-[[package]]
-name = "maplibre-tcs"
-version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
-dependencies = [
- "downcast-rs 2.0.2",
- "maplibre-coords 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7)",
+ "maplibre-coords",
  "rustc-hash 2.1.3",
  "smallvec",
 ]
@@ -6963,18 +6855,6 @@ dependencies = [
 [[package]]
 name = "sim-glass"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
-dependencies = [
- "indicate-instrument-glyphs",
- "indicate-instrument-scene",
- "indicate-instrument-state",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sim-glass"
-version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "indicate-instrument-glyphs",
@@ -6987,7 +6867,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-link"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "postcard",
  "serde",
@@ -6998,15 +6878,14 @@ dependencies = [
 [[package]]
 name = "sim-glass-maps"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "glam 0.33.12",
- "maplibre 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7)",
  "serde_json",
  "sim-core",
  "sim-geo",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
- "sim-glass-view 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "sim-glass",
+ "sim-glass-view",
  "sim-maplibre",
  "sim-navdata",
  "thiserror 2.0.21",
@@ -7019,21 +6898,8 @@ name = "sim-glass-screen"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sim-glass-view"
-version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
-dependencies = [
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
- "sim-indicate",
- "sim-render",
- "thiserror 2.0.21",
- "tracing",
- "wgpu",
 ]
 
 [[package]]
@@ -7041,7 +6907,7 @@ name = "sim-glass-view"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
  "sim-indicate",
  "sim-render",
  "thiserror 2.0.21",
@@ -7187,7 +7053,7 @@ dependencies = [
  "indicate-instrument-volumes",
  "indicate-interaction",
  "js-sys",
- "maplibre 0.1.0 (git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9)",
+ "maplibre",
  "mbd-core",
  "openusd",
  "openusd-schemas",
@@ -7631,10 +7497,10 @@ name = "sim1000"
 version = "0.1.0"
 source = "git+https://github.com/SokolySystems/Sim1000?rev=eb3190f2edd0f7f04b8529f1e2cd6919096984cb#eb3190f2edd0f7f04b8529f1e2cd6919096984cb"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "avionics-scales",
  "glass-instruments",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
  "sim1000-avionics",
  "thiserror 2.0.21",
 ]
@@ -7655,7 +7521,7 @@ name = "sim1000-avionics"
 version = "0.1.0"
 source = "git+https://github.com/SokolySystems/Sim1000?rev=eb3190f2edd0f7f04b8529f1e2cd6919096984cb#eb3190f2edd0f7f04b8529f1e2cd6919096984cb"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "avionics-plan",
  "avionics-scales",
  "avionics-systems",
@@ -7667,11 +7533,11 @@ name = "sim1000-cockpit"
 version = "0.1.0"
 source = "git+https://github.com/SokolySystems/Sim1000?rev=eb3190f2edd0f7f04b8529f1e2cd6919096984cb#eb3190f2edd0f7f04b8529f1e2cd6919096984cb"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "avionics-variation",
  "cockpit-link",
  "cockpit-screen",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
  "sim-glass-screen",
  "sim1000",
  "sim1000-avionics",
@@ -7684,15 +7550,15 @@ name = "sim1000-simulate"
 version = "0.1.0"
 source = "git+https://github.com/SokolySystems/Sim1000?rev=eb3190f2edd0f7f04b8529f1e2cd6919096984cb#eb3190f2edd0f7f04b8529f1e2cd6919096984cb"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
- "avionics-simulate 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
+ "avionics-simulate",
  "pollster 0.4.0",
  "sim-avionics-bay",
  "sim-avionics-panel",
  "sim-core",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
  "sim-glass-screen",
- "sim-glass-view 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass-view",
  "sim-render",
  "sim1000",
  "sim1000-avionics",
@@ -7705,11 +7571,11 @@ dependencies = [
 [[package]]
 name = "sim3x"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "indicate-instrument-scene",
  "serde",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "sim-glass",
  "sim3x-avionics",
  "thiserror 2.0.21",
 ]
@@ -7717,10 +7583,10 @@ dependencies = [
 [[package]]
 name = "sim3x-aircraft"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
- "avionics-simulate 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "avionics-base",
+ "avionics-simulate",
  "glam 0.33.12",
  "sim-atmosphere",
  "sim-avionics-bay",
@@ -7738,9 +7604,9 @@ dependencies = [
 [[package]]
 name = "sim3x-avionics"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "avionics-base",
  "libm",
  "serde",
  "sim3x-lines",
@@ -7749,12 +7615,12 @@ dependencies = [
 [[package]]
 name = "sim3x-lines"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 
 [[package]]
 name = "sim3x-navdata"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "flate2",
  "flightbag-core",
@@ -7777,17 +7643,17 @@ dependencies = [
 [[package]]
 name = "sim3x-panel"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "image",
  "pollster 0.4.0",
  "serde",
  "serde_json",
  "sim-core",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "sim-glass",
  "sim-glass-link",
  "sim-glass-maps",
- "sim-glass-view 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "sim-glass-view",
  "sim-render",
  "sim3x",
  "sim3x-avionics",
@@ -7801,13 +7667,13 @@ dependencies = [
 [[package]]
 name = "sim3x-simulate"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "pollster 0.4.0",
  "sim-avionics-bay",
  "sim-core",
  "sim-geo",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a)",
+ "sim-glass",
  "sim-glass-link",
  "sim-glass-maps",
  "sim-render",
@@ -7826,7 +7692,7 @@ dependencies = [
 [[package]]
 name = "sim3x-sound"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "libm",
  "sim3x-avionics",
@@ -7835,7 +7701,7 @@ dependencies = [
 [[package]]
 name = "sim3x-speaker"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "cpal",
  "dasp_sample",
@@ -7849,7 +7715,7 @@ dependencies = [
 [[package]]
 name = "sim3x-stations"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/Sim3X?rev=80c35f39021ea0d3f25fab2f5ede78130f2bf6bc#80c35f39021ea0d3f25fab2f5ede78130f2bf6bc"
+source = "git+https://github.com/luofang34/Sim3X?rev=f871ad15eb613d2f9ca3f1119bbc6eae052a19bf#f871ad15eb613d2f9ca3f1119bbc6eae052a19bf"
 dependencies = [
  "sim3x-avionics",
 ]
@@ -7859,8 +7725,8 @@ name = "sim5000"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/Sim5000?rev=bccb88a6f63367aa880129fce5056f1460eae1e8#bccb88a6f63367aa880129fce5056f1460eae1e8"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
+ "sim-glass",
  "sim5000-avionics",
  "thiserror 2.0.21",
 ]
@@ -7870,7 +7736,7 @@ name = "sim5000-avionics"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/Sim5000?rev=bccb88a6f63367aa880129fce5056f1460eae1e8#bccb88a6f63367aa880129fce5056f1460eae1e8"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
  "avionics-systems",
 ]
 
@@ -7879,15 +7745,15 @@ name = "sim5000-simulate"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/Sim5000?rev=bccb88a6f63367aa880129fce5056f1460eae1e8#bccb88a6f63367aa880129fce5056f1460eae1e8"
 dependencies = [
- "avionics-base 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
- "avionics-simulate 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "avionics-base",
+ "avionics-simulate",
  "pollster 0.4.0",
  "sim-avionics-bay",
  "sim-avionics-panel",
  "sim-core",
- "sim-glass 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass",
  "sim-glass-screen",
- "sim-glass-view 0.1.0 (git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c)",
+ "sim-glass-view",
  "sim-render",
  "sim5000",
  "sim5000-avionics",
