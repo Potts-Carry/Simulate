@@ -81,6 +81,7 @@ world-core = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 flightdeck-link = { workspace = true }
+getrandom = { workspace = true }
 image = { workspace = true }
 pollster = { workspace = true }
 reqwest = { workspace = true, features = ["rustls-tls"] }

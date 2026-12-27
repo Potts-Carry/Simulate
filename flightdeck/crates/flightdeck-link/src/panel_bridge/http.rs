@@ -2,20 +2,51 @@
 //! share sheets, and future custom avionics panels.
 
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 
 use super::fpl_format::{
     encode_flightplan_json, encode_foreflight_launch_url, encode_garmin_fpl_xml,
     parse_external_flight_plan,
 };
+use super::pairing::{Pairing, PairingAnswer};
 use crate::connext::plan::json_escape;
 use flightdeck_ownship::telemetry::RouteWaypoint;
 
 const MAX_HTTP_BODY_BYTES: usize = 256 * 1024;
 const MAX_ACTIVE_HTTP_PEERS: usize = 8;
 
+/// The header that carries the pairing code.
+const CODE_HEADER: &str = "x-pairing-code";
+
+/// What the bridge shows of the panel.
+#[derive(Clone, Copy)]
+pub struct Shown<'a> {
+    /// The route of the panel.
+    pub route: &'a [RouteWaypoint],
+    /// Where in it the active leg begins.
+    pub active_leg_index: usize,
+    /// The aircraft, by name.
+    pub vehicle_label: &'a str,
+}
+
+/// All that a request can read and change.
+struct Asked<'a> {
+    now_ms: u64,
+    shown: Shown<'a>,
+    pairing: &'a mut Pairing,
+    adopted: Option<Vec<RouteWaypoint>>,
+}
+
+struct HttpRequest<'a> {
+    method: &'a str,
+    path: &'a str,
+    code: Option<&'a str>,
+    body: &'a str,
+}
+
 struct HttpPeer {
     stream: TcpStream,
+    device: IpAddr,
     rx: Vec<u8>,
     tx: Vec<u8>,
     responded: bool,
@@ -61,30 +92,29 @@ impl PanelHttpBridge {
     }
 
     /// Accepts HTTP requests, responds to `GET /`, `GET /api/flightplan*`, and `POST /api/flightplan`,
-    /// and returns newly adopted [`RouteWaypoint`]s when a valid flight plan was submitted.
-    pub fn poll(
+    /// and returns newly adopted [`RouteWaypoint`]s when a valid flight plan was submitted with
+    /// the pairing code.
+    pub(super) fn poll(
         &mut self,
-        route: &[RouteWaypoint],
-        active_leg_index: usize,
-        vehicle_label: &str,
+        now_ms: u64,
+        shown: Shown<'_>,
+        pairing: &mut Pairing,
     ) -> Option<Vec<RouteWaypoint>> {
         self.accept_pending();
-        let mut adopted = None;
+        let mut asked = Asked {
+            now_ms,
+            shown,
+            pairing,
+            adopted: None,
+        };
         let mut keep = Vec::with_capacity(self.peers.len());
         for mut peer in self.peers.drain(..) {
-            let alive = drive_http_peer(
-                &mut peer,
-                route,
-                active_leg_index,
-                vehicle_label,
-                &mut adopted,
-            );
-            if alive {
+            if drive_http_peer(&mut peer, &mut asked) {
                 keep.push(peer);
             }
         }
         self.peers = keep;
-        adopted
+        asked.adopted
     }
 
     fn accept_pending(&mut self) {
@@ -93,7 +123,7 @@ impl PanelHttpBridge {
         };
         loop {
             match listener.accept() {
-                Ok((stream, _)) => {
+                Ok((stream, from)) => {
                     if self.peers.len() >= MAX_ACTIVE_HTTP_PEERS {
                         let _ = self.peers.drain(..1);
                     }
@@ -103,6 +133,7 @@ impl PanelHttpBridge {
                     drop(stream.set_nodelay(true));
                     self.peers.push(HttpPeer {
                         stream,
+                        device: from.ip(),
                         rx: Vec::with_capacity(1024),
                         tx: Vec::new(),
                         responded: false,
@@ -115,28 +146,13 @@ impl PanelHttpBridge {
     }
 }
 
-fn drive_http_peer(
-    peer: &mut HttpPeer,
-    route: &[RouteWaypoint],
-    active_leg_index: usize,
-    vehicle_label: &str,
-    adopted: &mut Option<Vec<RouteWaypoint>>,
-) -> bool {
+fn drive_http_peer(peer: &mut HttpPeer, asked: &mut Asked<'_>) -> bool {
     if !peer.responded {
         let mut buf = [0u8; 4096];
         loop {
             match peer.stream.read(&mut buf) {
                 Ok(0) => {
-                    if !peer.rx.is_empty()
-                        && respond_if_complete(
-                            peer,
-                            true,
-                            route,
-                            active_leg_index,
-                            vehicle_label,
-                            adopted,
-                        )
-                    {
+                    if !peer.rx.is_empty() && respond_if_complete(peer, true, asked) {
                         break;
                     }
                     return false;
@@ -153,14 +169,7 @@ fn drive_http_peer(
                         break;
                     }
                     peer.rx.extend_from_slice(buf.get(..n).unwrap_or(&[]));
-                    if respond_if_complete(
-                        peer,
-                        false,
-                        route,
-                        active_leg_index,
-                        vehicle_label,
-                        adopted,
-                    ) {
+                    if respond_if_complete(peer, false, asked) {
                         break;
                     }
                 }
@@ -184,34 +193,17 @@ fn drive_http_peer(
 
 /// Parse the buffered request; if complete, queue its response and record an
 /// adopted route. Returns whether a response was queued.
-fn respond_if_complete(
-    peer: &mut HttpPeer,
-    eof: bool,
-    route: &[RouteWaypoint],
-    active_leg_index: usize,
-    vehicle_label: &str,
-    adopted: &mut Option<Vec<RouteWaypoint>>,
-) -> bool {
-    let Some((req_method, req_path, req_body)) = parse_http_request(&peer.rx, eof) else {
+fn respond_if_complete(peer: &mut HttpPeer, eof: bool, asked: &mut Asked<'_>) -> bool {
+    let Some(request) = parse_http_request(&peer.rx, eof) else {
         return false;
     };
-    let (resp, wps) = build_http_response(
-        req_method,
-        req_path,
-        req_body,
-        route,
-        active_leg_index,
-        vehicle_label,
-    );
+    let resp = build_http_response(&request, peer.device, asked);
     peer.tx = resp;
     peer.responded = true;
-    if let Some(list) = wps {
-        *adopted = Some(list);
-    }
     true
 }
 
-fn parse_http_request(bytes: &[u8], eof: bool) -> Option<(&str, &str, &str)> {
+fn parse_http_request(bytes: &[u8], eof: bool) -> Option<HttpRequest<'_>> {
     let text = core::str::from_utf8(bytes).ok()?;
     let (head, body) = text
         .split_once("\r\n\r\n")
@@ -222,94 +214,112 @@ fn parse_http_request(bytes: &[u8], eof: bool) -> Option<(&str, &str, &str)> {
     let method = parts.next()?;
     let target = parts.next()?;
     let path = target.split('?').next().unwrap_or(target);
-    let content_len = lines
-        .find_map(|line| {
+    let header = |wanted: &str| {
+        lines.clone().find_map(|line| {
             let (name, value) = line.split_once(':')?;
             name.trim()
-                .eq_ignore_ascii_case("content-length")
-                .then(|| value.trim().parse::<usize>().ok())?
+                .eq_ignore_ascii_case(wanted)
+                .then(|| value.trim())
         })
+    };
+    let content_len = header("content-length")
+        .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(0);
     if !eof && body.len() < content_len {
         return None;
     }
     let trimmed_body = body.get(..content_len.min(body.len())).unwrap_or(body);
-    Some((method, path, trimmed_body))
+    Some(HttpRequest {
+        method,
+        path,
+        code: header(CODE_HEADER),
+        body: trimmed_body,
+    })
 }
 
 fn build_http_response(
-    method: &str,
-    path: &str,
-    body: &str,
-    route: &[RouteWaypoint],
-    active_leg_index: usize,
-    vehicle_label: &str,
-) -> (Vec<u8>, Option<Vec<RouteWaypoint>>) {
-    if method.eq_ignore_ascii_case("OPTIONS") {
-        return (
-            http_response("204 No Content", "text/plain", b"", None),
-            None,
-        );
-    }
-    if method.eq_ignore_ascii_case("GET") && (path == "/" || path == "/index.html") {
-        let html = render_panel_bridge_html(route, vehicle_label);
-        return (
-            http_response("200 OK", "text/html; charset=utf-8", html.as_bytes(), None),
-            None,
-        );
-    }
-    if method.eq_ignore_ascii_case("GET") && path == "/api/flightplan" {
-        let json = encode_flightplan_json(route, active_leg_index, vehicle_label);
-        return (
-            http_response(
-                "200 OK",
-                "application/json; charset=utf-8",
-                json.as_bytes(),
-                None,
-            ),
-            None,
-        );
-    }
-    if method.eq_ignore_ascii_case("GET") && path == "/api/flightplan.fpl" {
-        let xml = encode_garmin_fpl_xml(route, "Simulate Panel");
-        return (
+    request: &HttpRequest<'_>,
+    device: IpAddr,
+    asked: &mut Asked<'_>,
+) -> Vec<u8> {
+    let shown = asked.shown;
+    match (request.method, request.path) {
+        ("GET", "/" | "/index.html") => {
+            if !asked.pairing.is_paired(device) {
+                asked.pairing.want_code();
+            }
+            let html = render_panel_bridge_html(shown.route, shown.vehicle_label);
+            http_response("200 OK", "text/html; charset=utf-8", html.as_bytes(), None)
+        }
+        ("GET", "/api/flightplan") => {
+            let json =
+                encode_flightplan_json(shown.route, shown.active_leg_index, shown.vehicle_label);
+            json_response("200 OK", &json)
+        }
+        ("GET", "/api/flightplan.fpl") => {
+            let xml = encode_garmin_fpl_xml(shown.route, "Simulate Panel");
             http_response(
                 "200 OK",
                 "application/xml; charset=utf-8",
                 xml.as_bytes(),
                 Some("attachment; filename=\"simulate-panel.fpl\""),
-            ),
-            None,
-        );
-    }
-    if method.eq_ignore_ascii_case("POST") && path == "/api/flightplan" {
-        return post_flightplan_response(body);
-    }
-    (
-        http_response(
+            )
+        }
+        ("POST", "/api/pair") => match admit(request, device, asked) {
+            Ok(()) => json_response("200 OK", "{\"ok\":true}"),
+            Err(refusal) => refusal,
+        },
+        ("POST", "/api/flightplan") => match admit(request, device, asked) {
+            Ok(()) => post_flightplan_response(request.body, asked),
+            Err(refusal) => refusal,
+        },
+        _ => http_response(
             "404 Not Found",
             "text/plain; charset=utf-8",
             b"not found",
             None,
         ),
-        None,
-    )
+    }
 }
 
-/// POST /api/flightplan: adopt an external flight plan (ForeFlight link,
-/// route string or FPL) and acknowledge it.
-fn post_flightplan_response(body: &str) -> (Vec<u8>, Option<Vec<RouteWaypoint>>) {
+/// Looks at the code that comes with every request that changes something, also of a paired
+/// device: a page of another site open on it cannot send this header.
+fn admit(request: &HttpRequest<'_>, device: IpAddr, asked: &mut Asked<'_>) -> Result<(), Vec<u8>> {
+    let Some(code) = request.code else {
+        asked.pairing.want_code();
+        return Err(json_response(
+            "401 Unauthorized",
+            "{\"ok\":false,\"error\":\"give the code that the simulator shows\"}",
+        ));
+    };
+    let (status, error) = match asked.pairing.offer(asked.now_ms, device, code) {
+        PairingAnswer::Paired => return Ok(()),
+        PairingAnswer::Wrong => {
+            asked.pairing.want_code();
+            (
+                "403 Forbidden",
+                "this is not the code that the simulator shows",
+            )
+        }
+        PairingAnswer::Paused => (
+            "429 Too Many Requests",
+            "too many wrong codes, try again in a minute",
+        ),
+        PairingAnswer::Closed => ("403 Forbidden", "the simulator pairs no devices"),
+    };
+    Err(json_response(
+        status,
+        &format!("{{\"ok\":false,\"error\":\"{error}\"}}"),
+    ))
+}
+
+/// Adopts an external flight plan (ForeFlight link, route string or FPL) and acknowledges it.
+fn post_flightplan_response(body: &str, asked: &mut Asked<'_>) -> Vec<u8> {
     let parsed = parse_external_flight_plan(body);
     if parsed.is_empty() {
-        let err = b"{\"ok\":false,\"error\":\"no valid waypoints or route tokens\"}";
-        return (
-            http_response(
-                "400 Bad Request",
-                "application/json; charset=utf-8",
-                err,
-                None,
-            ),
-            None,
+        return json_response(
+            "400 Bad Request",
+            "{\"ok\":false,\"error\":\"no valid waypoints or route tokens\"}",
         );
     }
     let route_str: Vec<&str> = parsed.iter().map(|w| w.ident.as_str()).collect();
@@ -318,14 +328,16 @@ fn post_flightplan_response(body: &str) -> (Vec<u8>, Option<Vec<RouteWaypoint>>)
         parsed.len(),
         json_escape(&route_str.join(" "))
     );
-    (
-        http_response(
-            "200 OK",
-            "application/json; charset=utf-8",
-            ok.as_bytes(),
-            None,
-        ),
-        Some(parsed),
+    asked.adopted = Some(parsed);
+    json_response("200 OK", &ok)
+}
+
+fn json_response(status: &str, json: &str) -> Vec<u8> {
+    http_response(
+        status,
+        "application/json; charset=utf-8",
+        json.as_bytes(),
+        None,
     )
 }
 
@@ -339,7 +351,7 @@ fn http_response(
         .map(|d| format!("Content-Disposition: {d}\r\n"))
         .unwrap_or_default();
     let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n{extra}Connection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n",
         body.len()
     );
     let mut out = header.into_bytes();
@@ -369,6 +381,6 @@ fn render_panel_bridge_html(route: &[RouteWaypoint], vehicle_label: &str) -> Str
     };
     let route_summary = html_escape(&raw_summary);
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Simulate Panel Flight Plan Bridge</title><style>body{{font-family:-apple-system,system-ui,sans-serif;background:#0b111a;color:#e8eef6;margin:20px;line-height:1.45}}.card{{background:#131d2b;border:1px solid #26384f;border-radius:14px;padding:16px;margin-bottom:16px}}h1{{font-size:19px;margin:0 0 8px}}p{{color:#9bb0c9;margin:6px 0}}textarea{{width:100%;box-sizing:border-box;min-height:92px;background:#0b111a;color:#f3f7fc;border:1px solid #2d425c;border-radius:10px;padding:10px;font-family:ui-monospace,monospace}}button,a.btn{{display:inline-block;background:#1d7afc;color:#fff;text-decoration:none;border:0;border-radius:10px;padding:10px 14px;font-weight:600;margin:8px 8px 0 0;cursor:pointer}}a.sec{{background:#243449}}</style></head><body><div class=\"card\"><h1>Simulate Panel Bridge ({vehicle})</h1><p>Active Panel Route: <strong>{route_summary}</strong></p><a class=\"btn\" href=\"{ff_url}\">Open in ForeFlight</a><a class=\"btn sec\" href=\"/api/flightplan.fpl\">Download .fpl</a></div><div class=\"card\"><h1>Send Route to Simulate Panel</h1><p>Paste a ForeFlight link, route string (e.g. KDOV KEWR), or .fpl / .gpx file content:</p><textarea id=\"inp\" placeholder=\"KDOV TEB KEWR or foreflightmobile://...\"></textarea><input type=\"file\" id=\"file\" accept=\".fpl,.gpx,.txt\" style=\"display:block;margin-top:8px\"><button onclick=\"send()\">Send to Panel &amp; Engage LNAV</button><p id=\"st\"></p></div><script>document.getElementById('file').addEventListener('change',async e=>{{const f=e.target.files[0];if(f)document.getElementById('inp').value=await f.text();}});async function send(){{const body=document.getElementById('inp').value;const r=await fetch('/api/flightplan',{{method:'POST',body}});const j=await r.json();document.getElementById('st').textContent=j.ok?('Loaded '+j.count+' wpts: '+j.route_string):('Error: '+j.error);}}</script></body></html>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Simulate Panel Flight Plan Bridge</title><style>body{{font-family:-apple-system,system-ui,sans-serif;background:#0b111a;color:#e8eef6;margin:20px;line-height:1.45}}.card{{background:#131d2b;border:1px solid #26384f;border-radius:14px;padding:16px;margin-bottom:16px}}h1{{font-size:19px;margin:0 0 8px}}p{{color:#9bb0c9;margin:6px 0}}textarea{{width:100%;box-sizing:border-box;min-height:92px;background:#0b111a;color:#f3f7fc;border:1px solid #2d425c;border-radius:10px;padding:10px;font-family:ui-monospace,monospace}}button,a.btn{{display:inline-block;background:#1d7afc;color:#fff;text-decoration:none;border:0;border-radius:10px;padding:10px 14px;font-weight:600;margin:8px 8px 0 0;cursor:pointer}}a.sec{{background:#243449}}</style></head><body><div class=\"card\"><h1>Simulate Panel Bridge ({vehicle})</h1><p>Active Panel Route: <strong>{route_summary}</strong></p><a class=\"btn\" href=\"{ff_url}\">Open in ForeFlight</a><a class=\"btn sec\" href=\"/api/flightplan.fpl\">Download .fpl</a></div><div class=\"card\"><h1>Pair This Device</h1><p>Give the code that the simulator shows on its EFB. The flight plans that an EFB app on this device sends are then taken too, until the simulator ends.</p><input id=\"code\" inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"6\" placeholder=\"000000\"><button onclick=\"pair()\">Pair</button><p id=\"ps\"></p></div><div class=\"card\"><h1>Send Route to Simulate Panel</h1><p>Paste a ForeFlight link, route string (e.g. KDOV KEWR), or .fpl / .gpx file content:</p><textarea id=\"inp\" placeholder=\"KDOV TEB KEWR or foreflightmobile://...\"></textarea><input type=\"file\" id=\"file\" accept=\".fpl,.gpx,.txt\" style=\"display:block;margin-top:8px\"><button onclick=\"send()\">Send to Panel &amp; Engage LNAV</button><p id=\"st\"></p></div><script>document.getElementById('file').addEventListener('change',async e=>{{const f=e.target.files[0];if(f)document.getElementById('inp').value=await f.text();}});async function post(path,body){{const r=await fetch(path,{{method:'POST',body,headers:{{'X-Pairing-Code':document.getElementById('code').value.trim()}}}});return r.json();}}async function pair(){{const j=await post('/api/pair','');document.getElementById('ps').textContent=j.ok?'Paired':('Error: '+j.error);}}async function send(){{const body=document.getElementById('inp').value;const j=await post('/api/flightplan',body);document.getElementById('st').textContent=j.ok?('Loaded '+j.count+' wpts: '+j.route_string):('Error: '+j.error);}}</script></body></html>"
     )
 }
