@@ -89,14 +89,18 @@ impl FlightApp {
         true
     }
 
+    /// Whether what is typed goes into the box of the open tablet.
+    pub(super) fn efb_takes_text(&self) -> bool {
+        self.efb_workspace.omni_focused
+            && self
+                .efb_chrome()
+                .is_some_and(|c| c.mode == EfbDisplayMode::ExpandedEfb)
+    }
+
     /// Captures typing into the EFB Mission Planner omni-search box when focused on the
     /// Expanded EFB, preventing flight control hotkeys (`W`/`A`/`S`/`D`) from firing.
     pub(super) fn efb_key_input(&mut self, event: &KeyEvent) -> bool {
-        if !self.efb_workspace.omni_focused
-            || self
-                .efb_chrome()
-                .is_none_or(|c| c.mode != EfbDisplayMode::ExpandedEfb)
-        {
+        if !self.efb_takes_text() {
             return false;
         }
         if event.state != ElementState::Pressed {

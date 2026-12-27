@@ -182,12 +182,18 @@ holds it in.
 | Keys | Function |
 |---|---|
 | `Shift` + `F1` to `F12` | The softkeys of the display under the cursor, or of the first display |
+| `Shift` + `H` / `N` / `P` | The autopilot's heading, navigation and approach modes |
+| `Shift` + `T` / `V` / `I` / `L` | Its altitude hold, vertical speed, airspeed and level modes |
+| `Shift` + `Page Up` / `Page Down` | Turn the knob of the selected altitude by one click |
+| `Shift` + `X` / `G` | The autopilot disconnect and go-around buttons |
+| `Shift` + `F` / `K` / `M` / `Backspace` | Direct-to, nearest, menu and back of the display under the cursor, or of the first display |
 | `,` / `.` / `/` | Turn the heading knob by one click, or push it |
 | `-` / `=` | Turn the knob of the altimeter setting by one click |
 
 Without `Shift` the function keys belong to the simulator's own radios, and
 all of them do in an aircraft whose avionics have no softkeys. While the
-Flight Hub is open they select its tabs.
+Flight Hub is open they select its tabs. The same goes for the letters: where
+the avionics have no such key, `Shift` changes nothing.
 
 ### Satellite navigation, jamming and passive detection
 
