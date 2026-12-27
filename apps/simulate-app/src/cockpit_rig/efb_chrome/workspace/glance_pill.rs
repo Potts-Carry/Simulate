@@ -15,13 +15,18 @@ pub(super) fn attach_glance_pill(
     own_deg: [f64; 2],
     gs_kt: f64,
 ) {
+    let code = ws
+        .status_banner
+        .starts_with("EFB PANEL CODE")
+        .then(|| ws.status_banner.clone());
     let told_by_panel = || {
         (ws.status_banner.starts_with("PANEL ROUTE")
             || ws.status_banner.starts_with("EFB PANEL CONNECTED"))
         .then(|| ws.status_banner.clone())
     };
     let glance = ws.glance_pill_text(own_deg, gs_kt);
-    let Some(glance) = glance.or_else(told_by_panel) else {
+    // A device waits for the code, so it comes before the leg.
+    let Some(glance) = code.or(glance).or_else(told_by_panel) else {
         return;
     };
     let [mx, my, mw, _] = chrome.map;

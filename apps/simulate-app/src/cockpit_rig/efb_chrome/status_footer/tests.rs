@@ -273,6 +273,14 @@ fn the_corner_pill_tells_the_distance_and_marks_a_longer_line_as_cut() {
 }
 
 #[test]
+fn the_corner_pill_tells_the_code_of_the_panel_link_before_the_leg() {
+    let mut tablet = tablet_with_route(3);
+    tablet.status_banner = "EFB PANEL CODE 040917".to_owned();
+    let chrome = laid_out([1280, 720], EfbDisplayMode::CompactCorner, &tablet).1;
+    assert_eq!(chrome.labels[0].text, "EFB PANEL CODE 040917");
+}
+
+#[test]
 fn the_tabs_buttons_stay_where_a_click_finds_them_under_a_grown_status() {
     let tablet = tablet_with_route(12);
     let (_, chrome) = laid_out([1280, 720], EfbDisplayMode::ExpandedEfb, &tablet);
