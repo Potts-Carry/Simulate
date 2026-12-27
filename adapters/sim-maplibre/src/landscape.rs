@@ -24,6 +24,7 @@ use maplibre::{
 };
 use std::{collections::BTreeMap, rc::Rc};
 
+mod far_crowns;
 mod geometry;
 mod gpu;
 mod relief;
@@ -92,8 +93,7 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
         .get_mut::<State>()
         .and_then(|state| state.slots.get_mut(&slot))
     {
-        batch.active = false;
-        batch.surface.active = false;
+        batch.rest();
     }
     let Some((stand, cover, atmo)) =
         ctx.world
@@ -124,7 +124,7 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
     batch
         .surface
         .sync(&ctx.renderer, &frame.stamp, &manager.land_cover);
-    stand.objects.populate(
+    let view = stand.objects.populate(
         &frame.stamp,
         target.size_px,
         frame.sun_enu.as_vec3(),
@@ -141,12 +141,13 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
     );
     // Built with the first frame, behind the loading screen, not when the first tree shows.
     let renderer = &ctx.renderer;
-    stand
+    let pipelines = stand
         .pipeline
         .get_or_insert_with(|| gpu::Pipelines::new(renderer));
+    batch.plant(renderer, pipelines, &mut stand.objects, view.as_ref());
     let objects = &stand.objects;
     let casters = !batch.ground.is_empty() || objects.casts_shadows();
-    if !casters && objects.visible.iter().all(Vec::is_empty) {
+    if !casters && batch.crowns.is_empty() && objects.visible.iter().all(Vec::is_empty) {
         return;
     }
     if frame.sun_enu.z > 0.01 && casters {
