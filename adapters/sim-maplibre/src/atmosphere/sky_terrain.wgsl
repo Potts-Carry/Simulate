@@ -307,7 +307,9 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let albedo_raw = recover_terrain_albedo(raw, raw_linear, sun_dir.z);
     let surface = terrain_from_depth(depth_px, world_enu);
     let slope = terrain_tangent(in.uv, world_enu, surface);
-    let nearby = local_visibility(world_enu, sun_dir);
+    // Step off an upright wall, two texels of the shadow map, or its own roof edge streaks it.
+    let off_wall = 0.8 * (1.0 - smoothstep(0.1, 0.35, abs(surface.normal.z)));
+    let nearby = local_visibility(world_enu + surface.normal * off_wall, sun_dir);
     let self_sh = terrain_visibility(nearby, world_enu, slope, sun_dir, in.uv);
     let cloud_sh = field_shadow(world_enu, sun_dir);
     let cloud_cover = u_atmo.cloud_params.x;

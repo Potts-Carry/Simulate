@@ -96,3 +96,24 @@ fn every_house_owns_its_corners() -> Result<(), &'static str> {
     assert_eq!(ranges, [0..30, 30..town.corners.len()]);
     Ok(())
 }
+
+#[test]
+fn windows_and_storeys_are_whole_on_every_long_wall() -> Result<(), &'static str> {
+    for (width, depth, height_m) in [(14.0, 10.0, 7.0), (31.0, 17.0, 18.0), (40.0, 23.0, 61.0)] {
+        let outline = block(100.0, 100.0, width, depth, height_m);
+        let town = Town::build(&[outline], SIDE_M).ok_or("no house")?;
+        let front = town.corners.first().ok_or("no wall")?.paint;
+        let [wide, storey] = bay(front[3]).ok_or("no windows")?;
+        let whole = |units: f32| (units - units.round()).abs() < 1e-3 && units.round() >= 1.0;
+        let wall = town.corners.get(..4).ok_or("no wall")?;
+        let along = wall.iter().fold(0.0, |far: f32, c| far.max(c.along));
+        assert!(whole(along / wide), "{along} m of wall");
+        let top = wall.iter().find_map(|c| match c.level {
+            Level::Above(top) => Some(top),
+            Level::Foot => None,
+        });
+        let up = top.ok_or("no top")? * town.houses.first().ok_or("no house")?.stretch;
+        assert!(whole(up / storey), "{up} m of storeys");
+    }
+    Ok(())
+}

@@ -279,7 +279,7 @@ fn set_down<G: Fn([f64; 2]) -> (DVec3, f64)>(
             reach = reach.max(local.length());
             out.push(Vertex {
                 position: local.as_vec3().to_array(),
-                face: [corner.along, above as f32],
+                face: [corner.along, above as f32 * house.stretch],
                 paint: corner.paint,
             });
         }

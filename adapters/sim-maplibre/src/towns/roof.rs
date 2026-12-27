@@ -1,7 +1,7 @@
 //! Pitched roofs. Most small houses have four corners, and a ridge along the longer side makes
 //! them look like houses and not like boxes.
 
-use super::{Level, ROOF, Town, corner, distance, edges, pick, with_kind};
+use super::{Level, ROOF, Town, bay, corner, distance, edges, pick, whole_units, with_kind};
 
 const TILES: [[u8; 3]; 5] = [
     [131, 80, 63],
@@ -64,12 +64,17 @@ impl Gable {
                 corner(s, high, 0.0, tiles),
             ]);
         }
-        let width = 2.0 * self.half_width_m;
+        let mut width = 2.0 * self.half_width_m;
+        if let Some([wide, _]) = bay(walls[3])
+            && width > 2.0 * wide
+        {
+            width = whole_units(width, wide);
+        }
         for (p, q, top) in [(b, c, far), (d, a, near)] {
             town.face(&[
                 corner(p, low, 0.0, walls),
                 corner(q, low, width, walls),
-                corner(top, high, self.half_width_m, walls),
+                corner(top, high, 0.5 * width, walls),
             ]);
         }
     }

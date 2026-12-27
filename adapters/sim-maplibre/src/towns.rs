@@ -49,6 +49,8 @@ pub(crate) struct Corner {
 #[derive(Clone, Debug)]
 pub(crate) struct House {
     pub(crate) middle: [f32; 2],
+    /// Stretches the pattern of the storeys, so that the top one is whole.
+    pub(crate) stretch: f32,
     pub(crate) corners: std::ops::Range<usize>,
 }
 
@@ -64,6 +66,9 @@ const PLASTER: u8 = 0;
 const HALL: u8 = 64;
 const OFFICE: u8 = 128;
 const ROOF: u8 = 255;
+/// Width of a window with its wall and height of a storey, in metres. towns.wgsl has the same.
+const PLASTER_BAY: [f32; 2] = [3.1, 2.9];
+const OFFICE_BAY: [f32; 2] = [1.7, 3.5];
 const WALLS: [[u8; 3]; 6] = [
     [206, 197, 181],
     [192, 181, 164],
@@ -118,6 +123,7 @@ impl Town {
         let gable = whole
             .then(|| roof::Gable::over(&exterior, outline.height_m, side_m))
             .flatten();
+        let top_m = gable.as_ref().map_or(outline.height_m, |g| g.eaves_m);
         if let Some(gable) = gable {
             self.walls(&gable.ring, from, gable.eaves_m, paint, side_m);
             gable.build(self, paint, seed);
@@ -144,6 +150,7 @@ impl Town {
         if self.corners.len() > start {
             self.houses.push(House {
                 middle: middle.map(|v| v as f32),
+                stretch: bay(front).map_or(1.0, |[_, storey]| whole_units(top_m, storey) / top_m),
                 corners: start..self.corners.len(),
             });
         }
@@ -153,7 +160,16 @@ impl Town {
         let mut along = 0.0;
         let top = Level::Above(top_m);
         for (a, b) in edges(ring) {
-            let next = along + distance(a, b) * side_m;
+            // A long wall starts with a whole window and ends with one. The short pieces of a
+            // round wall share theirs.
+            let mut length = distance(a, b) * side_m;
+            if let Some([wide, _]) = bay(paint[3])
+                && length > 2.0 * f64::from(wide)
+            {
+                along = 0.0;
+                length = f64::from(whole_units(length as f32, wide));
+            }
+            let next = along + length;
             // An edge on the border of the tile runs through the inside of the building.
             if !on_border(a, b) {
                 let [s, t] = [along as f32, next as f32];
@@ -188,6 +204,20 @@ fn corner(at: [f64; 2], level: Level, along: f32, paint: [u8; 4]) -> Corner {
         along,
         paint,
     }
+}
+
+/// The unit that repeats on a front, `None` without windows.
+fn bay(kind: u8) -> Option<[f32; 2]> {
+    match kind {
+        PLASTER => Some(PLASTER_BAY),
+        OFFICE => Some(OFFICE_BAY),
+        _ => None,
+    }
+}
+
+/// The nearest length that holds whole units, at least one.
+fn whole_units(length: f32, unit: f32) -> f32 {
+    (length / unit).round().max(1.0) * unit
 }
 
 fn with_kind([r, g, b]: [u8; 3], kind: u8) -> [u8; 4] {
