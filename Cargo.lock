@@ -3666,7 +3666,7 @@ dependencies = [
 [[package]]
 name = "maplibre"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=adac8faefce2751fe179716c4d6d01822b761ff1#adac8faefce2751fe179716c4d6d01822b761ff1"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "async-trait",
  "bytemuck",
@@ -3721,7 +3721,7 @@ dependencies = [
 [[package]]
 name = "maplibre-build-tools"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=adac8faefce2751fe179716c4d6d01822b761ff1#adac8faefce2751fe179716c4d6d01822b761ff1"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "flate2",
  "log",
@@ -3734,7 +3734,7 @@ dependencies = [
 [[package]]
 name = "maplibre-coords"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=adac8faefce2751fe179716c4d6d01822b761ff1#adac8faefce2751fe179716c4d6d01822b761ff1"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "bytemuck",
  "bytemuck_derive",
@@ -3746,7 +3746,7 @@ dependencies = [
 [[package]]
 name = "maplibre-tcs"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=adac8faefce2751fe179716c4d6d01822b761ff1#adac8faefce2751fe179716c4d6d01822b761ff1"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "downcast-rs 2.0.2",
  "maplibre-coords",
@@ -7237,6 +7237,7 @@ dependencies = [
  "flightdeck-ownship",
  "flightdeck-store",
  "futures-util",
+ "getrandom 0.3.4",
  "gilrs",
  "glam 0.33.12",
  "great-circle",
@@ -7253,6 +7254,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sim-aircraft-systems",
  "sim-analysis",
  "sim-apollo",

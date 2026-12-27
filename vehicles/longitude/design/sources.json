@@ -23,14 +23,16 @@
         "wheelbase 9.63 m, tread 2.95 m, wing sweep 28.6 degrees",
         "basic operating weight 23,600 lb",
         "take-off field length 4,810 ft",
-        "climb 4,892 ft/min"
+        "climb 4,892 ft/min",
+        "arrangement of the flight deck, from its picture (photograph under copyright, looked at only)"
       ]
     },
     {
       "id": "flight_test",
       "title": "FlightGlobal, Citation Longitude flight test, 2021",
       "used_for": [
-        "cruise speeds and fuel flows at FL410"
+        "cruise speeds and fuel flows at FL410",
+        "keys, knobs, lettering and proportions of the guidance panel, display controllers and standby display (photograph under copyright, looked at only)"
       ]
     },
     {
@@ -39,7 +41,7 @@
       "used_for": [
         "V-speeds and field length at 32,965 lb",
         "approach speed 118-120 kt",
-        "flight-deck arrangement, from its labelled photograph; positions judged by eye"
+        "knobs and proportions of the touch controllers (photograph under copyright, looked at only)"
       ]
     }
   ],

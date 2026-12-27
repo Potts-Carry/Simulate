@@ -1,6 +1,7 @@
 //! Zero-setup LAN UDP discovery beacon (`:63093`) and shared surveillance projection
 //! for [`super::PanelBridgeServer`].
 
+use super::pairing::PairingCode;
 use crate::connext::device::DeviceAuthMode;
 use crate::gdl90::Gdl90ParticipantReport;
 use flightdeck_ownship::telemetry::RouteWaypoint;
@@ -33,6 +34,9 @@ pub struct PanelBridgeConfig {
     pub auto_gdl90_port: Option<u16>,
     /// Authentication policy used for Connext TCP clients.
     pub auth_mode: DeviceAuthMode,
+    /// The code that a device has to give before its flight plans are taken. Without one no
+    /// flight plan is taken from any device.
+    pub pairing_code: Option<PairingCode>,
     /// Broadcast ownship callsign (up to 8 ASCII chars).
     pub callsign: String,
     /// Ownship 24-bit Mode-S / ICAO address.
@@ -55,6 +59,7 @@ impl Default for PanelBridgeConfig {
             foreflight_discovery_bind: None,
             auto_gdl90_port: None,
             auth_mode: DeviceAuthMode::OpenSimulator,
+            pairing_code: None,
             callsign: "N642SP".to_owned(),
             mode_s_address: 0xA8_6D90,
             host_name: default_host_label(),
@@ -64,7 +69,7 @@ impl Default for PanelBridgeConfig {
 }
 
 impl PanelBridgeConfig {
-    /// Zero-setup LAN preset: Connext TCP on `:4500`, open HTTP Flight Plan bridge on `:4501`
+    /// Zero-setup LAN preset: Connext TCP on `:4500`, HTTP Flight Plan bridge on `:4501`
     /// (both with `:0` conflict fallback), UDP `:4000` broadcast + per-client unicast GDL-90,
     /// and UDP `:63093` discovery beacon.
     #[must_use]

@@ -15,6 +15,7 @@ use sim_core::{ControlInputs, VehicleState};
 use sim_scenario::SimTimeScale;
 
 use crate::avionics_panel::{AvionicsPanel, Finger};
+use crate::camera_view::LookOffset;
 use crate::efb_plan::EfbWorkspace;
 use crate::efb_plan::tokens::known_place;
 use crate::equipment::Equipment;
@@ -36,6 +37,7 @@ pub struct Bench {
     pub(crate) tablet: EfbWorkspace,
     catalog: HubCatalog,
     pub(crate) screen: Option<Screen>,
+    look: LookOffset,
 }
 
 /// Why the simulator could not go on.
@@ -115,6 +117,7 @@ impl Bench {
             tablet: EfbWorkspace::default(),
             catalog: HubCatalog::with_global_airports(),
             screen,
+            look: LookOffset::default(),
         })
     }
 
@@ -305,6 +308,14 @@ impl Bench {
         }
     }
 
+    /// Turns the pilot's head `right_deg` and `up_deg` away from straight ahead, as far as
+    /// the app lets it turn. The frames drawn from then on show what is there. An angle that
+    /// is no number counts as straight ahead.
+    pub fn look(&mut self, right_deg: f64, up_deg: f64) {
+        self.look = LookOffset::default();
+        self.look.nudge(right_deg.to_radians(), up_deg.to_radians());
+    }
+
     /// Draws the cockpit `frames` times, between which tiles arrive and no time goes by in
     /// the flight. Without a screen it does nothing.
     ///
@@ -315,7 +326,7 @@ impl Bench {
         for _ in 0..frames {
             self.attend();
             if let Some(screen) = &mut self.screen {
-                screen.draw_blocking(&self.flight)?;
+                screen.draw_blocking(&self.flight, self.look)?;
             }
         }
         Ok(())

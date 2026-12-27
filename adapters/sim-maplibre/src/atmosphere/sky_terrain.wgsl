@@ -19,6 +19,7 @@
 @group(0) @binding(14) var land_map: texture_2d<f32>;
 @group(0) @binding(15) var cumulus_volume: texture_3d<f32>;
 @group(0) @binding(16) var cumulus_table: texture_2d_array<u32>;
+@group(0) @binding(19) var mountain_tops: texture_2d_array<f32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -69,6 +70,8 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
 struct TerrainSurface {
     normal: vec3<f32>,
     texel_m: f32,
+    across: vec2<f32>, // metres east and north to the next pixel of the row
+    down: vec2<f32>,
 };
 
 // The longest world-space span of a pixel is the largest singular value
@@ -83,7 +86,8 @@ fn terrain_texel(dx: vec3<f32>, dy: vec3<f32>) -> f32 {
 
 fn terrain_from_depth(depth_px: vec2<i32>, p_c: vec3<f32>) -> TerrainSurface {
     // At silhouettes and invalid depth steps keep the photograph alone.
-    let fallback = TerrainSurface(vec3<f32>(0.0, 0.0, 1.0), MATERIAL_LIMIT_M);
+    let fallback = TerrainSurface(vec3<f32>(0.0, 0.0, 1.0), MATERIAL_LIMIT_M,
+        vec2<f32>(MATERIAL_LIMIT_M, 0.0), vec2<f32>(0.0, MATERIAL_LIMIT_M));
     let dims = vec2<i32>(textureDimensions(terrain_depth_tex));
     let inv_dims = vec2<f32>(1.0) / max(vec2<f32>(dims), vec2<f32>(1.0));
     let has_l = depth_px.x > 0;
@@ -143,13 +147,14 @@ fn terrain_from_depth(depth_px: vec2<i32>, p_c: vec3<f32>) -> TerrainSurface {
         return fallback;
     }
     let n_unit = n / len_n;
-    let up_n = select(-n_unit, n_unit, n_unit.z >= 0.0);
+    // Walls of buildings are upright. Noise in the depth must not turn them from the eye.
+    let up_n = select(-n_unit, n_unit, n_unit.z >= -0.1);
     let normal = normalize(mix(
         vec3<f32>(0.0, 0.0, 1.0),
         up_n,
         smoothstep(0.05, 0.25, length(up_n.xy)),
     ));
-    return TerrainSurface(normal, terrain_texel(dx, dy));
+    return TerrainSurface(normal, terrain_texel(dx, dy), dx.xy, dy.xy);
 }
 
 // Balance the one-pixel slope with a second estimate at DEM spacing.
@@ -234,7 +239,7 @@ fn remote_ocean(ground: vec3<f32>, albedo: vec3<f32>, p: vec3<f32>, sun: vec3<f3
     let sky = sample_skyview(reflected, sun, u_atmo.observer_and_time.x * 0.001, u_atmo.observer_and_time.y * 0.001);
     let wind = surface_wind(p.xy, u_atmo.wind_and_post.x);
     let sigma = 0.103 + 0.009 * sqrt(max(wind, 0.0));
-    let fresnel = 0.0204 + 0.9796 * pow(1.0 - max(dot(n, v), 0.65 * sigma), 5.0);
+    let fresnel = 0.0204 + 0.9796 * pow(grazing(max(dot(n, v), 0.65 * sigma)), 5.0);
     let day = u_atmo.observer_and_time.w;
     let direct = day * u_atmo.sun_dir_and_vis.w * shadow;
     let night = 1.0 - smoothstep(-0.06, 0.08, sun.z);
@@ -302,7 +307,9 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let albedo_raw = recover_terrain_albedo(raw, raw_linear, sun_dir.z);
     let surface = terrain_from_depth(depth_px, world_enu);
     let slope = terrain_tangent(in.uv, world_enu, surface);
-    let nearby = local_visibility(world_enu, sun_dir);
+    // Step off an upright wall, two texels of the shadow map, or its own roof edge streaks it.
+    let off_wall = 0.8 * (1.0 - smoothstep(0.1, 0.35, abs(surface.normal.z)));
+    let nearby = local_visibility(world_enu + surface.normal * off_wall, sun_dir);
     let self_sh = terrain_visibility(nearby, world_enu, slope, sun_dir, in.uv);
     let cloud_sh = field_shadow(world_enu, sun_dir);
     let cloud_cover = u_atmo.cloud_params.x;
@@ -311,7 +318,8 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     // Only the unperturbed terrain can establish that a photographic
     // shadow is inconsistent with the current sun. Reuse both shadow tests.
     let visibility = min(min(self_sh, cloud_sh), min(sun_vis, global_cloud_dim));
-    let ground = ground_material(world_enu, slope, albedo_raw, surface.texel_m, sun_dir, visibility);
+    let foot = Footprint(surface.across, surface.down, clamp(raw.a, 0.0, 1.0));
+    let ground = ground_material(world_enu, slope, albedo_raw, surface.texel_m, sun_dir, visibility, foot);
     let n = ground.normal;
     let sun_tr = sample_transmittance(rg_km + max((u_atmo.observer_and_time.x + world_enu.z) * 0.001, 0.0), max(sun_dir.z, 0.01), rg_km);
     let n_dot_l = max(dot(n, sun_dir), 0.0);
@@ -344,7 +352,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     var land = albedo * (direct_light + moon_light + sky_fill * (0.72 + 0.28 * nearby)) + sky_fill * (0.65 * wet_fres);
     if (ground.damp > 0.0) {
         let reflection = sample_skyview(reflect(rd, n), sun_dir, h_km, rg_km);
-        let weight = 0.038 + pow(1.0 - max(0.0, dot(n,-rd)), 4.0);
+        let weight = 0.038 + pow(grazing(dot(n,-rd)), 4.0);
         land = mix(land,reflection,ground.damp * weight);
         land += solar_glitter(n,-rd,sun_dir,0.14,direct_light) * (0.19 * ground.damp);
     }

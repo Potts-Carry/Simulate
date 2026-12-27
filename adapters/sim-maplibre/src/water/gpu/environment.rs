@@ -1,7 +1,7 @@
 //! Bind the same water environment for live and sky-disabled views.
 //! The 1×1 fallback tells the shader when an input has no valid history.
 
-use crate::atmosphere::{cumulus, gpu::UNIFORM_BYTES, sunlight};
+use crate::atmosphere::{cumulus, gpu::UNIFORM_BYTES, mountain_shade, sunlight};
 
 pub(in crate::water) struct Samplers {
     repeat: wgpu::Sampler,
@@ -114,6 +114,7 @@ pub(super) fn env_bind_group_layout(
             tex(15, true),
             tex(16, true),
             tex(18, false),
+            mountain_shade::layout(21),
             super::super::mirror::uniform_entry(17, wgpu::ShaderStages::FRAGMENT),
         ],
     })
@@ -130,6 +131,7 @@ pub(in crate::water) struct Environment<'a> {
     pub(in crate::water) cumulus: &'a cumulus::CumulusMap,
     pub(in crate::water) shore: &'a wgpu::TextureView,
     pub(in crate::water) sun: &'a sunlight::SunMap,
+    pub(in crate::water) mountains: &'a wgpu::TextureView,
     pub(in crate::water) clouds: &'a wgpu::TextureView,
     pub(in crate::water) mirror: (&'a wgpu::TextureView, &'a wgpu::Buffer),
 }
@@ -140,6 +142,7 @@ pub(in crate::water) struct Environment<'a> {
 struct Cached {
     uniform: wgpu::Buffer,
     sun: wgpu::TextureView,
+    mountains: wgpu::TextureView,
     mirror: (wgpu::TextureView, wgpu::Buffer),
     clouds: wgpu::TextureView,
     cabin: wgpu::TextureView,
@@ -150,6 +153,7 @@ impl Cached {
     fn matches(&self, env: &Environment<'_>) -> bool {
         &self.uniform == env.uniform
             && self.sun == env.sun.view
+            && &self.mountains == env.mountains
             && &self.mirror.0 == env.mirror.0
             && &self.mirror.1 == env.mirror.1
             && &self.clouds == env.clouds
@@ -183,6 +187,7 @@ impl Bindings {
             .unwrap_or_else(|| Cached {
                 uniform: env.uniform.clone(),
                 sun: env.sun.view.clone(),
+                mountains: env.mountains.clone(),
                 mirror: (env.mirror.0.clone(), env.mirror.1.clone()),
                 clouds: env.clouds.clone(),
                 cabin: env.cabin.clone(),
@@ -241,6 +246,7 @@ impl Environment<'_> {
                 texture(15, self.clouds),
                 texture(16, self.mirror.0),
                 texture(18, self.cabin),
+                texture(21, self.mountains),
                 wgpu::BindGroupEntry {
                     binding: 17,
                     resource: self.mirror.1.as_entire_binding(),
@@ -313,6 +319,7 @@ mod tests {
             cumulus: &cumulus::CumulusMap::empty(device),
             shore: &pass.shoreline.view,
             sun: &sunlight::SunMap::empty(device),
+            mountains: &mountain_shade::empty(device),
             clouds: view,
             mirror: (view, uniform),
         };

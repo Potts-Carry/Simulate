@@ -20,10 +20,13 @@ use crate::{
 };
 
 mod clouds;
+mod compile;
 pub(crate) mod cumulus;
 mod field;
 pub(crate) mod gpu;
+mod ground_textures;
 mod luts;
+pub(crate) mod mountain_shade;
 mod noise_gen;
 pub(crate) mod post;
 pub(crate) mod sky_pass;
@@ -227,6 +230,32 @@ pub(crate) struct SlotAtmosphereFrame {
     pub(crate) prev_clip_from_curr_enu: DMat4,
 }
 
+impl SlotAtmosphereFrame {
+    /// The frame as this graphics driver can draw it.
+    fn drawable(&self, cloudless: bool) -> Self {
+        if cloudless {
+            self.without_clouds()
+        } else {
+            *self
+        }
+    }
+
+    /// The same air without any cloud, for a graphics driver that can't draw them. Their
+    /// shade goes with them, so that nothing unseen darkens the ground.
+    fn without_clouds(mut self) -> Self {
+        self.weather.cloud_cover = 0.0;
+        self.weather.cirrus_cover = 0.0;
+        let clear = sim_render::WeatherRenderFrame::CLEAR;
+        self.flight.cloud_count = clear.cloud_count;
+        self.flight.storm_count = clear.storm_count;
+        self.flight.hurricane = clear.hurricane;
+        self.flight.column_cloud_cover = clear.column_cloud_cover;
+        self.flight.in_cloud_fraction = clear.in_cloud_fraction;
+        self.flight.overcast_ambient_dim = clear.overcast_ambient_dim;
+        self
+    }
+}
+
 /// Shared per-slot atmosphere frame table updated by `TruthSceneMap` before rendering.
 pub(crate) type SharedAtmosphereSlots = Rc<RefCell<BTreeMap<ViewSlotId, SlotAtmosphereFrame>>>;
 
@@ -249,6 +278,14 @@ impl AtmospherePlugin {
     }
 }
 
+/// Whether the graphics driver refused the cloud shaders, so that no clouds are drawn.
+pub(crate) fn clouds_refused(world: &World) -> bool {
+    world
+        .resources
+        .get::<clouds::CloudsPassState>()
+        .is_some_and(|state| state.refused)
+}
+
 impl Plugin<HeadlessEnvironment> for AtmospherePlugin {
     fn build(
         &self,
@@ -261,9 +298,13 @@ impl Plugin<HeadlessEnvironment> for AtmospherePlugin {
         world.resources.insert(sky_pass::SkyPassState::default());
         world.resources.insert(clouds::CloudsPassState::default());
         world.resources.insert(post::PostPassState::default());
+        world
+            .resources
+            .insert(mountain_shade::MountainShade::default());
         let slots = Rc::clone(&self.slots);
         let regional_weather = Rc::clone(&self.regional_weather);
         schedule.add_system_to_stage(RenderStageLabel::Prepare, move |ctx: &mut _| {
+            mountain_shade::prepare(ctx, &slots);
             gpu::prepare(ctx, &slots, &regional_weather);
             Ok(())
         })?;

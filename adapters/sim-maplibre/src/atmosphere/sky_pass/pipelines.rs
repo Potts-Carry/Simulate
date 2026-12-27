@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU64;
 
-use super::super::gpu::UNIFORM_BYTES;
+use super::super::{gpu::UNIFORM_BYTES, ground_textures::GroundTextures};
 
 /// Depth of the nearest surface in a pixel and the share of the pixel that it covers.
 pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
@@ -12,9 +12,11 @@ const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../surface.wgsl"),
     include_str!("../sunlight.wgsl"),
+    include_str!("../mountain_shade.wgsl"),
     include_str!("../terrain_shadow.wgsl"),
     include_str!("../../water/shore_domain.wgsl"),
     include_str!("../terrain_material.wgsl"),
+    include_str!("../ground_detail.wgsl"),
     include_str!("../sky_terrain.wgsl"),
     include_str!("../lightning.wgsl"),
     include_str!("../cloud_field.wgsl"),
@@ -215,6 +217,7 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     };
     let [depth, compare] = super::super::sunlight::layout(11, wgpu::ShaderStages::FRAGMENT);
     let [cumulus, places] = super::super::cumulus::layout(15, wgpu::ShaderStages::FRAGMENT);
+    let [tiles, along] = GroundTextures::layout(17);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo sky terrain"),
         entries: &[
@@ -239,6 +242,9 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_f(3),
             tex_f(4),
             tex_f(5),
+            tiles,
+            along,
+            super::super::mountain_shade::layout(19),
             wgpu::BindGroupLayoutEntry {
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
@@ -401,6 +407,26 @@ fn terrain_scale_and_rock_lift_require_a_resolved_sunlit_outcrop()
         if (photographic_bed(white, 0.0, 0.0) != 0.0 || photographic_bed(white, 1.0, -20.0) != 0.0) { return 23u; }
         if (photographic_bed(sand.grb, 1.0, 0.0) > 0.72) { return 24u; }
     ",
+    )
+}
+
+// Straight down on calm water, or with the sun right behind the viewer, two of the
+// directions in a reflection are equal, and rounding puts their cosine just above one.
+#[test]
+fn equal_directions_give_a_finite_reflection() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check_complete(
+        &format!("const TARGET_ENCODES: bool = false;\n{SKY_TERRAIN_SHADER}"),
+        r"
+        for (var i = 1u; i < 4000u; i++) {
+            let turn = 0.37 * f32(i);
+            let v = normalize(vec3<f32>(cos(turn), sin(turn), 0.2 + 0.001 * f32(i)));
+            let light = glint(vec3<f32>(0.0, 0.0, 1.0), v, v, 0.14);
+            if ((bitcast<u32>(light) & 0x7f800000u) == 0x7f800000u) { return 1u; }
+            let facing = pow(grazing(dot(v, v)), 5.0);
+            if ((bitcast<u32>(facing) & 0x7f800000u) == 0x7f800000u) { return 2u; }
+        }
+        if (grazing(1.0000002) != 0.0 || grazing(0.0) != 1.0) { return 3u; }
+        ",
     )
 }
 

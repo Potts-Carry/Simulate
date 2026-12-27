@@ -1,9 +1,8 @@
 #[cfg(test)]
 mod tests;
 
-use super::{
-    MIN_VERTEX_CAPACITY, VectorVertex, create_bind_group_layout, create_pipeline_for, too_large,
-};
+use super::vertices::VertexStore;
+use super::{VectorVertex, create_bind_group_layout, create_pipeline_for};
 use crate::RenderError;
 
 /// Maximum direct vector sub-viewports encoded into a single presentation frame.
@@ -62,8 +61,7 @@ struct DirectSlot {
 pub struct DirectVectorPass {
     pipeline: wgpu::RenderPipeline,
     slots: [DirectSlot; MAX_DIRECT_VECTOR_DRAWS],
-    vertex_buffer: Option<wgpu::Buffer>,
-    capacity_bytes: u64,
+    vertices: VertexStore,
     scratch: Vec<VectorVertex>,
 }
 
@@ -102,8 +100,7 @@ impl DirectVectorPass {
         Ok(Self {
             pipeline,
             slots,
-            vertex_buffer: None,
-            capacity_bytes: 0,
+            vertices: VertexStore::new("direct vector vertices"),
             scratch: Vec::with_capacity(16_384),
         })
     }
@@ -122,8 +119,8 @@ impl DirectVectorPass {
         if prepared.is_empty() || self.scratch.is_empty() {
             return Ok(());
         }
-        self.upload_vertices(device, queue)?;
-        let Some(vertex_buffer) = &self.vertex_buffer else {
+        self.vertices.upload(device, queue, &self.scratch)?;
+        let Some(vertex_buffer) = self.vertices.buffer() else {
             return Ok(());
         };
         for (slot_item, item) in self.slots.iter().zip(prepared) {
@@ -160,38 +157,6 @@ impl DirectVectorPass {
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
             let end = item.start.saturating_add(item.count);
             pass.draw(item.start..end, 0..1);
-        }
-        Ok(())
-    }
-
-    fn upload_vertices(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Result<(), RenderError> {
-        let bytes: &[u8] = bytemuck::cast_slice(&self.scratch);
-        let needed = bytes.len() as u64;
-        if self.vertex_buffer.is_none() || needed > self.capacity_bytes {
-            let max = device.limits().max_buffer_size;
-            let stride = std::mem::size_of::<VectorVertex>() as u64;
-            let capacity = needed
-                .max(MIN_VERTEX_CAPACITY * stride)
-                .checked_next_power_of_two()
-                .unwrap_or(needed)
-                .min(max);
-            if needed > capacity {
-                return Err(too_large(device, self.scratch.len()));
-            }
-            self.vertex_buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("direct vector vertices"),
-                size: capacity,
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
-            self.capacity_bytes = capacity;
-        }
-        if let Some(buffer) = &self.vertex_buffer {
-            queue.write_buffer(buffer, 0, bytes);
         }
         Ok(())
     }

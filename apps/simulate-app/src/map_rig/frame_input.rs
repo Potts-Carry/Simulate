@@ -1,6 +1,7 @@
 //! What one frame of every map is drawn from.
 
 use sim_core::{AirframeArticulation, SensorExposureEvent, SimInstant, VehicleState};
+use sim_maplibre::SlotCameraRole;
 use sim_render::Camera;
 use sim_scenario::ScenarioProfile;
 
@@ -95,14 +96,8 @@ impl super::MapLibreRig {
         if !input.retain_scenery || self.truth.last_otw_stamp().is_none() {
             return false;
         }
-        let mode = input.supervisor.viewport_mode();
-        let role = super::aircraft::window_camera_role_for(
-            mode,
-            self.ownship_visual,
-            input.show_cockpit_interior,
-            self.has_cockpit_3d(),
-        );
-        role == sim_maplibre::SlotCameraRole::HudForward
+        let role = self.window_role(input);
+        role == SlotCameraRole::HudForward
             || self
                 .truth
                 .refresh_dials(role, input.articulation.instrument_needles)

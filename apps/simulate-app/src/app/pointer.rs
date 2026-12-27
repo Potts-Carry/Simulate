@@ -51,6 +51,11 @@ pub enum PointerDrag {
     Page,
     /// Something on a screen of the drawn flight deck, whose avionics know it too.
     Screen,
+    /// The view, turned with the middle or right mouse button.
+    Look {
+        /// Cursor at the last move.
+        last: [f64; 2],
+    },
     /// A 3D cockpit control held by the left mouse button.
     Cockpit3d {
         /// Cursor at the last move.
@@ -104,6 +109,10 @@ impl FlightApp {
                 self.cockpit_3d_dragged(last, position);
                 self.hub.drag = Some(PointerDrag::Cockpit3d { last: position });
             }
+            Some(PointerDrag::Look { last }) => {
+                self.look_dragged(last, position);
+                self.hub.drag = Some(PointerDrag::Look { last: position });
+            }
             None => {}
         }
         self.cursor_px = position;
@@ -124,8 +133,17 @@ impl FlightApp {
         match (button, state) {
             (MouseButton::Left, ElementState::Pressed) => self.mouse_pressed(event_loop),
             (MouseButton::Left, ElementState::Released) => self.mouse_released(),
-            (MouseButton::Right, ElementState::Pressed) => self.cockpit_3d_guard_pressed(),
-            (MouseButton::Right, ElementState::Released) => self.cockpit_3d_guard_released(),
+            (MouseButton::Right, ElementState::Pressed) => {
+                if !self.cockpit_3d_guard_pressed() {
+                    self.look_pressed();
+                }
+            }
+            (MouseButton::Right, ElementState::Released) => {
+                self.cockpit_3d_guard_released();
+                self.look_released();
+            }
+            (MouseButton::Middle, ElementState::Pressed) => self.look_pressed(),
+            (MouseButton::Middle, ElementState::Released) => self.look_released(),
             _ => {}
         }
     }

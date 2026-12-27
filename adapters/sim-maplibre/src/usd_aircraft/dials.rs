@@ -30,6 +30,8 @@ mod tape;
 mod tests;
 
 pub use atlas::DisplayAtlas;
+#[cfg(test)]
+pub(crate) use atlas::baked_levels;
 pub(crate) use live::{BANDS, LiveFace, live_place};
 pub use live::{LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 use placard::Placards;

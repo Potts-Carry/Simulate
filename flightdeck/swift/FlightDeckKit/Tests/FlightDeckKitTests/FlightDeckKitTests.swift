@@ -1967,6 +1967,8 @@ struct FlightDeckKitTests {
 
         let storeDir = tmpDir.appendingPathComponent("AeroDataStore", isDirectory: true)
         let store = AeroDataPackStore(storeDirectory: storeDir)
+        // The public gateways would add the real charts of today to the lists of this server.
+        store.publicIpfsGatewayBaseUrls = ["\(baseUrl)/ipfs"]
         let evalUtc = try #require(AiracCycleGrid.parseIso8601Utc("2026-11-28T23:00:00Z"))
         store.setReferenceUtcOverride(evalUtc)
 

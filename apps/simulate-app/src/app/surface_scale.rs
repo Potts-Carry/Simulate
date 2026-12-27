@@ -9,9 +9,9 @@ use winit::window::Window;
 use super::FlightApp;
 use crate::map_rig::device_tier;
 
-/// The window's renderer and the vector passes compiled on its device.
+/// The window's renderer and the vector pass compiled on its device, once for each owner.
 ///
-/// The passes are built here, asynchronously, because pipeline validation awaits a
+/// The pass is built here, asynchronously, because pipeline validation awaits a
 /// browser promise on `WebGPU` and cannot block.
 pub struct GpuReady {
     /// The window renderer.
@@ -25,13 +25,13 @@ pub struct GpuReady {
 }
 
 impl GpuReady {
-    /// Creates the renderer for `window` and compiles both vector passes on its device.
+    /// Creates the renderer for `window` and compiles the vector pass on its device.
     pub async fn new(window: Arc<Window>, width: u32, height: u32) -> Result<Self, RenderError> {
         let renderer = Renderer::new(window, width, height).await?;
         let tier = device_tier::choose_for(renderer.adapter());
         let samples = tier.vector_samples();
         let hud_pass = VectorScenePass::with_sample_count(renderer.device(), samples).await?;
-        let menu_pass = VectorScenePass::with_sample_count(renderer.device(), samples).await?;
+        let menu_pass = hud_pass.clone();
         Ok(Self {
             renderer,
             hud_pass,
@@ -41,8 +41,9 @@ impl GpuReady {
     }
 }
 
-// A 4x RGBA8 + Depth32Float pair with its resolve costs 36 bytes per pixel.
-// Two window layers and two panels together stay under 308 MiB on desktop Web.
+// A 4x RGBA8 + Depth32Float pair costs 32 bytes per pixel, once for each size in use, and
+// the output of each layer 4 more. Two window layers and two panels together stay under
+// 171 MiB on desktop Web.
 // This bounds vector attachments alone. The maps separately budget their caches.
 const BROWSER_MAX_PIXELS: u64 = 2_560 * 1_440;
 const BROWSER_PANEL_PIXELS: u64 = 1_024 * 768;

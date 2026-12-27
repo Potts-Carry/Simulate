@@ -3,6 +3,9 @@ use sim_core::VehicleState;
 use sim_geo::Geodetic;
 use sim_scenario::OperatorViewportMode;
 
+mod kept;
+mod resting;
+
 use super::{LookOffset, viewport_camera};
 
 fn state() -> VehicleState {
@@ -27,12 +30,12 @@ fn look_integrates_clamps_and_resets() {
 fn cockpit_stick_look_tracks_deflection_and_recentres_on_release() {
     let mut look = LookOffset::default();
     for _ in 0..30 {
-        look.follow_stick([1.0, -0.5], 1.0 / 60.0);
+        look.follow_stick(LookOffset::default(), [1.0, -0.5], 1.0 / 60.0);
     }
     assert!(look.yaw_rad > 80_f64.to_radians());
     assert!(look.pitch_rad < -20_f64.to_radians());
     for _ in 0..90 {
-        look.follow_stick([0.0, 0.0], 1.0 / 60.0);
+        look.follow_stick(LookOffset::default(), [0.0, 0.0], 1.0 / 60.0);
     }
     assert_eq!(look, LookOffset::default());
 }

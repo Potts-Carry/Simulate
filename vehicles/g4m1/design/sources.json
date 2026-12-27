@@ -36,6 +36,12 @@
       "url": "https://en.wikipedia.org/wiki/Mitsubishi_G4M",
       "pages": "specifications (G4M1 Model 11)",
       "kind": "secondary, cross-check only"
+    },
+    "S7-airpages": {
+      "document": "airpages.ru, Mitsubishi G4M, citing O. Doroshkevich, Japan Warplanes of World War II, and an Aerospace Publishing encyclopedia",
+      "url": "http://airpages.ru/eng/jp/g4m.shtml",
+      "pages": "propeller paragraph: three-blade metal Sumitomo-Hamilton, CS-3B constant-speed mechanism, 3.4 m, 20 to 40 degrees, 175 kg",
+      "kind": "secondary, not tied to one model"
     }
   },
   "values": [
@@ -107,9 +113,27 @@
     },
     {
       "item": "propeller diameter",
-      "value": "11 ft 2 in ESTIMATED",
-      "source": "S1-taic-1 Betty 22 page (Model 22 4-blade 11.16 ft)",
+      "value": "3.4 m",
+      "source": "S7-airpages; S1-taic-1 Betty 22 page (Model 22 4-blade 11.16 ft)",
       "note": "propeller part"
+    },
+    {
+      "item": "propeller pitch range",
+      "value": "20 to 40 deg",
+      "source": "S7-airpages",
+      "note": "radius not stated, assumed 0.75 R"
+    },
+    {
+      "item": "propeller blade width",
+      "value": "240 +- 20 mm at 0.75 R",
+      "source": "measured on Museum of Flight photographs 10477 and 10478",
+      "note": "56 edge points, 0.23 px left over. Photograph 10480 was left out: its blades stand 90 deg apart, so it shows a later aircraft with four blades"
+    },
+    {
+      "item": "Kasei 15 against Kasei 11",
+      "value": "+10 kt at 6,000 m, +19 kt at 8,000 m, ceiling +640 m, 3 min less to 8,000 m",
+      "source": "S4-ja-wikipedia-g4m, citing 旧『世界の傑作機』No.60 p.17",
+      "note": "whether measured or calculated is not stated; it disagrees with the two Navy cards, whose ceilings differ by 140 m"
     },
     {
       "item": "engine ratings",
@@ -138,7 +162,7 @@
     "tail areas (tail-volume coefficients)",
     "lateral-directional derivatives",
     "inertias (Roskam radii of gyration)",
-    "CG at 25 % MAC. No weight-and-balance source was found. The photographed main wheels, 0.28 m ahead of that point and 2.4 m below it, would then tip over at about 7 deg; 12 to 16 deg, usual for tail-wheel aircraft, would need the CG 0.23 to 0.41 m farther aft, about 32 to 37 % MAC",
+    "CG at 25 % MAC. No weight-and-balance source was found for the G4M1. A bound: the Model 34 (G4M3) got tailplane dihedral because its tail turret, fillets and tanks had moved the CG back to about 32 % (S4-ja-wikipedia-g4m, citing 秋本 1995 p.303), so the G4M1's lay ahead of that. The photographed main wheels, 0.28 m ahead of 25 % and 2.4 m below it, would then tip over at about 7 deg, and at 12 deg with the CG at 32 %; 12 to 16 deg is usual for tail-wheel aircraft",
     "landing-gear springs, and the main wheels' station in the flight model (240 in; the photographs give 271.9 in, see fdm/g4m1.xml). Track, heights and tail wheel are fitted to photographs, design/photo-match.json. Known mismatch, kept on record: ahead of the CG at 25 % MAC the flight model has the wheels 1.09 m (tip-over about 24 deg), the ONI drawing 0.96 m (about 22 deg) and the photographs 0.28 m (about 7 deg, +-3). The flight cards are not refitted to an unsourced CG",
     "pitot-static position",
     "lift slope and clean CLmax 1.40 (thin-airfoil slope with AR correction)",
@@ -146,9 +170,9 @@
     "main gear door sequence: doors fully open until the legs are 80 % up, shut over the rest; no source found, set so that the wheel (least gap 17 mm) and legs (27 mm) clear the doors over the whole travel"
   ],
   "fitted": [
-    "zero-lift drag 0.0247 (Kasei 11 speeds)",
-    "span efficiency 0.70 (Kasei 11 ceiling band)",
-    "climb schedule 146 KCAS -0.6 kt/1,000 ft, 112 KCAS ceiling climb (Kasei 11 climb times)",
+    "zero-lift drag 0.0255 (Kasei 11 speeds)",
+    "span efficiency 0.67 (Kasei 11 ceiling band)",
+    "climb schedule 143.4 KCAS -0.64 kt/1,000 ft, 112 KCAS ceiling climb (Kasei 11 climb times)",
     "engine bsfc, supercharger loss and compressor efficiency (each engine's ratings; see engine.json)"
   ],
   "assumed": [
@@ -159,11 +183,11 @@
   "not_found": [
     "Allied flight test of any G4M1",
     "TAIC Betty 11 performance page (502A, marked obsolete)",
-    "Model 11 propeller diameter and pitch range",
+    "Model 11 propeller blade drawing, twist and thickness",
     "dihedral, tail and flap areas",
     "a sourced CG position or range: the missing item that would settle the main wheel station (photographs 0.28 m ahead of the CG assumed at 25 % MAC, ONI drawing 0.96 m, flight model 1.09 m)",
     "landing speed and take-off run with conditions",
-    "supercharger change altitude",
+    "supercharger change altitude in a manual (read from the blog's speed chart: about 3,750 m for No. 1, 4,900 m for No. 241; the model changes at 3,230 and 4,170 m)",
     "oil capacity"
   ],
   "exterior": "The drawn shape has its own records: outline.json (drawing pixels), shape.json (every other dimension with its basis), photo-match.json (cameras, residuals), livery-k324.json."

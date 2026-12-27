@@ -2,6 +2,7 @@
 //! polygons, land cover, port areas and transportation bridge exclusions.
 
 mod bridges;
+pub(super) mod buildings;
 mod cover;
 
 use crate::landcover::CoverArea;
@@ -34,6 +35,7 @@ pub(crate) struct WaterPolygon {
 pub(super) enum TagVal {
     Str(String),
     Int(i64),
+    Real(f64),
     Bool(bool),
     Other,
 }
@@ -152,6 +154,25 @@ pub(crate) fn decode_mvt_water_polygons(mvt_bytes: &[u8]) -> Vec<WaterPolygon> {
     decode_mvt_water_tile(mvt_bytes).polygons
 }
 
+/// The layers of a tile with this name.
+fn layers<'a>(tile: &'a [u8], name: &[u8]) -> Vec<&'a [u8]> {
+    let mut cursor = WireCursor::new(tile);
+    let mut out = Vec::new();
+    while let Some(tag) = cursor.read_varint() {
+        if (tag >> 3, tag & 7) == (3, 2) {
+            let Some(layer) = read_bytes_field(&mut cursor) else {
+                break;
+            };
+            if read_layer_name(layer) == Some(name) {
+                out.push(layer);
+            }
+        } else if cursor.skip_field(tag & 7).is_none() {
+            break;
+        }
+    }
+    out
+}
+
 fn read_layer_name(layer_bytes: &[u8]) -> Option<&[u8]> {
     let mut cursor = WireCursor::new(layer_bytes);
     while !cursor.is_eof() {
@@ -243,6 +264,16 @@ fn decode_mvt_value(bytes: &[u8]) -> TagVal {
                     break;
                 };
                 out = TagVal::Str(String::from_utf8_lossy(slice).into_owned());
+            }
+            (2, 5) => {
+                if let Some(v) = cursor.read_slice(4).and_then(|b| b.try_into().ok()) {
+                    out = TagVal::Real(f64::from(f32::from_le_bytes(v)));
+                }
+            }
+            (3, 1) => {
+                if let Some(v) = cursor.read_slice(8).and_then(|b| b.try_into().ok()) {
+                    out = TagVal::Real(f64::from_le_bytes(v));
+                }
             }
             (4, 0) => {
                 if let Some(v) = cursor.read_varint() {

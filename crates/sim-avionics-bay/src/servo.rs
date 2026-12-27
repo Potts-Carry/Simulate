@@ -8,7 +8,8 @@ pub struct ServoDemand {
     pub roll: Option<AxisDemand>,
     /// The pitch servo; released when `None`.
     pub pitch: Option<AxisDemand>,
-    /// The trim motor takes the load off the pitch servo.
+    /// The trim motor takes the load off the pitch servo. Without it the servo goes on
+    /// telling its effort, by which the crew can trim by hand.
     pub auto_trim: bool,
     /// The yaw damper is to work. The aircraft flies it, as it flies the attitudes; one
     /// without a yaw servo leaves it.

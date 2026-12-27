@@ -248,6 +248,8 @@ def compute_scope(
         has_efb = has_efb or toml_efb
         if "sim-maplibre" in toml_pkgs:
             efb_bridge = True
+            # The map engine also draws the ground of the simulator.
+            force_full_sim_maplibre = re.search(r"^[+-]maplibre\s*=", diff_text, re.MULTILINE) is not None
         non_efb_toml = {p for p in toml_pkgs if p not in efb_crates and p not in {"sim-maplibre", "simulate-app"}}
         if non_efb_toml:
             touched_non_efb = True
@@ -297,16 +299,15 @@ def compute_scope(
         }
 
     all_affected = transitive_closure(seed_packages, rev_deps)
-    if has_efb and not touched_non_efb and not force_full_sim_maplibre:
-        extra_non_efb = sorted(
-            p for p in all_affected if p not in efb_crates and p not in {"sim-maplibre", "simulate-app"}
-        )
+    if has_efb and not touched_non_efb:
+        covered = efb_crates if force_full_sim_maplibre else efb_crates | {"sim-maplibre", "simulate-app"}
+        extra_non_efb = sorted(all_affected - covered)
         return {
             "mode": "efb",
             "packages": extra_non_efb,
             "efb_bridge": efb_bridge,
-            "sim_maplibre_efb_only": efb_bridge,
-            "reason": "EFB and/or EFB map bridge changes only",
+            "sim_maplibre_efb_only": efb_bridge and not force_full_sim_maplibre,
+            "reason": "map engine pin" if force_full_sim_maplibre else "EFB and/or EFB map bridge changes only",
         }
 
     if not all_affected:

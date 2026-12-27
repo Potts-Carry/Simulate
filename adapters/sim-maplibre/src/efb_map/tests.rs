@@ -38,6 +38,25 @@ fn screen_up_3d(lat_deg: f64, lon_deg: f64, bearing_deg: f64) -> DVec3 {
     north * cos_b + east * sin_b
 }
 
+/// Draws until the map has nothing left to load or to fade in, however long a slow machine
+/// takes: the symbols arrive after the tiles.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn draw_to_rest(
+    efb: &mut EfbMapSurface,
+    symbology: &ChartSymbologyInput<'_>,
+) -> Result<(), MapAdapterError> {
+    let start = std::time::Instant::now();
+    loop {
+        efb.render(symbology)?;
+        if !efb.needs_redraw() {
+            return Ok(());
+        }
+        let reasons = efb.map.redraw_reasons();
+        assert!(start.elapsed().as_secs() < 60, "no rest: {reasons:?}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn chart_style_uses_vertical_perspective_globe_projection() {
     let style = belief_aviation_chart_style(
@@ -333,5 +352,7 @@ fn polar_nzsp_globe_frame_renders_non_empty_chart() {
 mod allocations;
 mod hold;
 mod hud_and_crispness;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod labels;
 mod plan;
 mod terrain;

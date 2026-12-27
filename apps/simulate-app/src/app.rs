@@ -29,8 +29,10 @@ use crate::sky_rig::SkyRig;
 use crate::telemetry;
 
 mod actions;
+mod avionics_keys;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod cadence;
+mod cloud_notice;
 mod cockpit_3d;
 mod cockpit_page;
 mod cockpit_screens;
@@ -38,6 +40,7 @@ mod efb_input;
 mod frame;
 mod hub;
 mod installed_avionics;
+mod look;
 mod occlusion;
 mod pace;
 pub(crate) mod page_panels;
@@ -209,7 +212,7 @@ impl FlightApp {
             occluded: false,
             handheld: platform::is_handheld_browser(),
             has_drawn_world: false,
-            touch: touch::TouchTracker::default(),
+            touch: touch::TouchTracker::with_kept_views(),
             #[cfg(target_arch = "wasm32")]
             touch_cockpit: None,
             host,
@@ -369,7 +372,7 @@ impl FlightApp {
         {
             return;
         }
-        if open && self.preview_flight_key(event) {
+        if self.avionics_key_input(event) || (open && self.preview_flight_key(event)) {
             return;
         }
         if !open && self.efb_escape(event) {

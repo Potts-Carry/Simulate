@@ -48,6 +48,7 @@ Flight keys act while held:
 | `W` / `S` | Throttle up / down |
 | `B` | Wheel brakes |
 | `E` | Starter |
+| `Delete` | Push to talk, with avionics that have a radio to talk on |
 
 Cockpit keys act once per press:
 
@@ -60,6 +61,7 @@ Cockpit keys act once per press:
 | `K` | Next aerodrome; respawns there |
 | `Tab` | Cycle the operator view: cockpit, chase, sensor aperture, chart map, volumetric scene |
 | `C` | Cycle the virtual camera |
+| `Insert` | In the cockpit, look at the instrument panel, or ahead again |
 | `H` | Show or hide the glass PFD/MFD/HSI dock |
 | `F6` / `F7` | Toggle the PFD or HSI overlay |
 | `F8` | Toggle the cockpit interior |
@@ -78,6 +80,11 @@ Cockpit keys act once per press:
 | `I` | P-38G coolant and oil cooler flaps |
 | `Z` / `X` | P-38G feather left / right propeller |
 | `Cmd+Q` / `Super+Q` | Quit |
+
+Hold the middle mouse button and move the mouse to turn the view. The right
+button does the same where it is not on a switch guard. In the cockpit the view
+stays where you leave it until you press `Insert`. Each aircraft starts with the
+cockpit view that you last left it with.
 
 Aircraft system keys only act on aircraft that have the system. The package's
 `controls` section declares which ones it has (see [The `syspack` Vehicle
@@ -163,6 +170,30 @@ direction is in use stays silent. The simulator uses a fixed snapshot of
 stations: VORs worldwide, and localizers, glide slopes, DMEs, beacons and
 markers in the United States only. For the display architecture see
 [Avionics](avionics-integration.md).
+
+### Keys and knobs of installed avionics
+
+Installed avionics can bring keys and knobs of their own. Where the drawn
+cockpit has them, the mouse, a finger and the wheel work them: click a key,
+hold it to hold it in, and turn a knob with the wheel or by a drag. A knob
+that is also pushed is pushed by a click. A hand that stays still on it
+holds it in.
+
+| Keys | Function |
+|---|---|
+| `Shift` + `F1` to `F12` | The softkeys of the display under the cursor, or of the first display |
+| `Shift` + `H` / `N` / `P` | The autopilot's heading, navigation and approach modes |
+| `Shift` + `T` / `V` / `I` / `L` | Its altitude hold, vertical speed, airspeed and level modes |
+| `Shift` + `Page Up` / `Page Down` | Turn the knob of the selected altitude by one click |
+| `Shift` + `X` / `G` | The autopilot disconnect and go-around buttons |
+| `Shift` + `F` / `K` / `M` / `Backspace` | Direct-to, nearest, menu and back of the display under the cursor, or of the first display |
+| `,` / `.` / `/` | Turn the heading knob by one click, or push it |
+| `-` / `=` | Turn the knob of the altimeter setting by one click |
+
+Without `Shift` the function keys belong to the simulator's own radios, and
+all of them do in an aircraft whose avionics have no softkeys. While the
+Flight Hub is open they select its tabs. The same goes for the letters: where
+the avionics have no such key, `Shift` changes nothing.
 
 ### Satellite navigation, jamming and passive detection
 
@@ -253,3 +284,7 @@ tab, the timeline steps back or forward, jumps to any point on the bar, or
 returns to live. Scrubbing does not discard anything, and you can go back to
 the live frontier exactly. Resuming from a scrubbed point drops the checkpoints
 after it.
+
+An aeroplane that flies into the ground stops where it hit, with its engines
+stopped, and a line over the view says so. Rewind to a moment before
+the crash, or restart the flight, to fly on.

@@ -5,6 +5,10 @@
 #[path = "panel_bridge_roundtrip/traffic.rs"]
 mod traffic;
 
+#[cfg(test)]
+#[path = "panel_bridge_roundtrip/pairing.rs"]
+mod pairing;
+
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, UdpSocket};
@@ -26,7 +30,7 @@ use flightdeck_link::gdl90::{
     encode_participant_frame,
 };
 use flightdeck_link::panel_bridge::{
-    PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, parse_discovery_beacon,
+    PairingCode, PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, parse_discovery_beacon,
 };
 use flightdeck_ownship::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, RouteWaypoint, TelemetryGroup};
 use world::surveillance::{AddressNamespace, EmitterCategory};
@@ -290,12 +294,15 @@ fn tcp_and_udp_panel_bridge_loopback() -> Result<(), Box<dyn Error>> {
 
     let cfg = PanelBridgeConfig {
         tcp_bind: Some("127.0.0.1:0".parse()?),
+        http_bind: Some("127.0.0.1:0".parse()?),
+        pairing_code: Some(PairingCode::from_random(pairing::CODE)),
         gdl90_targets: vec![udp_addr],
         auth_mode: DeviceAuthMode::OpenSimulator,
         ..PanelBridgeConfig::default()
     };
     let mut server = PanelBridgeServer::bind(cfg)?;
     let tcp_addr = server.local_tcp_addr().ok_or("missing bound tcp addr")?;
+    pairing::pair(&mut server)?;
     let mut client = TcpStream::connect(tcp_addr)?;
     client.set_nonblocking(true)?;
     let mut controller = ConnextIngestor::new();
@@ -393,6 +400,8 @@ fn discovery_beacon_and_multi_ipad_route_fanout() -> Result<(), Box<dyn Error>> 
     disc_rx.set_nonblocking(true)?;
     let mut cfg = PanelBridgeConfig::lan_default();
     cfg.tcp_bind = Some("127.0.0.1:0".parse()?);
+    cfg.http_bind = Some("127.0.0.1:0".parse()?);
+    cfg.pairing_code = Some(PairingCode::from_random(pairing::CODE));
     cfg.gdl90_targets = Vec::new();
     cfg.discovery_targets = vec![disc_rx.local_addr()?];
     cfg.host_name = "TestSimMac".to_owned();
@@ -400,6 +409,7 @@ fn discovery_beacon_and_multi_ipad_route_fanout() -> Result<(), Box<dyn Error>> 
 
     let mut server = PanelBridgeServer::bind(cfg)?;
     let tcp_addr = server.local_tcp_addr().ok_or("missing bound tcp addr")?;
+    pairing::pair(&mut server)?;
     let mut ipad1 = TcpStream::connect(tcp_addr)?;
     ipad1.set_nonblocking(true)?;
     let mut ipad2 = TcpStream::connect(tcp_addr)?;

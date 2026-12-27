@@ -89,6 +89,17 @@ impl Flown {
         ]
     }
 
+    /// The effort the pitch servo tells.
+    fn effort(&self) -> f64 {
+        let pitch = self.servos.report(&self.board).pitch;
+        pitch.and_then(|servo| servo.effort).unwrap()
+    }
+
+    /// What the flight controller asks of the elevator.
+    fn elevator(&self) -> f64 {
+        servo_controls(self.board.last_command()).pitch
+    }
+
     fn elevator_trim(&self) -> f64 {
         self.board.airframe().fdm().system_controls().trim_norm[1]
     }
@@ -157,6 +168,59 @@ fn the_trim_motor_takes_the_load_off_the_pitch_servo() {
     let (trimmed, reported) = slowed_down(true);
     assert!(trimmed.abs() < 0.5 * untrimmed, "{trimmed} is still held");
     assert!(reported.abs() < TRIM_FROM, "{reported} is reported");
+}
+
+/// Avionics whose trim has failed, or that stand on the ground, ask for no automatic trim. The
+/// crew is told to trim by hand by what the servo holds.
+#[test]
+fn the_pitch_servo_tells_its_effort_while_nobody_trims() {
+    let mut flown = Flown::new();
+    flown.fly(10.0, &both(0.0, 0.0));
+    let (light, in_trim) = (flown.effort(), flown.elevator_trim());
+    assert!(light.abs() < TRIM_FROM, "{light} in trim");
+
+    flown.hands.throttle = 0.0;
+    let untrimmed = ServoDemand {
+        auto_trim: false,
+        ..both(0.0, 0.0)
+    };
+    flown.fly(60.0, &untrimmed);
+    let (told, held) = (flown.effort(), flown.elevator());
+    assert!(told > TRIM_FROM, "{told} is told");
+    assert!((told - held).abs() < 0.02, "{told} is told of {held}");
+    let moved = flown.elevator_trim() - in_trim;
+    assert!(moved.abs() < 1e-12, "the motor ran by {moved}");
+
+    flown.fly(30.0, &both(0.0, 0.0));
+    let left = flown.effort();
+    assert!(left.abs() < TRIM_FROM, "{left} once the motor may run");
+}
+
+/// A push against the hand is less than a servo that is clutched in holds, and one that has
+/// let go holds nothing.
+#[test]
+fn the_effort_told_is_the_servos_own_share() {
+    let mut flown = Flown::new();
+    flown.hands.throttle = 0.0;
+    let push = ServoDemand {
+        pitch: Some(AxisDemand {
+            attitude_deg: 10.0,
+            share: 0.4,
+        }),
+        ..ServoDemand::default()
+    };
+    flown.fly(20.0, &push);
+    let (told, asked) = (flown.effort(), flown.elevator());
+    assert!(asked > TRIM_FROM, "{asked} is asked of the elevator");
+    assert!((told - 0.4 * asked).abs() < 0.02, "{told} of {asked}");
+
+    let roll_alone = ServoDemand {
+        pitch: None,
+        ..both(0.0, 0.0)
+    };
+    flown.fly(15.0, &roll_alone);
+    let left = flown.effort();
+    assert!(left.abs() < 0.001, "{left} is told by a released servo");
 }
 
 #[test]

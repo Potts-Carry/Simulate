@@ -77,7 +77,7 @@ pub(super) fn coarser_texel(
 }
 
 /// The next coarser level of `level` (`width` x `height`).
-fn downsample(level: &[u8], width: u32, height: u32, linear: &[f32; 256]) -> Vec<u8> {
+pub(super) fn downsample(level: &[u8], width: u32, height: u32, linear: &[f32; 256]) -> Vec<u8> {
     let (w, h) = ((width / 2).max(1), (height / 2).max(1));
     let mut out = vec![0_u8; (w * h * 4) as usize];
     for (index, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -176,4 +176,12 @@ impl DisplayAtlas {
     pub fn levels(&self) -> &[Vec<u8>] {
         &self.levels
     }
+}
+
+/// The levels of an atlas that holds nothing but `picture`, `side` pixels a side.
+#[cfg(test)]
+pub(crate) fn baked_levels(side: u32, picture: &[u8]) -> Vec<Vec<u8>> {
+    let mut atlas = AtlasBuilder::new(1, side);
+    atlas.place(0, [side; 2], picture);
+    atlas.finish().levels
 }

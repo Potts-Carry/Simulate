@@ -24,6 +24,8 @@ pub enum CockpitAction {
     CycleViewport,
     /// `C`: cycle virtual camera (`Nose Nav`, `Belly Nadir`, `Pattern Window`, `Tower PTZ`, `Threshold Final`).
     CycleVirtualCamera,
+    /// `Insert`: cycle the cockpit view (`Ahead`, `Panel`), from a turned view back to `Ahead`.
+    CycleCockpitLook,
     /// `K`: cycle home airport (`KDOV` Dover, `47N` Central Jersey, `KEWR` Newark Liberty) in free flight.
     CycleAirport,
     /// `V`: cycle free-flight vehicle (`C172`, `P-38G`, `Aviate X500`, `Aviate Fixed-Wing`, `Kinematic`).
@@ -65,8 +67,7 @@ pub enum CockpitAction {
     CycleSensorRealism,
     /// `J`: expand the top-right EFB moving map into the EFB tablet, or minimize it again.
     ToggleEfb,
-    /// `Q`: toggle the switch that only this type has: the yaw damper of the WP-3D, or the
-    /// `CLOSED` hold valve of the P-38G's hydraulic Fowler flaps (`T.O. 01-75F-1`).
+    /// `Q`: toggle the WP-3D's yaw damper or the P-38G's flap hold valve (`T.O. 01-75F-1`).
     ToggleTypeSwitch,
     /// `I`: cycle radiator coolant flaps & oil cooler shutters (`20%` → `60%` → `100%` → `0%`).
     CycleCoolingFlaps,
@@ -140,6 +141,7 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
     match code {
         KeyCode::Tab => Some(CockpitAction::CycleViewport),
         KeyCode::KeyC => Some(CockpitAction::CycleVirtualCamera),
+        KeyCode::Insert => Some(CockpitAction::CycleCockpitLook),
         KeyCode::KeyK => Some(CockpitAction::CycleAirport),
         KeyCode::KeyV => Some(CockpitAction::CycleVehicle),
         KeyCode::KeyH => Some(CockpitAction::ToggleInstruments),
@@ -252,6 +254,7 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
         CockpitAction::Radio(_)
         | CockpitAction::CycleViewport
         | CockpitAction::CycleVirtualCamera
+        | CockpitAction::CycleCockpitLook
         | CockpitAction::CycleAirport
         | CockpitAction::CycleVehicle
         | CockpitAction::ToggleInstruments
@@ -324,8 +327,8 @@ fn apply_role_system_action(action: CockpitAction, flight: &mut Flight) {
 }
 
 /// Flight keys (rebindable through [`KeyBindings`]; by default the arrows fly with Down as
-/// stick back, A/D are rudder, W/S move the throttle, B holds wheel brakes, and E holds the
-/// engine starter). The keyboard writes a stick axis only when one of its keys changes, so
+/// stick back, A/D are rudder, W/S move the throttle, B holds wheel brakes, E holds the
+/// engine starter, and Delete talks). The keyboard writes a stick axis only when one of its keys changes, so
 /// it never zeroes a gamepad or yoke that is also connected.
 #[derive(Debug, Default)]
 pub struct Keyboard {
@@ -401,6 +404,10 @@ impl Keyboard {
                 }
                 return true;
             }
+            KeyAction::Talk => {
+                flight.hold_talk_key(pressed);
+                return true;
+            }
             _ => {}
         }
         let (flag, control) = match action {
@@ -411,7 +418,7 @@ impl Keyboard {
             KeyAction::YawLeft => (&mut self.rudder_left, Some(Control::Yaw)),
             KeyAction::YawRight => (&mut self.rudder_right, Some(Control::Yaw)),
             KeyAction::ThrottleUp => (&mut self.throttle_up, None),
-            KeyAction::ThrottleDown | KeyAction::Brakes | KeyAction::Starter => {
+            KeyAction::ThrottleDown | KeyAction::Brakes | KeyAction::Starter | KeyAction::Talk => {
                 (&mut self.throttle_down, None)
             }
         };
@@ -450,8 +457,7 @@ impl Keyboard {
     }
 
     /// Lets go of every held key, centring the stick axes the keyboard was holding off-centre
-    /// and releasing brakes and starter, so nothing stays held while the `Esc` menu has the
-    /// keyboard.
+    /// and releasing brakes, starter and talk key, so nothing is held in the `Esc` menu.
     pub fn release_all(&mut self, mapper: &mut InputMapper, flight: &mut Flight) {
         if self.left || self.right {
             mapper.set(Control::Roll, 0.0);
@@ -475,6 +481,7 @@ impl Keyboard {
             });
         }
         flight.take_hands_off();
+        flight.hold_talk_key(false);
         *self = Self::default();
     }
 

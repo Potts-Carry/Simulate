@@ -7,13 +7,16 @@
 use std::collections::HashMap;
 
 use glam::DMat4;
-use sim_cockpit_3d::{CockpitScene, PointerEvent, PointerSession, PoseBuffer, Ray, control_sign};
+use sim_cockpit_3d::{
+    CockpitScene, PickHit, PointerEvent, PointerSession, PoseBuffer, Ray, control_sign,
+};
 use sim_core::CrewAction;
 use sim_scenario::OperatorViewportMode;
 use tracing::debug;
 use winit::event::TouchPhase;
 
 use super::FlightApp;
+use super::avionics_keys::AvionicsKeys;
 use super::pointer::PointerDrag;
 use super::surface_scale::capped_surface_size;
 
@@ -33,6 +36,7 @@ pub(super) struct Cockpit3dState {
     hover_sign: Option<String>,
     touch_last: HashMap<u64, [f64; 2]>,
     wheel_accum: f64,
+    pub(super) avionics_keys: AvionicsKeys,
 }
 
 impl Cockpit3dState {
@@ -123,11 +127,11 @@ impl FlightApp {
                 now,
                 cockpit,
                 &scene,
-                positions,
+                &positions,
                 &self.cockpit_3d.poses,
             );
             scene.evaluate(
-                self.cockpit_3d.session.shown(positions, now),
+                self.cockpit_3d.session.shown(&positions, now),
                 &mut self.cockpit_3d.poses,
             );
             actions
@@ -146,7 +150,7 @@ impl FlightApp {
             .flight
             .cockpit_3d_state()
             .and_then(|(cockpit, positions)| {
-                let shown = self.cockpit_3d.session.shown(positions, now);
+                let shown = self.cockpit_3d.session.shown(&positions, now);
                 let target = self.cockpit_3d.session.active_control().or_else(|| {
                     if over_efb {
                         return None;
@@ -184,7 +188,7 @@ impl FlightApp {
             .flight
             .cockpit_3d_state()
             .and_then(|(cockpit, positions)| {
-                let shown = self.cockpit_3d.session.shown(positions, now);
+                let shown = self.cockpit_3d.session.shown(&positions, now);
                 let target = active.or_else(|| {
                     ray.and_then(|r| scene.pick(r, shown, &self.cockpit_3d.poses))
                         .map(|hit| (hit.control, hit.target))
@@ -196,11 +200,22 @@ impl FlightApp {
 
     /// How far along `ray` the nearest control or guard is, metres.
     pub(super) fn cockpit_3d_control_m(&self, ray: Ray) -> Option<f64> {
+        Some(self.cockpit_3d_pick(ray)?.distance_m)
+    }
+
+    /// The panel of the nearest control along `ray`, and how far along it that is, metres.
+    pub(super) fn cockpit_3d_unit(&self, ray: Ray) -> Option<(String, f64)> {
+        let hit = self.cockpit_3d_pick(ray)?;
+        let (cockpit, _) = self.flight.cockpit_3d_state()?;
+        let panel = cockpit.panels.get(usize::from(hit.control.panel))?;
+        Some((panel.id.clone(), hit.distance_m))
+    }
+
+    fn cockpit_3d_pick(&self, ray: Ray) -> Option<PickHit> {
         let scene = self.flight.cockpit_3d_scene()?;
         let (_, positions) = self.flight.cockpit_3d_state()?;
-        let shown = self.cockpit_3d.session.shown(positions, self.flight.now());
-        let hit = scene.pick(ray, shown, &self.cockpit_3d.poses)?;
-        Some(hit.distance_m)
+        let shown = self.cockpit_3d.session.shown(&positions, self.flight.now());
+        scene.pick(ray, shown, &self.cockpit_3d.poses)
     }
 
     /// Handles a left mouse press in cockpit view; returns whether a 3D control took it.
@@ -249,10 +264,11 @@ impl FlightApp {
         });
     }
 
-    /// Handles a right mouse press as a dedicated guard press on the control under the cursor.
-    pub(super) fn cockpit_3d_guard_pressed(&mut self) {
+    /// Handles a right mouse press as a dedicated guard press on the control under the cursor;
+    /// returns whether it holds one.
+    pub(super) fn cockpit_3d_guard_pressed(&mut self) -> bool {
         if !self.cockpit_3d_active() || self.cockpit_3d_over_efb(self.cursor_px) {
-            return;
+            return false;
         }
         if let Some(ray) = self.cockpit_3d_ray(self.cursor_px) {
             self.dispatch_cockpit_3d(PointerEvent::GuardPress {
@@ -260,6 +276,7 @@ impl FlightApp {
                 ray,
             });
         }
+        self.cockpit_3d.session.is_holding_hand(MOUSE_RIGHT_HAND)
     }
 
     /// Releases the right mouse button if it holds a guard.
@@ -388,9 +405,14 @@ impl FlightApp {
         };
         let now = self.flight.now();
         self.cockpit_3d.session.update(now);
+        let still = self
+            .flight
+            .cockpit_3d_state()
+            .map(|(cockpit, positions)| self.cockpit_3d.session.stay(now, cockpit, &positions));
+        self.submit_cockpit_3d_actions(still.unwrap_or_default());
         let mut refresh_sign = false;
         if let Some((_, positions)) = self.flight.cockpit_3d_state() {
-            let shown = self.cockpit_3d.session.shown(positions, now);
+            let shown = self.cockpit_3d.session.shown(&positions, now);
             scene.evaluate(shown, &mut self.cockpit_3d.poses);
             if self.cockpit_3d.pushed_transforms.as_slice()
                 != self.cockpit_3d.poses.prim_transforms()

@@ -22,6 +22,7 @@ mod runtime;
 mod scenery_loader;
 mod streaming;
 mod style_policy;
+mod towns;
 mod usd_aircraft;
 mod usd_pass;
 mod volume_patch;
@@ -48,6 +49,9 @@ pub use hangar_preview::{
     HANGAR_AUTO_ROTATE_RAD_PER_S, HANGAR_DEFAULT_SIZE, HangarOrbit, HangarPreviewPass,
 };
 pub use hybrid_loader::HybridTileLoader;
+/// The map engine at the revision of this adapter. A crate outside this repository takes the
+/// engine's types from here, so that it need not name a revision that could differ.
+pub use maplibre;
 pub use maplibre::{
     coords::LatLon,
     headless::{

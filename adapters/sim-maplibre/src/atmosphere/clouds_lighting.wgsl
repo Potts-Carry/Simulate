@@ -8,6 +8,13 @@ fn cyclone_share(p: vec3<f32>) -> f32 {
     return 1.0 - smoothstep(eye.w, eye.w + STORM_SKIRT_M, distance(p.xy, eye.xy));
 }
 
+// How much of a point's light is that of the eyewall, which has a model of its own. The bands
+// outside it stand in the open and take their light like any other storm.
+fn eyewall_share(p: vec3<f32>) -> f32 {
+    let eye = u_atmo.field.cyclone;
+    return cyclone_share(p) * (1.0 - smoothstep(1.6, 3.0, distance(p.xy, eye.xy) / max(eye.z, 1.0)));
+}
+
 fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: f32) -> f32 {
     var tau = 0.0;
     var t = 0.0;
@@ -291,8 +298,11 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     ambient *= clamp(1.0 + 6.0 * seen.relief * smoothstep(0.6, 4.0, tau), 0.55, 1.45);
     // Light wanders far through a tower and leaves by its shaded side, so that side stays
     // brighter and greyer than the sky behind it.
-    if (cyclone < 0.5) {
-        ambient += m.w * light.daylight * (0.35 * ambient + 0.055 * light.mixed * (0.45 + 0.55 * h));
+    let wall = eyewall_share(p);
+    if (wall < 1.0) {
+        // The sunlit towers all around return more white light in a hurricane than near a lone storm.
+        let returned = mix(0.055, 0.12, cyclone) * light.mixed * (0.45 + 0.55 * h);
+        ambient += (1.0 - wall) * m.w * light.daylight * (0.35 * ambient + returned);
     }
     let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(40.0, 200.0, distance));
     if (inside > 0.0) {
@@ -341,7 +351,7 @@ fn cloud_radiance(light: Illumination, tau: f32, seen: OpticalStep, p: vec3<f32>
     // edge of a high deck blends into the sky along this same ray.
     // Where the clouds end, their light in the air must end too, or a deck of fog would meet
     // the sky in a hard line.
-    let lit_air = light.glow_air * (1.0 - cyclone) * (1.0 - smoothstep(30000.0, 80000.0, distance));
+    let lit_air = light.glow_air * (1.0 - wall) * (1.0 - smoothstep(30000.0, 80000.0, distance));
     // A storm far beyond the decks stands behind more air than haze. Level sightlines that
     // long end in the pale strip of sky at the horizon, and its foot must sink into it.
     let beyond = smoothstep(90000.0, 180000.0, distance) * smoothstep(-0.22, -0.12, p.z / max(distance, 1.0));

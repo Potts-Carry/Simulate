@@ -381,6 +381,14 @@ impl SystemNodes {
         Ok(())
     }
 
+    /// Stops every engine at once, whatever its controls say.
+    pub(in crate::jsbsim_fdm) fn stop_engines(&self, fdm: &mut Fdm) -> Result<(), BlockError> {
+        for node in self.engine_running.into_iter().flatten() {
+            fdm.write_node(node, flag(false)).map_err(fdm_error)?;
+        }
+        Ok(())
+    }
+
     /// Reads [`EngineStatus`] for up to [`MAX_ENGINES`] engines.
     pub(in crate::jsbsim_fdm) fn engine_statuses(
         &self,

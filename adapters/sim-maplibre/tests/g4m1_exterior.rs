@@ -98,6 +98,39 @@ fn both_propellers_turn_clockwise_from_the_cockpit() -> Checked {
     Ok(())
 }
 
+/// The blade that stands up is as wide as the outline measured on the photographs, from the
+/// first radius where the edges are readable to the last.
+#[test]
+fn the_blades_follow_the_measured_outline() -> Checked {
+    const RADIUS_M: f32 = 1.702;
+    let asset = exterior(&builtin_g4m1_package()?)?;
+    let blades: Vec<_> = asset
+        .parts()
+        .iter()
+        .filter(|p| p.role == PartRole::PropellerBlades)
+        .collect();
+    assert_eq!(blades.len(), 2);
+    for part in blades {
+        let at = || part.vertices.iter().map(|v| Vec3::from(v.position));
+        let tip = at().map(|v| v.z).fold(f32::NEG_INFINITY, f32::max);
+        for (share, measured_mm) in [(0.32, 209.0), (0.58, 267.0), (0.75, 240.0), (0.88, 193.0)] {
+            let height = tip - (1.0 - share) * RADIUS_M;
+            let section: Vec<Vec3> = at().filter(|v| (v.z - height).abs() < 0.015).collect();
+            let width_mm = section
+                .iter()
+                .flat_map(|a| section.iter().map(|b| (*a - *b).truncate().length()))
+                .fold(0.0, f32::max)
+                * 1_000.0;
+            assert!(
+                (width_mm - measured_mm).abs() < 6.0,
+                "{} at {share} R: {width_mm} against {measured_mm} mm",
+                part.prim_path
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The blur's texture coordinates reach from the hub to the blade tips and no farther.
 #[test]
 fn the_blur_covers_the_unit_disc_about_the_hub() -> Checked {
