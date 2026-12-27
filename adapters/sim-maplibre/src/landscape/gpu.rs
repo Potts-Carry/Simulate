@@ -19,6 +19,7 @@ pub(super) struct Batch {
     pub(super) ground: super::relief::Buffer,
     pub(super) surface: crate::landcover::atlas::Atlas,
     pub(super) crowns: super::far_crowns::Crowns,
+    pub(super) quarter: super::streets::Quarter,
     instances: Option<wgpu::Buffer>,
     counts: [u32; VISIBLE_GROUPS],
     shadows: [u32; 4],
@@ -33,7 +34,9 @@ impl Batch {
     }
 
     pub(super) fn has_instances(&self) -> bool {
-        self.counts.iter().any(|&count| count != 0) || !self.crowns.is_empty()
+        self.counts.iter().any(|&count| count != 0)
+            || !self.crowns.is_empty()
+            || !self.quarter.is_empty()
     }
 
     /// Take up the blocks of distant forest that this eye sees.
@@ -75,7 +78,10 @@ impl Batch {
             .chain(self.shadows)
             .map(u64::from)
             .sum();
-        self.active = total > 0 || !self.ground.is_empty() || !self.crowns.is_empty();
+        self.active = total > 0
+            || !self.ground.is_empty()
+            || !self.crowns.is_empty()
+            || !self.quarter.is_empty();
         if total == 0 {
             return;
         }
@@ -153,13 +159,16 @@ pub(super) struct Pipelines {
     pub(super) crowns: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     pub(super) places: wgpu::BindGroupLayout,
+    houses: super::houses::Houses,
     models: [Model; VISIBLE_GROUPS],
 }
 
 impl Pipelines {
     pub(super) fn new(renderer: &Renderer) -> Self {
         let layout = layout(&renderer.device);
-        let places = super::far_crowns::layout(&renderer.device);
+        let places = super::places::layout(&renderer.device);
+        let target = Target::of(renderer);
+        let houses = super::houses::Houses::new(&renderer.device, [&layout, &places], target);
         let models = [
             Mesh::broadleaf(false),
             Mesh::fir(false),
@@ -179,6 +188,7 @@ impl Pipelines {
             terrain,
             crowns,
             layout,
+            houses,
             places,
             models,
         }
@@ -238,6 +248,11 @@ impl Pipelines {
             occlusion_query_set: None,
         });
         batch.ground.draw(&mut pass, &self.terrain, group);
+        if batch.quarter.casts_shadows() {
+            pass.set_pipeline(&self.houses.shadow);
+            pass.set_bind_group(0, group, &[]);
+            batch.quarter.draw(&mut pass, true);
+        }
         if let Some(instances) = &batch.instances {
             pass.set_pipeline(&self.shadow);
             pass.set_bind_group(0, group, &[]);
@@ -255,6 +270,10 @@ impl Pipelines {
         pass.set_bind_group(0, group, &[]);
         self.draw_trees(pass, batch);
         batch.crowns.draw(pass, self);
+        if !batch.quarter.is_empty() {
+            pass.set_pipeline(&self.houses.eye);
+            batch.quarter.draw(pass, false);
+        }
     }
 
     fn draw_trees(&self, pass: &mut wgpu::RenderPass<'_>, batch: &Batch) {
@@ -281,6 +300,30 @@ impl Pipelines {
             }
             model.draw(pass, first, count);
             first += count;
+        }
+    }
+}
+
+/// What the scene is drawn into.
+#[derive(Clone, Copy)]
+pub(super) struct Target {
+    pub(super) color: wgpu::TextureFormat,
+    pub(super) depth: wgpu::TextureFormat,
+    pub(super) samples: u32,
+}
+
+impl Target {
+    fn of(renderer: &Renderer) -> Self {
+        let surface = &renderer.resources.surface;
+        let msaa = renderer.settings.msaa;
+        Self {
+            color: surface.surface_format(),
+            depth: renderer.settings.depth_texture_format,
+            samples: if surface.is_multisampling_supported(msaa) {
+                msaa.samples
+            } else {
+                1
+            },
         }
     }
 }
@@ -324,27 +367,18 @@ fn pipelines(
     groups: [&wgpu::BindGroupLayout; 2],
 ) -> [wgpu::RenderPipeline; 5] {
     let device = &renderer.device;
-    let format = renderer.resources.surface.surface_format();
-    let samples = if renderer
-        .resources
-        .surface
-        .is_multisampling_supported(renderer.settings.msaa)
-    {
-        renderer.settings.msaa.samples
-    } else {
-        1
-    };
+    let Target { color, samples, .. } = Target::of(renderer);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("foliage"),
         source: wgpu::ShaderSource::Wgsl(
             format!(
                 "const TARGET_ENCODES: bool = {};\n{SOURCE}",
-                format.is_srgb()
+                color.is_srgb()
             )
             .into(),
         ),
     });
-    build_pipelines(renderer, groups, &module, format, samples)
+    build_pipelines(renderer, groups, &module, color, samples)
 }
 
 fn build_pipelines(

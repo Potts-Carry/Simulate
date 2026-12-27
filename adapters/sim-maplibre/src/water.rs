@@ -39,12 +39,13 @@ mod spectrum;
 mod tests;
 mod triangulate;
 
-pub(crate) use manager::OsmWaterManager;
+pub(crate) use manager::{OsmWaterManager, Towns};
 pub(crate) use mask::{OsmWaterMask, WATER_TILE_ZOOM};
 pub(crate) use ocean::{OceanDrape, ocean_mask};
 pub(crate) use shoreline::{SHORE_PASS, coast_view, empty_coast};
 #[cfg(test)]
 pub(crate) use tests::check_stereo_water;
+pub(crate) use triangulate::triangulate_rings;
 
 /// Draw-graph node label of the pre-3D-tiles OSM water depth/stencil cutout pass.
 pub const OSM_WATER_CUTOUT_PASS: &str = "osm_water_cutout_pass";
