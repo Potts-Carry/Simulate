@@ -683,6 +683,11 @@ extension FlightDeckController {
             panelSyncNote = "Add at least one waypoint before sending to panel."
             return []
         }
+        guard !isSimulatorWaitingForCode else {
+            panelSyncNote = "Not sent. The simulator needs the code that it shows first."
+            publishAutoSyncBanner(panelSyncNote)
+            return []
+        }
         let chosenMode = mode ?? panelTransferMode
         let hasLoadedProc = (activeDepartureProcedure != nil || activeArrivalProcedure != nil || activeApproachProcedure != nil)
         let jsonData: Data?
@@ -1760,6 +1765,7 @@ extension FlightDeckController {
         if decoded != discoveredSimulators {
             discoveredSimulators = decoded
         }
+        followSimulatorPairing()
         let nowMedia = CACurrentMediaTime()
         #if os(visionOS)
         let allowAutoConnect = autoConnectSimulator && xrOperatingMode == .simulator

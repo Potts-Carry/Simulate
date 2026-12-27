@@ -5,6 +5,9 @@ extension FlightDeckController {
     var isPanelConnected: Bool { isGarminAccessoryConnected || isConnextConnected }
 
     func sendRouteToPanel(_ mode: PanelFlightPlanTransferMode) -> PadRouteNotice {
+        if isSimulatorWaitingForCode {
+            return .caution("Not sent. Give the simulator its code first, in Connection details.")
+        }
         let packets = sendPlanToPanel(mode: mode)
         if packets.isEmpty {
             return .caution("This route cannot be sent to the panel.")

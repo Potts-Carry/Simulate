@@ -1843,8 +1843,8 @@ struct PadCockpitView: View {
         case let .unfiledLocalChanges(planId, _, _):
             openIcaoForm(planId: planId)
         case let .sendRouteToPanel(routeSummary):
-            _ = controller.sendPlanToPanel()
-            showQuickBanner("Sent \(routeSummary) to the panel")
+            let isSent = !controller.sendPlanToPanel().isEmpty
+            showQuickBanner(isSent ? "Sent \(routeSummary) to the panel" : controller.panelSyncNote)
             controller.dismissCockpitFplPrompt(prompt)
         }
     }

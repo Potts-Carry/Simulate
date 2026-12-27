@@ -417,7 +417,11 @@ public final class FlightDeckController {
     /// Live transport status text.
     public private(set) var transportStatus: String = "Ready"
     /// Whether the Connext TCP client is connected.
-    public private(set) var isConnextConnected: Bool = false
+    public internal(set) var isConnextConnected: Bool = false {
+        didSet { followSimulatorPairing() }
+    }
+    /// Whether the simulator on the panel link takes flight plans from this device.
+    public internal(set) var simulatorPairing: SimulatorPairing = .notAsked
     /// Whether the GDL-90 UDP listener is active.
     public private(set) var isGdl90Listening: Bool = false
     /// Whether the X-Plane / MSFS ForeFlight UDP (`:49002`) listener is active.
@@ -981,6 +985,10 @@ public final class FlightDeckController {
     @ObservationIgnored nonisolated(unsafe) var cockpitFeedEmitter: CockpitFeedUdpEmitter?
     @ObservationIgnored nonisolated(unsafe) var cockpitFeedListener: CockpitFeedUdpListener?
     @ObservationIgnored var cockpitFeedHeartbeatTask: Task<Void, Never>?
+    @ObservationIgnored var simulatorPairingClient = SimulatorPairingClient()
+    @ObservationIgnored var simulatorPairingTask: Task<Void, Never>?
+    /// The end of the panel link that `simulatorPairing` is about.
+    @ObservationIgnored var simulatorPairingLink: String?
     @ObservationIgnored var userManuallyDisconnectedSimulator: Bool = false
     @ObservationIgnored var isConnextConnecting: Bool = false
     @ObservationIgnored var lastAutoConnectAttemptMediaTime: CFTimeInterval = -100.0
