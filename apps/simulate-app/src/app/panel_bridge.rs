@@ -7,7 +7,7 @@ use std::time::Instant;
 use flightdeck_link::connext::device::DeviceAuthMode;
 use flightdeck_link::gdl90::Gdl90ParticipantReport;
 use flightdeck_link::panel_bridge::{
-    PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, decode_hex_seed_48,
+    PairingCode, PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, decode_hex_seed_48,
     participant_reports_from_surveillance,
 };
 use flightdeck_ownship::planet::earth_mag_var_east_deg;
@@ -28,6 +28,18 @@ const FEET_PER_M: f64 = 1.0 / 0.3048;
 const SEED_ENV_VAR: &str = "SIMULATE_PANEL_AUTH_SEED_HEX";
 const ENABLE_ENV_VAR: &str = "SIMULATE_PANEL_BRIDGE";
 const FIXED_CHALLENGE: [u8; 16] = *b"SIMULATEPANELCXP";
+
+/// A new code from the system's random source. Without one no device can be paired.
+fn new_pairing_code() -> Option<PairingCode> {
+    let mut random = [0; 8];
+    match getrandom::fill(&mut random) {
+        Ok(()) => Some(PairingCode::from_random(u64::from_le_bytes(random))),
+        Err(err) => {
+            warn!(error = %err, "no pairing code, so no device can send flight plans");
+            None
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 struct PanelCliOptions {
@@ -101,6 +113,7 @@ impl PanelCliOptions {
                 challenge: FIXED_CHALLENGE,
             },
         );
+        config.pairing_code = new_pairing_code();
         Some(Self {
             config,
             auto_engage_ap,
@@ -111,9 +124,11 @@ impl PanelCliOptions {
 /// Manages the zero-setup LAN virtual panel bridge alongside [`super::FlightApp`].
 pub(super) struct AppPanelBridge {
     server: PanelBridgeServer,
+    pairing_code: Option<PairingCode>,
     auto_engage_ap: bool,
     started_at: Instant,
     last_client_count: usize,
+    last_paired_count: usize,
     mag_var_cache: Option<(f64, f64, f64)>,
     traffic_cache: Vec<Gdl90ParticipantReport>,
     last_traffic_build_ms: Option<u64>,
@@ -149,9 +164,11 @@ impl AppPanelBridge {
                 );
                 Some(Self {
                     server,
+                    pairing_code: opts.config.pairing_code,
                     auto_engage_ap: opts.auto_engage_ap,
                     started_at: Instant::now(),
                     last_client_count: 0,
+                    last_paired_count: 0,
                     mag_var_cache: None,
                     traffic_cache: Vec::new(),
                     last_traffic_build_ms: None,
@@ -196,6 +213,16 @@ impl AppPanelBridge {
             } else {
                 "EFB PANEL LISTENING ON LAN".to_owned()
             };
+        }
+        let paired = self.server.paired_count();
+        if paired != self.last_paired_count {
+            self.last_paired_count = paired;
+            workspace.status_banner = "EFB PANEL CONNECTED, DEVICE PAIRED".to_owned();
+        }
+        if self.server.take_code_wanted()
+            && let Some(code) = self.pairing_code
+        {
+            workspace.status_banner = format!("EFB PANEL CODE {}", code.figures());
         }
         let Some(waypoints) = adopted else {
             return false;

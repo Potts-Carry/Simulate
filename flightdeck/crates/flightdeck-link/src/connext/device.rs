@@ -53,6 +53,8 @@ pub struct DeviceBatch {
     pub writes: Vec<Vec<u8>>,
     /// New flight plan adopted from an inbound `FPN/RI` write, when one arrived.
     pub adopted_route: Option<Vec<RouteWaypoint>>,
+    /// A flight plan arrived and was not taken, as the device is not paired.
+    pub refused_route: bool,
 }
 
 /// Stateful Connext virtual avionics panel (`Device` role).
@@ -64,6 +66,7 @@ pub struct ConnextDeviceSession {
     route: Vec<RouteWaypoint>,
     active_leg_index: usize,
     device_info_sent: bool,
+    takes_routes: bool,
 }
 
 impl ConnextDeviceSession {
@@ -77,6 +80,7 @@ impl ConnextDeviceSession {
             route: Vec::new(),
             active_leg_index: 0,
             device_info_sent: false,
+            takes_routes: true,
         }
     }
 
@@ -90,6 +94,12 @@ impl ConnextDeviceSession {
     #[must_use]
     pub const fn is_active(&self) -> bool {
         matches!(self.phase, DevicePhase::Active)
+    }
+
+    /// Says whether flight plans of this controller are taken. One that is not is answered with
+    /// the route that the panel has.
+    pub const fn set_takes_routes(&mut self, takes: bool) {
+        self.takes_routes = takes;
     }
 
     /// Currently active panel flight-plan waypoints.
@@ -256,9 +266,13 @@ impl ConnextDeviceSession {
         if service == 0x50 && subtype == 0x1000 && matches!(source, 0x01 | 0x02) {
             let wps = decode_fpn_waypoints(body);
             if !wps.is_empty() {
-                self.route = wps.clone();
-                self.active_leg_index = 0;
-                batch.adopted_route = Some(wps);
+                if self.takes_routes {
+                    self.route = wps.clone();
+                    self.active_leg_index = 0;
+                    batch.adopted_route = Some(wps);
+                } else {
+                    batch.refused_route = true;
+                }
                 let confirm = self.encode_full_route_and_leg();
                 if !confirm.is_empty() {
                     batch.writes.push(confirm);
