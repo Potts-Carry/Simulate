@@ -42,6 +42,8 @@ struct AtmosphereUniform {
     maplibre_twilight: vec4<f32>, // night_end_sin, day_start_sin, night_brightness, sun_active
     eye: vec4<f32>, // share of the way to the metered exposure this frame, number of the current lightning flash, 1 when the camera sits in the aircraft
     ground_grid: vec4<f32>, // ground tile at the eye, tiles per metre east and north
+    shade_tables: array<vec4<f32>, 2>, // wide and near mountain shade: place of the eye, tables per metre, base height
+    shade_map: vec4<f32>, // growth of the map's scale to the north per metre, 1 when there are tables
 };
 
 // At visibility below about 5.3 km distant cloud, ground and sky must

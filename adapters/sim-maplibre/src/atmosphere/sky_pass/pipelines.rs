@@ -12,6 +12,7 @@ const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../surface.wgsl"),
     include_str!("../sunlight.wgsl"),
+    include_str!("../mountain_shade.wgsl"),
     include_str!("../terrain_shadow.wgsl"),
     include_str!("../../water/shore_domain.wgsl"),
     include_str!("../terrain_material.wgsl"),
@@ -243,6 +244,7 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_f(5),
             tiles,
             along,
+            super::super::mountain_shade::layout(19),
             wgpu::BindGroupLayoutEntry {
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },

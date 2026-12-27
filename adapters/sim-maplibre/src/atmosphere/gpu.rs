@@ -21,6 +21,7 @@ use super::{
     cumulus::{CumulusTable, CumulusVolume},
     ground_textures::GroundTextures,
     luts::AtmosphereLuts,
+    mountain_shade::{self, ShadePlaces},
     noise_gen::CloudNoiseTextures,
     sky_pass::DEPTH_FORMAT,
     weather_origin_and_domain,
@@ -28,7 +29,7 @@ use super::{
 use crate::clip_from_anchor_enu;
 use textures::{BLOOM_LEVELS, make_bloom_chain, make_tex_view};
 
-pub(crate) const UNIFORM_BYTES: usize = 768;
+pub(crate) const UNIFORM_BYTES: usize = 768 + ShadePlaces::BYTES;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
@@ -51,6 +52,7 @@ pub(crate) struct AtmosphereUniformGpu {
     pub(super) maplibre_twilight: [f32; 4],
     pub(super) eye: [f32; 4],
     pub(super) ground_grid: [f32; 4],
+    pub(super) shade: ShadePlaces,
 }
 
 const _: () = assert!(std::mem::size_of::<AtmosphereUniformGpu>() == UNIFORM_BYTES);
@@ -289,6 +291,11 @@ impl AtmosphereGpu {
     }
 }
 
+fn twilight(world: &maplibre::tcs::world::World) -> [f32; 4] {
+    let [sun, twilight] = maplibre::celestial::lighting(world).daylight_uniforms();
+    [twilight[0], twilight[1], twilight[2], sun[3]]
+}
+
 /// Prepare-stage system allocating per-slot atmosphere textures and uploading uniforms.
 pub(crate) fn prepare(
     ctx: &mut MapContext,
@@ -319,9 +326,9 @@ pub(crate) fn prepare(
     super::sky_pass::ensure_pipelines(&mut ctx.world, device, format, samples);
     super::clouds::ensure_pipelines(&mut ctx.world, device);
     super::post::ensure_pipelines(&mut ctx.world, device, format, samples);
-    let [sun_u, tw_u] = maplibre::celestial::lighting(&ctx.world).daylight_uniforms();
-    let maplibre_twilight = [tw_u[0], tw_u[1], tw_u[2], sun_u[3]];
+    let maplibre_twilight = twilight(&ctx.world);
     let cloudless = super::clouds_refused(&ctx.world);
+    let shade = mountain_shade::places(&ctx.world, slot);
     let Some(state) = ctx.world.resources.get_mut::<AtmosphereState>() else {
         return;
     };
@@ -347,8 +354,7 @@ pub(crate) fn prepare(
         }
         return;
     };
-    let [fw, fh] = frame.size_px;
-    let size = [fw.max(1), fh.max(1)];
+    let size = frame.size_px.map(|side| side.max(1));
     let cloud_px = super::field::cloud_resolution(size, frame.weather.quality);
     let history_px = super::field::history_resolution(size, frame.weather.quality);
     gpu.fit_slot(device, slot, size, cloud_px, history_px);
@@ -366,6 +372,7 @@ pub(crate) fn prepare(
         let mut uniform = pack_uniform(&frame, size, regional_opt, field, maplibre_twilight);
         let [adapted, ..] = &mut uniform.eye;
         *adapted = target.meter.rate(frame.elapsed_s, frame.reset_exposure);
+        uniform.shade = shade;
         target.sky_inputs = (&uniform).into();
         queue.write_buffer(&target.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
     }
@@ -402,12 +409,10 @@ fn pack_uniform(
         curr_clip_from_enu: clip_from_enu.as_mat4().to_cols_array_2d(),
         inv_clip_from_anchor_enu: inv_clip.as_mat4().to_cols_array_2d(),
         prev_clip_from_curr_enu: frame.prev_clip_from_curr_enu.as_mat4().to_cols_array_2d(),
-        sun_dir_and_vis: [
-            sun.x as f32,
-            sun.y as f32,
-            sun.z as f32,
-            frame.sun_visible_fraction.clamp(0.0, 1.0),
-        ],
+        sun_dir_and_vis: sun
+            .as_vec3()
+            .extend(frame.sun_visible_fraction.clamp(0.0, 1.0))
+            .to_array(),
         moon_dir_and_vis: [moon.x as f32, moon.y as f32, moon.z as f32, moon_vis],
         observer_and_time: [
             anchor.altitude_msl_m as f32,
@@ -449,5 +454,6 @@ fn pack_uniform(
         maplibre_twilight,
         eye: [1.0, super::field::flash_number(frame), cabin, 0.0],
         ground_grid: super::ground_textures::grid(&frame.stamp),
+        shade: ShadePlaces::default(),
     }
 }
