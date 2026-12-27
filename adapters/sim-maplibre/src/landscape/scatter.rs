@@ -125,13 +125,13 @@ pub(super) struct View {
     clip: glam::Mat4,
     margin: glam::Vec2,
     grid: [f64; 2],
-    radius: f64,
+    pub(super) radius: f64,
     radius_cells: i64,
     cell_m: f64,
 }
 
 impl View {
-    fn new(stamp: &ConformalFrameStamp) -> Self {
+    pub(super) fn new(stamp: &ConformalFrameStamp) -> Self {
         let p = stamp.anchor;
         let [e, n, u] = sphere_enu_basis(p.lat_deg, p.lon_deg);
         let radius = stamp.render_body.radius_meters;
@@ -162,11 +162,11 @@ impl View {
     }
 
     /// A place on the globe in eye axes.
-    fn place(&self, globe: DVec3) -> Vec3 {
+    pub(super) fn place(&self, globe: DVec3) -> Vec3 {
         (self.local * (globe - self.origin)).as_vec3()
     }
 
-    fn visible_depth(&self, centre: Vec3, radius: f32) -> Option<f32> {
+    pub(super) fn visible_depth(&self, centre: Vec3, radius: f32) -> Option<f32> {
         let clip = self.clip * centre.extend(1.);
         let extent = self.margin * radius;
         (clip.x.abs() <= clip.w + extent.x && clip.y.abs() <= clip.w + extent.y).then_some(clip.w)
@@ -217,7 +217,7 @@ impl Instances {
             group.clear();
         }
         self.frame = self.frame.wrapping_add(1);
-        if tileset.is_empty() || stamp.anchor.altitude_msl_m > 5100.0 {
+        if tileset.is_empty() || stamp.anchor.altitude_msl_m > super::MAX_ALTITUDE_M {
             self.patches.clear();
             self.woods.clear();
             return None;

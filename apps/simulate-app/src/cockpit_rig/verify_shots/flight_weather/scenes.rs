@@ -113,6 +113,11 @@ pub(super) const VIEWS: &[View] = &[
         weather: WeatherPreset::ClearIsa,
     },
     View {
+        name: "city",
+        location: [47.3850, 8.5180, 640.0],
+        ..DOVER
+    },
+    View {
         name: "aletsch",
         location: [46.5406, 8.0278, 3880.0],
         heading_deg: 341.0,
@@ -368,8 +373,7 @@ pub(super) const VIEWS: &[View] = &[
         location: [39.13, -75.47, 9_830.0],
         heading_deg: 66.0,
         depression_deg: 12.0,
-        sun_deg: [55.0, 36.0],
-        weather: WeatherPreset::ClearIsa,
+        ..DOVER
     },
     View {
         name: "storm-inside",
