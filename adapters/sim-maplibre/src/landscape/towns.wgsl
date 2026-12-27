@@ -43,8 +43,11 @@ fn repeated(x: f32, w: f32, lo: f32, hi: f32) -> f32 {
 fn fs_house(in: House) -> @location(0) vec4<f32> {
     let width = fwidth(in.face);
     var color = in.paint.rgb;
-    if (in.paint.a < 0.75) {
-        let office = in.paint.a > 0.25;
+    if (in.paint.a > 0.13 && in.paint.a < 0.38) {
+        // Sheets of metal, with a seam every few metres.
+        color *= 1.0 - 0.16 * repeated(in.face.x / 5.0, width.x / 5.0, 0.0, 0.05);
+    } else if (in.paint.a < 0.75) {
+        let office = in.paint.a > 0.38;
         let bay = select(3.1, 1.7, office);
         let storey = select(2.9, 3.5, office);
         let part = select(vec4<f32>(0.34, 0.68, 0.32, 0.78), vec4<f32>(0.08, 0.92, 0.22, 0.86), office);

@@ -40,7 +40,8 @@ pub(crate) struct Corner {
     pub(crate) level: Level,
     /// Metres along the wall.
     pub(crate) along: f32,
-    /// Colour, then 0 for a plastered wall, 128 for an office front and 255 for a roof.
+    /// Colour, then 0 for a plastered wall, 64 for a hall, 128 for an office front and 255 for a
+    /// roof.
     pub(crate) paint: [u8; 4],
 }
 
@@ -60,6 +61,7 @@ pub(crate) struct Town {
 }
 
 const PLASTER: u8 = 0;
+const HALL: u8 = 64;
 const OFFICE: u8 = 128;
 const ROOF: u8 = 255;
 const WALLS: [[u8; 3]; 6] = [
@@ -100,10 +102,12 @@ impl Town {
         if let Some(colour) = outline.colour {
             walls = colour.map(|c| (f32::from(c) * 0.86) as u8);
         }
-        let front = if outline.height_m > 24.0 {
-            OFFICE
-        } else {
-            PLASTER
+        // Hangars and warehouses are wide and low, and have few windows.
+        let wide = area(&exterior) * side_m * side_m > 900.0;
+        let front = match outline.height_m {
+            24.0.. => OFFICE,
+            ..16.0 if wide => HALL,
+            _ => PLASTER,
         };
         let paint = with_kind(walls, front);
         let from = if outline.floor_m > 0.0 {
@@ -221,6 +225,13 @@ fn middle(ring: &[[f64; 2]]) -> Option<[f64; 2]> {
         .iter()
         .fold([0.0, 0.0], |[x, y], [px, py]| [x + px, y + py]);
     Some([x / n, y / n])
+}
+
+fn area(ring: &[[f64; 2]]) -> f64 {
+    let twice: f64 = edges(ring)
+        .map(|([ax, ay], [bx, by])| ax * by - bx * ay)
+        .sum();
+    0.5 * twice.abs()
 }
 
 /// Stable for a building, whichever frame it arrives in.

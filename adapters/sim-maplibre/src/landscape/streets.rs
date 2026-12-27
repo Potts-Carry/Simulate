@@ -4,7 +4,7 @@
 use super::{
     places::Places,
     scatter::View,
-    surface::{Revision, Surface},
+    surface::{Revision, Surface, globe},
 };
 use crate::{
     ConformalFrameStamp,
@@ -26,6 +26,10 @@ use std::{
 
 /// Shadows of buildings end with the map of the sun, 475 m from the eye.
 const SHADOW_M: f64 = 620.0;
+/// Parts of a tile along each side. Each part stands on the finest height map loaded for it, as
+/// the terrain in view does. Near the eye the coarser maps are not loaded.
+const PARTS: usize = 4;
+const PART_ZOOM: u8 = TOWN_ZOOM + 2;
 /// A foot reaches this far into the ground, so that no gap opens on a coarser terrain mesh.
 const SUNK_M: f64 = 1.5;
 
@@ -47,7 +51,7 @@ pub(super) const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferL
 /// The buildings of one tile on their ground.
 struct Raised {
     town: Weak<Town>,
-    ground: Revision,
+    ground: Vec<Option<Revision>>,
     touched: u64,
     origin: DVec3,
     reach: f64,
@@ -122,19 +126,18 @@ impl Streets {
             return;
         }
         let view = View::new(stamp);
+        let radius = view.radius;
         self.frame = self.frame.wrapping_add(1);
         let mut budget = 1_u32;
         for (&key, town) in towns.wanted() {
-            let Some(ground) = Surface::get(address(key), cover, tiles, view.radius) else {
-                continue;
-            };
+            let ground = parts(key, |part| Surface::get(part, cover, tiles, radius));
             let current = self.raised.get_mut(&key).map(|raised| {
                 raised.touched = self.frame;
-                raised.ground.matches(&ground) && raised.town.as_ptr() == Arc::as_ptr(town)
+                raised.stands_on(&ground) && raised.town.as_ptr() == Arc::as_ptr(town)
             });
-            if current != Some(true) && budget > 0 {
+            if current != Some(true) && budget > 0 && ground.iter().any(Option::is_some) {
                 budget = 0;
-                let mut raised = Raised::new(key, town, &ground, renderer);
+                let mut raised = Raised::new(key, town, &ground, radius, renderer);
                 raised.touched = self.frame;
                 self.raised.insert(key, raised);
             }
@@ -162,9 +165,28 @@ impl Streets {
 }
 
 impl Raised {
-    fn new(key: (u32, u32), town: &Arc<Town>, ground: &Surface<'_>, renderer: &Renderer) -> Self {
-        let (origin, _) = ground.sample(on_world(key, [0.5, 0.5]));
-        let (vertices, reach) = set_down(town, origin, |at| ground.sample(on_world(key, at)));
+    /// Whether the buildings still fit the ground. A part whose height map is gone for the
+    /// moment keeps its buildings.
+    fn stands_on(&self, ground: &[Option<Surface<'_>>]) -> bool {
+        self.ground.iter().zip(ground).all(|parts| match parts {
+            (Some(old), Some(new)) => old.matches(new),
+            (None, Some(_)) => false,
+            (_, None) => true,
+        })
+    }
+
+    fn new(
+        key: (u32, u32),
+        town: &Arc<Town>,
+        ground: &[Option<Surface<'_>>],
+        radius: f64,
+        renderer: &Renderer,
+    ) -> Self {
+        let origin = globe(on_world(key, [0.5, 0.5])) * radius;
+        let (vertices, reach) = set_down(town, origin, |middle| {
+            let surface = ground.get(part_of(middle)).copied().flatten()?;
+            Some(move |at| surface.sample(on_world(key, at)))
+        });
         let upload = |label, contents: &[u8], usage| {
             renderer.queue.create_buffer_init(
                 &renderer.device,
@@ -177,7 +199,10 @@ impl Raised {
         };
         Self {
             town: Arc::downgrade(town),
-            ground: ground.revision(),
+            ground: ground
+                .iter()
+                .map(|part| part.as_ref().map(Surface::revision))
+                .collect(),
             touched: 0,
             origin,
             reach,
@@ -195,12 +220,24 @@ impl Raised {
     }
 }
 
-fn address((x, y): (u32, u32)) -> WorldTileCoords {
-    WorldTileCoords {
-        x: x as i32,
-        y: y as i32,
-        z: ZoomLevel::new(TOWN_ZOOM),
-    }
+/// Look up each part of a tile, row by row.
+fn parts<T>((x, y): (u32, u32), find: impl Fn(WorldTileCoords) -> Option<T>) -> Vec<Option<T>> {
+    let side = PARTS as i32;
+    (0..side * side)
+        .map(|i| {
+            find(WorldTileCoords {
+                x: x as i32 * side + i % side,
+                y: y as i32 * side + i / side,
+                z: ZoomLevel::new(PART_ZOOM),
+            })
+        })
+        .collect()
+}
+
+/// The number of the part that holds a point of the tile.
+fn part_of(at: [f32; 2]) -> usize {
+    let [column, row] = at.map(|v| ((v * PARTS as f32) as usize).min(PARTS - 1));
+    row * PARTS + column
 }
 
 fn on_world((x, y): (u32, u32), [u, v]: [f64; 2]) -> [f64; 2] {
@@ -208,17 +245,22 @@ fn on_world((x, y): (u32, u32), [u, v]: [f64; 2]) -> [f64; 2] {
     [(f64::from(x) + u) / world, (f64::from(y) + v) / world]
 }
 
-/// Give each corner its place from `origin`, and the largest distance from there. `ground`
-/// returns the place on the globe and the height of the terrain at a point of the tile.
-fn set_down(
+/// Give each corner its place from `origin`, and the largest distance from there. `terrain`
+/// finds the ground under the middle of a building. That returns the place on the globe and the
+/// height at a point of the tile. A building without ground shrinks to a point.
+fn set_down<G: Fn([f64; 2]) -> (DVec3, f64)>(
     town: &Town,
     origin: DVec3,
-    ground: impl Fn([f64; 2]) -> (DVec3, f64),
+    terrain: impl Fn([f32; 2]) -> Option<G>,
 ) -> (Vec<Vertex>, f64) {
     let mut out = Vec::with_capacity(town.corners.len());
     let mut reach = 0.0_f64;
     for house in &town.houses {
         let Some(corners) = town.corners.get(house.corners.clone()) else {
+            continue;
+        };
+        let Some(ground) = terrain(house.middle) else {
+            out.resize(out.len() + corners.len(), Vertex::zeroed());
             continue;
         };
         let (_, floor) = ground(house.middle.map(f64::from));
@@ -270,7 +312,7 @@ mod tests {
             (up.normalize() * (radius + height), height)
         };
         let origin = ground([0.5, 0.5]).0;
-        let (vertices, reach) = set_down(&town, origin, ground);
+        let (vertices, reach) = set_down(&town, origin, |_| Some(ground));
         assert_eq!(vertices.len(), town.corners.len());
         // From 200 m in the west to 210 m in the east, so the middle stands at 205 m.
         for (vertex, corner) in vertices.iter().zip(&town.corners) {
@@ -283,6 +325,40 @@ mod tests {
             };
             assert!((height - expected).abs() < 0.02, "{height} {expected}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn parts_run_row_by_row_and_a_house_without_ground_vanishes() -> Result<(), &'static str> {
+        let found = parts((5, 9), Some);
+        let last = found.last().copied().flatten().ok_or("no part")?;
+        assert_eq!((found.len(), last.x, last.y), (16, 23, 39));
+        assert_eq!(
+            [[0.0, 0.0], [0.3, 0.0], [0.0, 0.3], [1.0, 1.0]].map(part_of),
+            [0, 1, 4, 15]
+        );
+
+        let outline = |west: f64| Outline {
+            exterior: vec![
+                [west, 0.5],
+                [west + 0.1, 0.5],
+                [west + 0.1, 0.6],
+                [west, 0.6],
+            ],
+            holes: Vec::new(),
+            height_m: 20.0,
+            floor_m: 0.0,
+            colour: None,
+        };
+        let town = Town::build(&[outline(0.1), outline(0.7)], 1_600.0).ok_or("no houses")?;
+        let ground = |[u, v]: [f64; 2]| (DVec3::new(u, v, 1.0) * 1_000.0, 0.0);
+        let east = |[u, _]: [f32; 2]| (u > 0.5).then_some(ground);
+        let (vertices, _) = set_down(&town, DVec3::Z * 1_000.0, east);
+        let gone = vertices.iter().filter(|v| v.position == [0.0; 3]).count();
+        assert_eq!(
+            (vertices.len(), gone),
+            (town.corners.len(), town.corners.len() / 2)
+        );
         Ok(())
     }
 }
