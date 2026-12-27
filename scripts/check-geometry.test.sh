@@ -37,6 +37,7 @@ clean_tree
 expect_pass "clean tree"
 expect_reject "radius in metres" "$rust" 'const R: f64 = 6_371_000.0;'
 expect_reject "radius without separators" "$swift" 'return 2 * 6371000 * asin(h)'
+expect_reject "equatorial radius" "$rust" 'let north_m = d_lat_rad * 6_378_137.0;'
 expect_reject "radius in nautical miles" "$rust" 'const R: f64 = 3_440.065;'
 expect_reject "metres in a degree" "$rust" 'let north_m = d_lat * 111_320.0;'
 expect_reject "metres in a degree of Swift" "$swift" 'let d = hypot(dLat * 110_540, 0)'

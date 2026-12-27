@@ -1,5 +1,6 @@
 use std::f64::consts::TAU;
 
+use great_circle::{LatLon, Sphere};
 use sim_geo::Geodetic;
 
 use crate::noise::{lattice_unit, value_noise};
@@ -321,11 +322,10 @@ fn synthetic_tile(
 }
 
 fn apply_plateaus(position: &Geodetic, raw_height_m: f64, plateaus: &[AerodromePlateau]) -> f64 {
+    let place = |at: &Geodetic| LatLon::new(at.lat_deg(), at.lon_deg());
     let mut h = raw_height_m;
     for p in plateaus {
-        let d_north_m = (position.lat_rad - p.centre.lat_rad) * 6_378_137.0;
-        let d_east_m = (position.lon_rad - p.centre.lon_rad) * 6_378_137.0 * p.centre.lat_rad.cos();
-        let dist_m = d_north_m.hypot(d_east_m);
+        let dist_m = Sphere::EARTH.distance_m(place(position), place(&p.centre));
         if dist_m <= p.flat_radius_m {
             return p.elevation_m;
         }

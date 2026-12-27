@@ -15,7 +15,7 @@ set -euo pipefail
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 
-radius='(6_?37[01]_?[0-9]{3}|3_?4(37|40)\.[0-9])'
+radius='(6_?37[018]_?[0-9]{3}|3_?4(37|40)\.[0-9])'
 degree='11(0_?[5-9][0-9]{2}|1_?(1[13-9]|[03][0-9])[0-9])(\.[0-9]|[^0-9_]|$)'
 latitude='[a-z0-9_.]*(lat|phi)[a-z0-9_.()]*'
 of_latitude="((sin|cos)\\($latitude\\)|$latitude\\.(sin|cos)\\(\\))"
@@ -31,6 +31,8 @@ is_allowed() {
         crates/sim-atmosphere/src/regional.rs | crates/sim-weather/src/thermals.rs) ;;
         # Constants of a body, and the radius that Swift gives to the functions in Rust.
         crates/sim-bodies/src/descriptor.rs) ;;
+        # The orbit of a rendezvous scenario, which is a height above a radius.
+        crates/sim-rpo/src/scenarios.rs) ;;
         flightdeck/swift/FlightDeckKit/Sources/FlightDeckKit/FlightPlanModels.swift) ;;
         # Tests that stand on the globe of the shaders.
         adapters/sim-maplibre/src/atmosphere/field/probe.rs) ;;

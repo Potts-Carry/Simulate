@@ -2,11 +2,10 @@ use glam::DVec3;
 use navigate_celestial::{
     AnalyticEphemeris, Ephemeris, Epoch, ObservationError, moon_ecef_with, sun_ecef_with,
 };
+use sim_geo::WGS84_A;
 
 use super::frame::{CelestialFrame, EarthShadowSample, MoonDiscSample};
 
-/// WGS84 equatorial radius, metres.
-const EARTH_RADIUS_M: f64 = 6_378_137.0;
 /// IAU 2015 nominal solar radius, metres.
 const SUN_RADIUS_M: f64 = 695_700_000.0;
 /// Danjon's enlargement of the geometric shadow by the opaque lower
@@ -80,9 +79,8 @@ fn earth_shadow(
     sun_distance_m: f64,
 ) -> EarthShadowSample {
     let spread = moon_geocentric_m / sun_distance_m;
-    let umbra_m = (EARTH_RADIUS_M - spread * (SUN_RADIUS_M - EARTH_RADIUS_M)) * SHADOW_ENLARGEMENT;
-    let penumbra_m =
-        (EARTH_RADIUS_M + spread * (SUN_RADIUS_M + EARTH_RADIUS_M)) * SHADOW_ENLARGEMENT;
+    let umbra_m = (WGS84_A - spread * (SUN_RADIUS_M - WGS84_A)) * SHADOW_ENLARGEMENT;
+    let penumbra_m = (WGS84_A + spread * (SUN_RADIUS_M + WGS84_A)) * SHADOW_ENLARGEMENT;
     let umbra_radius_deg = umbra_m.max(0.0).atan2(moon_topocentric_m).to_degrees();
     let penumbra_radius_deg = penumbra_m.atan2(moon_topocentric_m).to_degrees();
     let offset_deg = separation_deg(axis, moon_direction);
