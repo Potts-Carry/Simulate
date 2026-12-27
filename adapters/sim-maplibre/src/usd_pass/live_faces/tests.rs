@@ -136,7 +136,7 @@ fn a_changed_band_replaces_the_baked_face_on_every_mip_level() {
 /// A picture with fine lines, soft shades and every byte in it.
 fn drawing(seed: u32) -> Vec<u8> {
     let texel = |x: u32, y: u32| {
-        let line = if (x + y / 3) % 7 == 0 { 255 } else { 0 };
+        let line = if (x + y / 3).is_multiple_of(7) { 255 } else { 0 };
         let noise = (x * 31 + y * 17 + seed).wrapping_mul(2_654_435_761) >> 24;
         [line, noise as u8, (x + seed) as u8, (y * 3) as u8]
     };
