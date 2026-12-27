@@ -62,6 +62,20 @@ The window opens in free flight in the default aircraft. [Flying the
 Simulator](flying.md) covers the controls. Logging goes through `tracing`, and
 `RUST_LOG` overrides the default filter.
 
+### Without Vulkan on Windows
+
+Where the graphics driver offers no Vulkan, Simulate draws with DirectX 12. The
+shader compiler that Windows has built in can't compile the clouds, so the sky
+stays without them until Microsoft's newer one is beside the program:
+
+```sh
+python3 scripts/fetch-dxc.py target/release
+```
+
+`scripts/build-game.sh --native` builds the program and does the same. To give
+the program to somebody else, hand on `dxcompiler.dll` and the folder
+`dxcompiler-notices` with it.
+
 ## Run in the browser
 
 ```sh
