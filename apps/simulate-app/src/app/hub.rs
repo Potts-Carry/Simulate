@@ -295,6 +295,7 @@ impl FlightApp {
             .pick_mode
             .banner_prompt()
             .or_else(|| self.radio_hint())
+            .or_else(|| self.flight.crash_notice())
             .or_else(|| self.flight.role_notice())
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT))
             .or_else(|| self.hub.clouds.text())

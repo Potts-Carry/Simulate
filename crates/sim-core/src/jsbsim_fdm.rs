@@ -9,6 +9,7 @@ use crate::{
 };
 
 mod articulation;
+mod crash;
 mod ground;
 mod mass;
 mod nodes;
@@ -68,6 +69,7 @@ pub struct JsbsimFdmSnapshot {
     articulation: AirframeArticulation,
     system: SystemControls,
     ground_version: Option<u64>,
+    crashed: bool,
     cg_structural_in: DVec3,
     pub(super) weather_power_scale: f64,
     pub(super) weather_override_active: bool,
@@ -90,6 +92,7 @@ impl JsbsimFdmSnapshot {
             articulation: AirframeArticulation::default(),
             system,
             ground_version: None,
+            crashed: false,
             cg_structural_in: DVec3::ZERO,
             weather_power_scale: 1.0,
             weather_override_active: false,
@@ -413,6 +416,12 @@ impl JsbsimFdmBlock {
     }
 
     fn advance(&mut self, controls: ControlInputs) -> Result<(), BlockError> {
+        if self.latest.crashed {
+            return Ok(());
+        }
+        if self.is_under_ground() {
+            return self.crash();
+        }
         self.write_controls(controls)?;
         if !self.fdm.run().map_err(fdm_error)? {
             return Err(BlockError::FdmTerminated { block: BLOCK });
@@ -431,7 +440,8 @@ impl Block for JsbsimFdmBlock {
     }
 
     /// Advances one period. A step that fails leaves the aircraft where it
-    /// was.
+    /// was, and so does one with the centre of gravity under the ground, which
+    /// ends the flight as [`JsbsimFdmBlock::crashed`] says.
     fn step(&mut self, input: &KinematicInput) -> Result<(), BlockError> {
         let result = self.advance(input.controls.clamped());
         if result.is_err() {
