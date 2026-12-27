@@ -284,3 +284,7 @@ tab, the timeline steps back or forward, jumps to any point on the bar, or
 returns to live. Scrubbing does not discard anything, and you can go back to
 the live frontier exactly. Resuming from a scrubbed point drops the checkpoints
 after it.
+
+An aeroplane that flies into the ground stops where it hit, with its engines
+stopped, and a line over the view says so. Rewind to a moment before
+the crash, or restart the flight, to fly on.
