@@ -4,7 +4,7 @@ use maplibre::render::Renderer;
 
 use super::{
     geometry::{Mesh, Vertex},
-    scatter::{Instance, Instances, VISIBLE_GROUPS},
+    scatter::{Instance, Instances, VISIBLE_GROUPS, View},
 };
 use crate::atmosphere::gpu::{AtmosphereGpu, UNIFORM_BYTES};
 
@@ -18,6 +18,8 @@ const SOURCE: &str = concat!(
 pub(super) struct Batch {
     pub(super) ground: super::relief::Buffer,
     pub(super) surface: crate::landcover::atlas::Atlas,
+    pub(super) crowns: super::far_crowns::Crowns,
+    pub(super) quarter: super::streets::Quarter,
     instances: Option<wgpu::Buffer>,
     counts: [u32; VISIBLE_GROUPS],
     shadows: [u32; 4],
@@ -25,8 +27,46 @@ pub(super) struct Batch {
 }
 
 impl Batch {
+    /// Draw nothing until the next frame is prepared.
+    pub(super) fn rest(&mut self) {
+        self.active = false;
+        self.surface.active = false;
+    }
+
     pub(super) fn has_instances(&self) -> bool {
         self.counts.iter().any(|&count| count != 0)
+            || !self.crowns.is_empty()
+            || !self.quarter.is_empty()
+    }
+
+    /// Take up the blocks of distant forest that this eye sees.
+    pub(super) fn plant(
+        &mut self,
+        renderer: &Renderer,
+        pipelines: &Pipelines,
+        stand: &mut Instances,
+        view: Option<&View>,
+    ) {
+        let Some(view) = view else {
+            self.crowns.clear();
+            return;
+        };
+        let upload = |crowns: &[Instance]| {
+            renderer.queue.create_buffer_init(
+                &renderer.device,
+                &wgpu::util::BufferInitDescriptor {
+                    label: Some("crowns of distant forest"),
+                    contents: bytemuck::cast_slice(crowns),
+                    usage: wgpu::BufferUsages::VERTEX,
+                },
+            )
+        };
+        self.crowns.upload(
+            renderer,
+            &pipelines.places,
+            view.local,
+            stand.woods(view, upload),
+        );
     }
 
     pub(super) fn upload(&mut self, renderer: &Renderer, stand: &Instances) {
@@ -38,7 +78,10 @@ impl Batch {
             .chain(self.shadows)
             .map(u64::from)
             .sum();
-        self.active = total > 0 || !self.ground.is_empty();
+        self.active = total > 0
+            || !self.ground.is_empty()
+            || !self.crowns.is_empty()
+            || !self.quarter.is_empty();
         if total == 0 {
             return;
         }
@@ -68,14 +111,14 @@ impl Batch {
     }
 }
 
-struct Model {
+pub(super) struct Model {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     count: u32,
 }
 
 impl Model {
-    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, first: u32, count: u32) {
+    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, first: u32, count: u32) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(0..self.count, 0, first..first + count);
@@ -113,13 +156,19 @@ pub(super) struct Pipelines {
     distant: wgpu::RenderPipeline,
     shadow: wgpu::RenderPipeline,
     terrain: wgpu::RenderPipeline,
+    pub(super) crowns: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    pub(super) places: wgpu::BindGroupLayout,
+    houses: super::houses::Houses,
     models: [Model; VISIBLE_GROUPS],
 }
 
 impl Pipelines {
     pub(super) fn new(renderer: &Renderer) -> Self {
         let layout = layout(&renderer.device);
+        let places = super::places::layout(&renderer.device);
+        let target = Target::of(renderer);
+        let houses = super::houses::Houses::new(&renderer.device, [&layout, &places], target);
         let models = [
             Mesh::broadleaf(false),
             Mesh::fir(false),
@@ -131,15 +180,23 @@ impl Pipelines {
             Mesh::distant(),
         ]
         .map(|mesh| Model::new(renderer, mesh));
-        let [pipeline, distant, shadow, terrain] = pipelines(renderer, &layout);
+        let [pipeline, distant, crowns, shadow, terrain] = pipelines(renderer, [&layout, &places]);
         Self {
             pipeline,
             distant,
             shadow,
             terrain,
+            crowns,
             layout,
+            houses,
+            places,
             models,
         }
+    }
+
+    pub(super) const fn distant_mesh(&self) -> &Model {
+        let [.., model] = &self.models;
+        model
     }
 
     pub(super) fn bind(
@@ -191,6 +248,11 @@ impl Pipelines {
             occlusion_query_set: None,
         });
         batch.ground.draw(&mut pass, &self.terrain, group);
+        if batch.quarter.casts_shadows() {
+            pass.set_pipeline(&self.houses.shadow);
+            pass.set_bind_group(0, group, &[]);
+            batch.quarter.draw(&mut pass, true);
+        }
         if let Some(instances) = &batch.instances {
             pass.set_pipeline(&self.shadow);
             pass.set_bind_group(0, group, &[]);
@@ -205,18 +267,27 @@ impl Pipelines {
         group: &wgpu::BindGroup,
         batch: &Batch,
     ) {
+        pass.set_bind_group(0, group, &[]);
+        self.draw_trees(pass, batch);
+        batch.crowns.draw(pass, self);
+        if !batch.quarter.is_empty() {
+            pass.set_pipeline(&self.houses.eye);
+            batch.quarter.draw(pass, false);
+        }
+    }
+
+    fn draw_trees(&self, pass: &mut wgpu::RenderPass<'_>, batch: &Batch) {
         let Some(instances) = &batch.instances else {
             return;
         };
-        pass.set_bind_group(0, group, &[]);
         pass.set_vertex_buffer(1, instances.slice(..));
         // Submit solid geometry before any alpha-tested leaves. The last
         // mesh shares the instance stream but has an independent fragment entry.
         let [counts @ .., distant] = &batch.counts;
         if *distant > 0 {
-            let [.., model] = &self.models;
             pass.set_pipeline(&self.distant);
-            model.draw(pass, counts.iter().sum(), *distant);
+            self.distant_mesh()
+                .draw(pass, counts.iter().sum(), *distant);
         }
         pass.set_pipeline(&self.pipeline);
         self.draw_groups(pass, 0, counts);
@@ -229,6 +300,30 @@ impl Pipelines {
             }
             model.draw(pass, first, count);
             first += count;
+        }
+    }
+}
+
+/// What the scene is drawn into.
+#[derive(Clone, Copy)]
+pub(super) struct Target {
+    pub(super) color: wgpu::TextureFormat,
+    pub(super) depth: wgpu::TextureFormat,
+    pub(super) samples: u32,
+}
+
+impl Target {
+    fn of(renderer: &Renderer) -> Self {
+        let surface = &renderer.resources.surface;
+        let msaa = renderer.settings.msaa;
+        Self {
+            color: surface.surface_format(),
+            depth: renderer.settings.depth_texture_format,
+            samples: if surface.is_multisampling_supported(msaa) {
+                msaa.samples
+            } else {
+                1
+            },
         }
     }
 }
@@ -267,39 +362,34 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-fn pipelines(renderer: &Renderer, layout: &wgpu::BindGroupLayout) -> [wgpu::RenderPipeline; 4] {
+fn pipelines(
+    renderer: &Renderer,
+    groups: [&wgpu::BindGroupLayout; 2],
+) -> [wgpu::RenderPipeline; 5] {
     let device = &renderer.device;
-    let format = renderer.resources.surface.surface_format();
-    let samples = if renderer
-        .resources
-        .surface
-        .is_multisampling_supported(renderer.settings.msaa)
-    {
-        renderer.settings.msaa.samples
-    } else {
-        1
-    };
+    let Target { color, samples, .. } = Target::of(renderer);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("foliage"),
         source: wgpu::ShaderSource::Wgsl(
             format!(
                 "const TARGET_ENCODES: bool = {};\n{SOURCE}",
-                format.is_srgb()
+                color.is_srgb()
             )
             .into(),
         ),
     });
-    build_pipelines(renderer, layout, &module, format, samples)
+    build_pipelines(renderer, groups, &module, color, samples)
 }
 
 fn build_pipelines(
     renderer: &Renderer,
-    layout: &wgpu::BindGroupLayout,
+    groups: [&wgpu::BindGroupLayout; 2],
     module: &wgpu::ShaderModule,
     format: wgpu::TextureFormat,
     samples: u32,
-) -> [wgpu::RenderPipeline; 4] {
+) -> [wgpu::RenderPipeline; 5] {
     let device = &renderer.device;
+    let [layout, _] = groups;
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("landscape layouts"),
         bind_group_layouts: &[Some(layout)],
@@ -359,8 +449,9 @@ fn build_pipelines(
         fragment.entry_point = Some("fs_distant");
     }
     let distant = device.create_render_pipeline(&descriptor);
+    let crowns = super::far_crowns::pipeline(device, descriptor.clone(), groups, module, format);
     let [shadow, terrain] = depth_pipelines(device, descriptor);
-    [pipeline, distant, shadow, terrain]
+    [pipeline, distant, crowns, shadow, terrain]
 }
 
 fn depth_pipelines(
@@ -387,19 +478,21 @@ fn landscape_shader_validates() -> Result<(), String> {
     for encoded in [false, true] {
         let source = format!("const TARGET_ENCODES: bool = {encoded};\n{SOURCE}");
         let (module, info) = crate::tests::validate_shader(&source)?;
-        let (index, far) = module
-            .entry_points
-            .iter()
-            .enumerate()
-            .find(|(_, entry)| entry.name == "fs_distant")
-            .ok_or("missing opaque crown shader")?;
-        assert!(!info.get_entry_point(index).may_kill);
-        let samples = far
-            .function
-            .expressions
-            .iter()
-            .filter(|(_, expr)| matches!(expr, wgpu::naga::Expression::ImageSample { .. }));
-        assert_eq!(samples.count(), 1);
+        for name in ["fs_distant", "fs_woods"] {
+            let (index, far) = module
+                .entry_points
+                .iter()
+                .enumerate()
+                .find(|(_, entry)| entry.name == name)
+                .ok_or("missing distant crown shader")?;
+            assert!(!info.get_entry_point(index).may_kill);
+            let samples = far
+                .function
+                .expressions
+                .iter()
+                .filter(|(_, expr)| matches!(expr, wgpu::naga::Expression::ImageSample { .. }));
+            assert_eq!(samples.count(), 1);
+        }
     }
     Ok(())
 }

@@ -2,7 +2,9 @@
 
 #[cfg(test)]
 mod tests;
+mod towns;
 mod transport;
+pub(crate) use towns::Towns;
 pub(super) use transport::water_radius_m;
 
 use std::{
@@ -21,8 +23,8 @@ use super::{
     triangulate::{DecodedWaterTile, WaterPatch},
 };
 use transport::{
-    EventChannel, WaterEvent, parse_tilejson_template, spawn_tile_fetch, spawn_tilejson_fetch,
-    visible_water_tiles,
+    EventChannel, WaterEvent, decode_water_event, parse_tilejson_template, spawn_fetch,
+    spawn_tilejson_fetch, visible_water_tiles,
 };
 
 const MAX_RESIDENT_WATER_TILES: usize = 192;
@@ -75,6 +77,7 @@ pub(crate) struct OsmWaterManager {
     tiles: BTreeMap<(u32, u32), TileState>,
     mask: OsmWaterMask,
     pub(crate) land_cover: TileSet,
+    pub(crate) towns: Towns,
     in_flight: usize,
     channel: EventChannel,
     drawn: Vec<DrawnWaterTile>,
@@ -95,6 +98,7 @@ impl OsmWaterManager {
             tiles: BTreeMap::new(),
             mask: OsmWaterMask::default(),
             land_cover: BTreeMap::new(),
+            towns: Towns::default(),
             in_flight: 0,
             channel: EventChannel::new(),
             drawn: Vec::new(),
@@ -114,6 +118,7 @@ impl OsmWaterManager {
         self.tilejson_requested = false;
         self.tiles.clear();
         self.land_cover.clear();
+        self.towns = Towns::default();
         self.mask = OsmWaterMask::default();
         self.in_flight = 0;
         self.drawn.clear();
@@ -153,6 +158,7 @@ impl OsmWaterManager {
     pub(crate) fn has_pending_work(&self) -> bool {
         self.tilejson_url.is_some()
             && (self.in_flight > 0
+                || self.towns.is_fetching()
                 || !self.pending_uploads.is_empty()
                 || !self.pending_evictions.is_empty()
                 || self.pending_clear)
@@ -209,6 +215,11 @@ impl OsmWaterManager {
 
         self.dispatch_tile_fetches(runtime, frame.stamp.render_body.radius_meters, to_fetch);
         self.evict_lru();
+        if let Some(template) = &self.tile_url_template {
+            let (channel, generation) = (&self.channel, self.generation);
+            self.towns
+                .step(runtime, channel, generation, template, &frame.stamp);
+        }
     }
 
     fn start_tilejson(&mut self, runtime: &SharedMapRuntime, tj_url: &str) {
@@ -253,16 +264,10 @@ impl OsmWaterManager {
                 .replace("{y}", &ty.to_string());
             self.tiles.insert((tx, ty), TileState::Fetching);
             self.in_flight = self.in_flight.wrapping_add(1);
-            spawn_tile_fetch(
-                runtime,
-                &self.channel,
-                self.generation,
-                loader.clone(),
-                url,
-                tx,
-                ty,
-                radius_m,
-            );
+            let generation = self.generation;
+            spawn_fetch(runtime, &self.channel, loader.clone(), url, move |bytes| {
+                decode_water_event(generation, tx, ty, radius_m, bytes)
+            });
         }
     }
 
@@ -343,6 +348,11 @@ impl OsmWaterManager {
                         );
                     }
                 }
+                WaterEvent::Town {
+                    generation,
+                    key,
+                    result,
+                } if generation == self.generation => self.towns.arrive(key, result),
                 _ => {}
             }
         }

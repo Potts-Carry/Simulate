@@ -86,6 +86,7 @@ pub(super) fn build_enroute_target(
         lookahead_m: (direct.distance_m * 0.25).clamp(260.0, 1_200.0),
         target_ellip_m,
         height_gain: 0.20,
+        path_climb_m_s: 0.0,
         target_speed_m_s: 52.0,
         flaps_norm: 0.0,
     })
@@ -115,6 +116,7 @@ fn build_single_waypoint_target(
         lookahead_m: (direct.distance_m * 0.25).clamp(300.0, 1_200.0),
         target_ellip_m,
         height_gain: 0.20,
+        path_climb_m_s: 0.0,
         target_speed_m_s: 52.0,
         flaps_norm: 0.0,
     }
@@ -132,6 +134,7 @@ fn hold_heading_altitude_target(
         lookahead_m: 800.0,
         target_ellip_m,
         height_gain: 0.20,
+        path_climb_m_s: 0.0,
         target_speed_m_s: 52.0,
         flaps_norm: 0.0,
     }
@@ -173,6 +176,7 @@ fn build_hold_target(
         lookahead_m: 320.0,
         target_ellip_m,
         height_gain: 0.20,
+        path_climb_m_s: 0.0,
         target_speed_m_s: 46.0,
         flaps_norm: 0.0,
     }

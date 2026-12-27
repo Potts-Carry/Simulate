@@ -369,6 +369,7 @@ fn capture_and_bind(
         cumulus: &target.cumulus.map,
         shore: &gpu.shoreline.view,
         sun: atmo_gpu.sunlight(target),
+        mountains: crate::atmosphere::mountain_shade::tables(world, slot)?,
         clouds,
     };
     Some(water.environment.get(

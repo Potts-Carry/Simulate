@@ -76,16 +76,17 @@ impl AttitudeServos {
             flown(asked.pitch),
             throttle,
         ));
-        if asked.auto_trim {
-            self.trim(board, dt_s);
-        }
+        // A servo holds no more than its share of the control, and a released one nothing.
+        let share = asked.pitch.map_or(0.0, |axis| axis.share);
+        let held = share * servo_controls(board.last_command()).pitch;
+        self.effort += (held - self.effort) * (dt_s / EFFORT_OVER_S).min(1.0);
+        self.trim(board, asked.auto_trim, dt_s);
     }
 
-    /// Runs the trim motor until the elevator servo holds nothing.
-    fn trim(&mut self, board: &mut C172Board, dt_s: f64) {
-        let held = servo_controls(board.last_command()).pitch;
-        self.effort += (held - self.effort) * (dt_s / EFFORT_OVER_S).min(1.0);
-        self.trimming = self.effort.abs() > if self.trimming { TRIM_UNTIL } else { TRIM_FROM };
+    /// Runs the trim motor, while it is `asked` to, until the elevator servo holds nothing.
+    fn trim(&mut self, board: &mut C172Board, asked: bool, dt_s: f64) {
+        let bears = if self.trimming { TRIM_UNTIL } else { TRIM_FROM };
+        self.trimming = asked && self.effort.abs() > bears;
         if self.trimming {
             run_trim(board, self.effort.signum() * TRIM_PER_S * dt_s);
         }

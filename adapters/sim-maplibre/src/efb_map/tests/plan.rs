@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::super::*;
 use crate::{
     ChartSymbologyInput, HybridTileLoader,
-    tests::gpu::{sample_scenery_and_runtime, try_host_gpu},
+    tests::gpu::{sample_scenery_and_runtime, try_host_gpu, try_lone_gpu},
 };
 
 fn fix(id: u32, ident: &str, lat_deg: f64, lon_deg: f64) -> RouteFix {
@@ -157,12 +157,24 @@ pub(super) fn sample_efb() -> Option<EfbMapSurface> {
     sample_efb_on(|_| {}, 0)
 }
 
+/// [`sample_efb`] on a device that no other test uses.
+pub(super) fn sample_efb_alone() -> Option<EfbMapSurface> {
+    sample_efb_with(try_lone_gpu()?, |_| {}, 0)
+}
+
 /// An EFB map over the sample catalog as `extend` leaves it, its DEM served to `dem_maxzoom`.
 pub(super) fn sample_efb_on(
     extend: impl FnOnce(&mut sim_scenery::CatalogScenery),
     dem_maxzoom: u8,
 ) -> Option<EfbMapSurface> {
-    let gpu = try_host_gpu()?;
+    sample_efb_with(try_host_gpu()?, extend, dem_maxzoom)
+}
+
+fn sample_efb_with(
+    gpu: maplibre::render::host_gpu::HostGpu,
+    extend: impl FnOnce(&mut sim_scenery::CatalogScenery),
+    dem_maxzoom: u8,
+) -> Option<EfbMapSurface> {
     let (mut scenery, _, catalog_runtime) = sample_scenery_and_runtime(gpu.clone());
     drop(catalog_runtime);
     extend(&mut scenery);

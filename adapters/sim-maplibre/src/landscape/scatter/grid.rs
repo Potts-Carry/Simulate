@@ -96,15 +96,15 @@ fn bounds(objects: &[Placement]) -> (DVec3, f64) {
     ((low + high) * 0.5, (high - low).length() * 0.5)
 }
 
-fn keep(seed: u32, cos_lat: f32) -> bool {
+pub(super) fn keep(seed: u32, cos_lat: f32) -> bool {
     unit(seed.rotate_left(14)) < (cos_lat * 1.42).powi(2)
 }
 
-fn latitude(v: f64) -> f64 {
+pub(super) fn latitude(v: f64) -> f64 {
     ((0.5 - v) * std::f64::consts::TAU).sinh().atan()
 }
 
-fn jittered(x: usize, y: usize, seed: u32) -> [f64; 2] {
+pub(super) fn jittered(x: usize, y: usize, seed: u32) -> [f64; 2] {
     let offset = |n| 0.06 + f64::from(unit(n)) * 0.88;
     [
         (x as f64 + offset(hash(seed, 1987))) / WORLD_CELLS as f64,
@@ -116,11 +116,23 @@ pub(super) fn unit(seed: u32) -> f32 {
     (seed >> 8) as f32 / 16_777_216.0
 }
 
-fn hash(x: u32, y: u32) -> u32 {
+pub(super) fn hash(x: u32, y: u32) -> u32 {
     let mut h = x.wrapping_mul(0x8da6_b343) ^ y.wrapping_mul(0xd816_3841);
     h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
     h = (h ^ (h >> 15)).wrapping_mul(0x846c_a68b);
     h ^ (h >> 16)
+}
+
+/// The `count` blocks closest to the eye; the block itself settles a tie.
+pub(super) fn nearest<T>(
+    mut waiting: Vec<(i64, Block, T)>,
+    count: usize,
+) -> impl Iterator<Item = (Block, T)> {
+    waiting.sort_unstable_by_key(|&(distance, block, _)| (distance, block));
+    waiting
+        .into_iter()
+        .take(count)
+        .map(|(_, block, source)| (block, source))
 }
 
 #[cfg(test)]
@@ -161,5 +173,19 @@ mod tests {
         assert_eq!(count(1.0), 65536);
         assert!((7600..8900).contains(&count(0.25)));
         assert!(count(0.1) < 1500);
+    }
+
+    #[test]
+    fn nearest_blocks_are_surveyed_first_and_no_more_than_the_limit() {
+        let block = |x| Block { x, y: 0, size: 32 };
+        let waiting = vec![
+            (9, block(0), 'a'),
+            (1, block(64), 'b'),
+            (4, block(96), 'c'),
+            (1, block(32), 'd'),
+        ];
+        let order: Vec<_> = nearest(waiting, 3).map(|(_, name)| name).collect();
+        assert_eq!(order, ['d', 'b', 'c']);
+        assert_eq!(nearest(vec![(1, block(0), 'a')], 3).count(), 1);
     }
 }

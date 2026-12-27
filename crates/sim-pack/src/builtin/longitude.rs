@@ -93,6 +93,10 @@ mod embedded {
                     include_bytes!("../../../../vehicles/longitude/views/cameras.json"),
                 ),
                 (
+                    "cockpit/controls.json",
+                    include_bytes!("../../../../vehicles/longitude/cockpit/controls.json"),
+                ),
+                (
                     "longitude-set.xml",
                     include_bytes!("../../../../vehicles/longitude/longitude-set.xml"),
                 ),

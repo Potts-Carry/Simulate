@@ -312,6 +312,7 @@ impl WaterPassGpu {
             cumulus: &crate::atmosphere::cumulus::CumulusMap::empty(device),
             shore: &shoreline.view,
             sun: &crate::atmosphere::sunlight::SunMap::empty(device),
+            mountains: &crate::atmosphere::mountain_shade::empty(device),
             clouds: &spectrum.dummy_view,
             mirror: (&spectrum.dummy_view, &dummy_uniform_buf),
         }

@@ -12,6 +12,7 @@ use glam::DVec3;
 use wgpu::util::{DeviceExt, TextureDataOrder};
 
 mod cells;
+mod foot;
 mod table;
 
 use cells::Sky;
@@ -104,8 +105,9 @@ impl Grown {
                 *value
             });
         }
-        let (distance, water) = planes.split_at(count);
-        let texels = distance.iter().zip(water).flat_map(|(&d, &w)| [d, w]);
+        let (distance, water) = planes.split_at_mut(count);
+        foot::widen(distance, water, &stages, (width * width) as usize);
+        let texels = distance.iter().zip(&*water).flat_map(|(&d, &w)| [d, w]);
         Some(Self {
             size: [width, width, levels],
             stages,

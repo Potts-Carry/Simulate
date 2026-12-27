@@ -4,9 +4,11 @@ use crate::RenderError;
 use crate::gpu::DEPTH_FORMAT;
 
 mod direct;
+mod scratch;
 mod target;
 #[cfg(test)]
 mod tests;
+mod vertices;
 
 pub use direct::{DirectVectorDraw, DirectVectorPass, DirectVectorTarget, MAX_DIRECT_VECTOR_DRAWS};
 pub use target::{VECTOR_COLOUR_FORMAT, VECTOR_SAMPLE_COUNT, VectorTarget};
@@ -41,12 +43,18 @@ const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
     3 => Float32,
 ];
 
-/// Stateless triangle pass (`4×` MSAA by default, or `1×` on handhelds) that rasterizes
+/// Triangle pass (`4×` MSAA by default, or `1×` on handhelds) that rasterizes
 /// [`VectorVertex`] lists into any number of [`VectorTarget`]s with premultiplied blending.
+///
+/// Targets of one size share the multisampled colour and the depth of the pass and its
+/// clones. At `4×` these are 32 of the 36 bytes a pixel needs, so clone a pass rather than
+/// create a second one on the same device.
+#[derive(Clone)]
 pub struct VectorScenePass {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sample_count: u32,
+    scratches: scratch::ScratchPool,
 }
 
 impl VectorScenePass {
@@ -71,6 +79,7 @@ impl VectorScenePass {
             pipeline,
             layout,
             sample_count,
+            scratches: scratch::ScratchPool::default(),
         })
     }
 
@@ -104,7 +113,8 @@ impl VectorScenePass {
         }
         target.write_viewport(queue);
 
-        let (color_view, resolve_target, store) = match target.msaa_view() {
+        let scratch = target.scratch(device, &self.scratches);
+        let (color_view, resolve_target, store) = match scratch.msaa_view() {
             Some(msaa) => (msaa, Some(target.view()), wgpu::StoreOp::Discard),
             None => (target.view(), None, wgpu::StoreOp::Store),
         };
@@ -120,7 +130,7 @@ impl VectorScenePass {
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: target.depth_view(),
+                view: scratch.depth_view(),
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
                     store: wgpu::StoreOp::Discard,

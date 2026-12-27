@@ -338,11 +338,13 @@
                 <range> <min> -0.44 </min> <max> 0.44 </max> </range>
                 <output>fcs/rudder-pos-rad</output>
             </aerosurface_scale>
-            <aerosurface_scale name="fcs/nosewheel-steering">
+            <!-- JSBSim's positive rudder yaws the nose left and its positive steering turns
+                 right, so the linkage from the pedals reverses the sign. -->
+            <pure_gain name="fcs/nosewheel-steering">
                 <input>fcs/rudder-cmd-norm</input>
-                <range> <min> -80.0 </min> <max> 80.0 </max> </range>
+                <gain> -80.0 </gain>
                 <output>fcs/steer-pos-deg</output>
-            </aerosurface_scale>
+            </pure_gain>
         </channel>
         <channel name="Flaps">
             <fcs_function name="fcs/flap-detents">

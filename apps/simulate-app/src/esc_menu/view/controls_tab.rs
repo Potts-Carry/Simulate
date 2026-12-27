@@ -10,7 +10,7 @@ use crate::esc_menu::Step;
 /// Pitch of the axis rows.
 const AXIS_ROW_H: f32 = 44.0;
 /// Pitch of the keyboard rows.
-const KEY_ROW_H: f32 = 34.0;
+const KEY_ROW_H: f32 = 30.0;
 /// Top of the axis column headers below the content top.
 const AXES_TOP: f32 = 82.0;
 /// Top of the keyboard header below the content top.

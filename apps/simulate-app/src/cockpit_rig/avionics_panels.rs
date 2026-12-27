@@ -76,11 +76,18 @@ impl CockpitRig {
     }
 
     /// Draws the panel of the aircraft `flight` flies, if it has one and it is shown in the
-    /// window or on screens of the flight deck.
+    /// window or on screens of the flight deck that a camera sees.
     pub(super) fn draw_installed(&mut self, queue: &wgpu::Queue, flight: &Flight) {
         let on_earth = flight.world().body() == BodyEllipsoid::WGS84;
+        let (supervisor, profile) = (&self.supervisor, flight.profile());
+        let interior = self.show_cockpit_interior;
+        let asked = self
+            .maps
+            .as_mut()
+            .is_some_and(|maps| maps.ask_for_screens(supervisor, profile, interior));
         let maps = self.maps.as_ref();
-        let screens = maps.filter(|_| on_earth).map(MapLibreRig::screen_places);
+        let screens = maps.filter(|_| on_earth && asked);
+        let screens = screens.map(MapLibreRig::screen_places);
         let screens = screens.unwrap_or_default();
         let unseen = !self.shows_panels() && screens.is_empty();
         if flight.avionics().is_some() && unseen {

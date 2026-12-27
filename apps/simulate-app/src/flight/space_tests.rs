@@ -166,7 +166,9 @@ fn a_spaceflight_warps_only_while_it_coasts_and_follows_its_central_body() {
         .dynamics_direction_fixed(NaifId::SUN, observer)
         .expect("the Sun from Mars");
     assert!(sky.bodies.is_none(), "no Earth sky about Mars");
-    assert!(sun.angle_between(sky.environment.sun.direction_fixed) < 1e-9);
+    // An angle this small is lost in the rounding of its cosine, so compare the vectors.
+    let drawn = sky.environment.sun.direction_fixed;
+    assert!(sun.normalize().distance(drawn.normalize()) < 1e-9);
 
     let Mode::Space(world) = &mut flight.mode else {
         panic!("a spaceflight");

@@ -6,6 +6,7 @@ mod foreflight;
 pub mod fpl_format;
 mod gdl90;
 mod http;
+pub mod pairing;
 
 pub use discovery::{
     DEFAULT_CONNEXT_TCP_PORT, DEFAULT_GDL90_PORT, DEFAULT_PANEL_HTTP_PORT, DISCOVERY_BEACON_PORT,
@@ -13,19 +14,21 @@ pub use discovery::{
     encode_discovery_beacon, parse_discovery_beacon, participant_reports_from_surveillance,
 };
 pub use foreflight::{FOREFLIGHT_PEER_TTL_MS, parse_foreflight_presence_beacon};
+pub use pairing::PairingCode;
 
 use discovery::bind_panel_udp_socket;
 use foreflight::ForeFlightPeerDiscovery;
-use http::PanelHttpBridge;
+use http::{PanelHttpBridge, Shown};
+use pairing::Pairing;
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 
 use crate::connext::device::ConnextDeviceSession;
-use crate::connext::encode_ahrs_record;
 use crate::connext::telemetry_encode::{
     encode_nmea_gga_record, encode_nmea_pgrmv_record, encode_nmea_rmc_record,
     encode_pressure_altitude_record, encode_traffic_record,
 };
+use crate::connext::{MARKER, encode_ahrs_record};
 use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, RouteWaypoint};
 
 const TELEMETRY_INTERVAL_MS: u64 = 14;
@@ -40,6 +43,9 @@ const TELEMETRY_BACKLOG_LIMIT: usize = 4_096;
 
 struct ConnectedClient {
     stream: TcpStream,
+    peer: IpAddr,
+    /// It has begun as this link does, and not as a browser would.
+    greeted: bool,
     peer_gdl90_addr: Option<SocketAddr>,
     session: ConnextDeviceSession,
     pending_tx: Vec<u8>,
@@ -80,6 +86,7 @@ pub struct PanelBridgeServer {
     http_bridge: PanelHttpBridge,
     udp_socket: Option<UdpSocket>,
     foreflight: ForeFlightPeerDiscovery,
+    pairing: Pairing,
     clients: Vec<ConnectedClient>,
     last_telemetry_ms: Option<u64>,
     last_connext_gdl90_ms: Option<u64>,
@@ -120,12 +127,14 @@ impl PanelBridgeServer {
         let http_bridge = PanelHttpBridge::bind(config.http_bind, config.fallback_ephemeral_http)?;
         let udp_socket = bind_panel_udp_socket(&config)?;
         let foreflight = ForeFlightPeerDiscovery::bind(config.foreflight_discovery_bind);
+        let pairing = Pairing::new(config.pairing_code);
         Ok(Self {
             config,
             listener,
             http_bridge,
             udp_socket,
             foreflight,
+            pairing,
             clients: Vec::new(),
             last_telemetry_ms: None,
             last_connext_gdl90_ms: None,
@@ -185,18 +194,31 @@ impl PanelBridgeServer {
         !self.clients.is_empty() || self.foreflight.has_peers()
     }
 
+    /// How many devices are paired.
+    #[must_use]
+    pub const fn paired_count(&self) -> usize {
+        self.pairing.count()
+    }
+
+    /// Whether a device has needed the pairing code since this was last asked, so that the
+    /// crew has to be shown it.
+    pub const fn take_code_wanted(&mut self) -> bool {
+        self.pairing.take_code_wanted()
+    }
+
     /// Accepts new connections, processes inbound `FPN/RI` writes, and emits telemetry & discovery.
     ///
-    /// Returns `Some(waypoints)` if an external EFB sent a valid `FPN/RI` route write on this step.
+    /// Returns `Some(waypoints)` if a paired EFB sent a valid route on this step.
     pub fn step(&mut self, now_ms: u64, frame: &PanelTelemetryFrame) -> Option<Vec<RouteWaypoint>> {
         self.foreflight.poll(now_ms);
         self.accept_pending_clients(frame);
         let connext_adopted = self.poll_clients_inbound();
-        let http_adopted = self.http_bridge.poll(
-            &frame.route,
-            frame.active_leg_index,
-            &self.config.vehicle_label,
-        );
+        let shown = Shown {
+            route: &frame.route,
+            active_leg_index: frame.active_leg_index,
+            vehicle_label: &self.config.vehicle_label,
+        };
+        let http_adopted = self.http_bridge.poll(now_ms, shown, &mut self.pairing);
         let mut adopted = connext_adopted.or(http_adopted);
         if let Some(ref wps) = adopted {
             self.last_route.clone_from(wps);
@@ -231,8 +253,13 @@ impl PanelBridgeServer {
                         .config
                         .auto_gdl90_port
                         .map(|port| SocketAddr::new(peer.ip(), port));
+                    if !self.pairing.is_paired(peer.ip()) {
+                        self.pairing.want_code();
+                    }
                     let mut client = ConnectedClient {
                         stream,
+                        peer: peer.ip(),
+                        greeted: false,
                         peer_gdl90_addr,
                         session,
                         pending_tx: Vec::new(),
@@ -252,6 +279,9 @@ impl PanelBridgeServer {
         let mut keep = Vec::with_capacity(self.clients.len());
         for mut client in self.clients.drain(..) {
             let mut alive = true;
+            client
+                .session
+                .set_takes_routes(self.pairing.is_paired(client.peer));
             loop {
                 match client.stream.read(&mut buf) {
                     Ok(0) => {
@@ -259,7 +289,16 @@ impl PanelBridgeServer {
                         break;
                     }
                     Ok(n) => {
-                        let batch = client.session.ingest(buf.get(..n).unwrap_or(&[]));
+                        let heard = buf.get(..n).unwrap_or(&[]);
+                        if !client.greeted && heard.first() != Some(&MARKER) {
+                            alive = false;
+                            break;
+                        }
+                        client.greeted = true;
+                        let batch = client.session.ingest(heard);
+                        if batch.refused_route {
+                            self.pairing.want_code();
+                        }
                         for write in batch.writes {
                             client.queue(&write);
                         }

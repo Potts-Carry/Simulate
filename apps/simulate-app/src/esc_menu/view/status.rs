@@ -107,12 +107,8 @@ pub struct MenuStatus {
     pub scenery: SceneryMode,
     /// Hangar turntable on.
     pub auto_rotate: bool,
-    /// Selectable `(tail_code, name)` liveries of the previewed hangar airframe.
-    pub hangar_liveries: Vec<(String, String)>,
-    /// Index of the active livery on the previewed hangar airframe.
-    pub active_livery_index: Option<usize>,
-    /// Display label of the active livery on the previewed hangar airframe.
-    pub active_livery_name: Option<String>,
+    /// Liveries and avionics in the hangar.
+    pub hangar: HangarStatus,
     /// Number of currently active non-player aircraft (ground + flying NPCs).
     pub npc_count: usize,
     /// True while a Google 3D Tiles BYOK key is active in session memory.
@@ -299,9 +295,7 @@ impl Default for MenuStatus {
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
-            hangar_liveries: Vec::new(),
-            active_livery_index: None,
-            active_livery_name: None,
+            hangar: HangarStatus::default(),
             npc_count: 0,
             google_key_active: false,
             google_3dtiles_status: sim_maplibre::GoogleTilesStatus::Disabled,
@@ -310,6 +304,19 @@ impl Default for MenuStatus {
             airport_lighting: AirportLightingUiStatus::default(),
         }
     }
+}
+
+/// Liveries and avionics of the airframes in the hangar.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HangarStatus {
+    /// Selectable `(tail_code, name)` liveries of the previewed airframe.
+    pub liveries: Vec<(String, String)>,
+    /// Index of the active livery on the previewed airframe.
+    pub livery_index: Option<usize>,
+    /// Display label of the active livery on the previewed airframe.
+    pub livery_name: Option<String>,
+    /// What the avionics installed in each airframe of the catalog are called, in its order.
+    pub avionics: Vec<Option<String>>,
 }
 
 /// Current values for the cockpit controls.

@@ -8,7 +8,7 @@ use flightdeck_link::connext::device::DeviceAuthMode;
 use flightdeck_link::connext::telemetry_encode::encode_traffic_record;
 use flightdeck_link::connext::{ConnextEvent, ConnextIngestor};
 use flightdeck_link::gdl90::Gdl90ParticipantReport;
-use flightdeck_link::panel_bridge::{PanelBridgeConfig, PanelBridgeServer};
+use flightdeck_link::panel_bridge::{PairingCode, PanelBridgeConfig, PanelBridgeServer};
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 use super::sample_telemetry_frame;
@@ -317,6 +317,7 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
     let mut server = PanelBridgeServer::bind(PanelBridgeConfig {
         tcp_bind: Some("127.0.0.1:0".parse()?),
         http_bind: Some("127.0.0.1:0".parse()?),
+        pairing_code: Some(PairingCode::from_random(super::pairing::CODE)),
         auth_mode: DeviceAuthMode::OpenSimulator,
         ..PanelBridgeConfig::default()
     })?;
@@ -334,7 +335,8 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
     let mut post_client = TcpStream::connect(http_addr)?;
     let ff_link = "foreflightmobile://maps/search?q=KDOV+TEB+KEWR+110kts+7000ft";
     let post_req = format!(
-        "POST /api/flightplan HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ff_link}",
+        "POST /api/flightplan HTTP/1.1\r\nHost: localhost\r\nX-Pairing-Code: {:06}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ff_link}",
+        super::pairing::CODE,
         ff_link.len()
     );
     post_client.write_all(post_req.as_bytes())?;

@@ -27,6 +27,13 @@ impl TruthSceneMap {
         }
     }
 
+    /// Whether this PC's graphics driver refused the cloud shaders. The views then show the
+    /// weather without its clouds. Known once a view has been drawn.
+    #[must_use]
+    pub fn clouds_refused(&self) -> bool {
+        crate::atmosphere::clouds_refused(&self.map.context().world)
+    }
+
     pub(super) fn record_atmosphere_slot(
         &self,
         records: &mut OtwSlotRecords,

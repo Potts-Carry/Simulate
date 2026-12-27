@@ -5,13 +5,23 @@ fn world_from_uv_depth(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     return h.xyz / max(abs(h.w), 1e-6) * sign(h.w);
 }
 
+// Direct light left by the search through the picture, which can miss or mistake a ridge.
 const RELIEF_FLOOR: f32 = 0.36;
+// Direct light left by the tables, as dark as the shade under trees.
+const MOUNTAIN_FLOOR: f32 = 0.06;
 
 fn terrain_visibility(nearby: f32, p: vec3<f32>, normal: vec3<f32>, sun: vec3<f32>, uv: vec2<f32>) -> f32 {
+    if (nearby <= MOUNTAIN_FLOOR) { return nearby; }
+    let far = mountain_light(p);
+    // The tables end with the last sunlight. Fade there, so that no shadow vanishes at once.
+    let floor_light = mix(1.0, MOUNTAIN_FLOOR, smoothstep(0.005, 0.03, sun.z));
+    let visible = min(nearby, mix(floor_light, 1.0, far.x));
     // Below the daylight threshold the horizon curve can fall below the floor.
-    if (sun.z <= 0.015) { return min(nearby, smoothstep(-0.02, 0.015, sun.z)); }
-    if (nearby <= RELIEF_FLOOR) { return nearby; }
-    return min(nearby, terrain_self_shadow(p, normal, sun, uv));
+    if (sun.z <= 0.015) { return min(visible, smoothstep(-0.02, 0.015, sun.z)); }
+    // Far off, the tables show all that a pixel can. Close by, the picture has finer relief.
+    let fine = 1.0 - far.y * smoothstep(9000.0, 14000.0, length(p));
+    if (visible <= RELIEF_FLOOR + 0.004 || fine <= 0.0) { return visible; }
+    return min(visible, mix(1.0, terrain_self_shadow(p, normal, sun, uv), fine));
 }
 
 fn terrain_self_shadow(p_enu: vec3<f32>, n_enu: vec3<f32>, sun_dir: vec3<f32>, uv: vec2<f32>) -> f32 {

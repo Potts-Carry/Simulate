@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use maplibre::{
     io::{
         resource_loader::SharedLoader,
-        source_client::{ByteRange, HttpClient, SourceFetchError},
+        source_client::{
+            ByteRange, HttpClient, HttpRequest, NetworkStatus, ResourceKind, SourceFetchError,
+        },
     },
     platform::http_client,
 };
@@ -158,6 +160,25 @@ impl HybridTileLoader {
         SharedLoader::new(self)
     }
 
+    /// Answers a catalog or chart URL out of memory.
+    async fn fetch_here(
+        &self,
+        url: &str,
+        range: Option<ByteRange>,
+    ) -> Result<Vec<u8>, SourceFetchError> {
+        if url.starts_with(CHART_URL_PREFIX) && range.is_none() {
+            let chart = self.charts.chart_for_url(url);
+            return chart
+                .map(|bytes| bytes.to_vec())
+                .ok_or_else(|| SourceFetchError::not_found(url));
+        }
+        match (self.catalog_for(url), range) {
+            (Some(catalog), Some(range)) => catalog.fetch_range(url, range).await,
+            (Some(catalog), None) => catalog.fetch(url).await,
+            (None, _) => Err(SourceFetchError::not_found(url)),
+        }
+    }
+
     fn catalog_for(&self, url: &str) -> Option<&CatalogTileLoader> {
         url.starts_with(CATALOG_PREFIX)
             .then_some(self.catalog.as_ref())
@@ -274,6 +295,11 @@ impl HybridTileLoader {
     }
 }
 
+/// Whether the loader answers `url` itself, without a server.
+fn is_served_here(url: &str) -> bool {
+    url.starts_with(CHART_URL_PREFIX) || url.starts_with(CATALOG_PREFIX)
+}
+
 /// The URL of Terrarium tile `tile` on the same server as `url`, another tile's URL.
 fn terrarium_url_for(url: &str, tile: TileId) -> Option<String> {
     let (path, query) = url
@@ -305,52 +331,63 @@ fn terrarium_tile_id(url: &str) -> Option<TileId> {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 impl HttpClient for HybridTileLoader {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, SourceFetchError> {
-        if url.starts_with(CHART_URL_PREFIX) {
-            return self
-                .charts
-                .chart_for_url(url)
-                .map(|bytes| bytes.to_vec())
-                .ok_or_else(|| SourceFetchError::not_found(url));
-        }
-        match self.catalog_for(url) {
-            Some(catalog) => catalog.fetch(url).await,
-            None if url.starts_with(CATALOG_PREFIX) => Err(SourceFetchError::not_found(url)),
-            None => {
-                let fetched = fetch_negative_cached(&self.missing, url, || async {
-                    let bytes = self.platform.fetch(url).await?;
-                    // Esri returns a fixed JPEG with status 200 outside coverage.
-                    // Asking for a 404 instead breaks CORS. Recognise the same
-                    // bytes as the package importer, including disk-cache hits.
-                    let esri = sim_navdata::TileSource::ESRI_WORLD_IMAGERY;
-                    if let Some((prefix, _)) = esri.url_template.split_once("{z}")
-                        && url.starts_with(prefix)
-                        && esri.is_no_data(&bytes)
-                    {
-                        return Err(SourceFetchError::not_found(url));
-                    }
-                    Ok(bytes)
-                })
-                .await?;
-                self.resolve_runway_profiles(url).await;
-                if let Some(ocean) = &self.ocean {
-                    ocean.remember(url, &fetched);
-                }
-                Ok(self.process_terrarium(url, fetched).await)
-            }
-        }
+        let req = HttpRequest::new(url, ResourceKind::infer_from_url(url));
+        self.fetch_request(&req).await
     }
 
     async fn fetch_range(&self, url: &str, range: ByteRange) -> Result<Vec<u8>, SourceFetchError> {
-        if url.starts_with(CHART_URL_PREFIX) {
-            return Err(SourceFetchError::not_found(url));
+        let req = HttpRequest::new(url, ResourceKind::infer_from_url(url)).with_range(range);
+        self.fetch_request(&req).await
+    }
+
+    async fn fetch_request(&self, req: &HttpRequest) -> Result<Vec<u8>, SourceFetchError> {
+        self.fetch_request_with_status(req, NetworkStatus::Online)
+            .await
+    }
+
+    /// Tells the platform whether it may ask a server, so that a map still gets the tiles
+    /// kept on the disk while the network is off or a server is left alone.
+    async fn fetch_request_with_status(
+        &self,
+        req: &HttpRequest,
+        status: NetworkStatus,
+    ) -> Result<Vec<u8>, SourceFetchError> {
+        let url = req.url.as_str();
+        if is_served_here(url) {
+            return self.fetch_here(url, req.range).await;
         }
-        match self.catalog_for(url) {
-            Some(catalog) => catalog.fetch_range(url, range).await,
-            None if url.starts_with(CATALOG_PREFIX) => Err(SourceFetchError::not_found(url)),
-            None => {
-                fetch_negative_cached(&self.missing, url, || self.platform.fetch_range(url, range))
-                    .await
+        let fetched = fetch_negative_cached(&self.missing, url, || async {
+            let bytes = self.platform.fetch_request_with_status(req, status).await?;
+            // Esri returns a fixed JPEG with status 200 outside coverage.
+            // Asking for a 404 instead breaks CORS. Recognise the same
+            // bytes as the package importer, including disk-cache hits.
+            let esri = sim_navdata::TileSource::ESRI_WORLD_IMAGERY;
+            if req.range.is_none()
+                && let Some((prefix, _)) = esri.url_template.split_once("{z}")
+                && url.starts_with(prefix)
+                && esri.is_no_data(&bytes)
+            {
+                return Err(SourceFetchError::not_found(url));
             }
+            Ok(bytes)
+        })
+        .await?;
+        if req.range.is_some() {
+            return Ok(fetched);
         }
+        self.resolve_runway_profiles(url).await;
+        if let Some(ocean) = &self.ocean {
+            ocean.remember(url, &fetched);
+        }
+        Ok(self.process_terrarium(url, fetched).await)
+    }
+
+    /// Forgets the stored answer of a server, whose body could not be used.
+    async fn forget_response(&self, req: &HttpRequest) {
+        if is_served_here(&req.url) {
+            return;
+        }
+        negative_cache::forget(&self.missing, &req.url);
+        self.platform.forget_response(req).await;
     }
 }

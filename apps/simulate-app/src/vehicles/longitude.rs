@@ -47,6 +47,8 @@ mod tests {
     use super::*;
     use crate::map_rig::glass_of;
 
+    mod controls;
+
     /// Every screen in the package's notes is one the host draws, and shows square pixels.
     #[test]
     fn eleven_screens_wait_for_an_avionics_host() {
@@ -101,6 +103,6 @@ mod tests {
             }
         }
         assert_eq!(faces["pfd_left"], 2);
-        assert_eq!(faces["gtc_pedestal_left"], 1);
+        assert_eq!(faces["controller_pedestal_left"], 1);
     }
 }

@@ -55,7 +55,9 @@ impl SensorRealism {
             attitude: gm(60.0, attitude),
             rate: gm(120.0, 0.000_8 * scale),
             accel: gm(300.0, 0.03 * scale),
-            static_pa: gm(5.0, 8.0 * scale),
+            // An offset that temperature and age move slowly, over 600 s as in the other
+            // barometers here. One that wanders in seconds reads as a climb.
+            static_pa: gm(600.0, 8.0 * scale),
             pitot_m_s: gm(2.0, 0.4 * scale),
         }
     }

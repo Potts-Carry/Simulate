@@ -30,6 +30,15 @@ fn cessna(livery: &str) -> (Flight, Rc<Shelf>) {
     (flight, shelf)
 }
 
+#[test]
+fn the_livery_decides_which_avionics_the_hangar_names() {
+    let (n642sp, _) = cessna("n642sp");
+    assert_eq!(n642sp.avionics_name("c172s"), Some("Two Axis"));
+    assert_eq!(n642sp.avionics_name("c172p"), None);
+    let (n172sp, _) = cessna("n172sp");
+    assert_eq!(n172sp.avionics_name("c172s"), None);
+}
+
 fn cruise() -> ControlInputs {
     ControlInputs {
         throttle: 0.72,
@@ -259,6 +268,18 @@ fn rewinding_takes_the_avionics_and_the_servos_back() {
     assert_eq!(again, live, "the same flight, bit for bit");
 }
 
+/// The steps at which a flight keeps its past need not be those of the satellite receiver:
+/// it takes its fixes at the same instants all the same.
+#[test]
+fn a_flight_in_short_frames_repeats_after_a_rewind() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 8.0, 0.04);
+    let live = (state(&flight), flight.vehicle_state());
+    let back_s = flight.rewind_by_seconds(4.0).unwrap();
+    fly(&mut flight, back_s, 0.04);
+    assert_eq!((state(&flight), flight.vehicle_state()), live);
+}
+
 #[test]
 fn the_servos_let_go_when_the_avionics_do_or_are_taken_out() {
     let (mut flight, _) = cessna("n642sp");
@@ -409,9 +430,20 @@ fn traffic_grows_older_until_it_is_heard_again() {
     assert!((age_s - 2.5).abs() < 0.05, "{age_s} s");
 }
 
+/// The Cessna with its avionics from `utc_s` on, in seconds since 1970. Which satellites are
+/// in view hangs on the time, and a free flight begins at the clock of the computer.
+fn cessna_at(utc_s: f64) -> Flight {
+    let (mut flight, _) = cessna("n642sp");
+    flight
+        .respawn_free_at(crate::flight::FreeSpawn::Delaware, utc_s)
+        .unwrap();
+    flight
+}
+
 #[test]
 fn installed_avionics_see_satellites_and_lose_fix_under_jamming() {
-    let (mut flight, _) = cessna("n642sp");
+    // The next satellite rises a minute and a half later.
+    let mut flight = cessna_at(1_798_306_640.0);
     fly(&mut flight, 2.0, 0.25);
     let clear = state(&flight).seen.unwrap();
     assert!(clear.fix_present);
@@ -424,4 +456,22 @@ fn installed_avionics_see_satellites_and_lose_fix_under_jamming() {
     assert!(!jammed.fix_present);
     assert!(jammed.satellites_in_view >= 7, "{jammed:?}");
     assert_eq!(jammed.satellites_sought, jammed.satellites_in_view);
+}
+
+/// A satellite that rises while the receiver works is sought for the ten seconds that it
+/// takes to find one, and the fix stands on the others meanwhile.
+#[test]
+fn a_satellite_that_rises_is_sought_until_it_is_found() {
+    // One rises between the first and the second second of this flight.
+    let mut flight = cessna_at(1_798_306_733.0);
+    let mut seen = |seconds| {
+        fly(&mut flight, seconds, 0.25);
+        let seen = state(&flight).seen.unwrap();
+        assert!(seen.fix_present, "{seen:?}");
+        (seen.satellites_in_view, seen.satellites_sought)
+    };
+    assert_eq!(seen(1.0), (11, 0));
+    assert_eq!(seen(1.0), (12, 1));
+    assert_eq!(seen(8.0), (12, 1));
+    assert_eq!(seen(3.0), (12, 0));
 }

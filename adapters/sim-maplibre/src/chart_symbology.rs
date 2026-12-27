@@ -254,7 +254,25 @@ pub fn build_chart_symbology_scaled(
     input: &ChartSymbologyInput<'_>,
     pixel_ratio: f64,
 ) -> OverlayMesh {
-    build_chart_symbology_on(input, pixel_ratio, None)
+    let ChartSymbologyParts {
+        mut lines,
+        aircraft,
+    } = build_chart_symbology_on(input, pixel_ratio, None);
+    let base = lines.vertices.len() as u32;
+    lines.vertices.extend(aircraft.vertices);
+    lines
+        .indices
+        .extend(aircraft.indices.iter().map(|index| index + base));
+    lines
+}
+
+/// A chart's symbology in two meshes, so that a map can draw its labels between them.
+#[derive(Default)]
+pub(crate) struct ChartSymbologyParts {
+    /// The range ring and the approach centreline, which labels may cover.
+    pub(crate) lines: OverlayMesh,
+    /// The traffic and ownship, which nothing may hide.
+    pub(crate) aircraft: OverlayMesh,
 }
 
 /// [`build_chart_symbology_scaled`] for a chart drawn over `ground`, its marks standing on
@@ -263,13 +281,13 @@ pub(crate) fn build_chart_symbology_on(
     input: &ChartSymbologyInput<'_>,
     pixel_ratio: f64,
     ground: Option<Ground<'_>>,
-) -> OverlayMesh {
+) -> ChartSymbologyParts {
     let Some(projection) =
         ChartProjection::on(&input.camera, input.viewport_px, pixel_ratio, ground)
     else {
-        return OverlayMesh::default();
+        return ChartSymbologyParts::default();
     };
-    let mut mesh = OverlayMesh::default();
+    let mut parts = ChartSymbologyParts::default();
     let ownship_px = input
         .ownship
         .and_then(|own| projection.project(own.lat_deg, own.lon_deg))
@@ -281,22 +299,22 @@ pub(crate) fn build_chart_symbology_on(
         |own| (own.lat_deg, own.lon_deg),
     );
     append_range_ring(
-        &mut mesh,
+        &mut parts.lines,
         &projection,
         ring_centre,
         ring_ref,
         (hx.min(hy) * 0.72) as f32,
     );
     if let Some(runway) = input.runway {
-        runway::append_approach_feather(&mut mesh, &projection, runway);
+        runway::append_approach_feather(&mut parts.lines, &projection, runway);
     }
     for entity in input.traffic {
-        append_traffic(&mut mesh, &projection, entity);
+        append_traffic(&mut parts.aircraft, &projection, entity);
     }
     if let (Some(own), Some(px)) = (input.ownship, ownship_px) {
-        ownship::append_ownship(&mut mesh, &projection, &own, px);
+        ownship::append_ownship(&mut parts.aircraft, &projection, &own, px);
     }
-    mesh
+    parts
 }
 
 fn append_range_ring(

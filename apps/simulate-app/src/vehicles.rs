@@ -183,6 +183,12 @@ impl FreeFlightPlant {
         }
     }
 
+    /// Whether the aircraft flew into the ground and lies there.
+    #[must_use]
+    pub fn crashed(&self) -> bool {
+        self.jsbsim_fdm().is_some_and(JsbsimFdmBlock::crashed)
+    }
+
     /// Fixed integration period of this plant.
     #[must_use]
     pub fn period(&self) -> TickSpan {

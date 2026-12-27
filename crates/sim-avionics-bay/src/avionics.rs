@@ -64,6 +64,10 @@ pub trait InstalledAvionics: Any {
     /// Does what a key of the keyboard stands for on the set.
     fn press(&mut self, key: PanelKey);
 
+    /// The pilot holds the push-to-talk key, or has let go of it. It may be told more than
+    /// once while the key is held. A set without a radio leaves it alone.
+    fn hold_talk_key(&mut self, _held: bool) {}
+
     /// What the set asks of its aircraft by name, as its last step left it; `None` in a set
     /// that asks nothing. It is read after every step, and stands until the next. The
     /// aircraft decides what comes of it, and the hand of the crew on a control goes first.

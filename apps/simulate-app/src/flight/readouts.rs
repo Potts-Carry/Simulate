@@ -18,6 +18,12 @@ use super::mode::Mode;
 use super::rewind::seconds;
 use crate::vehicles::{FreeFlightVehicle, SetStanding};
 
+#[cfg(test)]
+mod tests;
+
+/// Shown while the aircraft lies where it hit the ground.
+const CRASHED: &str = "CRASHED - PRESS ESC TO REWIND OR RESTART THE FLIGHT";
+
 /// Metres per inch, the unit of JSBSim structural frames.
 const METRES_PER_INCH: f64 = 0.0254;
 
@@ -286,6 +292,18 @@ impl Flight {
                 .and_then(|session| session.block().plant().fdm_ground_m()),
             Mode::Scenario(_) | Mode::Space(_) => None,
         }
+    }
+
+    /// What the pilot is told while the aircraft lies where it hit the ground.
+    #[must_use]
+    pub fn crash_notice(&self) -> Option<&'static str> {
+        let Mode::Free { world, .. } = &self.mode else {
+            return None;
+        };
+        world
+            .session()
+            .is_some_and(|session| session.block().plant().crashed())
+            .then_some(CRASHED)
     }
 
     /// Latest engine status (`running`, `propeller_rpm`) on JSBSim free-flight aircraft.

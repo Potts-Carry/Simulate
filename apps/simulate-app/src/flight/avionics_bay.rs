@@ -5,9 +5,11 @@
 //! takes them back too. In an aircraft that nobody equips the flight steps as if there were
 //! no such place.
 
+mod desk;
 mod readings;
 #[cfg(test)]
 mod tests;
+mod used;
 
 use std::fmt;
 use std::rc::Rc;
@@ -24,6 +26,7 @@ use super::mode::Mode;
 use crate::equipment::Makers;
 use crate::error::AppSimError;
 use crate::sensor_bus::{SensorRealism, UnitErrors};
+pub(super) use desk::Desk;
 use readings::Heard;
 
 /// How long the avionics have been on when a flight begins in the air, seconds.
@@ -68,6 +71,8 @@ pub(super) struct Fitted {
     avionics: Box<dyn InstalledAvionics>,
     /// What their second and further units of each sensor err by.
     further: Vec<UnitErrors>,
+    /// The keys and knobs they brought, if they have any.
+    desk: Option<Desk>,
 }
 
 impl Clone for Fitted {
@@ -78,6 +83,7 @@ impl Clone for Fitted {
             livery: self.livery.clone(),
             avionics: self.avionics.copy(),
             further: self.further.clone(),
+            desk: self.desk.clone(),
         }
     }
 }
@@ -105,6 +111,22 @@ impl AvionicsBay {
             self.switch_off();
         }
         self.fitted = saved.cloned();
+    }
+
+    /// The keys and knobs of the avionics installed; none of a set that brought none.
+    pub(super) fn desk(&self) -> Option<&Desk> {
+        self.fitted.as_ref()?.desk.as_ref()
+    }
+
+    /// Which set the keys and knobs of [`desk`](Self::desk) belong to.
+    pub(super) fn desk_of(&self) -> Option<UnitId> {
+        let fitted = self.fitted.as_ref()?;
+        fitted.desk.is_some().then_some(fitted.id)
+    }
+
+    /// The keys and knobs of the avionics installed, to work them.
+    pub(super) fn desk_mut(&mut self) -> Option<&mut Desk> {
+        self.fitted.as_mut()?.desk.as_mut()
     }
 
     fn switch_off(&mut self) {
@@ -157,6 +179,13 @@ impl Flight {
     /// The avionics of the aircraft flown, to work them.
     pub(crate) fn avionics_mut(&mut self) -> Option<&mut dyn InstalledAvionics> {
         Some(self.bay.fitted.as_mut()?.avionics.as_mut())
+    }
+
+    /// Holds the push-to-talk key of the avionics installed, if there are any, or lets go of it.
+    pub(crate) fn hold_talk_key(&mut self, held: bool) {
+        if let Some(avionics) = self.avionics_mut() {
+            avionics.hold_talk_key(held);
+        }
     }
 
     /// Requests engagement or collects the answer to a startup request once available.
@@ -229,6 +258,12 @@ impl Flight {
         })
     }
 
+    /// What the avionics are called that `aircraft` has in the livery chosen for it.
+    pub(crate) fn avionics_name(&self, aircraft: &str) -> Option<&str> {
+        let tail = self.tail_for(aircraft)?;
+        self.bay.makers.iter().find(|m| m.fits(&tail))?.name()
+    }
+
     /// The maker that equips the aircraft flown, by its number, and the aircraft.
     fn wanted_avionics(&self) -> Option<(usize, Tail<'_>)> {
         let tail = self.tail()?;
@@ -261,10 +296,11 @@ impl Flight {
         let Some((id, livery, maker)) = fitting else {
             return;
         };
-        let power = self.power();
         let Some(tail) = self.tail() else {
             return;
         };
+        let desk = self.desk_for(&maker.controls(&tail));
+        let power = self.power(desk.as_ref());
         let avionics = maker.switch_on(&tail, power);
         info!(
             livery,
@@ -278,6 +314,7 @@ impl Flight {
             handover: Handover::Starting,
             further: further_units(&avionics.units(), realism),
             avionics,
+            desk,
         });
         for untold in self.untold_signals() {
             warn!(%untold, "the avionics will read nothing of a signal they want");
@@ -287,7 +324,7 @@ impl Flight {
         }
     }
 
-    fn power(&self) -> PowerOn {
+    fn power(&self, desk: Option<&Desk>) -> PowerOn {
         let surface = self.surface.clone();
         PowerOn {
             on_for_s: if self.spawned_on_ground() {
@@ -296,7 +333,15 @@ impl Flight {
                 ON_BEFORE_FLIGHT_S
             },
             ground: Ground::new(move |place| surface.orthometric_ground_m(place)),
-            signals: self.told_names(),
+            signals: match desk {
+                Some(desk) => self
+                    .told_names()
+                    .iter()
+                    .chain(desk.signals())
+                    .cloned()
+                    .collect(),
+                None => self.told_names(),
+            },
             takes: self.taken_names(),
         }
     }
@@ -309,6 +354,7 @@ impl Flight {
         step_s: f64,
     ) -> Result<u64, AppSimError> {
         self.fit_avionics();
+        self.follow_desk();
         let Some(mut fitted) = self.bay.fitted.take() else {
             return self.step_world(ticks, step_s);
         };

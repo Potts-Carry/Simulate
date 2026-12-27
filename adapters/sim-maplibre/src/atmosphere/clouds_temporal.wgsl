@@ -76,9 +76,9 @@ fn cloud_motion(p: vec3<f32>) -> vec2<f32> {
         return u_atmo.field.cyclone_flow.xy + vec2<f32>(-offset.y, offset.x) * spin;
     }
     for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
-        let cell = u_atmo.field.cells[i];
-        if (distance(p.xy, cell.position.xy) < 1.5 * cell.radii.y) {
-            return cell.flow.zw;
+        // Read field by field: DXC, the compiler of DirectX 12, fails on a copy of the cell here.
+        if (distance(p.xy, u_atmo.field.cells[i].position.xy) < 1.5 * u_atmo.field.cells[i].radii.y) {
+            return u_atmo.field.cells[i].flow.zw;
         }
     }
     let theta = u_atmo.wind_and_post.y;

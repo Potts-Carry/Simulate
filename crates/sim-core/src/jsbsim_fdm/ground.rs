@@ -6,6 +6,9 @@ use sim_geo::{OrthometricHeightM, msl_egm96_to_ellipsoidal};
 use super::{BLOCK, JsbsimFdmBlock, METRES_PER_FOOT, fdm_error};
 use crate::BlockError;
 
+/// The most height above ground a flying aircraft keeps when finer terrain rises over it.
+const MAX_KEPT_FLYING_AGL_FT: f64 = 100.0;
+
 impl JsbsimFdmBlock {
     /// Sets the uniform ground height used by JSBSim's default gear-contact
     /// callback and re-captures the output at this instant.
@@ -44,12 +47,17 @@ impl JsbsimFdmBlock {
 
     /// Updates terrain elevation to `ellipsoidal_height_m` while preserving the landing gear's
     /// exact height above ground when `surface_version` changes beneath a parked or
-    /// weight-on-wheels aircraft.
+    /// weight-on-wheels aircraft. A flying aircraft that the new surface would bury is
+    /// lifted over it, by no more than 100 ft of height above ground: terrain that loads
+    /// late is no crash. An aircraft that has crashed stays where it is.
     pub fn sync_ground_versioned_m(
         &mut self,
         ellipsoidal_height_m: f64,
         surface_version: u64,
     ) -> Result<(), BlockError> {
+        if self.latest.crashed {
+            return Ok(());
+        }
         let version_changed = match self.latest.ground_version {
             Some(prev) => prev != surface_version,
             None => self
@@ -60,10 +68,17 @@ impl JsbsimFdmBlock {
         let agl_ft = self.fdm.read_node(self.nodes.h_agl_ft).map_err(fdm_error)?;
         let parked_low =
             self.latest.output.velocity_ecef.length_squared() < 4.0 && (0.0..8.0).contains(&agl_ft);
-        if version_changed && (wow || parked_low) {
+        let on_ground = wow || parked_low;
+        let buried = self.height_over_m(ellipsoidal_height_m) < 0.0 && !self.is_under_ground();
+        if version_changed && (on_ground || buried) {
+            let kept_ft = if on_ground {
+                agl_ft
+            } else {
+                agl_ft.min(MAX_KEPT_FLYING_AGL_FT)
+            };
             self.sync_ground_elevation_m(ellipsoidal_height_m)?;
             self.fdm
-                .write_node(self.nodes.h_agl_ft, agl_ft.max(0.1))
+                .write_node(self.nodes.h_agl_ft, kept_ft.max(0.1))
                 .map_err(fdm_error)?;
             self.latest.ground_version = Some(surface_version);
             return self.capture(0.0);
