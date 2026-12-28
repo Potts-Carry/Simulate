@@ -214,6 +214,17 @@ fn validate_c172_board(
 /// disturbances keep authority left.
 pub const C172_PLANNING_BANK_DEG: f64 = 22.0;
 
+/// The most the C172's pitch servo can hold, as a part of the elevator's full travel. Its
+/// load is told as a share of this.
+///
+/// Basis: assumed. An autopilot's installation manual has the installer set the servo's
+/// torque within a range, high enough for the loads of flight and low enough for a pilot to
+/// overpower (190-01115-01, Table 31-10); neither this aircraft's setting nor what it is
+/// worth at the elevator is published. The value lies above what the servo holds while the
+/// trim motor follows it, and within reach of an aircraft that is out of trim. A real servo
+/// is limited in torque, and so holds more travel the slower the aircraft flies.
+pub const C172_PITCH_SERVO_HOLDS: f64 = 0.12;
+
 /// The C172 as Pilotage's Aviate adapter knows it: a fixed wing flown by
 /// the flight controller's own law, its demands bounded by Pilotage's C172
 /// envelope.
