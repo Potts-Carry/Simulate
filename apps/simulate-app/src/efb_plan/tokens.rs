@@ -3,6 +3,7 @@
 //! Modelled after `Pilotage`'s modern chip-based route editor (`RouteChipCell` and
 //! `RouteEntryEditor`), adapted to portable Rust for both desktop and WebAssembly EFB views.
 
+use great_circle::LatLon;
 use sim_maplibre::FixId;
 use sim_scenery::MATHIAS_RUST_1987_WAYPOINTS;
 
@@ -95,6 +96,12 @@ pub struct RouteToken {
 }
 
 impl RouteToken {
+    /// Where the fix is.
+    #[must_use]
+    pub const fn position(&self) -> LatLon {
+        LatLon::new(self.lat_deg, self.lon_deg)
+    }
+
     /// Short identifier for [`sim_maplibre::RouteFix`] and `#v=2` link export.
     #[must_use]
     pub fn ident(&self) -> String {

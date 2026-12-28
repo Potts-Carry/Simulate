@@ -101,7 +101,8 @@ mod tests {
             &pos,
             10_000,
         )?;
-        assert!(report.is_some_and(|m| (44_500.0..44_600.0).contains(&m.distance_m(&pos))));
+        let across_m = 0.4_f64.to_radians() * great_circle::EARTH_MEAN_RADIUS_M;
+        assert!(report.is_some_and(|m| (m.distance_m(&pos) - across_m).abs() < 0.01));
         Ok(())
     }
 

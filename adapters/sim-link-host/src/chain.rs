@@ -2,6 +2,7 @@
 //! spec from the link, and the chain trial stepped as a page's flight, its
 //! terrain-camera frames rendered on the trial's own renderer when asked.
 
+use great_circle::LatLon;
 use navigate_data::{MemoryStore, Sha256Digest};
 use sim_chain_trial::{
     CalibrationName, ChainC172Variant, ChainTrialSpec, DeviceOutage, FrameRequest, GnssSpoofSpec,
@@ -55,13 +56,9 @@ pub const fn trial_sensor(sensor: Sensor) -> SensorKind {
     }
 }
 
-/// The initial great-circle bearing from `from` to `to`, degrees.
-fn bearing_deg(from: [f64; 2], to: [f64; 2]) -> f64 {
-    let (lat1, lat2) = (from[0].to_radians(), to[0].to_radians());
-    let d_lon = (to[1] - from[1]).to_radians();
-    let y = d_lon.sin() * lat2.cos();
-    let x = lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * d_lon.cos();
-    y.atan2(x).to_degrees().rem_euclid(360.0)
+/// The initial great-circle bearing between two `[lat, lon]` places, degrees.
+fn bearing_deg([lat1, lon1]: [f64; 2], [lat2, lon2]: [f64; 2]) -> f64 {
+    LatLon::new(lat1, lon1).initial_bearing_deg(LatLon::new(lat2, lon2))
 }
 
 /// The chain trial of `link`, mapped onto `hosted`, flying on the sealed

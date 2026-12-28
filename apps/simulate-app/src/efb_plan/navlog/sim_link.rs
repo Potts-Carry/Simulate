@@ -11,7 +11,6 @@ use sim_link::{
 };
 use sim_maplibre::FixId;
 
-use super::distance_and_bearing_nm;
 use crate::efb_plan::tokens::{HoldSpec, HoldTurn, RouteToken, RouteTokenKind, sanitize_ident};
 use crate::esc_menu::catalog::HubCatalog;
 
@@ -180,8 +179,7 @@ fn build_hold_link_leg(
     fix: LinkFix,
     hold: HoldSpec,
 ) -> LinkLeg {
-    let (_, inbound) =
-        distance_and_bearing_nm([prev.lat_deg, prev.lon_deg], [token.lat_deg, token.lon_deg]);
+    let inbound = prev.position().initial_bearing_deg(token.position());
     let raw_deg = hold.inbound_course_deg.unwrap_or(inbound).rem_euclid(360.0);
     let deg_milli = ((raw_deg * 1_000.0).round() as i64).rem_euclid(360_000);
     let sec_milli = (hold.leg_seconds.clamp(30.0, 300.0) * 1_000.0).round() as i64;

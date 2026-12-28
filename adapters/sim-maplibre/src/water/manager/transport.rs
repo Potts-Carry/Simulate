@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::{cell::RefCell, rc::Rc};
 
 use glam::{DMat4, DVec3};
+use great_circle::{LatLon, Sphere};
 use maplibre::io::{resource_loader::SharedLoader, source_client::HttpClient, tile_json::TileJson};
 use sim_geo::Geodetic;
 
@@ -109,22 +110,15 @@ pub(super) fn visible_water_tiles(stamp: &crate::ConformalFrameStamp) -> Vec<(f6
         return Vec::new();
     }
     let extent = water_radius_m(radius, stamp.anchor.lat_deg);
-    let cos_lat = stamp.anchor.lat_deg.to_radians().cos().abs().max(0.01);
     // Beyond the surface shader's 38 km slant fade even a high
     // mountain lake is covered by the distant imagery pass.
     if stamp.anchor.altitude_msl_m > 45_000.0 || stamp.anchor.lat_deg.abs() > 85.051_128 {
         return Vec::new();
     }
-    let d_lat_deg = (extent / radius).to_degrees();
-    let d_lon_deg = (extent / (radius * cos_lat)).to_degrees();
-    let (tx0, ty1) = slippy_xy(
-        stamp.anchor.lat_deg - d_lat_deg,
-        stamp.anchor.lon_deg - d_lon_deg,
-    );
-    let (tx1, ty0) = slippy_xy(
-        stamp.anchor.lat_deg + d_lat_deg,
-        stamp.anchor.lon_deg + d_lon_deg,
-    );
+    let anchor = LatLon::new(stamp.anchor.lat_deg, stamp.anchor.lon_deg);
+    let near = Sphere::new(radius).bounds(anchor, extent);
+    let (tx0, ty1) = slippy_xy(near.south_deg, near.west_deg);
+    let (tx1, ty0) = slippy_xy(near.north_deg, near.east_deg);
     let n_tiles = 1_u32 << WATER_TILE_ZOOM;
 
     let [ae, an, _au] = sphere_enu_basis(stamp.anchor.lat_deg, stamp.anchor.lon_deg);

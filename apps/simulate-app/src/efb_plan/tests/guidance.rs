@@ -105,3 +105,37 @@ fn gps_nav_guidance_tracks_leg_dtk_cdi_scales_and_direct_to() {
     assert_eq!(dto.cross_track_m, 0.0);
     assert_eq!(dto.scale, NavScale::Enroute);
 }
+
+#[test]
+fn the_active_leg_is_measured_on_the_great_circle() {
+    let (catalog, _) = seeded_catalog_and_surface();
+    let point = |ident: &str, latitude_deg: f64, longitude_deg: f64| RouteWaypoint {
+        ident: ident.to_owned(),
+        latitude_deg,
+        longitude_deg,
+        has_coords: true,
+        altitude_constraint: None,
+    };
+    let mut ws = EfbWorkspace::default();
+    // East along the equator, where a degree is 60.04 NM.
+    let route = [
+        point("AAA", 0.0, 0.0),
+        point("BBB", 0.0, 10.0),
+        point("CCC", 0.0, 12.0),
+    ];
+    assert!(ws.apply_panel_route(&route, &catalog, true));
+    let to_second = active_leg_summary(&ws.tokens, ws.progress, [-0.1, 4.0], 120.0)
+        .unwrap_or_else(|| unreachable_in_test("no leg"));
+    assert!(
+        (to_second.cross_track_m - 11_119.5).abs() < 2.0,
+        "south is right of an east course"
+    );
+    assert!((to_second.distance_nm - 360.3).abs() < 0.1);
+    assert!((to_second.bearing_deg - 89.0).abs() < 0.1);
+    assert!((to_second.remaining_nm - 480.4).abs() < 0.1);
+
+    let before_start = sequence_progress(&ws.tokens, ws.progress, [0.0, -9.0]);
+    assert_eq!(before_start.to_fix, ws.progress.to_fix);
+    let past_second = sequence_progress(&ws.tokens, ws.progress, [0.2, 10.1]);
+    assert_eq!(past_second.to_fix, ws.progress.to_fix.map(|fix| fix + 1));
+}
