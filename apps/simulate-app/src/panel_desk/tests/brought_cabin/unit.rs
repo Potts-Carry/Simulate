@@ -202,7 +202,7 @@ impl Hand {
         let scene = flight.cockpit_3d_scene().unwrap().clone();
         let (cockpit, positions) = flight.cockpit_3d_state().unwrap();
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&positions, &mut poses);
+        flight.pose_cockpit(&positions, false, &mut poses);
         let now = flight.now();
         let actions = self
             .0

@@ -105,7 +105,8 @@ impl Screen {
             return;
         };
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&positions, &mut poses);
+        let hidden = self.rig.hides_cockpit_controls();
+        flight.pose_cockpit(&positions, hidden, &mut poses);
         self.poses_revision = self.poses_revision.wrapping_add(1);
         let (paths, moved) = (scene.prim_paths(), poses.prim_transforms());
         self.rig

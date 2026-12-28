@@ -658,7 +658,9 @@ mesh names retain the original finish name to keep the binding paths stable.
 |---|---|---|
 | `Pilot`, `Copilot` | `ControlWheel`, `Chrome`, `HubLeather`, `CapPlates` | Pitch slide and roll |
 | `Pilot`, `Copilot` | `ColumnLoom` | Pitch slide |
-| `Pilot` | `HardRubber`, `Charcoal`, `Yellow`, `DisconnectCollar`, `Red`, `DisconnectLabel` | With the wheel |
+| `Pilot` | `Yellow`, `DisconnectCollar`, `DisconnectLabel` | With the wheel |
+| `Pilot` | `Red` | With the wheel, pressed as the disconnect |
+| `Pilot` | `HardRubber`, `Charcoal` | With the wheel, rocked as the trim paddles |
 | `LeftPedals`, `RightPedals` | `Charcoal`, `BluedSteel`, `WornEdges`, `Pads`, `Heel`, `HeelRibs` | Opposed yaw slides |
 | `throttle_left` | `Chrome`, `Yoke` | Throttle slide |
 | `mixture_left` | `Chrome`, `Red`, `Nylon` | Mixture slide |
@@ -673,6 +675,9 @@ Three rockers there are parts of their own, `MasterAlternator`,
 `MasterBattery` and `AvionicsSwitch`. The model has them switched on, and
 `cockpit/controls.json` rocks them to off about a pin behind the middle.
 The 20° of the master and the 8° of the avionics switch are estimated.
+`GoAroundPlunger` and `GoAroundCap` are pressed as one button. The trim
+paddles rock by an estimated 8°. That their upper end is nose down and the
+lower nose up is assumed, since neither is marked.
 The wet compass face remains at `Instruments/glareshield/compass`
 under the panel.
 
@@ -1480,8 +1485,9 @@ and shot hashes with the review. The candidate gate only covers the model.
 After review, install the approved skin and both projected paint layers
 in `vehicles/c172s/usd`. Keep the cabin and panel layers from their own build.
 After a new build of the detail or the glass panel, `tools/avionics_controls.py`
-places the three switches of the buses and the keys and knobs of the glass
-panel's avionics anew in `cockpit/controls.json`. The `pixels`
+places the three switches of the buses, the keys and knobs of the glass
+panel's avionics and their switches on the pilot's wheel, with the joints of
+the wheel, anew in `cockpit/controls.json`. The `pixels`
 of a unit in `design/glass_panel.json` make its screen one that the avionics
 can light. They have the proportions of `lit_mm`, since a picture fills it.
 Include intentional assembly edits separately. Changes to the shared

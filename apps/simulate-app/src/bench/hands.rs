@@ -73,8 +73,10 @@ impl Bench {
     fn control_m(&self, ray: Ray) -> Option<f64> {
         let scene = self.flight.cockpit_3d_scene()?;
         let (_, positions) = self.flight.cockpit_3d_state()?;
+        let screen = self.screen.as_ref();
+        let hidden = screen.is_some_and(|screen| screen.rig.hides_cockpit_controls());
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&positions, &mut poses);
+        self.flight.pose_cockpit(&positions, hidden, &mut poses);
         Some(scene.pick(ray, &positions, &poses)?.distance_m)
     }
 }

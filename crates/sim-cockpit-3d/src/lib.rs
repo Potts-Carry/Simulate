@@ -15,6 +15,20 @@
 //! example, dual wheels or pedals), list `touch[].prims` matching each `motion[].prims`, and
 //! declare `carried_by` on controls mounted on moving limbs.
 //!
+//! # Controls on a column or a wheel that is no control itself
+//!
+//! The flight controls work a column and its wheel, which need not be controls of the
+//! inventory. The manifest lists such a part in `carriers`, by a name and its `joints`, the
+//! outermost first. A joint turns or slides as a motion does, and follows the flight control
+//! that its `channel` names, `pitch` or `roll`: its `travel` is that at `least` (full forward
+//! or left) and at `most` (full aft or right). A control on the part names it in `carried_by`.
+//! [`CockpitScene::evaluate`] takes the flight controls the aircraft is drawn with, and
+//! [`PoseBuffer::hide_flight_controls`] takes what is on them out of reach while they are not
+//! drawn.
+//!
+//! A part that two controls press, as a rocker does at its two ends, is named by both, and one
+//! of them is `carried_by` the other: the part then takes the motion of either.
+//!
 //! # Spring-shut guards with two hands or one mouse
 //!
 //! Send [`PointerEvent::GuardPress`] on one hand and hold it while another hand operates

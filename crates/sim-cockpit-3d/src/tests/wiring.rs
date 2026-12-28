@@ -237,7 +237,7 @@ fn pointer_session_active_control_and_clear() {
     let scene = CockpitScene::from_json(sample_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let mut session = PointerSession::default();
     let hdl = cockpit.find("hdl.gear").unwrap();
 

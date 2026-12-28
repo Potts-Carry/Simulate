@@ -193,6 +193,9 @@ impl CockpitScene {
         let mut hits = HitCollector::new();
 
         for (ctrl_idx, ctrl) in self.controls.iter().enumerate() {
+            if poses.flight_controls_hidden && ctrl.on_flight_controls {
+                continue;
+            }
             let Some(standing) = positions.standing(ctrl.id) else {
                 continue;
             };

@@ -2,6 +2,7 @@
 
 use glam::{DMat4, DQuat};
 use sim_aircraft_systems::Positions;
+use sim_core::CockpitControls;
 
 use crate::geometry::{CockpitScene, MotionAxis};
 
@@ -13,9 +14,16 @@ pub struct PoseBuffer {
     pub(crate) guard_transforms: Vec<DMat4>,
     pub(crate) control_parent_transforms: Vec<DMat4>,
     pub(crate) prim_transforms: Vec<DMat4>,
+    pub(crate) flight_controls_hidden: bool,
 }
 
 impl PoseBuffer {
+    /// Takes the controls that are mounted on the flight controls out of reach while these are
+    /// `hidden` from the crew's view, or gives them back. A ray then finds what is behind them.
+    pub fn hide_flight_controls(&mut self, hidden: bool) {
+        self.flight_controls_hidden = hidden;
+    }
+
     /// Transform for the USD prim at `index` (`CockpitScene::prim_index`).
     #[must_use]
     pub fn prim_transform(&self, index: usize) -> Option<DMat4> {
@@ -42,8 +50,17 @@ pub(crate) fn motion_matrix(axis: MotionAxis, amount: f64) -> DMat4 {
 
 impl CockpitScene {
     /// Evaluates every control, guard, carrier chain, and USD prim delta transform for
-    /// `positions` into `buf`. Does not allocate once `buf` has been sized for this scene.
-    pub fn evaluate(&self, positions: &Positions, buf: &mut PoseBuffer) {
+    /// `positions` and the column and wheel as in `flight_controls` into `buf`. Does not
+    /// allocate once `buf` has been sized for this scene.
+    ///
+    /// `flight_controls` are those that the aircraft is drawn with: the transform of a prim
+    /// on a carrier contains the carrier's motion, in place of the joints of the prim.
+    pub fn evaluate(
+        &self,
+        positions: &Positions,
+        flight_controls: &CockpitControls,
+        buf: &mut PoseBuffer,
+    ) {
         buf.motion_transforms
             .resize(self.motions.len(), DMat4::IDENTITY);
         buf.guard_transforms
@@ -62,6 +79,11 @@ impl CockpitScene {
                 continue;
             };
             let mut parent_xf = DMat4::IDENTITY;
+            for &carrier in &ctrl.flight_carriers {
+                if let Some(carrier) = self.flight_carriers.get(carrier) {
+                    parent_xf *= carrier.transform(flight_controls);
+                }
+            }
             for &carrier_slot in &ctrl.carriers {
                 if let Some(&m) = buf.motion_transforms.get(carrier_slot) {
                     parent_xf *= m;

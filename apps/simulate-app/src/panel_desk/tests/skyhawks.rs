@@ -6,8 +6,9 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use sim_cockpit_3d::{CONTROLS_ASSET_PATH, PoseBuffer};
 
-use super::cockpit_screens::{WINDOW, draw, head_down, look_down, seated_with};
+use super::cockpit_screens::{WINDOW, draw, head_down, look_down, point, seated_with};
 use super::*;
+use crate::avionics_panel::FingerPhase;
 
 /// The screens of the glass panel, each with the pixels of its picture.
 const SCREENS: [(&str, [u32; 2]); 5] = [
@@ -46,18 +47,24 @@ fn controls_of(places: &[Value]) -> Vec<PanelControl> {
 /// The controls under the pixels of the window, for a pilot who looks at the panel and
 /// `right_deg` to the right.
 fn under_the_pixels(bench: &Bench, right_deg: f64) -> BTreeSet<String> {
+    let found = controls_by_pixel(bench, right_deg);
+    found.into_iter().map(|(_, name)| name).collect()
+}
+
+/// The pixels of the window that show a control, each with its name.
+fn controls_by_pixel(bench: &Bench, right_deg: f64) -> Vec<([u32; 2], String)> {
     let mut look = head_down(AT_THE_PANEL_DEG);
     look.nudge(right_deg.to_radians(), 0.0);
     let scene = bench.flight.cockpit_3d_scene().unwrap();
     let (cockpit, positions) = bench.flight.cockpit_3d_state().unwrap();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&positions, &mut poses);
+    bench.flight.pose_cockpit(&positions, false, &mut poses);
     let [wide, high] = WINDOW;
     let pixels = (0..high).flat_map(|y| (0..wide).map(move |x| [x, y]));
     let found = pixels.filter_map(|at| {
         let ray = bench.flight.cockpit_ray(&look, at.map(f64::from), WINDOW)?;
         let hit = scene.pick(ray, &positions, &poses)?;
-        Some(cockpit.control(hit.control)?.id.clone())
+        Some((at, cockpit.control(hit.control)?.id.clone()))
     });
     found.collect()
 }
@@ -91,6 +98,44 @@ fn the_pilot_of_the_glass_tail_sees_every_screen_and_reaches_every_control() {
     assert_eq!(beside, ["audio_panel.audio_small"]);
     reached.append(&mut under_the_pixels(&bench, TO_THE_RIGHT_DEG));
     assert_eq!(reached, all);
+}
+
+/// With the column forward and the wheel turned so, a trim paddle stands before the main display.
+#[test]
+fn a_finger_on_a_switch_of_the_wheel_is_the_screens_behind_it_only_while_the_yoke_is_hidden() {
+    let controls = controls_of(&places_for_controls());
+    let Some((mut bench, deck)) = seated_with("c172s", Equipment::default(), controls) else {
+        return;
+    };
+    let held = ControlInputs {
+        pitch: -1.0,
+        roll: 0.55,
+        ..ControlInputs::default()
+    };
+    bench.look(0.0, -AT_THE_PANEL_DEG);
+    draw(&mut bench, 3);
+    bench.fly(0.1, 0.1, held).unwrap();
+    let mut on_it = controls_by_pixel(&bench, 0.0);
+    on_it.retain(|(_, name)| name == "yoke.trim_down");
+    assert!(!on_it.is_empty());
+    let taken = |bench: &mut Bench, at: [u32; 2]| {
+        let at = at.map(f64::from);
+        let taken = point(bench, FingerPhase::Down, at);
+        point(bench, FingerPhase::Up, at);
+        taken
+    };
+    let through = on_it.iter().filter(|(at, _)| taken(&mut bench, *at));
+    assert_eq!(through.count(), 0);
+    assert_eq!(deck.borrow().touches, []);
+    let rig = |bench: &mut Bench, hidden| {
+        let rig = &mut bench.screen.as_mut().unwrap().rig;
+        rig.set_hide_cockpit_controls(hidden);
+    };
+    rig(&mut bench, true);
+    let through = on_it.iter().filter(|(at, _)| taken(&mut bench, *at));
+    assert!(through.count() > 0);
+    let touched = &deck.borrow().touches;
+    assert!(touched.iter().all(|(screen, ..)| screen == "main_display"));
 }
 
 /// Avionics that are the main display and its mode controller alone.

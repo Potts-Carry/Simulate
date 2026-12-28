@@ -39,7 +39,7 @@ fn asymmetric_range_stands_at_zero_travel_at_rest() {
     let mut pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
 
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let rest_m = poses.prim_transform(prim).unwrap();
     assert!(rest_m.abs_diff_eq(DMat4::IDENTITY, 1e-12), "{rest_m:?}");
 
@@ -51,7 +51,7 @@ fn asymmetric_range_stands_at_zero_travel_at_rest() {
         (19.0, 0.2),
     ] {
         cockpit.work(&mut pos, id, ControlWork::To(value)).unwrap();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         let m = poses.prim_transform(prim).unwrap();
         let angle = m.y_axis.z.atan2(m.y_axis.y);
         assert!(

@@ -63,7 +63,7 @@ impl Rig {
         let scene = scene(&[entry("left.heading", 0.0, push)]).unwrap();
         let pos = cockpit.at_rest();
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         Self {
             cockpit,
             scene,
