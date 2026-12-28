@@ -67,7 +67,11 @@ struct PadPointActions: View {
         .accessibilityLabel("\(title), \(point.identifier)")
     }
 
-    private var addTitle: String { point.isPilotsOwn ? "Add to end of route" : "Add to route" }
+    private var addTitle: String {
+        // The plan can show another route than the one that is flown, which this one changes.
+        let route = controller.activeFplEditingSlot == .active ? "route" : "active route"
+        return point.isPilotsOwn ? "Add to end of \(route)" : "Add to \(route)"
+    }
 
     // MARK: - What departure and destination would replace
 

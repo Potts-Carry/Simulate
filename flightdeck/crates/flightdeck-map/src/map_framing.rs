@@ -1,5 +1,6 @@
 //! Where a map looks to show something in the part that overlays leave free.
 
+mod globe;
 mod places;
 
 use core::f64::consts::{PI, TAU};
@@ -7,6 +8,7 @@ use core::f64::consts::{PI, TAU};
 use great_circle::METRES_PER_NM;
 use serde::{Deserialize, Serialize};
 
+pub use globe::MapPose;
 pub use places::{PlacesFraming, frame_places};
 
 /// Map tiles are this many points wide at zoom 0.
@@ -38,7 +40,7 @@ pub struct LegFraming {
     pub body_radius_m: f64,
 }
 
-/// Where a flat map looks.
+/// Where a map with north up that does not lean looks.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MapView {

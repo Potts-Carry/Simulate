@@ -66,17 +66,17 @@ struct PadPrimaryModeSwitcher: View {
                         deviceHeadingIsTrue: dev?.isTrue ?? true
                     )?.degrees ?? 0.0)
             }
-            camera.show(orbit, movingTo: nil)
+            camera.show(orbit, movingTo: nil, following: .free)
             primaryMode = .map
         }
     }
 }
 
-/// Top-trailing view-mode switcher (`Map | SVS`) and context-specific perspective / orientation stack.
+/// The buttons at the trailing edge: those of the map, or those of the view from the aircraft.
 ///
 /// Design rationale:
-/// - `Map` is the exocentric EFB/GCS situational globe (`Free` / `North Up` / `Track Up` follow lock,
-///   dynamic `CompassRose`, and `2D/3D` tilt). Conformal boresight HUD never appears in `Map`.
+/// - `Map` is the exocentric EFB/GCS situational globe (`PadMapButtons`). Conformal boresight HUD never
+///   appears in `Map`.
 /// - `SVS` is the egocentric vehicle viewport (`FPV` 1st-person cockpit camera vs. `Chase` 3rd-person
 ///   trail camera). Conformal `HUD` is strictly a 1st-person boresight instrument (`FPV` only);
 ///   Glance returns the first-person camera after touch release. Chase keeps its orbit.
@@ -87,115 +87,28 @@ struct PadViewControlsCluster: View {
     @Binding var svsLookOffset: SvsLookOffset
     @Binding var followMode: MapFollowMode
     @Binding var preferredFollowOrientation: MapFollowMode
-    @Binding var northLocked: Bool
-    @Binding var orbit: OrbitCameraState
     let camera: PadMapCamera
     @Binding var showHudOverlay: Bool
     let layers: PadLayerConfiguration
-    /// When `false`, renders only the floating Map circles / SVS perspective stack so the
-    /// `Map | SVS` capsule can sit cleanly inside `PadCockpitView`'s coordinated Row 1.
-    var includePrimaryModeSwitcher: Bool = true
-
-    @Environment(\.padLayoutContext) private var layoutContext
-    private var mapCircleSize: CGFloat { layoutContext.isCompact ? 44 : 48 }
-    private static let mapCircleSpacing: CGFloat = 8
+    @Binding var isLayersPanelExpanded: Bool
 
     @Namespace private var controlsNamespace
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 12) {
-            if includePrimaryModeSwitcher {
-                PadPrimaryModeSwitcher(
-                    controller: controller,
-                    primaryMode: $primaryMode,
-                    svsLookOffset: $svsLookOffset,
-                    northLocked: $northLocked,
-                    orbit: $orbit,
-                    camera: camera
-                )
-            }
-
-            if primaryMode == .map {
-                mapControlsGroup
-            } else {
-                PadGlassContainer(spacing: PadMetrics.controlSpacing) {
+        if primaryMode == .map {
+            PadMapButtons(
+                controller: controller, camera: camera, layers: layers, isLayersPanelExpanded: $isLayersPanelExpanded,
+                followMode: $followMode, preferredFollowOrientation: $preferredFollowOrientation
+            )
+        } else {
+            PadGlassContainer(spacing: PadMetrics.controlSpacing) {
+                VStack(alignment: .trailing, spacing: PadMetrics.controlSpacing) {
+                    PadLayersButton(controller: controller, layers: layers, isExpanded: $isLayersPanelExpanded)
+                        .padClearGlassCircle()
                     svsPerspectivePill
                 }
             }
         }
-    }
-
-    // MARK: - Map controls
-
-    private var mapControlsScheme: ColorScheme {
-        (controller.primaryBody == .earth && layers.aeroChart != .none) ? .light : .dark
-    }
-
-    /// Three circles as in Apple Maps. Each shows at once what the pilot asked for, and the map follows.
-    private var mapControlsGroup: some View {
-        let scheme = mapControlsScheme
-        let isCompassShown = !camera.isNorthUp || followMode == .trackUp
-        return PadGlassContainer(spacing: 4) {
-            VStack(spacing: Self.mapCircleSpacing) {
-                mapCircle(colorScheme: scheme, action: follow) {
-                    Image(systemName: followMode.symbolName)
-                        .font(.headline)
-                        .foregroundStyle(followMode == .free ? AnyShapeStyle(.primary) : AnyShapeStyle(PadTheme.accent))
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .accessibilityLabel(followAccessibilityLabel)
-
-                mapCircle(colorScheme: scheme, action: tilt) {
-                    Text(camera.isTilted ? "2D" : "3D")
-                        .font(.headline)
-                        .foregroundStyle(canTilt ? .primary : .tertiary)
-                        .contentTransition(.numericText())
-                }
-                .disabled(!canTilt)
-                .accessibilityLabel(camera.isTilted ? "Look straight down" : "Tilt the map")
-
-                if isCompassShown {
-                    mapCircle(colorScheme: scheme, action: turnNorth) {
-                        CompassRose(camera: camera, diameter: mapCircleSize)
-                    }
-                    .transition(.blurReplace.combined(with: .opacity))
-                    .accessibilityLabel("Turn the map north up")
-                    .accessibilityValue("Facing \(CompassHeading.spokenHeading(camera.bearingDeg))")
-                }
-            }
-        }
-        .animation(.easeOut(duration: 0.25), value: isCompassShown)
-        .animation(.snappy(duration: 0.25), value: camera.isTilted)
-        .animation(.snappy(duration: 0.25), value: followMode)
-    }
-
-    /// A leaning map can always be laid flat again.
-    private var canTilt: Bool { camera.canTilt || camera.isTilted }
-
-    private func mapCircle(
-        colorScheme: ColorScheme, action: @escaping () -> Void, @ViewBuilder label: () -> some View
-    ) -> some View {
-        Button(action: action) {
-            label()
-                // The circles keep their size, and larger text does not fit in them.
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: mapCircleSize, height: mapCircleSize)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .padAppleMapGlassCircle(colorScheme: colorScheme)
-    }
-
-    private func tilt() {
-        camera.move(to: PadMapCameraMove(pitchDeg: camera.isTilted ? 0 : PadMapCamera.tilt))
-    }
-
-    private func turnNorth() {
-        if followMode == .trackUp {
-            preferredFollowOrientation = .northUp
-            followMode = .northUp
-        }
-        camera.move(to: PadMapCameraMove(bearingDeg: 0))
     }
 
     // MARK: - `SVS` Controls (`FPV | Chase` + `HUD` in `FPV` + `Recenter` when offset)
@@ -263,75 +176,5 @@ struct PadViewControlsCluster: View {
         Rectangle()
             .fill(PadTheme.separator)
             .frame(width: 28, height: 1)
-    }
-
-    private var followAccessibilityLabel: String {
-        switch followMode {
-        case .free: "Center the map on the aircraft, north up"
-        case .northUp: "Turn the map with the track"
-        case .trackUp: "Turn the map north up"
-        }
-    }
-
-    /// The first tap goes to the aircraft with north up, the next turns the map with the aircraft, and
-    /// one more turns it back.
-    private func follow() {
-        if controller.latestFrame?.ownship.gnssValid != true,
-           controller.sourceMode == .connextLiveTcp || controller.sourceMode == .gdl90LiveUdp {
-            controller.allowDeviceGnssFallback = true
-            controller.syncDeviceSensorsActivation()
-        }
-        let next = followMode == .northUp ? MapFollowMode.trackUp : .northUp
-        preferredFollowOrientation = next
-        followMode = next
-    }
-}
-
-/// Apple Maps-inspired subtle rotating compass rose with crisp red north needle and upright cardinal label.
-private struct CompassRose: View {
-    let camera: PadMapCamera
-    var diameter: CGFloat = 48
-
-    var body: some View {
-        let headingDegrees = camera.bearingDeg
-        let label = CompassHeading.cardinal(headingDegrees)
-        let isSingleChar = label.count <= 1
-        return ZStack {
-            ZStack {
-                ForEach(1..<16, id: \.self) { tick in
-                    let isCardinal = tick.isMultiple(of: 4)
-                    Rectangle()
-                        .fill(Color.primary.opacity(isCardinal ? 0.95 : 0.32))
-                        .frame(
-                            width: isCardinal ? 2.0 : 1.4,
-                            height: isCardinal ? 5.5 : 4.0
-                        )
-                        .offset(y: -diameter * 0.39)
-                        .rotationEffect(.degrees(Double(tick) * 22.5))
-                }
-                TrianglePointer()
-                    .fill(PadTheme.warning)
-                    .frame(width: 5.5, height: 5.0)
-                    .offset(y: -diameter * 0.39)
-            }
-            .rotationEffect(.degrees(-headingDegrees))
-
-            Text(label)
-                .font(isSingleChar ? .title3 : .footnote.weight(.medium))
-                .foregroundStyle(.primary)
-        }
-        .frame(width: diameter, height: diameter)
-        .transaction { $0.animation = nil }
-    }
-}
-
-private struct TrianglePointer: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
     }
 }

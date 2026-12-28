@@ -16,6 +16,20 @@ public struct MapPlace: Equatable, Sendable {
     }
 }
 
+/// What lies over the map at its top and bottom edge, in points. The map looks at the middle between.
+public struct MapCover: Equatable, Sendable {
+    public var top: Double
+    public var bottom: Double
+
+    public init(top: Double = 0, bottom: Double = 0) {
+        self.top = top
+        self.bottom = bottom
+    }
+
+    /// Points from the middle of the map down to the place it looks at.
+    public var middleOffset: Double { (top - bottom) / 2 }
+}
+
 /// What the pilot has changed since the map last showed a change.
 struct UnshownRouteEdit {
     enum Change {
@@ -118,8 +132,7 @@ struct PlacesFraming: Encodable {
     let heightPoints: Double
     let coveredTopPoints: Double
     let coveredBottomPoints: Double
-    let mapBearingDeg: Double
-    let now: MapViewpoint?
+    let now: MapPose?
 }
 
 extension FlightPlanRustBridge {
@@ -155,17 +168,26 @@ extension FlightPlanRustBridge {
         }
     }
 
-    /// The view that shows all `places` in the part of the map between `coveredTop` and `coveredBottom`.
+    /// The view, flat and north up, that shows all `places` in the part of the map that `cover` leaves free.
     /// Nil without places, and when the map shows them well enough from `now`.
     public static func mapView(
-        showing places: [MapPlace], width: Double, height: Double, coveredTop: Double = 0, coveredBottom: Double = 0,
-        mapBearingDeg: Double = 0, now: MapViewpoint? = nil
+        showing places: [MapPlace], width: Double, height: Double, cover: MapCover = MapCover(), now: MapPose? = nil
     ) -> MapViewpoint? {
         let framing = PlacesFraming(
             places: places.map { [$0.latitudeDeg, $0.longitudeDeg] }, widthPoints: width, heightPoints: height,
-            coveredTopPoints: coveredTop, coveredBottomPoints: coveredBottom, mapBearingDeg: mapBearingDeg, now: now
+            coveredTopPoints: cover.top, coveredBottomPoints: cover.bottom, now: now
         )
         let view: Result<MapViewpoint, NavigationToolError> = call(framing, flightdeck_frame_places_json)
         return try? view.get()
+    }
+
+    /// The view that keeps `places` in sight when `cover` takes the place of `before` over the map. Nil when
+    /// the map did not show them well from `now`, because the pilot looks at something else, and when it
+    /// still does.
+    public static func mapView(
+        keeping places: [MapPlace], width: Double, height: Double, cover: MapCover, before: MapCover, now: MapPose
+    ) -> MapViewpoint? {
+        let wereShown = mapView(showing: places, width: width, height: height, cover: before, now: now) == nil
+        return wereShown ? mapView(showing: places, width: width, height: height, cover: cover, now: now) : nil
     }
 }

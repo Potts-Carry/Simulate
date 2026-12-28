@@ -7,6 +7,8 @@ enum PadMetrics {
     static let edgeInset: CGFloat = 14
     static let compactEdgeInset: CGFloat = 10
     static let buttonSize: CGFloat = 44
+    /// The buttons at the side of the map, as large as in Apple Maps.
+    static let mapButtonSize: CGFloat = 48
     static let cornerRadius: CGFloat = 14
     static let pillCornerRadius: CGFloat = 22
     static let controlSpacing: CGFloat = 8
@@ -178,8 +180,9 @@ extension EnvironmentValues {
         set { self[PadLayoutContextKey.self] = newValue }
     }
 
-    /// Height of everything that stands at the bottom of the map, from the dock to the time guidance.
-    @Entry var padDockHeight: CGFloat = PadMetrics.buttonSize
+    /// How much of the map, from its bottom edge, is covered by what stands there: the plan, or the dock and
+    /// what is above it.
+    @Entry var padCoveredBottom: CGFloat = PadMetrics.buttonSize
 }
 
 /// Safe-area-respecting floating control placement helper.

@@ -894,6 +894,20 @@ FlightDeckByteBuffer flightdeck_frame_leg_json(const char *framing_json);
 /// JSON `null` when the map can stay where it is or has nothing to show.
 FlightDeckByteBuffer flightdeck_frame_places_json(const char *framing_json);
 
+/// The map shows a button that lays it flat, one that leans it over, and a compass.
+#define FLIGHTDECK_MAP_BUTTON_LAY_FLAT 1u
+#define FLIGHTDECK_MAP_BUTTON_LEAN 2u
+#define FLIGHTDECK_MAP_BUTTON_COMPASS 4u
+
+/// The buttons that a map shows below the ones that are always there, as a sum of
+/// `FLIGHTDECK_MAP_BUTTON_*`. `pitch_deg` is the lean that the map has or is on its way to,
+/// `bearing_deg` the true bearing that points up on the screen now.
+uint32_t flightdeck_map_buttons(double pitch_deg, double bearing_deg, double zoom, bool turns_with_aircraft);
+
+/// Degrees that a map leans before it counts as leaning. One that leans less is laid flat when the
+/// fingers leave it.
+double flightdeck_map_least_lean_deg(void);
+
 /// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.
 FlightDeckByteBuffer flightdeck_route_edit_focus_json(const char *edit_json);
 FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);

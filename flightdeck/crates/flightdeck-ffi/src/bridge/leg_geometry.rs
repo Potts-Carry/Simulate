@@ -140,8 +140,7 @@ pub extern "C" fn flightdeck_circle_bounds(
     distance_meters: f64,
     radius_meters: f64,
 ) -> FlightDeckLatLonBounds {
-    let bounds =
-        Sphere::new(radius_meters).bounds(LatLon::new(lat_deg, lon_deg), distance_meters);
+    let bounds = Sphere::new(radius_meters).bounds(LatLon::new(lat_deg, lon_deg), distance_meters);
     let (west_deg, east_deg) = bounds.wrapped_sides_deg();
     FlightDeckLatLonBounds {
         south_deg: bounds.south_deg,

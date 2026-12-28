@@ -14,6 +14,7 @@ use flightdeck_map::flight_plan::{
     approx_magnetic_variation_deg, decide_sequencing, edit_focus, format_icao_coordinate,
     magnetic_to_true_deg, true_to_magnetic_deg,
 };
+use flightdeck_map::map_buttons::{LEAST_LEAN_DEG, LeanButton, MapAttitude, map_buttons};
 use flightdeck_map::map_framing::{LegFraming, PlacesFraming, frame_leg, frame_places};
 use flightdeck_map::navdata::search::parse_typed_coordinate;
 use flightdeck_map::tot::{TotInput, format_clock, parse_tot_entry, solve_tot};
@@ -119,6 +120,51 @@ pub unsafe extern "C" fn flightdeck_frame_places_json(
         Ok(framing) => json_ok(&frame_places(&framing)),
         Err(reply) => reply,
     }
+}
+
+/// The map shows a button that lays it flat.
+pub const FLIGHTDECK_MAP_BUTTON_LAY_FLAT: u32 = 1;
+/// The map shows a button that leans it over.
+pub const FLIGHTDECK_MAP_BUTTON_LEAN: u32 = 1 << 1;
+/// The map shows a compass, which turns it north up.
+pub const FLIGHTDECK_MAP_BUTTON_COMPASS: u32 = 1 << 2;
+
+/// The buttons that a map shows below the ones that are always there, as a sum of
+/// `FLIGHTDECK_MAP_BUTTON_*`.
+///
+/// `pitch_deg` is the lean that the map has or is on its way to, `bearing_deg` the true bearing
+/// that points up on the screen now.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_map_buttons(
+    pitch_deg: f64,
+    bearing_deg: f64,
+    zoom: f64,
+    turns_with_aircraft: bool,
+) -> u32 {
+    let buttons = map_buttons(&MapAttitude {
+        pitch_deg,
+        bearing_deg,
+        zoom,
+        turns_with_aircraft,
+    });
+    let lean = match buttons.lean {
+        Some(LeanButton::LayFlat) => FLIGHTDECK_MAP_BUTTON_LAY_FLAT,
+        Some(LeanButton::Lean) => FLIGHTDECK_MAP_BUTTON_LEAN,
+        None => 0,
+    };
+    let compass = if buttons.compass {
+        FLIGHTDECK_MAP_BUTTON_COMPASS
+    } else {
+        0
+    };
+    lean | compass
+}
+
+/// Degrees that a map leans before it counts as leaning. One that leans less is laid flat when the
+/// fingers leave it.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_map_least_lean_deg() -> f64 {
+    LEAST_LEAN_DEG
 }
 
 /// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.

@@ -7,6 +7,9 @@
 #   3. Forbid synchronous `FileManager.contentsOfDirectory(` calls inside SwiftUI view files.
 #   7. Require every map to ask `PadMapGpuAccess` before it draws or takes a new canvas size.
 #   8. Forbid giving a `PDFView` another document in `updateUIView`.
+#   9. Keep the map buttons on glass that suits the map under it, flows together and swells.
+#  10. Forbid opening a point or an airspace past `inspect(_:)`, which knows whether the plan is open.
+#  11. Move the map through `PadMapCamera.move` alone, and show a route flat and north up.
 #
 # Usage: flightdeck/scripts/check-swift-perf-guards.sh [repo-root]
 set -euo pipefail
@@ -122,6 +125,58 @@ rule8_hits="$(
 if [[ -n "$rule8_hits" ]]; then
     fail "PDFView given another document in updateUIView (use .id(_:) to make a new view):"$'\n'"$rule8_hits"
 fi
+
+# Rule 9: the map buttons are one body of glass, as in Apple Maps. A button comes and goes with
+# `camera.buttons` and flows out of and into the glass above it, which swells meanwhile. The glass is
+# light only where the drawn map is bright: light glass on a dark map is a flat grey plate.
+buttons_view="$pad_dir/Map/PadMapButtons.swift"
+map_glass="$pad_dir/Map/PadMapGlass.swift"
+require() {
+    grep -qF -- "$2" "$1" || fail "${1#"$root"/} lacks \`$2\`: $3"
+}
+require "$buttons_view" 'PadGlassContainer(' "buttons outside one container do not flow together"
+require "$buttons_view" '.animation(.smooth(duration: 0.4), value: camera.buttons)' "buttons come and go in one jump"
+require "$buttons_view" 'colorScheme, camera.isBrightUnderButtons ? .light : .dark' "the glass has to follow the drawn map"
+require "$map_glass" '.glassEffectTransition(.matchedGeometry)' "buttons fade in and out in place"
+require "$map_glass" 'PadGlassSwell(part: .label, trigger: neighbour)' "the label has to dissolve while the glass swells"
+require "$map_glass" 'PadGlassSwell(part: .glass, trigger: neighbour)' "the glass has to swell"
+rule9_hits="$(
+    # Every glass but the lowest one, the compass, has a neighbour below that comes and goes.
+    { grep -nE 'padMapGlass\(' "$buttons_view" || true; } | grep -vE 'neighbour: |compass\.padMapGlass' || true
+)"
+if [[ -n "$rule9_hits" ]]; then
+    fail "Map button that does not swell when the button below it comes or goes:"$'\n'"$rule9_hits"
+fi
+
+# Rule 10: what is tapped on the map opens through `inspect(_:)`. iPadOS holds a second sheet back
+# while the plan is open, and it would jump up unasked when the plan is closed.
+rule10_hits="$(
+    awk '
+        /func inspect\(_ subject: PadPlanInspection\)/ { in_fn = 1; indent = match($0, /[^ ]/) - 1 }
+        # Fresh data for a sheet that is open already is fine.
+        !in_fn && /inspected(Waypoint|Airspace) = / && !/= (nil|fresh)/ { printf "%s:%d:%s\n", FILENAME, FNR, $0 }
+        in_fn && /^ *}$/ && match($0, /}/) - 1 == indent { in_fn = 0 }
+    ' "$cockpit_view"
+)"
+if [[ -n "$rule10_hits" ]]; then
+    fail "Point or airspace opened past inspect(_:):"$'\n'"$rule10_hits"
+fi
+
+# Rule 11: the map moves through `mapCamera.move`, which knows the way and the pace. Another value in
+# `orbit` is a jump: only for another planet, and before the map has been drawn.
+rule11_hits="$(
+    awk '
+        /private func startOnRoute\(\)/ { in_fn = 1; indent = match($0, /[^ ]/) - 1 }
+        !in_fn && /^ *orbit(\.[a-zA-Z]+)? = / && !/= \.[a-zA-Z]*Default$/ { printf "%s:%d:%s\n", FILENAME, FNR, $0 }
+        in_fn && /^ *}$/ && match($0, /}/) - 1 == indent { in_fn = 0 }
+    ' "$cockpit_view"
+)"
+if [[ -n "$rule11_hits" ]]; then
+    fail "The map jumps instead of moving through mapCamera.move:"$'\n'"$rule11_hits"
+fi
+require "$cockpit_view" 'zoom: view.zoom, bearingDeg: 0' "a route is read flat and north up, however the map lay before"
+require "$cockpit_view" 'keepInSight(before: before)' "the keyboard under the plan covers the route that is being edited"
+require "$pad_dir/Plan/PadPlanSheetHeight.swift" 'keyboardDidHideNotification' "a plan sheet that may be full height before the keyboard has gone covers the map"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2

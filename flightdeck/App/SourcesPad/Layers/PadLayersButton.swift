@@ -12,18 +12,15 @@ struct PadLayersButton: View {
         Button { isExpanded.toggle() } label: {
             Image(systemName: controller.primaryBody == .earth ? "square.3.layers.3d" : controller.primaryBody.symbolName)
                 .font(.headline)
-                .foregroundStyle(isExpanded ? PadTheme.accent : PadTheme.value)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: PadMetrics.buttonSize, height: PadMetrics.buttonSize)
-                .contentShape(Circle())
+                .foregroundStyle(isExpanded ? AnyShapeStyle(PadTheme.accent) : AnyShapeStyle(.primary))
+                .padMapButtonSize()
                 .overlay(alignment: .topTrailing) {
                     if isIncomplete {
-                        Circle().fill(PadTheme.caution).frame(width: 10, height: 10).offset(x: -1, y: 1)
+                        Circle().fill(PadTheme.caution).frame(width: 10, height: 10).offset(x: -8, y: 8)
                     }
                 }
         }
         .buttonStyle(.plain)
-        .padClearGlassCircle()
         .accessibilityLabel("Map layers")
         .accessibilityValue(isIncomplete ? "Something switched on has no current data" : "")
     }

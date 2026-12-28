@@ -29,6 +29,7 @@ final class PadMapCameraMotion {
 
     private var course: Course?
     private var startedAt: CFTimeInterval = 0
+    private var lastDrawnAt: CFTimeInterval = 0
     /// Where the map is moving, for the parts of the view that a motion changes.
     private(set) var goal: PadMapCameraMove?
     private var followed = MapFollowMode.free
@@ -36,6 +37,15 @@ final class PadMapCameraMotion {
     private var isJoiningAircraft = false
 
     var isRunning: Bool { course != nil }
+
+    /// What the map has moved out from under so far, on its way from one cover to the next.
+    private(set) var cover = MapCover()
+    private var slide: (from: MapCover, to: MapCover, startedAt: CFTimeInterval)?
+
+    /// Seconds in which a sheet comes up.
+    private static let slideDuration = 0.4
+    /// Seconds between two pictures after which the eye would see the map skip.
+    private static let longestStep = 0.05
 
     /// Nearer than this the map shows where the aircraft is, not only on which continent.
     private static let farthestFollowed = 8.0
@@ -46,7 +56,7 @@ final class PadMapCameraMotion {
     /// Lets the map go on after a pan.
     func coast(_ release: MaplibreVisionOSPanRelease, now: CFTimeInterval) {
         course = .coast(release)
-        startedAt = now
+        begin(now)
         goal = nil
         isJoiningAircraft = false
     }
@@ -66,9 +76,14 @@ final class PadMapCameraMotion {
         if (goal.pitchDeg ?? pose.pitch_deg) > steepest { goal.pitchDeg = steepest }
         let (curve, duration) = Self.pace(of: goal, from: pose)
         course = .ease(from: pose, curve: curve, duration: duration)
-        startedAt = now
+        begin(now)
         self.goal = goal
         isJoiningAircraft = false
+    }
+
+    private func begin(_ now: CFTimeInterval) {
+        startedAt = now
+        lastDrawnAt = now
     }
 
     func stop() {
@@ -120,11 +135,32 @@ final class PadMapCameraMotion {
         )
     }
 
+    // MARK: - Making room for a sheet
+
+    /// Slides the map out from under what comes to lie over it, and back. Returns whether it moved. A map that
+    /// was not on the screen is where it belongs at once.
+    func makeRoom(for goal: MapCover, isMapShown: Bool, now: CFTimeInterval) -> Bool {
+        if (slide?.to ?? cover) != goal { slide = (cover, goal, now) }
+        guard let slide else { return false }
+        let isInstant = !isMapShown || UIAccessibility.isReduceMotionEnabled
+        let part = isInstant ? 1 : min((now - slide.startedAt) / Self.slideDuration, 1)
+        let eased = 1 - pow(1 - part, 3)
+        cover = MapCover(
+            top: slide.from.top + (slide.to.top - slide.from.top) * eased,
+            bottom: slide.from.bottom + (slide.to.bottom - slide.from.bottom) * eased
+        )
+        if part >= 1 { self.slide = nil }
+        return true
+    }
+
     // MARK: - Drawing
 
     /// The view at `now`, or nil without a motion. The motion is over once it has given its last view.
     func frame(on map: OpaquePointer, now: CFTimeInterval) -> Frame? {
         guard let course else { return nil }
+        // After a late picture the map goes on from where it was seen last.
+        startedAt += max(now - lastDrawnAt - Self.longestStep, 0)
+        lastDrawnAt = now
         let elapsed = now - startedAt
         var pose = MaplibreVisionOSGlobePose()
         let isDrawn: Bool
@@ -169,18 +205,30 @@ final class PadMapCameraMotion {
         of goal: PadMapCameraMove, from pose: MaplibreVisionOSGlobePose
     ) -> (curve: Int32, duration: CFTimeInterval) {
         let zooms = abs((goal.zoom ?? pose.style_zoom) - pose.style_zoom)
+        // Seconds for the eyes to follow the globe as it turns to its other side.
+        let turning = min(turn(to: goal, from: pose) / 120, 1)
         if zooms > 1.5 || pointsAcross(to: goal, from: pose) > 1_500 {
-            return (MAPLIBRE_VISIONOS_CURVE_FLY, UIAccessibility.isReduceMotionEnabled ? 0 : 1)
+            return (MAPLIBRE_VISIONOS_CURVE_FLY, UIAccessibility.isReduceMotionEnabled ? 0 : 1 + turning)
         }
         let tilt = (goal.pitchDeg ?? pose.pitch_deg) - pose.pitch_deg
         let duration = if abs(tilt) > 6 {
             tilt > 0 ? 0.7 : 0.65
         } else if goal.place != nil || goal.zoom != nil {
-            goal.isUnasked ? 0.8 : 0.4
+            (goal.isUnasked ? 0.8 : 0.4) + turning
         } else {
             goal.bearingDeg != nil ? 0.3 : 0.2
         }
         return (MAPLIBRE_VISIONOS_CURVE_EASE, duration)
+    }
+
+    /// Degrees that the globe turns to bring the place to the middle.
+    private static func turn(to goal: PadMapCameraMove, from pose: MaplibreVisionOSGlobePose) -> Double {
+        guard let place = goal.place else { return 0 }
+        let way = RouteLegMetrics.between(
+            lat1Deg: pose.center_lat, lon1Deg: pose.center_lon,
+            lat2Deg: place.latitudeDeg, lon2Deg: place.longitudeDeg
+        )
+        return way.distanceMeters / RouteLegMetrics.earthRadiusMeters * 180 / .pi
     }
 
     /// How far the place is from the middle of the map, in points at the farther of both zooms.

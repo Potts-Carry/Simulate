@@ -160,6 +160,25 @@ public struct MapViewpoint: Codable, Equatable, Sendable {
     }
 }
 
+/// Where the map looks, and how it is turned and leans.
+public struct MapPose: Codable, Equatable, Sendable {
+    public let latitudeDeg: Double
+    public let longitudeDeg: Double
+    public let zoom: Double
+    /// True bearing that points up on the screen.
+    public let bearingDeg: Double
+    /// Lean away from looking straight down.
+    public let pitchDeg: Double
+
+    public init(latitudeDeg: Double, longitudeDeg: Double, zoom: Double, bearingDeg: Double, pitchDeg: Double) {
+        self.latitudeDeg = latitudeDeg
+        self.longitudeDeg = longitudeDeg
+        self.zoom = zoom
+        self.bearingDeg = bearingDeg
+        self.pitchDeg = pitchDeg
+    }
+}
+
 extension FlightPlanRustBridge {
     // MARK: - Coordinates and bearings
 

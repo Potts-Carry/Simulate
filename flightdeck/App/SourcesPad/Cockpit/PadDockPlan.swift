@@ -14,11 +14,11 @@ struct PadDockPlan: View {
             } else if summary.hasRoute, let next = summary.currentIdent {
                 let values = values(summary)
                 ViewThatFits(in: .horizontal) {
-                    line(route(summary, next), values, state(summary))
-                    line(route(summary, next), Array(values.suffix(3)), state(summary))
-                    line(route(summary, next), Array(values.suffix(2)), nil)
-                    line([next], Array(values.suffix(2)), nil)
-                    line([next], [], nil)
+                    line(route(summary, next), to: next, values, state(summary))
+                    line(route(summary, next), to: next, Array(values.suffix(3)), state(summary))
+                    line(route(summary, next), to: next, Array(values.suffix(2)), nil)
+                    line([next], to: next, Array(values.suffix(2)), nil)
+                    line([next], to: next, [], nil)
                 }
             } else {
                 Text("Plan a route").font(.padDetail.weight(.medium))
@@ -36,7 +36,9 @@ struct PadDockPlan: View {
         var id: String { label }
     }
 
-    private func line(_ route: [String], _ values: [Value], _ state: (PadStatus, String)?) -> some View {
+    private func line(
+        _ route: [String], to next: String, _ values: [Value], _ state: (PadStatus, String)?
+    ) -> some View {
         HStack(spacing: PadStyle.Space.medium) {
             HStack(spacing: PadStyle.Space.small) {
                 ForEach(Array(route.enumerated()), id: \.offset) { index, ident in
@@ -44,7 +46,7 @@ struct PadDockPlan: View {
                         Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.tertiary)
                     }
                     Text(ident)
-                        .foregroundStyle(ident == route[safe: activeIndex(route)] ? PadTheme.plan : .primary)
+                        .foregroundStyle(ident == next ? PadTheme.plan : .primary)
                 }
             }
             .font(.padDetail.weight(.semibold))
@@ -57,11 +59,6 @@ struct PadDockPlan: View {
     }
 
     /// The point being flown to comes right after the departure, when that is shown.
-    private func activeIndex(_ route: [String]) -> Int {
-        let summary = controller.compactFlightPlanSummary(from: controller.latestFrame?.ownship)
-        return summary.currentIdent.flatMap { route.firstIndex(of: $0) } ?? 0
-    }
-
     private func route(_ summary: CompactFlightPlanSummary, _ next: String) -> [String] {
         let end = summary.destinationIdent ?? summary.nextIdent
         return [summary.originIdent, next, end].compactMap { $0 }

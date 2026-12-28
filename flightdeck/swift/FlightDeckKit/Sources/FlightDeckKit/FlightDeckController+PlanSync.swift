@@ -481,7 +481,9 @@ extension FlightDeckController {
 
     /// True when `record` is filed and carries unfiled local operational changes vs. its synced snapshot.
     public func hasUnfiledLocalChanges(for record: FlightPlanRecord) -> Bool {
-        (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.hasUnfiledLocalChanges ?? false
+        // Views ask while they are drawn, and the form reads the keychain.
+        guard record.filing != .draft else { return false }
+        return (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.hasUnfiledLocalChanges ?? false
     }
 
     /// True when the active flight plan record is filed and has unfiled local operational changes.
@@ -492,7 +494,7 @@ extension FlightDeckController {
 
     /// Concise diff summary between the active plan's last synced filed snapshot and current local edits.
     public var activePlanFiledDiffSummary: [String] {
-        guard let record = activeFlightPlanRecord else { return [] }
+        guard let record = activeFlightPlanRecord, record.filing != .draft else { return [] }
         return (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.filedDiffSummary ?? []
     }
 

@@ -12,8 +12,9 @@ struct PadPlanRouteTab: View {
     let camera: PadMapCamera
     @Binding var tab: PadPlanTab
     @Binding var presented: PadPlanPresentation?
-    @Binding var inspectedPoint: NavigationPoint?
+    @Binding var inspection: PadPlanInspection?
     let draftQuery: String
+    let startsTyping: Bool
     let onBriefingLoaded: (LeidosBriefingBundle) -> Void
     let onInspectPlate: (PresentedPlateRequest) -> Void
     let onPinPlate: (PinnedMapPlate) -> Void
@@ -27,15 +28,17 @@ struct PadPlanRouteTab: View {
     var body: some View {
         ScrollViewReader { scroller in
             ScrollView {
-                VStack(alignment: .leading, spacing: PadStyle.Space.section) {
-                    if isEarth, hasRoute { PadPlanSummary(controller: controller, slot: slot) }
+                // Lazy, so that an edit lays out what is seen and not the whole plan while the map moves.
+                LazyVStack(alignment: .leading, spacing: PadStyle.Space.section) {
                     slotSection
+                    // First, so that the field and what it finds are seen above the keyboard.
                     routeEditor(scroller)
+                    if isEarth, hasRoute { PadPlanSummary(controller: controller, slot: slot) }
                     if isEarth, hasRoute { planSections(scroller) }
                     if !controller.waypoints(for: slot).isEmpty {
                         PadPlanNavLogSection(
                             controller: controller, slot: slot, presented: $presented,
-                            onInspect: { inspectedPoint = $0 }
+                            onInspect: { inspection = .point($0) }
                         )
                     }
                     if slot == .active, hasRoute, isEarth {
@@ -71,11 +74,10 @@ struct PadPlanRouteTab: View {
             primaryMode: $primaryMode,
             camera: camera,
             initialDraftQuery: draftQuery,
-            // The keyboard would cover the summary of a route that is already there.
-            autoFocusOnAppear: !hasRoute || !draftQuery.isEmpty,
+            autoFocusOnAppear: startsTyping,
             onInspectPlate: onInspectPlate,
             onPinnedPlateToMap: onPinPlate,
-            onInspectWaypointDetails: { inspectedPoint = $0 },
+            onInspectWaypointDetails: { inspection = .point($0) },
             onFocusAirportProcedures: { airport in
                 procedureAirport = airport
                 withAnimation { scroller.scrollTo(PadPlanAnchor.procedures, anchor: .top) }

@@ -33,6 +33,12 @@ enum PadPlanPresentation: Identifiable {
     }
 }
 
+/// What the pilot looks at without leaving the plan. The way back leads to the plan.
+enum PadPlanInspection: Hashable {
+    case point(NavigationPoint)
+    case airspace(InspectedAirspace)
+}
+
 /// Plans, briefs and files a flight.
 struct PadPlanSheet: View {
     @Bindable var controller: FlightDeckController
@@ -41,8 +47,9 @@ struct PadPlanSheet: View {
     let camera: PadMapCamera
     /// The short height leaves the map above the sheet in view.
     @Binding var height: PresentationDetent
+    /// Also set by a tap on the map above the sheet.
+    @Binding var inspection: PadPlanInspection?
     var initialDraftQuery = ""
-    var initialTab: PadPlanTab = .route
     var onBriefingLoaded: (LeidosBriefingBundle) -> Void = { _ in }
     var onInspectPlate: (PresentedPlateRequest) -> Void = { _ in }
     var onPinnedPlateToMap: (PinnedMapPlate) -> Void = { _ in }
@@ -51,9 +58,10 @@ struct PadPlanSheet: View {
     var onShowRoute: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
-    @State private var tab: PadPlanTab = .route
+    @State var tab: PadPlanTab = .route
+    /// Whether the cursor stands in the route field, so that a pilot who opened the plan can type at once.
+    @State var startsTyping = true
     @State private var presented: PadPlanPresentation?
-    @State private var inspectedPoint: NavigationPoint?
     @State private var notice: String?
 
     private var isEarth: Bool { controller.primaryBody == .earth }
@@ -68,9 +76,9 @@ struct PadPlanSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .navigationDestination(item: $inspectedPoint, destination: pointDetails)
+            .navigationDestination(item: $inspection, destination: details)
         }
-        .onAppear { tab = initialTab }
+        .onChange(of: tab) { _, _ in startsTyping = false }
         .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
             controller.reloadUserFilingStore()
         }
@@ -112,8 +120,8 @@ struct PadPlanSheet: View {
         case .route:
             PadPlanRouteTab(
                 controller: controller, slot: slot, primaryMode: $primaryMode, camera: camera, tab: $tab,
-                presented: $presented, inspectedPoint: $inspectedPoint, draftQuery: initialDraftQuery,
-                onBriefingLoaded: finish(with:), onInspectPlate: onInspectPlate, onPinPlate: pin
+                presented: $presented, inspection: $inspection, draftQuery: initialDraftQuery,
+                startsTyping: startsTyping, onBriefingLoaded: finish(with:), onInspectPlate: onInspectPlate, onPinPlate: pin
             )
         case .weather:
             PadPlanWeatherTab(
@@ -170,17 +178,28 @@ struct PadPlanSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func pointDetails(_ point: NavigationPoint) -> some View {
-        PadWaypointDetailsSheet(
-            controller: controller, point: point, primaryMode: $primaryMode,
-            onMoveMap: { move in
-                camera.move(to: move)
-                // The sheet uncovers the map.
+    @ViewBuilder
+    private func details(_ inspection: PadPlanInspection) -> some View {
+        switch inspection {
+        case let .point(point):
+            PadWaypointDetailsSheet(
+                controller: controller, point: point, primaryMode: $primaryMode,
+                onMoveMap: { move in
+                    camera.move(to: move)
+                    // The sheet uncovers the map.
+                    height = .padPlanShort
+                },
+                onInspectPlate: onInspectPlate, onPinnedPlateToMap: pin, onBanner: { notice = $0 },
+                embeddedInParentStack: true
+            )
+            // Another point tapped on the map takes the place of this one.
+            .id(point)
+        case let .airspace(airspace):
+            PadAirspaceDetailSheet(airspace: airspace, embeddedInParentStack: true) {
+                onShowAirspace($0)
                 height = .padPlanShort
-            },
-            onInspectPlate: onInspectPlate, onPinnedPlateToMap: pin, onBanner: { _ in },
-            embeddedInParentStack: true
-        )
+            }
+        }
     }
 
     private func finish(with briefing: LeidosBriefingBundle) {
