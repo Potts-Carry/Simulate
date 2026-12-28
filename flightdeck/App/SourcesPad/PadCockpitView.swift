@@ -52,7 +52,6 @@ struct PadCockpitView: View {
     @State private var isBriefingPanelOpen = false
     @State private var briefingFocusGroupId: String?
     @State private var briefingClock = Date()
-    @State private var mapFlyRequest: MapFlyRequest?
     @State private var briefingPdfRequest: BriefingPdfRequest?
     @State private var isBriefingAssistantOpen = false
     @State private var isBriefingStopDetailOpen = false
@@ -63,7 +62,8 @@ struct PadCockpitView: View {
     @AppStorage("sokoly.efb.hasDeclinedSignIn") private var hasDeclinedSignIn = false
     @State private var hasCheckedLaunchSignIn = false
     @State private var launchAuthCoordinator = PadPasskeyAuthCoordinator()
-    @State private var liveMapOrientation = PadLiveMapOrientation()
+    @State private var mapCamera = PadMapCamera()
+    @State private var routeEditNotice: PadRouteEditNotice?
     @State private var pointTools = PadPointTools()
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
@@ -228,7 +228,7 @@ struct PadCockpitView: View {
                         northLocked: $northLocked,
                         layers: $layers,
                         orbit: $orbit,
-                        liveOrientation: liveMapOrientation,
+                        camera: mapCamera,
                         showHudOverlay: $showHudOverlay,
                         effectiveZoom: $effectiveZoom,
                         isSvsGlanceHudActive: $isSvsGlanceHudActive,
@@ -408,8 +408,7 @@ struct PadCockpitView: View {
                             if let item = briefingBadgeItem(airport: airport) {
                                 selectBriefingItem(item)
                             }
-                        },
-                        flyRequest: mapFlyRequest
+                        }
                     )
 
                     if primaryMode == .map, let dragHud = routeLegDragHud {
@@ -448,17 +447,9 @@ struct PadCockpitView: View {
                                 inspectedAirspace = air
                             },
                             onFocus3D: { lat, lon in
-                                followMode = .free
-                                northLocked = false
-                                mapFlyRequest = MapFlyRequest(
-                                    id: (mapFlyRequest?.id ?? 0) &+ 1,
-                                    latitude: lat,
-                                    longitude: lon,
-                                    zoom: 12.0,
-                                    duration: 0.85,
-                                    pitchDeg: 65.0,
-                                    bearingDeg: orbit.bearingDeg
-                                )
+                                mapCamera.move(to: PadMapCameraMove(
+                                    latitudeDeg: lat, longitudeDeg: lon, zoom: 12.0, pitchDeg: 65.0
+                                ))
                             },
                             onBanner: { note in
                                 showQuickBanner(note)
@@ -492,7 +483,10 @@ struct PadCockpitView: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .onAppear { viewportSizeBox.size = fullGeo.size }
+                .onAppear {
+                    viewportSizeBox.size = fullGeo.size
+                    startOnRoute()
+                }
                 .onChange(of: fullGeo.size) { _, newSize in viewportSizeBox.size = newSize }
             }
             .ignoresSafeArea()
@@ -575,7 +569,7 @@ struct PadCockpitView: View {
                 PadTimeOnTargetBar(controller: controller, tools: pointTools)
 
                 PadDockBar(
-                    controller: controller, primaryMode: $primaryMode, orbit: $orbit,
+                    controller: controller, primaryMode: $primaryMode, camera: mapCamera,
                     isPlanPresented: $isFplSheetPresented, isReceiverPresented: $isReceiverSheetPresented
                 )
             }
@@ -718,6 +712,16 @@ struct PadCockpitView: View {
                         layoutContext = context
                     }
             }
+        }
+        .background {
+            // The keyboard is left out: the map is seen again only when it is gone.
+            GeometryReader { proxy in
+                Color.clear
+                    .onChange(of: proxy.safeAreaInsets, initial: true) { _, insets in
+                        viewportSizeBox.safeAreaInsets = insets
+                    }
+            }
+            .ignoresSafeArea(.keyboard)
         }
         .background {
             // Hardware keyboard shortcuts for route Undo / Redo (`Ctrl-Z` / `Cmd-Z` & `Ctrl-Shift-Z` / `Cmd-Shift-Z` / `Ctrl-Y`).
@@ -874,7 +878,7 @@ struct PadCockpitView: View {
                     svsLookOffset: $svsLookOffset,
                     northLocked: $northLocked,
                     orbit: $orbit,
-                    liveOrientation: liveMapOrientation
+                    camera: mapCamera
                 )
             }
         }
@@ -890,10 +894,9 @@ struct PadCockpitView: View {
             preferredFollowOrientation: $preferredFollowOrientation,
             northLocked: $northLocked,
             orbit: $orbit,
-            liveOrientation: liveMapOrientation,
+            camera: mapCamera,
             showHudOverlay: $showHudOverlay,
             layers: layers,
-            effectiveZoom: effectiveZoom,
             includePrimaryModeSwitcher: false
         )
     }
@@ -941,6 +944,7 @@ struct PadCockpitView: View {
             || shownChartDataGaps != nil
             || bannerText != nil
             || inspectedHotspot != nil
+            || routeEditNotice != nil
     }
 
     /// Search, the layers and the cards on the map stand where the notices are. The notices come back
@@ -970,6 +974,20 @@ struct PadCockpitView: View {
                 } onDismiss: {
                     withAnimation(.snappy) { controller.dismissCockpitFplPrompt(prompt) }
                 }
+            }
+            if let notice = routeEditNotice, primaryMode == .map {
+                PadRouteEditPrompt(notice: notice) { places in
+                    routeEditNotice = followMode == .free
+                        ? nil : .away(followMode, zoom: mapCamera.zoom, pitchDeg: mapCamera.pitchDeg)
+                    if let move = move(toShow: places) { mapCamera.move(to: move) }
+                } onReturn: { mode, zoom, pitchDeg in
+                    routeEditNotice = nil
+                    followMode = mode
+                    mapCamera.move(to: PadMapCameraMove(zoom: zoom, pitchDeg: pitchDeg))
+                } onDismiss: {
+                    routeEditNotice = nil
+                }
+                .transition(.blurReplace.combined(with: .opacity))
             }
             if showsRadarTimeline { PadRadarTimeline(radar: controller.radar) }
             if shouldShowBriefingResultBar, let summary = briefingSummary {
@@ -1139,6 +1157,24 @@ struct PadCockpitView: View {
                   let stop = controller.activeBriefingTourStop else { return }
             flyToBriefingTourStop(stop)
         }
+        .task(id: controller.routeEditRevision) {
+            // Typing a route or tapping through procedures is one edit, not one for every step.
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            showOnMap(controller.takeRouteEditPlaces())
+        }
+        .task(id: controller.procedurePreview) {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            showOnMap(controller.procedurePreviewPlaces)
+        }
+        .task(id: routeEditNotice) {
+            guard case .elsewhere = routeEditNotice else { return }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            routeEditNotice = nil
+        }
+        .animation(.easeOut(duration: 0.25), value: routeEditNotice)
+        .onChange(of: followMode) { _, mode in
+            if mode != .free { routeEditNotice = nil }
+        }
         .onChange(of: isOwnshipAirborne) { _, airborne in
             if airborne {
                 controller.isBriefingTourAutoPlaying = false
@@ -1284,7 +1320,7 @@ struct PadCockpitView: View {
                 controller: controller,
                 point: wpPoint,
                 primaryMode: $primaryMode,
-                orbit: $orbit,
+                onMoveMap: mapCamera.move(to:),
                 onInspectPlate: { req in
                     presentedPlateRequest = req
                 },
@@ -1378,7 +1414,7 @@ struct PadCockpitView: View {
             controller: controller,
             layers: $layers,
             primaryMode: $primaryMode,
-            orbit: $orbit,
+            camera: mapCamera,
             height: $planSheetHeight,
             initialDraftQuery: fplInitialQuery,
             initialTab: fplInitialTab,
@@ -1447,31 +1483,14 @@ struct PadCockpitView: View {
 
     private func showAirspaceOnMap(_ airspace: InspectedAirspace) {
         highlightedAirspace = airspace
-        followMode = .free
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: airspace.centerLat,
-            longitude: airspace.centerLon,
-            zoom: 9.8,
-            duration: 0.75,
-            pitchDeg: 0.0,
-            bearingDeg: orbit.bearingDeg
-        )
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: airspace.centerLat, longitudeDeg: airspace.centerLon, zoom: 9.8
+        ))
     }
 
     private func focusSearchNavigationPoint(_ pt: NavigationPoint) {
-        followMode = .free
-        northLocked = false
         let zoom = pt.kind == .airport ? 12.2 : (pt.kind == .coordinate ? 11.4 : 10.6)
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: pt.latitudeDeg,
-            longitude: pt.longitudeDeg,
-            zoom: zoom,
-            duration: 0.75,
-            pitchDeg: 0.0,
-            bearingDeg: orbit.bearingDeg
-        )
+        mapCamera.move(to: PadMapCameraMove(latitudeDeg: pt.latitudeDeg, longitudeDeg: pt.longitudeDeg, zoom: zoom))
         if pt.kind == .coordinate {
             let liveSize = viewportSizeBox.size
             let screenCenter = CGPoint(x: max(liveSize.width * 0.5, 240), y: max(liveSize.height * 0.5, 240))
@@ -1496,18 +1515,9 @@ struct PadCockpitView: View {
     }
 
     private func inspectSearchedAirspace(_ air: InspectedAirspace) {
-        followMode = .free
         keepAirspaceHighlightOnDismiss = false
         highlightedAirspace = air
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: air.centerLat,
-            longitude: air.centerLon,
-            zoom: 9.8,
-            duration: 0.75,
-            pitchDeg: 0.0,
-            bearingDeg: orbit.bearingDeg
-        )
+        mapCamera.move(to: PadMapCameraMove(latitudeDeg: air.centerLat, longitudeDeg: air.centerLon, zoom: 9.8))
         inspectedAirspace = air
     }
 
@@ -1550,9 +1560,7 @@ struct PadCockpitView: View {
         _ fix: VerticalProfileFixPoint,
         fixes: [VerticalProfileFixPoint]
     ) {
-        followMode = .free
-        northLocked = false
-        var bearing = orbit.bearingDeg
+        var bearing = mapCamera.bearingDeg
         if let idx = fixes.firstIndex(where: { $0.id == fix.id }) {
             let nextIdx = idx + 1 < fixes.count ? idx + 1 : max(idx - 1, 0)
             if nextIdx != idx {
@@ -1567,15 +1575,9 @@ struct PadCockpitView: View {
                 ).initialBearingTrueDeg
             }
         }
-        withAnimation(.easeInOut(duration: 0.25)) {
-            orbit = OrbitCameraState(
-                latitude: fix.latitudeDeg,
-                longitude: fix.longitudeDeg,
-                zoom: 12.2,
-                pitchDeg: 68.0,
-                bearingDeg: bearing
-            )
-        }
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: fix.latitudeDeg, longitudeDeg: fix.longitudeDeg, zoom: 12.2, bearingDeg: bearing, pitchDeg: 68
+        ))
     }
 
     // MARK: - Pure Transparent Dead-Center Conformal HUD Overlay (`IndicateAppleDisplay`)
@@ -1623,15 +1625,11 @@ struct PadCockpitView: View {
         inspectedWaypoint = nil
         presentedPlateRequest = nil
         isFplSheetPresented = false
-        followMode = .free
         primaryMode = .map
-        orbit = OrbitCameraState(
-            latitude: pinned.centerLatitudeDeg,
-            longitude: pinned.centerLongitudeDeg,
-            zoom: pinned.descriptor.kind == .airportDiagram ? 13.8 : 10.6,
-            pitchDeg: 0.0,
-            bearingDeg: 0.0
-        )
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: pinned.centerLatitudeDeg, longitudeDeg: pinned.centerLongitudeDeg,
+            zoom: pinned.descriptor.kind == .airportDiagram ? 13.8 : 10.6, bearingDeg: 0
+        ))
     }
 
     /// Puts a briefing delivered by Siri / Shortcuts on the map and flies to its first located item
@@ -1662,38 +1660,74 @@ struct PadCockpitView: View {
         guard let first = located.first,
               let lat = first.latitudeDeg,
               let lon = first.longitudeDeg else { return }
-        followMode = .free
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: lat,
-            longitude: lon,
-            zoom: 8.8,
-            duration: 1.0,
-            pitchDeg: 32.0,
-            bearingDeg: 0.0
-        )
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: lat, longitudeDeg: lon, zoom: 8.8, bearingDeg: 0.0, pitchDeg: 32.0
+        ))
     }
+
+    // MARK: - The route on the map
 
     /// Farther out than this a route is a dot on the globe.
     private static let routeOverviewZoom = 4.0
 
-    /// Shows the whole route that is being edited above the plan sheet. In flight the map stays with
-    /// the aircraft.
+    /// Begins with the plan that was open last in view. The map has not been drawn yet, so nothing moves.
+    private func startOnRoute() {
+        _ = controller.takeRouteEditPlaces()
+        guard controller.primaryBody == .earth,
+              let view = view(showing: controller.flightPlanWaypoints.map(MapPlace.init)) else { return }
+        followMode = .free
+        orbit = OrbitCameraState(
+            latitude: view.latitudeDeg, longitude: view.longitudeDeg, zoom: view.zoom, pitchDeg: 0, bearingDeg: 0
+        )
+    }
+
+    /// Shows the whole route that is being edited above the plan sheet, north up.
     private func showRouteOnMap() {
-        guard controller.primaryBody == .earth, !isOwnshipAirborne else { return }
-        let places = controller.waypoints(for: controller.activeFplEditingSlot).map {
-            (latitudeDeg: $0.latitudeDeg, longitudeDeg: $0.longitudeDeg)
-        }
-        guard places.count > 1, let framing = MapFraming(
-            places: places, width: viewportSizeBox.size.width, height: viewportSizeBox.size.height,
-            coveredBottom: PresentationDetent.padPlanShortHeight + layoutContext.safeAreaInsets.bottom
-        ) else { return }
+        let places = controller.waypoints(for: controller.activeFplEditingSlot).map(MapPlace.init)
+        guard places.count > 1, var move = move(toShow: places) else { return }
+        move.bearingDeg = 0
+        move.pitchDeg = 0
         planSheetHeight = .padPlanShort
         primaryMode = .map
-        followMode = .free
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: framing.latitudeDeg, longitude: framing.longitudeDeg,
-            zoom: framing.zoom, duration: 1.0, pitchDeg: 0, bearingDeg: 0
+        mapCamera.move(to: move)
+    }
+
+    /// Shows what an edit is about when the map does not show it already. In flight that is a tap away.
+    private func showOnMap(_ places: [MapPlace]) {
+        guard primaryMode == .map, controller.primaryBody == .earth, !places.isEmpty else { return }
+        guard var move = move(toShow: places, unlessInView: true) else {
+            if case .elsewhere = routeEditNotice { routeEditNotice = nil }
+            return
+        }
+        guard !isOwnshipAirborne else {
+            routeEditNotice = .elsewhere(places)
+            return
+        }
+        move.isUnasked = true
+        mapCamera.move(to: move)
+    }
+
+    /// The map keeps the way it is turned and leans.
+    private func move(toShow places: [MapPlace], unlessInView: Bool = false) -> PadMapCameraMove? {
+        view(showing: places, unlessInView: unlessInView).map {
+            PadMapCameraMove(place: MapPlace(latitudeDeg: $0.latitudeDeg, longitudeDeg: $0.longitudeDeg), zoom: $0.zoom)
+        }
+    }
+
+    private func view(showing places: [MapPlace], unlessInView: Bool = false) -> MapViewpoint? {
+        let size = viewportSizeBox.size
+        let covered = isFplSheetPresented
+            ? PresentationDetent.padPlanShortHeight
+            : layoutContext.bottomChromePadding + dockHeight + 8
+        // The search bar, and below it a notice.
+        let controls = layoutContext.topChromePadding + 2 * PadMetrics.buttonSize + 8
+        return FlightPlanRustBridge.mapView(
+            showing: places, width: size.width, height: size.height,
+            coveredTop: controls + viewportSizeBox.safeAreaInsets.top,
+            coveredBottom: covered + viewportSizeBox.safeAreaInsets.bottom, mapBearingDeg: orbit.bearingDeg,
+            now: unlessInView
+                ? MapViewpoint(latitudeDeg: orbit.latitude, longitudeDeg: orbit.longitude, zoom: orbit.zoom)
+                : nil
         )
     }
 
@@ -1746,15 +1780,9 @@ struct PadCockpitView: View {
         case .weatherWide:
             (boundsZoom ?? 7.4, 0.0)
         }
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: lat,
-            longitude: lon,
-            zoom: zoom,
-            duration: 0.95,
-            pitchDeg: pitch,
-            bearingDeg: bearing
-        )
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: lat, longitudeDeg: lon, zoom: zoom, bearingDeg: bearing, pitchDeg: pitch
+        ))
     }
 
     /// Result-bar / panel model for the active briefing; nil when there is nothing to show.
@@ -1932,10 +1960,9 @@ struct PadCockpitView: View {
         let zoom = item.geometry?.closedPolygonRingLonLat() != nil ? max(min(orbit.zoom, 10.5), 9.0) : max(orbit.zoom, 10.5)
         // The middle of the map that the panel leaves free.
         let covered = isSidePanelOpen ? layoutContext.leadingChromePadding + PadBriefingPanel.width(in: layoutContext) : 0
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: lat,
-            longitude: OrbitCameraState.longitude(lon, movedLeftBy: covered / 2, zoom: zoom), zoom: zoom
-        )
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: lat, longitudeDeg: OrbitCameraState.longitude(lon, movedLeftBy: covered / 2, zoom: zoom), zoom: zoom, bearingDeg: 0
+        ))
     }
 
     /// The item an airport badge stands for (its worst NOTAM).
@@ -1998,16 +2025,9 @@ struct PadCockpitView: View {
             rightPoints: free.midX - size.width / 2, downPoints: free.midY - size.height / 2,
             mapBearingDeg: orbit.bearingDeg
         ) else { return }
-        followMode = .free
-        mapFlyRequest = MapFlyRequest(
-            id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: view.latitudeDeg,
-            longitude: view.longitudeDeg,
-            zoom: view.zoom,
-            duration: 0.75,
-            pitchDeg: 0,
-            bearingDeg: orbit.bearingDeg
-        )
+        mapCamera.move(to: PadMapCameraMove(
+            latitudeDeg: view.latitudeDeg, longitudeDeg: view.longitudeDeg, zoom: view.zoom
+        ))
     }
 
     private func showQuickBanner(_ message: String) {
@@ -2089,6 +2109,7 @@ struct PadCockpitView: View {
 /// without invalidating `PadCockpitView.body` on every pixel during interactive window resize.
 private final class PadViewportSizeBox {
     var size: CGSize = CGSize(width: 1194, height: 834)
+    var safeAreaInsets = EdgeInsets()
 }
 
 private struct PendingVfrClosePrompt: Identifiable {

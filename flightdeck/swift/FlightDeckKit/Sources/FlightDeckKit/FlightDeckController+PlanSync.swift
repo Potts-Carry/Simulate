@@ -163,6 +163,8 @@ extension FlightDeckController {
             authoritativeRedoStack.removeAll()
         }
 
+        // Changes that come from the panel, from another device or from planning have no undo step.
+        let routesBefore = recordUndo || isApplyingFlightPlanUndoRedo ? editableRoutes : nil
         let previousRecord = authoritativePlanRecord
         let isSameRecord = previousRecord?.id == updated.id
         let previousRouteSummary = flightPlanRouteSummary
@@ -282,6 +284,7 @@ extension FlightDeckController {
         if activePlanHasUnfiledLocalChanges || activeCockpitFplPrompt != nil {
             evaluateCockpitFplPhasePrompts()
         }
+        if let routesBefore { noteRouteEdit(since: routesBefore) }
     }
 
     /// Where the active point is in `waypoints`, or the next point after it that is still there.
@@ -508,6 +511,9 @@ extension FlightDeckController {
     /// Sets or clears the active holding pattern guidance overlay.
     public func setHoldPattern(_ hold: ActiveHoldPattern?) {
         _ = applyFlightPlanAction(.setHoldPattern(hold), recordUndo: false)
+        if let hold {
+            noteWayToFly(to: MapPlace(latitudeDeg: hold.latitudeDeg, longitudeDeg: hold.longitudeDeg))
+        }
     }
 
     /// Sets the lateral parallel offset in nautical miles (`-20.0...20.0`; `0.0` disables offset).
@@ -550,6 +556,7 @@ extension FlightDeckController {
     /// Binds and loads `record` through the single commit funnel.
     public func activateFlightPlanRecord(_ record: FlightPlanRecord) {
         commitAuthoritativePlan(record, recordUndo: false, preserveRuntimeActiveId: false)
+        noteOpenedRoute()
     }
 
     /// Updates cruise speed, level, and EET on `authoritativePlanRecord`. A level of `VFR` gives way

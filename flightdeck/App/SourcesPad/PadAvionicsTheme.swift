@@ -192,21 +192,14 @@ extension View {
         }
     }
 
-    /// Pure Apple Maps-style Liquid Glass circle on iOS 26+ (`Glass.regular` without muddy tints,
-    /// outer strokes, or outer shadows that disrupt `GlassEffectContainer` morphing).
+    /// The glass circle of a map control as in Apple Maps, without tint, stroke or shadow. It appears
+    /// where it stands, and does not grow out of its neighbour.
     @ViewBuilder
-    func padAppleMapGlassCircle(
-        id: String,
-        in namespace: Namespace.ID,
-        colorScheme: ColorScheme,
-        interactive: Bool = true
-    ) -> some View {
+    func padAppleMapGlassCircle(colorScheme: ColorScheme) -> some View {
         if #available(iOS 26.0, *) {
-            let glass: Glass = interactive ? .regular.interactive() : .regular
             self
-                .glassEffect(glass, in: .circle)
-                .glassEffectID(id, in: namespace)
-                .glassEffectTransition(.matchedGeometry)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectTransition(.materialize)
                 .environment(\.colorScheme, colorScheme)
         } else {
             self

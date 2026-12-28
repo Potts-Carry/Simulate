@@ -135,6 +135,7 @@ enum PadTrackSceneBuilder {
         vtfApproachRay: PadVtfApproachRay?,
         rubberBandPreview: PadRubberBandPreview?,
         crossingPreview: CrossBearingLeg?,
+        procedurePreview: ProcedurePreviewState? = nil,
         isPreviewingTrack: Bool,
         kmlCoordinates: [SIMD3<Double>],
         kmlHasAltitudeProfile: Bool,
@@ -198,6 +199,29 @@ enum PadTrackSceneBuilder {
                     )
                 )
             }
+        }
+        // So does the procedure that the pilot is choosing. The way to the runway comes before the way out
+        // after a missed approach.
+        for (key, waypoints, width) in [
+            ("preview:flown", procedurePreview?.primaryWaypoints ?? [], Float(3.6)),
+            ("preview:missed", procedurePreview?.missedApproachPath ?? [], Float(2.2)),
+        ] {
+            appendSecondaryRoute(
+                waypoints,
+                keyPrefix: key,
+                colorRgba: commandedRgba,
+                casingRgba: casingRgba,
+                lineZOrder: 40,
+                markerZOrder: 60,
+                widthPx: width * adapt,
+                casingWidthPx: (width + 2.8) * adapt,
+                dashPx: 8.0 * adapt,
+                gapPx: 5.0 * adapt,
+                markerRadiusPx: 5.4 * adapt,
+                markerStrokePx: 2.0 * adapt,
+                into: &polylines,
+                markers: &markers
+            )
         }
         guard showRoute else {
             return PadTrackScene(polylines: polylines, markers: markers)

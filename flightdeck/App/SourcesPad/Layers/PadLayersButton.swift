@@ -13,6 +13,7 @@ struct PadLayersButton: View {
             Image(systemName: controller.primaryBody == .earth ? "square.3.layers.3d" : controller.primaryBody.symbolName)
                 .font(.headline)
                 .foregroundStyle(isExpanded ? PadTheme.accent : PadTheme.value)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: PadMetrics.buttonSize, height: PadMetrics.buttonSize)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {

@@ -1209,6 +1209,7 @@ extension FlightDeckController {
         }
 
         guard !resolved.isEmpty else { return }
+        let unshown = unshownRouteEdit
         _ = applyFlightPlanAction(
             .setWaypoints(
                 resolved,
@@ -1218,6 +1219,8 @@ extension FlightDeckController {
                 resetProcedures: false
             )
         )
+        // The map stays where the pilot looks when the panel changes the route on its own.
+        if isAutoSync { unshownRouteEdit = unshown }
         if targetDirectIdx != nil, let active = flightPlanState.activeWaypoint {
             gcsState.activeGuidanceMode = "DTO \(active.ident)"
         }

@@ -9,7 +9,7 @@ struct PadPlanRouteTab: View {
     @Bindable var controller: FlightDeckController
     let slot: PlanSlotId
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     @Binding var tab: PadPlanTab
     @Binding var presented: PadPlanPresentation?
     @Binding var inspectedPoint: NavigationPoint?
@@ -46,7 +46,7 @@ struct PadPlanRouteTab: View {
                         PadPlanRunwaySection(controller: controller, onShow: show)
                     }
                     PadPlanSavedRoutesSection(
-                        controller: controller, orbit: $orbit, primaryMode: $primaryMode
+                        controller: controller, camera: camera, primaryMode: $primaryMode
                     )
                 }
                 .padding(.horizontal, PadStyle.Space.large)
@@ -69,7 +69,7 @@ struct PadPlanRouteTab: View {
         PadRouteFlowEditor(
             controller: controller,
             primaryMode: $primaryMode,
-            orbit: $orbit,
+            camera: camera,
             initialDraftQuery: draftQuery,
             // The keyboard would cover the summary of a route that is already there.
             autoFocusOnAppear: !hasRoute || !draftQuery.isEmpty,
@@ -114,8 +114,8 @@ struct PadPlanRouteTab: View {
         .id(PadPlanAnchor.procedures)
     }
 
-    private func show(_ camera: OrbitCameraState) {
-        orbit = camera
+    private func show(_ view: OrbitCameraState) {
+        camera.move(to: PadMapCameraMove(to: view))
         primaryMode = .map
         dismiss()
     }

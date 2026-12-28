@@ -3,6 +3,7 @@
 mod airway_leg;
 mod corridor;
 mod cross_point;
+mod edit_focus;
 mod mutations;
 mod procedure_points;
 mod reconcile;
@@ -25,6 +26,7 @@ pub use constraints::{
 };
 pub use corridor::{CorridorFix, resolve_corridor_fixes};
 pub use cross_point::CrossPointEdit;
+pub use edit_focus::{EditedPoint, RouteEdit, edit_focus};
 pub use geojson::{CorridorGeoInput, FlightPlanGeoJsonInput, build_flight_plan_geojson};
 pub use icao_format::{
     FormattedIcaoRoute, format_icao_coordinate, format_icao_route, icao_point_text,

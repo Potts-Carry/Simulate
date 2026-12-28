@@ -86,7 +86,7 @@ extension FlightDeckController {
         rightPoints: Double,
         downPoints: Double,
         mapBearingDeg: Double
-    ) -> LegMapView? {
+    ) -> MapViewpoint? {
         FlightPlanRustBridge.mapView(
             for: LegFraming(
                 latitudeDeg: target.latitudeDeg,
