@@ -246,30 +246,33 @@ def build(assembly, base):
         ext_hw("Chrome").bar(hp - 0.026 * Z, hp + 0.026 * Z, 0.0032, 8)
 
 
-def grab_handles(assembly):
-    """Set the two grab handles into the reshaped metal ahead of the glass."""
-    shell = Skin(assembly.stage, ["NoseCowlingWhite"], 2)
-    part = assembly.group("Airframe/CowlHardware", "nose_cowling")
-    for side in (-1, 1):
-        normal = unit(side * 0.55 * X + Z)
-        a = shell.point((side * 0.429, 0.950), 1)
-        b = shell.point((side * 0.429, 1.062), 1)
-        delta = b - a
-        for foot in [a, b]:
-            part("WhitePaint").bar(foot - 0.004 * normal, foot + 0.002 * normal, 0.008, 12)
-        curve = [
-            a + t * delta + h * normal
-            for t, h in [
-                (0, -0.003),
-                (0, 0.011),
-                (0.025, 0.017),
-                (0.078, 0.021),
-                (0.15, 0.022),
-                (0.85, 0.022),
-                (0.922, 0.021),
-                (0.975, 0.017),
-                (1, 0.011),
-                (1, -0.003),
-            ]
+def grab_handle(part, side, a, b):
+    """Build the raised bow from its two foot centres on the final cowling."""
+    normal = unit(side * 0.62 * X + Z)
+    delta = b - a
+    for foot in [a, b]:
+        axis = unit(np.cross(normal,delta))
+        part("WhitePaint").revolve(foot, normal, [
+            (-.005,.011),(.0014,.011),(.0026,.0098),(.0032,.0068)],16)
+        for sign in (-1,1):
+            screw = foot+.00235*normal+sign*.0081*axis
+            part("Brushed","GripScrews").bar(screw-.001*normal,screw+.0004*normal,.00145,8)
+    curve = [
+        a + t * delta + h * normal
+        for t, h in [
+            (0, -0.003),
+            (0, 0.011),
+            (0.025, 0.017),
+            (0.078, 0.024),
+            (0.15, 0.025),
+            (0.85, 0.025),
+            (0.922, 0.024),
+            (0.975, 0.017),
+            (1, 0.011),
+            (1, -0.003),
         ]
-        part("WhitePaint").sweep(curve, 0.0046, X, 10)
+    ]
+    part("WhitePaint").sweep(curve, [.00565]*3 + [.005]*4 + [.00565]*3,X,14)
+    # Worn black top of the grip under the port window in 0462.
+    if side < 0:
+        part("DryRubber","HandleWrap").sweep(curve[3:7], [.0057,.00594,.00594,.0057],X,14)

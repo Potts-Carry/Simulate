@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use glam::{DMat4, DVec3};
 use openusd::ar::AssetBuffer;
-use sim_core::AirframeArticulation;
 
 use crate::MapAdapterError;
 
@@ -13,6 +12,7 @@ mod builtin;
 mod cabin_light;
 mod controls;
 mod dials;
+mod draws;
 mod export;
 mod finish;
 mod gear;
@@ -21,11 +21,13 @@ mod livery_compose;
 mod livery_loader;
 mod loader;
 mod occlusion;
+mod probe_map;
 mod procedural;
 mod resolver;
 mod roles;
 mod runtime_packs;
 mod skin;
+mod suspension;
 #[cfg(test)]
 mod tests;
 
@@ -38,10 +40,10 @@ pub use controls::{ControlChannel, ControlJoint};
 pub(crate) use dials::baked_levels;
 pub(crate) use dials::{BANDS, BORDER_PX, Card, LiveFace, TILE_PX, faces_of, live_place, tiles_of};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
+pub use draws::UsdPartDraw;
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{Relief, SootStreak, SurfaceDetail};
 pub(crate) use resolver::EmbeddedUsdResolver;
-use roles::role_visible_to_camera;
 pub use roles::{PartRole, SlotCameraRole};
 pub use skin::{SkinFormat, SkinMap, SkinTextures};
 
@@ -155,27 +157,6 @@ pub struct UsdMeshPart {
     pub vertices: Vec<UsdMeshVertex>,
     /// Triangle index buffer (`0..vertices.len()`).
     pub indices: Vec<u32>,
-}
-
-/// Evaluated per-frame transform and shading state for one [`UsdMeshPart`].
-#[derive(Clone, Copy, Debug)]
-pub struct UsdPartDraw {
-    /// Index into [`UsdAircraftAsset::parts`].
-    pub part_index: usize,
-    /// Transform from part-local coordinates to aircraft root (`+X` right, `+Y` fwd, `+Z` up).
-    pub part_to_aircraft: DMat4,
-    /// Effective opacity after RPM blade/disc crossfade and camera-role filtering.
-    pub opacity: f32,
-    /// Dynamic emissive multiplier (e.g. flashing anti-collision fin beacon).
-    pub emissive_scale: f32,
-    /// Propeller phase angle in radians (`[0, TAU)`) for procedural shutter-blur wedges.
-    pub prop_phase_rad: f32,
-    /// Blade pitch at three quarters radius in radians for the projected blur.
-    pub blade_pitch_rad: f32,
-    /// Azimuthal shutter-exposure blur angle in radians for the spinning propeller disc.
-    pub shutter_blur_rad: f32,
-    /// Whether this draw is the procedural motion-blurred propeller disc.
-    pub is_prop_disc: bool,
 }
 
 /// Composed OpenUSD aircraft model ready for GPU upload and kinematic evaluation.
@@ -390,104 +371,5 @@ impl UsdAircraftAsset {
     #[must_use]
     pub fn triangle_count(&self) -> usize {
         self.parts.iter().map(|p| p.indices.len() / 3).sum()
-    }
-
-    /// Evaluates articulated part transforms and camera-role visibility for one frame.
-    #[must_use]
-    pub fn evaluate_draws(
-        &self,
-        articulation: &AirframeArticulation,
-        camera_role: SlotCameraRole,
-    ) -> Vec<UsdPartDraw> {
-        self.evaluate_draws_exposed(articulation, camera_role, Self::DISPLAY_SHUTTER_S)
-    }
-
-    /// Exposure over which a turning propeller smears for the eye or a display camera.
-    pub const DISPLAY_SHUTTER_S: f64 = 1.0 / 60.0;
-
-    /// [`Self::evaluate_draws`] for a camera whose shutter stays open `shutter_s` seconds.
-    #[must_use]
-    pub fn evaluate_draws_exposed(
-        &self,
-        articulation: &AirframeArticulation,
-        camera_role: SlotCameraRole,
-        shutter_s: f64,
-    ) -> Vec<UsdPartDraw> {
-        self.evaluate_draws_with_poses(articulation, camera_role, shutter_s, |_| None)
-    }
-
-    /// [`Self::evaluate_draws_exposed`] applying optional USD airframe-frame delta transforms
-    /// from `pose_override(part_index)` in place of `sim:control*` joint evaluation.
-    pub(crate) fn evaluate_draws_with_poses(
-        &self,
-        articulation: &AirframeArticulation,
-        camera_role: SlotCameraRole,
-        shutter_s: f64,
-        pose_override: impl Fn(usize) -> Option<DMat4>,
-    ) -> Vec<UsdPartDraw> {
-        let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
-        let mut draws = Vec::with_capacity(self.parts.len());
-        // Keep the unpowered lens visible by reflection alone. The electrical
-        // controls scale emission from zero to the existing full-power levels.
-        let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
-        let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
-
-        for (part_index, part) in self.parts.iter().enumerate() {
-            if !role_visible_to_camera(part.role, camera_role) {
-                continue;
-            }
-            if (part.needle_channel.is_some() || matches!(part.role, PartRole::InstrumentPlate(_)))
-                && !dials::instrument_part_shown(part, &articulation.instrument_needles)
-            {
-                continue;
-            }
-            if gear::gear_part_stowed(part, articulation) {
-                continue;
-            }
-            let engine_idx = joints::engine_index_for_path(&part.prim_path);
-            let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
-            let (opacity, emissive_scale, is_prop_disc) = match part.role {
-                PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
-                PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
-                PartRole::BeaconLight => (part.material.opacity, beacon_emissive, false),
-                PartRole::LandingLight => (part.material.opacity, land_emissive, false),
-                _ => (part.material.opacity, 1.0, false),
-            };
-            if opacity <= 0.005 {
-                continue;
-            }
-            let part_to_aircraft = if let Some(delta) = pose_override(part_index) {
-                mount_vib * delta * part.rest_to_aircraft
-            } else if joints::part_may_articulate(part) {
-                mount_vib * part.rest_to_aircraft * joints::joint_delta_matrix(part, articulation)
-            } else {
-                mount_vib * part.rest_to_aircraft
-            };
-            draws.push(UsdPartDraw {
-                part_index,
-                part_to_aircraft,
-                opacity,
-                emissive_scale,
-                // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
-                    let phase = joints::shaft_sign(part) as f32 * prop_vis.phase_rad;
-                    (-phase).rem_euclid(std::f32::consts::TAU)
-                } else {
-                    prop_vis.phase_rad
-                },
-                blade_pitch_rad: prop_vis.blade_angle_deg.to_radians(),
-                shutter_blur_rad: prop_vis.shutter_blur_angle_rad,
-                is_prop_disc,
-            });
-        }
-        draws
-    }
-}
-
-fn lamp_emission(power: f64, peak: f32) -> f32 {
-    if power.is_finite() {
-        peak * power.clamp(0.0, 1.0) as f32
-    } else {
-        0.0
     }
 }

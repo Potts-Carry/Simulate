@@ -82,7 +82,8 @@ pub struct AirframeArticulation {
     /// Optional per-leg landing-gear extension `[nose, left_main, right_main]` in `0..=1`.
     /// When `None`, every leg follows [`Self::gear_pos_norm`].
     pub gear_leg_pos_norm: Option<[f64; 3]>,
-    /// Landing-gear strut compression `[nose, left_main, right_main]` in metres.
+    /// BOGEY compression `[nose, left_main, right_main]` in metres. On the
+    /// 172S this includes tyre deflection as well as suspension travel.
     pub gear_compression_m: [f64; 3],
     /// Integrated rolling wheel angles `[nose, left_main, right_main]` in `[0, 2π)` radians.
     pub wheel_phase_rad: [f64; 3],

@@ -22,7 +22,8 @@ struct Draw {
     // xyz panel seam pitch along part-local x, y, z (0 = none), or x minus the number of the
     // fine relief (relief.wgsl); w weathering
     detail: vec4<f32>,
-    // x soot source |x|, y start station, z fade length, w strength
+    // For glyphs, RGB ink and signed cell count (negative for reflected ink).
+    // Otherwise x soot source |x|, y start station, z fade length, w strength.
     soot: vec4<f32>,
     // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent; x the radius
     // of a wire (m)
@@ -85,10 +86,19 @@ fn strand_radius(depth: f32) -> f32 {
     return max(draw.display.x, STRAND_HALF_LINES * 2.0 * depth / (max(focal, 0.01) * STRAND_LINES));
 }
 
+// A wheel has no display UV rectangle. Negative w gives the local plane
+// offset, xyz its normal. Clip the rolling tread to the road in every pass.
+fn tread_position(p: vec3<f32>) -> vec3<f32> {
+    if (draw.display.w < 0.0) {
+        return p + draw.display.xyz * max(0.0, draw.display.w - dot(p, draw.display.xyz));
+    }
+    return p;
+}
+
 fn aircraft_vertex(in: VertexIn) -> VertexOut {
     var out: VertexOut;
-    out.clip = draw.clip_from_part * vec4<f32>(in.position, 1.0);
-    var position = in.position;
+    var position = tread_position(in.position);
+    out.clip = draw.clip_from_part * vec4<f32>(position, 1.0);
     out.uv = in.uv;
     if (draw.params.w > 7.5) {
         let drawn = strand_radius(max(out.clip.w, 0.0));
@@ -195,7 +205,8 @@ struct Surface {
 fn surface(in: VertexOut) -> Surface {
     // Part type is constant across the draw. Only printed parts touch the atlas.
     if (draw.params.w > 5.5) {
-        let row = clamp(in.uv, vec2<f32>(0.0), vec2<f32>(0.99999)) * vec2<f32>(16.0, 1.0);
+        let cells = select(abs(draw.soot.w), 16.0, draw.soot.w == 0.0);
+        let row = clamp(in.uv, vec2<f32>(0.0), vec2<f32>(0.99999)) * vec2<f32>(cells, 1.0);
         let col = u32(row.x);
         let code = (u32(draw.detail[col / 4u]) >> ((col % 4u) * 6u)) & 63u;
         let cell = vec2<f32>(f32(code % 8u), f32(code / 8u));
@@ -205,12 +216,22 @@ fn surface(in: VertexOut) -> Surface {
         // do not force the atlas to its coarsest mip.
         let lamp = textureSampleGrad(display_atlas, display_sampler, uv,
             dpdx(row) * step_uv, dpdy(row) * step_uv).r;
-        return Surface(vec3<f32>(0.007), vec3<f32>(1.12,0.26,0.026) * lamp);
+        if (draw.soot.w < 0.0) {
+            return Surface(mix(draw.base_color.rgb, draw.soot.rgb, lamp), vec3<f32>(0.0));
+        }
+        let ink = select(draw.soot.rgb, vec3<f32>(1.12,0.26,0.026), draw.soot.w == 0.0);
+        return Surface(vec3<f32>(0.007), ink * lamp);
     }
     var printed = vec4<f32>(draw.base_color.rgb, 1.0);
     if (abs(draw.params.w - 4.0) < 0.5) {
         let uv = draw.display.xy + clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)) * draw.display.zw;
         printed = textureSample(display_atlas, display_sampler, uv);
+        // Silk-screened lettering shares the panel's wrinkle paint. The atlas
+        // stores the unprinted field at sRGB 14 and the light strokes at 222.
+        if (draw.detail.x == -f32(RELIEF_CRACKLE)) {
+            let ink = clamp((printed.r - 0.00439) / (0.73046 - 0.00439), 0.0, 1.0);
+            printed = vec4<f32>(mix(draw.base_color.rgb, vec3<f32>(0.73046, 0.71569, 0.64448), ink), printed.a);
+        }
         if (draw.params.w > 4.1) {
             // Dark glass giving off its picture's own colours.
             return Surface(vec3<f32>(0.007), printed.rgb * draw.emissive.rgb);
@@ -232,7 +253,7 @@ fn surface(in: VertexOut) -> Surface {
 const UNDERSIDE_ALBEDO: f32 = 0.45;
 
 fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f32> {
-    if (draw.params.w > 5.5) {
+    if (draw.params.w > 5.5 && draw.soot.w >= 0.0) {
         return printed.albedo + printed.emissive;
     }
     let world = in.world;
@@ -248,8 +269,21 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let metallic = finish.metallic;
     let roughness = finish.roughness;
     let albedo = finish.albedo;
-    let n_dot_l = max(dot(n, l), 0.0);
-    let n_dot_v = clamp(dot(n, v), 0.001, 1.0);
+    var n_dot_l = max(dot(n, l), 0.0);
+    var n_dot_v = clamp(dot(n, v), 0.001, 1.0);
+    if (draw.detail.x == -f32(RELIEF_SHEARLING)) {
+        // Condition on the visible fibres. A beam along the view ray
+        // traverses the same gaps and cannot cast a cavity shadow.
+        let separation = l - v;
+        let hot = exp(-50.0 * dot(separation, separation));
+        let visible = mix(finish.beam_access, 1.0, hot);
+        // At opposition exposed tips present a larger scattering
+        // area than the curled flanks of a lock.
+        let mu = dot(n, v);
+        let projected = 0.55 + 0.42 * tanh(0.30 * mu * mu - 0.17 + 1.03 * finish.fibre_return);
+        n_dot_l = visible * mix(pile_cosine(dot(n, l)), projected, hot);
+        n_dot_v = projected;
+    }
     let f0 = mix(vec3<f32>(0.04), albedo, metallic);
     let f = fresnel(f0, dot(h, v));
     let spec = f * ggx(max(dot(n, h), 0.0), roughness) * 0.25 / max(n_dot_v * max(n_dot_l, 0.001), 0.05);
@@ -293,6 +327,20 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
             * (1.0 - roughness);
         reflected = mix(reflected, mix(0.5 * lining / PI, reflected, 0.6 * window), draw.sun.w);
     }
+    // Polished control sleeves resolve the dark floor, fascia and
+    // upper trim separately. The baked irradiance averages these into
+    // one pale lining. Restrict the directional occlusion to the turned
+    // metal finish and soften the sill reflection with the surface lobe.
+    if (draw.detail.x == -f32(RELIEF_HANDLED) && draw.params.z == POLISHED_SLEEVE_M && metallic > 0.45) {
+        let up = normalize(draw.enu_from_part[2].xyz);
+        let fore = normalize(draw.enu_from_part[1].xyz);
+        let elevation = dot(up, mirrored);
+        let spread = 0.04 + 0.76 * roughness;
+        let sill = smoothstep(-0.14 - spread, -0.14 + spread, elevation);
+        let brow = smoothstep(0.48 - spread, 0.48 + spread, elevation);
+        let wall = 1.0 - smoothstep(0.18, 0.54, dot(fore, mirrored));
+        reflected *= 0.19 + wall * (0.18 * sill + 0.75 * (sill - brow));
+    }
     // Fresnel of a rough surface's reflection of its surroundings (Fdez-Aguera's fit).
     let env_f = f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * pow(1.0 - n_dot_v, 5.0);
     // Baked occlusion shuts out sky and ground light, less in a pale recess than a dark
@@ -332,7 +380,11 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     let beam = beam_on(in.window.w) * BEAM_SCATTER * length(l.xy) / PI;
     let lining = lining_irradiance(ground_lit) / PI + beam * LINING_TINT;
     // The trace took the vertex normal; a dented or grained one turns to or from the window.
-    let turned = clamp(1.0 + dot(n - normalize(in.normal), toward), 0.4, 1.6);
+    var turn = dot(n - normalize(in.normal), toward);
+    if (draw.detail.x == -f32(RELIEF_SHEARLING)) {
+        turn = pile_cosine(dot(n, toward)) - pile_cosine(dot(normalize(in.normal), toward));
+    }
+    let turned = clamp(1.0 + turn, 0.4, 1.6);
     var out: CabinLight;
     // To the eye inside, the lamps are as bright whatever the daylight and its exposure.
     let seated = draw.params.y;
@@ -427,14 +479,18 @@ fn glass(in: VertexOut, front: bool) -> vec4<f32> {
     // One air-glass surface (n = 1.5), then the pane's two with the bounces between.
     let surface = 0.04 + 0.96 * pow(1.0 - n_dot_v, 5.0);
     let pane = 2.0 * surface / (1.0 + surface);
-    let absorbed = draw.base_color.a * GLASS_ABSORPTION;
+    // At the high-opacity end the pane acts as a sun filter. Preserve the
+    // clear canopy response and let dense tints reach full absorption.
+    let filter_density = smoothstep(0.70, 0.95, draw.base_color.a);
+    let absorbed = draw.base_color.a * mix(GLASS_ABSORPTION, 1.0, filter_density);
     var radiance = draw.base_color.rgb * absorbed * GLASS_HAZE * (sky_irradiance(n) + ground_irradiance(n, 1.0)) / PI;
     var reflected = 0.0;
     // Seen from outside the pane mirrors the sky and glints in the Sun; seen from inside,
     // through the far side of a canopy, it mirrors the dark cockpit.
     if (front) {
-        reflected = pane;
-        radiance += sky_reflection(reflect(-v, n), l, draw.params.x, 1.0) * pane;
+        // A sun filter in the cabin reflects the dark interior.
+        reflected = pane * (1.0 - filter_density * draw.params.y);
+        radiance += sky_reflection(reflect(-v, n), l, draw.params.x, 1.0) * reflected;
         let h = normalize(l + v);
         let n_dot_l = max(dot(n, l), 0.0);
         let glint = ggx(max(dot(n, h), 0.0), max(draw.params.x, 0.05)) * 0.25 / max(n_dot_v * max(n_dot_l, 0.001), 0.05);

@@ -4,6 +4,7 @@ use sim_geo::{BodyEllipsoid, Geodetic};
 
 use super::*;
 
+mod auxiliary;
 mod c172s;
 mod livery;
 mod motion;
@@ -89,12 +90,16 @@ fn embedded_c172_composes_articulation_and_usda_export_roundtrips() {
     assert!(seen(PartRole::NoseCowling) && seen(PartRole::WingStructure));
     assert!(nadir_draws.is_empty());
 
-    let usda = export_scene_usda(&kewr_scene(origin, state, art));
+    let mut opened = art;
+    opened.cockpit.glove_box_norm = 1.;
+    let usda = export_scene_usda(&kewr_scene(origin, state, opened));
     assert!(usda.is_ok(), "USDA scene export failed: {usda:?}");
     let Some(usda_text) = usda.ok() else {
         return;
     };
     assert!(usda_text.contains("sim:engineRpm"));
+    assert!(usda_text.contains("sim:gloveBoxNorm"));
+    assert!(usda_text.contains("GloveBoxLid"));
     assert!(usda_text.contains("c172.usdc"));
 
     let mut resolver = EmbeddedUsdResolver::single("c172.usdc", embedded_c172_usdc().into());
@@ -303,6 +308,7 @@ over "C172"
         {{
             custom token sim:relief = "{relief}"
             custom float sim:grainPitchM = 0.024
+            custom bool sim:omitCabinLight = true
         }}
     }}
 }}
@@ -321,6 +327,7 @@ over "C172"
         let asked = part.prim_path.ends_with("/HighWingTrim");
         assert_eq!(part.detail.relief == Relief::Leather, asked);
         assert_eq!(part.detail.grain_pitch_m == 0.024, asked);
+        assert_eq!(part.detail.omit_cabin_light, asked);
     }
     assert!(tail("lether").is_err(), "a misspelt relief must not pass");
 }
@@ -348,25 +355,32 @@ fn n642sp_uses_the_poh_wheel_base_and_fdm_contact_plane() {
     assert!(
         tail.parts()
             .iter()
-            .all(|p| !p.prim_path.contains("Fairing"))
+            .filter(|p| p.prim_path.contains("Fairing"))
+            .all(|p| p.prim_path.ends_with("/WingServices/StrutFairing"))
     );
     assert!(
         base.parts()
             .iter()
             .any(|p| p.prim_path.ends_with("/WheelFairingLeft"))
     );
-    // The generic wheel bottoms sit above the S-model BOGEY plane and
-    // differ in height. Keep them intact on the generic traffic stage.
+    // S-model BOGEY distances in metres down from the thrust line at
+    // full extension. Keep the generic traffic stage on its own datum.
+    // The angled visual shaft passes through the surveyed hub at Z 47 mm.
+    // The FDM still measures down from the structural thrust line at Z 55 mm.
     let (_, propeller) = rest_extremes(&tail, "/PropellerDisc");
-    for (wheel, original) in [
-        ("/NoseWheel/Tire", -1.235),
-        ("/WheelLeft/Tire", -1.230),
-        ("/WheelRight/Tire", -1.230),
+    let disc_z_m = 0.047 - 0.050 * 1.31_f64.to_radians().tan();
+    assert!((propeller.z - disc_z_m).abs() < 1e-5);
+    assert!((propeller.y - 2.08264).abs() < 1e-5);
+    let thrust_z_m = 0.055;
+    for (wheel, original, drop_m) in [
+        ("/NoseWheel/Tire", -1.235, 1.2685),
+        ("/WheelLeft/Tire", -1.230, 1.163),
+        ("/WheelRight/Tire", -1.230, 1.163),
     ] {
         let (generic, _) = rest_extremes(&base, wheel);
         let (n642sp, _) = rest_extremes(&tail, wheel);
         assert!((generic - original).abs() < 2e-3, "{wheel}: {generic}");
-        let contact = propeller.z - 51.1811 * 0.0254;
+        let contact = thrust_z_m - drop_m;
         assert!(
             (n642sp - contact).abs() < 1e-5,
             "{wheel}: {contact} vs {n642sp}"
@@ -455,13 +469,8 @@ fn n642sp_wears_its_swoosh_and_12_inch_registration_on_both_sides() {
                 .iter()
                 .all(|v| (0.04..0.6).contains(&(v.position[0] * side)))
         );
-        let (lo, hi) = reg
-            .vertices
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
-                (lo.min(v.position[2]), hi.max(v.position[2]))
-            });
-        assert!(((hi - lo) - 0.3048).abs() < 0.01, "{suffix}: {}", hi - lo);
+        let height = livery::cap_height(reg);
+        assert!((height - 0.3048).abs() < 0.01, "{suffix}: {height}");
         assert_eq!(reg.material, part("/LiveryRegistrationPort").material);
     }
     for stripe in ["/LiverySwooshRedPort", "/LiverySwooshNavyStarboard"] {
