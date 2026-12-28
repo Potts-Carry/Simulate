@@ -17,6 +17,7 @@ mod user_state;
 mod view;
 mod weather_cache;
 
+pub use self::{navdata::AeroPoints, planning::PlanningSnapshot};
 use crate::blend::{BlendWeights, CrownBlend};
 use crate::flight::FlightStore;
 use crate::fusion::OwnshipSensorFusion;
@@ -40,7 +41,6 @@ use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState};
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::E2eeKeyMaterial;
 use flightdeck_store::{CacheStore, DocSyncPlanner, UserStore};
-pub use planning::PlanningSnapshot;
 use world::surveillance::DeliveryPath;
 use world_core::DecimalYear;
 

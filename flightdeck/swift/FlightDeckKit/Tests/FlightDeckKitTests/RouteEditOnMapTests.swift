@@ -143,18 +143,41 @@ struct RouteEditOnMapTests {
 
     @Test("Places are framed between what covers the map, and not at all when they are in view")
     func framing() throws {
-        let places = [-75.0, -73.0].map { MapPlace(latitudeDeg: 40, longitudeDeg: $0) }
+        let places = [39.0, 41.0].map { MapPlace(latitudeDeg: $0, longitudeDeg: -74) }
         let free = try #require(FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800))
         let aboveSheet = try #require(
-            FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, coveredBottom: 400)
+            FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, cover: MapCover(bottom: 400))
         )
         let belowControls = try #require(
-            FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, coveredTop: 400)
+            FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, cover: MapCover(top: 400))
         )
         #expect(abs(free.longitudeDeg + 74) < 1e-6)
-        #expect(aboveSheet.latitudeDeg < free.latitudeDeg)
-        #expect(belowControls.latitudeDeg > free.latitudeDeg)
-        #expect(FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, now: free) == nil)
+        // The map has its middle in the free part, so it looks at the same place. Half the height takes one
+        // zoom less.
+        #expect(abs(aboveSheet.latitudeDeg - free.latitudeDeg) < 0.05)
+        #expect(abs(free.zoom - aboveSheet.zoom - 1) < 0.05)
+        #expect(belowControls == aboveSheet)
+
+        func pose(leaning pitchDeg: Double, zoomedOut zooms: Double = 0) -> MapPose {
+            MapPose(
+                latitudeDeg: free.latitudeDeg, longitudeDeg: free.longitudeDeg, zoom: free.zoom - zooms,
+                bearingDeg: 0, pitchDeg: pitchDeg
+            )
+        }
+        #expect(FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, now: pose(leaning: 0)) == nil)
         #expect(FlightPlanRustBridge.mapView(showing: [], width: 1000, height: 800) == nil)
+
+        // A keyboard comes up under the plan.
+        func keeping(_ places: [MapPlace], from now: MapPose) -> MapViewpoint? {
+            FlightPlanRustBridge.mapView(
+                keeping: places, width: 1000, height: 800, cover: MapCover(bottom: 400), before: MapCover(), now: now
+            )
+        }
+        #expect(keeping(places, from: pose(leaning: 0)) == aboveSheet)
+        // The pilot looks at another part of the world, or at much more of it than the route.
+        let elsewhere = MapPose(latitudeDeg: 10, longitudeDeg: 20, zoom: free.zoom, bearingDeg: 0, pitchDeg: 0)
+        #expect(keeping(places, from: elsewhere) == nil)
+        #expect(keeping(places, from: pose(leaning: 0, zoomedOut: 3)) == nil)
+        #expect(keeping([], from: pose(leaning: 0)) == nil)
     }
 }

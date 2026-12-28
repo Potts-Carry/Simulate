@@ -64,7 +64,7 @@ pub use kml::{KmlFlightTrack, KmlReplayStatus, KmlTrackPoint};
 pub use layers::LayerConfiguration;
 pub use plan_overrides::{apply_waypoint_overrides, extract_waypoint_overrides};
 pub use session::{
-    FlightDeckFrameSnapshot, FlightDeckSession, PlanningSnapshot, TelemetrySourceMode,
+    AeroPoints, FlightDeckFrameSnapshot, FlightDeckSession, PlanningSnapshot, TelemetrySourceMode,
     route_data::ClearanceRouteData,
 };
 pub use ssi::{

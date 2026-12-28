@@ -768,23 +768,17 @@ extension FlightDeckController {
         let maskRaw = enabledMask.rawValue
         let styleRaw = chartStyle.rawValue
         return {
-            let buf = handle.withSession { session in
-                flightdeck_session_aero_points_geojson(
-                    session,
-                    minLat,
-                    minLon,
-                    maxLat,
-                    maxLon,
-                    zoom,
-                    maskRaw,
-                    styleRaw,
-                    opaquePaperChart,
-                    nowUtcS
-                )
-            }
-            guard let buf else {
-                return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-            }
+            let buf = AeroPoints(of: handle).geoJson(
+                minLat: minLat,
+                minLon: minLon,
+                maxLat: maxLat,
+                maxLon: maxLon,
+                zoom: zoom,
+                maskRaw: maskRaw,
+                styleRaw: styleRaw,
+                opaquePaperChart: opaquePaperChart,
+                nowUtcS: nowUtcS
+            )
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 0 else {
                 return "{\"type\":\"FeatureCollection\",\"features\":[]}"

@@ -118,6 +118,8 @@ struct PadTrafficRenderSnapshot {
     let scaleProfile: MapSymbologyScaleProfile
     /// Whether 3D DEM terrain displacement is currently active on the map/SVS surface.
     var terrain3DEnabled: Bool = true
+    /// Points from the middle of the map down to the place it looks at.
+    var mapMiddleOffset: Double = 0
     /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
     var briefingBadges: [BriefingAirportBadge] = []
     /// Airport (badge key) of the item selected in the briefing panel, ringed in the SVS.
@@ -373,7 +375,8 @@ final class PadTrafficOverlayUIView: UIView {
             bearingDeg: effOrbit.bearingDeg,
             centerElevationM: effOrbit.centerElevationMeters,
             bodyRadiusM: snapshot.bodyRadiusM,
-            globePose: effOrbit.globePose
+            globePose: effOrbit.globePose,
+            middleOffset: snapshot.mapMiddleOffset
         )
         let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
@@ -526,7 +529,8 @@ final class PadTrafficOverlayUIView: UIView {
             bearingDeg: effOrbit.bearingDeg,
             centerElevationM: effOrbit.centerElevationMeters,
             bodyRadiusM: snapshot.bodyRadiusM,
-            globePose: effOrbit.globePose
+            globePose: effOrbit.globePose,
+            middleOffset: snapshot.mapMiddleOffset
         )
         let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
@@ -1665,6 +1669,7 @@ struct GlobeOrbitProjector {
     let globeTarget: SIMD3<Double>
     let horizonNormal: SIMD3<Double>
     let horizonOffset: Double
+    let middleOffset: Double
 
     private static let fovyRad: Double = 0.6435011087932844 // 2 * atan(1/3)
     private static let focalScale: Double = 3.0 // 1 / tan(fovyRad / 2)
@@ -1679,8 +1684,10 @@ struct GlobeOrbitProjector {
         bearingDeg: Double,
         centerElevationM: Double,
         bodyRadiusM: Double,
-        globePose: GlobeCameraPose? = nil
+        globePose: GlobeCameraPose? = nil,
+        middleOffset: Double = 0
     ) {
+        self.middleOffset = middleOffset
         self.width = max(Double(viewport.width), 1.0)
         self.height = max(Double(viewport.height), 1.0)
         self.bodyRadiusM = max(bodyRadiusM, 1_000.0)
@@ -1766,7 +1773,7 @@ struct GlobeOrbitProjector {
         let ndcX = (v.x * (Self.focalScale / aspect)) / negZ
         let ndcY = (v.y * Self.focalScale) / negZ
         let sx = CGFloat((ndcX * 0.5 + 0.5) * width)
-        let sy = CGFloat((-ndcY * 0.5 + 0.5) * height)
+        let sy = CGFloat((-ndcY * 0.5 + 0.5) * height + middleOffset)
         guard sx >= margin, sx <= CGFloat(width) - margin,
               sy >= margin, sy <= CGFloat(height) - margin else {
             return nil

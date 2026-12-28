@@ -5,9 +5,56 @@ use super::FlightDeckSession;
 use flightdeck_map::cifp::CifpDatabase;
 use flightdeck_map::navdata::symbology::AeroChartStyle;
 use flightdeck_map::navdata::{
-    AeroViewportQuery, MapStylePresetId, NavdataCycleWindow, ResolvedMapStyleConfig,
+    AeroViewportQuery, MapStyleOverrides, MapStylePresetId, NavdataCycleWindow, NavdataStore,
+    ResolvedMapStyleConfig,
 };
 use flightdeck_map::route_reading::{RouteReadRequest, RouteReading, RouteSources};
+use flightdeck_ownship::planet::PlanetaryReference;
+
+/// The navdata and the map style of a session, as they are at one time.
+///
+/// It costs next to nothing to take. To draw a busy region from it takes longer than several frames of
+/// the screen, so the session does not do that itself.
+#[derive(Clone, Debug)]
+pub struct AeroPoints {
+    navdata: NavdataStore,
+    planet: PlanetaryReference,
+    style_preset: Option<MapStylePresetId>,
+    style_overrides: MapStyleOverrides,
+}
+
+impl AeroPoints {
+    /// Generates a zoom-decluttered MapLibre GeoJSON `FeatureCollection` of airports, navaids,
+    /// fixes, or planetary sites (`empty` if Earth navdata is unloaded or expired).
+    #[must_use]
+    pub fn geojson(
+        &self,
+        bbox: (f64, f64, f64, f64),
+        zoom: f64,
+        category_mask: u32,
+        chart_style_code: u8,
+        opaque_paper_chart: bool,
+        now_utc_s: f64,
+    ) -> String {
+        let chart_style = AeroChartStyle::from_code(chart_style_code);
+        let preset = self
+            .style_preset
+            .unwrap_or_else(|| MapStylePresetId::from_chart_style(chart_style));
+        let resolved = ResolvedMapStyleConfig::resolve(preset, &self.style_overrides);
+        self.navdata.viewport_geojson(
+            &self.planet,
+            AeroViewportQuery {
+                bbox,
+                zoom,
+                category_mask,
+                chart_style,
+                opaque_paper_chart,
+                now_utc_s,
+                navdata_filter: Some(resolved.navdata),
+            },
+        )
+    }
+}
 
 impl FlightDeckSession {
     /// Installs and parses a `SIMWPT01`/`SIMWPT02` binary buffer under strict UTC AIRAC cycle bounds.
@@ -36,34 +83,16 @@ impl FlightDeckSession {
         self.navdata.is_valid_at(now_utc_s)
     }
 
-    /// Generates a zoom-decluttered MapLibre GeoJSON `FeatureCollection` of airports, navaids,
-    /// fixes, or planetary sites (`empty` if Earth navdata is unloaded or expired).
+    /// What the airports, navaids and fixes of the map are drawn from, to draw them while the
+    /// session goes on.
     #[must_use]
-    pub fn aero_points_geojson(
-        &self,
-        bbox: (f64, f64, f64, f64),
-        zoom: f64,
-        category_mask: u32,
-        chart_style_code: u8,
-        opaque_paper_chart: bool,
-        now_utc_s: f64,
-    ) -> String {
-        let chart_style = AeroChartStyle::from_code(chart_style_code);
-        let preset = MapStylePresetId::from_name(&self.layers.style_preset)
-            .unwrap_or_else(|| MapStylePresetId::from_chart_style(chart_style));
-        let resolved = ResolvedMapStyleConfig::resolve(preset, &self.layers.style_overrides);
-        self.navdata.viewport_geojson(
-            &self.planet,
-            AeroViewportQuery {
-                bbox,
-                zoom,
-                category_mask,
-                chart_style,
-                opaque_paper_chart,
-                now_utc_s,
-                navdata_filter: Some(resolved.navdata),
-            },
-        )
+    pub fn aero_points(&self) -> AeroPoints {
+        AeroPoints {
+            navdata: self.navdata.clone(),
+            planet: self.planet,
+            style_preset: MapStylePresetId::from_name(&self.layers.style_preset),
+            style_overrides: self.layers.style_overrides.clone(),
+        }
     }
 
     /// Reads route text into points, along the airways and procedures of `procedures`.

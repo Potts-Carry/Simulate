@@ -853,6 +853,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private let geoJsonPipeline = AsyncGeoJsonPipeline()
         private var liveOrbit: OrbitCameraState?
         private let cameraMotion = PadMapCameraMotion()
+        private let backdrop = PadMapBackdrop()
         /// The finger on the map has stopped it, and with that has done its work.
         private var hasTouchCaughtMap = false
         private var lastOrbitBindingSyncMediaTime: CFTimeInterval = -100.0
@@ -1045,6 +1046,11 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var mapPixelHeight: UInt32 = 0
         private var mapPixelRatio: Double = 0.0
         private var lastRenderedPixelRatio: Double = 0.0
+        private var lastRenderedCover = MapCover()
+        /// The view from the aircraft looks ahead, whatever lies over it.
+        private var shownCover: MapCover {
+            parent.primaryMode == .map ? cameraMotion.cover : MapCover()
+        }
         private var lastResizeMediaTime: CFTimeInterval = -100.0
         private var lastSyncDrawMediaTime: CFTimeInterval = -100.0
         private var isPerformingSyncDraw: Bool = false
@@ -1086,6 +1092,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastHostPinnedLegPreview: PadRubberBandPreview?
         private var lastOverlayTelemetryKey: QuantizedOverlayTelemetryKey?
         private var lastOverlayOrbit: OrbitCameraState?
+        private var lastOverlayCover = MapCover()
         private var lastOverlayPrimaryMode: PadPrimaryViewMode?
         private var lastOverlayLayers: PadLayerConfiguration?
         private var lastOverlayRouteRev: UInt64 = .max
@@ -1240,7 +1247,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             var orb = liveOrbit ?? parent.orbit
             body(&orb)
             liveOrbit = orb
-            parent.camera.show(orb, movingTo: cameraMotion.goal)
+            parent.camera.show(orb, movingTo: cameraMotion.goal, following: parent.followMode)
         }
 
         /// Takes up what the pilot or a card asks of the camera, and moves it by one frame.
@@ -1251,6 +1258,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
             let isMapShown = lastRenderedMapPtr == mapPtr && lastRenderedPrimaryMode == .map
                 && lastRenderedBody == parent.controller.celestialBody
+            if cameraMotion.makeRoom(for: parent.camera.cover, isMapShown: isMapShown, now: nowMedia) {
+                noteInteractiveActivity()
+            }
             let shown = isMapShown ? PadMapCameraMotion.pose(showing: activeOrbit, on: mapPtr) : nil
             var follow = parent.followMode
             if let move = parent.camera.takeRequestedMove(), !isUserGestureActive {
@@ -1286,6 +1296,21 @@ struct MaplibreMetalView: UIViewRepresentable {
                 orb.globePose = nil
             }
             syncLiveOrbitToBinding(force: true, nowMedia: CACurrentMediaTime())
+        }
+
+        /// Lets the glass of the buttons suit the map under them.
+        private func readBackdrop(of map: MTLTexture, in view: UIView, with commands: MTLCommandBuffer) {
+            let camera = parent.camera
+            guard parent.primaryMode == .map, !camera.buttonsFrame.isNull, view.bounds.width > 0 else { return }
+            let buttons = view.convert(camera.buttonsFrame, from: nil)
+            let pixelsPerPoint = CGFloat(map.width) / view.bounds.width
+            // The capsule is always there, at the top of the buttons.
+            let middle = CGPoint(
+                x: buttons.midX * pixelsPerPoint, y: (buttons.minY + PadMetrics.mapButtonSize) * pixelsPerPoint
+            )
+            backdrop.read(map, around: middle, isMapMoving: isCameraMoving, with: commands) { brightness in
+                camera.noteBrightnessUnderButtons(brightness)
+            }
         }
 
         private func followedAircraft(_ ownship: OwnshipSnapshot?) -> PadFollowedAircraft? {
@@ -2157,7 +2182,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 bearingDeg: parent.northLocked ? 0.0 : effOrbit.bearingDeg,
                 centerElevationM: max(effOrbit.centerElevationMeters, 0.0),
                 bodyRadiusM: bodyRadiusM,
-                globePose: effOrbit.globePose
+                globePose: effOrbit.globePose,
+                middleOffset: cameraMotion.cover.middleOffset
             )
             let groundRefM = max(effOrbit.centerElevationMeters, 0.0)
             let hitRect = view.bounds.insetBy(dx: -40.0, dy: -40.0)
@@ -2451,7 +2477,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             case .ended, .cancelled:
                 if parent.primaryMode == .map,
                    activeOrbit.pitchDeg > 0.2,
-                   activeOrbit.pitchDeg < 6.0 {
+                   activeOrbit.pitchDeg < MapButtons.leastLeanDeg {
                     parent.camera.move(to: PadMapCameraMove(pitchDeg: 0))
                 }
             default:
@@ -2823,7 +2849,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     orb.globePose = nil
                 }
                 orb.pitchDeg = clampedPitch
-                parent.camera.show(orb, movingTo: cameraMotion.goal)
+                parent.camera.show(orb, movingTo: cameraMotion.goal, following: parent.followMode)
                 orbitToRender = orb
                 clampedPitchRendered = clampedPitch
             case .svs:
@@ -2846,6 +2872,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 || lastRenderedBody != parent.controller.celestialBody
                 || lastRenderedLayers != configuredLayers
                 || !Self.sameCameraPose(lastRenderedOrbit, orbitToRender)
+                || lastRenderedCover != shownCover
                 || abs(lastRenderedDrawableSize.width - view.drawableSize.width) > 0.5
                 || abs(lastRenderedDrawableSize.height - view.drawableSize.height) > 0.5
                 || abs(lastRenderedPixelRatio - mapPixelRatio) > 0.005
@@ -2911,6 +2938,9 @@ struct MaplibreMetalView: UIViewRepresentable {
 
             var rawTexPtr: UnsafeRawPointer?
             if mapNeedsRender {
+                if lastRenderedCover != shownCover || lastRenderedMapPtr != mapPtr {
+                    _ = maplibre_visionos_set_padding(mapPtr, shownCover.top, 0, shownCover.bottom, 0)
+                }
                 #if FLIGHTDECK_PERF_TRACE
                 let tRenderStart = CACurrentMediaTime()
                 #endif
@@ -3008,6 +3038,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     )
                 }
                 blit.endEncoding()
+                readBackdrop(of: srcTex, in: view, with: cmdBuf)
                 let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow
                 if let metalLayer = view.layer as? CAMetalLayer,
                    metalLayer.presentsWithTransaction != useSyncTransaction {
@@ -3049,6 +3080,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastRenderedMapPtr = mapPtr
                 lastRenderedDrawableSize = view.drawableSize
                 lastRenderedPixelRatio = mapPixelRatio
+                lastRenderedCover = shownCover
             }
 
             if let overlayView = trafficOverlayView, let activeFrame {
@@ -3071,6 +3103,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let overlayChanged = parent.primaryMode == .svs
                     || lastOverlayPrimaryMode != parent.primaryMode
                     || !Self.sameCameraPose(lastOverlayOrbit, orbitToRender)
+                    || lastOverlayCover != cameraMotion.cover
                     || lastOverlayLayers != parent.layers
                     || lastOverlayTelemetryKey != telemetryKey
                     || lastOverlayRouteRev != routeRev
@@ -3223,6 +3256,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 crossingPreview: parent.controller.crossingPreview,
                                 scaleProfile: currentSymbologyProfile,
                                 terrain3DEnabled: terrain3DOn,
+                                mapMiddleOffset: cameraMotion.cover.middleOffset,
                                 briefingBadges: svsBriefingBadges,
                                 briefingSelectedAirport: svsBriefingBadges.isEmpty ? nil : cachedSvsSelectedAirport
                             )
@@ -3246,6 +3280,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     }
                     lastOverlayTelemetryKey = telemetryKey
                     lastOverlayOrbit = orbitToRender
+                    lastOverlayCover = cameraMotion.cover
                     lastOverlayPrimaryMode = parent.primaryMode
                     lastOverlayLayers = parent.layers
                     lastOverlayRouteRev = routeRev

@@ -192,32 +192,24 @@ extension View {
         }
     }
 
-    /// The glass circle of a map control as in Apple Maps, without tint, stroke or shadow. It appears
-    /// where it stands, and does not grow out of its neighbour.
-    @ViewBuilder
-    func padAppleMapGlassCircle(colorScheme: ColorScheme) -> some View {
-        if #available(iOS 26.0, *) {
-            self
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectTransition(.materialize)
-                .environment(\.colorScheme, colorScheme)
-        } else {
-            self
-                .background(.regularMaterial, in: Circle())
-                .environment(\.colorScheme, colorScheme)
-        }
+    /// A map button keeps its size, and larger text does not fit in it.
+    func padMapButtonSize() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: PadMetrics.mapButtonSize, height: PadMetrics.mapButtonSize)
+            .contentShape(Rectangle())
     }
 
     /// The plan sheet at its short height leaves the map above it usable.
-    func padPlanSheetPresentation(height: Binding<PresentationDetent>) -> some View {
-        presentationDetents([.padPlanShort, .large], selection: height).padMapSheetChrome()
+    func padPlanSheetPresentation(height: Binding<PresentationDetent>, keyboardHeight: Binding<CGFloat>) -> some View {
+        modifier(PadPlanSheetHeight(height: height, keyboardHeight: keyboardHeight))
     }
 
     func padInteractiveFplSheetPresentation() -> some View {
         presentationDetents([.padPlanShort, .large]).padMapSheetChrome()
     }
 
-    private func padMapSheetChrome() -> some View {
+    /// The map stays usable, and is not dimmed, above a sheet of the short height.
+    func padMapSheetChrome() -> some View {
         self
             .presentationBackgroundInteraction(.enabled(upThrough: .padPlanShort))
             .presentationBackground(PadTheme.background.opacity(0.95))

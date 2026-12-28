@@ -9,6 +9,7 @@ pub mod coords;
 pub mod cross_bearing;
 pub mod flight_plan;
 pub mod georef;
+pub mod map_buttons;
 pub mod map_framing;
 pub mod navdata;
 pub mod pack_edition;
@@ -35,7 +36,8 @@ pub use cross_bearing::{
     BearingReference, CrossBearingError, CrossBearingLeg, CrossBearingRequest,
     LEG_LENGTH_PRESETS_NM, cross_bearing_leg,
 };
-pub use map_framing::{LegFraming, MapView, PlacesFraming, frame_leg, frame_places};
+pub use map_buttons::{LEAST_LEAN_DEG, LeanButton, MapAttitude, MapButtons, map_buttons};
+pub use map_framing::{LegFraming, MapPose, MapView, PlacesFraming, frame_leg, frame_places};
 pub use navdata::{
     DisplayMetrics, MapSymbologyScale, NavdataCycleWindow, NavdataStore, RenderedAeroSprite,
     compute_map_symbology_scale, render_aero_sprite_rgba,

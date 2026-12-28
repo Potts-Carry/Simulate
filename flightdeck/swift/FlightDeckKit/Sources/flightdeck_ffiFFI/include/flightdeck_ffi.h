@@ -11,6 +11,7 @@ extern "C" {
 
 typedef struct FlightDeckSession FlightDeckSession;
 typedef struct FlightDeckPlanningSnapshot FlightDeckPlanningSnapshot;
+typedef struct FlightDeckAeroPoints FlightDeckAeroPoints;
 
 typedef struct FlightDeckByteBuffer {
     uint8_t *ptr;
@@ -286,8 +287,10 @@ void flightdeck_session_set_navdata_clock(
     bool has_override,
     double utc_s
 );
-FlightDeckByteBuffer flightdeck_session_aero_points_geojson(
-    const FlightDeckSession *session,
+FlightDeckAeroPoints *flightdeck_aero_points(const FlightDeckSession *session);
+void flightdeck_aero_points_free(FlightDeckAeroPoints *points);
+FlightDeckByteBuffer flightdeck_aero_points_geojson(
+    const FlightDeckAeroPoints *points,
     double min_lat_deg,
     double min_lon_deg,
     double max_lat_deg,
@@ -893,6 +896,20 @@ FlightDeckByteBuffer flightdeck_frame_leg_json(const char *framing_json);
 /// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows all places of a `PlacesFraming`, or
 /// JSON `null` when the map can stay where it is or has nothing to show.
 FlightDeckByteBuffer flightdeck_frame_places_json(const char *framing_json);
+
+/// The map shows a button that lays it flat, one that leans it over, and a compass.
+#define FLIGHTDECK_MAP_BUTTON_LAY_FLAT 1u
+#define FLIGHTDECK_MAP_BUTTON_LEAN 2u
+#define FLIGHTDECK_MAP_BUTTON_COMPASS 4u
+
+/// The buttons that a map shows below the ones that are always there, as a sum of
+/// `FLIGHTDECK_MAP_BUTTON_*`. `pitch_deg` is the lean that the map has or is on its way to,
+/// `bearing_deg` the true bearing that points up on the screen now.
+uint32_t flightdeck_map_buttons(double pitch_deg, double bearing_deg, double zoom, bool turns_with_aircraft);
+
+/// Degrees that a map leans before it counts as leaning. One that leans less is laid flat when the
+/// fingers leave it.
+double flightdeck_map_least_lean_deg(void);
 
 /// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.
 FlightDeckByteBuffer flightdeck_route_edit_focus_json(const char *edit_json);

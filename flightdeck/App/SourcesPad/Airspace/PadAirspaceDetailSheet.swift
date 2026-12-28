@@ -4,30 +4,40 @@ import SwiftUI
 /// One airspace: whether it matters now, between which altitudes, and whom to call.
 struct PadAirspaceDetailSheet: View {
     let airspace: InspectedAirspace
+    var embeddedInParentStack = false
     let onFocusOnMap: (InspectedAirspace) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: PadStyle.Space.section) {
-                    summary
-                    if !airspace.isFlightRestriction { frequencies }
-                    if !airspace.remarkLines.isEmpty { PadAirspaceRemarks(airspace: airspace) }
-                    if let table = airspace.cruiseTable, !table.bands.isEmpty { PadAirspaceCruiseLevels(table: table) }
+        Group {
+            if embeddedInParentStack {
+                content
+            } else {
+                NavigationStack {
+                    content.toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    }
                 }
-                .padding(PadStyle.Space.large)
-            }
-            .background(PadTheme.background)
-            .navigationTitle(airspace.ident.isEmpty ? "Airspace" : airspace.ident)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
         .tint(PadTheme.accent)
         .preferredColorScheme(.dark)
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: PadStyle.Space.section) {
+                summary
+                if !airspace.isFlightRestriction { frequencies }
+                if !airspace.remarkLines.isEmpty { PadAirspaceRemarks(airspace: airspace) }
+                if let table = airspace.cruiseTable, !table.bands.isEmpty { PadAirspaceCruiseLevels(table: table) }
+            }
+            .padding(PadStyle.Space.large)
+        }
+        .background(PadTheme.background)
+        .navigationTitle(airspace.ident.isEmpty ? "Airspace" : airspace.ident)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var summary: some View {

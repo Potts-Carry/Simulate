@@ -38,12 +38,20 @@ struct PadCockpitView: View {
     @State private var routeLegDragHud: RouteLegDragHudState?
     @State private var isMapSearchExpanded: Bool = false
     @State private var inspectedAirspace: InspectedAirspace?
+    /// What is looked at in the plan sheet.
+    @State private var planInspection: PadPlanInspection?
+    /// Whether the plan opens to be edited, with the cursor in its route.
+    @State private var isPlanOpenedToEdit = true
     @State private var selectedHoldAirspaceId: String?
     @State private var highlightedAirspace: InspectedAirspace?
     @State private var keepAirspaceHighlightOnDismiss: Bool = false
     /// Non-reactive live canvas size box so resize never invalidates `PadCockpitView.body` per pixel.
     @State private var viewportSizeBox = PadViewportSizeBox()
     @State private var planSheetHeight: PresentationDetent = .padPlanShort
+    /// What the map was last moved to show, or shows already.
+    @State private var shownPlaces: [MapPlace] = []
+    /// Height of the keyboard under the plan sheet.
+    @State private var planKeyboardHeight: CGFloat = 0
     /// Quantized responsive layout context injected into HUD chrome and floating panels.
     @State private var layoutContext = PadLayoutContext()
     @State private var dockHeight = PadMetrics.buttonSize
@@ -200,7 +208,7 @@ struct PadCockpitView: View {
     var body: some View {
         withModalSheets(cockpitWithEvents)
             .environment(\.padLayoutContext, layoutContext)
-            .environment(\.padDockHeight, dockHeight)
+            .environment(\.padCoveredBottom, coveredBottom)
             .environment(pointTools)
             .onChange(of: pointTools.crossing) { _, crossing in
                 if crossing == nil { controller.endCrossingPreview() } else { clearMapForCrossing() }
@@ -269,6 +277,7 @@ struct PadCockpitView: View {
                             if inspectedWaypoint != nil {
                                 inspectedWaypoint = nil
                             }
+                            planInspection = nil
                             selectedHoldAirspaceId = nil
                             keepAirspaceHighlightOnDismiss = false
                             if highlightedAirspace != nil {
@@ -380,8 +389,8 @@ struct PadCockpitView: View {
                             withAnimation(.easeOut(duration: 0.14)) {
                                 isLayersPanelExpanded = false
                                 layersSubmenu = nil
-                                inspectedWaypoint = pt
                             }
+                            inspect(.point(pt))
                         },
                         onTapHotspot: { icao, label, csText in
                             inspectedAirspace = nil
@@ -430,9 +439,7 @@ struct PadCockpitView: View {
                                     }
                                 }
                             },
-                            onInspectDetails: { pt in
-                                inspectedWaypoint = pt
-                            },
+                            onInspectDetails: { inspect(.point($0)) },
                             selectedAirspaceId: selectedHoldAirspaceId,
                             onSelectAirspace: { air in
                                 selectedHoldAirspaceId = air?.id
@@ -444,7 +451,7 @@ struct PadCockpitView: View {
                                 keepAirspaceHighlightOnDismiss = false
                                 highlightedAirspace = air
                                 mapHoldSelection = nil
-                                inspectedAirspace = air
+                                inspect(.airspace(air))
                             },
                             onFocus3D: { lat, lon in
                                 mapCamera.move(to: PadMapCameraMove(
@@ -466,9 +473,7 @@ struct PadCockpitView: View {
                                     pinnedLegDropPreview = nil
                                 }
                             },
-                            onInspectDetails: { pt in
-                                inspectedWaypoint = pt
-                            },
+                            onInspectDetails: { inspect(.point($0)) },
                             onBanner: { note in
                                 showQuickBanner(note)
                             }
@@ -491,9 +496,9 @@ struct PadCockpitView: View {
             }
             .ignoresSafeArea()
 
-            // Right-side floating map circles (`Location`, `2D/3D`, `Compass`) or SVS perspective stack.
+            // The map buttons or the SVS perspective stack at the trailing edge.
             // In `.compact`, these stack cleanly below Row 2 inside the unified top chrome so banners
-            // never overlap the top-right Location button.
+            // never overlap them.
             if !layoutContext.isCompact {
                 trailingMapOrSvsControls
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -645,17 +650,17 @@ struct PadCockpitView: View {
                         layersSubmenu = nil
                     }
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 8)
-                .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
-                .padding(.trailing, layoutContext.trailingChromePadding)
-                .transition(.scale(scale: 0.92, anchor: .topLeading).combined(with: .opacity))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
+                .padding(.leading, layoutContext.leadingChromePadding)
+                .padding(.trailing, layoutContext.trailingChromePadding + PadMetrics.mapButtonSize + 8)
+                .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
             }
 
-            // Unified Top Chrome: Row 1 (`Layers` + `Search` + optional chip + `Map | SVS`)
+            // Unified Top Chrome: Row 1 (`Search` + optional chip + `Map | SVS`)
             // and Row 2 (Briefing bar, pack invalidation, toasts, hotspot callout) cleanly stacked below Row 1.
             // In `.compact`, the trailing map/SVS controls flow directly beneath Row 2 so wide banners
-            // never overlap the top-right Location circle.
+            // never overlap them.
             ZStack(alignment: .top) {
                 VStack(spacing: 8) {
                     if hasTopSecondaryChrome {
@@ -817,20 +822,12 @@ struct PadCockpitView: View {
 
     @ViewBuilder
     private var topPrimaryRow: some View {
-        let hideLayersForCompactSearch = layoutContext.isCompact && isMapSearchExpanded
+        let fillsRowWithSearch = layoutContext.isCompact && isMapSearchExpanded
         let hideModeSwitcherForSearch = isMapSearchExpanded
             && (layoutContext.isCompact || layoutContext.availableWidth < 720)
         let showChipsInPrimaryRow = layoutContext.tier == .regular && !isMapSearchExpanded
 
         HStack(alignment: .top, spacing: 8) {
-            if !hideLayersForCompactSearch {
-                PadLayersButton(
-                    controller: controller,
-                    layers: layers,
-                    isExpanded: $isLayersPanelExpanded
-                )
-            }
-
             if primaryMode == .map {
                 PadMapSearchBar(
                     controller: controller,
@@ -867,7 +864,7 @@ struct PadCockpitView: View {
                 }
             }
 
-            if !hideLayersForCompactSearch {
+            if !fillsRowWithSearch {
                 Spacer(minLength: 4)
             }
 
@@ -892,12 +889,10 @@ struct PadCockpitView: View {
             svsLookOffset: $svsLookOffset,
             followMode: $followMode,
             preferredFollowOrientation: $preferredFollowOrientation,
-            northLocked: $northLocked,
-            orbit: $orbit,
             camera: mapCamera,
             showHudOverlay: $showHudOverlay,
             layers: layers,
-            includePrimaryModeSwitcher: false
+            isLayersPanelExpanded: $isLayersPanelExpanded
         )
     }
 
@@ -979,6 +974,7 @@ struct PadCockpitView: View {
                 PadRouteEditPrompt(notice: notice) { places in
                     routeEditNotice = followMode == .free
                         ? nil : .away(followMode, zoom: mapCamera.zoom, pitchDeg: mapCamera.pitchDeg)
+                    shownPlaces = places
                     if let move = move(toShow: places) { mapCamera.move(to: move) }
                 } onReturn: { mode, zoom, pitchDeg in
                     routeEditNotice = nil
@@ -1158,12 +1154,12 @@ struct PadCockpitView: View {
             flyToBriefingTourStop(stop)
         }
         .task(id: controller.routeEditRevision) {
-            // Typing a route or tapping through procedures is one edit, not one for every step.
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            // What comes in one go is one edit, and the new point is on the sheet before the map moves.
+            do { try await Task.sleep(for: Self.moveDelay) } catch { return }
             showOnMap(controller.takeRouteEditPlaces())
         }
         .task(id: controller.procedurePreview) {
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            do { try await Task.sleep(for: Self.moveDelay) } catch { return }
             showOnMap(controller.procedurePreviewPlaces)
         }
         .task(id: routeEditNotice) {
@@ -1300,7 +1296,25 @@ struct PadCockpitView: View {
         }
         .sheet(isPresented: $isFplSheetPresented, onDismiss: {
             fplInitialTab = .route
+            isPlanOpenedToEdit = true
         }, content: fplSheetContent)
+        .onChange(of: isFplSheetPresented ? mapCover : MapCover()) { before, cover in
+            mapCamera.setCover(cover)
+            keepInSight(before: before)
+        }
+        .onChange(of: isFplSheetPresented) { _, isPresented in
+            if isPresented {
+                inspectedWaypoint = nil
+                inspectedAirspace = nil
+            } else {
+                planInspection = nil
+            }
+        }
+        .onChange(of: planInspection) { before, now in
+            guard case .airspace = before else { return }
+            if case .airspace = now { return }
+            handleInspectedAirspaceDismiss()
+        }
         .onChange(of: mapHoldSelection?.id) { oldId, newId in
             guard oldId != newId else { return }
             if newId == nil {
@@ -1340,21 +1354,8 @@ struct PadCockpitView: View {
                 .pageSheetSizingIfAvailable()
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $isDownloadsSheetPresented) {
-            PadDataDownloadsSheet(
-                controller: controller,
-                mapCenterLatitude: orbit.latitude,
-                mapCenterLongitude: orbit.longitude
-            )
-            .presentationDetents([.large])
-            .pageSheetSizingIfAvailable()
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $isAccountSheetPresented) {
-            PadBriefingCredentialSheet(controller: controller)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
+        .sheet(isPresented: sheet($isDownloadsSheetPresented, overPlan: false), content: downloadsSheet)
+        .sheet(isPresented: sheet($isAccountSheetPresented, overPlan: false), content: accountSheet)
         .background(
             Color.clear
                 .sheet(item: $signInOffer, onDismiss: rememberSignInAnswer, content: signInSheet)
@@ -1416,8 +1417,8 @@ struct PadCockpitView: View {
             primaryMode: $primaryMode,
             camera: mapCamera,
             height: $planSheetHeight,
+            inspection: $planInspection,
             initialDraftQuery: fplInitialQuery,
-            initialTab: fplInitialTab,
             onBriefingLoaded: { bundle in
                 showBriefingOnMap(bundle)
             },
@@ -1434,14 +1435,33 @@ struct PadCockpitView: View {
                 focusOrbitOnProfileFix(fix, fixes: fixes)
             },
             onShowAirspace: showAirspaceOnMap,
-            onShowRoute: showRouteOnMap
+            onShowRoute: showRouteOnMap,
+            tab: fplInitialTab,
+            startsTyping: isPlanOpenedToEdit
         )
-        .padPlanSheetPresentation(height: $planSheetHeight)
+        .sheet(isPresented: sheet($isDownloadsSheetPresented, overPlan: true), content: downloadsSheet)
+        .sheet(isPresented: sheet($isAccountSheetPresented, overPlan: true), content: accountSheet)
+        .padPlanSheetPresentation(height: $planSheetHeight, keyboardHeight: $planKeyboardHeight)
         .onAppear {
             planSheetHeight = .padPlanShort
             if orbit.zoom < Self.routeOverviewZoom { showRouteOnMap() }
         }
         .pageSheetSizingIfAvailable()
+    }
+
+    private func downloadsSheet() -> some View {
+        PadDataDownloadsSheet(
+            controller: controller, mapCenterLatitude: orbit.latitude, mapCenterLongitude: orbit.longitude
+        )
+        .presentationDetents([.large])
+        .pageSheetSizingIfAvailable()
+        .presentationDragIndicator(.visible)
+    }
+
+    private func accountSheet() -> some View {
+        PadBriefingCredentialSheet(controller: controller)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
     }
 
     private func refreshGraphicTfrSelection() {
@@ -1458,6 +1478,9 @@ struct PadCockpitView: View {
         highlightedAirspace = fresh
         if selectedHoldAirspaceId != nil { selectedHoldAirspaceId = fresh?.id }
         if inspectedAirspace?.classCode == "TFR" { inspectedAirspace = fresh }
+        if case let .airspace(shown) = planInspection, shown.classCode == "TFR" {
+            planInspection = fresh.map(PadPlanInspection.airspace)
+        }
         if fresh == nil { keepAirspaceHighlightOnDismiss = false }
     }
 
@@ -1510,7 +1533,7 @@ struct PadCockpitView: View {
                 )
             }
         } else {
-            inspectedWaypoint = pt
+            inspect(.point(pt))
         }
     }
 
@@ -1518,7 +1541,31 @@ struct PadCockpitView: View {
         keepAirspaceHighlightOnDismiss = false
         highlightedAirspace = air
         mapCamera.move(to: PadMapCameraMove(latitudeDeg: air.centerLat, longitudeDeg: air.centerLon, zoom: 9.8))
-        inspectedAirspace = air
+        inspect(.airspace(air))
+    }
+
+    /// Opens the details of what is tapped or found. While the plan is open they open in its sheet: iPadOS
+    /// would hold a second sheet back until the plan is closed, and then it would jump up unasked.
+    private func inspect(_ subject: PadPlanInspection) {
+        if isFplSheetPresented {
+            planInspection = subject
+            planSheetHeight = .padPlanShort
+            return
+        }
+        switch subject {
+        case let .point(point): inspectedWaypoint = point
+        case let .airspace(airspace): inspectedAirspace = airspace
+        }
+    }
+
+    /// For a sheet that can be asked for from the map while the plan is open. It then goes over the plan,
+    /// which is still there afterwards.
+    private func sheet(_ isAsked: Binding<Bool>, overPlan: Bool) -> Binding<Bool> {
+        Binding {
+            isAsked.wrappedValue && isFplSheetPresented == overPlan
+        } set: { isPresented in
+            if isFplSheetPresented == overPlan { isAsked.wrappedValue = isPresented }
+        }
     }
 
     private func activeBriefingHazardsNear(latitudeDeg: Double, longitudeDeg: Double) -> [BriefingAttentionItem] {
@@ -1673,8 +1720,9 @@ struct PadCockpitView: View {
     /// Begins with the plan that was open last in view. The map has not been drawn yet, so nothing moves.
     private func startOnRoute() {
         _ = controller.takeRouteEditPlaces()
-        guard controller.primaryBody == .earth,
-              let view = view(showing: controller.flightPlanWaypoints.map(MapPlace.init)) else { return }
+        let places = controller.flightPlanWaypoints.map(MapPlace.init)
+        guard controller.primaryBody == .earth, let view = view(showing: places) else { return }
+        shownPlaces = places
         followMode = .free
         orbit = OrbitCameraState(
             latitude: view.latitudeDeg, longitude: view.longitudeDeg, zoom: view.zoom, pitchDeg: 0, bearingDeg: 0
@@ -1684,18 +1732,33 @@ struct PadCockpitView: View {
     /// Shows the whole route that is being edited above the plan sheet, north up.
     private func showRouteOnMap() {
         let places = controller.waypoints(for: controller.activeFplEditingSlot).map(MapPlace.init)
-        guard places.count > 1, var move = move(toShow: places) else { return }
-        move.bearingDeg = 0
-        move.pitchDeg = 0
+        guard places.count > 1, let move = move(toShow: places) else { return }
         planSheetHeight = .padPlanShort
         primaryMode = .map
+        shownPlaces = places
         mapCamera.move(to: move)
     }
+
+    /// The map shows what it showed when the plan or its keyboard comes to lie over it.
+    private func keepInSight(before: MapCover) {
+        guard isFplSheetPresented, mapCover.bottom > before.bottom, primaryMode == .map, followMode == .free,
+              controller.primaryBody == .earth, !isOwnshipAirborne else { return }
+        let size = viewportSizeBox.size
+        guard let view = FlightPlanRustBridge.mapView(
+            keeping: shownPlaces, width: size.width, height: size.height, cover: mapCover, before: before,
+            now: mapCamera.destination(from: orbit)
+        ) else { return }
+        mapCamera.move(to: Self.move(to: view))
+    }
+
+    /// Short enough that the map answers an edit at once.
+    private static let moveDelay = Duration.milliseconds(100)
 
     /// Shows what an edit is about when the map does not show it already. In flight that is a tap away.
     private func showOnMap(_ places: [MapPlace]) {
         guard primaryMode == .map, controller.primaryBody == .earth, !places.isEmpty else { return }
         guard var move = move(toShow: places, unlessInView: true) else {
+            shownPlaces = places
             if case .elsewhere = routeEditNotice { routeEditNotice = nil }
             return
         }
@@ -1703,32 +1766,47 @@ struct PadCockpitView: View {
             routeEditNotice = .elsewhere(places)
             return
         }
+        shownPlaces = places
         move.isUnasked = true
         mapCamera.move(to: move)
     }
 
-    /// The map keeps the way it is turned and leans.
+    /// Flat and north up, the way a route is read, whichever way the map lay before.
     private func move(toShow places: [MapPlace], unlessInView: Bool = false) -> PadMapCameraMove? {
-        view(showing: places, unlessInView: unlessInView).map {
-            PadMapCameraMove(place: MapPlace(latitudeDeg: $0.latitudeDeg, longitudeDeg: $0.longitudeDeg), zoom: $0.zoom)
-        }
+        view(showing: places, unlessInView: unlessInView).map(Self.move)
+    }
+
+    private static func move(to view: MapViewpoint) -> PadMapCameraMove {
+        PadMapCameraMove(
+            latitudeDeg: view.latitudeDeg, longitudeDeg: view.longitudeDeg, zoom: view.zoom, bearingDeg: 0
+        )
     }
 
     private func view(showing places: [MapPlace], unlessInView: Bool = false) -> MapViewpoint? {
         let size = viewportSizeBox.size
-        let covered = isFplSheetPresented
-            ? PresentationDetent.padPlanShortHeight
-            : layoutContext.bottomChromePadding + dockHeight + 8
+        return FlightPlanRustBridge.mapView(
+            showing: places, width: size.width, height: size.height, cover: mapCover,
+            now: unlessInView ? mapCamera.destination(from: orbit) : nil
+        )
+    }
+
+    /// The controls at the top, and the plan at the bottom. Without the plan the map keeps its middle in the
+    /// middle of the screen, and what the bar at the bottom covers is left free at the top as well.
+    private var mapCover: MapCover {
         // The search bar, and below it a notice.
         let controls = layoutContext.topChromePadding + 2 * PadMetrics.buttonSize + 8
-        return FlightPlanRustBridge.mapView(
-            showing: places, width: size.width, height: size.height,
-            coveredTop: controls + viewportSizeBox.safeAreaInsets.top,
-            coveredBottom: covered + viewportSizeBox.safeAreaInsets.bottom, mapBearingDeg: orbit.bearingDeg,
-            now: unlessInView
-                ? MapViewpoint(latitudeDeg: orbit.latitude, longitudeDeg: orbit.longitude, zoom: orbit.zoom)
-                : nil
-        )
+        let top = controls + viewportSizeBox.safeAreaInsets.top
+        if isFplSheetPresented { return MapCover(top: top, bottom: coveredBottom) }
+        let edge = max(top, coveredBottom + 8)
+        return MapCover(top: edge, bottom: edge)
+    }
+
+    /// How much of the map the plan covers from the bottom, or the dock while the plan is closed.
+    private var coveredBottom: CGFloat {
+        let edge = viewportSizeBox.safeAreaInsets.bottom
+        return isFplSheetPresented
+            ? PresentationDetent.padPlanShortHeight + max(edge, planKeyboardHeight)
+            : layoutContext.bottomChromePadding + dockHeight + edge
     }
 
     /// Smoothly frames `stop` on Map (bounds + North-Up for weather/TFR/UAS overviews, or 3D runway close-up).
@@ -1897,6 +1975,7 @@ struct PadCockpitView: View {
         controller.activeFplEditingSlot = .standby
         controller.showStandbyOnMap = true
         fplInitialTab = .route
+        isPlanOpenedToEdit = false
         isFplSheetPresented = true
     }
 

@@ -53,29 +53,53 @@ extension OrbitCameraState {
 final class PadMapCamera {
     private(set) var bearingDeg = 0.0
     private(set) var pitchDeg = 0.0
-    /// Whether the map leans, or is on its way to. A control shows what the pilot asked for at once.
-    private(set) var isTilted = false
-    /// Whether north is at the top, or on its way there.
-    private(set) var isNorthUp = true
-    /// Whether the map is near enough to lean over.
-    private(set) var canTilt = false
+    /// What the map shows to undo the way it lies.
+    private(set) var buttons: MapButtons = []
+    /// Whether the map is bright under its buttons, as a chart on paper is.
+    private(set) var isBrightUnderButtons = false
+    /// Where the buttons stand in the window.
+    @ObservationIgnored var buttonsFrame = CGRect.null
 
     /// How near the map is. No view may be drawn from it, so it is not watched.
     @ObservationIgnored private(set) var zoom = 0.0
     @ObservationIgnored private(set) var requestedMove: PadMapCameraMove?
+    /// What lies over the map now. The map slides out from under it.
+    @ObservationIgnored private(set) var cover = MapCover()
+    /// Where the drawn view is moving.
+    @ObservationIgnored private var movingTo: PadMapCameraMove?
+    @ObservationIgnored private var turnsWithAircraft = false
     /// Wakes a map that draws rarely because nothing on it changes.
     @ObservationIgnored var onRequest: (() -> Void)?
 
-    /// Degrees that a view leans before it counts as tilted.
-    static let leastTilt = 12.0
-    static let tilt = 60.0
+    /// The lean that a tap gives.
+    private static let tilt = 60.0
 
     /// Moves the map to a view. A move to a place leaves the aircraft that the map follows.
     func move(to move: PadMapCameraMove) {
         requestedMove = move.continuing(requestedMove)
-        if let pitch = move.pitchDeg { isTilted = pitch >= Self.leastTilt }
-        if let bearing = move.bearingDeg { isNorthUp = Self.isNorth(bearing) }
+        updateButtons()
         onRequest?()
+    }
+
+    /// Where the map will be once it lies still.
+    func destination(from drawn: OrbitCameraState) -> MapPose {
+        let goal = requestedMove?.continuing(movingTo) ?? movingTo
+        return MapPose(
+            latitudeDeg: goal?.place?.latitudeDeg ?? drawn.latitude,
+            longitudeDeg: goal?.place?.longitudeDeg ?? drawn.longitude, zoom: goal?.zoom ?? drawn.zoom,
+            bearingDeg: goal?.bearingDeg ?? drawn.bearingDeg, pitchDeg: goal?.pitchDeg ?? drawn.pitchDeg
+        )
+    }
+
+    func setCover(_ cover: MapCover) {
+        guard self.cover != cover else { return }
+        self.cover = cover
+        onRequest?()
+    }
+
+    /// Lays a leaning map flat, and leans a flat one over.
+    func toggleLean() {
+        move(to: PadMapCameraMove(pitchDeg: buttons.contains(.layFlat) ? 0 : Self.tilt))
     }
 
     func takeRequestedMove() -> PadMapCameraMove? {
@@ -83,19 +107,31 @@ final class PadMapCamera {
         return requestedMove
     }
 
-    /// Takes over the view that is drawn, and where it is moving.
-    func show(_ orbit: OrbitCameraState, movingTo goal: PadMapCameraMove?) {
+    /// Takes over the view that is drawn, where it is moving, and whether it turns with the aircraft.
+    func show(_ orbit: OrbitCameraState, movingTo goal: PadMapCameraMove?, following: MapFollowMode) {
         zoom = orbit.zoom
+        movingTo = goal
+        turnsWithAircraft = following == .trackUp
         let bearing = Self.normalized(orbit.bearingDeg)
         if abs(bearingDeg - bearing) > 1e-4 { bearingDeg = bearing }
         if abs(pitchDeg - orbit.pitchDeg) > 1e-4 { pitchDeg = orbit.pitchDeg }
-        let canTilt = OrbitCameraState.steepestPitch(forEquatorialZoom: orbit.equatorialZoom) >= Self.leastTilt
-        if self.canTilt != canTilt { self.canTilt = canTilt }
-        guard requestedMove == nil else { return }
-        let isTilted = (goal?.pitchDeg ?? orbit.pitchDeg) >= Self.leastTilt
-        if self.isTilted != isTilted { self.isTilted = isTilted }
-        let isNorthUp = Self.isNorth(goal?.bearingDeg ?? bearing)
-        if self.isNorthUp != isNorthUp { self.isNorthUp = isNorthUp }
+        updateButtons()
+    }
+
+    /// Whoever watches the buttons is told only when one comes or goes, not for each drawn view.
+    private func updateButtons() {
+        let buttons = MapButtons(
+            pitchDeg: requestedMove?.pitchDeg ?? movingTo?.pitchDeg ?? pitchDeg, bearingDeg: bearingDeg, zoom: zoom,
+            turnsWithAircraft: turnsWithAircraft
+        )
+        if self.buttons != buttons { self.buttons = buttons }
+    }
+
+    /// Takes over how bright the map is under the buttons, from 0 to 1. Around the middle nothing changes, so
+    /// a map that is neither does not make them flicker.
+    func noteBrightnessUnderButtons(_ brightness: Double) {
+        let isBright = brightness > (isBrightUnderButtons ? 0.42 : 0.58)
+        if isBrightUnderButtons != isBright { isBrightUnderButtons = isBright }
     }
 
     static func isNorth(_ bearingDeg: Double) -> Bool {
