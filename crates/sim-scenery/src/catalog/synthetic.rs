@@ -1,7 +1,6 @@
 use std::f64::consts::TAU;
 
-use great_circle::{LatLon, Sphere};
-use sim_geo::Geodetic;
+use sim_geo::{BodyEllipsoid, Geodetic};
 
 use crate::noise::{lattice_unit, value_noise};
 use crate::{
@@ -299,6 +298,7 @@ fn synthetic_tile(
 ) -> Result<(TerrariumTile, ImageryRaster), SceneryError> {
     let size = spec.tile_px;
     let pixels = size as usize * size as usize;
+    let plateaus: Vec<_> = plateaus.iter().map(scaled).collect();
     let mut terrarium = Vec::with_capacity(pixels * 3);
     let mut rgba8 = Vec::with_capacity(pixels * 4);
     for y in 0..size {
@@ -308,7 +308,7 @@ fn synthetic_tile(
             let position =
                 tile_point_to_geodetic(tile, u, v).ok_or(SceneryError::TileOutOfRange { tile })?;
             let raw_h = ridge_height_m(&position, spec.seed);
-            let graded_h = apply_plateaus(&position, raw_h, plateaus);
+            let graded_h = apply_plateaus(&position, raw_h, &plateaus);
             terrarium.extend_from_slice(&encode_terrarium(graded_h));
             let global_x = i64::from(tile.x) * i64::from(size) + i64::from(x);
             let global_y = i64::from(tile.y) * i64::from(size) + i64::from(y);
@@ -321,11 +321,22 @@ fn synthetic_tile(
     ))
 }
 
-fn apply_plateaus(position: &Geodetic, raw_height_m: f64, plateaus: &[AerodromePlateau]) -> f64 {
-    let place = |at: &Geodetic| LatLon::new(at.lat_deg(), at.lon_deg());
+/// A plateau with the metres that a radian of latitude and of longitude measure at its centre.
+type ScaledPlateau<'a> = (&'a AerodromePlateau, (f64, f64));
+
+fn scaled(plateau: &AerodromePlateau) -> ScaledPlateau<'_> {
+    let scale = BodyEllipsoid::WGS84.metres_per_radian(plateau.centre.lat_rad);
+    (plateau, scale)
+}
+
+/// Runs for every pixel of a tile, so it measures on the tangent plane of each plateau, which
+/// is flat enough over the few kilometres of one.
+fn apply_plateaus(position: &Geodetic, raw_height_m: f64, plateaus: &[ScaledPlateau<'_>]) -> f64 {
     let mut h = raw_height_m;
-    for p in plateaus {
-        let dist_m = Sphere::EARTH.distance_m(place(position), place(&p.centre));
+    for (p, (north_m, east_m)) in plateaus {
+        let d_north_m = (position.lat_rad - p.centre.lat_rad) * north_m;
+        let d_east_m = (position.lon_rad - p.centre.lon_rad) * east_m;
+        let dist_m = d_north_m.hypot(d_east_m);
         if dist_m <= p.flat_radius_m {
             return p.elevation_m;
         }
