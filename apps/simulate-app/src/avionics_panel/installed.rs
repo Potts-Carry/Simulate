@@ -15,7 +15,8 @@ pub(crate) struct InstalledPanels {
     drawn: Option<usize>,
     /// Whether the crew flew by the screens of the flight deck just before it was last drawn.
     after_screens: bool,
-    /// Whether it took the place of the dock when the crew last had no such screen in view.
+    /// Whether it took the place of the dock when the crew last had no such screen in view,
+    /// nor would have had one with the head straight ahead.
     covers: bool,
 }
 
@@ -103,7 +104,9 @@ impl InstalledPanels {
         let panel = self.drawn.and_then(|maker| self.panels.get_mut(maker));
         if let (Some(panel), Some(avionics)) = (panel, flight.avionics()) {
             panel.draw(avionics, frame);
-            if !frame.cockpit_screens().iter().any(|place| place.in_view) {
+            let places = frame.cockpit_screens();
+            let mut places = places.iter();
+            if !places.any(|place| place.in_view || place.in_view_ahead) {
                 self.covers = !panel.quads().is_empty();
             }
         }

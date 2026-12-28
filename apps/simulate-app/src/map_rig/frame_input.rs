@@ -48,6 +48,9 @@ pub struct MapFrameInput<'a> {
     pub articulation: AirframeArticulation,
     /// Active window camera in `sim-render` convention.
     pub otw_camera: Camera,
+    /// The same camera with the head straight ahead, however it is turned in `otw_camera`.
+    /// `None` where nobody asks what the crew sees of its screens.
+    pub ahead_camera: Option<Camera>,
     /// Sun, Moon, stars, and twilight for the scene and relief lighting.
     pub sky: &'a SkyFrame<'a>,
     /// Supervisor holding OSM airport diagrams, virtual camera presets, and surveillance belief.

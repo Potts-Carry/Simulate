@@ -112,7 +112,8 @@ impl AvionicsPanel for Colours {
         }
         self.dark = deck.dark;
         self.empty = deck.empty;
-        let seen = places.iter().any(|place| place.in_view);
+        let before_crew = |place: &ScreenPlace| place.in_view || place.in_view_ahead;
+        let seen = places.iter().any(before_crew);
         self.over = (deck.lies_over && !seen).then(|| {
             let texture = texture_of(frame.device, frame.queue, [1, 1], &[0, 255, 0, 255]);
             texture.create_view(&wgpu::TextureViewDescriptor::default())
@@ -132,7 +133,7 @@ impl AvionicsPanel for Colours {
         pictures
             .map(|(nth, (place, rgba))| CockpitScreen {
                 name: &place.name,
-                primary: place.name.starts_with("pfd_") && !place.name.contains("controller"),
+                primary: ["pfd_left", "pfd_right", "main_display"].contains(&place.name.as_str()),
                 steps: self.steps,
                 picture: if self.dark {
                     ScreenPicture::Dark
@@ -253,12 +254,16 @@ pub(super) fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> b
 /// Draws the flight deck as the pilot sees it with the head `down_deg` below level for that
 /// one frame.
 pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
+    look_through(bench, WINDOW, head_down(down_deg));
+}
+
+/// The same with the head turned by `look`, in a window of `size_px`.
+fn look_through(bench: &mut Bench, size_px: [u32; 2], look: LookOffset) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     bench.attend();
     let flight = &bench.flight;
     let mode = OperatorViewportMode::Cockpit;
     let ahead = flight.display_camera(mode).unwrap();
-    let look = head_down(down_deg);
     let truth = flight.display_vehicle_state();
     let camera = look.apply_on(flight.world().body(), mode, ahead, &truth);
     let screen = bench.screen.as_mut().unwrap();
@@ -266,7 +271,7 @@ pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
     let queue = &screen.gpu.queue;
     let drawn = screen
         .rig
-        .prepare_frame(queue, WINDOW, flight, &camera, &sky, &[]);
+        .prepare_frame(queue, size_px, flight, &camera, &sky, &[]);
     drawn.unwrap();
     let device = &screen.gpu.device;
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();

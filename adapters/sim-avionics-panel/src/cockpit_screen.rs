@@ -13,9 +13,17 @@ pub struct ScreenPlace {
     /// from outside, and before anything was drawn.
     ///
     /// A panel over the window that is the same instrument as this screen leaves its
-    /// [`quads`](crate::AvionicsPanel::quads) out as long as this holds. A finger that is
-    /// down on them then is not followed any further.
+    /// [`quads`](crate::AvionicsPanel::quads) out as long as this or
+    /// [`in_view_ahead`](Self::in_view_ahead) holds. A finger that is down on them then is not
+    /// followed any further.
     pub in_view: bool,
+    /// Whether the crew would have had it in view in that frame with the head straight ahead,
+    /// whichever way it was turned.
+    ///
+    /// It tells a glance aside, after which the screen is there again, from a view that never
+    /// has it: one from outside, or from a seat in a window too narrow for it. What the pilot
+    /// glances at is not to be covered with an instrument that is before them already.
+    pub in_view_ahead: bool,
 }
 
 /// What a panel has for one screen of the flight deck.
