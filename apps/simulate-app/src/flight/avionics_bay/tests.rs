@@ -2,6 +2,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod measured;
+#[cfg(not(target_arch = "wasm32"))]
+mod power;
 
 use sim_avionics_bay::RoutePoint;
 use sim_core::ControlInputs;

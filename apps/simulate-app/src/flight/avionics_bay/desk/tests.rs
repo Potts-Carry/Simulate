@@ -1,5 +1,6 @@
 //! Keys and knobs that avionics brought, in flight.
 
+use sim_aircraft_systems::conventional::Supply;
 use sim_avionics_bay::PanelUse;
 use sim_scenario::SimTimeScale;
 
@@ -48,6 +49,12 @@ fn state(flight: &Flight) -> State {
     TwoAxis::of(flight.avionics().unwrap()).state.clone()
 }
 
+/// The names of all that the avionics are told, in its order.
+fn names(flight: &Flight) -> Vec<String> {
+    let told_of = state(flight).told_of;
+    told_of.iter().map(|signal| signal.name.clone()).collect()
+}
+
 /// What the avionics read of their controls at each step so far.
 fn read(flight: &Flight) -> Vec<Vec<Option<f64>>> {
     state(flight).controls
@@ -79,12 +86,9 @@ fn a_set_reads_its_controls_in_an_aircraft_without_systems() {
         "nobody took the simulator's own keys"
     );
     assert_eq!(flight.untold_signals(), []);
-    let names: Vec<_> = state(&flight)
-        .told_of
-        .iter()
-        .map(|s| s.name.clone())
-        .collect();
-    assert_eq!(names, ["left.menu", "right.menu", "left.heading"]);
+    let aircraft = Supply::signals().map(|signal| signal.name);
+    let controls = ["left.menu", "right.menu", "left.heading"].map(str::to_owned);
+    assert_eq!(names(&flight), [&aircraft[..], &controls].concat());
     fly(&mut flight, 3);
     let since = read(&flight).len();
     work(&mut flight, "right.menu", PRESS);

@@ -1,6 +1,90 @@
 //! Early split master and common suction manifold. No integration or display filtering.
 
-use sim_core::{MagnetoSwitch, SystemControls};
+use sim_avionics_bay::Signal;
+use sim_core::{EngineGauges, MagnetoSwitch, SystemControls};
+
+/// What the electrics of a light single are at one moment, told to installed avionics by name.
+///
+/// These are the two buses and the battery. The supply of a single unit is not among them:
+/// which unit hangs on which breaker has to come from a source of the wiring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Supply {
+    /// The main bus, V: none while the battery switch is off, `None` where the engine does not
+    /// say how fast the alternator turns.
+    pub main_v: Option<f64>,
+    /// The bus behind the avionics switch, V: that of the main bus, and none while the switch
+    /// is off.
+    pub avionics_v: Option<f64>,
+    /// The current into the battery, A, negative on discharge. The load behind it is the one
+    /// the maintenance manual lists for this model. What the installed avionics draw instead of
+    /// its radios is not in it.
+    pub battery_a: Option<f64>,
+}
+
+impl Supply {
+    /// The electrics with the engine and the switches as they are.
+    #[must_use]
+    pub fn of(gauges: &EngineGauges, sys: &SystemControls) -> Self {
+        let switches = sys.auxiliary;
+        let dead = Some(0.);
+        if !switches.battery {
+            return Self {
+                main_v: dead,
+                avionics_v: dead,
+                battery_a: dead,
+            };
+        }
+        let senders = Senders::of(gauges);
+        let fed = electrical(sys, senders.rpm, senders.oil_switch());
+        let main_v = fed.map(|(volts, _)| volts);
+        Self {
+            main_v,
+            avionics_v: if switches.avionics { main_v } else { dead },
+            battery_a: fed.map(|(_, amps)| amps),
+        }
+    }
+
+    /// The names under which avionics find the values of [`told`](Self::told), in their order.
+    #[must_use]
+    pub fn signals() -> [Signal; 3] {
+        [
+            Signal::quantity("elec.bus.main.voltage", "V"),
+            Signal::quantity("elec.bus.avionics.voltage", "V"),
+            Signal::quantity("elec.battery.current", "A"),
+        ]
+    }
+
+    /// The values of [`signals`](Self::signals).
+    #[must_use]
+    pub const fn told(&self) -> [Option<f64>; 3] {
+        [self.main_v, self.avionics_v, self.battery_a]
+    }
+}
+
+/// What of the engine the electrics and the bank go by, where it has a sender for it.
+pub(super) struct Senders {
+    /// Crankshaft speed, rpm.
+    pub(super) rpm: Option<f64>,
+    /// Oil pressure, psi.
+    pub(super) oil_psi: Option<f64>,
+}
+
+impl Senders {
+    pub(super) fn of(gauges: &EngineGauges) -> Self {
+        let [engine, ..] = gauges.engines;
+        let source = engine.sources;
+        let valid = gauges.engine_count > 0;
+        Self {
+            rpm: super::present(engine.rpm, valid && source.rpm).filter(|n| *n >= 0.),
+            oil_psi: super::present(engine.oil_pressure_psi, valid && source.pressure),
+        }
+    }
+
+    /// The switch in the oil line that runs the hour meter.
+    pub(super) fn oil_switch(&self) -> bool {
+        self.oil_psi.is_some_and(|psi| psi > 20.)
+    }
+}
 
 /// MM 37-10-00 pp 209–210 specifies 4.5–5.5 inHg from 1200 rpm through full
 /// throttle. Assume linear displacement until the regulator holds mid-band.

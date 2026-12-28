@@ -5,6 +5,7 @@ mod clock;
 mod gyros;
 pub use gyros::Gyros;
 mod supply;
+pub use supply::Supply;
 #[cfg(test)]
 mod tests;
 mod warnings;
@@ -101,9 +102,9 @@ impl Bank {
         let [engine, ..] = gauges.engines;
         let source = engine.sources;
         let valid = gauges.engine_count > 0;
-        let rpm = present(engine.rpm, valid && source.rpm).filter(|n| *n >= 0.);
-        let pressure = present(engine.oil_pressure_psi, valid && source.pressure);
-        let above = pressure.is_some_and(|p| p > 20.);
+        let senders = supply::Senders::of(gauges);
+        let above = senders.oil_switch();
+        let (rpm, pressure) = (senders.rpm, senders.oil_psi);
         let electrical = supply::electrical(sys, rpm, above);
         let bus = electrical.map(|(v, _)| v);
         let pumps = supply::suction(rpm, switches.failed_pumps);

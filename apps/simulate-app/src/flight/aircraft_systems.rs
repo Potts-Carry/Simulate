@@ -10,9 +10,11 @@ mod by_role;
 #[cfg(not(target_arch = "wasm32"))]
 mod tests;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use sim_aircraft_systems::conventional::Supply;
 use sim_aircraft_systems::{ControlId, FlightStart, Place, Standing};
 use sim_avionics_bay::{Fault, Signal};
 use sim_cockpit_page::{CockpitView, Flown};
@@ -121,10 +123,14 @@ impl Flight {
 
     /// The systems of the aircraft flown.
     pub(super) fn fitted(&self) -> Option<&Fitted> {
+        self.plant_block()?.fitted()
+    }
+
+    fn plant_block(&self) -> Option<&PlantBlock> {
         let Mode::Free { world, .. } = &self.mode else {
             return None;
         };
-        world.session()?.block().fitted()
+        Some(world.session()?.block())
     }
 
     pub(super) fn plant_block_mut(&mut self) -> Option<&mut PlantBlock> {
@@ -192,11 +198,15 @@ impl Flight {
         })
     }
 
-    /// Every signal the systems of the aircraft flown tell, for the avionics switched on
-    /// in it; none in an aircraft without systems.
+    /// Every signal the aircraft flown tells the avionics switched on in it: those of its
+    /// systems, or of its [`Supply`] in a light single whose electrics the simulator models;
+    /// none in another aircraft without systems.
     pub(super) fn told_names(&self) -> Arc<[Signal]> {
-        let names = self.fitted().map(|fitted| Arc::clone(fitted.told_names()));
-        names.unwrap_or_default()
+        match self.fitted() {
+            Some(fitted) => Arc::clone(fitted.told_names()),
+            None if self.conventional_supply() => Arc::new(Supply::signals()),
+            None => Arc::default(),
+        }
     }
 
     /// Everything the systems of the aircraft flown take by name from the avionics
@@ -206,15 +216,24 @@ impl Flight {
         names.unwrap_or_default()
     }
 
-    /// What the systems of the aircraft flown tell, as their last step left it, in the
-    /// order of [`told_names`](Self::told_names); nothing in an aircraft without systems.
-    pub(super) fn told(&self) -> &[Option<f64>] {
-        self.fitted().map(Fitted::told).unwrap_or_default()
+    /// What the aircraft flown tells its avionics, as the last step of its systems or of the
+    /// aircraft itself left it, in the order of [`told_names`](Self::told_names).
+    pub(super) fn told(&self) -> Cow<'_, [Option<f64>]> {
+        match self.fitted() {
+            Some(fitted) => fitted.told().into(),
+            None if self.conventional_supply() => {
+                let supply = self.plant_block().and_then(PlantBlock::supply);
+                let told = supply.map_or([None; 3], |supply| supply.told());
+                told.to_vec().into()
+            }
+            None => Cow::default(),
+        }
     }
 
-    /// The instant [`told`](Self::told) is of; `None` in an aircraft without systems.
+    /// The instant [`told`](Self::told) is of; `None` in an aircraft that tells nothing.
     pub(super) fn told_at(&self) -> Option<SimInstant> {
-        self.fitted().map(Fitted::told_at)
+        let supplied = || self.conventional_supply().then(|| self.now());
+        self.fitted().map(Fitted::told_at).or_else(supplied)
     }
 
     /// What the crew does in the cockpit, from the aircraft's next step on: the action is

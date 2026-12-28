@@ -9,15 +9,25 @@ use crate::flight::{Flight, mode::Mode};
 use crate::vehicles::FreeFlightVehicle;
 
 impl Flight {
+    fn flies_172s(&self) -> bool {
+        self.free_vehicle().and_then(FreeFlightVehicle::aircraft_id) == Some("c172s")
+    }
+
     /// Only the early 172S has the paired round engine instruments.
     pub(crate) fn conventional_panel(&self) -> bool {
-        self.free_vehicle().and_then(FreeFlightVehicle::aircraft_id) == Some("c172s")
-            && self.liveries.active_livery_id("c172s") == Some("n172sp")
+        self.flies_172s() && self.liveries.active_livery_id("c172s") == Some("n172sp")
+    }
+
+    /// Whether the simulator's model of a light single's electrics feeds the aircraft flown:
+    /// a 172S of either panel, unless a maker equips it with systems of its own or its
+    /// flight model has no switches.
+    pub(crate) fn conventional_supply(&self) -> bool {
+        self.flies_172s() && !self.has_systems() && self.system_controls().is_some()
     }
 
     /// Fit or suspend the installation on a livery change.
     pub(in crate::flight) fn sync_engine_bank(&mut self) {
-        if self.free_vehicle().and_then(FreeFlightVehicle::aircraft_id) == Some("c172s") {
+        if self.flies_172s() {
             let active = self.conventional_panel();
             if let Some(block) = self.plant_block_mut() {
                 block.fit_bank(active);

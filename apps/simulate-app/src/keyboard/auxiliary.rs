@@ -47,7 +47,7 @@ pub(crate) const KEYS: [(KeyCode, Work); 13] = [
 ];
 
 /// Queue a shifted control for the selected installation.
-pub(super) fn key(
+pub(crate) fn key(
     flight: &mut Flight,
     code: KeyCode,
     shift: bool,
@@ -67,7 +67,9 @@ pub(super) fn key(
         work,
         Work::Environment | Work::Select | Work::Control | Work::Test
     );
-    if !flight.conventional_panel() || !(pressed || momentary) {
+    let electric = matches!(work, Work::Master | Work::Alternator | Work::Avionics);
+    let has_it = flight.conventional_panel() || (electric && flight.conventional_supply());
+    if !has_it || !(pressed || momentary) {
         return false;
     }
     if !repeat || matches!(work, Work::PeakDown | Work::PeakUp) {
@@ -88,7 +90,7 @@ fn glove_box(flight: &mut Flight, fresh: bool) -> bool {
     fitted
 }
 
-/// Moves one switch of the conventional panel.
+/// Moves one switch of a 172S.
 fn switch(s: &mut Switches, work: Work, pressed: bool) {
     match work {
         Work::Environment => s.buttons.environment = pressed,

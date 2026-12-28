@@ -4,7 +4,7 @@
 
 use std::cell::Cell;
 
-use sim_aircraft_systems::conventional::Bank;
+use sim_aircraft_systems::conventional::{Bank, Supply};
 use sim_core::analog::auxiliary::Buttons;
 use sim_core::{EngineGauges, SystemControls, TickSpan};
 use sim_indicate::analog::auxiliary::{HandMotion, Movements};
@@ -123,6 +123,13 @@ impl PlantBlock {
                 Some(self.utc.unix_seconds()),
             );
         }
+    }
+
+    /// The electrics of a light single after the plant's last step. The engine and the
+    /// switches decide them alone, so a flight taken back has them as they were.
+    pub(in crate::flight) fn supply(&self) -> Option<Supply> {
+        let sys = self.plant.system_controls()?;
+        Some(Supply::of(&self.plant.articulation(0.).gauges, &sys))
     }
 
     /// Active bank for display.
