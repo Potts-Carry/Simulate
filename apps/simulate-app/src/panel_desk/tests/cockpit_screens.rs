@@ -1,6 +1,6 @@
 //! Avionics on the screens of the Longitude's flight deck, on a real graphics device.
 
-use sim_avionics_bay::{AvionicsMaker, PowerOn, Tail};
+use sim_avionics_bay::{AvionicsMaker, PanelControl, PowerOn, Tail};
 use sim_render::OverlayQuad;
 use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
@@ -16,7 +16,7 @@ use crate::sky_rig::SkyFrame;
 mod card;
 mod overlay;
 
-const WINDOW: [u32; 2] = [960, 540];
+pub(super) const WINDOW: [u32; 2] = [960, 540];
 
 /// Fits the made-up autopilot into one aircraft.
 struct Fitter {
@@ -29,6 +29,10 @@ impl AvionicsMaker for Fitter {
         tail.aircraft == self.aircraft
     }
 
+    fn controls(&self, tail: &Tail<'_>) -> Vec<PanelControl> {
+        self.maker.controls(tail)
+    }
+
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
         self.maker.switch_on(tail, power)
     }
@@ -37,7 +41,7 @@ impl AvionicsMaker for Fitter {
 /// What a test sees of the panel, and has it do.
 #[derive(Default)]
 pub(super) struct Deck {
-    places: Vec<ScreenPlace>,
+    pub(super) places: Vec<ScreenPlace>,
     /// Whether it draws in blue.
     blue: bool,
     pub(super) dark: bool,
@@ -46,7 +50,7 @@ pub(super) struct Deck {
     /// Whether it hands over no screen at all.
     pub(super) empty: bool,
     /// What it was told of fingers on its screens.
-    touches: Vec<(String, FingerPhase, [f64; 2])>,
+    pub(super) touches: Vec<(String, FingerPhase, [f64; 2])>,
     /// Whether it leaves the fingers alone.
     no_touch_screens: bool,
     /// The graphics device it keeps its pictures on; in memory without one.
@@ -203,10 +207,19 @@ fn longitude() -> Option<(Bench, Rc<RefCell<Deck>>)> {
 
 /// The same for the aircraft of the package `id`, with other `equipment` beside them.
 pub(super) fn seated_in(id: &str, equipment: Equipment) -> Option<(Bench, Rc<RefCell<Deck>>)> {
+    seated_with(id, equipment, Vec::new())
+}
+
+/// The same with avionics that bring these `controls`.
+pub(super) fn seated_with(
+    id: &str,
+    equipment: Equipment,
+    controls: Vec<PanelControl>,
+) -> Option<(Bench, Rc<RefCell<Deck>>)> {
     let panel = Colours::default();
     let deck = Rc::clone(&panel.deck);
     let maker = Fitter {
-        maker: TwoAxisMaker::for_livery("none"),
+        maker: TwoAxisMaker::for_livery("none").with_controls(controls),
         aircraft: id.to_owned(),
     };
     let equipment = equipment.with(Rc::new(maker), Box::new(panel));
@@ -220,7 +233,7 @@ pub(super) fn seated_in(id: &str, equipment: Equipment) -> Option<(Bench, Rc<Ref
     Some((bench, deck))
 }
 
-fn head_down(down_deg: f64) -> LookOffset {
+pub(super) fn head_down(down_deg: f64) -> LookOffset {
     let mut look = LookOffset::default();
     look.nudge(0.0, -down_deg.to_radians());
     look
@@ -241,7 +254,7 @@ fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
 }
 
 /// Draws the flight deck as the pilot sees it with the head `down_deg` below level.
-fn look_down(bench: &mut Bench, down_deg: f64) {
+pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     bench.attend();
     let flight = &bench.flight;
