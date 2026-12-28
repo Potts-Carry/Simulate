@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sim_aircraft_systems::{Cockpit, Control, ControlId, GuardKind};
+use sim_aircraft_systems::{Cockpit, Control, ControlId, GuardKind, Travel};
 
 use crate::error::Cockpit3dError;
 use crate::schema::{ControlSpec, ControlsFile, GuardSpec, MotionSpec};
@@ -34,6 +34,8 @@ pub(crate) struct CompiledGuard {
 #[derive(Debug, Clone)]
 pub(crate) struct CompiledTouch {
     pub(crate) obb: Obb,
+    /// The motion that takes the box along. None does with a knob without ends: it is as
+    /// round after any turn, and its box would swing out over its neighbours or away.
     pub(crate) motion_slot: Option<usize>,
     pub(crate) shares_guard: bool,
 }
@@ -222,7 +224,7 @@ fn compile_control(
 
     let (motion_slots, prim_to_slot) =
         compile_motions(spec, inv, &guard_set, motions, prim_paths, prim_lookup)?;
-    let touches = compile_touches(spec, &guard_set, &guard, &motion_slots, &prim_to_slot)?;
+    let touches = compile_touches(spec, inv, &guard_set, &guard, &motion_slots, &prim_to_slot)?;
     Ok(CompiledControl {
         id: cid,
         motion_slots,
@@ -277,6 +279,7 @@ fn compile_motions<'a>(
 
 fn compile_touches(
     spec: &ControlSpec,
+    inv: &Control,
     guard_set: &BTreeSet<&str>,
     guard: &Option<CompiledGuard>,
     motion_slots: &[usize],
@@ -289,7 +292,8 @@ fn compile_touches(
             .prims
             .iter()
             .find_map(|p| prim_to_slot.get(p.as_str()).copied())
-            .or_else(|| motion_slots.first().copied());
+            .or_else(|| motion_slots.first().copied())
+            .filter(|_| !matches!(inv.travel, Travel::Endless));
         let shares_guard = guard.as_ref().is_some_and(|g| {
             g.shares_control_prims && ts.prims.iter().any(|p| guard_set.contains(p.as_str()))
         });
