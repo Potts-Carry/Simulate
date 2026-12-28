@@ -14,7 +14,15 @@ pub(super) fn separate_wheels() -> UsdAircraftAsset {
         .map(p38_part)
         .collect();
     assert_eq!(parts.len(), 1);
-    attach_pack(&mut parts, &pack, Vec::new(), Default::default(), &[]).unwrap();
+    attach_pack(
+        &mut parts,
+        &pack,
+        Vec::new(),
+        Default::default(),
+        &[],
+        &mut Default::default(),
+    )
+    .unwrap();
     UsdAircraftAsset::from_parts(parts)
 }
 

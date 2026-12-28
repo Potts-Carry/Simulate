@@ -35,7 +35,8 @@ pub(crate) use atlas::baked_levels;
 pub(crate) use live::{BANDS, LiveFace, live_place};
 pub use live::{LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 use placard::Placards;
-pub(crate) use screens::{LiveScreens, attach as attach_screens, faces_of, screen_of_face};
+pub(super) use screens::Cut;
+pub(crate) use screens::{LiveScreens, faces_of, screen_of_face};
 
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
@@ -112,13 +113,15 @@ pub(super) struct FaceFrame {
 const FLAG_PX: [u32; 2] = [260, 128];
 
 /// Resolves the package's own dials and pinned lettering for either procedural
-/// or composed OpenUSD faces. Plates share the first typeface's plain slot.
+/// or composed OpenUSD faces. Plates share the first typeface's plain slot. The faces of
+/// the live `screens` get their places in the same atlas.
 pub(super) fn attach_pack(
     parts: &mut Vec<UsdMeshPart>,
     pack: &sim_pack::InstrumentPackDocument,
     plates: Vec<Inscription>,
     artwork: sim_indicate::PanelArtwork,
     mounts: &[Mount],
+    screens: &mut Cut,
 ) -> Option<DisplayAtlas> {
     if !parts.iter().any(|part| {
         matches!(
@@ -170,6 +173,7 @@ pub(super) fn attach_pack(
             fixed: artwork.fixed,
         },
         &mounts,
+        screens,
     )
 }
 
@@ -196,13 +200,14 @@ fn install_radios(
 
 /// Faces `parts` with `dials`, lettered in the faces `lettering` binds, and appends their
 /// needles, drums and flags; the atlas the faces sample, or `None` when no
-/// face matched a dial.
+/// face matched a dial and there is no placard.
 fn attach(
     parts: &mut Vec<UsdMeshPart>,
     dials: &PanelDials,
     lettering: &FaceTable<'_>,
     placards: &Placards,
     mounts: &[&Mount],
+    screens: &mut Cut,
 ) -> Option<DisplayAtlas> {
     let faces: Vec<(usize, &SlotDial)> = parts
         .iter()
@@ -214,7 +219,7 @@ fn attach(
     let radios = parts
         .iter()
         .any(|p| matches!(p.role, PartRole::NavReadout(_)));
-    if faces.is_empty() && mounts.is_empty() && !radios {
+    if faces.is_empty() && mounts.is_empty() && !radios && placards.plates.is_empty() {
         return None;
     }
     card::bind_backings(parts, dials);
@@ -223,8 +228,10 @@ fn attach(
     let lettered = placard::bake(parts, placards, lettering);
     let mut layered = layered::Artwork::collect(mounts);
     let cells = usize::from(radios) + prints.count() + lettered.len() + 1 + layered.count();
-    let mut atlas = AtlasBuilder::new(u32::try_from(cells).ok()?, FACE_PX);
+    let lit = screens.cells_beside(cells);
+    let mut atlas = AtlasBuilder::new(u32::try_from(cells + lit).ok()?, FACE_PX);
     let mut cell = 0_u32..;
+    screens.place(&mut atlas, cell.by_ref().take(lit));
     if radios {
         install_radios(parts, &mut atlas, cell.next()?, lettering, placards)?;
     }

@@ -74,56 +74,96 @@ fn tile_of(
     part
 }
 
-/// Replaces each of `screens`, a part and its picture size, by faces of its own, and gives
-/// them a dark atlas; `None` without any screen.
-pub(crate) fn attach(
-    parts: &mut Vec<UsdMeshPart>,
-    screens: &[(usize, [u32; 2])],
-) -> Result<Option<(DisplayAtlas, LiveScreens)>, MapAdapterError> {
-    let refused = |path: &str, detail: &str| MapAdapterError::OpenUsd {
-        detail: format!("live screen {path} {detail}"),
-    };
-    let mut faces = Vec::new();
-    let mut named = LiveScreens::new();
-    for (index, size) in screens {
-        let Some(screen) = parts.get(*index) else {
-            continue;
-        };
-        let path = &screen.prim_path;
+/// The faces that an airframe's live screens are cut into, until an atlas has a place for
+/// each of them.
+#[derive(Default)]
+pub(in crate::usd_aircraft) struct Cut {
+    faces: Vec<UsdMeshPart>,
+    named: LiveScreens,
+}
+
+impl Cut {
+    /// Cuts up each of `screens`, a part and its picture size.
+    pub(in crate::usd_aircraft) fn new(
+        screens: &[(UsdMeshPart, [u32; 2])],
+    ) -> Result<Self, MapAdapterError> {
+        let mut cut = Self::default();
+        for (screen, size) in screens {
+            cut.add(screen, *size)
+                .map_err(|detail| refused(&screen.prim_path, detail))?;
+        }
+        Ok(cut)
+    }
+
+    fn add(&mut self, screen: &UsdMeshPart, size: [u32; 2]) -> Result<(), &'static str> {
         let corner = |uv: [f32; 2]| {
             let found = screen.vertices.iter().find(|vertex| vertex.uv == uv);
             found
                 .map(|vertex| Vec3::from(vertex.position))
-                .ok_or_else(|| refused(path, "is not a quad with uv from 0 to 1"))
+                .ok_or("is not a quad with uv from 0 to 1")
         };
         let corners = [corner([0., 0.])?, corner([1., 0.])?, corner([0., 1.])?];
-        let name = screen_name(path).ok_or_else(|| refused(path, "does not end in /print"))?;
+        let name = screen_name(&screen.prim_path).ok_or("does not end in /print")?;
         let [columns, rows] = size.map(|side| side.div_ceil(TILE_PX));
         let count = columns as usize * rows as usize;
-        if count == 0 || faces.len() + count > MOST_FACES {
-            return Err(refused(path, "is empty or too large"));
+        if count == 0 || self.faces.len() + count > MOST_FACES {
+            return Err("is empty or too large");
         }
-        named.insert(name.to_owned(), *size);
+        self.named.insert(name.to_owned(), size);
         for row in 0..rows {
-            faces.extend((0..columns).map(|column| tile_of(screen, corners, *size, [column, row])));
+            let tiles = (0..columns).map(|column| tile_of(screen, corners, size, [column, row]));
+            self.faces.extend(tiles);
+        }
+        Ok(())
+    }
+
+    /// The cells the faces need in an atlas that has `taken` others; none when the faces do
+    /// not fit beside them, which leaves them without a place.
+    pub(super) fn cells_beside(&self, taken: usize) -> usize {
+        let fits = self.faces.len() + taken <= MOST_FACES;
+        if fits { self.faces.len() } else { 0 }
+    }
+
+    /// Gives each face the next of `cells` of `atlas`, unlit.
+    pub(super) fn place(&mut self, atlas: &mut AtlasBuilder, cells: impl Iterator<Item = u32>) {
+        for (cell, face) in cells.zip(&mut self.faces) {
+            let uv_rect = atlas.place(cell, [FACE_PX; 2], &[]);
+            face.surface = PartSurface::Screen { uv_rect };
         }
     }
-    let count = u32::try_from(faces.len()).unwrap_or(0);
-    if count == 0 {
-        return Ok(None);
+
+    /// Adds the faces to `parts`. They have their places in `printed`, the atlas of the
+    /// instruments, or get an atlas of their own in an airframe that prints none. Returns
+    /// the atlas and the screens.
+    pub(in crate::usd_aircraft) fn finish(
+        mut self,
+        printed: Option<DisplayAtlas>,
+        parts: &mut Vec<UsdMeshPart>,
+    ) -> Result<(Option<DisplayAtlas>, LiveScreens), MapAdapterError> {
+        let count = u32::try_from(self.faces.len()).unwrap_or(0);
+        let atlas = if count > 0 && printed.is_none() {
+            let mut own = AtlasBuilder::new(count, FACE_PX);
+            self.place(&mut own, 0..);
+            Some(own.finish())
+        } else {
+            printed
+        };
+        let homeless = |face: &&UsdMeshPart| !matches!(face.surface, PartSurface::Screen { .. });
+        if let Some(face) = self.faces.iter().find(homeless) {
+            return Err(refused(
+                &face.prim_path,
+                "does not fit in one texture with the instruments",
+            ));
+        }
+        parts.append(&mut self.faces);
+        Ok((atlas, self.named))
     }
-    let mut atlas = AtlasBuilder::new(count, FACE_PX);
-    for (cell, face) in (0u32..).zip(&mut faces) {
-        let uv_rect = atlas.place(cell, [FACE_PX; 2], &[]);
-        face.surface = PartSurface::Screen { uv_rect };
+}
+
+fn refused(path: &str, detail: &str) -> MapAdapterError {
+    MapAdapterError::OpenUsd {
+        detail: format!("live screen {path} {detail}"),
     }
-    let mut index = 0..;
-    parts.retain(|_| {
-        let at = index.next();
-        !screens.iter().any(|(screen, _)| Some(*screen) == at)
-    });
-    parts.append(&mut faces);
-    Ok(Some((atlas.finish(), named)))
 }
 
 /// Cuts an sRGB picture of `width` x `height` pixels into its faces, each with its column

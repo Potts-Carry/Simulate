@@ -255,7 +255,7 @@ fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas,
             stencil_srgb: p.stencil_ink_srgb(),
         })
         .collect();
-    super::dials::attach_pack(parts, pack, plates, artwork, &[])
+    super::dials::attach_pack(parts, pack, plates, artwork, &[], &mut Default::default())
         .ok_or_else(|| failure("could not assemble display atlas".into()))
 }
 
