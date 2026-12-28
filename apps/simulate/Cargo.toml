@@ -3,6 +3,7 @@ name = "simulate"
 description = "Simulate with the avionics of its sister projects installed in the aircraft made for them"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
