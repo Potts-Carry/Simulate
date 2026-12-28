@@ -178,6 +178,15 @@ require "$cockpit_view" 'zoom: view.zoom, bearingDeg: 0' "a route is read flat a
 require "$cockpit_view" 'keepInSight(before: before)' "the keyboard under the plan covers the route that is being edited"
 require "$pad_dir/Plan/PadPlanSheetHeight.swift" 'keyboardDidHideNotification' "a plan sheet that may be full height before the keyboard has gone covers the map"
 
+# Rule 12: the map does not stop dead when the fingers leave it. A pinch and a turn end one after the
+# other, and whichever is last hands both speeds to the renderer.
+require "$maplibre_view" 'startCoast(from: gr, in: view)' "a released pan must go on"
+require "$maplibre_view" 'if isPinchingGesture, !isRotatingGesture { startSpin(from: gr, in: view) }' "a released pinch must go on"
+require "$maplibre_view" 'if isRotatingGesture, !isPinchingGesture { startSpin(from: gr, in: view) }' "a released turn must go on"
+require "$maplibre_view" 'zoom_velocity: pinchSpeed.zoomVelocity(at: now)' "the zoom must go on as fast as the fingers zoomed"
+require "$maplibre_view" 'pinchSpeed.bearingVelocity(at: now)' "the turn must go on as fast as the fingers turned"
+require "$pad_dir/Map/PadMapCameraMotion.swift" 'maplibre_visionos_decelerate_pinch(' "the renderer slows a pinch down, as it does a pan"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1
