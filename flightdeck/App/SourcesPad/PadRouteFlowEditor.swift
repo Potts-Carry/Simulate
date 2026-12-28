@@ -240,8 +240,8 @@ struct PadRouteFlowEditor: View {
             onCommitTokens: { commit($0, typing: $1) },
             onArrowUp: { moveUp() },
             onArrowDown: { moveDown() },
-            onTabComplete: completeWithTab,
-            onReturnKey: completeWithReturn,
+            onTabKey: { _ = finishEntry() },
+            onReturnKey: finishWithReturn,
             onEscapeKey: cancelWithEscape,
             onUndoRoute: undo,
             onRedoRoute: redo,
@@ -438,51 +438,26 @@ struct PadRouteFlowEditor: View {
         return true
     }
 
-    /// Completes the identifier first and adds the point when it is already complete.
-    private func completeWithTab() {
+    /// Puts what stands in the field into the route. Returns whether there was anything.
+    private func finishEntry() -> Bool {
         let matches = searchMatches
-        let words = RouteAsciiInput.words(from: draft)
-        guard !matches.isEmpty else {
-            if !words.isEmpty { commit(words) }
-            return
+        let entry = RouteFieldEntry(
+            finishing: draft, matches: matches, highlighted: clampedHighlight(in: matches),
+            isChosen: userNavigatedMatches, isEarth: controller.primaryBody == .earth, isAirway: Self.isAirway
+        )
+        switch entry {
+        case .take(let point): take(point)
+        case .read(let words): commit(words)
+        case nil: return false
         }
-        let match = matches[clampedHighlight(in: matches)]
-        if words.last == match.identifier.uppercased() {
-            take(match)
-        } else {
-            draft = FlightPlanRustBridge.routeFieldText(unread: words.dropLast(), open: match.identifier)
-            highlightedMatchIndex = 0
-            userNavigatedMatches = false
-        }
+        return true
     }
 
-    private func completeWithReturn() -> Bool {
-        let words = RouteAsciiInput.words(from: draft)
-        let matches = searchMatches
-        if !matches.isEmpty {
-            let typed = words.last ?? ""
-            // An airway or a coordinate can look like the start of a point's name. A grid reference
-            // with spaces is no word of a route, so the match that was found for it is taken.
-            let standsForItself = !typed.isEmpty && !typed.contains(" ") && (
-                RouteAsciiInput.parseCoordinate(typed, isEarth: controller.primaryBody == .earth) != nil
-                    || (controller.primaryBody == .earth && Self.isAirway(typed))
-            )
-            if standsForItself, !userNavigatedMatches {
-                commit(words)
-            } else {
-                take(matches[clampedHighlight(in: matches)])
-            }
-            return true
-        }
-        if !words.isEmpty {
-            commit(words)
-            return true
-        }
-        if selectedIndex != nil {
-            selectedIndex = nil
-            return true
-        }
-        return false
+    private func finishWithReturn() -> Bool {
+        if finishEntry() { return true }
+        guard selectedIndex != nil else { return false }
+        selectedIndex = nil
+        return true
     }
 
     private func cancelWithEscape() -> Bool {
