@@ -56,6 +56,15 @@ impl CockpitRig {
                     .is_some_and(MapLibreRig::reads_cockpit_screens))
     }
 
+    /// What the pictures on the flight deck of `flight` have to credit, while one is drawn.
+    pub(crate) fn screen_credits(&self, flight: &Flight) -> Vec<&str> {
+        let maps = self.maps.as_ref();
+        let drawn = flight.world().body() == BodyEllipsoid::WGS84
+            && maps.is_some_and(MapLibreRig::shows_screen_pictures);
+        let panel = self.installed.drawn().filter(|_| drawn);
+        panel.map(AvionicsPanel::credits).unwrap_or_default()
+    }
+
     /// Whether such a panel leaves nothing else of the window to see.
     pub(super) fn window_covered(&self) -> bool {
         self.dock_covered() && self.shown_panel().is_some_and(AvionicsPanel::fills_window)

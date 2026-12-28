@@ -59,7 +59,8 @@ mod tests {
 
     use super::{DrawnPage, tessellate_page};
     use crate::error::AppSimError;
-    use crate::esc_menu::attribution_bottom_px;
+    use crate::esc_menu::flight_chrome::tessellate_attribution_overlay;
+    use crate::esc_menu::{attribution_bottom_px, joined_credits};
 
     /// A page that is one rectangle of 100 by 50 pixels at the pixel (200, 300).
     fn one_rectangle() -> Drawing {
@@ -108,6 +109,31 @@ mod tests {
         assert!(bottom < 40.0, "{bottom}");
         assert!(attribution_bottom_px("", surface).abs() < f32::EPSILON);
         Ok(())
+    }
+
+    #[test]
+    fn a_long_credit_does_not_push_another_out() -> Result<(), AppSimError> {
+        let surface = [1280, 800];
+        let google = "Google, Vexcel, Airbus, Landsat ".repeat(40);
+        let maps = ["OpenFreeMap", "OpenStreetMap contributors"];
+        let both = joined_credits(Some(google.clone()), &maps).unwrap_or_default();
+        let alone = joined_credits(None, &maps).unwrap_or_default();
+        assert_eq!(alone, "OpenFreeMap, OpenStreetMap contributors");
+        assert_eq!(joined_credits(Some(String::new()), &[]), None);
+
+        let bottom = |text: &str| attribution_bottom_px(text, surface);
+        let line = bottom(&alone) - bottom_of_nothing(surface);
+        assert!((bottom(&both) - bottom(&google) - line).abs() < 0.01);
+        let lettered = |text: &str| tessellate_attribution_overlay(text, surface);
+        let sum = lettered(&google)?.len() + lettered(&alone)?.len();
+        assert_eq!(lettered(&both)?.len(), sum);
+        Ok(())
+    }
+
+    /// Where the first line of a caption begins.
+    fn bottom_of_nothing(surface: [u32; 2]) -> f32 {
+        let lines = |text: &str| attribution_bottom_px(text, surface);
+        2.0 * lines("a") - lines("a\nb")
     }
 
     #[test]

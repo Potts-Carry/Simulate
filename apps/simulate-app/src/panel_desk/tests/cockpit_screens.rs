@@ -143,6 +143,10 @@ impl AvionicsPanel for Colours {
             .collect()
     }
 
+    fn credits(&self) -> Vec<&str> {
+        vec!["a maker of maps"]
+    }
+
     fn touch(&mut self, _avionics: &mut dyn InstalledAvionics, _finger: Finger) -> bool {
         false
     }
@@ -448,4 +452,27 @@ fn a_finger_on_a_screen_reaches_the_avionics_with_its_place_on_the_picture() {
     assert!(!point(&mut bench, FingerPhase::Up, at));
     let last = deck.borrow().touches.last().cloned();
     assert_eq!(last.unwrap().1, FingerPhase::Cancel);
+}
+
+#[test]
+fn a_picture_is_credited_as_long_as_one_is_drawn() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    let credits = |bench: &Bench| {
+        let rig = &bench.screen.as_ref().unwrap().rig;
+        rig.screen_credits(&bench.flight).len()
+    };
+    assert_eq!(credits(&bench), 1);
+    deck.borrow_mut().dark = true;
+    draw(&mut bench, 1);
+    assert_eq!(credits(&bench), 0, "every screen is dark");
+    deck.borrow_mut().dark = false;
+    draw(&mut bench, 1);
+    assert_eq!(credits(&bench), 1);
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.supervisor_mut()
+        .set_viewport_mode(OperatorViewportMode::ChartMap);
+    draw(&mut bench, 1);
+    assert_eq!(credits(&bench), 0, "no camera sees the flight deck");
 }

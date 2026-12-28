@@ -314,6 +314,13 @@ impl MapLibreRig {
         self.cockpit_screens.readable
     }
 
+    /// Whether a camera sees the flight deck with a picture of the avionics on a screen.
+    pub(crate) fn shows_screen_pictures(&self) -> bool {
+        let screens = &self.cockpit_screens;
+        let mut shown = screens.screens.values().map(|screen| screen.shown);
+        screens.asked && shown.any(|shown| shown.unit().is_some())
+    }
+
     /// Notes that the flight deck was not drawn, so nobody has its screens in view.
     pub(crate) fn lose_cockpit_screens(&mut self) {
         self.cockpit_screens.put_out_of_view();

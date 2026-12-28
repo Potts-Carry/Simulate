@@ -96,7 +96,7 @@ impl FlightApp {
             let (_, ratio) = capped_surface_size(raw, window.scale_factor(), self.handheld);
             ratio
         });
-        let attribution = self.google_3dtiles_attribution();
+        let attribution = self.attribution();
         let caption = attribution.map_or(0.0, |text| attribution_bottom_px(&text, surface_px));
         #[cfg(target_arch = "wasm32")]
         let buttons = if self.touch_cockpit.is_some() {
