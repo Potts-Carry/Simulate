@@ -9,7 +9,7 @@
     "Models/Liveries/n172sp.xml": { "sha256": "21937824eb47a9a38115b75aa77f33b46fb6a121798f19a388790d248a239421", "size_bytes": 1088 },
     "Models/Liveries/n642sp.xml": { "sha256": "899712c4bea74b4d5b6b676033c7de86aae133c36bafc71e06d0b3efa08aa9b2", "size_bytes": 1100 },
     "c172s-set.xml": { "sha256": "e4116e08d05c6efdff014151dfa1909516b05a19d8fc0e276d35027e24f8677a", "size_bytes": 640 },
-    "cockpit/controls.json": { "sha256": "1d428dece316dc280baf1945490520545b74e2b9d34cb0c3d753b38b0b8cefca", "size_bytes": 13210 },
+    "cockpit/controls.json": { "sha256": "9cf15a6bbb53028635e4d202285d2f7e131067474ce9e31c081a888abb0cb8b8", "size_bytes": 39514 },
     "fdm/c172s.xml": { "sha256": "ad6641edcb17566a6778c90237c31663a6f7971f7b969b916a3b4d553f2704a1", "size_bytes": 35982 },
     "geometry/landmarks.json": { "sha256": "3c20fec85474ce8658b57d5d08fbe6677c1ee6c0e6ba397563f2b0e4cb334978", "size_bytes": 1723 },
     "performance/airspeed_envelope.json": { "sha256": "e47029a6b65093ce364ac01df4196a6fa91549d4f6081bd83a7eba78de5bfaf4", "size_bytes": 474 },

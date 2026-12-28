@@ -19,6 +19,8 @@ const SCREENS: [(&str, [u32; 2]); 5] = [
 ];
 /// How far down the pilot looks to have the whole panel in the window.
 const AT_THE_PANEL_DEG: f64 = 20.0;
+/// How far to the right they turn as well for what the edge of the window cuts off then.
+const TO_THE_RIGHT_DEG: f64 = 10.0;
 
 /// The entries that the package has for the controls of the 172S and of avionics.
 fn places_for_controls() -> Vec<Value> {
@@ -41,9 +43,11 @@ fn controls_of(places: &[Value]) -> Vec<PanelControl> {
     of_avionics.map(control).collect()
 }
 
-/// The controls under the pixels of the window, for a pilot who looks at the panel.
-fn under_the_pixels(bench: &Bench) -> BTreeSet<String> {
-    let look = head_down(AT_THE_PANEL_DEG);
+/// The controls under the pixels of the window, for a pilot who looks at the panel and
+/// `right_deg` to the right.
+fn under_the_pixels(bench: &Bench, right_deg: f64) -> BTreeSet<String> {
+    let mut look = head_down(AT_THE_PANEL_DEG);
+    look.nudge(right_deg.to_radians(), 0.0);
     let scene = bench.flight.cockpit_3d_scene().unwrap();
     let (cockpit, positions) = bench.flight.cockpit_3d_state().unwrap();
     let mut poses = PoseBuffer::default();
@@ -78,11 +82,55 @@ fn the_pilot_of_the_glass_tail_sees_every_screen_and_reaches_every_control() {
     // The knob that is pushed stands for the switch behind it.
     let pushed = places.iter().filter_map(|place| place["push"].as_str());
     let mut reached: BTreeSet<String> = pushed.map(str::to_owned).collect();
-    reached.append(&mut under_the_pixels(&bench));
-    let all = places
-        .iter()
-        .map(|place| place["id"].as_str().unwrap().to_owned());
-    assert_eq!(reached, all.collect());
+    reached.append(&mut under_the_pixels(&bench, 0.0));
+    let ids = places.iter().map(|place| place["id"].as_str().unwrap());
+    let all: BTreeSet<String> = ids.map(str::to_owned).collect();
+    // A metre ahead this window ends 0.736 m to the right, and the inner ring of the audio
+    // panel's knob, which stands out towards the pilot, begins at 0.742 m.
+    let beside: Vec<_> = all.difference(&reached).collect();
+    assert_eq!(beside, ["audio_panel.audio_small"]);
+    reached.append(&mut under_the_pixels(&bench, TO_THE_RIGHT_DEG));
+    assert_eq!(reached, all);
+}
+
+/// Avionics that are the main display and its mode controller alone.
+#[test]
+fn a_set_without_the_units_beside_it_leaves_their_keys_and_knobs_at_rest() {
+    let places = places_for_controls();
+    let is_brought = |place: &&Value| {
+        let unit = place["id"].as_str().unwrap().split_once('.').unwrap().0;
+        ["main_display", "mode_controller"].contains(&unit)
+    };
+    let brought: Vec<_> = places.iter().filter(is_brought).cloned().collect();
+    let controls = controls_of(&brought);
+    assert_eq!(controls.len(), 27);
+    let Some((mut bench, _)) = seated_with("c172s", Equipment::default(), controls) else {
+        return;
+    };
+    look_down(&mut bench, AT_THE_PANEL_DEG);
+    assert_eq!(bench.flight.unplaced_controls(), Vec::<String>::new());
+    let scene = bench.flight.cockpit_3d_scene().unwrap();
+    let others = places.iter().filter(|place| place["avionics"] == true);
+    let others = others.filter(|place| !is_brought(place));
+    let others: Vec<_> = others.map(|place| place["id"].as_str().unwrap()).collect();
+    assert_eq!(scene.left_out(), others);
+    let paths = scene.prim_paths();
+    for unit in [
+        "StandbyDisplay",
+        "Navigator",
+        "SecondRadio",
+        "Transponder",
+        "AudioPanel",
+    ] {
+        let of_unit = format!("/Avionics/{unit}/");
+        assert!(!paths.iter().any(|path| path.contains(&of_unit)), "{unit}");
+    }
+    let mut found = under_the_pixels(&bench, 0.0);
+    found.retain(|name| !name.starts_with("elec."));
+    let pushed = brought.iter().filter_map(|place| place["push"].as_str());
+    found.extend(pushed.map(str::to_owned));
+    let ids = brought.iter().map(|place| place["id"].as_str().unwrap());
+    assert_eq!(found, ids.map(str::to_owned).collect());
 }
 
 #[test]

@@ -47,6 +47,18 @@ KNOBS = {
         ("heading", "HeadingKnob", "heading_push"),
         ("selected_altitude", "AltitudeKnob", "selected_altitude_push"),
     ],
+    "StandbyDisplay": [("setting", "SettingKnob", "setting_push")],
+    "Navigator": [
+        ("volume", "VolumeKnob", "volume_push"), ("tuning_large", "TuningKnob/Outer", None),
+        ("tuning_small", "TuningKnob/Inner", "tuning_push"),
+    ],
+    "SecondRadio": [
+        ("volume", "VolumeKnob", "volume_push"), ("tuning_large", "TuningKnob/Outer", None),
+        ("tuning_small", "TuningKnob/Inner", "tuning_push"),
+    ],
+    "AudioPanel": [
+        ("audio_large", "VolumeKnob/Outer", None), ("audio_small", "VolumeKnob/Inner", "audio_push"),
+    ],
 }
 KEYS = {
     "MainDisplay": [
@@ -58,6 +70,27 @@ KEYS = {
         ("director", "FlightDirector"), ("yaw_damper", "YawDamper"),
         ("airspeed_mode", "Airspeed"), ("vertical_nav_mode", "VerticalNavigation"),
         ("vertical_speed_mode", "VerticalSpeed"), ("altitude_mode", "Altitude"),
+    ],
+    "StandbyDisplay": [("power", "Power")],
+    "Navigator": [("home", "Home"), ("direct_to", "DirectTo")],
+    "SecondRadio": [
+        ("monitor", "Monitor"), ("upper_soft", "Com"), ("lower_soft", "Nav"), ("transfer", "Swap"),
+        ("menu", "Menu"),
+    ],
+    "Transponder": [
+        ("on", "On"), ("standby", "Standby"), ("altitude", "Altitude"), ("ident", "Ident"),
+        ("off", "Off"), ("vfr", "Vfr"), ("function", "Function"), ("cursor", "Cursor"),
+        ("clear", "Clear"), ("enter", "Enter"),
+        *((f"digit_{digit}", f"Digit{digit}") for digit in range(10)),
+    ],
+    "AudioPanel": [
+        ("marker", "MarkerMute"), ("hear_com1", "Com1"), ("hear_com2", "Com2"),
+        ("hear_nav1", "Nav1"), ("hear_nav2", "Nav2"),
+        ("telephone", "Music"),  # By the handset on it alone.
+        ("music1", "Music1"), ("music2", "Music2"), ("squelch", "Squelch"),
+        ("mic_com1", "Mic1"), ("mic_com2", "Mic2"), ("play", "Play"), ("hear_auxiliary", "Aux"),
+        ("intercom_pilot", "Pilot"), ("intercom_copilot", "Copilot"),
+        ("intercom_passengers", "Passengers"), ("speaker", "Speaker"),
     ],
 }
 
@@ -132,9 +165,9 @@ def pitch_wheel(stage):
 
 
 def avionics(stage):
-    for unit, knobs in KNOBS.items():
+    for unit, keys in KEYS.items():
         name = lower_case(unit)
-        for turned, path, pushed in knobs:
+        for turned, path, pushed in KNOBS.get(unit, ()):
             part = Part(stage, f"{AVIONICS}{unit}/{path}")
             entry = {"id": f"{name}.{turned}", "avionics": True}
             if pushed:
@@ -143,7 +176,7 @@ def avionics(stage):
                 entry |= {"push": push, "carried_by": [push]}
             yield entry | {"prims": {"moving": [part.path]}, "touch": part.touch(),
                            "motion": part.motion("turn", part.into(), {"step": CLICK})}
-        for key, path in KEYS[unit]:
+        for key, path in keys:
             part = Part(stage, f"{AVIONICS}{unit}/Keys/{path}")
             yield {"id": f"{name}.{key}", "avionics": True, "prims": {"moving": [part.path]},
                    "touch": part.touch(), "motion": part.pressed()}
