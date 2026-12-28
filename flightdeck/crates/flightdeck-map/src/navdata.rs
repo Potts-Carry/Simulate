@@ -24,6 +24,7 @@ pub mod style_preset;
 /// FAA Chart Users' Guide / IAC 1 / ForeFlight symbol taxonomy, zoom admission, and declutter.
 pub mod symbology;
 
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use cycle::NavdataCycleWindow;
@@ -71,7 +72,8 @@ pub struct AeroViewportQuery {
 /// Stateful navigation-data store owned by `FlightDeckSession`, executing across the Rust FFI boundary.
 #[derive(Clone, Debug, Default)]
 pub struct NavdataStore {
-    index: Option<SimWptIndex>,
+    /// Shared, so that a copy of the store costs nothing.
+    index: Option<Arc<SimWptIndex>>,
     cycle: Option<NavdataCycleWindow>,
     clock_override_utc_s: Option<f64>,
 }
@@ -84,16 +86,16 @@ impl NavdataStore {
             self.cycle = None;
             return false;
         };
-        self.index = Some(parsed);
+        self.index = Some(Arc::new(parsed));
         self.cycle = Some(cycle);
         true
     }
 
     /// Supplements an active `SIMWPT01` pack with `SIMWPT02` airport/beacon/fuel metadata.
     pub fn supplement_simwpt_v2(&mut self, v2_bytes: &[u8]) -> usize {
-        self.index
-            .as_mut()
-            .map_or(0, |idx| idx.supplement_v2_metadata_from_bytes(v2_bytes))
+        self.index.as_mut().map_or(0, |index| {
+            Arc::make_mut(index).supplement_v2_metadata_from_bytes(v2_bytes)
+        })
     }
 
     /// Unloads any active Earth navdata index (fail-closed when offloaded or missing).
@@ -121,13 +123,13 @@ impl NavdataStore {
     /// Returns the number of loaded records, or `0` when unloaded.
     #[must_use]
     pub fn record_count(&self) -> usize {
-        self.index.as_ref().map_or(0, SimWptIndex::record_count)
+        self.index.as_ref().map_or(0, |index| index.record_count())
     }
 
     /// Returns embedded NASR communication frequencies (`FBCOMM01`), when loaded.
     #[must_use]
     pub fn comms(&self) -> Option<&flightbag_core::CommIndex> {
-        self.index.as_ref().and_then(SimWptIndex::comms)
+        self.index.as_ref().and_then(|index| index.comms())
     }
 
     /// Builds a zoom-decluttered MapLibre GeoJSON `FeatureCollection` of airports, navaids, and fixes.

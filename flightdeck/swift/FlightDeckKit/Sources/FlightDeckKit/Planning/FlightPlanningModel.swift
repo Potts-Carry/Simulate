@@ -173,7 +173,10 @@ public final class FlightPlanningModel {
                 }
                 let session = self.session
                 let results = await Task.detached(priority: .userInitiated) {
-                    inputs.map { slot, input in (slot, Result { try PlanningBridge.evaluate(input, in: session) }) }
+                    let snapshot = PlanningSnapshot(of: session)
+                    return inputs.map { slot, input in
+                        (slot, Result { try PlanningBridge.evaluate(input, against: snapshot) })
+                    }
                 }.value
                 for (slot, result) in results where self.requests[slot] != nil { self.publish(result, for: slot) }
             }
@@ -336,7 +339,7 @@ public final class FlightPlanningModel {
     public func windBarbs(_ query: WindBarbQuery) async -> String? {
         let session = session
         return await Task.detached(priority: .userInitiated) {
-            try? PlanningBridge.windBarbs(query, in: session)
+            try? PlanningBridge.windBarbs(query, from: PlanningSnapshot(of: session))
         }.value
     }
 }

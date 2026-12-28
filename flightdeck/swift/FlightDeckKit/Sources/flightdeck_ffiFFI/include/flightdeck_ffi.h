@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 typedef struct FlightDeckSession FlightDeckSession;
+typedef struct FlightDeckPlanningSnapshot FlightDeckPlanningSnapshot;
 
 typedef struct FlightDeckByteBuffer {
     uint8_t *ptr;
@@ -474,12 +475,14 @@ FlightDeckByteBuffer flightdeck_planning_ingest_json(
     const uint8_t *bytes,
     size_t len
 );
+FlightDeckPlanningSnapshot *flightdeck_planning_snapshot(const FlightDeckSession *session);
+void flightdeck_planning_snapshot_free(FlightDeckPlanningSnapshot *snapshot);
 FlightDeckByteBuffer flightdeck_planning_evaluate_json(
-    const FlightDeckSession *session,
+    const FlightDeckPlanningSnapshot *snapshot,
     const char *input_json
 );
 FlightDeckByteBuffer flightdeck_planning_wind_barbs_geojson(
-    const FlightDeckSession *session,
+    const FlightDeckPlanningSnapshot *snapshot,
     const char *query_json
 );
 FlightDeckByteBuffer flightdeck_radar_frames_request_json(const char *origin_json);

@@ -34,6 +34,7 @@ pub(super) struct StoredContribution {
 }
 
 /// Unified pure-Rust EFB coordinator for FAA Graphic TFRs, NMS NOTAMs, global feeds, and Leidos briefings.
+#[derive(Clone)]
 pub struct NotamCoordinator {
     pub(super) tfr_catalog: TfrCatalog,
     pub(super) contributions: BTreeMap<(String, String), StoredContribution>,

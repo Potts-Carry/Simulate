@@ -71,7 +71,7 @@ impl NavdataStore {
         let is_earth = planet.is_earth_wgs84();
         let index = self
             .index
-            .as_ref()
+            .as_deref()
             .filter(|_| is_earth && search.can_use_navdata && self.is_valid_at(search.now_utc_s));
         let db = flightbag_airports::builtin();
         if let Some(position) = parse_coordinate_or_pbd(&word, index, db, planet, near)

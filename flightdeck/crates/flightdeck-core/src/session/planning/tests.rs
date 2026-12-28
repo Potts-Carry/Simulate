@@ -58,7 +58,7 @@ fn restriction() -> String {
 
 #[test]
 fn a_plan_is_evaluated_without_any_download() {
-    let evaluation = session().evaluate_plan(&plan()).unwrap();
+    let evaluation = session().planning_snapshot().evaluate(&plan()).unwrap();
     assert!((evaluation.log.distance_nm - 26.7).abs() < 0.5);
     assert!(evaluation.profile.airspace.airspaces.is_empty());
     assert!(!evaluation.profile.airspace.airspace_charted);
@@ -74,13 +74,41 @@ fn weather_handed_over_reaches_the_evaluation() {
         .ingest_planning(PlanningProduct::Observations, metar)
         .unwrap();
     assert_eq!(read, 1);
-    let evaluation = session.evaluate_plan(&plan()).unwrap();
+    let evaluation = session.planning_snapshot().evaluate(&plan()).unwrap();
     assert_eq!(evaluation.departure.observed.unwrap().station, "KEWR");
     assert!(
         session
             .ingest_planning(PlanningProduct::WindsAloft, b"<html>")
             .is_err()
     );
+}
+
+/// The session is needed all the time, for the screen and for position reports. A plan is evaluated
+/// beside it, on another thread, against what was there when the evaluation began.
+#[test]
+fn a_plan_is_evaluated_beside_the_session() {
+    let mut session = session();
+    let before = session.planning_snapshot();
+    session
+        .ingest_nms_json("faa_nms", "ZNY", &restriction(), None, NOW)
+        .unwrap();
+    let after = session.planning_snapshot();
+    let is_restricted = |snapshot: PlanningSnapshot| {
+        let input = PlanInput {
+            departure_unix: NOW + 7_200,
+            ..plan()
+        };
+        std::thread::spawn(move || {
+            let evaluation = snapshot.evaluate(&input).unwrap();
+            evaluation.findings.iter().any(|finding| {
+                finding.subject == Subject::Airspace && finding.severity == Severity::Stop
+            })
+        })
+    };
+    let (before, after) = (is_restricted(before), is_restricted(after));
+    drop(session);
+    assert!(!before.join().unwrap());
+    assert!(after.join().unwrap());
 }
 
 #[test]
@@ -94,7 +122,7 @@ fn a_restriction_is_judged_at_the_time_of_passage() {
             departure_unix,
             ..plan()
         };
-        let evaluation = session.evaluate_plan(&input).unwrap();
+        let evaluation = session.planning_snapshot().evaluate(&input).unwrap();
         evaluation
             .findings
             .iter()
