@@ -556,8 +556,8 @@ def utility(assembly, part):
     base = np.array([-.09977, FACE, -.09683])
     part("SatinNickel", "GoAroundRing").revolve(base, -Y, [(0, .007), (.0016, .007), (.0038, .0058),
                                       (.0044, .0041), (.0044, .0024), (0, .0024)], 24, True)
-    part("BluedSteel").bar(base - .002 * Y, base - .012 * Y, .0024)
-    part("HardRubber").bar(base - .009 * Y, base - .013 * Y, .00255)
+    part("BluedSteel", "GoAroundPlunger").bar(base - .002 * Y, base - .012 * Y, .0024)
+    part("HardRubber", "GoAroundCap").bar(base - .009 * Y, base - .013 * Y, .00255)
     part("HardRubber").box((-.09834, .5938, -.1124), (.023, .0024, .0112), .001)
     label(assembly, "GoAround", "GO\nAROUND", -.09834, -.1124, .0205, .01005, .59237)
     base = np.array([.03735, FACE, -.11491])

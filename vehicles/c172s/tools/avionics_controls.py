@@ -2,8 +2,8 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==2.5.5", "usd-core==26.11"]
 # ///
-"""Place the switches of the buses and the keys and knobs of N642SP's avionics in
-`cockpit/controls.json`.
+"""Place the switches of the buses, the keys and knobs of N642SP's avionics and the switches they
+have on the pilot's wheel and on the panel in `cockpit/controls.json`.
 
 The simulator names the switches, and a set of avionics names its controls and reads them. The
 tables here say which part of the panel each one is. Where it stands, how large it is and which way
@@ -24,9 +24,11 @@ VEHICLE = Path(__file__).resolve().parents[1]
 OUTPUT = VEHICLE / "cockpit/controls.json"
 PANEL = "/C172/Cabin/InstrumentPanel/"
 AVIONICS = PANEL + "Avionics/"
+WHEEL = "/C172/Cabin/Controls/Pilot/"
 CLICK = round(math.tau / 24, 6)  # Turn of a knob by one click, assumed.
 PUSH = .001  # Travel of a key or of a pushed knob in metres, assumed.
 PIN = .0015  # The pin of a rocker behind its middle in metres, assumed.
+TRIM = 8.  # How far the trim paddles rock to either end in degrees, assumed.
 FACE = -.010  # The front of a bezel, in the frame of its unit.
 
 # Name of a switch both tails have, its part, and how far its upper end comes out of the panel when
@@ -101,17 +103,47 @@ def short(values):
 
 
 class Part:
-    """A part of the panel: its place in the aircraft and its extent about that."""
+    """A part of the panel, with others that belong to it: its place in the aircraft and their
+    extent about that."""
 
-    def __init__(self, stage, path):
+    def __init__(self, stage, path, *others):
         self.path = path
-        mesh = UsdGeom.Mesh(stage.GetPrimAtPath(self.path))
-        if not mesh:
-            raise ValueError(f"{self.path} is not a part of the model")
-        to_model = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(mesh.GetPrim()))
+        mesh, points, to_model = self.mesh(stage, path)
         self.axes, self.origin = to_model[:3, :3], to_model[3, :3]
+        self.corners = points[mesh.GetFaceVertexIndicesAttr().Get()]
+        self.counts = np.array(mesh.GetFaceVertexCountsAttr().Get())
+        self.points = np.concatenate([points] + [self.mesh(stage, other)[1] for other in others])
+        self.measure()
+
+    @staticmethod
+    def mesh(stage, path):
+        """A mesh, its points in the model and where it is there."""
+        mesh = UsdGeom.Mesh(stage.GetPrimAtPath(path))
+        if not mesh:
+            raise ValueError(f"{path} is not a part of the model")
+        to_model = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(mesh.GetPrim()))
         points = np.array(mesh.GetPointsAttr().Get(), dtype=float)
-        self.low, self.high = points.min(axis=0), points.max(axis=0)
+        return mesh, points @ to_model[:3, :3] + to_model[3, :3], to_model
+
+    def measure(self):
+        local = (self.points - self.origin) @ self.axes.T
+        self.low, self.high = local.min(axis=0), local.max(axis=0)
+
+    def square_up(self):
+        """Take the axes of a part made of boxes from its faces, where it leans in the frame it is
+        written in: most of their area looks out at the hand, and the least up and down."""
+        if set(self.counts) != {3}:
+            raise ValueError(f"{self.path} is not made of triangles")
+        a, b, c = self.corners.reshape(-1, 3, 3).transpose(1, 0, 2)
+        faces = np.cross(b - a, c - a)
+        area = np.linalg.norm(faces, axis=1)
+        solid = area > 1e-12
+        lean = faces[solid].T @ (faces[solid] / area[solid, None])
+        up, _, into = np.linalg.eigh(lean)[1].T
+        up, into = up * np.sign(up[2]), into * np.sign(into[1])
+        self.axes = np.array([np.cross(into, up), into, up])
+        self.origin = (self.points.min(axis=0) + self.points.max(axis=0)) / 2
+        self.measure()
 
     def into(self):
         """The direction into the panel, about which a turn is clockwise for the crew."""
@@ -151,6 +183,58 @@ def switches(stage):
                "touch": part.touch(), "motion": [motion]}
 
 
+def pilots_wheel(stage):
+    """What the flight controls move and the switches of the wheel are on."""
+    prim = stage.GetPrimAtPath(WHEEL + "ControlWheel")
+    to_model = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(prim))
+    joints = []
+    while channel := prim.GetAttribute(f"sim:control{len(joints)}:channel"):
+        origin, axis, travel, rest, slides = (
+            prim.GetAttribute(f"sim:control{len(joints)}:{name}").Get()
+            for name in ("origin", "axis", "perUnit", "rest", "slides"))
+        if rest:
+            raise ValueError("the wheel is not modelled at neutral")
+        joints.append({"channel": channel.Get(), "type": "slide" if slides else "turn",
+                       "origin": short(np.array(origin) @ to_model[:3, :3] + to_model[3, :3]),
+                       "axis": short(np.array(axis) @ to_model[:3, :3]),
+                       "travel": {"least": -travel, "most": travel}})
+    return {"id": "pilots_wheel", "joints": joints}
+
+
+def trim_paddles(stage):
+    """Both halves rock together about a pin across them. Nose down is their upper end, which is
+    the forward one as well, and nose up the lower, assumed: the ends are not marked."""
+    ribs = WHEEL + "Charcoal"
+    paddles = Part(stage, WHEEL + "HardRubber", ribs)
+    paddles.square_up()
+    right, into, up = paddles.axes
+    pin = short(paddles.middle() + PIN * into)
+    carrier = "pilots_wheel"
+    for name, end in (("trim_up", -1), ("trim_down", 1)):
+        [touch] = paddles.touch()
+        touch["half"][1] = round(touch["half"][1] / 2, 6)
+        touch["centre"] = short(paddles.middle() + end * touch["half"][1] * up)
+        turn = {"out": 0., "in": round(-end * math.radians(TRIM), 6)}
+        # They are one part, which takes the motion of either from the second.
+        yield {"id": f"yoke.{name}", "avionics": True, "carried_by": [carrier],
+               "prims": {"moving": [paddles.path, ribs]}, "touch": [touch],
+               "motion": [{"type": "turn", "origin": pin, "axis": short(right), "travel": turn}]}
+        carrier = f"yoke.{name}"
+
+
+def yoke(stage):
+    """What the avionics call the yoke: the switches on the pilot's wheel, and the button for a
+    go-around, which this aircraft has on the panel."""
+    button = Part(stage, WHEEL + "Red")
+    yield {"id": "yoke.disconnect", "avionics": True, "carried_by": ["pilots_wheel"],
+           "prims": {"moving": [button.path]}, "touch": button.touch(), "motion": button.pressed()}
+    yield from trim_paddles(stage)
+    plunger, cap, ring = (PANEL + "Surround/GoAround" + name for name in ("Plunger", "Cap", "Ring"))
+    button = Part(stage, plunger, cap, ring)
+    yield {"id": "yoke.go_around", "avionics": True, "prims": {"moving": [plunger, cap]},
+           "touch": button.touch(), "motion": button.pressed()}
+
+
 def pitch_wheel(stage):
     """The front of the wheel rolled up, towards the printed DN, counts as positive."""
     wheel = Part(stage, AVIONICS + "ModeController/PitchWheel")
@@ -184,12 +268,16 @@ def avionics(stage):
 
 
 def document():
-    """The file, with one control on a line."""
+    """The file, with one control or carrier on a line."""
     shared, glass = (Usd.Stage.Open(str(VEHICLE / "usd" / name))
                      for name in ("c172s_detail.usdc", "n642sp_panel.usdc"))
-    entries = [*switches(shared), *avionics(glass)]
-    lines = ",\n".join("    " + json.dumps(entry) for entry in entries)
-    return '{\n  "schema_version": 1,\n  "controls": [\n' + lines + "\n  ]\n}\n"
+    lists = {"carriers": [pilots_wheel(shared)],
+             "controls": [*switches(shared), *avionics(glass), *yoke(shared)]}
+    text = '{\n  "schema_version": 1'
+    for name, entries in lists.items():
+        lines = ",\n".join("    " + json.dumps(entry) for entry in entries)
+        text += f',\n  "{name}": [\n{lines}\n  ]'
+    return text + "\n}\n"
 
 
 if __name__ == "__main__":
