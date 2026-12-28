@@ -20,12 +20,15 @@ const ON_THE_RUNWAY_M: f64 = 1.378;
 /// it recommends to stay below in cruise at high power.
 const HEAD_LIMIT_F: f64 = 500.0;
 const HEAD_HIGH_POWER_F: f64 = 435.0;
+/// Lycoming's rating of the IO-360-L2A is 180 hp at this speed.
+const RATED_RPM: f64 = 2_700.0;
 /// The mixture lever at best power at 4,000 ft.
 const LEANED: f64 = 0.765;
 
 #[cfg(test)]
 struct Flown {
     block: JsbsimFdmBlock,
+    /// The height at the last step in level flight, and the pitch that has held it.
     height_m: f64,
     pitch_bias: f64,
 }
@@ -116,20 +119,26 @@ impl Flown {
         panic!("still under {height_m} m after 20 minutes");
     }
 
-    /// Level flight at `height_m` with the engine held at `rpm`.
-    fn cruise(&mut self, height_m: f64, rpm: f64, seconds: u32) {
+    /// One step towards level flight at `height_m`.
+    fn level(&mut self, height_m: f64, throttle: f64) {
+        let (height, _) = self.height_and_speed();
+        let climb = (height - self.height_m) * f64::from(STEPS_PER_SECOND);
+        self.height_m = height;
+        let off = height_m - height;
+        self.pitch_bias += (off * 2e-6 - climb * 2e-5).clamp(-1e-4, 1e-4);
+        let wanted = (off * 0.002 - climb * 0.01).clamp(-0.15, 0.15) + self.pitch_bias;
+        self.hold(wanted, throttle);
+    }
+
+    /// Level flight at `height_m` with the engine held at `rpm`; the throttle that holds it.
+    fn cruise(&mut self, height_m: f64, rpm: f64, seconds: u32) -> f64 {
         let mut throttle = 0.8;
         self.height_m = self.height_and_speed().0;
         for _ in 0..seconds * STEPS_PER_SECOND {
-            let (height, _) = self.height_and_speed();
-            let climb = (height - self.height_m) * f64::from(STEPS_PER_SECOND);
-            self.height_m = height;
             throttle = (throttle + (rpm - self.engine().rpm) * 2e-6).clamp(0.0, 1.0);
-            let off = height_m - height;
-            self.pitch_bias += (off * 2e-6 - climb * 2e-5).clamp(-1e-4, 1e-4);
-            let wanted = (off * 0.002 - climb * 0.01).clamp(-0.15, 0.15) + self.pitch_bias;
-            self.hold(wanted, throttle);
+            self.level(height_m, throttle);
         }
+        throttle
     }
 }
 
@@ -177,6 +186,39 @@ fn the_heads_are_warm_in_the_climb_and_cooler_in_cruise() {
     assert!((300.0..400.0).contains(&head), "{head} °F in cruise");
     assert!(head < hottest, "{head} °F after {hottest} °F");
     assert!((165.0..=220.0).contains(&oil), "{oil} °F of oil");
+}
+
+/// The propeller's pitch is fixed. It keeps the engine well under its rated speed on the
+/// brakes and in the climb. Full throttle passes the rating in level flight, once the
+/// aircraft is faster than the handbook's cruise at 77 % of the power (Figure 5-8: 118 KTAS
+/// at 2,000 ft), and there the throttle holds it, as a pilot must.
+#[test]
+fn full_throttle_passes_the_rated_speed_only_in_fast_level_flight() {
+    let mut parked = Flown::new(ON_THE_RUNWAY_M, 0.0, 0.0);
+    parked.on_the_brakes(20, 1.0);
+    let on_the_brakes = parked.engine().rpm;
+    assert!(
+        (2_300.0..=2_400.0).contains(&on_the_brakes),
+        "{on_the_brakes} rpm"
+    );
+
+    let level_m = 2_000.0 * M_PER_FT;
+    let mut flown = Flown::new(100.0, 39.0, 0.0);
+    flown.climb_to(level_m);
+    let climbing = flown.engine().rpm;
+    assert!(climbing < RATED_RPM - 200.0, "{climbing} rpm");
+
+    let passes = (0..300 * STEPS_PER_SECOND).find_map(|_| {
+        flown.level(level_m, 1.0);
+        (flown.engine().rpm > RATED_RPM).then(|| flown.height_and_speed().1)
+    });
+    let speed_kt = passes.expect("full throttle passes the rating");
+    assert!(speed_kt > 118.0, "it is passed at {speed_kt} KTAS");
+
+    let throttle = flown.cruise(level_m, RATED_RPM, 300);
+    let held = flown.engine().rpm;
+    assert!((held - RATED_RPM).abs() < 10.0, "{held} rpm");
+    assert!(throttle < 0.99, "{throttle} of the throttle");
 }
 
 /// 100 °F at sea level, the day the certification rules ask an engine's cooling for.
