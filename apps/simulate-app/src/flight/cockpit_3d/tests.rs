@@ -19,6 +19,8 @@ use crate::tests::one_bus::OneBusMaker;
 use crate::tests::one_bus::steady::fifty_hz;
 use crate::tests::two_axis::TwoAxisMaker;
 
+mod plate;
+
 const TAILS: [&str; 2] = ["n642sp", "n172sp"];
 const BATTERY: &str = "elec.battery";
 const ALTERNATOR: &str = "elec.alternator";

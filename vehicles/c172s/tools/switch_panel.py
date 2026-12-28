@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import numpy as np
 import panel_sheet
 from pxr import UsdGeom
+from skin_mesh import patch
 from surfaces import X, Y, Z, knurl_grip, retaining_screw, rounded
 
 FACE = .595
@@ -13,6 +14,7 @@ FACE = .595
 # their own backing. Keep the shaft stops and the master bank fixed.
 DIMMER_FACE = FACE - .00123
 DIMMER_INK = DIMMER_FACE - .00035
+AVIONICS = -.23355, -.0734  # Middle of the avionics switch, across and up.
 PATH = "Cabin/InstrumentPanel/Placards/"
 
 
@@ -267,6 +269,30 @@ def service_panel(assembly, part):
     label(assembly, "BeaconRemote", "ALERT STATUS", .43584, .07961, .029, .0046, .61392)
 
 
+def sleeve(mesh, front, outside, opening, radius, depth):
+    """A plate of `depth` with an opening through it, its land at `front`."""
+    land = (outside[0] - opening[0]) / 2
+    outer, inner = [front + np.outer(u, X) - np.outer(v, Z) for u, v in (
+        rounded(*outside, radius, 3).T, rounded(*opening, radius - land, 3).T)]
+    back, well = outer + depth * Y, inner + depth * Y
+    for bands in ((outer, back), (back, well), (well, inner), (inner, outer)):
+        mesh.loft(bands, caps=False)
+
+
+def pierced_box(mesh, center, size, radius, axes, bevel, opening):
+    """A box with a rolled front edge and `opening`, a loop on its face, cut through."""
+    x, y, z = axes
+    w, d, h = size
+    rings = [center + depth * y + np.outer(u, x) - np.outer(v, z) for depth, (u, v) in (
+        (-d / 2, rounded(w - 2 * bevel, h - 2 * bevel, radius - bevel, 3).T),
+        (-d / 2 + bevel, rounded(w, h, radius, 3).T), (d / 2, rounded(w, h, radius, 3).T))]
+    behind = opening + d * y
+    mesh.loft(rings, caps=False)
+    mesh.loft((behind, opening), caps=False)
+    patch(mesh, rings[0], [opening], (0, 2))
+    patch(mesh, rings[-1], [behind], (0, 2), flip=True)
+
+
 def rocker(part, name, x, z, w, h, paint):
     """A switch as a part of its own, drawn on, with its upper end pressed in."""
     paddle = part(paint, name)
@@ -281,7 +307,9 @@ def rocker(part, name, x, z, w, h, paint):
             frame.box((x, .591, z + edge * (h / 2 + .0015)),
                       (.0104, .008, .002), .0008, 3)
     else:
-        part("BlackGloss").box((x, .596, z), (w + .0036, .008, h + .005), .002, 3)
+        frame = part("BlackGloss")
+        frame.box((x, .5953, z), (w + .003, .0016, h + .0044), .001, 3)
+        sleeve(frame, (x, .592, z), (w + .0036, h + .005), (w + .0006, h + .002), .002, .0035)
         # The white rocker has a raised upper land and a ribbed,
         # recessed lower thumb pad, seen edge-on in 0408.
         profile = [(.599, -.015), (.599, .015), (.592, .015),
@@ -358,8 +386,12 @@ def switches(assembly, part):
     # Match the label plane separately from the ends of the switches.
     # The printed strip projects slightly more at the bottom.
     up = (Z + .046 * Y) / np.hypot(1., .046)
-    part("Crackle", "SwitchStrip").box((-.2573, bank_face(-.073) + .00424, -.073),
-                                       (.2586, .008, .093), .001, 3, (X, np.cross(up, X), up), .00035)
+    # The avionics rocker sinks through the strip, within the plate around it.
+    x, z = AVIONICS
+    u, v = rounded(.0160, .0335, .0012, 3).T
+    opening = np.stack((x + u, bank_face(z - v) + .00024, z - v), axis=1)
+    pierced_box(part("Crackle", "SwitchStrip"), (-.2573, bank_face(-.073) + .00424, -.073),
+                (.2586, .008, .093), .001, (X, np.cross(up, X), up), .00035, opening)
     # Drill centres and front faces in the inclined rail frame, mm.
     # G5 is a taller black plunger. The far-right ELT seat drops 2 mm.
     caps = ((-374.52, 588.06, -52.75), (-353.93, 587.96, -52.82), (-332.6, 588.38, -53.16),
@@ -392,7 +424,7 @@ def switches(assembly, part):
                   .0166 if i in (3, 5) else .017, .0107 if "\n" in text else .0053 if i==0 else .0059)
     lighting_switches(assembly, part)
     bank_text(assembly, "AvionicsOn", "ON", -.25082, -.06472, .009, .005)
-    rocker(part, "AvionicsSwitch", -.23355, -.0734, .0145, .030, "Ivory")
+    rocker(part, "AvionicsSwitch", *AVIONICS, .0145, .030, "Ivory")
     bank_text(assembly, "Avionics", "AVIONICS", -.2328, -.04968, .025, .005)
     bank_text(assembly, "AvionicsMaster", "MASTER", -.23162, -.09986, .0227, .0047)
     for i, text in enumerate(("A/P", "A/P TRIM", "FS 210")):
