@@ -11,6 +11,7 @@ extern "C" {
 
 typedef struct FlightDeckSession FlightDeckSession;
 typedef struct FlightDeckPlanningSnapshot FlightDeckPlanningSnapshot;
+typedef struct FlightDeckAeroPoints FlightDeckAeroPoints;
 
 typedef struct FlightDeckByteBuffer {
     uint8_t *ptr;
@@ -286,8 +287,10 @@ void flightdeck_session_set_navdata_clock(
     bool has_override,
     double utc_s
 );
-FlightDeckByteBuffer flightdeck_session_aero_points_geojson(
-    const FlightDeckSession *session,
+FlightDeckAeroPoints *flightdeck_aero_points(const FlightDeckSession *session);
+void flightdeck_aero_points_free(FlightDeckAeroPoints *points);
+FlightDeckByteBuffer flightdeck_aero_points_geojson(
+    const FlightDeckAeroPoints *points,
     double min_lat_deg,
     double min_lon_deg,
     double max_lat_deg,
