@@ -1,11 +1,19 @@
 //! Live screens at the size in pixels that the model gives them.
 //!
-//! A model marks a screen with `sim:liveScreen`, the width and height of its picture. One
-//! live face is a fixed square, so the screen is cut into as many faces as the picture needs,
-//! named `<screen>_<column>_<row>` from the top left. A face shows up to [`TILE_PX`] pixels of
-//! the picture inside a border of [`BORDER_PX`]. The border repeats the pixels next to it, so
-//! neither filtering nor a coarser mip level draws a seam between two faces.
+//! A model marks a flat quad, uv (0, 0) at its top left, as a screen with `sim:liveScreen`,
+//! the width and height of its picture. Its path says what the screen is called:
+//!
+//! - `.../<name>/print` is the screen `<name>`, as it stands there;
+//! - `.../<Unit>/Screen`, the lit area of a modelled unit, is called after the unit, in snake
+//!   case: `.../MainDisplay/Screen` is `main_display`, as the controls of that unit are.
+//!
+//! One live face is a fixed square, so the screen is cut into as many faces as the picture
+//! needs. `_<column>_<row>`, counted from the top left, is added to the part of the path that
+//! has the name, which makes it the end of the name too. A face shows up to [`TILE_PX`] pixels
+//! of the picture inside a border of [`BORDER_PX`]. The border repeats the pixels next to it,
+//! so neither filtering nor a coarser mip level draws a seam between two faces.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use glam::Vec3;
@@ -31,14 +39,43 @@ pub(crate) type LiveScreens = BTreeMap<String, [u32; 2]>;
 /// A face's column and row on its screen, and its pixels.
 pub(crate) type Tile = ([u32; 2], Vec<u8>);
 
-/// Name of the screen drawn on the part at `prim_path`.
-fn screen_name(prim_path: &str) -> Option<&str> {
-    prim_path.strip_suffix("/print")?.rsplit('/').next()
+/// Name of the screen, or of a screen's face, drawn on the part at `prim_path`.
+pub(super) fn screen_name(prim_path: &str) -> Option<Cow<'_, str>> {
+    let (stem, leaf) = prim_path.rsplit_once('/')?;
+    let named = stem.rsplit('/').next().filter(|name| !name.is_empty())?;
+    match leaf {
+        "print" => Some(Cow::Borrowed(named)),
+        "Screen" => Some(Cow::Owned(snake_case(named))),
+        _ => None,
+    }
 }
 
-/// Name of the screen that the face drawn on the part at `prim_path` belongs to.
-pub(crate) fn screen_of_face(prim_path: &str) -> Option<&str> {
-    screen_name(prim_path)?.rsplitn(3, '_').nth(2)
+/// `MainDisplay` as `main_display`. Capitals in a row are one word.
+fn snake_case(name: &str) -> String {
+    let mut snake = String::with_capacity(name.len() + 4);
+    let mut letters = name.chars().peekable();
+    let mut before = '_';
+    while let Some(letter) = letters.next() {
+        let ends_capitals = letters.peek().is_some_and(char::is_ascii_lowercase);
+        let begins_word = before.is_ascii_lowercase()
+            || before.is_ascii_digit()
+            || (before.is_ascii_uppercase() && ends_capitals);
+        if letter.is_ascii_uppercase() && begins_word {
+            snake.push('_');
+        }
+        snake.push(letter.to_ascii_lowercase());
+        before = letter;
+    }
+    snake
+}
+
+/// Column and row of the face of the live screen `name` that is drawn on the part at
+/// `prim_path`; `None` for a part that shows something else.
+pub(crate) fn tile_on(name: &str, prim_path: &str) -> Option<[u32; 2]> {
+    let face = screen_name(prim_path)?;
+    let tile = face.strip_prefix(name)?.strip_prefix('_')?;
+    let (column, row) = tile.split_once('_')?;
+    Some([column.parse().ok()?, row.parse().ok()?])
 }
 
 /// The pixels, first and last, that face `tile` shows along a side of `length`.
@@ -68,8 +105,8 @@ fn tile_of(
         let within = |at: f32, from: u32| (at - from as f32 + BORDER_PX as f32) / FACE_PX as f32;
         vertex.uv = [within(x, left), within(y, top)];
     }
-    if let Some(stem) = screen.prim_path.strip_suffix("/print") {
-        part.prim_path = format!("{stem}_{}_{}/print", tile[0], tile[1]);
+    if let Some((stem, leaf)) = screen.prim_path.rsplit_once('/') {
+        part.prim_path = format!("{stem}_{}_{}/{leaf}", tile[0], tile[1]);
     }
     part
 }
@@ -103,13 +140,16 @@ impl Cut {
                 .ok_or("is not a quad with uv from 0 to 1")
         };
         let corners = [corner([0., 0.])?, corner([1., 0.])?, corner([0., 1.])?];
-        let name = screen_name(&screen.prim_path).ok_or("does not end in /print")?;
+        let name = screen_name(&screen.prim_path).ok_or("is not called print or Screen")?;
         let [columns, rows] = size.map(|side| side.div_ceil(TILE_PX));
         let count = columns as usize * rows as usize;
         if count == 0 || self.faces.len() + count > MOST_FACES {
             return Err("is empty or too large");
         }
-        self.named.insert(name.to_owned(), size);
+        // The host knows a screen by its name alone.
+        if *self.named.entry(name.into_owned()).or_insert(size) != size {
+            return Err("has the name of a screen of another size");
+        }
         for row in 0..rows {
             let tiles = (0..columns).map(|column| tile_of(screen, corners, size, [column, row]));
             self.faces.extend(tiles);
@@ -218,6 +258,32 @@ pub(crate) fn faces_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_is_called_as_the_model_or_the_unit_is() {
+        for (path, name) in [
+            ("/Jet/Displays/pfd_left/print", Some("pfd_left")),
+            ("/Jet/Displays/pfd_left_1_0/print", Some("pfd_left_1_0")),
+            ("/C172/Avionics/MainDisplay/Screen", Some("main_display")),
+            (
+                "/C172/Avionics/MainDisplay_1_0/Screen",
+                Some("main_display_1_0"),
+            ),
+            ("/C172/Avionics/Transponder/Screen", Some("transponder")),
+            ("/Jet/Avionics/PFDLeft/Screen", Some("pfd_left")),
+            ("/Jet/Avionics/Com2Radio/Screen", Some("com2_radio")),
+            ("/C172/Avionics/MainDisplay/Bezel", None),
+            ("/Screen", None),
+        ] {
+            assert_eq!(screen_name(path).as_deref(), name, "{path}");
+        }
+        assert_eq!(
+            tile_on("main_display", "/A/MainDisplay_1_0/Screen"),
+            Some([1, 0])
+        );
+        assert_eq!(tile_on("pfd", "/A/pfd_left_1_0/print"), None);
+        assert_eq!(tile_on("pfd_left", "/A/pfd_left/print"), None);
+    }
 
     /// Each pixel holds its own column and row, in steps of eight.
     fn picture([width, height]: [u32; 2]) -> Vec<u8> {

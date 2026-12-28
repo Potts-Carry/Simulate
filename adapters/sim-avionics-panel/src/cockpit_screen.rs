@@ -3,7 +3,8 @@
 /// A screen of the flight deck that the aircraft's model has room for a picture on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScreenPlace {
-    /// What the model calls it.
+    /// What the model calls it: `pfd_left` for a quad `.../pfd_left/print`, and
+    /// `main_display` for the lit area `.../MainDisplay/Screen` of a modelled unit.
     pub name: String,
     /// The width and height a picture for it has to have, pixels.
     pub size_px: [u32; 2],

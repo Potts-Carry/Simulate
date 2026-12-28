@@ -1,6 +1,7 @@
 //! Dials, placards and live screens in one panel, whichever of them a model has.
 
 use super::super::super::{EmbeddedUsdResolver, loader};
+use super::super::live_place;
 use super::{FACE_PX, PartRole, PartSurface, UsdAircraftAsset};
 use crate::MapAdapterError;
 
@@ -192,4 +193,65 @@ fn screens_beyond_what_one_texture_holds_are_refused() {
     let quads = [dial(), screen(SCREEN, [7360, 7360])];
     let refused = aircraft(&quads, true).unwrap_err();
     assert!(refused.to_string().contains("main_display"), "{refused}");
+}
+
+#[test]
+fn a_screen_of_a_modelled_unit_is_named_after_the_unit() {
+    let size = [1280, 768];
+    let quads = [
+        dial(),
+        screen("Panel/Avionics/MainDisplay/Screen", size),
+        screen("Panel/Avionics/Navigator/Screen", [600, 280]),
+        screen("Panel/Displays/pfd_left/print", [480, 300]),
+    ];
+    let asset = aircraft(&quads, true).unwrap();
+    assert_eq!(
+        asset.live_screens().collect::<Vec<_>>(),
+        [
+            ("main_display", size),
+            ("navigator", [600, 280]),
+            ("pfd_left", [480, 300]),
+        ]
+    );
+    // Its faces lie side by side, each of them named after the screen, and cover the quad.
+    let faces = asset.parts().iter().filter_map(live_place);
+    let mut faces: Vec<_> = faces.map(|(name, _)| name.into_owned()).collect();
+    faces.sort();
+    assert_eq!(
+        faces,
+        [
+            "main_display_0_0",
+            "main_display_0_1",
+            "main_display_1_0",
+            "main_display_1_1",
+            "navigator_0_0",
+            "pfd_left_0_0",
+        ]
+    );
+    let corners: Vec<_> = asset.live_screen_corners("main_display").collect();
+    assert_eq!(corners.len(), 16);
+    let across = corners.iter().map(|at| at.x);
+    let [left, right] = [
+        across.clone().fold(1.0, f64::min),
+        across.fold(0.0, f64::max),
+    ];
+    assert!((left - 0.2).abs() < 1e-6 && (right - 0.29).abs() < 1e-6);
+    let tiles = asset
+        .live_screen_faces("main_display")
+        .map(|(_, tile)| tile);
+    assert_eq!(tiles.collect::<Vec<_>>(), [[0, 0], [1, 0], [0, 1], [1, 1]]);
+}
+
+#[test]
+fn one_name_stands_for_one_size() {
+    let two = |second| {
+        let quads = [
+            screen("Panel/Left/MainDisplay/Screen", [600, 280]),
+            screen("Panel/main_display/print", second),
+        ];
+        aircraft(&quads, true)
+    };
+    assert_eq!(screen_faces(&two([600, 280]).unwrap()).len(), 2);
+    let refused = two([600, 300]).unwrap_err().to_string();
+    assert!(refused.contains("another size"), "{refused}");
 }

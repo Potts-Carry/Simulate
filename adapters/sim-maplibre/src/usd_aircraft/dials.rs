@@ -36,7 +36,7 @@ pub(crate) use live::{BANDS, LiveFace, live_place};
 pub use live::{LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 use placard::Placards;
 pub(super) use screens::Cut;
-pub(crate) use screens::{LiveScreens, faces_of, screen_of_face};
+pub(crate) use screens::{LiveScreens, faces_of, tile_on};
 
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;

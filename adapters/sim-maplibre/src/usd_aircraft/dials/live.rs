@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 
 use super::atlas::{downsample, linear_table};
-use super::{FACE_PX, placard};
+use super::{FACE_PX, placard, screens};
 use crate::MapAdapterError;
 use crate::usd_aircraft::{PartSurface, UsdMeshPart};
 
@@ -118,9 +118,11 @@ impl LiveFace {
 
 /// The name of the picture on the screen `part` and where the atlas holds it,
 /// as `[u0, v0, du, dv]`; `None` for a part that is no screen.
-pub(crate) fn live_place(part: &UsdMeshPart) -> Option<(&str, [f32; 4])> {
+pub(crate) fn live_place(part: &UsdMeshPart) -> Option<(Cow<'_, str>, [f32; 4])> {
     let PartSurface::Screen { uv_rect } = part.surface else {
         return None;
     };
-    Some((placard::drawing_key(&part.prim_path)?, uv_rect))
+    let printed = || placard::drawing_key(&part.prim_path).map(Cow::Borrowed);
+    let name = screens::screen_name(&part.prim_path).or_else(printed)?;
+    Some((name, uv_rect))
 }

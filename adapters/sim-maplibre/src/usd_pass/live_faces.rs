@@ -96,7 +96,7 @@ impl LiveFacesGpu {
                 let size = [atlas.texture.width(), atlas.texture.height()];
                 let faces = asset.parts().iter().filter_map(live_place);
                 let places: Vec<_> = faces
-                    .filter(|(face, _)| face == name)
+                    .filter(|(face, _)| *face == *name)
                     .filter_map(|(_, rect)| Place::of(rect, size))
                     .collect();
                 if places.is_empty() {
