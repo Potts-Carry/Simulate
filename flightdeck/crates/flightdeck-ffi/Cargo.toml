@@ -28,6 +28,8 @@ flightdeck-notam = { path = "../flightdeck-notam" }
 flightdeck-ownship = { path = "../flightdeck-ownship" }
 flightdeck-planning = { path = "../flightdeck-planning" }
 flightdeck-store = { path = "../flightdeck-store" }
+geodesy = { path = "../../../crates/geodesy" }
+glam = "0.33"
 great-circle = { path = "../../../crates/great-circle" }
 icao-fpl = { path = "../icao-fpl" }
 serde = { version = "1", features = ["derive"] }

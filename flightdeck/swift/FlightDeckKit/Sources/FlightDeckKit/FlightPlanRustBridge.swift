@@ -61,6 +61,43 @@ public enum FlightPlanRustBridge {
         return raw.latitude_deg.isFinite ? (raw.latitude_deg, raw.longitude_deg) : nil
     }
 
+    /// A quick test for places in millionths of a degree: false when a place is certainly not
+    /// within `distanceMeters` of the centre.
+    static func boxTest(
+        latDeg: Double,
+        lonDeg: Double,
+        distanceMeters: Double,
+        radiusMeters: Double
+    ) -> (_ latE6: Int32, _ lonE6: Int32) -> Bool {
+        let box = flightdeck_circle_bounds(latDeg, lonDeg, distanceMeters, radiusMeters)
+        let lowE6 = { (deg: Double) in Int32((deg * 1_000_000.0).rounded(.down)) }
+        let highE6 = { (deg: Double) in Int32((deg * 1_000_000.0).rounded(.up)) }
+        let (south, north) = (lowE6(box.south_deg), highE6(box.north_deg))
+        let (west, east) = (lowE6(box.west_deg), highE6(box.east_deg))
+        let crossesDateline = box.west_deg > box.east_deg
+        return { latE6, lonE6 in
+            guard latE6 >= south, latE6 <= north else { return false }
+            return crossesDateline ? lonE6 >= west || lonE6 <= east : lonE6 >= west && lonE6 <= east
+        }
+    }
+
+    /// The first place ahead where a ray meets the ground, with the ray in the east-north-up
+    /// frame of an anchor.
+    static func rayMeetsGround(
+        anchorLatDeg: Double,
+        anchorLonDeg: Double,
+        anchorHeightM: Double,
+        originEnu: SIMD3<Double>,
+        directionEnu: SIMD3<Double>
+    ) -> (latDeg: Double, lonDeg: Double)? {
+        let raw = flightdeck_ray_meets_ground(
+            anchorLatDeg, anchorLonDeg, anchorHeightM,
+            FlightDeckEnu(east_m: originEnu.x, north_m: originEnu.y, up_m: originEnu.z),
+            FlightDeckEnu(east_m: directionEnu.x, north_m: directionEnu.y, up_m: directionEnu.z)
+        )
+        return raw.latitude_deg.isFinite ? (raw.latitude_deg, raw.longitude_deg) : nil
+    }
+
     /// Computes signed spherical cross-track error in NM (positive = right of course, negative = left).
     public static func computeCrossTrackNm(
         fromLatDeg: Double,

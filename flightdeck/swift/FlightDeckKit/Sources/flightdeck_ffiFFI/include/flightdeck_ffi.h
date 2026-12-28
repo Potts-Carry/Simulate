@@ -776,6 +776,32 @@ FlightDeckLatLon flightdeck_courses_meet(
     double bearing2_true_deg,
     double within_deg
 );
+typedef struct FlightDeckLatLonBounds {
+    double south_deg;
+    double west_deg;
+    double north_deg;
+    double east_deg;
+} FlightDeckLatLonBounds;
+
+FlightDeckLatLonBounds flightdeck_circle_bounds(
+    double lat_deg,
+    double lon_deg,
+    double distance_meters,
+    double radius_meters
+);
+typedef struct FlightDeckEnu {
+    double east_m;
+    double north_m;
+    double up_m;
+} FlightDeckEnu;
+
+FlightDeckLatLon flightdeck_ray_meets_ground(
+    double anchor_lat_deg,
+    double anchor_lon_deg,
+    double anchor_height_m,
+    FlightDeckEnu origin,
+    FlightDeckEnu direction
+);
 double flightdeck_compute_cross_track_nm(
     double from_lat_deg,
     double from_lon_deg,

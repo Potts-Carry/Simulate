@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use glam::DVec3;
-use sim_geo::{LocalFrame, ecef_to_geodetic};
+use sim_geo::{BodyEllipsoid, LocalFrame, ecef_to_geodetic};
 
 use crate::google_3dtiles::tileset::BoundingObb;
 
@@ -164,10 +164,9 @@ impl OsmWaterMask {
             return false;
         }
 
-        let cos_lat = center_geo.lat_rad.cos().abs().max(0.08);
-        let r_earth = 6_378_137.0_f64;
-        let d_lat_deg = (half_n / r_earth).to_degrees();
-        let d_lon_deg = (half_e / (r_earth * cos_lat)).to_degrees();
+        let (north_m, east_m) = BodyEllipsoid::WGS84.metres_per_radian(center_geo.lat_rad);
+        let d_lat_deg = (half_n / north_m).to_degrees();
+        let d_lon_deg = (half_e / east_m).to_degrees();
         let lat_min = (center_geo.lat_deg() - d_lat_deg).clamp(-85.05, 85.05);
         let lat_max = (center_geo.lat_deg() + d_lat_deg).clamp(-85.05, 85.05);
         let lon_min = (center_geo.lon_deg() - d_lon_deg).clamp(-180.0, 180.0);

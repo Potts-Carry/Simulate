@@ -13,7 +13,7 @@
 #      use private `mod ...;` and explicit `pub use` (no `pub mod` or `pub use ...::*;`).
 #   4. Keeps one world: `sim-bodies` holds the body catalog and the only adapter onto
 #      `world-potential`'s spherical-harmonic synthesis; `sim-geo` (the field traits and
-#      simulator coordinate/origin extensions over `world-core`) stays on `glam` and
+#      simulator coordinate/origin extensions over `geodesy`) stays on `geodesy`, `glam` and
 #      `world-core` alone; the orbital tier and the tier bridge read the catalog,
 #      the devices read the fields a caller hands them, and no crate carries a harmonic
 #      evaluator of its own.
@@ -153,9 +153,9 @@ for crate, deps in sorted(direct.items()):
         errors.append(
             f"`{crate}` must not depend on `world-potential`; read fields through sim-bodies"
         )
-if direct.get("sim-geo", set()) != {"glam", "world-core"}:
+if direct.get("sim-geo", set()) != {"geodesy", "glam", "world-core"}:
     errors.append(
-        f"`sim-geo` must depend on `glam` and `world-core` alone, found: {sorted(direct.get('sim-geo', set()))}"
+        f"`sim-geo` must depend on `geodesy`, `glam` and `world-core` alone, found: {sorted(direct.get('sim-geo', set()))}"
     )
 if "sim-bodies" in id_by_name:
     bodies_closure = runtime_closure("sim-bodies")

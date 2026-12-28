@@ -2215,8 +2215,6 @@ public final class FlightDeckController {
                 renderRadiusMeters: fallback.isEarthWgs84 ? RouteLegMetrics.earthRadiusMeters : 1_737_400.0,
                 highestGroundMeters: 8_849.0,
                 lowestGroundMeters: -450.0,
-                semiMajorMeters: fallback.isEarthWgs84 ? 6_378_137.0 : 1_737_400.0,
-                semiMinorMeters: fallback.isEarthWgs84 ? 6_356_752.3 : 1_737_400.0,
                 surfaceGravityMps2: fallback.isEarthWgs84 ? 9.81 : 1.62,
                 hasAtmosphere: fallback.isEarthWgs84,
                 isEarthWgs84: fallback.isEarthWgs84
@@ -2228,8 +2226,6 @@ public final class FlightDeckController {
             renderRadiusMeters: info.render_radius_m,
             highestGroundMeters: info.highest_ground_m,
             lowestGroundMeters: info.lowest_ground_m,
-            semiMajorMeters: info.semi_major_m,
-            semiMinorMeters: info.semi_minor_m,
             surfaceGravityMps2: info.surface_gravity_mps2,
             hasAtmosphere: info.has_atmosphere,
             isEarthWgs84: info.is_earth_wgs84

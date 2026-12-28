@@ -2,6 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use flightdeck_ownship::planet::BodyEllipsoid;
+
 use super::models::{
     ApdTokenPointsInput, ApdVectorSolveInput, GeorefRegistration, PdfPoint, PdfRunwayPolyInput,
     Similarity2D, SurveyedRunwaySegmentInput, fit_similarity_points,
@@ -37,14 +39,8 @@ impl MatchScore {
 /// Computes `WGS-84` ellipsoid local metres per degree `(lon, lat)` at `lat_deg`.
 #[must_use]
 pub fn wgs84_meters_per_degree(lat_deg: f64) -> (f64, f64) {
-    let phi = lat_deg.to_radians();
-    let a = 6_378_137.0_f64;
-    let e2 = 0.006_694_379_990_141_316_5_f64;
-    let s = phi.sin();
-    let w = (1.0 - e2 * s * s).max(1e-9).sqrt();
-    let m_lat = (a * (1.0 - e2)) / (w * w * w) * (std::f64::consts::PI / 180.0);
-    let m_lon = ((a / w) * phi.cos() * (std::f64::consts::PI / 180.0)).max(1_000.0);
-    (m_lon, m_lat)
+    let (north_m, east_m) = BodyEllipsoid::WGS84.metres_per_radian(lat_deg.to_radians());
+    (east_m.to_radians().max(1_000.0), north_m.to_radians())
 }
 
 fn build_world_segments(

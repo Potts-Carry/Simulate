@@ -7,10 +7,7 @@
 //! All world positions are `f64` body-fixed metres. Precision is only reduced
 //! to `f32` relative to a nearby origin, never in absolute coordinates.
 
-mod body;
 mod datum;
-mod ellipsoid;
-mod frame;
 mod geoid;
 mod gravity;
 mod inertial;
@@ -20,16 +17,14 @@ mod pinhole;
 mod stars;
 mod utc;
 
-pub use body::BodyEllipsoid;
 pub use datum::{
     AglHeightM, EllipsoidalHeightM, OrthometricHeightM, VerticalDatumKind,
     ellipsoidal_to_msl_egm96, msl_egm96_to_ellipsoidal,
 };
-pub use ellipsoid::{
-    Geodetic, WGS84_A, WGS84_B, WGS84_E2, WGS84_F, ecef_to_geodetic, ecef_to_vec3,
-    geodetic_to_ecef, vec3_to_ecef,
+pub use geodesy::{
+    BodyEllipsoid, Geodetic, LocalFrame, WGS84_A, WGS84_B, WGS84_E2, WGS84_F, ecef_to_geodetic,
+    ecef_to_vec3, geodetic_to_ecef, vec3_to_ecef,
 };
-pub use frame::LocalFrame;
 pub use geoid::egm96_undulation_m;
 pub use gravity::GravityField;
 pub use inertial::InertialTransform;

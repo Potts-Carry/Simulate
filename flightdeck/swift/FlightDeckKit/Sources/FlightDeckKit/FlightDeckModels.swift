@@ -158,8 +158,6 @@ public struct CelestialBodyParameters: Equatable, Sendable {
     public let renderRadiusMeters: Double
     public let highestGroundMeters: Double
     public let lowestGroundMeters: Double
-    public let semiMajorMeters: Double
-    public let semiMinorMeters: Double
     public let surfaceGravityMps2: Double
     public let hasAtmosphere: Bool
     public let isEarthWgs84: Bool
@@ -169,8 +167,6 @@ public struct CelestialBodyParameters: Equatable, Sendable {
         renderRadiusMeters: Double,
         highestGroundMeters: Double,
         lowestGroundMeters: Double,
-        semiMajorMeters: Double,
-        semiMinorMeters: Double,
         surfaceGravityMps2: Double,
         hasAtmosphere: Bool,
         isEarthWgs84: Bool
@@ -179,8 +175,6 @@ public struct CelestialBodyParameters: Equatable, Sendable {
         self.renderRadiusMeters = renderRadiusMeters
         self.highestGroundMeters = highestGroundMeters
         self.lowestGroundMeters = lowestGroundMeters
-        self.semiMajorMeters = semiMajorMeters
-        self.semiMinorMeters = semiMinorMeters
         self.surfaceGravityMps2 = surfaceGravityMps2
         self.hasAtmosphere = hasAtmosphere
         self.isEarthWgs84 = isEarthWgs84

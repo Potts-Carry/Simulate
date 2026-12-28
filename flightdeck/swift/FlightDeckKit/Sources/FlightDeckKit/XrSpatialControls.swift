@@ -146,27 +146,13 @@ public enum XrVrPlanningCamera {
         let dirEnu = SIMD3<Double>(Double(dirEnu4.x), Double(dirEnu4.y), Double(dirEnu4.z))
         guard simd_length(dirEnu) > 1e-9 else { return nil }
 
-        let degToRad = Double.pi / 180.0
-        let lat = placement.anchorLatDeg * degToRad
-        let lon = placement.anchorLonDeg * degToRad
-        let sinLat = sin(lat)
-        let cosLat = cos(lat)
-        let sinLon = sin(lon)
-        let cosLon = cos(lon)
-
-        let east = SIMD3<Double>(-sinLon, cosLon, 0.0)
-        let north = SIMD3<Double>(-sinLat * cosLon, -sinLat * sinLon, cosLat)
-        let up = SIMD3<Double>(cosLat * cosLon, cosLat * sinLon, sinLat)
-
-        let anchorEcef = XrSsiMath.geodeticToEcef(
-            latDeg: placement.anchorLatDeg,
-            lonDeg: placement.anchorLonDeg,
-            heightM: placement.anchorAltM
+        return FlightPlanRustBridge.rayMeetsGround(
+            anchorLatDeg: placement.anchorLatDeg,
+            anchorLonDeg: placement.anchorLonDeg,
+            anchorHeightM: placement.anchorAltM,
+            originEnu: originEnu,
+            directionEnu: dirEnu
         )
-        let originEcef = anchorEcef + east * originEnu.x + north * originEnu.y + up * originEnu.z
-        let dirEcef = east * dirEnu.x + north * dirEnu.y + up * dirEnu.z
-
-        return XrSsiMath.rayIntersectWgs84Ellipsoid(rayOriginEcef: originEcef, rayDirEcef: dirEcef)
     }
 }
 

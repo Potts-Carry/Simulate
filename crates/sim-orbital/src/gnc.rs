@@ -37,7 +37,7 @@ impl AscentGuidanceConfig {
     #[must_use]
     pub const fn earth_leo_185km() -> Self {
         Self {
-            body_radius_m: 6_378_137.0,
+            body_radius_m: sim_geo::WGS84_A,
             mu_m3_s2: 3.986_004_418e14,
             pitchover_alt_m: 350.0,
             target_orbit_alt_m: 185_000.0,
