@@ -1,5 +1,8 @@
 //! The cockpit of the bench, drawn for pictures.
 
+#[cfg(test)]
+mod turn;
+
 use std::path::Path;
 
 use sim_cockpit_3d::PoseBuffer;
@@ -28,6 +31,9 @@ pub(crate) struct Screen {
     pub(crate) rig: CockpitRig,
     /// Counts the frames whose controls were handed to the rig.
     poses_revision: u64,
+    /// The last field: the next cockpit waits until the device of this one is gone.
+    #[cfg(test)]
+    _turn: turn::Turn<'static>,
 }
 
 impl Screen {
@@ -36,6 +42,8 @@ impl Screen {
         scenery: ScenerySource,
         size_px: [u32; 2],
     ) -> Result<Option<(Self, WorldSurfaceHandle)>, AppSimError> {
+        #[cfg(test)]
+        let turn = turn::COCKPITS.take_blocking();
         let Ok(gpu) = pollster::block_on(HeadlessGpu::new()) else {
             return Ok(None);
         };
@@ -61,6 +69,8 @@ impl Screen {
             rig,
             gpu,
             poses_revision: 0,
+            #[cfg(test)]
+            _turn: turn,
         };
         Ok(Some((screen, surface)))
     }
