@@ -11,76 +11,133 @@ COMM_Y = FIREWALL_Y - 61.2 * INCH
 NAV_Y = FIREWALL_Y - 253.4 * INCH
 
 
-def communication(parts, hardware, roof, side, name):
+def communication(parts, hardware, roof, side, name, reach=0.460, rise=0.340, splay=0, mount_y=COMM_Y, socket=(0.,0.,0.)):
     """Follow the local roof camber under the foot. Both whips sweep aft."""
-    x = side * 0.515
-    base = roof.point((x, COMM_Y), 1)
-    u, v = circle(12)
+    x = side * 0.543
+    base = roof.point((x, mount_y), 1)
+    u, v = circle(20)
 
     def sleeve(width, chord, aft, height):
         return np.array(
-            [roof.point((x + width * a, COMM_Y + chord * b - aft), 1, height) for a, b in zip(u, v)]
+            [roof.point((x + width * a, mount_y + chord * b - aft), 1, height) for a, b in zip(u, v)]
         )
 
     # The flange intersects the wing-root skin. The swept boot blends from
     # this broad footprint down to an oval at the start of the straight whip.
     hardware("DoorSeal").loft([sleeve(0.028, 0.050, 0, h) for h in (-0.003, 0.0024)])
     fairing = parts("AntennaWhite", name + "Base")
-    fairing.loft(
-        [
-            sleeve(0.027, 0.049, 0, 0.001),
-            sleeve(0.027, 0.049, 0, 0.005),
-            sleeve(0.022, 0.042, 0.001, 0.007),
-            sleeve(0.016, 0.026, 0.006, 0.013),
-            sleeve(0.012, 0.020, 0.014, 0.024),
-            sleeve(0.009, 0.014, 0.037, 0.045),
-            sleeve(0.007, 0.012, 0.059, 0.062),
-        ]
-    )
     # Four screw / washer sets on each CI-128A flange (IPC 23-10-00).
     screw = [(0, 0.004), (0.002, 0.004), (0.003, 0.0035), (0.004, 0.0025)]
     for across in (-0.015, 0.015):
         for along in (-0.028, 0.028):
-            foot = roof.point((x + across, COMM_Y + along), 1, 0.005)
-            hardware("Fasteners").revolve(foot, Z, screw, 8)
-    start = base - 0.052 * Y + 0.051 * Z
+            foot = roof.point((x + across, mount_y + along), 1, 0.005)
+            hardware("Brushed","FootScrews").revolve(foot,Z,[
+                (-.001,.0046),(.0008,.0046),(.0013,.0042)],12)
+            hardware("Fasteners").revolve(foot, Z, screw, 10)
+    # The aft pair (0451/52) separates the axis of the port collar
+    # from its mounting station. Keep the flange on the surveyed roof.
+    offset = np.asarray(socket)
+    start = base - 0.052 * Y + 0.051 * Z + offset
     # Fit the visible lengths above the wing as well as the two tip pixels.
-    tip = base - 0.460 * Y + 0.340 * Z
+    tip = base - reach * Y + rise * Z + side * splay * X
     axis = unit(tip - start)
-    rod = parts("AntennaWhite", name)
-    rod.bar(start, tip, 0.0058, 10, 0.0039)
-    hardware("DoorSeal").bar(start + 0.009 * axis, start + 0.012 * axis, 0.0062)
-    rod.revolve(tip, axis, [(-0.006, 0.0044), (-0.001, 0.0044), (0.001, 0.002)], 10)
+    # 0445 resolves a white sheath from the port boot to the tip.
+    rod = parts("WhipSteel" if side > 0 and splay else "AntennaWhite", name)
+    length = np.linalg.norm(tip - start)
+    if splay:
+        # 0454 shows a long swollen boot and a thin upper element.
+        # On the port side in 0445 the rod narrows just above the foot.
+        fraction, foot, neck, radius = (
+            (0.38, 0.014, 0.0083, 0.0025) if side > 0 else (0.085, 0.010, 0.006, 0.0047)
+        )
+    else:
+        fraction, foot, neck, radius = 0.375, 0.0101, 0.0082, 0.005
+    # The lower whip is broader than the generic boot in 0454. Sweep the
+    # boot into the shaft in its own normal plane, with a short overlap.
+    across = unit(np.cross(Y, axis))
+    around = np.outer(u, across) + np.outer(v, np.cross(axis, across))
+    fairing.loft([
+        sleeve(.027, .049, 0, .001),
+        sleeve(.027, .049, 0, .004),
+        sleeve(.025, .044, .001, .0053),
+        sleeve(.019, .032, .006, .0095),
+        sleeve(foot+.0028, .025, .016, .024) + .42*offset,
+        start - .012*axis + (foot+.0011)*around,
+        start + .001*axis + foot*around,
+    ])
+    step = fraction * length
+    collar = start + step * axis
+    end = radius * 0.88
+    # Subdivide the taper. Long, nearly parallel triangles along
+    # the whip otherwise exceed the aspect limit at the small end.
+    shaft = zip(np.linspace(step, length - .006, 4), np.linspace(radius, end, 4))
+    rod.revolve(start, axis, [
+        (0, foot), (step, neck), *shaft, (length - .001, end), (length + .001, .002)
+    ], 16)
+    if splay:
+        # The narrow drawn element bows slightly between ferrule and
+        # rounded end. Leave both seats on the measured straight chord.
+        for points in rod.points:
+            t = np.clip(((points-collar)@axis)/(length-step),0.,1.)
+            bow = (.003*X+.0049*Y if socket[0] else 0.)
+            points += (4*t*(1-t))[:,None]*(.00055*X+(.0009 if side<0 else -.0016)*Z+bow)
+    inside, outside = radius - 0.0002, radius + 0.001
+    hardware("Brushed").revolve(collar, axis, [
+        (0.0001, inside), (0.0001, outside), (0.004, outside), (0.004, inside)
+    ], 16, True)
 
 
-def navigation(parts, hardware, fin, side, label):
+def navigation(parts, hardware, fin, side, label, *, station_map=None):
     """Seat each insulator on the measured fin side, offset from the YZ plane."""
-    z = 1.315
-    root = fin.point((NAV_Y, z), side)
+    # The catalogue does not dimension the boot. In the station-frame
+    # skin locate the equipment arm at the element entry, keeping the
+    # photographed rod tips and the original 21 mm screw offset.
+    z = 1.319
     normal = side * X
-    # Keep both elements in the horizontal plane, extending outboard and aft.
-    # The rudder lies behind the fixed fin and sweeps between the two rods.
-    axis = unit(0.85 * normal - 0.527 * Y)
+    # IPC 34-50 dipole. The far tip is clear of the rudder in 0452.
+    # 0448 resolves the port length. The hidden starboard depth uses
+    # the same span and the independent starboard sight line of 0452.
+    tip = np.array([side*.444, -5.817 if side < 0 else -5.797,
+                    1.303 if side < 0 else 1.302])
+    screw_y = NAV_Y
+    for _ in range(5):
+        centre = screw_y - 0.021
+        origin = fin.point((centre - 0.018, z), side) + 0.007 * normal
+        length = np.linalg.norm(tip - origin)
+        axis = unit(tip - origin)
+        if station_map is None:
+            break
+        entry = station_map("body", origin + .037 * axis)
+        error = NAV_Y + .145 - entry[1]
+        if abs(error) < .00001:
+            break
+        screw_y += error
+    else:
+        raise ValueError("VOR socket outside station tolerance")
 
     def plate(width, height, depth):
         return np.array(
             [
-                fin.point((NAV_Y + u, z + side * v), side, depth)
+                fin.point((centre + u, z + side * v), side, depth)
                 for u, v in rounded(width, height, 0.009, 2)
             ]
         )
 
     # The single dipole sits within the fin. Only its two side boots and
     # the elements emerge through the skin (IPC 34-50-00, items 75–77).
-    hardware("DoorSeal").loft([plate(0.084, 0.035, d) for d in (-0.002, 0.002)])
-    mount = parts("AntennaWhite", "VorMount" + label)
-    mount.loft([plate(0.081, 0.033, 0.001), plate(0.081, 0.033, 0.007), plate(0.076, 0.029, 0.010)])
-    origin = root + 0.008 * normal
-    mount.revolve(origin, axis, [(0, 0.013), (0.012, 0.013), (0.029, 0.008)], 12)
-    hardware("Fasteners").bar(origin + 0.026 * axis, origin + 0.042 * axis, 0.0075, 8)
-    rod = parts("AntennaWhite", "VorElement" + label)
-    rod.bar(origin + 0.037 * axis, origin + 0.560 * axis, 0.0043, 8, 0.0032)
-    rod.bar(origin + 0.556 * axis, origin + 0.562 * axis, 0.0039, 8, 0.003)
+    hardware("DoorSeal").loft([plate(0.063, 0.024, d) for d in (-0.002, 0.002)])
+    mount = parts("HardRubber", "VorMount" + label)
+    mount.loft([plate(0.061, 0.022, 0.001), plate(0.061, 0.022, 0.007),
+                plate(0.058, 0.020, 0.009)])
+    screw = fin.point((screw_y, z), side, 0.008)
+    hardware("Brushed").bar(screw, screw + 0.003 * normal, 0.004, 10)
+    mount.revolve(origin, axis, [(0, 0.010), (0.010, 0.010), (0.029, 0.007)], 12)
+    hardware("Fasteners").bar(origin + 0.026 * axis, origin + 0.042 * axis, 0.006, 8)
+    rod = parts("BrakeSteel", "VorElement" + label)
+    shaft = zip(np.linspace(.037, length - .002, 4), np.linspace(.0034, .0023, 4))
+    rod.revolve(origin, axis, shaft, 12)
+    rod.revolve(tip, axis, [(-.006, .0025), (-.003, .0037), (0, .0041),
+                             (.0028, .003), (.004, .001)], 10)
 
 
 def conformal_oval(skin, x0, y0, side, rx, ry, offset, n=24, aft=0.0):
@@ -96,7 +153,7 @@ def conformal_blade(skin, mesh, hardware, x0, y0, side, chord, height, sweep, th
     """Conformal teardrop base flange + gasket + screws + airfoil-section swept blade."""
     # Rubber perimeter gasket + painted mounting flange conformed to fuselage skin.
     hardware("DoorSeal").loft(
-        [conformal_oval(skin, x0, y0, side, thick * 2.2, chord * 0.72, h, 20) for h in (-0.002, 0.0022)]
+        [conformal_oval(skin, x0, y0, side, thick * 2.035, chord * 0.69, h, 20) for h in (-0.002, 0.0011)]
     )
     mesh.loft(
         [
@@ -130,10 +187,10 @@ def conformal_blade(skin, mesh, hardware, x0, y0, side, chord, height, sweep, th
     mesh.loft(rings)
 
 
-def gps_and_oat(parts, hardware, roof):
+def gps_and_oat(parts, hardware, roof, probe_y=-.15, gps_y=-.20):
     """Low-profile roof WAAS/GPS teardrop dome puck and radiation-shielded OAT probe."""
     # WAAS/GPS antenna puck at (0.15, -0.20) with gasket, flange, dome and 4 corner screws.
-    gx, gy = 0.15, -0.20
+    gx, gy = 0.15, gps_y
     hardware("DoorSeal").loft(
         [conformal_oval(roof, gx, gy, 1, 0.048, 0.062, h, 28) for h in (-0.002, 0.0025)]
     )
@@ -154,7 +211,7 @@ def gps_and_oat(parts, hardware, roof):
             hardware("Fasteners").revolve(foot, Z, screw, 8)
 
     # Davtron-style stainless outside-air-temperature probe at (0.05, -0.15).
-    op = roof.point((0.05, -0.15), 1)
+    op = roof.point((0.05, probe_y), 1)
     hardware("DoorSeal").bar(op - 0.002 * Z, op + 0.003 * Z, 0.0115, 16)
     hardware("Brushed").revolve(op + 0.002 * Z, Z, [(0, 0.0095), (0.0055, 0.0095), (0.007, 0.008)], 6)
     oat = parts("Chrome", "OatProbe")
@@ -175,20 +232,47 @@ def gps_and_oat(parts, hardware, roof):
 
 
 def dorsal_elt(parts, hardware, spine):
-    """Dorsal 406/121.5 MHz ELT teardrop mounting fairing and swept airfoil blade."""
-    conformal_blade(
-        spine,
-        parts("AntennaBeige", "EltAntennaBlade"),
-        hardware,
-        x0=0.0,
-        y0=-1.95,
-        side=1,
-        chord=0.115,
-        height=0.125,
-        sweep=0.048,
-        thick=0.014,
-        mat_name="AntennaBeige",
-    )
+    """ELT blade on the starboard shoulder, opposite the receiver in 0447."""
+    blade = parts("AntennaBeige", "EltAntennaBlade")
+    # Four-view result from the two root corners and the two at the narrow end.
+    # Carry the local fore-and-aft slope through the base of the blade.
+    x, y = 0.142, -2.060
+    u, v = circle(36)
+
+    def footprint(width, length, rise):
+        return np.array([
+            spine.point((x + width * a, y + length * b), 1, rise) for a, b in zip(u, v)
+        ])
+
+    hardware("DoorSeal").loft([
+        footprint(0.037, 0.126, -0.002), footprint(0.037, 0.126, 0.0018)
+    ], caps=False)
+    flange = [
+        footprint(0.037, 0.126, 0.0018), footprint(0.036, 0.125, 0.004),
+        footprint(0.033, 0.12, 0.005), footprint(0.031, 0.119, 0.01),
+        footprint(0.029, 0.116, 0.012),
+    ]
+    blade.loft(flange, caps=False)
+    blade.cap(flange[-1])
+    for dy in (-0.11, 0.11):
+        hardware("Fasteners").revolve(
+            spine.point((x, y + dy), 1, 0.011), Z,
+            [(0, 0.0038), (0.0015, 0.0038), (0.0025, 0.0028)], 12,
+        )
+    sections = []
+    for t, radius in ((0, 0.016), (0.06, 0.013), (0.18, 0.012),
+                      (0.88, 0.010), (0.98, 0.009), (1, 0.007)):
+        loop = []
+        for a, b in zip(u, v):
+            px = x + radius * a * (1 + 0.19 * b)
+            # 0453 fixes the rake. The end views 0449 and 0451
+            # limit the height of the short, flat-topped fairing.
+            py = y - .013 - .015*t + (.097 - .018*t)*b
+            root = spine.point((px, py), 1, 0.006)
+            root[2] += t * (.309 + .003 * b - root[2])
+            loop.append(root)
+        sections.append(np.array(loop))
+    blade.loft(sections)
 
 
 def belly_antennas(parts, hardware, belly):
@@ -263,17 +347,22 @@ def belly_antennas(parts, hardware, belly):
         ]
     )
 
-    # Aft belly UAT/ADS-B swept shark-fin blade at (0.0, -3.50), flush with aft belly skin.
+    # Countersunk retainers on the narrow landing of the marker fairing.
+    for dy in (-.102, .102):
+        p = belly.point((0., -2.30+dy), -1, .0179)
+        hardware("Fasteners").revolve(p, -Z, screw, 10)
+
+    # Aft blade under the number in 0453. The flange is hidden behind the keel.
     conformal_blade(
         belly,
         parts("AntennaWhite", "AdsbAntenna"),
         hardware,
-        x0=0.0,
-        y0=-3.50,
+        x0=.095,
+        y0=-2.577,
         side=-1,
-        chord=0.072,
-        height=0.078,
-        sweep=0.028,
+        chord=.102,
+        height=.114,
+        sweep=.051,
         thick=0.010,
         mat_name="AntennaWhite",
     )

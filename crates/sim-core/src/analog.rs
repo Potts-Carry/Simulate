@@ -2,6 +2,9 @@
 //! Each receiver can drive several heads. Missing information raises only the
 //! warning flags associated with that signal.
 
+/// Optional engine instruments and clock.
+pub mod auxiliary;
+
 /// The ambiguity indication for the selected course.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sense {
@@ -137,10 +140,16 @@ pub struct Panel {
     pub attitude_rad: Option<[f32; 2]>,
     /// Magnetic heading in radians clockwise from north.
     pub magnetic_rad: Option<f32>,
+    /// Physical card angle behind a heading warning, independent of signal validity.
+    pub held_heading_rad: Option<f32>,
+    /// Optional physical presentation of the fitted radio needles and shutters.
+    pub travel: Option<auxiliary::Travel>,
     /// East-positive variation from the heading sensor's magnetic model.
     pub variation_rad: Option<f32>,
     /// Turn coordinator input, radians per second, positive right.
     pub coordinator_rad_s: Option<f32>,
+    /// The rate gyro has lost supply or speed, even if its rotor is still coasting.
+    pub turn_flag: bool,
     /// Lateral specific force in metres per second squared, positive right.
     pub lateral_m_s2: Option<f32>,
     /// Selected magnetic heading in radians.

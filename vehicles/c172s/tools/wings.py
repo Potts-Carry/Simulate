@@ -34,6 +34,53 @@ def strut(assembly, side, hand):
     )
 
 
+# Port wing underside, seen on both sides of the probe in 0432–0434.
+PITOT_PORTS = ((-1.5246, 0.2752), (-1.735, 0.062))
+
+
+def pitot_ports(mesh, skin, group, ports=None, mount=None):
+    """Roll each cover over the wing section, with its three countersunk screws."""
+    from skin_mesh import grid, joint, pierce, stud
+
+    radial = np.column_stack(circle(48))
+    # Distances from the lid centres in mm, from 0432–34. The two
+    # triangles have different pitches. Keep the drives inside the roll.
+    bolts = (
+        ((-2.05, 70.1, 1.5), (-59.6, -30.2, 0.3), (59.35, -37.15, 1.5)),
+        ((.98, 68.55, 1.6), (-59.95, -39.42, 1.55), (61., -32., 1.55)),
+    )
+    if ports is None:
+        ports = zip(PITOT_PORTS, (.078,.080))
+    # The two surveyed openings touch some of the same support triangles.
+    # Replace one contiguous patch so the second cut cannot consume the first rim.
+    ports = list(ports)
+    rims = [np.array([skin.point(c + r * d, -1) for d in radial]) for c, r in ports]
+    points = np.vstack(rims)[:, :2]
+    center = (points.min(0) + points.max(0)) / 2
+    guides = [] if mount is None else [
+        skin.point(mount + [x, y], -1)
+        for x in (-.019, 0., .019) for y in (-.033, 0., .033)
+    ]
+    pierce(mesh, center, np.ptp(points, axis=0)/2 + .004, 2, -1, rims[0],
+           other_holes=rims[1:], guides=guides)
+    for (center, radius), pattern, outer in zip(ports, bolts, rims):
+        def loop(r, lift):
+            return np.array([skin.point(center + r * d, -1, lift) for d in radial])
+
+        lip = loop(radius - 0.0013, 0)
+        joint(group("Seam"), outer, lip, -Z, 0.0025)
+        lid = group("Enamel")
+        rings = [lip, loop(radius - 0.003, 0.0009), loop(radius-.010, 0.0016),
+                 loop(0.050, 0.0016), loop(0.032, 0.0016), loop(0.014, 0.0016)]
+        grid(lid, rings, True, True)
+        lid.cap(rings[-1][::-1])
+        for dx, dy, lift in pattern:
+            uv = center + 0.001 * (radius/.080) * np.array([dx, dy])
+            p, n = skin.seat(uv, -1)
+            stud(group("Fasteners", "InspectionScrews"),
+                 p + 0.001 * lift * n, n, 0.0056)
+
+
 def inspection(skin, group, xy):
     """Recessed ring, painted cover and four screw heads on the lower skin."""
     c, s = circle(24)

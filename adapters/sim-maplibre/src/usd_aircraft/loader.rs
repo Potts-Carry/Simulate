@@ -63,6 +63,8 @@ pub(super) fn load_aircraft_with_donor(
         })?;
 
     let mesh_paths = mesh_paths(&stage)?;
+    // `Stage::prim` accepts any well-formed path, so ask the traversal what exists.
+    let early_panel = instruments.is_some() && cockpit::has_early_panel(&mesh_paths);
     let mut xform_cache = XformCache::default();
     let mut parts = Vec::new();
     let mut plates = Vec::new();
@@ -70,6 +72,12 @@ pub(super) fn load_aircraft_with_donor(
     let mut screens = Vec::new();
     for path in mesh_paths {
         if let Some(mut part) = decode_mesh_prim(&stage, &mut xform_cache, &path)? {
+            if part.role == PartRole::InstrumentNeedle {
+                cockpit::check_hand(&part.prim_path, part.needle_channel)?;
+            }
+            if early_panel {
+                cockpit::bind_existing_window(&mut part);
+            }
             if part.role == PartRole::DisplaySurface
                 && let Ok(prim) = stage.prim(path)
             {
@@ -77,28 +85,15 @@ pub(super) fn load_aircraft_with_donor(
                     let size = [size.x, size.y].map(|side| u32::try_from(side).unwrap_or(0));
                     screens.push((part, size));
                     continue;
-                } else if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
-                    plates.push(super::dials::Inscription {
-                        path: part.prim_path.clone(),
-                        text: label,
-                        stencil_srgb: None,
-                    });
-                } else if instruments.is_some()
-                    && let Ok(Some(profile)) =
-                        prim.attribute("sim:instrumentProfile").get::<Token>()
-                {
-                    let source = prim.attribute("sim:receiver").get::<Token>().ok().flatten();
-                    let input = source.as_ref().map(Token::as_str);
-                    if profile.as_str() == "nav-radio" {
-                        part.role = PartRole::NavReadout(super::dials::Mount::window(input)?);
-                    } else {
-                        mounts.push(super::dials::Mount::new(
-                            parts.len(),
-                            profile.as_str(),
-                            input,
-                        )?);
-                    }
                 }
+                cockpit::display(
+                    &prim,
+                    &mut part,
+                    &mut plates,
+                    &mut mounts,
+                    parts.len(),
+                    instruments.is_some(),
+                )?;
             }
             parts.push(part);
         }
@@ -108,21 +103,33 @@ pub(super) fn load_aircraft_with_donor(
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
     }
+    if early_panel {
+        cockpit::finish_early_panel(&parts, &mut mounts)?;
+    }
     let (atlas, live_screens) = attach_faces(&mut parts, package, plates, &mounts, &screens)?;
+    let enclosed = apply_stage_flags(&stage, &mut parts);
     let mut aircraft = finalize_aircraft(identifier, parts, baked_occlusion, donor);
     aircraft.display_atlas = atlas.map(std::sync::Arc::new);
     aircraft.live_screens = live_screens;
-    aircraft.enclosed_cabin = stage
-        .default_prim()
-        .and_then(|name| stage.prim(format!("/{name}")).ok())
-        .and_then(|prim| {
-            prim.attribute("sim:enclosedCabin")
-                .get::<bool>()
-                .ok()
-                .flatten()
-        })
-        .unwrap_or(false);
+    aircraft.enclosed_cabin = enclosed;
     Ok(aircraft)
+}
+
+/// Inherit the stage light-probe policy before baking and read the cabin flag.
+fn apply_stage_flags(stage: &Stage, parts: &mut [UsdMeshPart]) -> bool {
+    let flag = |key: &str| {
+        stage
+            .default_prim()
+            .and_then(|name| stage.prim(format!("/{name}")).ok())
+            .and_then(|prim| prim.attribute(key).get::<bool>().ok().flatten())
+            .unwrap_or(false)
+    };
+    if flag("sim:shareLightProbes") {
+        for part in parts {
+            part.detail.share_light_probes = true;
+        }
+    }
+    flag("sim:enclosedCabin")
 }
 
 /// Gives display surfaces their picture: dials and placards from the package's instrument
@@ -148,7 +155,8 @@ fn attach_faces(
         .map_err(|err| refused(&format!("instrument artwork: {err}")))?
         .unwrap_or_default();
     let atlas = super::dials::attach_pack(parts, pack, plates, artwork, mounts, &mut cut);
-    if atlas.is_none() && !mounts.is_empty() {
+    let windows = |part: &UsdMeshPart| matches!(part.role, PartRole::EngineWindow(_));
+    if atlas.is_none() && (!mounts.is_empty() || parts.iter().any(windows)) {
         return Err(refused("could not assemble instrument plates"));
     }
     cut.finish(atlas, parts)
@@ -235,8 +243,20 @@ fn surface_detail(prim: &Prim) -> Result<SurfaceDetail, MapAdapterError> {
         .filter(|p| p.is_finite() && *p > 0.0)
         .unwrap_or_default();
     Ok(SurfaceDetail {
+        omit_occlusion: prim
+            .attribute("sim:omitOcclusion")
+            .get::<bool>()
+            .ok()
+            .flatten()
+            .unwrap_or(false),
         relief,
         grain_pitch_m,
+        omit_cabin_light: prim
+            .attribute("sim:omitCabinLight")
+            .get::<bool>()
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
         ..Default::default()
     })
 }

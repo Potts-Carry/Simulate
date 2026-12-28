@@ -392,6 +392,7 @@ impl FlightApp {
         }
         if self.keyboard.handle(
             event,
+            self.hub.shift,
             self.controls.keys(),
             &mut self.mapper,
             &mut self.flight,

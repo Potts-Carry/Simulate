@@ -122,6 +122,20 @@ they keep the selected course and drop the deviation bar. Many runways
 have no localizer, and there `F5` guides you instead. Radio tuning does
 not change the flight plan or steer the autopilot.
 
+The tail N172SP has the whole mechanical panel. These keys work its clock,
+annunciators, switches and failures:
+
+| Keys | Function |
+|---|---|
+| `Shift` + `1` | Upper button of the clock: outside temperature or voltage |
+| `Shift` + `2` / `3` | Select and control buttons of the clock |
+| `Shift` + `4` / `5` | Dim the annunciators, or test them while held |
+| `Shift` + `6` / `7` / `8` | Master, alternator and avionics switches |
+| `Shift` + `9` / `0` | Fail or restore the left or right vacuum pump |
+| `Shift` + `[` / `]` | Lower or raise the reference mark of the exhaust temperature |
+
+In either 172S, `Shift` + `O` opens and closes the glove box.
+
 For a simulator check, put an airborne 172S northeast of Newark on
 the front course of runway 22L. Select NAV1, tune 108.70 MHz and press
 `F12`. The snapshot identifies ILSQ and selects 219°. Watch the vertical

@@ -29,6 +29,8 @@ pub enum ControlChannel {
     Tab(usize),
     /// The flap selector's detent: 0 `UP`, 1 `CLOSED`, 2 `MANEUVER`, 3 `DOWN`.
     FlapSelector,
+    /// Extra travel on leaving the UP gate of an unevenly spaced selector.
+    FlapSelectorOffUp,
     /// Continuous flap handle position, 0 up to 1 full.
     FlapHandle,
     /// The landing-gear lever: 0 up, 1 down.
@@ -39,6 +41,8 @@ pub enum ControlChannel {
     GearLegPosition(usize),
     /// Measured flap angle in degrees, independent of the selector.
     FlapAngle,
+    /// Glove box lid, zero shut to one fully open.
+    GloveBox,
     /// Speed-brake / spoiler deployment, 0 stowed to 1 deployed.
     SpeedBrake,
     /// Speed-brake lever/switch command, 0 retracted to 1 extended.
@@ -143,6 +147,7 @@ impl ControlChannel {
             Some(("trim", axis)) => Self::Trim(trim_axis(axis)?),
             Some(("tab", axis)) => Self::Tab(trim_axis(axis)?),
             Some(("flap", "selector")) => Self::FlapSelector,
+            Some(("flap", "selector_off_up")) => Self::FlapSelectorOffUp,
             Some(("flap", "handle")) => Self::FlapHandle,
             Some(("flap", "angle")) => Self::FlapAngle,
             Some(("gear", "position")) => Self::GearPosition,
@@ -154,6 +159,7 @@ impl ControlChannel {
             Some(("brake", side)) => Self::Brake(side_index(side)?),
             Some(("parking", "brake")) => Self::ParkingBrake,
             Some(("latch", side)) => Self::HatchLatch(side_index(side)?),
+            Some(("glove", "box")) => Self::GloveBox,
             Some(("map", "light_aim")) => Self::MapLightAim,
             Some(("canopy", "hatch")) => Self::CanopyHatch,
             Some(("window", side)) => Self::SideWindow(side_index(side)?),
@@ -189,6 +195,9 @@ impl ControlChannel {
                 FlapSelector::Maneuver => 2.0,
                 FlapSelector::Down => 3.0,
             },
+            Self::FlapSelectorOffUp => {
+                f64::from(u8::from(cockpit.flap_selector != FlapSelector::Up))
+            }
             Self::FlapHandle => cockpit.flap_handle_norm.clamp(0.0, 1.0),
             Self::SpeedBrakeLever => cockpit.speed_brake_lever_norm.clamp(0.0, 1.0),
             Self::Brake(i) => pick(&cockpit.brake_norm, i).clamp(0.0, 1.0),
@@ -204,6 +213,7 @@ impl ControlChannel {
             | Self::GimbalPan
             | Self::GimbalRoll
             | Self::GimbalTilt => f64::NAN,
+            Self::GloveBox => cockpit.glove_box_norm.clamp(0., 1.),
             Self::MapLightAim => cockpit.map_light_aim_norm.clamp(0., 1.),
             Self::GearLever => f64::from(u8::from(cockpit.gear_lever_down)),
             Self::HatchLatch(i) => pick(&cockpit.hatch_latch_norm, i).clamp(0., 1.),
@@ -322,6 +332,27 @@ pub(super) fn from_wp3d(authored: &[sim_wp3d::Wp3dControlJoint]) -> Vec<ControlJ
             })
         })
         .collect()
+}
+
+/// The export stage has no mesh inventory. Use the centre and unit direction
+/// of the pin endpoints after inclined_fascia, PANEL_FRAME and the cabin
+/// installation in cabin_stations.py, in aircraft metres. The
+/// differential shift along the rail also turns the axis slightly. The open
+/// angle is the lowered survey pose in build_detail.py.
+pub(super) fn lid_matrix(art: &AirframeArticulation) -> DMat4 {
+    ControlJoint {
+        channel: ControlChannel::GloveBox,
+        origin: DVec3::new(0.38194475, 0.6647662457740194, 0.05900337510865115),
+        axis: DVec3::new(
+            0.999682201376875,
+            0.025160154963218884,
+            -0.001569347798315762,
+        ),
+        per_unit: 98_f64.to_radians() + 0.087,
+        rest: 0.,
+        slides: false,
+    }
+    .matrix(art)
 }
 
 #[cfg(test)]

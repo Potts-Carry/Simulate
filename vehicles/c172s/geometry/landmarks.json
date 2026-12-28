@@ -3,8 +3,8 @@
   "source_frame": "Cessna 172S Information Manual (POH) fuselage stations, inches aft of the front face of the firewall; the flight model's structural x is the POH station + 78.8787 in.",
   "height": {
     "feature": { "rule": "propeller_disc_centre" },
-    "structural_up_in": 0.0,
-    "source": "flight model thruster on the structural z = 0 line"
+    "structural_up_in": -0.3600,
+    "source": "flight model thruster on the structural z = 0 line (model z 55 mm); the surveyed shaft runs 1.31 deg nose down through the hub at 47 mm, which puts the drawn disc centre 9.14 mm below that line"
   },
   "landmarks": [
     {
@@ -27,8 +27,8 @@
     },
     {
       "name": "wing leading edge",
-      "station_in": 25.90,
-      "source": "POH Fig. 6-1 LEMAC FS 25.90 on the unswept leading edge",
+      "station_in": 24.67,
+      "source": "POH Fig. 6-1 LEMAC FS 25.90, less the 1.23 in by which the straight inner edge leads the nose of the mean chord. The chord is that of the whole surveyed planform over the 36 ft 1 in span of Fig. 1-1, tips included, as in the 174 sq ft reference area (tools/check_skin.py integrates it)",
       "feature": { "rule": "wing_leading_edge", "span_from_m": 0.6, "span_to_m": 2.5 }
     }
   ]

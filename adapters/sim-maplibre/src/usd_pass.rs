@@ -191,7 +191,7 @@ struct PartTransforms {
     cabin_daylight: f32,
     /// How far the eye sits inside the cabin this part furnishes, whatever the daylight.
     seated: f32,
-    radio: Option<[f32; 4]>,
+    readout: Option<[[f32; 4]; 2]>,
 }
 
 /// Packs every visible aircraft part of `aircraft` (plus any polar skiway) for one slot;
@@ -259,7 +259,7 @@ fn pack_polar_skiway(
                     interior_shell: false,
                     cabin_daylight: 0.0,
                     seated: 0.0,
-                    radio: None,
+                    readout: None,
                 },
                 view,
             ));
@@ -269,11 +269,16 @@ fn pack_polar_skiway(
 
 /// Whether the crew see the inner face of `part`, a skin panel round their cabin.
 fn is_shell_seen_from_inside(part: &crate::UsdMeshPart) -> bool {
+    // These S-model sheets retain historical paint-batch names. They close
+    // the door and cowl apertures and must participate in cabin occlusion.
+    let path = &part.prim_path;
+    let structural = (path.starts_with("/C172/Airframe/Doors/") && path.ends_with("/CabinStripe"))
+        || path == "/C172/Airframe/NoseCowlingStripe";
     matches!(
         part.role,
         PartRole::CabinInterior | PartRole::CabinExterior | PartRole::NoseCowling
-    ) && !part.prim_path.contains("Livery")
-        && !part.prim_path.contains("Stripe")
+    ) && !path.contains("Livery")
+        && (structural || !path.contains("Stripe"))
 }
 
 fn pack_instance(
@@ -311,6 +316,7 @@ fn pack_instance(
             role,
             SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye
         );
+    let vertical = enu_from_aircraft.row(2).truncate();
     for part_draw in
         library.evaluate_instance_draws(asset_key, asset, instance, role, view.shutter_s)
     {
@@ -338,19 +344,11 @@ fn pack_instance(
                 interior_shell,
                 cabin_daylight: asset.cabin_daylight(part.role, role, view.daylight),
                 seated: asset.cabin_daylight(part.role, role, 1.0),
-                radio: if let PartRole::NavReadout(input) = part.role {
-                    Some(draw_block::radio_codes(
-                        input.readout(&instance.articulation.instrument_needles.analog),
-                    ))
-                } else {
-                    None
-                },
+                readout: draw_block::readout(part.role, &instance.articulation.instrument_needles),
             },
             view,
         );
-        draw.casts_shadow = instance.ownship && !draw.translucent;
-        draw.exterior_windshield = gpu::is_exterior_windshield(instance.ownship, part);
-        draw.post_weather = instance.ownship && draw.translucent;
+        draw.apply_instance(instance, part, vertical, part_draw.part_to_aircraft);
         packed.push((distance, draw));
     }
 }
@@ -403,7 +401,7 @@ fn pack_part(
         part,
         part_draw.is_prop_disc,
         translucent,
-        xforms.radio.is_some(),
+        xforms.readout.is_some(),
     );
     let material = part.material;
     let (glow, display) = match part.surface {
@@ -414,11 +412,7 @@ fn pack_part(
         PartSurface::Strand { radius_m } => ([0.0; 3], [radius_m, 0.0, 0.0, 0.0]),
     };
     let (glow, lamp) = uv_flood(glow, uv_lamp_enu, view.daylight);
-    let opacity = if part.role == PartRole::CabinGlass {
-        part_draw.opacity.min(0.28)
-    } else {
-        part_draw.opacity
-    };
+    let opacity = pane_opacity(part.role, part_draw.opacity);
     let [r, g, b] = material.diffuse_rgb;
     let block = DrawBlock {
         clip_from_part: (clip_from_enu * enu_from_part).as_mat4(),
@@ -442,9 +436,7 @@ fn pack_part(
             view.sun_enu.z as f32,
             xforms.cabin_daylight,
         ],
-        detail: xforms
-            .radio
-            .map_or_else(|| part.detail.uniform_rows(), |codes| [codes, [0.; 4]]),
+        detail: xforms.readout.unwrap_or_else(|| part.detail.uniform_rows()),
         display,
         lamp,
     };
@@ -484,6 +476,16 @@ fn uv_flood(glow: [f32; 3], lamp: Option<DVec3>, daylight: f32) -> ([f32; 3], [f
 
 fn screen_radiance(daylight: f32) -> f32 {
     SCREEN_RADIANCE * (SCREEN_NIGHT_SHARE + (1.0 - SCREEN_NIGHT_SHARE) * daylight)
+}
+
+// Cap the haze of ordinary cabin glazing. Dense sun filters need their
+// authored absorption in glass() to attenuate the sky behind the blade.
+fn pane_opacity(role: PartRole, opacity: f32) -> f32 {
+    if role == PartRole::CabinGlass && opacity < 0.70 {
+        opacity.min(0.28)
+    } else {
+        opacity
+    }
 }
 
 fn emissive(rgb: [f32; 3], scale: f32, glow: [f32; 3], metallic: f32) -> [f32; 4] {

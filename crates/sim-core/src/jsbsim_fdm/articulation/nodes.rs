@@ -288,6 +288,7 @@ impl ArticulationNodes {
         } else {
             EngineReadout {
                 fuel_flow_gph: 0.0,
+                sources: Default::default(),
                 ..first
             }
         };
@@ -436,6 +437,13 @@ impl EngineGaugeNodes {
         absent: EngineReadout,
     ) -> Result<EngineReadout, BlockError> {
         Ok(EngineReadout {
+            sources: crate::analog::auxiliary::EngineSources {
+                rpm: self.rpm.is_some(),
+                egt: self.egt_deg_f.is_some(),
+                flow: self.fuel_flow_gph.is_some(),
+                pressure: self.oil_pressure_psi.is_some(),
+                temperature: self.oil_temp_deg_f.is_some(),
+            },
             running: rd(self.running, f64::from(u8::from(absent.running)))? != 0.0,
             rpm: rd(self.rpm, absent.rpm)?,
             manifold_pressure_pa: rd(self.map_pa, absent.manifold_pressure_pa)?,

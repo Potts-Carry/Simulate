@@ -22,8 +22,7 @@ fn feature(model: &UsdAircraftAsset, suffix: &str) -> Result<DVec3, AppSimError>
                 p.rest_to_aircraft
                     .transform_point3(Vec3::from(v.position).as_dvec3())
             })
-        })
-        .filter(|p| suffix != "/Doors/Brushed" || p.x > 0.);
+        });
     let (low, high) = points.fold(
         (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
         |(lo, hi), p| (lo.min(p), hi.max(p)),
@@ -81,9 +80,12 @@ fn panel_errors(model: &UsdAircraftAsset) -> Result<Vec<f64>, AppSimError> {
 
 /// Check the same landmarks for disk candidates and installed models. Only
 /// the default tail appears in the exterior reference photograph.
-fn check_landmarks(model: &UsdAircraftAsset) -> Result<(Resection, String), AppSimError> {
+fn check_landmarks(
+    model: &UsdAircraftAsset,
+    tail: &str,
+) -> Result<(Resection, String), AppSimError> {
     let solution = exterior(model)?;
-    let lever = feature(model, "/Doors/Brushed")?;
+    let lever = feature(model, "/Airframe/Doors/Right/LatchPull")?;
     let projected = solution
         .pose
         .project(lever)
@@ -91,32 +93,44 @@ fn check_landmarks(model: &UsdAircraftAsset) -> Result<(Resection, String), AppS
             detail: "N642SP door handle is behind the fitted camera".to_owned(),
         })?;
     let discrepancy = DVec2::from(projected).distance(DVec2::new(373., 262.));
-    let errors = panel_errors(model)?;
-    let report = format!(
-        "N642SP operator pose at 750 x 496\n{:?}\nSix-point RMS {:.2} px\nHeld-out lever {discrepancy:.2} px\n\
-         N328ME panel at 1080 x 607\nHeld-out attitude, turn, heading, VSI and tachometer {errors:.1?} px\n",
+    let mut report = format!(
+        "N642SP operator pose at 750 x 496\n{:?}\nSix-point RMS {:.2} px\nHeld-out lever {discrepancy:.2} px\n",
         solution.pose, solution.rms_px
     );
     // Bound both residuals by half the visible handle width (x=367 to 380).
     assert!(solution.rms_px < 6.5 && discrepancy < 6.5, "{report}");
-    // Require each held-out centre inside its observed 79-pixel case.
-    assert!(errors.into_iter().all(|e| e < 39.5), "{report}");
+    if tail == "n172sp" {
+        let errors = panel_errors(model)?;
+        report.push_str(&format!(
+            "N328ME panel at 1080 x 607\nHeld-out attitude, turn, heading, VSI and tachometer {errors:.1?} px\n"
+        ));
+        // Require each held-out centre inside its observed 79-pixel case.
+        assert!(errors.into_iter().all(|e| e < 39.5), "{report}");
+    } else {
+        assert!(feature(model, "/Avionics/MainDisplay/Screen")?.is_finite());
+        report.push_str(
+            "Glass panel measured in IMG_0420, bezel check in IMG_0393. See fit_panel.py.\n",
+        );
+    }
     Ok((solution, report))
 }
 
 #[test]
 fn c172s_photo_landmarks_use_the_exported_stations() -> Result<(), AppSimError> {
     let model = UsdAircraftAsset::builtin(super::BuiltinAirframe::N642sp)?;
-    check_landmarks(&model)?;
+    check_landmarks(&model, "n642sp")?;
+    let trainer = UsdAircraftAsset::embedded_c172s_n172sp()?;
+    check_landmarks(&trainer, "n172sp")?;
     Ok(())
 }
 
 pub(super) fn draw(
     h: &mut VerifyHarness,
     model: &UsdAircraftAsset,
+    tail: &str,
     dir: &Path,
 ) -> Result<(), AppSimError> {
-    let (solution, report) = check_landmarks(model)?;
+    let (solution, report) = check_landmarks(model, tail)?;
     std::fs::write(dir.join("reference.txt"), report).map_err(|err| AppSimError::Screenshot {
         detail: err.to_string(),
     })?;

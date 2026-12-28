@@ -25,6 +25,17 @@ fn flight(units: &[&str]) -> Flight {
     flight
 }
 
+/// The avionics are asked first, so a key they share with the aircraft's own panel would
+/// never reach that panel.
+#[test]
+fn no_shifted_key_of_the_aircrafts_panel_works_the_avionics_as_well() {
+    let shared: Vec<_> = crate::keyboard::auxiliary::KEYS
+        .into_iter()
+        .filter_map(|(code, work)| Some((code, work, worked_by(code)?)))
+        .collect();
+    assert!(shared.is_empty(), "{shared:?}");
+}
+
 /// What the avionics read of their softkeys after another step.
 fn read(flight: &mut Flight) -> Vec<bool> {
     let step_s = 1.0 / STEP_HZ as f64;

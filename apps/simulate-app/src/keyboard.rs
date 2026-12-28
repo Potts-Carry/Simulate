@@ -9,6 +9,8 @@ use crate::flight::Flight;
 use crate::flight::role_keys::{LegacyMissing, RoleCommand, RoleTarget};
 use crate::vehicles::FreeFlightVehicle;
 
+pub(crate) mod auxiliary;
+mod radio;
 #[cfg(test)]
 mod tests;
 
@@ -132,7 +134,7 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
     let PhysicalKey::Code(code) = event.physical_key else {
         return None;
     };
-    if let Some(command) = radio_key(code, event.repeat) {
+    if let Some(command) = radio::command(code, event.repeat) {
         return Some(CockpitAction::Radio(command));
     }
     if event.repeat {
@@ -180,27 +182,6 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
         KeyCode::Enter => Some(CockpitAction::KeyCom1Ptt),
         _ => None,
     }
-}
-
-fn radio_key(code: KeyCode, repeat: bool) -> Option<crate::host_guidance::radio::Command> {
-    use crate::host_guidance::radio::Command;
-    Some(match code {
-        KeyCode::F1 => Command::Tune(-20),
-        KeyCode::F2 => Command::Tune(20),
-        KeyCode::F3 => Command::Course(-10),
-        KeyCode::F4 => Command::Course(10),
-        KeyCode::PageDown => Command::Tune(-1),
-        KeyCode::PageUp => Command::Tune(1),
-        KeyCode::Home => Command::Course(-1),
-        KeyCode::End => Command::Course(1),
-        _ if repeat => return None,
-        KeyCode::F5 => Command::Training,
-        KeyCode::F9 => Command::Select,
-        KeyCode::F10 => Command::Vor,
-        KeyCode::F11 => Command::Loc,
-        KeyCode::F12 => Command::Direct,
-        _ => return None,
-    })
 }
 
 /// Applies discrete aircraft actions to `flight`: on aircraft with their own systems,
@@ -350,6 +331,7 @@ impl Keyboard {
     pub fn handle(
         &mut self,
         event: &KeyEvent,
+        shift: bool,
         keys: &KeyBindings,
         mapper: &mut InputMapper,
         flight: &mut Flight,
@@ -357,13 +339,11 @@ impl Keyboard {
         let PhysicalKey::Code(code) = event.physical_key else {
             return false;
         };
-        self.handle_code(
-            code,
-            event.state == ElementState::Pressed,
-            keys,
-            mapper,
-            flight,
-        )
+        let pressed = event.state == ElementState::Pressed;
+        if keys.action_for(code).is_none() {
+            return auxiliary::key(flight, code, shift, pressed, event.repeat);
+        }
+        self.handle_code(code, pressed, keys, mapper, flight)
     }
 
     /// Records a change of `code` and updates the stick axes or momentary aircraft switches
@@ -480,6 +460,7 @@ impl Keyboard {
                 }
             });
         }
+        auxiliary::release(flight);
         flight.take_hands_off();
         flight.hold_talk_key(false);
         *self = Self::default();

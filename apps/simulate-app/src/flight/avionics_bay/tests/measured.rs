@@ -1,5 +1,7 @@
 //! When the units of installed avionics measured what they give, and how they differ.
 
+use glam::DVec3;
+use mbd_airdata::cas_from_impact_pressure_m_s;
 use sim_avionics_bay::Units;
 use sim_core::{StampedReading, TICKS_PER_SECOND};
 
@@ -141,4 +143,22 @@ fn a_receiver_without_a_fix_takes_neither_attitude_nor_air_with_it() {
     assert_eq!(last.fixes, [None], "and the time of day is gone with it");
     assert_eq!(usable(&last.attitudes[0]).0, last.airframe_at);
     assert!(usable(&last.air[0]).1.impact_pa.is_some());
+}
+
+#[test]
+fn a_standby_behind_glass_has_motion_force_and_air_but_no_conventional_bank() {
+    let mut flight = written_down(Units::default());
+    fly(&mut flight, 1.0, 0.1);
+    let (_, standby) = usable(&entries(&flight).last().unwrap().standby[0]);
+    let air = standby.air.unwrap();
+    assert!(air.static_pa.is_some_and(|p| p.is_finite() && p > 0.0));
+    let airspeed_m_s = air.impact_pa.map(cas_from_impact_pressure_m_s);
+    assert!(airspeed_m_s.is_some_and(|v| v > 30.0), "{airspeed_m_s:?}");
+    assert!(standby.specific_force_m_s2.is_some_and(DVec3::is_finite));
+    assert!(standby.motion.attitude.is_normalized());
+    assert!(standby.motion.angular_rate_body.is_finite());
+    let drawn = flight.vehicle_state().position_ecef;
+    assert!(standby.motion.position_ecef.distance(drawn) < 10.0);
+    let needles = flight.display_articulation().instrument_needles;
+    assert!(needles.auxiliary.is_none());
 }

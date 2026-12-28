@@ -41,6 +41,7 @@ pub(crate) struct DrawBlock {
     /// [`crate::SurfaceDetail`] rows: panel pitch and weathering, then soot.
     pub(crate) detail: [[f32; 4]; 2],
     /// Where a display part's `uv` lands in the atlas, `[u0, v0, du, dv]`.
+    /// Negative w instead encodes a loaded wheel plane in local metres.
     pub(crate) display: [f32; 4],
     /// The ultraviolet flood lamp lighting the part's luminous paint: its
     /// position in the slot's ENU frame and level, `w < 0` for none.
@@ -152,4 +153,100 @@ pub(crate) fn sun_in_anchor_enu(stamp: &ConformalFrameStamp, sun_ecef: DVec3) ->
     );
     let t = ((enu.z + 0.05) / 0.25).clamp(0.0, 1.0);
     (enu, (t * t * (3.0 - 2.0 * t)) as f32)
+}
+
+impl PackedDraw {
+    /// Apply per-instance visibility and the loaded contact patch to a posed draw.
+    pub(super) fn apply_instance(
+        &mut self,
+        instance: &super::AircraftInstance,
+        part: &crate::UsdMeshPart,
+        vertical: DVec3,
+        part_to_aircraft: DMat4,
+    ) {
+        if let Some(plane) = part.tread_plane(&instance.articulation, vertical, part_to_aircraft) {
+            self.uniform.display = plane.as_vec4().to_array();
+        }
+        self.casts_shadow = instance.ownship && !self.translucent;
+        self.exterior_windshield = super::gpu::is_exterior_windshield(instance.ownship, part);
+        self.post_weather = instance.ownship && self.translucent;
+    }
+}
+
+/// Pack the same atlas codes as a radio. Zero in the last component preserves
+/// the legacy radio palette. A negative width denotes reflected ink.
+pub(super) fn readout(
+    role: crate::PartRole,
+    needles: &sim_core::InstrumentNeedles,
+) -> Option<[[f32; 4]; 2]> {
+    match role {
+        crate::PartRole::NavReadout(_)
+            if needles.auxiliary.is_some_and(|w| !w.avionics_powered) =>
+        {
+            Some([[0.; 4]; 2])
+        }
+        crate::PartRole::NavReadout(input) => {
+            Some([radio_codes(input.readout(&needles.analog)), [0.; 4]])
+        }
+        crate::PartRole::EngineWindow(window) => {
+            let line = window.line(needles.auxiliary.as_ref());
+            let [r, g, b] = line.rgb;
+            let width = f32::from(line.columns);
+            Some([
+                radio_codes(line.bytes),
+                [r, g, b, if line.lit { width } else { -width }],
+            ])
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::{
+        InstrumentNeedles,
+        analog::auxiliary::{Warnings, Windows},
+    };
+    use sim_indicate::analog::auxiliary::Window;
+
+    #[test]
+    fn switched_supply_blanks_only_fitted_radio_heads() {
+        let mut n = InstrumentNeedles::default();
+        let [one, _] = &mut n.analog.receivers;
+        one.tuning = sim_core::analog::Tuning::Vhf(108700);
+        let role = crate::PartRole::NavReadout(sim_indicate::analog::Input::Nav1);
+        let on = readout(role, &n);
+        assert!(on.is_some_and(|[codes, _]| codes != [0.; 4]));
+        n.auxiliary = Some(Windows::default());
+        assert_eq!(readout(role, &n), Some([[0.; 4]; 2]));
+        n.auxiliary = Some(Windows {
+            avionics_powered: true,
+            ..Default::default()
+        });
+        assert_eq!(readout(role, &n), on);
+    }
+
+    #[test]
+    fn shunt_panel_uses_reflected_registers_and_emitting_legends() {
+        let mut n = InstrumentNeedles::default();
+        let hours = crate::PartRole::EngineWindow(Window::Hours);
+        let fuel = crate::PartRole::EngineWindow(Window::Fuel);
+        assert!(readout(hours, &n).is_some_and(|[codes, _]| codes == [0.; 4]));
+        n.auxiliary = Some(Windows {
+            oil_tenths: Some(3456),
+            warnings: Warnings {
+                fuel: [true, false],
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        assert!(readout(hours, &n).is_some_and(|[codes, [_, _, _, w]]| codes
+            == radio_codes(*b"0345.6          ")
+            && w == -6.));
+        assert!(readout(fuel, &n).is_some_and(|[codes, [_, _, _, w]]| codes
+            == radio_codes(*b"L LOW FUEL      ")
+            && w == 12.));
+        assert!(readout(crate::PartRole::CabinInterior, &n).is_none());
+    }
 }
