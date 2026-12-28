@@ -398,6 +398,15 @@ impl EngineGaugeNodes {
             fdm.node(&format!("propulsion/engine[{engine}]/{quantity}"))
                 .map_err(fdm_error)
         };
+        // An aircraft whose systems work out a temperature of the engine's own overrides the
+        // engine model's.
+        let modelled = |quantity: &str| match fdm
+            .node(&format!("systems/engine[{engine}]/{quantity}"))
+            .map_err(fdm_error)?
+        {
+            Some(node) => Ok(Some(node)),
+            None => opt(quantity),
+        };
         let torque_ft_lb = match opt("propeller-torque-ftlb")? {
             Some(node) => Some(node),
             None => opt("torque-lbsft")?,
@@ -408,8 +417,8 @@ impl EngineGaugeNodes {
             map_pa: opt("map-pa")?,
             fuel_flow_gph: opt("fuel-flow-rate-gph")?,
             egt_deg_f: opt("egt-degF")?,
-            cht_deg_f: opt("cht-degF")?,
-            oil_temp_deg_f: opt("oil-temperature-degF")?,
+            cht_deg_f: modelled("cht-degF")?,
+            oil_temp_deg_f: modelled("oil-temperature-degF")?,
             oil_pressure_psi: opt("oil-pressure-psi")?,
             power_hp: opt("power-hp")?,
             itt_deg_c: opt("itt-c")?,
