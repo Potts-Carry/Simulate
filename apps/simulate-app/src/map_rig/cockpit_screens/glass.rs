@@ -2,28 +2,16 @@
 
 use glam::{DVec3, Vec3};
 use sim_cockpit_3d::Glass;
-use sim_maplibre::{PartSurface, UsdAircraftAsset};
-
-/// The column and row of the face drawn on the part at `prim_path`, if it belongs to the
-/// live screen `name`: such a part is called `<name>_<column>_<row>/print`.
-fn tile_on(name: &str, prim_path: &str) -> Option<[f64; 2]> {
-    let face = prim_path.strip_suffix("/print")?.rsplit('/').next()?;
-    let tile = face.strip_prefix(name)?.strip_prefix('_')?;
-    let (column, row) = tile.split_once('_')?;
-    let place = |text: &str| text.parse::<u32>().ok().map(f64::from);
-    Some([place(column)?, place(row)?])
-}
+use sim_maplibre::UsdAircraftAsset;
 
 /// The glass of the live screen `name` of `asset` in the aircraft frame; `None` for a screen
 /// it does not have.
 pub(crate) fn glass_of(asset: &UsdAircraftAsset, name: &str) -> Option<Glass> {
-    let faces = asset.parts().iter().filter_map(|part| {
-        let tile = tile_on(name, &part.prim_path)?;
-        matches!(part.surface, PartSurface::Screen { .. }).then_some((part, tile))
-    });
     // Every vertex with its place on the picture, counted in faces right and down.
-    let vertices: Vec<([f64; 2], DVec3)> = faces
-        .flat_map(|(part, [column, row])| {
+    let vertices: Vec<([f64; 2], DVec3)> = asset
+        .live_screen_faces(name)
+        .flat_map(|(part, tile)| {
+            let [column, row] = tile.map(f64::from);
             part.vertices.iter().map(move |vertex| {
                 let [u, v] = vertex.uv.map(f64::from);
                 let at = Vec3::from(vertex.position).as_dvec3();

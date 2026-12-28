@@ -1,6 +1,6 @@
 //! Avionics on the screens of the Longitude's flight deck, on a real graphics device.
 
-use sim_avionics_bay::{AvionicsMaker, PowerOn, Tail};
+use sim_avionics_bay::{AvionicsMaker, PanelControl, PowerOn, Tail};
 use sim_render::OverlayQuad;
 use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
@@ -13,7 +13,10 @@ use crate::camera_view::LookOffset;
 use crate::cockpit_rig::SightedFinger;
 use crate::sky_rig::SkyFrame;
 
-const WINDOW: [u32; 2] = [960, 540];
+mod card;
+mod overlay;
+
+pub(super) const WINDOW: [u32; 2] = [960, 540];
 
 /// Fits the made-up autopilot into one aircraft.
 struct Fitter {
@@ -26,6 +29,10 @@ impl AvionicsMaker for Fitter {
         tail.aircraft == self.aircraft
     }
 
+    fn controls(&self, tail: &Tail<'_>) -> Vec<PanelControl> {
+        self.maker.controls(tail)
+    }
+
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
         self.maker.switch_on(tail, power)
     }
@@ -34,25 +41,35 @@ impl AvionicsMaker for Fitter {
 /// What a test sees of the panel, and has it do.
 #[derive(Default)]
 pub(super) struct Deck {
-    places: Vec<ScreenPlace>,
+    pub(super) places: Vec<ScreenPlace>,
     /// Whether it draws in blue.
-    blue: bool,
+    pub(super) blue: bool,
+    /// What it draws in instead: at the top left and right, and at the bottom.
+    pub(super) quarters: Option<[[u8; 4]; 4]>,
     pub(super) dark: bool,
     /// The steps to tell in place of the avionics' own.
     pub(super) stopped_at: Option<u64>,
     /// Whether it hands over no screen at all.
     pub(super) empty: bool,
     /// What it was told of fingers on its screens.
-    touches: Vec<(String, FingerPhase, [f64; 2])>,
+    pub(super) touches: Vec<(String, FingerPhase, [f64; 2])>,
     /// Whether it leaves the fingers alone.
     no_touch_screens: bool,
+    /// The graphics device it keeps its pictures on; in memory without one.
+    pub(super) card: Option<wgpu::Device>,
+    /// Whether it lies over the window while the crew has none of its screens in view.
+    lies_over: bool,
 }
 
-/// Fills every screen of the flight deck with one colour, and shows nothing in the window.
+/// Fills every screen of the flight deck with one colour.
 #[derive(Default)]
 struct Colours {
     deck: Rc<RefCell<Deck>>,
     pictures: Vec<(ScreenPlace, Vec<u8>)>,
+    /// The same pictures on a graphics device, or none.
+    textures: Vec<wgpu::Texture>,
+    /// What lies over the window.
+    over: Option<wgpu::TextureView>,
     blue: bool,
     steps: u64,
     dark: bool,
@@ -72,31 +89,59 @@ impl AvionicsPanel for Colours {
             } else {
                 [0, 255, 0, 255]
             };
+            let quarters = deck.quarters.unwrap_or([colour; 4]);
             let fill = |place: ScreenPlace| {
                 let [wide, high] = place.size_px;
-                (place, colour.repeat((wide * high) as usize))
+                let row = |y| (0..wide).map(move |x| [2 * x / wide, 2 * y / high]);
+                let pixels = (0..high).flat_map(row);
+                let rgba = pixels.flat_map(|[x, y]| quarters[(2 * y + x) as usize]);
+                (place, rgba.collect())
             };
             self.pictures = places.iter().cloned().map(fill).collect();
+            self.textures.clear();
         }
-        deck.places = places;
+        match &deck.card {
+            Some(device) if self.textures.is_empty() => {
+                let pictures = self.pictures.iter();
+                let to_card = |(place, rgba): &(ScreenPlace, Vec<u8>)| {
+                    texture_of(device, frame.queue, place.size_px, rgba)
+                };
+                self.textures = pictures.map(to_card).collect();
+            }
+            Some(_) => {}
+            None => self.textures.clear(),
+        }
         self.dark = deck.dark;
         self.empty = deck.empty;
+        let seen = places.iter().any(|place| place.in_view);
+        self.over = (deck.lies_over && !seen).then(|| {
+            let texture = texture_of(frame.device, frame.queue, [1, 1], &[0, 255, 0, 255]);
+            texture.create_view(&wgpu::TextureViewDescriptor::default())
+        });
+        deck.places = places;
         self.steps = deck.stopped_at.unwrap_or(TwoAxis::of(avionics).state.steps);
     }
 
     fn quads(&self) -> Vec<OverlayQuad<'_>> {
-        Vec::new()
+        let over = self.over.iter();
+        over.map(OverlayQuad::full_map).collect()
     }
 
     fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {
-        let pictures = self.pictures.iter().filter(|_| !self.empty);
+        let pictures = self.pictures.iter().enumerate();
+        let pictures = pictures.filter(|_| !self.empty);
         pictures
-            .map(|(place, rgba)| CockpitScreen {
+            .map(|(nth, (place, rgba))| CockpitScreen {
                 name: &place.name,
                 primary: place.name.starts_with("pfd_") && !place.name.contains("controller"),
                 steps: self.steps,
                 picture: if self.dark {
                     ScreenPicture::Dark
+                } else if let Some(texture) = self.textures.get(nth) {
+                    ScreenPicture::Texture {
+                        texture,
+                        drawing: 1 + u64::from(self.blue),
+                    }
                 } else {
                     ScreenPicture::Srgb {
                         size_px: place.size_px,
@@ -106,6 +151,10 @@ impl AvionicsPanel for Colours {
                 },
             })
             .collect()
+    }
+
+    fn credits(&self) -> Vec<&str> {
+        vec!["a maker of maps"]
     }
 
     fn touch(&mut self, _avionics: &mut dyn InstalledAvionics, _finger: Finger) -> bool {
@@ -124,6 +173,39 @@ impl AvionicsPanel for Colours {
     }
 }
 
+/// A texture of `device` with the sRGB picture `rgba`, which `queue` writes if it is one of
+/// that device.
+fn texture_of(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    [width, height]: [u32; 2],
+    rgba: &[u8],
+) -> wgpu::Texture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("a maker's picture"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let layout = wgpu::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(width * 4),
+        rows_per_image: None,
+    };
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    queue.write_texture(texture.as_image_copy(), rgba, layout, texture.size());
+    drop(scope);
+    texture
+}
+
 /// The Longitude with such avionics, or nothing on a computer that cannot draw.
 fn longitude() -> Option<(Bench, Rc<RefCell<Deck>>)> {
     seated_in("longitude", Equipment::default())
@@ -131,10 +213,19 @@ fn longitude() -> Option<(Bench, Rc<RefCell<Deck>>)> {
 
 /// The same for the aircraft of the package `id`, with other `equipment` beside them.
 pub(super) fn seated_in(id: &str, equipment: Equipment) -> Option<(Bench, Rc<RefCell<Deck>>)> {
+    seated_with(id, equipment, Vec::new())
+}
+
+/// The same with avionics that bring these `controls`.
+pub(super) fn seated_with(
+    id: &str,
+    equipment: Equipment,
+    controls: Vec<PanelControl>,
+) -> Option<(Bench, Rc<RefCell<Deck>>)> {
     let panel = Colours::default();
     let deck = Rc::clone(&panel.deck);
     let maker = Fitter {
-        maker: TwoAxisMaker::for_livery("none"),
+        maker: TwoAxisMaker::for_livery("none").with_controls(controls),
         aircraft: id.to_owned(),
     };
     let equipment = equipment.with(Rc::new(maker), Box::new(panel));
@@ -148,7 +239,7 @@ pub(super) fn seated_in(id: &str, equipment: Equipment) -> Option<(Bench, Rc<Ref
     Some((bench, deck))
 }
 
-fn head_down(down_deg: f64) -> LookOffset {
+pub(super) fn head_down(down_deg: f64) -> LookOffset {
     let mut look = LookOffset::default();
     look.nudge(0.0, -down_deg.to_radians());
     look
@@ -169,7 +260,7 @@ fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
 }
 
 /// Draws the flight deck as the pilot sees it with the head `down_deg` below level.
-fn look_down(bench: &mut Bench, down_deg: f64) {
+pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     bench.attend();
     let flight = &bench.flight;
@@ -380,4 +471,27 @@ fn a_finger_on_a_screen_reaches_the_avionics_with_its_place_on_the_picture() {
     assert!(!point(&mut bench, FingerPhase::Up, at));
     let last = deck.borrow().touches.last().cloned();
     assert_eq!(last.unwrap().1, FingerPhase::Cancel);
+}
+
+#[test]
+fn a_picture_is_credited_as_long_as_one_is_drawn() {
+    let Some((mut bench, deck)) = longitude() else {
+        return;
+    };
+    let credits = |bench: &Bench| {
+        let rig = &bench.screen.as_ref().unwrap().rig;
+        rig.screen_credits(&bench.flight).len()
+    };
+    assert_eq!(credits(&bench), 1);
+    deck.borrow_mut().dark = true;
+    draw(&mut bench, 1);
+    assert_eq!(credits(&bench), 0, "every screen is dark");
+    deck.borrow_mut().dark = false;
+    draw(&mut bench, 1);
+    assert_eq!(credits(&bench), 1);
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    rig.supervisor_mut()
+        .set_viewport_mode(OperatorViewportMode::ChartMap);
+    draw(&mut bench, 1);
+    assert_eq!(credits(&bench), 0, "no camera sees the flight deck");
 }

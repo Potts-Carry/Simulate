@@ -32,7 +32,8 @@
 //! A knob without ends that is pushed too is two controls, the knob and a button. The knob's
 //! entry names the button with `"push": "<id>"`: a drag and the wheel turn the knob, a click
 //! pushes the button, and a hand that stays still holds it in. That last needs
-//! [`PointerSession::stay`] in every frame.
+//! [`PointerSession::stay`] in every frame. Its `touch` boxes stay where they are as it turns,
+//! so for a wheel that stands half out of the panel they cover the half that does.
 
 mod error;
 mod geometry;

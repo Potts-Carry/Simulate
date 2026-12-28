@@ -36,7 +36,7 @@ pub use cabin_light::WindowLight;
 pub use controls::{ControlChannel, ControlJoint};
 #[cfg(test)]
 pub(crate) use dials::baked_levels;
-pub(crate) use dials::{BANDS, LiveFace, faces_of, live_place};
+pub(crate) use dials::{BANDS, BORDER_PX, Card, LiveFace, TILE_PX, faces_of, live_place, tiles_of};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{Relief, SootStreak, SurfaceDetail};
@@ -299,20 +299,27 @@ impl UsdAircraftAsset {
     }
 
     /// The screens a host draws on, by name, with the width and height of each picture in
-    /// pixels.
+    /// pixels. A quad `.../pfd_left/print` is the screen `pfd_left`; the lit area
+    /// `.../MainDisplay/Screen` of a modelled unit is the screen `main_display`.
     pub fn live_screens(&self) -> impl Iterator<Item = (&str, [u32; 2])> {
         self.live_screens
             .iter()
             .map(|(name, size)| (name.as_str(), *size))
     }
 
+    /// The parts that make up the live screen `name`, each with its column and row counted
+    /// from the top left. A part's texture coordinates are places on its own face.
+    pub fn live_screen_faces(&self, name: &str) -> impl Iterator<Item = (&UsdMeshPart, [u32; 2])> {
+        let lit = self
+            .parts
+            .iter()
+            .filter(|part| matches!(part.surface, PartSurface::Screen { .. }));
+        lit.filter_map(move |part| Some((part, dials::tile_on(name, &part.prim_path)?)))
+    }
+
     /// The corners of the faces that make up the live screen `name`, aircraft frame.
     pub fn live_screen_corners(&self, name: &str) -> impl Iterator<Item = DVec3> {
-        let faces = self.parts.iter().filter(move |part| {
-            matches!(part.surface, PartSurface::Screen { .. })
-                && dials::screen_of_face(&part.prim_path) == Some(name)
-        });
-        faces.flat_map(|part| {
+        self.live_screen_faces(name).flat_map(|(part, _)| {
             let place = |vertex: &UsdMeshVertex| {
                 let at = glam::Vec3::from(vertex.position).as_dvec3();
                 part.rest_to_aircraft.transform_point3(at)

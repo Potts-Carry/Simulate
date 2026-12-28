@@ -75,7 +75,8 @@ pub(super) fn load_aircraft_with_donor(
             {
                 if let Ok(Some(size)) = prim.attribute("sim:liveScreen").get::<gf::Vec2i>() {
                     let size = [size.x, size.y].map(|side| u32::try_from(side).unwrap_or(0));
-                    screens.push((parts.len(), size));
+                    screens.push((part, size));
+                    continue;
                 } else if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
                     plates.push(super::dials::Inscription {
                         path: part.prim_path.clone(),
@@ -102,7 +103,7 @@ pub(super) fn load_aircraft_with_donor(
             parts.push(part);
         }
     }
-    if parts.is_empty() {
+    if parts.is_empty() && screens.is_empty() {
         return Err(MapAdapterError::OpenUsd {
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
@@ -124,38 +125,33 @@ pub(super) fn load_aircraft_with_donor(
     Ok(aircraft)
 }
 
-/// Gives display surfaces their picture: dials and placards from an instrument pack, or live
-/// screens without one.
+/// Gives display surfaces their picture: dials and placards from the package's instrument
+/// pack, where it has one and the model has a place for them, and the live `screens`.
 fn attach_faces(
     parts: &mut Vec<UsdMeshPart>,
     package: Option<&sim_pack::LoadedSyspack>,
     plates: Vec<super::dials::Inscription>,
     mounts: &[super::dials::Mount],
-    screens: &[(usize, [u32; 2])],
+    screens: &[(UsdMeshPart, [u32; 2])],
 ) -> Result<(Option<DisplayAtlas>, super::dials::LiveScreens), MapAdapterError> {
     let refused = |detail: &str| MapAdapterError::OpenUsd {
         detail: detail.to_owned(),
     };
+    let mut cut = super::dials::Cut::new(screens)?;
     let Some(pack) = package.and_then(sim_pack::LoadedSyspack::instrument_pack) else {
-        let attached = super::dials::attach_screens(parts, screens)?;
-        return Ok(attached.map_or_else(Default::default, |(atlas, named)| (Some(atlas), named)));
+        return cut.finish(None, parts);
     };
-    if !screens.is_empty() {
-        return Err(refused(
-            "live screens cannot share a panel with an instrument pack",
-        ));
-    }
     let artwork = package
         .and_then(sim_pack::LoadedSyspack::instrument_artwork)
         .map(serde_json::from_slice::<sim_indicate::PanelArtwork>)
         .transpose()
         .map_err(|err| refused(&format!("instrument artwork: {err}")))?
         .unwrap_or_default();
-    let atlas = super::dials::attach_pack(parts, pack, plates, artwork, mounts);
+    let atlas = super::dials::attach_pack(parts, pack, plates, artwork, mounts, &mut cut);
     if atlas.is_none() && !mounts.is_empty() {
         return Err(refused("could not assemble instrument plates"));
     }
-    Ok((atlas, Default::default()))
+    cut.finish(atlas, parts)
 }
 
 fn finalize_aircraft(

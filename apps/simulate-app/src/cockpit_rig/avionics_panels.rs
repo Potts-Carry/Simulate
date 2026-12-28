@@ -44,14 +44,25 @@ impl CockpitRig {
     }
 
     /// Whether the docked instruments give way, to a panel in their place or, on `earth`, to
-    /// the screens of the flight deck while the crew can fly by them.
+    /// the screens of the flight deck while the crew can fly by them. In the one frame between
+    /// those screens and the panel there is neither, rather than instruments of another kind.
     pub(super) fn dock_unseen(&self, earth: bool) -> bool {
         self.dock_covered()
+            || (self.shown_panel().is_some() && self.installed.gave_way())
             || (earth
                 && self
                     .maps
                     .as_ref()
                     .is_some_and(MapLibreRig::reads_cockpit_screens))
+    }
+
+    /// What the pictures on the flight deck of `flight` have to credit, while one is drawn.
+    pub(crate) fn screen_credits(&self, flight: &Flight) -> Vec<&str> {
+        let maps = self.maps.as_ref();
+        let drawn = flight.world().body() == BodyEllipsoid::WGS84
+            && maps.is_some_and(MapLibreRig::shows_screen_pictures);
+        let panel = self.installed.drawn().filter(|_| drawn);
+        panel.map(AvionicsPanel::credits).unwrap_or_default()
     }
 
     /// Whether such a panel leaves nothing else of the window to see.
@@ -81,11 +92,14 @@ impl CockpitRig {
         let on_earth = flight.world().body() == BodyEllipsoid::WGS84;
         let (supervisor, profile) = (&self.supervisor, flight.profile());
         let interior = self.show_cockpit_interior;
-        let asked = self
-            .maps
-            .as_mut()
-            .is_some_and(|maps| maps.ask_for_screens(supervisor, profile, interior));
+        let asked = self.maps.as_mut().is_some_and(|maps| {
+            if !on_earth {
+                maps.lose_cockpit_screens();
+            }
+            maps.ask_for_screens(supervisor, profile, interior)
+        });
         let maps = self.maps.as_ref();
+        let after_screens = maps.is_some_and(MapLibreRig::reads_cockpit_screens);
         let screens = maps.filter(|_| on_earth && asked);
         let screens = screens.map(MapLibreRig::screen_places);
         let screens = screens.unwrap_or_default();
@@ -99,6 +113,6 @@ impl CockpitRig {
         if let Some(maps) = maps {
             frame = frame.with_maps(maps.runtime(), maps.offline_dem_zoom());
         }
-        self.installed.draw(flight, &frame);
+        self.installed.draw(flight, &frame, after_screens);
     }
 }

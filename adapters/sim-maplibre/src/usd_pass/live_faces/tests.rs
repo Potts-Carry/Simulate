@@ -4,6 +4,8 @@ use crate::tests::gpu::try_host_gpu;
 use crate::usd_aircraft::baked_levels;
 use maplibre::render::host_gpu::HostGpu;
 
+mod cards;
+
 const CELL: u32 = LIVE_FACE_PX;
 
 /// An atlas of two cells side by side, every level cleared to grey, starting
@@ -39,13 +41,14 @@ fn atlas(host: &HostGpu, dropped: u32) -> wgpu::Texture {
 /// Shows `face` on `texture` as a frame does: uploads what `shown` does not hold yet, and
 /// averages the coarser levels.
 fn show(host: &HostGpu, texture: &wgpu::Texture, face: &LiveFace, shown: &mut Shown) {
-    let stripes = copy_changed(&host.queue, texture, face, shown);
+    let mut changes = Changes::default();
+    changes.copy(&host.queue, texture, face, shown);
     let mut atlas = Atlas {
         texture: texture.clone(),
         levels: None,
     };
-    let levels = atlas.average(&host.device, &mut None, &stripes);
-    host.queue.submit(levels);
+    let mut pipelines = Pipelines::default();
+    atlas.finish(&host.device, &host.queue, &mut pipelines, &changes);
 }
 
 /// Level `mip` of `texture` as tightly packed rows.

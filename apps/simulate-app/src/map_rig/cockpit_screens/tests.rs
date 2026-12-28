@@ -8,6 +8,7 @@ fn place(name: &str) -> ScreenPlace {
     ScreenPlace {
         name: name.to_owned(),
         size_px: [2, 1],
+        in_view: false,
     }
 }
 
@@ -43,20 +44,20 @@ fn handed(unit: u32, steps: u64, picture: ScreenPicture<'static>) -> HandedScree
     }
 }
 
-/// What the only screen turns to: nothing new, dark or a picture.
+/// What the only screen turns to: nothing new, dark or a picture in memory.
 fn turn(
     deck: &mut CockpitScreens,
     place: &ScreenPlace,
     handed: &HandedScreens<'static>,
     now: SimInstant,
-) -> Option<Option<&'static [u8]>> {
+) -> Option<Drawn<'static>> {
     let mut changes = deck.turn(std::slice::from_ref(place), handed, now);
     assert!(changes.len() < 2);
-    changes.pop().map(|change| change.rgba)
+    changes.pop().map(|change| change.drawn)
 }
 
-const LIT: Option<Option<&[u8]>> = Some(Some(&PIXELS));
-const DARK: Option<Option<&[u8]>> = Some(None);
+const LIT: Option<Drawn<'_>> = Some(Drawn::Pixels(&PIXELS));
+const DARK: Option<Drawn<'_>> = Some(Drawn::Black);
 
 #[test]
 fn a_picture_is_drawn_once_for_each_drawing() {

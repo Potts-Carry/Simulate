@@ -138,7 +138,7 @@ pub(super) fn wp3d_dials(
             stencil_srgb: p.stencil_ink_srgb(),
         })
         .collect();
-    dials::attach_pack(parts, pack, plates, artwork, &[])
+    dials::attach_pack(parts, pack, plates, artwork, &[], &mut Default::default())
         .ok_or_else(|| failure("could not assemble display atlas".into()))
 }
 
