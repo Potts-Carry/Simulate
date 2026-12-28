@@ -102,7 +102,7 @@ struct PadRouteInputField: UIViewRepresentable {
     let onCommitTokens: ([String], String) -> String
     let onArrowUp: () -> Bool
     let onArrowDown: () -> Bool
-    let onTabComplete: () -> Void
+    let onTabKey: () -> Void
     let onReturnKey: () -> Bool
     let onEscapeKey: () -> Bool
     let onUndoRoute: () -> Void
@@ -233,7 +233,7 @@ final class PadRouteInputCoordinator: NSObject {
         field.onMoveArrowRight = { [weak self] in self?.handleArrowRight() ?? false }
         field.onMoveArrowUp = { [weak self] in self?.parent.onArrowUp() ?? false }
         field.onMoveArrowDown = { [weak self] in self?.parent.onArrowDown() ?? false }
-        field.onTabKey = { [weak self] in self?.parent.onTabComplete() }
+        field.onTabKey = { [weak self] in self?.parent.onTabKey() }
         field.onEscapeKey = { [weak self, weak field] in
             if self?.parent.onEscapeKey() == false {
                 field?.resignFirstResponder()

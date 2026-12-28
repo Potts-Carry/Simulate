@@ -11,7 +11,7 @@ struct PadRouteMatchList: View {
     }
 
     let matches: [Match]
-    /// The match that Return takes.
+    /// The match that Tab and Return take.
     let highlightedIndex: Int
     /// Identifier of the selected point, which a match replaces.
     let replacedIdent: String?
