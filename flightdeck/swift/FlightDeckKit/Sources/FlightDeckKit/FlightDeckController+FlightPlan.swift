@@ -289,6 +289,7 @@ extension FlightDeckController {
         if recordUndo {
             captureFlightPlanUndoSnapshot()
         }
+        let waypointsBefore = flightPlanWaypoints
         flightPlanState = result.state
         flightPlanWaypoints = result.state.waypoints
         activeWaypointIndex = result.state.activeWaypointIndex
@@ -297,6 +298,14 @@ extension FlightDeckController {
         activeArrivalProcedure = result.state.activeArrivalProcedure
         activeApproachProcedure = result.state.activeApproachProcedure
         syncFlightPlanToSession()
+        switch action {
+        case .activateLeg, .activateLegAtIndex, .directTo:
+            if let target = result.state.activeWaypoint { noteWayToFly(to: MapPlace(target)) }
+        default:
+            if recordUndo || isApplyingFlightPlanUndoRedo {
+                noteRouteEdit(in: .active, before: waypointsBefore, after: flightPlanWaypoints)
+            }
+        }
         return true
     }
 

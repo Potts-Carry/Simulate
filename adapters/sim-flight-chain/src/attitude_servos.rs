@@ -9,7 +9,7 @@ use glam::{DQuat, EulerRot};
 use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, ServoState, TrimSwitch};
 use sim_core::ControlInputs;
 
-use crate::{C172Board, ServoShares, servo_controls};
+use crate::{C172_PITCH_SERVO_HOLDS, C172Board, ServoShares, servo_controls};
 
 #[cfg(test)]
 mod tests;
@@ -18,11 +18,12 @@ mod tests;
 /// and with all of its travel leaves the servo no more than the least grip.
 const SLIPS_FROM: f64 = 0.35;
 const LEAST_GRIP: f64 = 0.2;
-/// The effort the pitch servo is reported at is its mean over this long, seconds.
+/// The load the pitch servo is reported at is its mean over this long, seconds.
 const EFFORT_OVER_S: f64 = 1.5;
-/// Above this effort the trim motor runs, until it is below the lower one.
-const TRIM_FROM: f64 = 0.06;
-const TRIM_UNTIL: f64 = 0.015;
+/// Above this load, a share of the servo's limit, the trim motor runs, until it is below the
+/// lower one.
+const TRIM_FROM: f64 = 0.5;
+const TRIM_UNTIL: f64 = 0.125;
 /// Speed of the trim motor for the servo and for the pilot's switch, full travels per
 /// second.
 const TRIM_PER_S: f64 = 0.03;
@@ -33,6 +34,7 @@ const SWITCH_PER_S: f64 = 0.06;
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AttitudeServos {
     sequence: u32,
+    /// Load on the pitch servo as a share of its limit, nose up positive.
     effort: f64,
     trimming: bool,
 }
@@ -79,7 +81,8 @@ impl AttitudeServos {
         // A servo holds no more than its share of the control, and a released one nothing.
         let share = asked.pitch.map_or(0.0, |axis| axis.share);
         let held = share * servo_controls(board.last_command()).pitch;
-        self.effort += (held - self.effort) * (dt_s / EFFORT_OVER_S).min(1.0);
+        let load = (held / C172_PITCH_SERVO_HOLDS).clamp(-1.0, 1.0);
+        self.effort += (load - self.effort) * (dt_s / EFFORT_OVER_S).min(1.0);
         self.trim(board, asked.auto_trim, dt_s);
     }
 

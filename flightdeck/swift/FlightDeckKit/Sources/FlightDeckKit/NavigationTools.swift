@@ -148,10 +148,16 @@ struct LegFraming: Encodable {
 }
 
 /// Where a flat map looks.
-public struct LegMapView: Decodable, Equatable, Sendable {
+public struct MapViewpoint: Codable, Equatable, Sendable {
     public let latitudeDeg: Double
     public let longitudeDeg: Double
     public let zoom: Double
+
+    public init(latitudeDeg: Double, longitudeDeg: Double, zoom: Double) {
+        self.latitudeDeg = latitudeDeg
+        self.longitudeDeg = longitudeDeg
+        self.zoom = zoom
+    }
 }
 
 extension FlightPlanRustBridge {
@@ -184,8 +190,8 @@ extension FlightPlanRustBridge {
     }
 
     /// The map view that shows a leg where asked, or nil when it cannot be shown.
-    static func mapView(for framing: LegFraming) -> LegMapView? {
-        let view: Result<LegMapView, NavigationToolError> = call(framing, flightdeck_frame_leg_json)
+    static func mapView(for framing: LegFraming) -> MapViewpoint? {
+        let view: Result<MapViewpoint, NavigationToolError> = call(framing, flightdeck_frame_leg_json)
         return try? view.get()
     }
 
@@ -425,7 +431,7 @@ extension FlightPlanRustBridge {
         let error: Body
     }
 
-    private static func call<Input: Encodable, Output: Decodable>(
+    static func call<Input: Encodable, Output: Decodable>(
         _ input: Input,
         _ function: (UnsafePointer<CChar>?) -> FlightDeckByteBuffer
     ) -> Result<Output, NavigationToolError> {

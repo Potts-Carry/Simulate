@@ -38,6 +38,7 @@ struct PadWaypointOverlayItem {
     let isAirport: Bool
     let isFlyOver: Bool
     let hasNavdataSymbol: Bool
+    let isFix: Bool
     let turnBadge: String
     let altitudeTag: String
     /// Time on target, and how early or late the aircraft will be; empty without one.
@@ -104,6 +105,8 @@ struct PadTrafficRenderSnapshot {
     let showRouteWaypoints: Bool
     let showAirportLabels: Bool
     let suppressCoalescedAirportLabels: Bool
+    /// The map has the names of fixes only when zoomed in; farther out the route writes its own.
+    let mapNamesFixes: Bool
     let activeWaypointIndex: Int
     let waypoints: [PadWaypointOverlayItem]
     let kmlTrackCoords: [PadRouteCoordinate]
@@ -1241,11 +1244,16 @@ final class PadTrafficOverlayUIView: UIView {
                     && snapshot.suppressCoalescedAirportLabels
                     && wp.hasNavdataSymbol
                     && zoom >= 5.2
+                    && (!wp.isFix || snapshot.mapNamesFixes)
                 if !skipNativeNavLabel {
                     let labelSize = 12.0 * adapt
                     let labelPt = CGPoint(x: pt.x, y: pt.y - (wp.isFlyOver ? 20.0 : 17.0) * adapt)
-                    drawHaloLabel(text: wp.ident, at: labelPt, size: labelSize, color: textColor)
-                    placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: labelSize, padX: 6.0 * adapt, padY: 4.0 * adapt))
+                    let labelRect = labelCollisionRect(text: wp.ident, at: labelPt, size: labelSize, padX: 6.0 * adapt, padY: 4.0 * adapt)
+                    // The fixes of a procedure stand close together when the whole route is in view.
+                    if wp.isActive || !placedLabelRects.contains(where: { $0.intersects(labelRect) }) {
+                        drawHaloLabel(text: wp.ident, at: labelPt, size: labelSize, color: textColor)
+                        placedLabelRects.append(labelRect)
+                    }
                 }
                 drawnRouteIdents.insert(wp.ident)
 

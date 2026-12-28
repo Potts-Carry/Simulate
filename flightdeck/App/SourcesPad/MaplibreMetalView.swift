@@ -11,10 +11,6 @@ import simd
 extension Notification.Name {
     /// Triggers a deterministic multi-step off-limb empty-space pan on the live Metal globe view.
     static let flightDeckSimulateOffLimbPan = Notification.Name("FlightDeckSimulateOffLimbPan")
-    /// Smoothly animates the globe camera pitch (and optional zoom) without rebuilding the Metal map.
-    static let flightDeckAnimatePitch = Notification.Name("FlightDeckAnimatePitch")
-    /// Smoothly animates the globe camera bearing along the shortest arc (optionally locking North-Up on finish).
-    static let flightDeckAnimateBearing = Notification.Name("FlightDeckAnimateBearing")
 }
 
 private final class SendableSnapshotBox: @unchecked Sendable {
@@ -350,6 +346,13 @@ struct RouteLegDragHudState: Equatable {
 /// un-animated (`bounds` animations stripped) and snaps subviews (like `PadTrafficOverlayUIView`)
 /// to exact `bounds` without implicit CoreAnimation drift.
 final class PadSyncResizeMTKView: MTKView {
+    var onTouchDown: (() -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onTouchDown?()
+        super.touchesBegan(touches, with: event)
+    }
+
     override init(frame frameRect: CGRect, device: (any MTLDevice)?) {
         super.init(frame: frameRect, device: device)
         configureResizeSafeLayer()
@@ -729,7 +732,7 @@ struct MaplibreMetalView: UIViewRepresentable {
     @Binding var northLocked: Bool
     @Binding var layers: PadLayerConfiguration
     @Binding var orbit: OrbitCameraState
-    let liveOrientation: PadLiveMapOrientation
+    let camera: PadMapCamera
     @Binding var showHudOverlay: Bool
     @Binding var effectiveZoom: Double
     @Binding var isSvsGlanceHudActive: Bool
@@ -745,8 +748,6 @@ struct MaplibreMetalView: UIViewRepresentable {
     var onTapHotspot: ((String, String, String) -> Void)? = nil
     /// A briefing airport badge was tapped (design-briefing-map §5.3): opens that airport's group.
     var onTapBriefingAirport: ((String) -> Void)? = nil
-    /// A smooth camera flight requested by the host (a new `id` starts one).
-    var flyRequest: MapFlyRequest? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -786,6 +787,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         hostView.onVisibleBoundsChange = { [weak coordinator] host, mtkView in
             coordinator?.handleVisibleBoundsChange(in: host, metalView: mtkView)
         }
+        view.onTouchDown = { [weak coordinator] in coordinator?.handleTouchDown() }
+        camera.onRequest = { [weak coordinator] in coordinator?.noteInteractiveActivity() }
         coordinator.attach(to: view)
         return hostView
     }
@@ -798,7 +801,6 @@ struct MaplibreMetalView: UIViewRepresentable {
         context.coordinator.recordUpdateUIViewCall()
         #endif
         context.coordinator.noteHostStateChanged()
-        context.coordinator.syncLiveOrientationIfIdle()
     }
 
     static func dismantleUIView(_ uiView: PadMapHostView, coordinator: Coordinator) {
@@ -839,6 +841,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastRunwayCloseZoom: Bool = false
         private var cachedOverlayRouteRevision: UInt64 = .max
         private var cachedOverlayTimes: [TimeOnTargetSolution.Point] = []
+        private var cachedOverlayPreview: ProcedurePreviewState?
         private var cachedOverlayActiveWaypointIdx: Int = -1
         private var cachedOverlayTerrain3D: Bool = true
         private var cachedOverlayWaypoints: [PadWaypointOverlayItem] = []
@@ -849,9 +852,9 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var currentMapGeneration: UInt64 = 0
         private let geoJsonPipeline = AsyncGeoJsonPipeline()
         private var liveOrbit: OrbitCameraState?
-        /// Smooth camera move (briefing item → map): from, to, start time, duration.
-        private var cameraFlight: (from: OrbitCameraState, to: OrbitCameraState, start: CFTimeInterval, duration: CFTimeInterval)?
-        private var lastFlyRequestId: UInt64 = 0
+        private let cameraMotion = PadMapCameraMotion()
+        /// The finger on the map has stopped it, and with that has done its work.
+        private var hasTouchCaughtMap = false
         private var lastOrbitBindingSyncMediaTime: CFTimeInterval = -100.0
         private var lastEffectiveZoomSyncMediaTime: CFTimeInterval = -100.0
         private var liveSvsLookOffset = SvsLookOffset()
@@ -1224,7 +1227,6 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var pinchAnchorElevM: Double = 0.0
 
         private var lastTiltTranslation: CGPoint = .zero
-        private var rotationStartBearing: Double = 0.0
         private var lastRotationRad: CGFloat = 0.0
         private var rotationUnlockedDeadzone: Bool = false
         private var rotationStartedNorthLocked: Bool = false
@@ -1238,67 +1240,116 @@ struct MaplibreMetalView: UIViewRepresentable {
             var orb = liveOrbit ?? parent.orbit
             body(&orb)
             liveOrbit = orb
-            parent.liveOrientation.update(bearingDeg: orb.bearingDeg, pitchDeg: orb.pitchDeg)
+            parent.camera.show(orb, movingTo: cameraMotion.goal)
         }
 
-        /// Starts a flight when the host asks for one (`MapFlyRequest`), and advances it each frame:
-        /// eased centre, a zoom-out-then-in arc over long distances, like MapLibre `flyTo`.
-        private func stepCameraFlight(nowMedia: CFTimeInterval) {
-            if let req = parent.flyRequest, req.id != lastFlyRequestId {
-                lastFlyRequestId = req.id
-                var target = activeOrbit
-                target.latitude = req.latitude
-                target.longitude = req.longitude
-                target.zoom = req.zoom
-                target.pitchDeg = req.pitchDeg
-                target.bearingDeg = req.bearingDeg
-                target.globePose = nil
-                var from = activeOrbit
-                from.globePose = nil
-                cameraFlight = (from, target, nowMedia, req.duration)
-                noteInteractiveActivity()
+        /// Takes up what the pilot or a card asks of the camera, and moves it by one frame.
+        private func stepCameraMotion(mapPtr: OpaquePointer, ownship: OwnshipSnapshot?, nowMedia: CFTimeInterval) {
+            if lastRenderedBody != parent.controller.celestialBody {
+                cameraMotion.reset()
+                liveOrbit = nil
             }
-            guard let flight = cameraFlight else { return }
-            if isUserGestureActive {
-                cameraFlight = nil
-                return
+            let isMapShown = lastRenderedMapPtr == mapPtr && lastRenderedPrimaryMode == .map
+                && lastRenderedBody == parent.controller.celestialBody
+            let shown = isMapShown ? PadMapCameraMotion.pose(showing: activeOrbit, on: mapPtr) : nil
+            var follow = parent.followMode
+            if let move = parent.camera.takeRequestedMove(), !isUserGestureActive {
+                if move.place != nil, follow != .free {
+                    parent.followMode = .free
+                    follow = .free
+                }
+                if let bearing = move.bearingDeg, !PadMapCamera.isNorth(bearing) { parent.northLocked = false }
+                if let shown {
+                    cameraMotion.ease(to: move, from: shown, now: nowMedia)
+                } else {
+                    cut(to: move)
+                }
             }
-            let raw = min(max((nowMedia - flight.start) / max(flight.duration, 0.05), 0.0), 1.0)
-            let t = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
-            var orb = flight.to
-            orb.latitude = flight.from.latitude + (flight.to.latitude - flight.from.latitude) * t
-            var dLon = flight.to.longitude - flight.from.longitude
-            if dLon > 180 { dLon -= 360 } else if dLon < -180 { dLon += 360 }
-            orb.longitude = Self.normalizeDegrees(flight.from.longitude + dLon * t + 180) - 180
-            // Zoom out mid-flight by up to 2 levels when the hop is long relative to the view.
-            let hopDeg = hypot(flight.to.latitude - flight.from.latitude, dLon)
-            let arc = min(max(log2(max(hopDeg, 1e-6) * pow(2.0, min(flight.from.zoom, flight.to.zoom)) / 360.0 * 4.0), 0.0), 2.0)
-            let baseZoom = flight.from.zoom + (flight.to.zoom - flight.from.zoom) * t
-            orb.zoom = baseZoom - arc * sin(.pi * t)
-            orb.pitchDeg = flight.from.pitchDeg + (flight.to.pitchDeg - flight.from.pitchDeg) * t
-            var dBrg = flight.to.bearingDeg - flight.from.bearingDeg
-            if dBrg > 180 { dBrg -= 360 } else if dBrg < -180 { dBrg += 360 }
-            orb.bearingDeg = Self.normalizeDegrees(flight.from.bearingDeg + dBrg * t)
-            liveOrbit = orb
-            parent.liveOrientation.update(bearingDeg: orb.bearingDeg, pitchDeg: orb.pitchDeg)
+            cameraMotion.follow(follow, aircraft: followedAircraft(ownship), from: shown, now: nowMedia)
+            guard let frame = cameraMotion.frame(on: mapPtr, now: nowMedia) else { return }
             noteInteractiveActivity()
-            if raw >= 1.0 {
-                cameraFlight = nil
-                syncLiveOrbitToBinding(force: true, nowMedia: nowMedia)
+            if !cameraMotion.isRunning { lastGestureEndMediaTime = nowMedia }
+            if frame.isTurnedNorth { parent.northLocked = true }
+            applyGlobePose(
+                frame.pose, forceZeroBearing: frame.isTurnedNorth || (cameraMotion.goal == nil && parent.northLocked)
+            )
+        }
+
+        /// Shows the view that a move asks for on a map that was not on the screen.
+        private func cut(to move: PadMapCameraMove) {
+            mutateActiveOrbit { orb in
+                orb.latitude = move.place?.latitudeDeg ?? orb.latitude
+                orb.longitude = move.place?.longitudeDeg ?? orb.longitude
+                orb.zoom = move.zoom ?? orb.zoom
+                orb.bearingDeg = move.bearingDeg ?? orb.bearingDeg
+                orb.pitchDeg = move.pitchDeg ?? orb.pitchDeg
+                orb.globePose = nil
+            }
+            syncLiveOrbitToBinding(force: true, nowMedia: CACurrentMediaTime())
+        }
+
+        private func followedAircraft(_ ownship: OwnshipSnapshot?) -> PadFollowedAircraft? {
+            guard let ownship, let latitude = ownship.latitudeDeg, let longitude = ownship.longitudeDeg,
+                  abs(latitude) > 1e-4 || abs(longitude) > 1e-4 else { return nil }
+            let isMoving = (ownship.groundSpeedKt ?? 0) >= 3
+            return PadFollowedAircraft(
+                place: MapPlace(latitudeDeg: latitude, longitudeDeg: longitude),
+                trackDeg: (isMoving ? ownship.groundTrackTrueDeg : nil)
+                    ?? ownship.trueHeadingDeg ?? ownship.groundTrackTrueDeg
+            )
+        }
+
+        /// Whether the view changes on its own or under a finger. Work that can wait does until it stands.
+        private var isCameraMoving: Bool { isUserGestureActive || cameraMotion.isRunning }
+
+        /// A finger takes the camera from whatever moves it.
+        private func noteGesture(isActive: Bool, was: Bool) {
+            if isActive {
+                stopCameraMotion()
+            } else if was {
+                let now = CACurrentMediaTime()
+                lastGestureEndMediaTime = now
+                if !isCameraMoving { syncLiveOrbitToBinding(force: true, nowMedia: now) }
             }
         }
 
-        func syncLiveOrientationIfIdle() {
-            guard !isUserGestureActive, bearingRampStartTime == nil, pitchRampStartTime == nil, cameraFlight == nil else {
-                return
-            }
-            let orb = activeOrbit
-            parent.liveOrientation.update(bearingDeg: orb.bearingDeg, pitchDeg: orb.pitchDeg)
+        private func stopCameraMotion() {
+            cameraMotion.stop()
+            // The turn to north was not finished, so north is not locked to the top.
+            if parent.northLocked, !PadMapCamera.isNorth(activeOrbit.bearingDeg) { parent.northLocked = false }
+        }
+
+        /// A finger holds a gliding map still, and does nothing else until the next touch.
+        func handleTouchDown() {
+            hasTouchCaughtMap = cameraMotion.catchByTouch()
+            guard hasTouchCaughtMap else { return }
+            stopCameraMotion()
+            let now = CACurrentMediaTime()
+            lastGestureEndMediaTime = now
+            syncLiveOrbitToBinding(force: true, nowMedia: now)
+        }
+
+        /// Lets the map go on when a finger leaves it while it still moves.
+        private func startCoast(from recognizer: UIPanGestureRecognizer, in view: UIView) {
+            let now = CACurrentMediaTime()
+            guard parent.primaryMode == .map, parent.followMode == .free, activeLegDragIndex == nil,
+                  !activeLegDragStartedByLongPress, now - lastPanMediaTime < 0.1,
+                  let pose = activeOrbit.globePose?.cStruct(orbit: activeOrbit) else { return }
+            let velocity = recognizer.velocity(in: view)
+            let location = recognizer.location(in: view)
+            cameraMotion.coast(
+                MaplibreVisionOSPanRelease(
+                    pose: pose, x: location.x, y: location.y, velocity_x: velocity.x, velocity_y: velocity.y,
+                    ground_elevation_meters: panAnchorElevM, started_on_globe: panStartedOnGlobe,
+                    north_locked: parent.northLocked
+                ),
+                now: now
+            )
         }
 
         private func syncLiveOrbitToBinding(force: Bool, nowMedia: CFTimeInterval) {
             guard let orb = liveOrbit else { return }
-            guard force || !isUserGestureActive else { return }
+            guard force || !isCameraMoving else { return }
             lastOrbitBindingSyncMediaTime = nowMedia
             if !Self.sameCameraPose(parent.orbit, orb) {
                 parent.orbit = orb
@@ -1319,7 +1370,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 orb.globePose = GlobeCameraPose(cPose: cPose)
             }
             let now = CACurrentMediaTime()
-            syncLiveOrbitToBinding(force: !isUserGestureActive, nowMedia: now)
+            syncLiveOrbitToBinding(force: !isCameraMoving, nowMedia: now)
         }
         private weak var trackpadTiltRecognizer: UIPanGestureRecognizer?
         private var lastTrackpadTiltTranslation: CGPoint = .zero
@@ -1356,72 +1407,19 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastUploadedGeoJsonBySource: [String: String] = [:]
         private var lastAppliedLayerVisibility: [String: Bool] = [:]
         private var isPanningGesture: Bool = false {
-            didSet {
-                if isPanningGesture {
-                    pitchRampStartTime = nil
-                    bearingRampStartTime = nil
-                }
-                if oldValue && !isPanningGesture {
-                    let now = CACurrentMediaTime()
-                    lastGestureEndMediaTime = now
-                    if !isUserGestureActive { syncLiveOrbitToBinding(force: true, nowMedia: now) }
-                }
-            }
+            didSet { noteGesture(isActive: isPanningGesture, was: oldValue) }
         }
         private var isPinchingGesture: Bool = false {
-            didSet {
-                if isPinchingGesture {
-                    pitchRampStartTime = nil
-                    bearingRampStartTime = nil
-                }
-                if oldValue && !isPinchingGesture {
-                    let now = CACurrentMediaTime()
-                    lastGestureEndMediaTime = now
-                    if !isUserGestureActive { syncLiveOrbitToBinding(force: true, nowMedia: now) }
-                }
-            }
+            didSet { noteGesture(isActive: isPinchingGesture, was: oldValue) }
         }
         private var isRotatingGesture: Bool = false {
-            didSet {
-                if isRotatingGesture {
-                    pitchRampStartTime = nil
-                    bearingRampStartTime = nil
-                }
-                if oldValue && !isRotatingGesture {
-                    let now = CACurrentMediaTime()
-                    lastGestureEndMediaTime = now
-                    if !isUserGestureActive { syncLiveOrbitToBinding(force: true, nowMedia: now) }
-                }
-            }
+            didSet { noteGesture(isActive: isRotatingGesture, was: oldValue) }
         }
         private var isTiltingGesture: Bool = false {
-            didSet {
-                if isTiltingGesture {
-                    pitchRampStartTime = nil
-                    bearingRampStartTime = nil
-                }
-                if oldValue && !isTiltingGesture {
-                    let now = CACurrentMediaTime()
-                    lastGestureEndMediaTime = now
-                    if !isUserGestureActive { syncLiveOrbitToBinding(force: true, nowMedia: now) }
-                }
-            }
+            didSet { noteGesture(isActive: isTiltingGesture, was: oldValue) }
         }
         private var lastGestureEndMediaTime: CFTimeInterval = -100.0
-        private var pitchRampStartTime: CFTimeInterval?
-        private var pitchRampDuration: CFTimeInterval = 0.28
-        private var pitchRampFromPitch: Double = 0.0
-        private var pitchRampToPitch: Double = 0.0
-        private var pitchRampFromZoom: Double = 0.0
-        private var pitchRampToZoom: Double = 0.0
-        private var pitchRampPrevEase: Double = 0.0
-        private var bearingRampStartTime: CFTimeInterval?
-        private var bearingRampDuration: CFTimeInterval = 0.26
-        private var bearingRampFromDeg: Double = 0.0
-        private var bearingRampDeltaDeg: Double = 0.0
-        private var bearingRampTargetDeg: Double = 0.0
-        private var bearingRampPrevEase: Double = 0.0
-        private var bearingRampLockNorthOnFinish: Bool = false
+        private var lastPanMediaTime: CFTimeInterval = -100.0
         private var isUserGestureActive: Bool {
             let base = isPanningGesture
                 || isPinchingGesture
@@ -1493,65 +1491,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                 name: .flightDeckSimulateOffLimbPan,
                 object: nil
             )
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(handleAnimatePitch(_:)),
-                name: .flightDeckAnimatePitch,
-                object: nil
-            )
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(handleAnimateBearing(_:)),
-                name: .flightDeckAnimateBearing,
-                object: nil
-            )
         }
 
         nonisolated deinit {
             geoJsonPipeline.invalidate()
-        }
-
-        @objc private func handleAnimatePitch(_ note: Notification) {
-            let curOrbit = activeOrbit
-            let targetPitch = (note.userInfo?["pitchDeg"] as? Double) ?? curOrbit.pitchDeg
-            let targetZoom = (note.userInfo?["zoom"] as? Double) ?? curOrbit.zoom
-            let duration = (note.userInfo?["duration"] as? Double) ?? 0.28
-            startPitchRamp(toPitch: targetPitch, toZoom: targetZoom, duration: duration)
-        }
-
-        @objc private func handleAnimateBearing(_ note: Notification) {
-            let targetBearing = (note.userInfo?["bearingDeg"] as? Double) ?? 0.0
-            let lockNorth = (note.userInfo?["lockNorth"] as? Bool) ?? false
-            let duration = (note.userInfo?["duration"] as? Double) ?? 0.26
-            startBearingRamp(to: targetBearing, duration: duration, lockNorthOnFinish: lockNorth)
-        }
-
-        private func startPitchRamp(toPitch targetPitch: Double, toZoom targetZoom: Double, duration: CFTimeInterval = 0.28) {
-            let curOrbit = activeOrbit
-            let now = CACurrentMediaTime()
-            pitchRampDuration = max(duration, 0.08)
-            pitchRampFromPitch = curOrbit.pitchDeg
-            pitchRampToPitch = targetPitch
-            pitchRampFromZoom = curOrbit.zoom
-            pitchRampToZoom = targetZoom
-            pitchRampPrevEase = 0.0
-            pitchRampStartTime = now
-            lastActiveInteractionMediaTime = now
-        }
-
-        private func startBearingRamp(to targetDeg: Double, duration: CFTimeInterval = 0.26, lockNorthOnFinish: Bool) {
-            let curOrbit = activeOrbit
-            let fromDeg = Self.normalizeDegrees(curOrbit.bearingDeg)
-            let delta = Self.shortestSignedAngleDeg(from: fromDeg, to: targetDeg)
-            let now = CACurrentMediaTime()
-            bearingRampDuration = max(duration, 0.08)
-            bearingRampFromDeg = fromDeg
-            bearingRampDeltaDeg = delta
-            bearingRampTargetDeg = targetDeg
-            bearingRampPrevEase = 0.0
-            bearingRampLockNorthOnFinish = lockNorthOnFinish
-            bearingRampStartTime = now
-            lastActiveInteractionMediaTime = now
         }
 
         @objc private func handleSimulatedOffLimbPan(_ note: Notification) {
@@ -1629,7 +1572,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             return min(max(min(raw, thermalLimit), 30), 120)
         }
 
-        private func noteInteractiveActivity() {
+        fileprivate func noteInteractiveActivity() {
             lastActiveInteractionMediaTime = CACurrentMediaTime()
             let targetFps = maxInteractiveFps(for: metalView)
             if let metalView, metalView.preferredFramesPerSecond != targetFps {
@@ -1657,7 +1600,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         }
 
         func noteHostStateChanged() {
-            let orbToCompare = isUserGestureActive ? activeOrbit : parent.orbit
+            let orbToCompare = isCameraMoving ? activeOrbit : parent.orbit
             let changed = !Self.sameCameraPose(lastHostOrbitSnapshot, orbToCompare)
                 || lastHostLayersSnapshot != parent.layers
                 || lastHostPrimaryModeSnapshot != parent.primaryMode
@@ -1725,6 +1668,7 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
             noteGestureActivity()
+            if gr.state == .ended, hasTouchCaughtMap { return }
             // SVS: briefing badges are drawn by the overlay, so hit-test its last frame.
             if gr.state == .ended, parent.primaryMode == .svs, let view = gr.view,
                let airport = trafficOverlayView?.briefingBadge(at: gr.location(in: view)) {
@@ -1970,7 +1914,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     let cur = gr.translation(in: view)
                     let dy = Double(cur.y - lastTrackpadTiltTranslation.y)
                     lastTrackpadTiltTranslation = cur
-                    let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                    let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                     if parent.followMode == .free, let mapPtr {
                         var outPose = MaplibreVisionOSGlobePose()
                         if maplibre_visionos_orbit_globe(mapPtr, 0.0, -dy * 0.24, maxPitch, &outPose) {
@@ -2033,14 +1977,6 @@ struct MaplibreMetalView: UIViewRepresentable {
             return aMulti && bMulti
         }
 
-        private static func maxAllowedPitch(forEquatorialZoom eqZoom: Double) -> Double {
-            if eqZoom <= 2.4 {
-                return 0.0
-            }
-            let ramp = min(max((eqZoom - 2.4) / 3.0, 0.0), 1.0)
-            return ramp * 82.0
-        }
-
         // MARK: - 1:1 Ground-Anchor Finger Pan (`Map`) & Camera Look/Orbit (`SVS`)
 
         @objc private func handleSinglePan(_ gr: UIPanGestureRecognizer) {
@@ -2050,6 +1986,10 @@ struct MaplibreMetalView: UIViewRepresentable {
             switch gr.state {
             case .began, .changed:
                 isPanningGesture = true
+                lastPanMediaTime = CACurrentMediaTime()
+            case .ended:
+                startCoast(from: gr, in: view)
+                isPanningGesture = false
             default:
                 isPanningGesture = false
             }
@@ -2105,7 +2045,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     return
                 }
                 parent.onCanvasInteraction()
-                if parent.followMode == .northUp && !parent.northLocked {
+                if parent.followMode == .northUp, !parent.northLocked, PadMapCamera.isNorth(activeOrbit.bearingDeg) {
                     parent.northLocked = true
                 }
                 if parent.followMode != .free {
@@ -2206,7 +2146,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let wps = parent.controller.flightPlanWaypoints
             guard wps.count >= 2 else { return nil }
             let effOrbit = lastRenderedOrbit ?? activeOrbit
-            let clampedPitch = min(max(effOrbit.pitchDeg, 0.0), Self.maxAllowedPitch(forEquatorialZoom: effOrbit.equatorialZoom))
+            let clampedPitch = min(max(effOrbit.pitchDeg, 0.0), OrbitCameraState.steepestPitch(forEquatorialZoom: effOrbit.equatorialZoom))
             let bodyRadiusM = max(parent.controller.bodyParameters.renderRadiusMeters, 1_000.0)
             let projector = GlobeOrbitProjector(
                 viewport: view.bounds.size,
@@ -2446,7 +2386,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastPinchScale = gr.scale
                 if parent.followMode == .free, let mapPtr {
                     let estEqZoom = activeOrbit.equatorialZoom + log2(stepScale)
-                    let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: estEqZoom)
+                    let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: estEqZoom)
                     var outPose = MaplibreVisionOSGlobePose()
                     if maplibre_visionos_zoom_globe(
                         mapPtr,
@@ -2464,7 +2404,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 } else {
                     mutateActiveOrbit { orb in
                         let nextZoom = min(max(orb.zoom + log2(stepScale), 0.5), 18.0)
-                        let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: nextZoom)
+                        let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: nextZoom)
                         orb.zoom = nextZoom
                         orb.pitchDeg = min(orb.pitchDeg, maxPitch)
                         orb.globePose = nil
@@ -2495,7 +2435,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let cur = gr.translation(in: view)
                 let dy = Double(cur.y - lastTiltTranslation.y)
                 lastTiltTranslation = cur
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 if parent.followMode == .free, let mapPtr {
                     var outPose = MaplibreVisionOSGlobePose()
                     if maplibre_visionos_orbit_globe(mapPtr, 0.0, -dy * 0.24, maxPitch, &outPose) {
@@ -2512,7 +2452,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 if parent.primaryMode == .map,
                    activeOrbit.pitchDeg > 0.2,
                    activeOrbit.pitchDeg < 6.0 {
-                    startPitchRamp(toPitch: 0.0, toZoom: activeOrbit.zoom, duration: 0.20)
+                    parent.camera.move(to: PadMapCameraMove(pitchDeg: 0))
                 }
             default:
                 break
@@ -2531,11 +2471,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             switch gr.state {
             case .began:
                 parent.onCanvasInteraction()
-                bearingRampStartTime = nil
-                rotationStartBearing = activeOrbit.bearingDeg
                 lastRotationRad = 0.0
                 rotationStartedNorthLocked = parent.northLocked
-                    || abs(Self.shortestSignedAngleDeg(from: 0.0, to: activeOrbit.bearingDeg)) < 0.5
+                    || PadMapCamera.isNorth(activeOrbit.bearingDeg)
                 rotationUnlockedDeadzone = !parent.northLocked && parent.followMode == .free
                 hapticDetent.prepare()
             case .changed:
@@ -2554,7 +2492,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
                 let deltaDeg = -Double(gr.rotation - lastRotationRad) * 180.0 / .pi
                 lastRotationRad = gr.rotation
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 if let mapPtr {
                     var outPose = MaplibreVisionOSGlobePose()
                     if maplibre_visionos_orbit_globe(mapPtr, deltaDeg, 0.0, maxPitch, &outPose) {
@@ -2568,35 +2506,18 @@ struct MaplibreMetalView: UIViewRepresentable {
                     syncLiveOrbitToBinding(force: !isUserGestureActive, nowMedia: CACurrentMediaTime())
                 }
             case .ended, .cancelled:
-                let distFromNorth = abs(Self.shortestSignedAngleDeg(from: 0.0, to: activeOrbit.bearingDeg))
+                let distFromNorth = abs(activeOrbit.bearingDeg.remainder(dividingBy: 360.0))
                 let snapThreshold = rotationStartedNorthLocked ? 8.0 : 6.5
                 if !parent.northLocked,
                    parent.followMode == .free,
                    distFromNorth > 0.1,
                    distFromNorth <= snapThreshold {
                     hapticDetent.impactOccurred()
-                    startBearingRamp(to: 0.0, duration: 0.30, lockNorthOnFinish: true)
+                    parent.camera.move(to: PadMapCameraMove(bearingDeg: 0))
                 }
             default:
                 break
             }
-        }
-
-        /// Lightly underdamped spring curve (`~3%` gentle overshoot around `t = 0.42`, settled at `1.0`).
-        private static func appleSnapSpringEase(_ t: Double) -> Double {
-            let x = min(max(t, 0.0), 1.0)
-            if x <= 0.0 { return 0.0 }
-            if x >= 1.0 { return 1.0 }
-            let raw: (Double) -> Double = { u in
-                1.0 - exp(-8.14 * u) * (cos(7.40 * u) + 1.10 * sin(7.40 * u))
-            }
-            return raw(x) / raw(1.0)
-        }
-
-        private static func shortestSignedAngleDeg(from: Double, to: Double) -> Double {
-            let diff = (to - from).truncatingRemainder(dividingBy: 360.0)
-            let wrapped = (diff + 540.0).truncatingRemainder(dividingBy: 360.0) - 180.0
-            return wrapped
         }
 
         private static func normalizeDegrees(_ raw: Double) -> Double {
@@ -2855,7 +2776,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             switch parent.primaryMode {
             case .map:
                 parent.controller.setCameraViewPose(active: false)
-                stepCameraFlight(nowMedia: nowMedia)
+                stepCameraMotion(mapPtr: mapPtr, ownship: frame?.ownship, nowMedia: nowMedia)
                 let pulseState = stepBriefingClosurePulse(
                     mapPtr: mapPtr,
                     desiredBody: parent.controller.celestialBody,
@@ -2868,21 +2789,15 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let sampledElev = terrainElevationMeters(latDeg: orb.latitude, lonDeg: orb.longitude) ?? cachedCenterElevationMeters
                 cachedCenterElevationMeters = sampledElev
                 orb.centerElevationMeters = sampledElev
-                if parent.followMode != .free,
-                   let own = frame?.ownship,
-                   own.gnssValid,
-                   let lat = own.latitudeDeg,
-                   let lon = own.longitudeDeg {
-                    orb.latitude = lat
-                    orb.longitude = lon
-                    let gsKt = own.groundSpeedKt ?? 0.0
-                    let trackBearing = (gsKt >= 3.0 ? own.groundTrackTrueDeg : nil)
-                        ?? own.trueHeadingDeg
-                        ?? own.groundTrackTrueDeg
-                        ?? orb.bearingDeg
-                    orb.bearingDeg = (parent.followMode == .northUp)
+                if cameraMotion.isRunning {
+                    // The motion has set the view for this frame.
+                } else if parent.followMode != .free, frame?.ownship.gnssValid == true,
+                          let aircraft = followedAircraft(frame?.ownship) {
+                    orb.latitude = aircraft.place.latitudeDeg
+                    orb.longitude = aircraft.place.longitudeDeg
+                    orb.bearingDeg = parent.followMode == .northUp
                         ? 0.0
-                        : Self.normalizeDegrees(trackBearing)
+                        : Self.normalizeDegrees(aircraft.trackDeg ?? orb.bearingDeg)
                     orb.globePose = nil
                     liveOrbit = orb
                     if (nowMedia - lastOrbitBindingSyncMediaTime) >= 0.25,
@@ -2896,125 +2811,29 @@ struct MaplibreMetalView: UIViewRepresentable {
                             self?.parent.orbit = synced
                         }
                     }
-                } else {
-                    if parent.northLocked {
-                        if abs(orb.bearingDeg) > 0.05 {
-                            orb.globePose = nil
-                        }
-                        orb.bearingDeg = 0.0
-                    }
-                }
-
-                if let start = pitchRampStartTime {
-                    let t = min(max((nowMedia - start) / pitchRampDuration, 0.0), 1.0)
-                    let ease = t < 0.5
-                        ? 4.0 * t * t * t
-                        : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0
-                    let stepFraction = (t >= 1.0 || pitchRampPrevEase >= 0.9999)
-                        ? 1.0
-                        : min(max((ease - pitchRampPrevEase) / (1.0 - pitchRampPrevEase), 0.0), 1.0)
-                    pitchRampPrevEase = ease
-                    if orb.globePose != nil,
-                       abs(pitchRampToZoom - pitchRampFromZoom) < 0.02 {
-                        let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: orb.equatorialZoom)
-                        var outPose = MaplibreVisionOSGlobePose()
-                        if maplibre_visionos_snap_globe_toward(
-                            mapPtr,
-                            false,
-                            0.0,
-                            true,
-                            pitchRampToPitch,
-                            stepFraction,
-                            maxPitch,
-                            &outPose
-                        ) {
-                            applyGlobePose(outPose, forceZeroBearing: parent.northLocked)
-                            orb = activeOrbit
-                        }
-                    } else {
-                        orb.pitchDeg = pitchRampFromPitch + (pitchRampToPitch - pitchRampFromPitch) * ease
-                        orb.zoom = pitchRampFromZoom + (pitchRampToZoom - pitchRampFromZoom) * ease
+                } else if parent.northLocked {
+                    if abs(orb.bearingDeg) > 0.05 {
                         orb.globePose = nil
-                        liveOrbit = orb
-                        let syncedPitch = orb.pitchDeg
-                        let syncedZoom = orb.zoom
-                        Task { @MainActor [weak self] in
-                            self?.parent.orbit.pitchDeg = syncedPitch
-                            self?.parent.orbit.zoom = syncedZoom
-                            self?.parent.orbit.globePose = nil
-                        }
                     }
-                    if t >= 1.0 {
-                        pitchRampStartTime = nil
-                        pitchRampPrevEase = 0.0
-                    }
+                    orb.bearingDeg = 0.0
                 }
 
-                if let bStart = bearingRampStartTime {
-                    let t = min(max((nowMedia - bStart) / bearingRampDuration, 0.0), 1.0)
-                    let ease = Self.appleSnapSpringEase(t)
-                    let finished = t >= 1.0
-                    let lockNorth = finished && bearingRampLockNorthOnFinish
-                    let desiredBearing = Self.normalizeDegrees(bearingRampFromDeg + bearingRampDeltaDeg * ease)
-                    if orb.globePose != nil {
-                        let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: orb.equatorialZoom)
-                        var outPose = MaplibreVisionOSGlobePose()
-                        if !finished {
-                            let stepDelta = Self.shortestSignedAngleDeg(from: orb.bearingDeg, to: desiredBearing)
-                            if maplibre_visionos_orbit_globe(mapPtr, stepDelta, 0.0, maxPitch, &outPose) {
-                                applyGlobePose(outPose, forceZeroBearing: false)
-                                orb = activeOrbit
-                            }
-                        } else if maplibre_visionos_snap_globe_toward(
-                            mapPtr,
-                            true,
-                            bearingRampTargetDeg,
-                            false,
-                            0.0,
-                            1.0,
-                            maxPitch,
-                            &outPose
-                        ) {
-                            applyGlobePose(outPose, forceZeroBearing: lockNorth)
-                            orb = activeOrbit
-                        }
-                        if lockNorth {
-                            parent.northLocked = true
-                        }
-                    } else {
-                        orb.bearingDeg = lockNorth ? 0.0 : desiredBearing
-                        orb.globePose = nil
-                        liveOrbit = orb
-                        parent.liveOrientation.update(bearingDeg: orb.bearingDeg, pitchDeg: orb.pitchDeg)
-                        if finished {
-                            syncLiveOrbitToBinding(force: true, nowMedia: nowMedia)
-                            if lockNorth {
-                                parent.northLocked = true
-                            }
-                        }
-                    }
-                    if finished {
-                        bearingRampStartTime = nil
-                        bearingRampPrevEase = 0.0
-                        bearingRampLockNorthOnFinish = false
-                    }
-                }
-
-                let clampedPitch = min(max(orb.pitchDeg, 0.0), Self.maxAllowedPitch(forEquatorialZoom: orb.equatorialZoom))
+                let clampedPitch = min(max(orb.pitchDeg, 0.0), OrbitCameraState.steepestPitch(forEquatorialZoom: orb.equatorialZoom))
                 if clampedPitch < orb.pitchDeg - 1e-4 {
                     orb.globePose = nil
                 }
                 orb.pitchDeg = clampedPitch
-                parent.liveOrientation.update(bearingDeg: orb.bearingDeg, pitchDeg: orb.pitchDeg)
+                parent.camera.show(orb, movingTo: cameraMotion.goal)
                 orbitToRender = orb
                 clampedPitchRendered = clampedPitch
             case .svs:
+                cameraMotion.reset()
                 mapNeedsRender = true
             }
 
             let appliedAsyncGeoJson = drainPreparedGeoJson(
                 mapPtr: mapPtr,
-                includeHeavySources: !isUserGestureActive
+                includeHeavySources: !isCameraMoving
             )
             let tracksUpdatedThisTick = syncTracksIfNeeded(mapPtr: mapPtr)
             let rendererReadyToDraw = maplibre_visionos_has_ready_work(mapPtr)
@@ -3040,13 +2859,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 // resizing/animating with an already-sufficient overscan canvas, defer background
                 // tile/label-fade draws so `CAMetalLayer.nextDrawable()` never blocks the main thread
                 // during an iPadOS window drag!
-                if hostActivelyResizing && !isPerformingSyncDraw && !isUserGestureActive && !stateOrCameraChanged {
+                if hostActivelyResizing && !isPerformingSyncDraw && !isCameraMoving && !stateOrCameraChanged {
                     mapNeedsRender = false
                 } else {
                     mapNeedsRender = isPerformingSyncDraw
-                        || isUserGestureActive
-                        || pitchRampStartTime != nil
-                        || bearingRampStartTime != nil
+                        || isCameraMoving
                         || stateOrCameraChanged
                         || tracksUpdatedThisTick
                         || appliedAsyncGeoJson
@@ -3151,7 +2968,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 #endif
 
                 let z = maplibre_visionos_effective_zoom(mapPtr)
-                if parent.primaryMode == .map, !isUserGestureActive, z.isFinite, abs(z - lastReportedZoom) > 0.02 {
+                if parent.primaryMode == .map, !isCameraMoving, z.isFinite, abs(z - lastReportedZoom) > 0.02 {
                     lastReportedZoom = z
                     lastEffectiveZoomSyncMediaTime = nowMedia
                     Task { @MainActor [weak self] in
@@ -3239,6 +3056,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let currentLegPreview = activeLegDragPreview ?? parent.pinnedLegDropPreview
                 let activeIdx = parent.controller.activeWaypointIndex
                 let routeRev = parent.controller.routeOverlayRevision
+                let procedurePreview = parent.controller.procedurePreview
                 let runwayRev = parent.controller.runwayOverlayRevision
                 let trafficRev = parent.controller.trafficOverlayRevision
                 let vtfKey = parent.controller.activeApproachProcedure.map {
@@ -3282,10 +3100,13 @@ struct MaplibreMetalView: UIViewRepresentable {
                         if cachedOverlayRouteRevision != routeRev
                             || cachedOverlayActiveWaypointIdx != activeIdx
                             || cachedOverlayTerrain3D != terrain3DOn
+                            || cachedOverlayPreview != procedurePreview
                             || cachedOverlayTimes != timesOnTarget {
                             let wps = parent.controller.flightPlanWaypoints
+                            let previewed = (procedurePreview?.waypoints ?? [])
+                                .filter { fix in !wps.contains { $0.pointKey == fix.pointKey } }
                             let clampedActive = wps.count >= 2 ? min(max(activeIdx, 1), wps.count - 1) : max(activeIdx, 0)
-                            cachedOverlayWaypoints = wps.enumerated().map { idx, wp in
+                            cachedOverlayWaypoints = (wps + previewed).enumerated().map { idx, wp in
                                 let isActive = (idx == activeIdx)
                                 let isPast = wps.count >= 2 && idx + 1 < clampedActive && !isActive
                                 let elevM = terrain3DOn
@@ -3301,12 +3122,14 @@ struct MaplibreMetalView: UIViewRepresentable {
                                     isAirport: wp.kind == .airport,
                                     isFlyOver: wp.turnType == .flyOver,
                                     hasNavdataSymbol: wp.kind != .coordinate && wp.kind != .planetarySite,
+                                    isFix: wp.kind == .fix,
                                     turnBadge: wp.turnBadgeText,
                                     altitudeTag: wp.effectiveAltitudeDisplayTag,
                                     timeTag: parent.controller.timeOnTargetWords(for: wp) ?? ""
                                 )
                             }
                             cachedOverlayRouteRevision = routeRev
+                            cachedOverlayPreview = procedurePreview
                             cachedOverlayActiveWaypointIdx = activeIdx
                             cachedOverlayTerrain3D = terrain3DOn
                             cachedOverlayTimes = timesOnTarget
@@ -3325,6 +3148,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                     isAirport: item.isAirport,
                                     isFlyOver: item.isFlyOver,
                                     hasNavdataSymbol: item.hasNavdataSymbol,
+                                    isFix: item.isFix,
                                     turnBadge: item.turnBadge,
                                     altitudeTag: item.altitudeTag,
                                     timeTag: item.timeTag
@@ -3388,6 +3212,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 showRouteWaypoints: showWaypoints,
                                 showAirportLabels: showAirports,
                                 suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && cachedEarthNavdataUsable,
+                                mapNamesFixes: lastAeroNavZoomBand >= Self.aeroNavFixBand,
                                 activeWaypointIndex: activeIdx,
                                 waypoints: showWaypoints ? cachedOverlayWaypoints : [],
                                 kmlTrackCoords: cachedKmlCoords,
@@ -3633,6 +3458,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 vtfApproachRay: vtfRay,
                 rubberBandPreview: currentRubberBand,
                 crossingPreview: parent.controller.crossingPreview,
+                procedurePreview: parent.controller.procedurePreview,
                 isPreviewingTrack: isPreviewing,
                 kmlCoordinates: isPreviewing ? parent.controller.kmlPlayback.coordinates : [],
                 kmlHasAltitudeProfile: parent.controller.kmlPlayback.hasAltitudeProfile,
@@ -4639,7 +4465,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     return
                 }
                 isPerfBenchGesture = true
-                let high = min(68.0, Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom))
+                let high = min(68.0, OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom))
                 let target = high * (0.5 - 0.5 * cos((elapsed - 3.0) * .pi))
                 var pose = MaplibreVisionOSGlobePose()
                 if maplibre_visionos_orbit_globe(mapPtr, 0, target - activeOrbit.pitchDeg, high, &pose) {
@@ -4675,7 +4501,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             cy: Double,
             mapPtr: OpaquePointer
         ) {
-            let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+            let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
             var outPose = MaplibreVisionOSGlobePose()
             if elapsed < 3.0 {
                 let stepScale = pow(2.0, (6.5 / 3.0) * dt)
@@ -4720,7 +4546,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             var outPose = MaplibreVisionOSGlobePose()
             if elapsed < 2.5 {
                 benchZoomToward(mapPtr: mapPtr, cx: cx, cy: cy, targetZoom: 14.2, maxRateZPerSec: 6.5, dt: dt)
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 let dPitch = min(max(78.0 - activeOrbit.pitchDeg, -45.0 * dt), 42.0 * dt)
                 if maplibre_visionos_orbit_globe(mapPtr, 35.0 * dt, dPitch, maxPitch, &outPose) {
                     applyGlobePose(outPose, forceZeroBearing: false)
@@ -4728,7 +4554,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             } else if elapsed < 6.0 {
                 let t = elapsed - 2.5
                 benchZoomToward(mapPtr: mapPtr, cx: cx, cy: cy, targetZoom: 14.0 + 0.5 * sin(t * 2.5), maxRateZPerSec: 3.5, dt: dt)
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 let targetPitch = min(maxPitch, 81.5) - 3.5 * (0.5 - 0.5 * cos(t * 3.0))
                 let dPitch = min(max(targetPitch - activeOrbit.pitchDeg, -40.0 * dt), 40.0 * dt)
                 if maplibre_visionos_orbit_globe(mapPtr, 150.0 * dt, dPitch, maxPitch, &outPose) {
@@ -4737,7 +4563,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             } else if elapsed < 9.5 {
                 let t = elapsed - 6.0
                 benchZoomToward(mapPtr: mapPtr, cx: cx, cy: cy, targetZoom: 13.6, maxRateZPerSec: 4.0, dt: dt)
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 let dPitch = min(max(78.5 - activeOrbit.pitchDeg, -45.0 * dt), 45.0 * dt)
                 if maplibre_visionos_orbit_globe(mapPtr, 95.0 * dt, dPitch, maxPitch, &outPose) {
                     applyGlobePose(outPose, forceZeroBearing: false)
@@ -4747,7 +4573,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let targetZoom = elapsed < 11.0 ? 6.0 : 14.5
                 let rate = elapsed < 11.0 ? 6.0 : 6.5
                 benchZoomToward(mapPtr: mapPtr, cx: cx, cy: cy, targetZoom: targetZoom, maxRateZPerSec: rate, dt: dt)
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 let dPitch = min(max(76.0 - activeOrbit.pitchDeg, -60.0 * dt), 60.0 * dt)
                 if maplibre_visionos_orbit_globe(mapPtr, 110.0 * dt, dPitch, maxPitch, &outPose) {
                     applyGlobePose(outPose, forceZeroBearing: false)
@@ -4755,7 +4581,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             } else if elapsed < 15.5 {
                 let t = elapsed - 12.5
                 benchZoomToward(mapPtr: mapPtr, cx: cx, cy: cy, targetZoom: 12.5, maxRateZPerSec: 5.0, dt: dt)
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 let targetPitch = sin(t * 3.5) >= 0.0 ? min(maxPitch, 81.5) : 18.0
                 let dPitch = min(max(targetPitch - activeOrbit.pitchDeg, -120.0 * dt), 120.0 * dt)
                 if maplibre_visionos_orbit_globe(mapPtr, 140.0 * dt, dPitch, maxPitch, &outPose) {
@@ -4764,7 +4590,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 benchPan(mapPtr: mapPtr, cx: cx, cy: cy, dx: cos(t * 5.2) * 2200.0 * dt, dy: sin(t * 4.1) * 1700.0 * dt)
             } else {
                 benchZoomToward(mapPtr: mapPtr, cx: cx, cy: cy, targetZoom: 15.2, maxRateZPerSec: 6.0, dt: dt)
-                let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+                let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
                 let dPitch = min(max(min(maxPitch, 81.5) - activeOrbit.pitchDeg, -55.0 * dt), 55.0 * dt)
                 if maplibre_visionos_orbit_globe(mapPtr, 80.0 * dt, dPitch, maxPitch, &outPose) {
                     applyGlobePose(outPose, forceZeroBearing: false)
@@ -4825,7 +4651,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let dz = min(max(targetZoom - curZoom, -maxRateZPerSec * dt), maxRateZPerSec * dt)
             guard abs(dz) > 1e-4 else { return }
             let stepScale = pow(2.0, dz)
-            let maxPitch = Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
+            let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
             var outPose = MaplibreVisionOSGlobePose()
             if maplibre_visionos_zoom_globe(mapPtr, cx, cy, stepScale, 0.5, 18.0, maxPitch, northLocked, &outPose) {
                 applyGlobePose(outPose, forceZeroBearing: northLocked)
@@ -5534,6 +5360,8 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         private static let aeroNavSpanGrowth = 1.35
         private static let aeroNavZoomCutoffs: [Double] = [3.45, 5.0, 6.5, 8.2, 9.8, 11.5]
+        /// The first band with fixes on the map.
+        private static let aeroNavFixBand = 5
         private static let aeroNavBandQueryZooms: [Double] = [3.0, 4.3, 5.8, 7.4, 9.0, 10.6, 12.2]
 
         private static func aeroNavZoomBand(for zoom: Double, previousBand: Int? = nil) -> Int {
@@ -5825,7 +5653,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     zoom: bboxZoom,
                     pitchDeg: curOrb.pitchDeg,
                     viewport: viewport,
-                    prefetchNavTilt: isUserGestureActive
+                    prefetchNavTilt: isCameraMoving
                 )
             }
             let spanLat = max(bbox.maxLat - bbox.minLat, 0.5)
@@ -5864,7 +5692,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 || resolvedPreset != lastAeroNavStylePreset
                 || styleOverrides != lastAeroNavStyleOverrides
 
-            if isUserGestureActive {
+            if isCameraMoving {
                 guard configChanged || movedPastSafety || zoomExpandedPastSafety || enteredVisibleBand || enteredOverviewBand || bboxExpandedPastSafety else { return }
             } else {
                 let settledSinceGesture = (CACurrentMediaTime() - lastGestureEndMediaTime) >= 0.22
@@ -6030,9 +5858,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                   geoJson.contains("\"runway_closed\"") else {
                 return (false, false)
             }
-            guard !isUserGestureActive,
+            guard !isCameraMoving,
                   nowMedia - lastRunwayPulseMediaTime >= 0.15 else {
-                return (false, !isUserGestureActive)
+                return (false, !isCameraMoving)
             }
             lastRunwayPulseMediaTime = nowMedia
             let wave = 0.5 + 0.5 * sin(nowMedia * 2.0 * .pi * 1.4)
@@ -6196,7 +6024,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 zoom: queryZoom,
                 pitchDeg: curOrb.pitchDeg,
                 viewport: viewport,
-                prefetchNavTilt: isUserGestureActive
+                prefetchNavTilt: isCameraMoving
             )
             let spanLat = max(bbox.maxLat - bbox.minLat, 0.5)
             let spanLon = max(
@@ -6227,7 +6055,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 || bands.includeLow != lastAirwaysIncludeLow
                 || bands.includeHigh != lastAirwaysIncludeHigh
 
-            if isUserGestureActive {
+            if isCameraMoving {
                 guard configChanged || movedPastSafety || zoomLeapt || bboxExpandedPastSafety else { return }
             } else {
                 guard configChanged || movedSettled || zoomChanged || bboxExpandedPastSafety else { return }

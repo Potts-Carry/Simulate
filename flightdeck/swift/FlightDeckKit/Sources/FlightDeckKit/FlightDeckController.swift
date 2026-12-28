@@ -615,6 +615,9 @@ public final class FlightDeckController {
     public var flightPlanWaypoints: [FlightPlanWaypoint] = []
     /// Index of the active Direct-To / next waypoint in `flightPlanWaypoints`.
     public var activeWaypointIndex: Int = 0
+    /// Counts the pilot's route edits that the map has something to show for.
+    public internal(set) var routeEditRevision: UInt64 = 0
+    @ObservationIgnored internal var unshownRouteEdit: UnshownRouteEdit?
     /// Monotonic structural route revision incremented on every `flightPlanState` transition.
     public var routeRevision: UInt64 { flightPlanState.routeRevision }
     /// Selected destination runway designator (`"22"`, `"04"`, `"18L"`).

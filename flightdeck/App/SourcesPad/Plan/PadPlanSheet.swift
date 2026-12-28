@@ -38,7 +38,7 @@ struct PadPlanSheet: View {
     @Bindable var controller: FlightDeckController
     @Binding var layers: PadLayerConfiguration
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     /// The short height leaves the map above the sheet in view.
     @Binding var height: PresentationDetent
     var initialDraftQuery = ""
@@ -111,7 +111,7 @@ struct PadPlanSheet: View {
         switch tab {
         case .route:
             PadPlanRouteTab(
-                controller: controller, slot: slot, primaryMode: $primaryMode, orbit: $orbit, tab: $tab,
+                controller: controller, slot: slot, primaryMode: $primaryMode, camera: camera, tab: $tab,
                 presented: $presented, inspectedPoint: $inspectedPoint, draftQuery: initialDraftQuery,
                 onBriefingLoaded: finish(with:), onInspectPlate: onInspectPlate, onPinPlate: pin
             )
@@ -172,18 +172,15 @@ struct PadPlanSheet: View {
 
     private func pointDetails(_ point: NavigationPoint) -> some View {
         PadWaypointDetailsSheet(
-            controller: controller, point: point, primaryMode: $primaryMode, orbit: mapBesidePlan,
+            controller: controller, point: point, primaryMode: $primaryMode,
+            onMoveMap: { move in
+                camera.move(to: move)
+                // The sheet uncovers the map.
+                height = .padPlanShort
+            },
             onInspectPlate: onInspectPlate, onPinnedPlateToMap: pin, onBanner: { _ in },
             embeddedInParentStack: true
         )
-    }
-
-    /// Moving the map to a point also uncovers the map.
-    private var mapBesidePlan: Binding<OrbitCameraState> {
-        Binding { orbit } set: { camera in
-            orbit = camera
-            height = .padPlanShort
-        }
     }
 
     private func finish(with briefing: LeidosBriefingBundle) {

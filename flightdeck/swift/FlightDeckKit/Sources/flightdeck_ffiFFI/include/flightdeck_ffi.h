@@ -886,6 +886,13 @@ FlightDeckByteBuffer flightdeck_daylight_json(double lat_deg, double lon_deg, in
 /// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows the leg of a `LegFraming` where an
 /// overlay leaves the map free, or JSON `null` when it cannot be shown.
 FlightDeckByteBuffer flightdeck_frame_leg_json(const char *framing_json);
+
+/// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows all places of a `PlacesFraming`, or
+/// JSON `null` when the map can stay where it is or has nothing to show.
+FlightDeckByteBuffer flightdeck_frame_places_json(const char *framing_json);
+
+/// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.
+FlightDeckByteBuffer flightdeck_route_edit_focus_json(const char *edit_json);
 FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);
 double flightdeck_magnetic_to_true_deg(double magnetic_deg, double lat_deg, double lon_deg);
 double flightdeck_true_to_magnetic_deg(double true_deg, double lat_deg, double lon_deg);

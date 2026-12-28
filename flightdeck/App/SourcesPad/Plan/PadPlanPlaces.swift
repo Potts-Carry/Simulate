@@ -42,7 +42,7 @@ struct PadPlanRunwaySection: View {
 /// Routes that come with the app.
 struct PadPlanSavedRoutesSection: View {
     let controller: FlightDeckController
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     @Binding var primaryMode: PadPrimaryViewMode
     @State private var isOpen = false
     @State private var chosen: NavigationBookmark?
@@ -107,8 +107,11 @@ struct PadPlanSavedRoutesSection: View {
     private func activate(_ route: NavigationBookmark) {
         if !route.routeCodes.isEmpty { controller.setFlightPlanCodes(route.routeCodes) }
         if route.id == "kjac_ils_z_19" { loadJacksonApproach() }
-        orbit = route.state
         primaryMode = .map
+        // The map shows a new route by itself.
+        if route.routeCodes.isEmpty || controller.primaryBody != .earth {
+            camera.move(to: PadMapCameraMove(to: route.state))
+        }
     }
 
     private func loadJacksonApproach() {

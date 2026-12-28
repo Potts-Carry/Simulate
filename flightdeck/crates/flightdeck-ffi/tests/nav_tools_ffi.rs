@@ -208,6 +208,34 @@ fn a_leg_is_framed_or_refused() {
 }
 
 #[test]
+fn an_edit_and_its_places_reach_the_map() {
+    let point = |lat: f64, lon: f64| json!({ "latitudeDeg": lat, "longitudeDeg": lon });
+    let (newark, solberg, boston) = (
+        point(40.69, -74.17),
+        point(40.58, -74.74),
+        point(42.36, -71.01),
+    );
+    let edit = json!({ "before": [newark, boston], "after": [newark, solberg, boston] });
+    let raw = cstr(&edit.to_string());
+    let focus = value(unsafe { flightdeck_route_edit_focus_json(raw.as_ptr()) });
+    assert_eq!(focus.as_array().map(Vec::len), Some(3), "{focus}");
+
+    let mut framing = json!({
+        "places": [[40.69, -74.17], [42.36, -71.01]], "widthPoints": 834.0, "heightPoints": 1194.0,
+    });
+    let raw = cstr(&framing.to_string());
+    let view = value(unsafe { flightdeck_frame_places_json(raw.as_ptr()) });
+    assert!(view["zoom"].as_f64().is_some(), "{view}");
+    framing["now"] = view;
+    let raw = cstr(&framing.to_string());
+    assert_eq!(
+        value(unsafe { flightdeck_frame_places_json(raw.as_ptr()) }),
+        Value::Null,
+        "the map shows them already"
+    );
+}
+
+#[test]
 fn route_words_reach_the_host() {
     let read = |words: &Value, is_flight_plan| {
         let words = cstr(&words.to_string());

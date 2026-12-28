@@ -432,18 +432,6 @@ struct OrbitCameraState: Equatable {
         return zoom - log2(parallel)
     }
 
-    /// All of a route, north up, with room for the controls around it.
-    static func showing(_ extent: RouteExtent) -> OrbitCameraState {
-        let span = max(extent.latitudeSpanDeg, extent.longitudeSpanDeg * 0.78, 0.08)
-        return OrbitCameraState(
-            latitude: extent.centerLatitudeDeg,
-            longitude: extent.centerLongitudeDeg,
-            zoom: min(max(log2(210.0 / span), wholeGlobeDefault.zoom), 11.2),
-            pitchDeg: 0.0,
-            bearingDeg: 0.0
-        )
-    }
-
     /// The longitude to center a north-up map on, so that `longitude` stands `distance` points right of the middle.
     static func longitude(_ longitude: Double, movedLeftBy distance: CGFloat, zoom: Double) -> Double {
         let degreesPerPoint = 360 / (512 * pow(2, zoom))
@@ -584,47 +572,4 @@ struct NavigationBookmark: Identifiable {
             state: OrbitCameraState(latitude: 18.44, longitude: 77.45, zoom: 5.0, pitchDeg: 44.0, bearingDeg: 310.0)
         ),
     ]
-}
-
-/// Host → map request for a smooth camera flight (briefing panel selection / guided tour).
-struct MapFlyRequest: Equatable {
-    let id: UInt64
-    let latitude: Double
-    let longitude: Double
-    let zoom: Double
-    var duration: CFTimeInterval = 0.9
-    var pitchDeg: Double = 0.0
-    var bearingDeg: Double = 0.0
-}
-
-/// Live 60/120 Hz map orientation pushed synchronously from `MaplibreMetalView.Coordinator`
-/// without invalidating `PadCockpitView` or throttling during active touch gestures.
-@Observable
-@MainActor
-final class PadLiveMapOrientation {
-    var bearingDeg: Double = 0.0
-    var pitchDeg: Double = 0.0
-
-    var is3DPerspective: Bool { pitchDeg >= 12.0 }
-
-    func update(bearingDeg: Double, pitchDeg: Double) {
-        let normBearing = Self.normalizeDegrees(bearingDeg)
-        if abs(self.bearingDeg - normBearing) > 1e-4 {
-            self.bearingDeg = normBearing
-        }
-        if abs(self.pitchDeg - pitchDeg) > 1e-4 {
-            self.pitchDeg = pitchDeg
-        }
-    }
-
-    static func shortestSignedAngleToNorth(_ bearingDeg: Double) -> Double {
-        let diff = (-bearingDeg).truncatingRemainder(dividingBy: 360.0)
-        return (diff + 540.0).truncatingRemainder(dividingBy: 360.0) - 180.0
-    }
-
-    private static func normalizeDegrees(_ raw: Double) -> Double {
-        var v = raw.truncatingRemainder(dividingBy: 360.0)
-        if v < 0.0 { v += 360.0 }
-        return v
-    }
 }

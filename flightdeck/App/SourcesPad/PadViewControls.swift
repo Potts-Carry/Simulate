@@ -8,7 +8,7 @@ struct PadPrimaryModeSwitcher: View {
     @Binding var svsLookOffset: SvsLookOffset
     @Binding var northLocked: Bool
     @Binding var orbit: OrbitCameraState
-    let liveOrientation: PadLiveMapOrientation
+    let camera: PadMapCamera
 
     @Environment(\.padLayoutContext) private var layoutContext
     @Namespace private var switcherNamespace
@@ -66,7 +66,7 @@ struct PadPrimaryModeSwitcher: View {
                         deviceHeadingIsTrue: dev?.isTrue ?? true
                     )?.degrees ?? 0.0)
             }
-            liveOrientation.update(bearingDeg: orbit.bearingDeg, pitchDeg: orbit.pitchDeg)
+            camera.show(orbit, movingTo: nil)
             primaryMode = .map
         }
     }
@@ -89,10 +89,9 @@ struct PadViewControlsCluster: View {
     @Binding var preferredFollowOrientation: MapFollowMode
     @Binding var northLocked: Bool
     @Binding var orbit: OrbitCameraState
-    let liveOrientation: PadLiveMapOrientation
+    let camera: PadMapCamera
     @Binding var showHudOverlay: Bool
     let layers: PadLayerConfiguration
-    let effectiveZoom: Double
     /// When `false`, renders only the floating Map circles / SVS perspective stack so the
     /// `Map | SVS` capsule can sit cleanly inside `PadCockpitView`'s coordinated Row 1.
     var includePrimaryModeSwitcher: Bool = true
@@ -102,14 +101,6 @@ struct PadViewControlsCluster: View {
     private static let mapCircleSpacing: CGFloat = 8
 
     @Namespace private var controlsNamespace
-    @State private var levelTransitionState: LevelPillState = .idle
-    @State private var levelResetTask: Task<Void, Never>?
-
-    private enum LevelPillState {
-        case idle
-        case flippingTo3D
-        case hidingWhileFlattening
-    }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 12) {
@@ -120,7 +111,7 @@ struct PadViewControlsCluster: View {
                     svsLookOffset: $svsLookOffset,
                     northLocked: $northLocked,
                     orbit: $orbit,
-                    liveOrientation: liveOrientation
+                    camera: camera
                 )
             }
 
@@ -132,146 +123,79 @@ struct PadViewControlsCluster: View {
                 }
             }
         }
-        .onChange(of: liveOrientation.is3DPerspective) { _, is3D in
-            if !is3D {
-                levelResetTask?.cancel()
-                levelResetTask = nil
-                levelTransitionState = .idle
-            }
-        }
-        .onChange(of: liveOrientation.pitchDeg) { oldPitch, newPitch in
-            if levelTransitionState == .hidingWhileFlattening, newPitch > oldPitch + 0.8 {
-                levelResetTask?.cancel()
-                levelResetTask = nil
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                    levelTransitionState = .idle
-                }
-            }
-        }
     }
 
-    // MARK: - `Map` Controls (Apple Maps iOS 26: isolated Liquid Glass circles + animated emergence)
+    // MARK: - Map controls
 
     private var mapControlsScheme: ColorScheme {
         (controller.primaryBody == .earth && layers.aeroChart != .none) ? .light : .dark
     }
 
+    /// Three circles as in Apple Maps. Each shows at once what the pilot asked for, and the map follows.
     private var mapControlsGroup: some View {
-        let is3DPitched = liveOrientation.is3DPerspective
-        let showLevelCircle = (is3DPitched && levelTransitionState != .hidingWhileFlattening)
-            || levelTransitionState == .flippingTo3D
-        let isRotated = abs(PadLiveMapOrientation.shortestSignedAngleToNorth(liveOrientation.bearingDeg)) > 0.5
-            || followMode == .trackUp
         let scheme = mapControlsScheme
-        let circleSize = mapCircleSize
-
+        let isCompassShown = !camera.isNorthUp || followMode == .trackUp
         return PadGlassContainer(spacing: 4) {
             VStack(spacing: Self.mapCircleSpacing) {
-                Button {
-                    handleFollowOrHomeTap()
-                } label: {
+                mapCircle(colorScheme: scheme, action: follow) {
                     Image(systemName: followMode.symbolName)
                         .font(.headline)
                         .foregroundStyle(followMode == .free ? AnyShapeStyle(.primary) : AnyShapeStyle(PadTheme.accent))
-                        .contentTransition(.symbolEffect(.replace.downUp))
-                        .frame(width: circleSize, height: circleSize)
-                        .contentShape(Circle())
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.plain)
-                .padAppleMapGlassCircle(id: "flightdeck.map.location", in: controlsNamespace, colorScheme: scheme)
                 .accessibilityLabel(followAccessibilityLabel)
 
-                if showLevelCircle {
-                    Button {
-                        triggerFlattenTo2D()
-                    } label: {
-                        Text(levelTransitionState == .flippingTo3D ? "3D" : "2D")
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                            .contentTransition(.numericText())
-                            .rotation3DEffect(
-                                .degrees(levelTransitionState == .flippingTo3D ? 360 : 0),
-                                axis: (x: 0, y: 1, z: 0),
-                                perspective: 0.45
-                            )
-                            .frame(width: circleSize, height: circleSize)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padAppleMapGlassCircle(id: "flightdeck.map.level", in: controlsNamespace, colorScheme: scheme)
-                    .transition(.offset(y: -56).combined(with: .scale(scale: 0.72)).combined(with: .opacity))
-                    .accessibilityLabel("Look straight down, return to 2D")
+                mapCircle(colorScheme: scheme, action: tilt) {
+                    Text(camera.isTilted ? "2D" : "3D")
+                        .font(.headline)
+                        .foregroundStyle(canTilt ? .primary : .tertiary)
+                        .contentTransition(.numericText())
                 }
+                .disabled(!canTilt)
+                .accessibilityLabel(camera.isTilted ? "Look straight down" : "Tilt the map")
 
-                if isRotated {
-                    Button {
-                        triggerResetToNorth()
-                    } label: {
-                        CompassRose(
-                            headingDegrees: liveOrientation.bearingDeg,
-                            diameter: circleSize
-                        )
-                        .frame(width: circleSize, height: circleSize)
-                        .contentShape(Circle())
+                if isCompassShown {
+                    mapCircle(colorScheme: scheme, action: turnNorth) {
+                        CompassRose(camera: camera, diameter: mapCircleSize)
                     }
-                    .buttonStyle(.plain)
-                    .padAppleMapGlassCircle(id: "flightdeck.map.compass", in: controlsNamespace, colorScheme: scheme)
-                    .transition(.offset(y: -56).combined(with: .scale(scale: 0.72)).combined(with: .opacity))
-                    .accessibilityLabel("Facing \(CompassHeading.spokenHeading(liveOrientation.bearingDeg)), turn back to north")
+                    .transition(.blurReplace.combined(with: .opacity))
+                    .accessibilityLabel("Turn the map north up")
+                    .accessibilityValue("Facing \(CompassHeading.spokenHeading(camera.bearingDeg))")
                 }
             }
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: showLevelCircle)
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: isRotated)
-        .animation(.spring(response: 0.32, dampingFraction: 0.84), value: followMode)
+        .animation(.easeOut(duration: 0.25), value: isCompassShown)
+        .animation(.snappy(duration: 0.25), value: camera.isTilted)
+        .animation(.snappy(duration: 0.25), value: followMode)
     }
 
-    private func triggerFlattenTo2D() {
-        levelResetTask?.cancel()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(response: 0.22, dampingFraction: 0.80)) {
-            levelTransitionState = .flippingTo3D
+    /// A leaning map can always be laid flat again.
+    private var canTilt: Bool { camera.canTilt || camera.isTilted }
+
+    private func mapCircle(
+        colorScheme: ColorScheme, action: @escaping () -> Void, @ViewBuilder label: () -> some View
+    ) -> some View {
+        Button(action: action) {
+            label()
+                // The circles keep their size, and larger text does not fit in them.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: mapCircleSize, height: mapCircleSize)
+                .contentShape(Circle())
         }
-        NotificationCenter.default.post(
-            name: .flightDeckAnimatePitch,
-            object: nil,
-            userInfo: [
-                "pitchDeg": 0.0,
-                "zoom": orbit.zoom,
-            ]
-        )
-        levelResetTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(170))
-            guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                levelTransitionState = .hidingWhileFlattening
-            }
-        }
+        .buttonStyle(.plain)
+        .padAppleMapGlassCircle(colorScheme: colorScheme)
     }
 
-    private func triggerResetToNorth() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-            if followMode == .trackUp {
-                followMode = .northUp
-                preferredFollowOrientation = .northUp
-                northLocked = true
-                orbit.bearingDeg = 0.0
-                orbit.globePose = nil
-                liveOrientation.update(bearingDeg: orbit.bearingDeg, pitchDeg: orbit.pitchDeg)
-                centerOrbitOnOwnshipIfValid()
-            } else {
-                NotificationCenter.default.post(
-                    name: .flightDeckAnimateBearing,
-                    object: nil,
-                    userInfo: [
-                        "bearingDeg": 0.0,
-                        "lockNorth": true,
-                        "duration": 0.34,
-                    ]
-                )
-            }
+    private func tilt() {
+        camera.move(to: PadMapCameraMove(pitchDeg: camera.isTilted ? 0 : PadMapCamera.tilt))
+    }
+
+    private func turnNorth() {
+        if followMode == .trackUp {
+            preferredFollowOrientation = .northUp
+            followMode = .northUp
         }
+        camera.move(to: PadMapCameraMove(bearingDeg: 0))
     }
 
     // MARK: - `SVS` Controls (`FPV | Chase` + `HUD` in `FPV` + `Recenter` when offset)
@@ -349,70 +273,27 @@ struct PadViewControlsCluster: View {
         }
     }
 
-    /// Apple Maps location & heading tracking cycle:
-    /// - Off ownship (`free`) -> Center on ownship in `North Up` (`location.fill`).
-    /// - Centered (`northUp`) -> `Track / Heading Up` (`location.north.line.fill`).
-    /// - `Track / Heading Up` -> `North Up` (`location.fill`).
-    private func handleFollowOrHomeTap() {
+    /// The first tap goes to the aircraft with north up, the next turns the map with the aircraft, and
+    /// one more turns it back.
+    private func follow() {
         if controller.latestFrame?.ownship.gnssValid != true,
-           (controller.sourceMode == .connextLiveTcp || controller.sourceMode == .gdl90LiveUdp) {
+           controller.sourceMode == .connextLiveTcp || controller.sourceMode == .gdl90LiveUdp {
             controller.allowDeviceGnssFallback = true
             controller.syncDeviceSensorsActivation()
         }
-
-        let targetMode: MapFollowMode = switch followMode {
-        case .free, .trackUp: .northUp
-        case .northUp: .trackUp
-        }
-        preferredFollowOrientation = targetMode
-        followMode = targetMode
-        switch targetMode {
-        case .northUp:
-            northLocked = true
-            orbit.bearingDeg = 0.0
-            centerOrbitOnOwnshipIfValid()
-        case .trackUp:
-            northLocked = false
-            applyTrackUpBearingFromOwnship()
-            centerOrbitOnOwnshipIfValid()
-        case .free:
-            break
-        }
-        liveOrientation.update(bearingDeg: orbit.bearingDeg, pitchDeg: orbit.pitchDeg)
-    }
-
-    private func applyTrackUpBearingFromOwnship() {
-        let dev = controller.deviceSensors.latestDeviceHeading
-        if let resolved = OwnshipHeadingPolicy.headingForMapRotation(
-            ownship: controller.latestFrame?.ownship,
-            deviceHeadingDeg: dev?.degrees,
-            deviceHeadingIsTrue: dev?.isTrue ?? true
-        ) {
-            orbit.bearingDeg = resolved.degrees
-        }
-    }
-
-    private func centerOrbitOnOwnshipIfValid() {
-        guard let own = controller.latestFrame?.ownship,
-              let lat = own.latitudeDeg,
-              let lon = own.longitudeDeg,
-              abs(lat) > 1e-4 || abs(lon) > 1e-4 else {
-            return
-        }
-        orbit.latitude = lat
-        orbit.longitude = lon
-        if orbit.zoom < 8.0 {
-            orbit.zoom = 10.2
-        }
+        let next = followMode == .northUp ? MapFollowMode.trackUp : .northUp
+        preferredFollowOrientation = next
+        followMode = next
     }
 }
 
 /// Apple Maps-inspired subtle rotating compass rose with crisp red north needle and upright cardinal label.
 private struct CompassRose: View {
-    let headingDegrees: Double
+    let camera: PadMapCamera
     var diameter: CGFloat = 48
 
     var body: some View {
+        let headingDegrees = camera.bearingDeg
         let label = CompassHeading.cardinal(headingDegrees)
         let isSingleChar = label.count <= 1
         return ZStack {
