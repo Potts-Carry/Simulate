@@ -210,14 +210,17 @@ def padding(part):
     section(part("BrowFelt", "BrowReturn"), .001*np.array(lip))
 
     # Close the back of the light recess against the sheet. Its inner land
-    # is hidden immediately behind the panel, including at the two ends.
+    # is hidden immediately behind the panel, including at the two ends. The
+    # sheet's face lies at 688 and leans forward to starboard, so the land
+    # keeps clear of it all along the crown. The upper edge stays below the
+    # hide, which comes down over it beside the compass.
     land = curve([(-478, 696, 276), (-469, 697, 310), (-439, 698, 354),
-                  (-366, 688, 391), (-220, 676, 416), (0, 676, 422),
-                  (260, 679, 420), (380, 698, 402), (441, 698, 377),
+                  (-366, 698, 391), (-220, 698, 416), (0, 698, 422),
+                  (260, 701, 420), (380, 706, 402), (441, 706, 377),
                   (465, 710, 338), (470, 707, 300), (476, 705, 285)], 3)
     out = unit(np.cross(np.gradient(land, axis=0), Y))
     recess = [[p + dy*Y + h*n for dy, h in
-               ((-1, -6), (18, -8), (18, 14), (-1, 14))] for p, n in zip(land, out)]
+               ((-1, -6), (18, -8), (18, 7), (-1, 7))] for p, n in zip(land, out)]
     part("Crackle", "Closeout").loft(.001*np.array(recess))
 
     # The return runs continuously from the padded cheek against the

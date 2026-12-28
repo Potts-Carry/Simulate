@@ -285,8 +285,10 @@ fn both_seats_and_the_engine_controls_follow_their_commands() -> Result<(), Test
     Ok(())
 }
 
+mod closeout;
 mod flaps;
 mod lettering;
+mod scoop;
 mod screens;
 
 #[test]
