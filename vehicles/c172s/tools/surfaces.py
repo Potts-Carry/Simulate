@@ -809,6 +809,7 @@ class Assembly:
         self.metadata = {}
         self.uvs = {}
         self.instruments = {}
+        self.screens = {}
         self.origins = {}
         self.needles = {}
 
@@ -904,6 +905,11 @@ class Assembly:
                 if ink is not None:
                     prim.CreateAttribute("sim:inkEdges", Sdf.ValueTypeNames.Float2Array).Set(
                         Vt.Vec2fArray.FromNumpy(ink)
+                    )
+                if name in self.screens:
+                    # The avionics aboard may light it, with a picture of so many pixels.
+                    prim.CreateAttribute("sim:liveScreen", Sdf.ValueTypeNames.Int2).Set(
+                        Gf.Vec2i(*self.screens[name])
                     )
                 if name in self.instruments:
                     case = self.instruments[name]

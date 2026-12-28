@@ -410,7 +410,7 @@ fn another_aircraft_has_none_of_the_screens() {
     let Some((mut bench, deck)) = longitude() else {
         return;
     };
-    bench.take_aircraft("c172s").unwrap();
+    bench.take_aircraft("c172p").unwrap();
     draw(&mut bench, 2);
     let maps = bench.screen.as_ref().unwrap().rig.maps().unwrap();
     assert!(maps.screen_places().is_empty());

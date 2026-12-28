@@ -1474,6 +1474,10 @@ and shot hashes with the review. The candidate gate only covers the model.
 
 After review, install the approved skin and both projected paint layers
 in `vehicles/c172s/usd`. Keep the cabin and panel layers from their own build.
+After a new build of the glass panel, `tools/avionics_controls.py` places the
+keys and knobs of its avionics anew in `cockpit/controls.json`. The `pixels`
+of a unit in `design/glass_panel.json` make its screen one that the avionics
+can light. They have the proportions of `lit_mm`, since a picture fills it.
 Include intentional assembly edits separately. Changes to the shared
 instrument definitions require rehashing the instrument package and
 both dependent vehicles. A geometry change also requires a fresh bake
@@ -1481,6 +1485,7 @@ of the occlusion and cabin light. The targeted test below writes only
 the two 172S pairs. Verify all four files are nonempty before the next build.
 
 ```sh
+uv run --offline --script vehicles/c172s/tools/avionics_controls.py
 python3 vehicles/tools/syspack_rehash.py vehicles/c172s
 python3 vehicles/tools/syspack_rehash.py --check
 cargo test -p sim-maplibre --lib regenerate_172s_tables -- --ignored

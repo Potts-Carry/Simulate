@@ -46,6 +46,10 @@ fn c172s_assets() -> &'static [(&'static str, &'static [u8])] {
                 "c172s-set.xml",
                 include_bytes!("../../../vehicles/c172s/c172s-set.xml"),
             ),
+            (
+                "cockpit/controls.json",
+                include_bytes!("../../../vehicles/c172s/cockpit/controls.json"),
+            ),
             ("fdm/c172s.xml", usd_layers::c172s_fdm_xml()),
             (
                 STRUCTURAL_LANDMARKS_ASSET,

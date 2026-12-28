@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use sim_maplibre::HostGpu;
-use sim_scenario::ScenarioWorld;
+use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
 use super::*;
 use crate::avionics_panel::{Finger, FingerPhase};
@@ -71,7 +71,12 @@ fn the_panel_takes_the_place_of_the_docked_instruments() {
     rig.set_show_instruments(false);
     assert!(!covered(&bench), "hidden with the instruments");
     draw(&mut bench);
-    assert_eq!(seen.panel.borrow().drawn, 2, "nobody would see it");
+    assert_eq!(seen.panel.borrow().drawn, 3, "for the screens of the deck");
+    let rig = &mut bench.screen.as_mut().unwrap().rig;
+    let chart = OperatorViewportMode::ChartMap;
+    rig.supervisor_mut().set_viewport_mode(chart);
+    draw(&mut bench);
+    assert_eq!(seen.panel.borrow().drawn, 3, "nobody would see it");
 }
 
 #[test]
