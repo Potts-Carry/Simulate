@@ -2,12 +2,11 @@
 
 use glam::DVec3;
 use sim_avionics_bay::PanelControl;
-use sim_cockpit_3d::{PointerEvent, PointerSession, PoseBuffer};
+use sim_cockpit_3d::{PointerEvent, PointerSession, PoseBuffer, screen_from_point};
 
 use super::*;
-use crate::avionics_panel::{Finger, FingerPhase};
-use crate::cockpit_rig::SightedFinger;
-use crate::panel_desk::tests::cockpit_screens::{WINDOW, head_down, look_down, seated_with};
+use crate::avionics_panel::FingerPhase;
+use crate::panel_desk::tests::cockpit_screens::{WINDOW, draw, head_down, point, seated_with};
 
 const UNIT: &str = include_str!("unit.usda");
 /// The middle of the screen, right, forward and up in the model, and half its size.
@@ -24,48 +23,23 @@ fn on_glass([x, y]: [f64; 2]) -> DVec3 {
     MIDDLE + DVec3::new(right * HALF[0], 0.0, up * HALF[1])
 }
 
+/// Has the pilot look at the unit, and draws what they see.
+fn see_the_unit(bench: &mut Bench) {
+    bench.look(0.0, -DOWN);
+    draw(bench, 1);
+}
+
 /// The pixel of the window in which the pilot sees the point `at` of the model.
 fn in_window(bench: &Bench, at: DVec3) -> [f64; 2] {
-    let look = head_down(DOWN);
-    let [wide, high] = WINDOW.map(f64::from);
-    let ray = |px| bench.flight.cockpit_ray(&look, px, WINDOW).unwrap();
-    let ahead = ray([wide / 2.0, high / 2.0]);
-    let (eye, ahead) = (ahead.origin, ahead.direction.normalize());
-    // Where a line of sight meets the plane a metre ahead, from the middle of the window.
-    let beside = |line: DVec3| line / line.dot(ahead) - ahead;
-    let right = beside(ray([wide, high / 2.0]).direction);
-    let up = beside(ray([wide / 2.0, 0.0]).direction);
-    let seen = beside(at - eye);
-    let part = |axis: DVec3| seen.dot(axis) / axis.length_squared();
-    let px = [
-        (1.0 + part(right)) * wide / 2.0,
-        (1.0 - part(up)) * high / 2.0,
-    ];
-    let within = |at: f64, most: f64| (0.0..most).contains(&at);
-    assert!(within(px[0], wide) && within(px[1], high), "{px:?}");
-    px
+    let eye = bench.flight.cockpit_camera(&head_down(DOWN)).unwrap();
+    screen_from_point(&eye, at, WINDOW).unwrap()
 }
 
 /// Lays a finger on what the pilot sees at the point `at`, and returns whether a screen
-/// takes it, as the app asks: with how far away the nearest control under the finger is.
+/// takes it.
 fn finger(bench: &mut Bench, phase: FingerPhase, at: DVec3) -> bool {
     let at_px = in_window(bench, at);
-    let sight = bench.flight.cockpit_ray(&head_down(DOWN), at_px, WINDOW);
-    let control = |ray| {
-        let scene = bench.flight.cockpit_3d_scene()?;
-        let (_, positions) = bench.flight.cockpit_3d_state()?;
-        let mut poses = PoseBuffer::default();
-        scene.evaluate(&positions, &mut poses);
-        Some(scene.pick(ray, &positions, &poses)?.distance_m)
-    };
-    let finger = SightedFinger {
-        id: Finger::MOUSE,
-        phase,
-        sight,
-        control_m: sight.and_then(control),
-    };
-    let rig = &mut bench.screen.as_mut().unwrap().rig;
-    rig.touch_screen(&mut bench.flight, finger)
+    point(bench, phase, at_px)
 }
 
 #[test]
@@ -74,7 +48,7 @@ fn a_finger_on_a_unit_is_told_in_pixels_of_its_picture() {
     let Some((mut bench, deck)) = seated(&package) else {
         return;
     };
-    look_down(&mut bench, DOWN);
+    see_the_unit(&mut bench);
     let places = deck.borrow().places.clone();
     let [place] = places.as_slice() else {
         panic!("{places:?}");
@@ -92,10 +66,10 @@ fn a_finger_on_a_unit_is_told_in_pixels_of_its_picture() {
         [1278.0, 766.0],
     ];
     for at in on {
-        assert!(
-            finger(&mut bench, FingerPhase::Down, on_glass(at)),
-            "{at:?}"
-        );
+        let [x, y] = bench.seen_at("main_display", at).unwrap();
+        let [there_x, there_y] = in_window(&bench, on_glass(at));
+        assert!((x - there_x).abs() < 0.05 && (y - there_y).abs() < 0.05);
+        assert!(point(&mut bench, FingerPhase::Down, [x, y]), "{at:?}");
         assert!(finger(
             &mut bench,
             FingerPhase::Move,
@@ -116,9 +90,13 @@ fn a_finger_on_a_unit_is_told_in_pixels_of_its_picture() {
         }
     }
     for beside in [[-6.0, 300.0], [600.0, 775.0]] {
+        assert_eq!(bench.seen_at("main_display", beside), None);
         assert!(!finger(&mut bench, FingerPhase::Down, on_glass(beside)));
     }
     assert!(deck.borrow().touches.is_empty());
+    assert_eq!(bench.seen_at("navigator", [100.0, 90.0]), None);
+    bench.look(120.0, 0.0);
+    assert_eq!(bench.seen_at("main_display", [640.0, 384.0]), None);
 }
 
 #[test]
@@ -147,11 +125,12 @@ fn a_picture_is_seen_where_a_finger_on_it_is_told() {
         draw_as.card = card;
         draw_as.blue = !draw_as.blue;
         drop(draw_as);
-        look_down(&mut bench, DOWN);
+        see_the_unit(&mut bench);
         let truth = bench.screen.as_ref().unwrap().rig.maps().unwrap().truth();
         let seen = truth.read_slot_rgba(truth.otw_slot()).unwrap();
         for (spot, colour) in spots.into_iter().zip(quarters) {
-            let [x, y] = in_window(&bench, on_glass(spot)).map(|at| at as usize);
+            let [x, y] = bench.seen_at("main_display", spot).unwrap();
+            let [x, y] = [x as usize, y as usize];
             let at = (y * WINDOW[0] as usize + x) * 4;
             let strong = [0, 1, 2].map(|part| seen[at + part] > 110);
             let wanted = [0, 1, 2].map(|part| colour[part] > 0);
@@ -274,7 +253,7 @@ fn the_keys_and_knobs_of_a_unit_are_worked_from_the_seat() {
     let mut hand = Hand::default();
 
     // What stands before the panel is touched, and the screen beside it takes no touch there.
-    look_down(&mut bench, DOWN);
+    see_the_unit(&mut bench);
     for point in [knob, key, wheel] {
         assert!(!finger(&mut bench, FingerPhase::Down, point), "{point:?}");
     }
@@ -316,7 +295,7 @@ fn a_cabin_with_keys_flies_avionics_that_bring_none() {
     assert!(bench.flight.cockpit_3d_scene().is_none(), "nothing to work");
     assert!(bench.flight.unplaced_controls().is_empty());
     assert!(told(&mut bench).iter().all(Vec::is_empty));
-    look_down(&mut bench, DOWN);
+    see_the_unit(&mut bench);
     assert!(finger(&mut bench, FingerPhase::Down, MIDDLE));
     assert_eq!(deck.borrow().touches.len(), 1);
 }

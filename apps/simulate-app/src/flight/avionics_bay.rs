@@ -157,11 +157,11 @@ impl Flight {
         Some(self.bay.fitted.as_ref()?.avionics.as_ref())
     }
 
-    /// The signals the avionics installed read of the aircraft's systems that the
-    /// aircraft does not tell as they want them, each with the reason: no signal of that
-    /// name, another unit, other states. Each reads as nothing for the whole flight, as a
-    /// sensor without power does, so a misspelt name shows here and nowhere else. An
-    /// aircraft without systems tells none of them.
+    /// The signals the avionics installed read of the aircraft that it does not tell as they
+    /// want them, each with the reason: no signal of that name, another unit, other states.
+    /// Each reads as nothing for the whole flight, as a sensor without power does, so a
+    /// misspelt name shows here and nowhere else. An aircraft without systems tells at most
+    /// how its buses and its battery are.
     #[must_use]
     pub(crate) fn untold_signals(&self) -> Vec<Untold> {
         let wanted = self.avionics().and_then(InstalledAvionics::wanted);

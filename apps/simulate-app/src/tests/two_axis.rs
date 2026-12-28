@@ -78,8 +78,11 @@ pub(crate) struct State {
     pub(crate) handed_over: u32,
     /// The signals it was given with its power.
     pub(crate) told_of: Vec<Signal>,
-    /// What a set that brought controls was told at each step.
+    /// What a set that brought controls was told of them at each step.
     pub(crate) controls: Vec<Vec<Option<f64>>>,
+    /// The place of its first control among all it is told: what the aircraft tells of itself
+    /// comes before them.
+    first_control: usize,
     held_m: f64,
     pitch_deg: f64,
 }
@@ -177,6 +180,7 @@ impl AvionicsMaker for TwoAxisMaker {
                 handed_over: 0,
                 told_of: power.signals.to_vec(),
                 controls: Vec::new(),
+                first_control: power.signals.len() - self.controls.len(),
                 held_m: 0.0,
                 pitch_deg: 0.0,
             },
@@ -358,8 +362,9 @@ impl InstalledAvionics for TwoAxis {
         let seen = self.look(readings);
         let asked = self.autopilot(&seen);
         self.state.steps += 1;
-        if !readings.signals.is_empty() {
-            self.state.controls.push(readings.signals.to_vec());
+        let controls = &readings.signals[self.state.first_control..];
+        if !controls.is_empty() {
+            self.state.controls.push(controls.to_vec());
         }
         self.state.seen = Some(seen);
         asked

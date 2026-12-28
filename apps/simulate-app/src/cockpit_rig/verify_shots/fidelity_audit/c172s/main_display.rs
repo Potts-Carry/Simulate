@@ -12,7 +12,9 @@ use super::super::model_to_body;
 use super::{AppSimError, FreeFlightVehicle, SHOT_SIZE, VerifyHarness};
 use crate::flight::Flight;
 
-const UNIT: &str = "/C172/Cabin/InstrumentPanel/Avionics/MainDisplay/";
+/// How the paths of the unit's parts begin. Those of its screen, which is cut into faces, go on
+/// with the face's column and row.
+const UNIT: &str = "/C172/Cabin/InstrumentPanel/Avionics/MainDisplay";
 
 fn spec(flight: &Flight) -> Result<VirtualCameraSpec, AppSimError> {
     flight
@@ -83,7 +85,7 @@ fn the_main_display_fills_its_view_and_nothing_stands_before_it() -> Result<(), 
     let front: Vec<DVec3> = unit
         .iter()
         .filter(|part| {
-            let name = &part.prim_path[UNIT.len()..];
+            let (_, name) = part.prim_path[UNIT.len()..].split_once('/').unwrap();
             ["Bezel", "Screen", "Keys/", "KnobLeft/", "KnobRight/"]
                 .iter()
                 .any(|start| name.starts_with(start))

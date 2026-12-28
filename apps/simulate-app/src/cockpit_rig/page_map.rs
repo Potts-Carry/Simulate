@@ -51,6 +51,7 @@ pub(super) fn frame_input<'a>(
         cockpit_screens: Default::default(),
         articulation: flight.display_articulation(),
         otw_camera: *camera,
+        ahead_camera: None,
         sky,
         supervisor,
         show_cockpit_interior,

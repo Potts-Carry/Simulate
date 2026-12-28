@@ -55,7 +55,7 @@ pub struct Standing {
 /// so that no control ever stands where it cannot.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Positions {
-    pub(super) panels: Vec<Vec<Standing>>,
+    pub(crate) panels: Vec<Vec<Standing>>,
 }
 
 impl Positions {

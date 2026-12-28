@@ -6,6 +6,7 @@ use glam::DVec3;
 use sim_cockpit_3d::Glass;
 use sim_core::SimInstant;
 use sim_maplibre::{MapAdapterError, SlotCameraRole};
+use sim_render::Camera;
 use sim_scenario::{OperatorViewportMode, ScenarioProfile};
 use tracing::warn;
 
@@ -173,10 +174,13 @@ pub(super) struct CockpitScreens {
     frame: u64,
     /// Whether the avionics were asked for pictures for this frame.
     asked: bool,
-    /// Whether the crew can fly by a screen of the present aircraft.
+    /// Whether the crew can fly by a screen of the present aircraft, now or with the head
+    /// back straight ahead.
     readable: bool,
     /// The screens of the present aircraft that the crew has before it, whatever they show.
     in_view: BTreeSet<String>,
+    /// Those that it has before it with the head straight ahead.
+    in_view_ahead: BTreeSet<String>,
 }
 
 impl CockpitScreens {
@@ -239,6 +243,7 @@ impl CockpitScreens {
     fn put_out_of_view(&mut self) {
         self.readable = false;
         self.in_view.clear();
+        self.in_view_ahead.clear();
     }
 
     /// Whether the screen `name` shows a picture.
@@ -263,10 +268,13 @@ fn bytes_of([width, height]: [u32; 2]) -> u64 {
     u64::from(width) * u64::from(height) * 4
 }
 
-/// Whether the window shows all of `corners`, points in the aircraft frame of the drawn
-/// model: right, forward and up from its origin.
-fn in_window(input: &MapFrameInput<'_>, corners: impl Iterator<Item = DVec3>) -> bool {
-    let camera = &input.otw_camera;
+/// Whether the window shows all of `corners` through `camera`, points in the aircraft frame
+/// of the drawn model: right, forward and up from its origin.
+fn in_window(
+    input: &MapFrameInput<'_>,
+    camera: &Camera,
+    corners: impl Iterator<Item = DVec3>,
+) -> bool {
     let [wide, high] = input.surface_size.map(|px| f64::from(px.max(1)));
     let up = (camera.fov_y_rad / 2.0).tan();
     let across = up * wide / high;
@@ -292,6 +300,7 @@ impl MapLibreRig {
                 name: name.to_owned(),
                 size_px,
                 in_view: self.cockpit_screens.in_view.contains(name),
+                in_view_ahead: self.cockpit_screens.in_view_ahead.contains(name),
             })
             .collect()
     }
@@ -309,7 +318,8 @@ impl MapLibreRig {
     }
 
     /// Whether the crew can fly by a screen of the flight deck last drawn: one with the
-    /// primary flight display on it lies whole within the window.
+    /// primary flight display on it lies whole within the window, or does so as soon as the
+    /// pilot who glances aside looks ahead again.
     pub(crate) const fn reads_cockpit_screens(&self) -> bool {
         self.cockpit_screens.readable
     }
@@ -414,24 +424,31 @@ impl MapLibreRig {
         Ok(())
     }
 
-    /// Notes which of the screens at `places` the window shows whole, and whether the crew can
-    /// fly by one of them. It asks for what is drawn of the aircraft: where the flight deck is
-    /// left out, its screens are lit in vain.
+    /// Notes which of the screens at `places` the window shows whole, now and with the head
+    /// straight ahead, and whether the crew can fly by one of them. It asks for what is drawn
+    /// of the aircraft: where the flight deck is left out, its screens are lit in vain.
     fn note_screens_in_view(&mut self, input: &MapFrameInput<'_>, places: &[ScreenPlace]) {
         let asset = self.truth.active_ownship_asset();
         let asset = asset.filter(|_| draws_flight_deck(self.window_role(input)));
-        let whole = |place: &&ScreenPlace| {
-            let corners = asset.iter();
-            let corners = corners.flat_map(|asset| asset.live_screen_corners(&place.name));
-            in_window(input, corners)
+        let whole_through = |camera: &Camera| -> BTreeSet<String> {
+            let whole = |place: &&ScreenPlace| {
+                let corners = asset.iter();
+                let corners = corners.flat_map(|asset| asset.live_screen_corners(&place.name));
+                in_window(input, camera, corners)
+            };
+            let places = places.iter().filter(whole);
+            places.map(|place| place.name.clone()).collect()
         };
-        let in_view = places.iter().filter(whole);
-        let in_view: BTreeSet<String> = in_view.map(|place| place.name.clone()).collect();
+        let in_view = whole_through(&input.otw_camera);
+        let ahead = input.ahead_camera.as_ref();
+        let in_view_ahead = ahead.map(whole_through).unwrap_or_default();
         let screens = &mut self.cockpit_screens;
         let mut handed = input.cockpit_screens.screens.iter();
         screens.readable = handed.any(|screen| {
-            screen.primary && screens.lit(screen.name) && in_view.contains(screen.name)
+            let before_crew = in_view.contains(screen.name) || in_view_ahead.contains(screen.name);
+            screen.primary && screens.lit(screen.name) && before_crew
         });
         screens.in_view = in_view;
+        screens.in_view_ahead = in_view_ahead;
     }
 }

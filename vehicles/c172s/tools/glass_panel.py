@@ -37,6 +37,8 @@ def display(assembly, path, unit, width, height):
             points[:, 0] -= .0014 * corner
     part("DisplayOff", "Mask").box(centre - .0034 * Y, (w + .005, .0068, h + .005), .002, 5)
     assembly.group(path, "display_surface")("DarkLCD", "Screen").plate(centre - .007 * Y, w, h)
+    if "pixels" in unit:
+        assembly.screens[path + "/Screen"] = unit["pixels"]
     assembly.group(path, "cabin_glass")("BlackGlass", "CoverGlass").plate(centre - .008 * Y, *window)
 
 

@@ -10,7 +10,6 @@ use crate::avionics_panel::{
     ScreenTouch, Unit,
 };
 use crate::camera_view::LookOffset;
-use crate::cockpit_rig::SightedFinger;
 use crate::sky_rig::SkyFrame;
 
 mod card;
@@ -113,7 +112,8 @@ impl AvionicsPanel for Colours {
         }
         self.dark = deck.dark;
         self.empty = deck.empty;
-        let seen = places.iter().any(|place| place.in_view);
+        let before_crew = |place: &ScreenPlace| place.in_view || place.in_view_ahead;
+        let seen = places.iter().any(before_crew);
         self.over = (deck.lies_over && !seen).then(|| {
             let texture = texture_of(frame.device, frame.queue, [1, 1], &[0, 255, 0, 255]);
             texture.create_view(&wgpu::TextureViewDescriptor::default())
@@ -133,7 +133,7 @@ impl AvionicsPanel for Colours {
         pictures
             .map(|(nth, (place, rgba))| CockpitScreen {
                 name: &place.name,
-                primary: place.name.starts_with("pfd_") && !place.name.contains("controller"),
+                primary: ["pfd_left", "pfd_right", "main_display"].contains(&place.name.as_str()),
                 steps: self.steps,
                 picture: if self.dark {
                     ScreenPicture::Dark
@@ -245,28 +245,25 @@ pub(super) fn head_down(down_deg: f64) -> LookOffset {
     look
 }
 
-/// Has the mouse do `phase` at a pixel of the window, with the head 25 degrees down. Returns
-/// whether a screen has it.
-fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
-    let sight = bench.flight.cockpit_ray(&head_down(25.0), at_px, WINDOW);
-    let finger = SightedFinger {
-        id: Finger::MOUSE,
-        phase,
-        sight,
-        control_m: None,
-    };
-    let rig = &mut bench.screen.as_mut().unwrap().rig;
-    rig.touch_screen(&mut bench.flight, finger)
+/// Has the mouse do `phase` at a pixel of the window. Returns whether a screen has it.
+pub(super) fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
+    let id = Finger::MOUSE;
+    bench.touch(Finger { id, phase, at_px })
 }
 
-/// Draws the flight deck as the pilot sees it with the head `down_deg` below level.
+/// Draws the flight deck as the pilot sees it with the head `down_deg` below level for that
+/// one frame.
 pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
+    look_through(bench, WINDOW, head_down(down_deg));
+}
+
+/// The same with the head turned by `look`, in a window of `size_px`.
+fn look_through(bench: &mut Bench, size_px: [u32; 2], look: LookOffset) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     bench.attend();
     let flight = &bench.flight;
     let mode = OperatorViewportMode::Cockpit;
     let ahead = flight.display_camera(mode).unwrap();
-    let look = head_down(down_deg);
     let truth = flight.display_vehicle_state();
     let camera = look.apply_on(flight.world().body(), mode, ahead, &truth);
     let screen = bench.screen.as_mut().unwrap();
@@ -274,7 +271,7 @@ pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
     let queue = &screen.gpu.queue;
     let drawn = screen
         .rig
-        .prepare_frame(queue, WINDOW, flight, &camera, &sky, &[]);
+        .prepare_frame(queue, size_px, flight, &camera, &sky, &[]);
     drawn.unwrap();
     let device = &screen.gpu.device;
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
@@ -410,7 +407,7 @@ fn another_aircraft_has_none_of_the_screens() {
     let Some((mut bench, deck)) = longitude() else {
         return;
     };
-    bench.take_aircraft("c172s").unwrap();
+    bench.take_aircraft("c172p").unwrap();
     draw(&mut bench, 2);
     let maps = bench.screen.as_ref().unwrap().rig.maps().unwrap();
     assert!(maps.screen_places().is_empty());
@@ -423,7 +420,8 @@ fn a_finger_on_a_screen_reaches_the_avionics_with_its_place_on_the_picture() {
     let Some((mut bench, deck)) = longitude() else {
         return;
     };
-    look_down(&mut bench, 25.0);
+    bench.look(0.0, -25.0);
+    draw(&mut bench, 1);
     // Where in the window the captain's primary display is.
     let grid = (0..27).flat_map(|row| (0..48).map(move |column| [column, row]));
     let mut on_pfd = Vec::new();

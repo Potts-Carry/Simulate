@@ -107,7 +107,8 @@ fn check_landmarks(
         // Require each held-out centre inside its observed 79-pixel case.
         assert!(errors.into_iter().all(|e| e < 39.5), "{report}");
     } else {
-        assert!(feature(model, "/Avionics/MainDisplay/Screen")?.is_finite());
+        let mut corners = model.live_screen_corners("main_display");
+        assert!(corners.next().is_some_and(DVec3::is_finite));
         report.push_str(
             "Glass panel measured in IMG_0420, bezel check in IMG_0393. See fit_panel.py.\n",
         );

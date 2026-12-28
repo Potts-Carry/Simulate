@@ -22,12 +22,15 @@
 //! to leave the guard open, then work the control normally; releasing the control (or
 //! pressing the guard again, or calling [`PointerSession::cancel`]) shuts the guard.
 //!
-//! # Controls of avionics, and knobs that are pushed
+//! # Controls that not every aircraft has, and knobs that are pushed
 //!
 //! An aircraft can be flown with one set of avionics, another, or none. The manifest marks
 //! the controls that come with avionics by `"avionics": true`; without them those entries
-//! are left out ([`CockpitScene::left_out`]). Any other name the inventory lacks refuses the
-//! manifest.
+//! are left out ([`CockpitScene::left_out`]). So are those marked with `"panel": "<id>"` in an
+//! aircraft without that panel, as one that a maker equips has its own in place of the
+//! simulator's [`SwitchPanel`]. Any other name the inventory lacks refuses the manifest.
+//!
+//! [`SwitchPanel`]: sim_aircraft_systems::conventional::SwitchPanel
 //!
 //! A knob without ends that is pushed too is two controls, the knob and a button. The knob's
 //! entry names the button with `"push": "<id>"`: a drag and the wheel turn the knob, a click
@@ -57,5 +60,5 @@ pub use glass::{Glass, GlassHit};
 pub use hands::{PointerEvent, PointerSession};
 pub use pick::{HitTarget, PickHit, Ray};
 pub use pose::PoseBuffer;
-pub use ray::{AirframeCamera, ray_from_screen};
+pub use ray::{AirframeCamera, ray_from_screen, screen_from_point};
 pub use sign::control_sign;

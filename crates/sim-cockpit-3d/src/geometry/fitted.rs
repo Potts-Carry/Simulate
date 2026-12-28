@@ -1,18 +1,20 @@
 //! The entries of a manifest that depend on what is fitted: controls that only some
-//! avionics bring, and knobs that push a button.
+//! avionics bring or that are on a panel of some aircraft alone, and knobs that push a button.
 
 use sim_aircraft_systems::{Cockpit, Control, ControlId, Travel};
 
 use crate::error::Cockpit3dError;
 use crate::schema::ControlSpec;
 
-/// Takes the entries of avionics' controls that `cockpit` does not have out of `specs`, and
-/// out of what carries others, and returns their names. Any other entry stays, to be refused
-/// when it names nothing.
+/// Takes the entries of avionics' controls that `cockpit` does not have, and those on a panel
+/// it does not have, out of `specs` and out of what carries others, and returns their names.
+/// Any other entry stays, to be refused when it names nothing.
 pub(super) fn leave_out_missing(specs: &mut Vec<ControlSpec>, cockpit: &Cockpit) -> Vec<String> {
     let mut left_out = Vec::new();
     specs.retain(|spec| {
-        let stays = !spec.avionics || cockpit.find(&spec.id).is_some();
+        let named = |panel: &String| cockpit.panels.iter().any(|fitted| fitted.id == *panel);
+        let stays = spec.panel.as_ref().is_none_or(named)
+            && (!spec.avionics || cockpit.find(&spec.id).is_some());
         if !stays {
             left_out.push(spec.id.clone());
         }

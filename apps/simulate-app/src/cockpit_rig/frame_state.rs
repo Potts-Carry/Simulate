@@ -220,6 +220,7 @@ impl CockpitRig {
             );
             input.dock_covered = covered;
             input.cockpit_screens = self.installed.cockpit_screens(flight);
+            input.ahead_camera = Some(flight.display_camera(self.supervisor.viewport_mode())?);
             #[cfg(test)]
             if let Some(pose) = self.photo_pose {
                 input.articulation = pose;

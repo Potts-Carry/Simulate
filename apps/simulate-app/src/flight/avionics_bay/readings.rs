@@ -77,7 +77,8 @@ impl Flight {
             desk.carry_out_due(self.now());
         }
         let controls = fitted.desk.iter().flat_map(Desk::told);
-        let signals: Vec<Option<f64>> = self.told().iter().copied().chain(controls).collect();
+        let told = self.told();
+        let signals: Vec<Option<f64>> = told.iter().copied().chain(controls).collect();
         let traffic = self.bay.heard.aged(self.now());
         let measured = self.measured(&truth, &fitted.avionics.units(), &fitted.further);
         let asked = fitted.avionics.step(&Readings {

@@ -64,7 +64,8 @@ pub struct PowerOn {
     /// What the aircraft's systems tell by names of their own, and after it one signal for
     /// each of the set's own [`controls`](AvionicsMaker::controls), in the order of
     /// [`Readings::signals`](crate::Readings::signals). It stays as it is for as long as
-    /// the set has power. Empty in an aircraft without systems for a set without controls.
+    /// the set has power. In an aircraft without systems it begins with the buses and the
+    /// battery where the simulator models them, and otherwise with the set's own controls.
     pub signals: Arc<[Signal]>,
     /// What the aircraft's systems take by name, in the order of
     /// [`Asks::values`](crate::Asks::values). It stays as it is for as long as the set has

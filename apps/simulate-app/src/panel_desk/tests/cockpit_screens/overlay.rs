@@ -88,3 +88,107 @@ fn the_dock_stands_in_for_a_dark_screen_in_view() {
     }
     assert_eq!((covered(&bench), quads(&bench)), (false, docked));
 }
+
+/// A look at the right door, from which nothing of N642SP's main display is in the window.
+const ASIDE_DEG: [f64; 2] = [70.0, 15.0];
+/// A window too narrow for that display, unless the pilot looks right at it.
+const NARROW: [u32; 2] = [600, 1080];
+
+/// N642SP with avionics on its screens. Their panel is the same instrument, if it `lies_over`
+/// the window at all.
+fn skyhawk(lies_over: bool) -> Option<(Bench, Rc<RefCell<Deck>>)> {
+    let (mut bench, deck) = seated_in("c172s", Equipment::default())?;
+    deck.borrow_mut().lies_over = lies_over;
+    draw(&mut bench, 2);
+    Some((bench, deck))
+}
+
+/// Draws one frame in a window of `size_px` with the head `right_deg` and `down_deg` off.
+fn glance(bench: &mut Bench, size_px: [u32; 2], [right_deg, down_deg]: [f64; 2]) {
+    let mut look = head_down(down_deg);
+    look.nudge(right_deg.to_radians(), 0.0);
+    look_through(bench, size_px, look);
+}
+
+/// What the panel was told of the main display: in view, and in view straight ahead.
+fn told(deck: &RefCell<Deck>) -> [bool; 2] {
+    let deck = deck.borrow();
+    let place = deck
+        .places
+        .iter()
+        .find(|place| place.name == "main_display");
+    let place = place.unwrap();
+    [place.in_view, place.in_view_ahead]
+}
+
+#[test]
+fn the_dock_stays_away_while_the_pilot_glances_aside_from_a_lit_screen() {
+    let Some((mut bench, deck)) = skyhawk(false) else {
+        return;
+    };
+    deck.borrow_mut().dark = true;
+    draw(&mut bench, 2);
+    let docked = quads(&bench);
+    deck.borrow_mut().dark = false;
+    draw(&mut bench, 2);
+    let clear = quads(&bench);
+    assert!(clear < docked, "the pilot reads the flight deck");
+
+    for look in [ASIDE_DEG, ASIDE_DEG, ASIDE_DEG, [0.0; 2], [0.0; 2]] {
+        glance(&mut bench, WINDOW, look);
+        assert_eq!(quads(&bench), clear, "{look:?}");
+    }
+
+    // No screen to fly by is waiting straight ahead.
+    deck.borrow_mut().dark = true;
+    glance(&mut bench, WINDOW, ASIDE_DEG);
+    glance(&mut bench, WINDOW, ASIDE_DEG);
+    assert_eq!(quads(&bench), docked);
+}
+
+#[test]
+fn a_panel_stays_away_while_the_pilot_glances_aside_and_comes_outside() {
+    let Some((mut bench, deck)) = skyhawk(true) else {
+        return;
+    };
+    see_from(&mut bench, OperatorViewportMode::Chase);
+    draw(&mut bench, 2);
+    let outside = quads(&bench);
+    assert!(covered(&bench));
+    assert_eq!(told(&deck), [false; 2]);
+
+    see_from(&mut bench, OperatorViewportMode::Cockpit);
+    draw(&mut bench, 2);
+    let clear = quads(&bench);
+    assert_eq!((covered(&bench), told(&deck)), (false, [true; 2]));
+    for look in [ASIDE_DEG, ASIDE_DEG, ASIDE_DEG, [0.0; 2], [0.0; 2]] {
+        glance(&mut bench, WINDOW, look);
+        assert_eq!((covered(&bench), quads(&bench)), (false, clear), "{look:?}");
+    }
+    glance(&mut bench, WINDOW, ASIDE_DEG);
+    glance(&mut bench, WINDOW, ASIDE_DEG);
+    assert_eq!(told(&deck), [false, true]);
+
+    // The panel learns of the view from outside one frame later, and no dock fills that in.
+    see_from(&mut bench, OperatorViewportMode::Chase);
+    draw(&mut bench, 1);
+    assert_eq!((covered(&bench), quads(&bench)), (false, outside - 1));
+    draw(&mut bench, 1);
+    assert_eq!((covered(&bench), quads(&bench)), (true, outside));
+}
+
+#[test]
+fn a_panel_lies_over_a_window_too_narrow_for_its_screen_until_the_pilot_looks_at_it() {
+    let Some((mut bench, deck)) = skyhawk(true) else {
+        return;
+    };
+    let mut looks = |look| {
+        glance(&mut bench, NARROW, look);
+        glance(&mut bench, NARROW, look);
+        (covered(&bench), told(&deck))
+    };
+    let at_the_display = [2.5, 13.0];
+    assert_eq!(looks([0.0; 2]), (true, [false; 2]));
+    assert_eq!(looks(at_the_display), (false, [true, false]));
+    assert_eq!(looks(ASIDE_DEG), (true, [false; 2]));
+}

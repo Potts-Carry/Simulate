@@ -22,7 +22,7 @@
       "position_source": "Cabin network bezel corners, fixed cameras, common rack centreline and zero tilt",
       "uncertainty_mm": {"centre_xyz": [8, 15, 8], "size_wh": [4, 4], "lit_wh": [3, 3]}, "tilt_uncertainty_deg": 5,
       "rim_x_mm": -1.125, "size_mm": [84.75, 90], "behind_panel_mm": 60, "cutout_mm": [78, 83.1],
-      "lit_mm": [71, 53], "lit_top_mm": 16.5,
+      "lit_mm": [71, 53], "pixels": [640, 478], "lit_top_mm": 16.5,
       "size_source": "IMG_0411 to IMG_0413 asymmetric case edges and IMG_0420 front. Lit corners retained in panel coordinates. Obscured depth assumed."
     },
     "ModeController": {
@@ -44,7 +44,7 @@
       "position_source": "Cabin network bezel corners, fixed cameras, common rack centreline and zero tilt",
       "uncertainty_mm": {"centre_xyz": [9, 15, 9], "size_wh": [5, 4], "lit_wh": [4, 3]}, "tilt_uncertainty_deg": 5,
       "rim_x_mm": 0.105, "size_mm": [156.71, 66], "behind_panel_mm": 82, "cutout_mm": [149, 58],
-      "lit_mm": [115, 55], "lit_top_mm": 5,
+      "lit_mm": [115, 55], "pixels": [600, 287], "lit_top_mm": 5,
       "size_source": "IMG_0420 height and aperture, outer rim from IMG_0412 and IMG_0413. Depth not visible, assumed."
     },
     "SecondRadio": {
@@ -52,7 +52,7 @@
       "position_source": "Cabin network bezel corners, fixed cameras, common rack centreline and zero tilt",
       "uncertainty_mm": {"centre_xyz": [10, 15, 10], "size_wh": [5, 3], "lit_wh": [4, 3]}, "tilt_uncertainty_deg": 5,
       "size_mm": [158.8, 34], "behind_panel_mm": 80, "cutout_mm": [149, 26.1],
-      "lit_mm": [87, 23], "lit_top_mm": 5,
+      "lit_mm": [87, 23], "pixels": [480, 127], "lit_top_mm": 5,
       "size_source": "IMG_0420 height and aperture, outer rim from IMG_0412 and IMG_0413. Depth not visible, assumed."
     },
     "Transponder": {
@@ -60,7 +60,7 @@
       "position_source": "Cabin network bezel corners, fixed cameras, common rack centreline and zero tilt",
       "uncertainty_mm": {"centre_xyz": [10, 15, 10], "size_wh": [5, 4], "lit_wh": [5, 3]}, "tilt_uncertainty_deg": 5,
       "rim_x_mm": 0.77, "size_mm": [157.26, 43], "behind_panel_mm": 78, "cutout_mm": [149, 36],
-      "lit_mm": [82, 17], "lit_top_mm": 6, "lit_x_mm": -4,
+      "lit_mm": [82, 17], "pixels": [600, 124], "lit_top_mm": 6, "lit_x_mm": -4,
       "size_source": "IMG_0420 height and aperture, outer rim from IMG_0412 and IMG_0413. Depth not visible, assumed."
     }
   }
