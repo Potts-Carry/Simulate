@@ -24,7 +24,7 @@ use crate::world_surface::WorldSurfaceHandle;
 const BETWEEN_FRAMES: std::time::Duration = std::time::Duration::from_millis(30);
 
 pub(crate) struct Screen {
-    size_px: [u32; 2],
+    pub(super) size_px: [u32; 2],
     pub(crate) gpu: HeadlessGpu,
     compositor: CompositorPass,
     target: wgpu::Texture,

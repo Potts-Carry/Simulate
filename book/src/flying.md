@@ -131,7 +131,11 @@ instruments and its avionics:
 | `Shift` + `7` | Alternator switch, with the master on |
 | `Shift` + `8` | Avionics switch |
 
-A flight that begins cold on a ramp begins with all three off.
+A click works them on the drawn panel too: on the upper half of a rocker for
+on, on the lower half for off. The master is a split rocker with the
+alternator to the left of the battery. The alternator goes off with the
+battery and does not go on without it. A flight that begins cold on a ramp
+begins with all three off.
 
 The tail N172SP has the whole mechanical panel. These keys work its clock,
 annunciators and failures:

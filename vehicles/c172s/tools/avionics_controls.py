@@ -2,12 +2,13 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==2.5.5", "usd-core==26.11"]
 # ///
-"""Place the keys and knobs of N642SP's avionics in `cockpit/controls.json`.
+"""Place the switches of the buses and the keys and knobs of N642SP's avionics in
+`cockpit/controls.json`.
 
-A set of avionics names its controls and reads them. The tables here say which part of the panel
-each one is. Where it stands, how large it is and which way it faces is measured on that part of
-the model as `build_detail.py` wrote it. With --check nothing is written, and a file that does not
-belong to the model is an error.
+The simulator names the switches, and a set of avionics names its controls and reads them. The
+tables here say which part of the panel each one is. Where it stands, how large it is and which way
+it faces is measured on that part of the model as `build_detail.py` wrote it. With --check nothing
+is written, and a file that does not belong to the model is an error.
 """
 
 import argparse
@@ -20,11 +21,21 @@ import numpy as np
 from pxr import Usd, UsdGeom
 
 VEHICLE = Path(__file__).resolve().parents[1]
-MODEL, OUTPUT = VEHICLE / "usd/n642sp_panel.usdc", VEHICLE / "cockpit/controls.json"
-AVIONICS = "/C172/Cabin/InstrumentPanel/Avionics/"
+OUTPUT = VEHICLE / "cockpit/controls.json"
+PANEL = "/C172/Cabin/InstrumentPanel/"
+AVIONICS = PANEL + "Avionics/"
 CLICK = round(math.tau / 24, 6)  # Turn of a knob by one click, assumed.
 PUSH = .001  # Travel of a key or of a pushed knob in metres, assumed.
+PIN = .0015  # The pin of a rocker behind its middle in metres, assumed.
 FACE = -.010  # The front of a bezel, in the frame of its unit.
+
+# Name of a switch both tails have, its part, and how far its upper end comes out of the panel when
+# it is off, in degrees, assumed: the model has them drawn on. The master then lies as far the other
+# way, and of the avionics switch that land lies along the panel which was pressed.
+SWITCHES = [
+    ("elec.battery", "MasterBattery", 20.), ("elec.alternator", "MasterAlternator", 20.),
+    ("elec.avionics", "AvionicsSwitch", 8.),
+]
 
 # Name of a knob, its part, and whether it is pushed as well.
 KNOBS = {
@@ -60,7 +71,7 @@ class Part:
     """A part of the panel: its place in the aircraft and its extent about that."""
 
     def __init__(self, stage, path):
-        self.path = AVIONICS + path
+        self.path = path
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath(self.path))
         if not mesh:
             raise ValueError(f"{self.path} is not a part of the model")
@@ -73,11 +84,14 @@ class Part:
         """The direction into the panel, about which a turn is clockwise for the crew."""
         return self.axes[1]
 
+    def middle(self):
+        return self.origin + (self.low + self.high) / 2 @ self.axes
+
     def touch(self):
         """The box a hand finds: right, up and out of the panel."""
         right, into, up = self.axes
-        middle, half = (self.low + self.high) / 2, (self.high - self.low) / 2
-        return [{"centre": short(self.origin + middle @ self.axes),
+        half = (self.high - self.low) / 2
+        return [{"centre": short(self.middle()),
                  "axes": [short(right), short(up), short(-into)],
                  "half": short(half[[0, 2, 1]])}]
 
@@ -93,12 +107,23 @@ def lower_case(unit):
     return "".join("_" + c.lower() if c.isupper() else c for c in unit).lstrip("_")
 
 
+def switches(stage):
+    """Each rocks about a pin that points to the right for the crew."""
+    for name, path, throw in SWITCHES:
+        part = Part(stage, PANEL + "Surround/" + path)
+        motion = {"type": "turn", "origin": short(part.middle() + PIN * part.into()),
+                  "axis": short(part.axes[0]),
+                  "travel": {"off": round(math.radians(throw), 6), "on": 0.}}
+        yield {"id": name, "panel": "electrics", "prims": {"moving": [part.path]},
+               "touch": part.touch(), "motion": [motion]}
+
+
 def pitch_wheel(stage):
     """The front of the wheel rolled up, towards the printed DN, counts as positive."""
-    wheel = Part(stage, "ModeController/PitchWheel")
+    wheel = Part(stage, AVIONICS + "ModeController/PitchWheel")
     motion = wheel.motion("turn", -wheel.axes[0], {"step": CLICK})
     # A hand finds no more of it than stands out of the bezel.
-    unit = Part(stage, "ModeController/Bezel")
+    unit = Part(stage, AVIONICS + "ModeController/Bezel")
     behind = (wheel.origin - unit.origin) @ unit.into() - FACE
     chord = math.sqrt(wheel.high[2] ** 2 - behind ** 2)
     wheel.low[2], wheel.high[2], wheel.high[1] = -chord, chord, -behind
@@ -106,11 +131,11 @@ def pitch_wheel(stage):
             "touch": wheel.touch(), "motion": motion}
 
 
-def entries(stage):
+def avionics(stage):
     for unit, knobs in KNOBS.items():
         name = lower_case(unit)
         for turned, path, pushed in knobs:
-            part = Part(stage, f"{unit}/{path}")
+            part = Part(stage, f"{AVIONICS}{unit}/{path}")
             entry = {"id": f"{name}.{turned}", "avionics": True}
             if pushed:
                 push = f"{name}.{pushed}"
@@ -119,25 +144,28 @@ def entries(stage):
             yield entry | {"prims": {"moving": [part.path]}, "touch": part.touch(),
                            "motion": part.motion("turn", part.into(), {"step": CLICK})}
         for key, path in KEYS[unit]:
-            part = Part(stage, f"{unit}/Keys/{path}")
+            part = Part(stage, f"{AVIONICS}{unit}/Keys/{path}")
             yield {"id": f"{name}.{key}", "avionics": True, "prims": {"moving": [part.path]},
                    "touch": part.touch(), "motion": part.pressed()}
     yield pitch_wheel(stage)
 
 
-def document(model):
+def document():
     """The file, with one control on a line."""
-    lines = ",\n".join("    " + json.dumps(entry) for entry in entries(Usd.Stage.Open(str(model))))
+    shared, glass = (Usd.Stage.Open(str(VEHICLE / "usd" / name))
+                     for name in ("c172s_detail.usdc", "n642sp_panel.usdc"))
+    entries = [*switches(shared), *avionics(glass)]
+    lines = ",\n".join("    " + json.dumps(entry) for entry in entries)
     return '{\n  "schema_version": 1,\n  "controls": [\n' + lines + "\n  ]\n}\n"
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Change nothing, fail if the file is not of the model")
-    text = document(MODEL)
+    text = document()
     if parser.parse_args().check:
         if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
-            sys.exit(f"{OUTPUT} does not belong to {MODEL}")
+            sys.exit(f"{OUTPUT} does not belong to the layers of the model")
     else:
         OUTPUT.parent.mkdir(exist_ok=True)
         OUTPUT.write_text(text, encoding="utf-8", newline="\n")

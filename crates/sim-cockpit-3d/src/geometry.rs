@@ -70,8 +70,9 @@ pub struct CockpitScene {
 impl CockpitScene {
     /// Parses and validates `json` against `cockpit`.
     ///
-    /// An entry with `"avionics": true` is of a control that avionics bring. It may be missing
-    /// from `cockpit`, and is left out then ([`left_out`](Self::left_out)).
+    /// An entry with `"avionics": true` is of a control that avionics bring, and one with
+    /// `"panel": "<id>"` of a control on that panel. The control, or the panel, may be missing
+    /// from `cockpit`, and the entry is left out then ([`left_out`](Self::left_out)).
     ///
     /// Hollow or open-framed controls should supply multiple smaller `touch` boxes over
     /// solid limbs so controls behind an opening remain pickable, list `touch[].prims`
@@ -140,7 +141,8 @@ impl CockpitScene {
         self.controls.len()
     }
 
-    /// The controls of the manifest that come with avionics and are not in the cockpit.
+    /// The controls of the manifest that come with avionics, or with a panel, and are not in the
+    /// cockpit.
     #[must_use]
     pub fn left_out(&self) -> &[String] {
         &self.left_out

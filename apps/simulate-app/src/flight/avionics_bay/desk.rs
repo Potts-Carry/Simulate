@@ -235,7 +235,7 @@ impl Flight {
             return None;
         }
         let none = Cockpit::default();
-        let aircraft = self.fitted().map_or(&none, |fitted| fitted.cockpit());
+        let aircraft = self.own_controls().map_or(&none, |(cockpit, _)| cockpit);
         match Desk::new(controls, aircraft) {
             Ok(desk) => Some(desk),
             Err(err) => {

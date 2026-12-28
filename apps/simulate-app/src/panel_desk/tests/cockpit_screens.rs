@@ -10,7 +10,6 @@ use crate::avionics_panel::{
     ScreenTouch, Unit,
 };
 use crate::camera_view::LookOffset;
-use crate::cockpit_rig::SightedFinger;
 use crate::sky_rig::SkyFrame;
 
 mod card;
@@ -245,21 +244,14 @@ pub(super) fn head_down(down_deg: f64) -> LookOffset {
     look
 }
 
-/// Has the mouse do `phase` at a pixel of the window, with the head 25 degrees down. Returns
-/// whether a screen has it.
-fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
-    let sight = bench.flight.cockpit_ray(&head_down(25.0), at_px, WINDOW);
-    let finger = SightedFinger {
-        id: Finger::MOUSE,
-        phase,
-        sight,
-        control_m: None,
-    };
-    let rig = &mut bench.screen.as_mut().unwrap().rig;
-    rig.touch_screen(&mut bench.flight, finger)
+/// Has the mouse do `phase` at a pixel of the window. Returns whether a screen has it.
+pub(super) fn point(bench: &mut Bench, phase: FingerPhase, at_px: [f64; 2]) -> bool {
+    let id = Finger::MOUSE;
+    bench.touch(Finger { id, phase, at_px })
 }
 
-/// Draws the flight deck as the pilot sees it with the head `down_deg` below level.
+/// Draws the flight deck as the pilot sees it with the head `down_deg` below level for that
+/// one frame.
 pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     bench.attend();
@@ -423,7 +415,8 @@ fn a_finger_on_a_screen_reaches_the_avionics_with_its_place_on_the_picture() {
     let Some((mut bench, deck)) = longitude() else {
         return;
     };
-    look_down(&mut bench, 25.0);
+    bench.look(0.0, -25.0);
+    draw(&mut bench, 1);
     // Where in the window the captain's primary display is.
     let grid = (0..27).flat_map(|row| (0..48).map(move |column| [column, row]));
     let mut on_pfd = Vec::new();

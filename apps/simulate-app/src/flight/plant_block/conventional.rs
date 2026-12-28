@@ -5,7 +5,7 @@
 use std::cell::Cell;
 
 use sim_aircraft_systems::conventional::{Bank, Supply};
-use sim_core::analog::auxiliary::Buttons;
+use sim_core::analog::auxiliary::{Buttons, Switches};
 use sim_core::{EngineGauges, SystemControls, TickSpan};
 use sim_indicate::analog::auxiliary::{HandMotion, Movements};
 
@@ -130,6 +130,11 @@ impl PlantBlock {
     pub(in crate::flight) fn supply(&self) -> Option<Supply> {
         let sys = self.plant.system_controls()?;
         Some(Supply::of(&self.plant.articulation(0.).gauges, &sys))
+    }
+
+    /// The switches of a light single as the plant's last step had them.
+    pub(in crate::flight) fn switches(&self) -> Option<Switches> {
+        self.plant.system_controls().map(|sys| sys.auxiliary)
     }
 
     /// Active bank for display.

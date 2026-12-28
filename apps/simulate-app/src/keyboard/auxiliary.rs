@@ -98,11 +98,8 @@ fn switch(s: &mut Switches, work: Work, pressed: bool) {
         Work::Control => s.buttons.control = pressed,
         Work::Dim => s.dim = !s.dim,
         Work::Test => s.test = pressed,
-        Work::Master => {
-            s.battery = !s.battery;
-            s.alternator = s.battery;
-        }
-        Work::Alternator => s.alternator = s.battery && !s.alternator,
+        Work::Master => s.throw_master(!s.battery, !s.battery),
+        Work::Alternator => s.throw_master(s.battery, !s.alternator),
         Work::Avionics => s.avionics = !s.avionics,
         Work::LeftPump | Work::RightPump => {
             let [left, right] = &mut s.failed_pumps;

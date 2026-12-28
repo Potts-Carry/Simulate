@@ -58,7 +58,8 @@ comparable to the examples below. Historical installation dates are unknown.
   [radio controls](../../../book/src/flying.md#flying-the-mechanical-172-panels)
   and [coverage](../../../crates/sim-navaids/data/README.md). The remaining
   radio trays, audio controls, breakers and
-  switches are visual models. The yokes, pedals, push-pull controls, flap
+  switches are visual models, except for the master and the avionics switch.
+  The yokes, pedals, push-pull controls, flap
   selector, trim wheel and pointer follow commands. The flap selector uses
   coarse detents. The estimated throws are named in `tools/panel.py`.
 - The model opts into daylight interior adaptation via `sim:enclosedCabin`.
@@ -668,6 +669,10 @@ mesh names retain the original finish name to keep the binding paths stable.
 Fixed switchgear is under `/C172/Cabin/InstrumentPanel/Surround`, together with
 `ParkingBrake`, `PaddedLip`, `EdgeStrip`, `Microphone`, `TrimSlot`,
 `SelectorFoot`, `SelectorPlate`, `SelectorTrack` and `FuelPointer`.
+Three rockers there are parts of their own, `MasterAlternator`,
+`MasterBattery` and `AvionicsSwitch`. The model has them switched on, and
+`cockpit/controls.json` rocks them to off about a pin behind the middle.
+The 20° of the master and the 8° of the avionics switch are estimated.
 The wet compass face remains at `Instruments/glareshield/compass`
 under the panel.
 
@@ -1474,8 +1479,9 @@ and shot hashes with the review. The candidate gate only covers the model.
 
 After review, install the approved skin and both projected paint layers
 in `vehicles/c172s/usd`. Keep the cabin and panel layers from their own build.
-After a new build of the glass panel, `tools/avionics_controls.py` places the
-keys and knobs of its avionics anew in `cockpit/controls.json`. The `pixels`
+After a new build of the detail or the glass panel, `tools/avionics_controls.py`
+places the three switches of the buses and the keys and knobs of the glass
+panel's avionics anew in `cockpit/controls.json`. The `pixels`
 of a unit in `design/glass_panel.json` make its screen one that the avionics
 can light. They have the proportions of `lit_mm`, since a picture fills it.
 Include intentional assembly edits separately. Changes to the shared

@@ -6,6 +6,8 @@ mod gyros;
 pub use gyros::Gyros;
 mod supply;
 pub use supply::Supply;
+mod switch_panel;
+pub use switch_panel::SwitchPanel;
 #[cfg(test)]
 mod tests;
 mod warnings;

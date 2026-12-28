@@ -1,6 +1,6 @@
 //! Keys and knobs that avionics brought, in flight.
 
-use sim_aircraft_systems::conventional::Supply;
+use sim_aircraft_systems::conventional::{Supply, SwitchPanel};
 use sim_avionics_bay::PanelUse;
 use sim_scenario::SimTimeScale;
 
@@ -217,20 +217,23 @@ fn a_control_that_the_model_has_no_place_for_is_told() {
     );
 }
 
-/// The avionics change with the livery, and what the drawn cockpit works changes with them.
+/// The avionics change with the livery, and what the drawn cockpit works changes with them:
+/// it keeps the aircraft's own switches alone.
 #[test]
 fn the_cockpit_follows_the_avionics_installed() {
     let mut flight = flight();
     fly(&mut flight, 2);
     work(&mut flight, "left.menu", PRESS);
+    let menu = flight.control_called("left.menu").unwrap();
     let before = flight.cockpit_3d_generation();
     flight.select_livery("c172s", "n172sp").unwrap();
     fly(&mut flight, 1);
-    assert!(flight.cockpit_3d_state().is_none());
+    let (cockpit, _) = flight.cockpit_3d_state().unwrap();
+    assert_eq!(cockpit, SwitchPanel::new().cockpit());
     assert_ne!(flight.cockpit_3d_generation(), before);
     let gone = flight.work(CrewAction::WorkControl {
-        panel_id: 0,
-        control_id: 0,
+        panel_id: menu.panel,
+        control_id: menu.control,
         work: ControlWork::Release,
     });
     assert!(!gone);

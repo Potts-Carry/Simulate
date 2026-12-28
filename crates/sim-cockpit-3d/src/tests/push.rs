@@ -200,6 +200,25 @@ fn only_a_marked_control_may_be_missing() {
     assert!(matches!(refused, Cockpit3dError::InvalidGuard { .. }));
 }
 
+/// An entry of a panel is for the aircraft that has that panel.
+#[test]
+fn a_control_of_a_panel_that_is_not_aboard_is_left_out() {
+    let of = |panel: &str| {
+        let menu = entry("left.menu", 0.5, r#""avionics":true,"#);
+        scene(&[
+            menu,
+            entry("right.menu", 0.0, &format!(r#""panel":"{panel}","#)),
+        ])
+    };
+    let made = of("elsewhere").unwrap();
+    assert_eq!(made.left_out(), ["right.menu"]);
+    assert_eq!(made.control_count(), 1);
+    // The panel is aboard, and has no such control.
+    let aboard = cockpit().panels[0].id.clone();
+    let refused = of(&aboard).unwrap_err();
+    assert!(matches!(refused, Cockpit3dError::UnknownControl(id) if id == "right.menu"));
+}
+
 #[test]
 fn a_push_is_reached_through_its_knob() {
     let rig = Rig::new();

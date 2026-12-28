@@ -115,7 +115,7 @@ impl ScreenHands {
 impl CockpitRig {
     /// The screens within reach of the crew: none away from its seats, nor off the Earth,
     /// where no pictures are drawn on them.
-    fn screens_in_reach(&self, flight: &Flight) -> Vec<(ScreenPlace, Glass)> {
+    pub(crate) fn screens_in_reach(&self, flight: &Flight) -> Vec<(ScreenPlace, Glass)> {
         let at_the_seat = self.show_cockpit_interior
             && self.supervisor.viewport_mode() == OperatorViewportMode::Cockpit
             && flight.world().body() == BodyEllipsoid::WGS84;

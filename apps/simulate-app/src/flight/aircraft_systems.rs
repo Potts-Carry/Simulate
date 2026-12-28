@@ -14,12 +14,12 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sim_aircraft_systems::conventional::Supply;
-use sim_aircraft_systems::{ControlId, FlightStart, Place, Standing};
+use sim_aircraft_systems::conventional::{Supply, SwitchPanel};
+use sim_aircraft_systems::{Cockpit, ControlId, FlightStart, Place, Positions, Refused, Standing};
 use sim_avionics_bay::{Fault, Signal};
 use sim_cockpit_page::{CockpitView, Flown};
 use sim_core::{ControlWork, CrewAction, EngineStartMode, SimInstant};
-use tracing::info;
+use tracing::{debug, info};
 
 use super::Flight;
 use super::avionics_bay::Desk;
@@ -37,6 +37,8 @@ const SYSTEMS_SEED: u64 = 0x5EED_0FA1_5C0C_A7A7;
 #[derive(Default)]
 pub(super) struct SystemsCrew {
     makers: SystemsMakers,
+    /// The switches of a light single whose electrics the simulator models.
+    switches: SwitchPanel,
     /// The controls a finger or a key holds at a place that springs back.
     hands: BTreeSet<ControlId>,
     /// How many flights have begun.
@@ -140,7 +142,22 @@ impl Flight {
         Some(world.session_mut()?.block_mut())
     }
 
-    /// The control called `name` in the cockpit of the aircraft flown, of its systems or its
+    /// The controls of the aircraft flown without those of its avionics, and where its last
+    /// step left them: those of its systems, or the switches of the buses in a light single
+    /// whose electrics the simulator models.
+    pub(super) fn own_controls(&self) -> Option<(&Cockpit, Cow<'_, Positions>)> {
+        if let Some(fitted) = self.fitted() {
+            return Some((fitted.cockpit(), Cow::Borrowed(fitted.positions())));
+        }
+        if !self.conventional_supply() {
+            return None;
+        }
+        let panel = &self.systems.switches;
+        let positions = panel.positions(&self.plant_block()?.switches()?);
+        Some((panel.cockpit(), Cow::Owned(positions)))
+    }
+
+    /// The control called `name` in the cockpit of the aircraft flown, of its own or of its
     /// avionics.
     #[cfg_attr(
         target_arch = "wasm32",
@@ -150,7 +167,7 @@ impl Flight {
     pub fn control_called(&self, name: &str) -> Option<ControlId> {
         match self.bay.desk() {
             Some(desk) => desk.cockpit().find(name),
-            None => self.fitted()?.cockpit().find(name),
+            None => self.own_controls()?.0.find(name),
         }
     }
 
@@ -245,7 +262,8 @@ impl Flight {
 
     /// What the crew does in the cockpit at `at`: carried out at the first step of the
     /// aircraft that begins at or after it. `false`, and nothing queued, in an aircraft
-    /// without controls and for an instant that has passed.
+    /// without controls and for an instant that has passed. The switches of an aircraft
+    /// without systems are worked now or not at all.
     pub fn work_at(&mut self, at: SimInstant, action: CrewAction) -> bool {
         let taken = self.submit_work(at, action);
         if taken {
@@ -254,7 +272,7 @@ impl Flight {
         taken
     }
 
-    /// Queues `action` with the avionics or the systems, whichever has the control.
+    /// Queues `action` with the avionics or the aircraft, whichever has the control.
     fn submit_work(&mut self, at: SimInstant, action: CrewAction) -> bool {
         if let CrewAction::WorkControl { panel_id, .. } = action
             && let Some(desk) = self.bay.desk_mut()
@@ -262,8 +280,36 @@ impl Flight {
         {
             return desk.submit(at, action);
         }
+        if self.conventional_supply() {
+            return at == self.now() && self.throw_switch(&action);
+        }
         self.plant_block_mut()
             .is_some_and(|block| block.submit_work(at, action))
+    }
+
+    /// Throws a switch of the simulator's own electrics, where a key throws it too.
+    fn throw_switch(&mut self, action: &CrewAction) -> bool {
+        let CrewAction::WorkControl {
+            panel_id,
+            control_id,
+            work,
+        } = *action
+        else {
+            return false;
+        };
+        let id = ControlId {
+            panel: panel_id,
+            control: control_id,
+        };
+        let Some(mut sys) = self.system_controls() else {
+            return false;
+        };
+        if let Err(refused) = self.systems.switches.work(&mut sys.auxiliary, id, work) {
+            debug!(?action, %refused, "a switch refused the hand");
+            return refused != Refused::NoSuchControl;
+        }
+        self.update_system_controls(|now| *now = sys);
+        true
     }
 
     /// Keeps whether a hand is on the control `action` works: it is while the control is

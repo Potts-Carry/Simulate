@@ -267,7 +267,9 @@ def service_panel(assembly, part):
     label(assembly, "BeaconRemote", "ALERT STATUS", .43584, .07961, .029, .0046, .61392)
 
 
-def rocker(part, x, z, w, h, paint):
+def rocker(part, name, x, z, w, h, paint):
+    """A switch as a part of its own, drawn on, with its upper end pressed in."""
+    paddle = part(paint, name)
     # The bank has a recessed master pair. Leave a clear throat
     # above the paddles when the upper faces tilt into the housing.
     if x < -.39:
@@ -286,19 +288,19 @@ def rocker(part, x, z, w, h, paint):
                    (.5897, .0138), (.5883, .010), (.58745, .006),
                    (.5871, .0012), (.58725, -.001), (.5904, -.0027),
                    (.59106, -.014), (.5917, -.015)]
-        part(paint).loft([[(x + s*w, y, z + dz) for y, dz in profile] for s in (-.5,.5)])
+        paddle.loft([[(x + s*w, y, z + dz) for y, dz in profile] for s in (-.5,.5)])
         for dz in np.linspace(-.0128, -.0032, 10):
             q = np.array([x, .59019 - .064*dz, z + dz])
-            part(paint).bar(q - .46*w*X, q + .46*w*X, .00043, 6)
+            paddle.bar(q - .46*w*X, q + .46*w*X, .00043, 6)
         return
     angle = np.deg2rad(10)
     y = np.cos(angle) * Y - np.sin(angle) * Z
     up = np.sin(angle) * Y + np.cos(angle) * Z
     p = np.array([x, .5961, z])
-    part(paint).box(p, (w, .017, h), .00085, 3, (X, y, up), .0004)
+    paddle.box(p, (w, .017, h), .00085, 3, (X, y, up), .0004)
     for dz in np.linspace(-h * .411, h * .411, 20):
         q = p + dz * up - .0084 * y
-        part(paint).bar(q - .44 * w * X, q + .44 * w * X, .00032, 5)
+        paddle.bar(q - .44 * w * X, q + .44 * w * X, .00032, 5)
 
 
 def ignition(assembly, part):
@@ -347,8 +349,9 @@ def bank_text(assembly, name, text, x, z, width, height):
 
 def switches(assembly, part):
     ignition(assembly, part)
-    for x in (-.40082, -.39182):
-        rocker(part, x, -.06978, .0083, .02895, "Orange")
+    # Lettered ALT and BAT below, from the left.
+    for name, x in (("MasterAlternator", -.40082), ("MasterBattery", -.39182)):
+        rocker(part, name, x, -.06978, .0083, .02895, "Orange")
     label(assembly, "Master", "MASTER", -.39804, -.04952, .0214, .005)
     bank_text(assembly, "Battery", "ALT  BAT", -.39812, -.09978, .0227, .0045)
     label(assembly, "MasterOn", "ON", -.41831, -.06672, .012)
@@ -389,7 +392,7 @@ def switches(assembly, part):
                   .0166 if i in (3, 5) else .017, .0107 if "\n" in text else .0053 if i==0 else .0059)
     lighting_switches(assembly, part)
     bank_text(assembly, "AvionicsOn", "ON", -.25082, -.06472, .009, .005)
-    rocker(part, -.23355, -.0734, .0145, .030, "Ivory")
+    rocker(part, "AvionicsSwitch", -.23355, -.0734, .0145, .030, "Ivory")
     bank_text(assembly, "Avionics", "AVIONICS", -.2328, -.04968, .025, .005)
     bank_text(assembly, "AvionicsMaster", "MASTER", -.23162, -.09986, .0227, .0047)
     for i, text in enumerate(("A/P", "A/P TRIM", "FS 210")):

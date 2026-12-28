@@ -20,7 +20,7 @@ const SCREENS: [(&str, [u32; 2]); 5] = [
 /// How far down the pilot looks to have the whole panel in the window.
 const AT_THE_PANEL_DEG: f64 = 20.0;
 
-/// The entries that the package has for the keys and knobs of avionics.
+/// The entries that the package has for the controls of the 172S and of avionics.
 fn places_for_controls() -> Vec<Value> {
     let package = sim_pack::builtin_c172s_package().unwrap();
     let places = package.asset(CONTROLS_ASSET_PATH).unwrap();
@@ -28,7 +28,7 @@ fn places_for_controls() -> Vec<Value> {
     places["controls"].as_array().unwrap().clone()
 }
 
-/// Avionics that bring a key or a knob for every place of the package.
+/// Avionics that bring a key or a knob for every place that is for them.
 fn controls_of(places: &[Value]) -> Vec<PanelControl> {
     let control = |place: &Value| {
         let (unit, name) = place["id"].as_str().unwrap().split_once('.').unwrap();
@@ -37,7 +37,8 @@ fn controls_of(places: &[Value]) -> Vec<PanelControl> {
             None => PanelControl::key(unit, name, name),
         }
     };
-    places.iter().map(control).collect()
+    let of_avionics = places.iter().filter(|place| place["avionics"] == true);
+    of_avionics.map(control).collect()
 }
 
 /// The controls under the pixels of the window, for a pilot who looks at the panel.

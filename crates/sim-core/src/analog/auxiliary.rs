@@ -58,6 +58,13 @@ pub struct Switches {
 }
 
 impl Switches {
+    /// Puts the two halves of the split master. The alternator half goes off with the battery
+    /// half, and does not go on alone.
+    pub const fn throw_master(&mut self, battery: bool, alternator: bool) {
+        self.battery = battery;
+        self.alternator = battery && alternator;
+    }
+
     /// Initial detents when starting in flight or parked.
     #[must_use]
     pub const fn new(powered: bool) -> Self {

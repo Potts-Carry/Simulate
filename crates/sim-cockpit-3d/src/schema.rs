@@ -20,6 +20,10 @@ pub(crate) struct ControlSpec {
     /// them the entry is left out.
     #[serde(default)]
     pub(crate) avionics: bool,
+    /// The panel the control is on, where not every aircraft of the model has that panel:
+    /// without it the entry is left out.
+    #[serde(default)]
+    pub(crate) panel: Option<String>,
     /// The button that a click on this knob without ends pushes.
     #[serde(default)]
     pub(crate) push: Option<String>,
