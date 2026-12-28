@@ -12,6 +12,8 @@ pub(crate) struct ControlsFile {
     pub(crate) carriers: Vec<CarrierSpec>,
     #[serde(default)]
     pub(crate) controls: Vec<ControlSpec>,
+    #[serde(default)]
+    pub(crate) lamps: Vec<LampSpec>,
 }
 
 /// A part that moves with the flight controls and has controls on it, but is none itself.
@@ -31,6 +33,15 @@ pub(crate) struct JointSpec {
     pub(crate) channel: String,
     #[serde(flatten)]
     pub(crate) motion: MotionSpec,
+}
+
+/// A lamp that avionics light, and the parts that glow with it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct LampSpec {
+    /// Its name among the lamps. A control may have the same.
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) prims: Vec<String>,
 }
 
 /// One control entry from the manifest.

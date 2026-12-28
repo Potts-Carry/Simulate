@@ -160,7 +160,7 @@ fn pack_part(part: &UsdMeshPart, draw: &UsdPartDraw, rig: &StudioRig) -> (bool, 
     let world_from_part: DMat4 = rig.world_from_aircraft * draw.part_to_aircraft;
     let material = part.material;
     let [r, g, b] = material.diffuse_rgb;
-    let [er, eg, eb] = material.emissive_rgb.map(|c| c * draw.emissive_scale);
+    let [er, eg, eb] = draw.emission_of(&material);
     let block = DrawBlock {
         clip_from_part: (rig.clip_from_world * world_from_part).as_mat4(),
         enu_from_part: world_from_part.as_mat4(),

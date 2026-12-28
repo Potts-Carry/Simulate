@@ -32,6 +32,7 @@ pub(super) fn part_may_articulate(part: &UsdMeshPart) -> bool {
             | PartRole::CabinGlass
             | PartRole::PilotFigure
             | PartRole::BeaconLight
+            | PartRole::PanelLamp
     );
     if !static_role {
         return true;
@@ -131,12 +132,13 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
             .pose(&art.instrument_needles.analog)
             .map_or(DMat4::IDENTITY, plate_motion),
         PartRole::CockpitControl => controls::control_matrix(&part.control_joints, art),
-        // Glazing, exterior panels, wing hardware, and placards may carry control joints.
+        // Glazing, exterior panels, wing hardware, placards and lamps may carry control joints.
         PartRole::CabinGlass
         | PartRole::CabinExterior
         | PartRole::CabinInterior
         | PartRole::WingHardware
         | PartRole::DisplaySurface
+        | PartRole::PanelLamp
             if !part.control_joints.is_empty() =>
         {
             controls::control_matrix(&part.control_joints, art)

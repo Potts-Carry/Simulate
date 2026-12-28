@@ -20,6 +20,8 @@
 //!
 //! A maker also names the keys and knobs its units have ([`AvionicsMaker::controls`]). The
 //! model of the aircraft says where they are, and the set reads them as signals like any other.
+//! So it does with the lamps on their faces ([`AvionicsMaker::lamps`]), which the set lights
+//! ([`InstalledAvionics::lamps`]).
 //!
 //! The radio aboard is the maker's: a set receives what [`Readings::antenna`] picks up in the
 //! world [`Readings::around`] it, as the aircraft's own receivers do.
@@ -33,6 +35,7 @@ mod fault;
 mod key;
 mod maker;
 mod panel_control;
+mod panel_lamp;
 mod readings;
 mod route;
 mod satellites;
@@ -50,6 +53,7 @@ pub use fault::Fault;
 pub use key::PanelKey;
 pub use maker::{AvionicsMaker, Ground, PowerOn, Tail};
 pub use panel_control::{PanelControl, PanelControlKind, PanelUse};
+pub use panel_lamp::{LampLight, PanelLamp};
 pub use readings::{AirData, Attitude, Readings, StandbyReadings};
 pub use route::RoutePoint;
 pub use satellites::{SatelliteFix, SatelliteReceiver};

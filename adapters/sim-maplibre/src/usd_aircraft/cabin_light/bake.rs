@@ -8,8 +8,8 @@ use std::sync::Mutex;
 use glam::{Mat3, Vec3};
 
 use super::{MAGIC, PLANES, WindowLight, receives};
-use crate::UsdMeshPart;
 use crate::usd_aircraft::occlusion::{Bvh, hemisphere, occluders, occludes, probes_of};
+use crate::{PartRole, UsdMeshPart};
 
 /// Rays per vertex that look for the windows and lamps.
 const WINDOW_RAYS: u32 = 384;
@@ -155,8 +155,10 @@ fn part_facets(part: &UsdMeshPart, first: u32) -> impl Iterator<Item = Facet> {
     let rest = part.rest_to_aircraft.as_mat4();
     let albedo = luminance(part.material.diffuse_rgb).clamp(0.0, 0.9);
     let glow = luminance(part.material.emissive_rgb);
+    // What is baked stays, and a lamp of the panel is lit and dark as the avionics have it.
+    let lasts = part.role != PartRole::PanelLamp;
     let lamp = match (
-        albedo > 0.7 && glow > 0.5,
+        lasts && albedo > 0.7 && glow > 0.5,
         part.prim_path.contains("/FlightDeck/"),
     ) {
         (true, false) => 1.0,

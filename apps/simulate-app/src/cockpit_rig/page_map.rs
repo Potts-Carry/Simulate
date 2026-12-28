@@ -49,6 +49,7 @@ pub(super) fn frame_input<'a>(
         extra_camera_slots: &[],
         storm_radars: flight.storm_radars(),
         cockpit_screens: Default::default(),
+        cockpit_lamps: flight.lit_lamps(),
         articulation: flight.display_articulation(),
         otw_camera: *camera,
         ahead_camera: None,

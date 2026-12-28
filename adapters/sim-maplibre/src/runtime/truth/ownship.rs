@@ -214,4 +214,26 @@ impl TruthSceneMap {
         library.clear_ownship_cockpit_poses();
         Ok(())
     }
+
+    /// Lights the lamps on ownship's panel ([`PartRole::PanelLamp`](crate::PartRole)) at
+    /// `prim_paths`, each by its share in `light` of what its material gives off, in linear
+    /// red, green and blue. All others are dark.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MapAdapterError`] while a frame uses the airframes.
+    pub fn light_ownship_lamps(
+        &mut self,
+        prim_paths: &[String],
+        light: &[[f32; 3]],
+    ) -> Result<(), MapAdapterError> {
+        let mut library =
+            self.aircraft_library
+                .try_borrow_mut()
+                .map_err(|_| MapAdapterError::OpenUsd {
+                    detail: "ownship airframe library is in use by a frame".to_owned(),
+                })?;
+        library.light_ownship_lamps(prim_paths, light);
+        Ok(())
+    }
 }

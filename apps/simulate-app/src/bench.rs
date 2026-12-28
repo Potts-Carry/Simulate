@@ -41,6 +41,16 @@ pub struct Bench {
     look: LookOffset,
 }
 
+/// What the avionics on the bench bring that the drawn cockpit has no place for, each by its
+/// unit and its name on it with a dot between.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unplaced {
+    /// The keys and knobs that no hand reaches there. The set still reads them, at rest.
+    pub controls: Vec<String>,
+    /// The lamps that are seen nowhere.
+    pub lamps: Vec<String>,
+}
+
 /// Why the simulator could not go on.
 #[derive(Debug, thiserror::Error)]
 pub enum BenchError {
@@ -244,6 +254,19 @@ impl Bench {
     /// The avionics installed in the aircraft, to work them.
     pub fn avionics_mut(&mut self) -> Option<&mut dyn InstalledAvionics> {
         self.flight.avionics_mut()
+    }
+
+    /// The controls and the lamps of the avionics installed that the cockpit of the aircraft
+    /// has no place for, the same that the log warns of when the set is switched on. An
+    /// aircraft without a drawn cockpit has a place for none. A cockpit that has them all
+    /// gives two empty lists, which a maker of avionics can test for. After
+    /// [`wear`](Self::wear) it tells of the new set from the next step of the flight on.
+    #[must_use]
+    pub fn unplaced(&self) -> Unplaced {
+        Unplaced {
+            controls: self.flight.unplaced_controls(),
+            lamps: self.flight.unplaced_lamps(),
+        }
     }
 
     /// The panel of the avionics installed in the aircraft, drawn or not.

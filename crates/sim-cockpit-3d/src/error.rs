@@ -14,6 +14,17 @@ pub enum Cockpit3dError {
     /// Two entries in the manifest, controls or carriers, share the same identifier.
     #[error("duplicate cockpit control or carrier `{0}`")]
     DuplicateControl(String),
+    /// Two lamps in the manifest have the same name.
+    #[error("duplicate cockpit lamp `{0}`")]
+    DuplicateLamp(String),
+    /// A lamp in the manifest has a part that is another's already.
+    #[error("cockpit lamp `{lamp}` has the part `{prim}` of a lamp before it")]
+    SharedLampPart {
+        /// The later of the two lamps.
+        lamp: String,
+        /// The USD prim path of the part.
+        prim: String,
+    },
     /// A manifest control identifier does not exist in the cockpit inventory.
     #[error("cockpit control `{0}` is not present in the inventory")]
     UnknownControl(String),

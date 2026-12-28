@@ -109,6 +109,8 @@ impl MapLibreRig {
         let exposure = input.sensor_exposures.last();
         self.sync_ownship_visual(input)?;
         self.show_cockpit_screens(input)?;
+        let lamps = &input.cockpit_lamps;
+        self.truth.light_ownship_lamps(lamps.prims, &lamps.light)?;
         let poses_changed = self.sync_cockpit_3d_poses()?;
         let (cam_body, cam_spec) = input
             .supervisor

@@ -10,8 +10,8 @@ use std::rc::Rc;
 use glam::DVec3;
 use mbd_airdata::cas_from_impact_pressure_m_s;
 use sim_avionics_bay::{
-    AvionicsMaker, AxisDemand, Fault, Ground, InstalledAvionics, PanelControl, PanelKey, PowerOn,
-    Readings, RoutePoint, ServoDemand, Signal, Tail,
+    AvionicsMaker, AxisDemand, Fault, Ground, InstalledAvionics, LampLight, PanelControl, PanelKey,
+    PanelLamp, PowerOn, Readings, RoutePoint, ServoDemand, Signal, Tail,
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim_geo::Geodetic;
@@ -83,6 +83,8 @@ pub(crate) struct State {
     /// The place of its first control among all it is told: what the aircraft tells of itself
     /// comes before them.
     first_control: usize,
+    /// How its lamps are lit.
+    pub(crate) lamps: Vec<LampLight>,
     held_m: f64,
     pitch_deg: f64,
 }
@@ -110,6 +112,7 @@ pub(crate) struct TwoAxisMaker {
     livery: &'static str,
     has_routes: bool,
     controls: Vec<PanelControl>,
+    lamps: Vec<PanelLamp>,
     pub(crate) shelf: Rc<Shelf>,
 }
 
@@ -119,6 +122,7 @@ impl TwoAxisMaker {
             livery,
             has_routes: true,
             controls: Vec::new(),
+            lamps: Vec::new(),
             shelf: Rc::default(),
         }
     }
@@ -126,6 +130,13 @@ impl TwoAxisMaker {
     /// The same maker of sets that bring these `controls`.
     pub(crate) fn with_controls(mut self, controls: Vec<PanelControl>) -> Self {
         self.controls = controls;
+        self
+    }
+
+    /// The same maker of sets that bring these `lamps`, which are dark until a test lights
+    /// them.
+    pub(crate) fn with_lamps(mut self, lamps: Vec<PanelLamp>) -> Self {
+        self.lamps = lamps;
         self
     }
 
@@ -156,6 +167,10 @@ impl AvionicsMaker for TwoAxisMaker {
         self.controls.clone()
     }
 
+    fn lamps(&self, _tail: &Tail<'_>) -> Vec<PanelLamp> {
+        self.lamps.clone()
+    }
+
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
         let on = format!("{} on", tail.registration);
         self.shelf.log.borrow_mut().push(on);
@@ -181,6 +196,7 @@ impl AvionicsMaker for TwoAxisMaker {
                 told_of: power.signals.to_vec(),
                 controls: Vec::new(),
                 first_control: power.signals.len() - self.controls.len(),
+                lamps: vec![LampLight::default(); self.lamps.len()],
                 held_m: 0.0,
                 pitch_deg: 0.0,
             },
@@ -418,6 +434,10 @@ impl InstalledAvionics for TwoAxis {
 
     fn hold_talk_key(&mut self, held: bool) {
         self.state.talking = held;
+    }
+
+    fn lamps(&self) -> &[LampLight] {
+        &self.state.lamps
     }
 
     fn faults(&self) -> Vec<Fault> {

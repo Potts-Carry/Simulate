@@ -51,6 +51,13 @@
 //! pushes the button, and a hand that stays still holds it in. That last needs
 //! [`PointerSession::stay`] in every frame. Its `touch` boxes stay where they are as it turns,
 //! so for a wheel that stands half out of the panel they cover the half that does.
+//!
+//! # Lamps
+//!
+//! The lamps that avionics light stand in `lamps`, each by its name and the `prims` that glow
+//! with it. They are named apart from the controls: a lamp may be called as the key beside it,
+//! and stands on a key only by the key's own `prims`, which then move it. The scene says where
+//! they are ([`CockpitScene::lamp_prims`]) and not how they are lit.
 
 mod error;
 mod geometry;
