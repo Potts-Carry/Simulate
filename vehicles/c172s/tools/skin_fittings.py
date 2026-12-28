@@ -166,6 +166,9 @@ def fresh_air_scoop(base, group, side):
     lip = rim(1.14, 0)
     pierce(base, (scoop_z, sx), np.array([.020, .026]), 1, 1, lip,
            window=lambda tri: tri[:, :, 1].min(1) > .31)
+    # The new triangles are coarse for the tight bend of the nose. Keep the
+    # shading of the sheet they replace, or the patch shows as a step.
+    base.normals[-1][:] = [wing.seat(q[[2, 0]], 1)[1] for q in base.points[-1]]
     throat = rim(.96, -.001)
     grid(group("Enamel", "ScoopLip"), [lip, rim(1.04, .001), throat], wrap=True)
     mouth = group("InletDark", "ScoopMouth")
