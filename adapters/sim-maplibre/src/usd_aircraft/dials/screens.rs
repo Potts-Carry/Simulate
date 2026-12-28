@@ -25,9 +25,9 @@ use crate::MapAdapterError;
 use crate::usd_aircraft::{PartSurface, UsdMeshPart};
 
 /// Pixels of a face around the part of the picture it shows.
-const BORDER_PX: u32 = 16;
+pub(crate) const BORDER_PX: u32 = 16;
 /// Side of the part of a picture that one face shows, pixels.
-const TILE_PX: u32 = LIVE_FACE_PX - 2 * BORDER_PX;
+pub(crate) const TILE_PX: u32 = LIVE_FACE_PX - 2 * BORDER_PX;
 /// Bytes in a row of a face.
 const ROW_BYTES: usize = LIVE_FACE_PX as usize * 4;
 /// Faces that one atlas holds within an 8K texture.
@@ -76,6 +76,12 @@ pub(crate) fn tile_on(name: &str, prim_path: &str) -> Option<[u32; 2]> {
     let tile = face.strip_prefix(name)?.strip_prefix('_')?;
     let (column, row) = tile.split_once('_')?;
     Some([column.parse().ok()?, row.parse().ok()?])
+}
+
+/// Column and row of every face of a picture of `size` pixels, row by row.
+pub(crate) fn tiles_of(size: [u32; 2]) -> impl Iterator<Item = [u32; 2]> {
+    let [columns, rows] = size.map(|side| side.div_ceil(TILE_PX));
+    (0..rows).flat_map(move |row| (0..columns).map(move |column| [column, row]))
 }
 
 /// The pixels, first and last, that face `tile` shows along a side of `length`.
@@ -150,10 +156,8 @@ impl Cut {
         if *self.named.entry(name.into_owned()).or_insert(size) != size {
             return Err("has the name of a screen of another size");
         }
-        for row in 0..rows {
-            let tiles = (0..columns).map(|column| tile_of(screen, corners, size, [column, row]));
-            self.faces.extend(tiles);
-        }
+        self.faces
+            .extend(tiles_of(size).map(|tile| tile_of(screen, corners, size, tile)));
         Ok(())
     }
 

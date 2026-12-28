@@ -280,6 +280,9 @@ pub(crate) trait TextureUpload {
         size: [u32; 2],
         rgba: &[u8],
     );
+
+    /// The queue that commands go to, after what was written before them.
+    fn queue(&self) -> &wgpu::Queue;
 }
 
 /// The copy target, layout and extent of a [`TextureUpload::write_rows`].
@@ -337,6 +340,10 @@ impl TextureUpload for UploadQueue {
         let (target, layout, size) = rows_copy(texture, mip, at, size);
         self.write_texture(target, rgba, layout, size);
     }
+
+    fn queue(&self) -> &wgpu::Queue {
+        self.inner()
+    }
 }
 
 impl TextureUpload for wgpu::Queue {
@@ -359,5 +366,9 @@ impl TextureUpload for wgpu::Queue {
     ) {
         let (target, layout, size) = rows_copy(texture, mip, at, size);
         self.write_texture(target, rgba, layout, size);
+    }
+
+    fn queue(&self) -> &wgpu::Queue {
+        self
     }
 }

@@ -36,7 +36,7 @@ pub use cabin_light::WindowLight;
 pub use controls::{ControlChannel, ControlJoint};
 #[cfg(test)]
 pub(crate) use dials::baked_levels;
-pub(crate) use dials::{BANDS, LiveFace, faces_of, live_place};
+pub(crate) use dials::{BANDS, BORDER_PX, Card, LiveFace, TILE_PX, faces_of, live_place, tiles_of};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{Relief, SootStreak, SurfaceDetail};

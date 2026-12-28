@@ -7,7 +7,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
-use crate::usd_aircraft::LiveFace;
+use crate::usd_aircraft::{Card, LiveFace};
 use crate::{BuiltinAirframe, MapAdapterError, UsdAircraftAsset};
 
 mod structural;
@@ -152,6 +152,12 @@ impl AircraftLibrary {
         face.redraw(first_row, rgba)?;
         self.live_faces.insert(name.to_owned(), face);
         Ok(())
+    }
+
+    /// Has the face `name` show `card` as it is drawn now.
+    pub(crate) fn show_live_card(&mut self, name: String, card: Card) {
+        let face = self.live_faces.entry(name);
+        face.or_insert_with(LiveFace::dark).show(card);
     }
 
     /// The pictures drawn by the host, by the name of the face they replace.

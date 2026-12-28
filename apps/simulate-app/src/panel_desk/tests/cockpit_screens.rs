@@ -13,6 +13,8 @@ use crate::camera_view::LookOffset;
 use crate::cockpit_rig::SightedFinger;
 use crate::sky_rig::SkyFrame;
 
+mod card;
+
 const WINDOW: [u32; 2] = [960, 540];
 
 /// Fits the made-up autopilot into one aircraft.
@@ -46,6 +48,8 @@ pub(super) struct Deck {
     touches: Vec<(String, FingerPhase, [f64; 2])>,
     /// Whether it leaves the fingers alone.
     no_touch_screens: bool,
+    /// The graphics device it keeps its pictures on; in memory without one.
+    card: Option<wgpu::Device>,
 }
 
 /// Fills every screen of the flight deck with one colour, and shows nothing in the window.
@@ -53,6 +57,8 @@ pub(super) struct Deck {
 struct Colours {
     deck: Rc<RefCell<Deck>>,
     pictures: Vec<(ScreenPlace, Vec<u8>)>,
+    /// The same pictures on a graphics device, or none.
+    textures: Vec<wgpu::Texture>,
     blue: bool,
     steps: u64,
     dark: bool,
@@ -77,6 +83,18 @@ impl AvionicsPanel for Colours {
                 (place, colour.repeat((wide * high) as usize))
             };
             self.pictures = places.iter().cloned().map(fill).collect();
+            self.textures.clear();
+        }
+        match &deck.card {
+            Some(device) if self.textures.is_empty() => {
+                let pictures = self.pictures.iter();
+                let to_card = |(place, rgba): &(ScreenPlace, Vec<u8>)| {
+                    texture_of(device, frame.queue, place.size_px, rgba)
+                };
+                self.textures = pictures.map(to_card).collect();
+            }
+            Some(_) => {}
+            None => self.textures.clear(),
         }
         deck.places = places;
         self.dark = deck.dark;
@@ -89,14 +107,20 @@ impl AvionicsPanel for Colours {
     }
 
     fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {
-        let pictures = self.pictures.iter().filter(|_| !self.empty);
+        let pictures = self.pictures.iter().enumerate();
+        let pictures = pictures.filter(|_| !self.empty);
         pictures
-            .map(|(place, rgba)| CockpitScreen {
+            .map(|(nth, (place, rgba))| CockpitScreen {
                 name: &place.name,
                 primary: place.name.starts_with("pfd_") && !place.name.contains("controller"),
                 steps: self.steps,
                 picture: if self.dark {
                     ScreenPicture::Dark
+                } else if let Some(texture) = self.textures.get(nth) {
+                    ScreenPicture::Texture {
+                        texture,
+                        drawing: 1 + u64::from(self.blue),
+                    }
                 } else {
                     ScreenPicture::Srgb {
                         size_px: place.size_px,
@@ -122,6 +146,39 @@ impl AvionicsPanel for Colours {
     fn turn(&mut self, _: &mut dyn InstalledAvionics, _: [f64; 2], _: f64) -> bool {
         false
     }
+}
+
+/// A texture of `device` with the sRGB picture `rgba`, which `queue` writes if it is one of
+/// that device.
+fn texture_of(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    [width, height]: [u32; 2],
+    rgba: &[u8],
+) -> wgpu::Texture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("a maker's picture"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let layout = wgpu::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(width * 4),
+        rows_per_image: None,
+    };
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    queue.write_texture(texture.as_image_copy(), rgba, layout, texture.size());
+    drop(scope);
+    texture
 }
 
 /// The Longitude with such avionics, or nothing on a computer that cannot draw.
