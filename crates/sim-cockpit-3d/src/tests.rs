@@ -12,6 +12,7 @@ use crate::{
 mod ahead;
 mod carriers;
 mod endless;
+mod flight;
 mod glass;
 mod guards;
 mod hands;
@@ -195,9 +196,9 @@ fn loads_eight_control_cockpit_and_reuses_pose_buffer() {
 
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let ptr_before = poses.prim_transforms().as_ptr();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     assert_eq!(poses.prim_transforms().as_ptr(), ptr_before);
 }
 
@@ -207,7 +208,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
     let scene = CockpitScene::from_json(sample_manifest(), &cockpit).unwrap();
     let mut pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let sw_id = cockpit.find("sw.guarded").unwrap();
 
     let hit = scene.pick(ray_to(0.0, 1.0, 0.0), &pos, &poses).unwrap();
@@ -238,7 +239,7 @@ fn closed_cover_blocks_switch_and_open_cover_exposes_it() {
     apply_all(&cockpit, &mut pos, &release);
     assert!(pos.standing(sw_id).unwrap().guard_open);
 
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let hit_open = scene.pick(ray_to(0.0, 1.0, 0.0), &pos, &poses).unwrap();
     assert_eq!(hit_open.control, sw_id);
     assert_eq!(hit_open.target, HitTarget::Control);
@@ -276,14 +277,14 @@ fn moved_carrier_moves_child_and_nested_box_wins() {
     let lev_id = cockpit.find("lev.main").unwrap();
     let sub_id = cockpit.find("btn.carried").unwrap();
 
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let nested = scene.pick(ray_to(1.4, 1.0, 0.0), &pos, &poses).unwrap();
     assert_eq!(nested.control, sub_id);
 
     cockpit
         .work(&mut pos, lev_id, ControlWork::To(1.0))
         .unwrap();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let sub_idx = scene.prim_index("/Root/Lev/Sub").unwrap();
     let moved_y = poses.prim_transform(sub_idx).unwrap().w_axis.y;
     assert!((moved_y - 0.2).abs() < 1e-9);
@@ -318,7 +319,7 @@ fn breaker_momentary_rotary_range_and_pull_handle_gestures() {
     let mut pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
     let mut session = PointerSession::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
 
     // Pushed breaker toggles IN -> OUT -> IN.
     let cb = cockpit.find("cb.one").unwrap();
@@ -395,7 +396,7 @@ fn range_knob_and_pull_handle_gestures_and_cancel() {
     let mut pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
     let mut session = PointerSession::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let mut send = |ev, pos: &mut Positions| {
         let a = session.handle(ev, SimInstant::START, &cockpit, &scene, pos, &poses);
         apply_all(&cockpit, pos, &a);

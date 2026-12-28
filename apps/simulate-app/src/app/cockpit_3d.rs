@@ -19,6 +19,7 @@ use super::FlightApp;
 use super::avionics_keys::AvionicsKeys;
 use super::pointer::PointerDrag;
 use super::surface_scale::capped_surface_size;
+use crate::cockpit_rig::CockpitRig;
 
 const MOUSE_LEFT_HAND: u64 = 0;
 const MOUSE_RIGHT_HAND: u64 = 1;
@@ -51,6 +52,11 @@ impl Cockpit3dState {
         self.touch_last.clear();
         self.wheel_accum = 0.0;
     }
+}
+
+/// Whether the crew has the yoke taken out of its view.
+fn hides_the_yoke(rig: Option<&CockpitRig>) -> bool {
+    rig.is_some_and(CockpitRig::hides_cockpit_controls)
 }
 
 impl FlightApp {
@@ -130,10 +136,10 @@ impl FlightApp {
                 &positions,
                 &self.cockpit_3d.poses,
             );
-            scene.evaluate(
-                self.cockpit_3d.session.shown(&positions, now),
-                &mut self.cockpit_3d.poses,
-            );
+            let shown = self.cockpit_3d.session.shown(&positions, now);
+            let hidden = hides_the_yoke(self.cockpit_rig.as_ref());
+            self.flight
+                .pose_cockpit(shown, hidden, &mut self.cockpit_3d.poses);
             actions
         };
         self.submit_cockpit_3d_actions(actions);
@@ -413,7 +419,9 @@ impl FlightApp {
         let mut refresh_sign = false;
         if let Some((_, positions)) = self.flight.cockpit_3d_state() {
             let shown = self.cockpit_3d.session.shown(&positions, now);
-            scene.evaluate(shown, &mut self.cockpit_3d.poses);
+            let hidden = hides_the_yoke(self.cockpit_rig.as_ref());
+            self.flight
+                .pose_cockpit(shown, hidden, &mut self.cockpit_3d.poses);
             if self.cockpit_3d.pushed_transforms.as_slice()
                 != self.cockpit_3d.poses.prim_transforms()
             {

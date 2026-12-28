@@ -63,8 +63,7 @@ fn wait(flight: &mut Flight, seconds: f64) {
 fn poses(flight: &Flight) -> PoseBuffer {
     let (_, positions) = flight.cockpit_3d_state().unwrap();
     let mut poses = PoseBuffer::default();
-    let scene = flight.cockpit_3d_scene().unwrap();
-    scene.evaluate(&positions, &mut poses);
+    flight.pose_cockpit(&positions, false, &mut poses);
     poses
 }
 

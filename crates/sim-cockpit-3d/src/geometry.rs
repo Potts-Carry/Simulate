@@ -9,8 +9,10 @@ use crate::schema::{ControlSpec, ControlsFile, GuardSpec, MotionSpec};
 
 mod carriers;
 mod fitted;
+mod flight;
 mod travel;
 
+pub(crate) use flight::FlightCarrier;
 pub(crate) use travel::{MotionAxis, Obb, TravelMap};
 use travel::{compile_travel, parse_motion_axis, validate_obb};
 
@@ -46,7 +48,12 @@ pub(crate) struct CompiledControl {
     pub(crate) motion_slots: Vec<usize>,
     pub(crate) touches: Vec<CompiledTouch>,
     pub(crate) guard: Option<CompiledGuard>,
+    /// The motions of other controls that take it along.
     pub(crate) carriers: Vec<usize>,
+    /// The parts moved by the flight controls that it is mounted on.
+    pub(crate) flight_carriers: Vec<usize>,
+    /// It moves with the flight controls, on such a part or on a control that is on one.
+    pub(crate) on_flight_controls: bool,
     /// The button a click on it pushes.
     pub(crate) push: Option<ControlId>,
 }
@@ -60,6 +67,7 @@ pub(crate) struct CompiledControl {
 pub struct CockpitScene {
     pub(crate) controls: Vec<CompiledControl>,
     pub(crate) motions: Vec<CompiledMotion>,
+    pub(crate) flight_carriers: Vec<FlightCarrier>,
     pub(crate) topo_order: Vec<usize>,
     pub(crate) prim_paths: Vec<String>,
     prim_lookup: BTreeMap<String, usize>,
@@ -83,8 +91,8 @@ impl CockpitScene {
     ///
     /// Returns [`Cockpit3dError`] if the JSON is malformed, the schema version is unsupported,
     /// any control or guard disagrees with `cockpit`, geometry is degenerate, travel entries
-    /// are missing, a `push` is no button that springs back, or `carried_by` references an
-    /// unknown control or forms a cycle.
+    /// are missing, a `push` is no button that springs back, a carrier follows no flight
+    /// control, or `carried_by` references neither a control nor a carrier or forms a cycle.
     pub fn from_json(json: &str, cockpit: &Cockpit) -> Result<Self, Cockpit3dError> {
         let mut file: ControlsFile = serde_json::from_str(json)?;
         if file.schema_version != 1 {
@@ -123,10 +131,18 @@ impl CockpitScene {
             controls.push(compiled);
         }
 
-        let topo_order = carriers::resolve(&file.controls, &id_to_idx, &mut controls, &motions)?;
+        let flight_carriers = flight::compile(&file.carriers, &file.controls)?;
+        let topo_order = carriers::resolve(
+            &file.controls,
+            &id_to_idx,
+            &flight_carriers,
+            &mut controls,
+            &motions,
+        )?;
         Ok(Self {
             controls,
             motions,
+            flight_carriers,
             topo_order,
             prim_paths,
             prim_lookup,
@@ -233,6 +249,8 @@ fn compile_control(
         touches,
         guard,
         carriers: Vec::new(),
+        flight_carriers: Vec::new(),
+        on_flight_controls: false,
         push: None,
     })
 }

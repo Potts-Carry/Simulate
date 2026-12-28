@@ -54,7 +54,7 @@ impl Rig {
         let scene = CockpitScene::from_json(&about(origin, &travel), &cockpit).unwrap();
         let pos = cockpit.at_rest();
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         Self {
             cockpit,
             scene,
@@ -75,7 +75,8 @@ impl Rig {
             &self.poses,
         );
         apply_all(&self.cockpit, &mut self.pos, &actions);
-        self.scene.evaluate(&self.pos, &mut self.poses);
+        self.scene
+            .evaluate(&self.pos, &Default::default(), &mut self.poses);
         actions
             .iter()
             .map(|action| match *action {

@@ -4,7 +4,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use sim_aircraft_systems::{Cockpit, Positions};
-use sim_cockpit_3d::{AirframeCamera, CONTROLS_ASSET_PATH, CockpitScene, Ray, ray_from_screen};
+use sim_cockpit_3d::{
+    AirframeCamera, CONTROLS_ASSET_PATH, CockpitScene, PoseBuffer, Ray, ray_from_screen,
+};
 use sim_scenario::OperatorViewportMode;
 use tracing::{info, warn};
 
@@ -117,6 +119,21 @@ impl Flight {
         };
         let own = own.map(|(_, positions)| positions).unwrap_or_default();
         Some((desk.cockpit(), Cow::Owned(desk.positions_after(&own))))
+    }
+
+    /// Puts the parts of the drawn cockpit, and the places where a hand finds its controls,
+    /// into `poses`: the controls as they stand in `shown`, and those on the yoke where the
+    /// yoke is drawn. While the crew `hides_the_yoke`, no hand finds what is on it.
+    pub(crate) fn pose_cockpit(
+        &self,
+        shown: &Positions,
+        hides_the_yoke: bool,
+        poses: &mut PoseBuffer,
+    ) {
+        if let Some(scene) = &self.cockpit_3d.scene {
+            scene.evaluate(shown, &self.display_articulation().cockpit, poses);
+            poses.hide_flight_controls(hides_the_yoke);
+        }
     }
 
     /// The line of sight through the pixel `at_px` of a window of `window_px`, in the rest

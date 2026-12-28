@@ -51,7 +51,7 @@ fn under_the_pixels(bench: &Bench, right_deg: f64) -> BTreeSet<String> {
     let scene = bench.flight.cockpit_3d_scene().unwrap();
     let (cockpit, positions) = bench.flight.cockpit_3d_state().unwrap();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&positions, &mut poses);
+    bench.flight.pose_cockpit(&positions, false, &mut poses);
     let [wide, high] = WINDOW;
     let pixels = (0..high).flat_map(|y| (0..wide).map(move |x| [x, y]));
     let found = pixels.filter_map(|at| {

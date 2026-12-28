@@ -9,7 +9,28 @@ use serde::Deserialize;
 pub(crate) struct ControlsFile {
     pub(crate) schema_version: u32,
     #[serde(default)]
+    pub(crate) carriers: Vec<CarrierSpec>,
+    #[serde(default)]
     pub(crate) controls: Vec<ControlSpec>,
+}
+
+/// A part that moves with the flight controls and has controls on it, but is none itself.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CarrierSpec {
+    /// The name that `carried_by` gives it.
+    pub(crate) id: String,
+    /// Its joints, the outermost first.
+    pub(crate) joints: Vec<JointSpec>,
+}
+
+/// One joint of a carrier. Its travel is that at `least` and `most` of the flight control,
+/// which are full forward and full aft, or full left and full right.
+#[derive(Debug, Deserialize)]
+pub(crate) struct JointSpec {
+    /// The flight control it follows, `pitch` or `roll`.
+    pub(crate) channel: String,
+    #[serde(flatten)]
+    pub(crate) motion: MotionSpec,
 }
 
 /// One control entry from the manifest.
@@ -35,6 +56,7 @@ pub(crate) struct ControlSpec {
     pub(crate) motion: Vec<MotionSpec>,
     #[serde(default)]
     pub(crate) guard: Option<GuardSpec>,
+    /// The controls and carriers it is mounted on.
     #[serde(default)]
     pub(crate) carried_by: Vec<String>,
 }
