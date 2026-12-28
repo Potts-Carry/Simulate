@@ -121,6 +121,45 @@ fn a_finger_on_a_unit_is_told_in_pixels_of_its_picture() {
     assert!(deck.borrow().touches.is_empty());
 }
 
+#[test]
+fn a_picture_is_seen_where_a_finger_on_it_is_told() {
+    let package = package_with("unit_picture", UNIT);
+    let Some((mut bench, deck)) = seated(&package) else {
+        return;
+    };
+    let quarters = [
+        [255, 0, 0, 255],
+        [0, 255, 0, 255],
+        [0, 0, 255, 255],
+        [255, 255, 0, 255],
+    ];
+    deck.borrow_mut().quarters = Some(quarters);
+    // One in each of the four faces, which meet at another place than the quarters do.
+    let spots = [
+        [320.0, 192.0],
+        [1100.0, 192.0],
+        [320.0, 752.0],
+        [1100.0, 752.0],
+    ];
+    let device = bench.screen.as_ref().unwrap().gpu.device.clone();
+    for card in [None, Some(device)] {
+        let mut draw_as = deck.borrow_mut();
+        draw_as.card = card;
+        draw_as.blue = !draw_as.blue;
+        drop(draw_as);
+        look_down(&mut bench, DOWN);
+        let truth = bench.screen.as_ref().unwrap().rig.maps().unwrap().truth();
+        let seen = truth.read_slot_rgba(truth.otw_slot()).unwrap();
+        for (spot, colour) in spots.into_iter().zip(quarters) {
+            let [x, y] = in_window(&bench, on_glass(spot)).map(|at| at as usize);
+            let at = (y * WINDOW[0] as usize + x) * 4;
+            let strong = [0, 1, 2].map(|part| seen[at + part] > 110);
+            let wanted = [0, 1, 2].map(|part| colour[part] > 0);
+            assert_eq!(strong, wanted, "{spot:?}: {:?}", &seen[at..at + 4]);
+        }
+    }
+}
+
 /// Under the screen a double knob, whose small ring can be pushed, a key, and a wheel that
 /// stands upright. The set has no `menu`, and the model has no `brightness`.
 fn controls() -> Value {

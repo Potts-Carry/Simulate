@@ -43,7 +43,9 @@ impl AvionicsMaker for Fitter {
 pub(super) struct Deck {
     pub(super) places: Vec<ScreenPlace>,
     /// Whether it draws in blue.
-    blue: bool,
+    pub(super) blue: bool,
+    /// What it draws in instead: at the top left and right, and at the bottom.
+    pub(super) quarters: Option<[[u8; 4]; 4]>,
     pub(super) dark: bool,
     /// The steps to tell in place of the avionics' own.
     pub(super) stopped_at: Option<u64>,
@@ -54,7 +56,7 @@ pub(super) struct Deck {
     /// Whether it leaves the fingers alone.
     no_touch_screens: bool,
     /// The graphics device it keeps its pictures on; in memory without one.
-    card: Option<wgpu::Device>,
+    pub(super) card: Option<wgpu::Device>,
     /// Whether it lies over the window while the crew has none of its screens in view.
     lies_over: bool,
 }
@@ -87,9 +89,13 @@ impl AvionicsPanel for Colours {
             } else {
                 [0, 255, 0, 255]
             };
+            let quarters = deck.quarters.unwrap_or([colour; 4]);
             let fill = |place: ScreenPlace| {
                 let [wide, high] = place.size_px;
-                (place, colour.repeat((wide * high) as usize))
+                let row = |y| (0..wide).map(move |x| [2 * x / wide, 2 * y / high]);
+                let pixels = (0..high).flat_map(row);
+                let rgba = pixels.flat_map(|[x, y]| quarters[(2 * y + x) as usize]);
+                (place, rgba.collect())
             };
             self.pictures = places.iter().cloned().map(fill).collect();
             self.textures.clear();
