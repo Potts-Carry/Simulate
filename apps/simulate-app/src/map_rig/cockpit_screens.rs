@@ -1,6 +1,6 @@
 //! The pictures of installed avionics on the screens in the drawn flight deck.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use glam::DVec3;
 use sim_cockpit_3d::Glass;
@@ -175,6 +175,8 @@ pub(super) struct CockpitScreens {
     asked: bool,
     /// Whether the crew can fly by a screen of the present aircraft.
     readable: bool,
+    /// The screens of the present aircraft that the crew has before it, whatever they show.
+    in_view: BTreeSet<String>,
 }
 
 impl CockpitScreens {
@@ -227,10 +229,16 @@ impl CockpitScreens {
 
     /// Notes that no camera sees the screens in this frame.
     fn lose_sight(&mut self) {
-        self.readable = false;
+        self.put_out_of_view();
         for screen in self.screens.values_mut() {
             screen.lost = true;
         }
+    }
+
+    /// Notes that the crew has no screen before it.
+    fn put_out_of_view(&mut self) {
+        self.readable = false;
+        self.in_view.clear();
     }
 
     /// Whether the screen `name` shows a picture.
@@ -283,6 +291,7 @@ impl MapLibreRig {
             .map(|(name, size_px)| ScreenPlace {
                 name: name.to_owned(),
                 size_px,
+                in_view: self.cockpit_screens.in_view.contains(name),
             })
             .collect()
     }
@@ -305,9 +314,9 @@ impl MapLibreRig {
         self.cockpit_screens.readable
     }
 
-    /// Notes that the flight deck was not drawn, so nobody can read its screens.
-    pub(crate) const fn lose_cockpit_screens(&mut self) {
-        self.cockpit_screens.readable = false;
+    /// Notes that the flight deck was not drawn, so nobody has its screens in view.
+    pub(crate) fn lose_cockpit_screens(&mut self) {
+        self.cockpit_screens.put_out_of_view();
     }
 
     /// Whether the avionics have to draw for the screens in the coming frame: whether one of
@@ -363,7 +372,7 @@ impl MapLibreRig {
                 self.draw_on_screen(place, change.drawn)?;
             }
         }
-        self.cockpit_screens.readable = self.primary_screen_in_window(input);
+        self.note_screens_in_view(input, &places);
         Ok(())
     }
 
@@ -398,16 +407,24 @@ impl MapLibreRig {
         Ok(())
     }
 
-    /// Whether the window shows the whole of a lit screen to fly by. It asks for what is drawn
-    /// of the aircraft: where the flight deck is left out, its screens are lit in vain.
-    fn primary_screen_in_window(&self, input: &MapFrameInput<'_>) -> bool {
-        let at_the_seat = draws_flight_deck(self.window_role(input));
-        let mut primary = input.cockpit_screens.screens.iter().filter(|screen| {
-            at_the_seat && screen.primary && self.cockpit_screens.lit(screen.name)
-        });
-        let Some(asset) = self.truth.active_ownship_asset() else {
-            return false;
+    /// Notes which of the screens at `places` the window shows whole, and whether the crew can
+    /// fly by one of them. It asks for what is drawn of the aircraft: where the flight deck is
+    /// left out, its screens are lit in vain.
+    fn note_screens_in_view(&mut self, input: &MapFrameInput<'_>, places: &[ScreenPlace]) {
+        let asset = self.truth.active_ownship_asset();
+        let asset = asset.filter(|_| draws_flight_deck(self.window_role(input)));
+        let whole = |place: &&ScreenPlace| {
+            let corners = asset.iter();
+            let corners = corners.flat_map(|asset| asset.live_screen_corners(&place.name));
+            in_window(input, corners)
         };
-        primary.any(|screen| in_window(input, asset.live_screen_corners(screen.name)))
+        let in_view = places.iter().filter(whole);
+        let in_view: BTreeSet<String> = in_view.map(|place| place.name.clone()).collect();
+        let screens = &mut self.cockpit_screens;
+        let mut handed = input.cockpit_screens.screens.iter();
+        screens.readable = handed.any(|screen| {
+            screen.primary && screens.lit(screen.name) && in_view.contains(screen.name)
+        });
+        screens.in_view = in_view;
     }
 }

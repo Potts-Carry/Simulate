@@ -8,6 +8,14 @@ pub struct ScreenPlace {
     pub name: String,
     /// The width and height a picture for it has to have, pixels.
     pub size_px: [u32; 2],
+    /// Whether the crew had it in view in the frame before: from their seat, with the whole
+    /// of it within the window, whatever it showed, and dark too. It is `false` for a view
+    /// from outside, and before anything was drawn.
+    ///
+    /// A panel over the window that is the same instrument as this screen leaves its
+    /// [`quads`](crate::AvionicsPanel::quads) out as long as this holds. A finger that is
+    /// down on them then is not followed any further.
+    pub in_view: bool,
 }
 
 /// What a panel has for one screen of the flight deck.

@@ -14,6 +14,7 @@ use crate::cockpit_rig::SightedFinger;
 use crate::sky_rig::SkyFrame;
 
 mod card;
+mod overlay;
 
 const WINDOW: [u32; 2] = [960, 540];
 
@@ -50,15 +51,19 @@ pub(super) struct Deck {
     no_touch_screens: bool,
     /// The graphics device it keeps its pictures on; in memory without one.
     card: Option<wgpu::Device>,
+    /// Whether it lies over the window while the crew has none of its screens in view.
+    lies_over: bool,
 }
 
-/// Fills every screen of the flight deck with one colour, and shows nothing in the window.
+/// Fills every screen of the flight deck with one colour.
 #[derive(Default)]
 struct Colours {
     deck: Rc<RefCell<Deck>>,
     pictures: Vec<(ScreenPlace, Vec<u8>)>,
     /// The same pictures on a graphics device, or none.
     textures: Vec<wgpu::Texture>,
+    /// What lies over the window.
+    over: Option<wgpu::TextureView>,
     blue: bool,
     steps: u64,
     dark: bool,
@@ -96,14 +101,20 @@ impl AvionicsPanel for Colours {
             Some(_) => {}
             None => self.textures.clear(),
         }
-        deck.places = places;
         self.dark = deck.dark;
         self.empty = deck.empty;
+        let seen = places.iter().any(|place| place.in_view);
+        self.over = (deck.lies_over && !seen).then(|| {
+            let texture = texture_of(frame.device, frame.queue, [1, 1], &[0, 255, 0, 255]);
+            texture.create_view(&wgpu::TextureViewDescriptor::default())
+        });
+        deck.places = places;
         self.steps = deck.stopped_at.unwrap_or(TwoAxis::of(avionics).state.steps);
     }
 
     fn quads(&self) -> Vec<OverlayQuad<'_>> {
-        Vec::new()
+        let over = self.over.iter();
+        over.map(OverlayQuad::full_map).collect()
     }
 
     fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {

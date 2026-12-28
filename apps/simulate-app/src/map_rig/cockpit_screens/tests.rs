@@ -8,6 +8,7 @@ fn place(name: &str) -> ScreenPlace {
     ScreenPlace {
         name: name.to_owned(),
         size_px: [2, 1],
+        in_view: false,
     }
 }
 
