@@ -5,8 +5,8 @@ use std::ffi::CString;
 use flightdeck_ffi::{
     FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_planning_downloads_json,
     flightdeck_planning_evaluate_json, flightdeck_planning_ingest_json,
-    flightdeck_radar_frames_json, flightdeck_radar_tile_request_json, flightdeck_session_free,
-    flightdeck_session_new_on,
+    flightdeck_planning_snapshot, flightdeck_planning_snapshot_free, flightdeck_radar_frames_json,
+    flightdeck_radar_tile_request_json, flightdeck_session_free, flightdeck_session_new_on,
 };
 use serde_json::{Value, json};
 
@@ -62,10 +62,16 @@ fn a_flight_is_downloaded_handed_over_and_evaluated() {
         "ceilingFt": 12000, "departureUnix": now, "nowUnix": now, "rules": "vfr",
         "cruiseTasKt": 120, "cruiseBurnGph": 9, "corridorWidthNm": 8,
     }));
-    let evaluation = take(unsafe { flightdeck_planning_evaluate_json(session, plan.as_ptr()) });
+    let snapshot = unsafe { flightdeck_planning_snapshot(session) };
+    // A snapshot stands on its own: the session may change, and even end, while it is in use.
+    unsafe { flightdeck_session_free(session) };
+    let evaluation = take(unsafe { flightdeck_planning_evaluate_json(snapshot, plan.as_ptr()) });
+    unsafe { flightdeck_planning_snapshot_free(snapshot) };
     assert_eq!(evaluation["departure"]["observed"]["station"], "KEWR");
     assert_eq!(evaluation["log"]["legs"][0]["to"], "N51");
-    unsafe { flightdeck_session_free(session) };
+    let nothing = unsafe { flightdeck_planning_snapshot(std::ptr::null()) };
+    let refused = take(unsafe { flightdeck_planning_evaluate_json(nothing, plan.as_ptr()) });
+    assert_eq!(refused["error"]["code"], "InvalidArgument");
 }
 
 #[test]

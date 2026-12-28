@@ -36,8 +36,10 @@ impl NavdataStore {
         name: &'a str,
         now_utc_s: f64,
     ) -> impl Iterator<Item = &'a NavPointRecord> {
-        let index: Option<&SimWptIndex> =
-            self.index.as_ref().filter(|_| self.is_valid_at(now_utc_s));
+        let index: Option<&SimWptIndex> = self
+            .index
+            .as_deref()
+            .filter(|_| self.is_valid_at(now_utc_s));
         index
             .map_or_else(Vec::new, |index| index.search_prefix(name, MAX_NAMESAKES))
             .into_iter()

@@ -9,6 +9,7 @@ use flightdeck_notam::{
 };
 use flightdeck_store::CacheStore;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 impl FlightDeckSession {
     /// Opens `Caches/flightdeck-cache.redb` at `path`, restores persisted notices, and updates 3D SVS.
@@ -28,7 +29,7 @@ impl FlightDeckSession {
         let store = CacheStore::open(path)?;
         let restored = NotamCoordinator::load_from_cache(&store, now_utc_s)?;
         self.restore_cached_weather(&store, now_utc_s, now_ms);
-        self.notam = restored;
+        self.notam = Arc::new(restored);
         self.cache_store = Some(store);
         self.sync_airspace_notices(now_utc_s);
         Ok(())
@@ -41,7 +42,7 @@ impl FlightDeckSession {
     /// Returns [`NotamError::Store`] if in-memory initialization fails.
     pub fn open_in_memory_cache_store(&mut self, now_utc_s: i64) -> Result<(), NotamError> {
         let store = CacheStore::in_memory()?;
-        self.notam.flush_to_cache(&store)?;
+        Arc::make_mut(&mut self.notam).flush_to_cache(&store)?;
         self.cache_store = Some(store);
         self.sync_airspace_notices(now_utc_s);
         Ok(())
@@ -54,11 +55,11 @@ impl FlightDeckSession {
     /// Returns [`NotamError::Store`] on serialization failure.
     pub fn export_cache_bytes(&mut self) -> Result<Vec<u8>, NotamError> {
         if let Some(store) = &self.cache_store {
-            self.notam.flush_to_cache(store)?;
+            Arc::make_mut(&mut self.notam).flush_to_cache(store)?;
             return Ok(store.export_bytes()?);
         }
         let store = CacheStore::in_memory()?;
-        self.notam.flush_to_cache(&store)?;
+        Arc::make_mut(&mut self.notam).flush_to_cache(&store)?;
         Ok(store.export_bytes()?)
     }
 
@@ -83,7 +84,7 @@ impl FlightDeckSession {
                 if cloned.import_bytes(bytes).is_ok() {
                     self.restore_cached_weather(&cloned, now_utc_s, now_ms);
                 }
-                self.notam = loaded;
+                self.notam = Arc::new(loaded);
                 self.sync_airspace_notices(now_utc_s);
                 return Ok(());
             }
@@ -92,7 +93,7 @@ impl FlightDeckSession {
         store.import_bytes(bytes)?;
         let loaded = NotamCoordinator::load_from_cache(&store, now_utc_s)?;
         self.restore_cached_weather(&store, now_utc_s, now_ms);
-        self.notam = loaded;
+        self.notam = Arc::new(loaded);
         self.cache_store = Some(store);
         self.sync_airspace_notices(now_utc_s);
         Ok(())
@@ -100,24 +101,24 @@ impl FlightDeckSession {
 
     /// Read-only access to the session's unified [`NotamCoordinator`].
     #[must_use]
-    pub const fn notam(&self) -> &NotamCoordinator {
+    pub fn notam(&self) -> &NotamCoordinator {
         &self.notam
     }
 
     /// Mutable access to the session's unified [`NotamCoordinator`].
     pub fn notam_mut(&mut self) -> &mut NotamCoordinator {
-        &mut self.notam
+        Arc::make_mut(&mut self.notam)
     }
 
     /// Updates viewport, ownship, route, and auth context for sync planning and LRU exemptions.
     pub fn update_notice_context(&mut self, context: SyncContext) {
-        self.notam.update_context(context);
+        Arc::make_mut(&mut self.notam).update_context(context);
     }
 
     /// Computes debounced [`SyncAction`]s for thin Swift / WASM fetch shells.
     #[must_use]
     pub fn plan_notice_sync(&mut self, now_utc_s: i64) -> Vec<SyncAction> {
-        self.notam.plan_sync(now_utc_s)
+        Arc::make_mut(&mut self.notam).plan_sync(now_utc_s)
     }
 
     /// Replaces the FAA Graphic TFR index, refreshes 3D SVS notices, and flushes `CacheStore`.
@@ -130,7 +131,8 @@ impl FlightDeckSession {
         index_json: &str,
         now_utc_s: i64,
     ) -> Result<NoticeDeltaSummary, NotamError> {
-        let delta = self.notam.ingest_graphic_tfr_index(index_json, now_utc_s)?;
+        let delta =
+            Arc::make_mut(&mut self.notam).ingest_graphic_tfr_index(index_json, now_utc_s)?;
         self.sync_and_flush(now_utc_s);
         Ok(delta)
     }
@@ -141,7 +143,7 @@ impl FlightDeckSession {
         details: &BTreeMap<String, String>,
         now_utc_s: i64,
     ) -> NoticeDeltaSummary {
-        let delta = self.notam.ingest_graphic_tfr_details(details, now_utc_s);
+        let delta = Arc::make_mut(&mut self.notam).ingest_graphic_tfr_details(details, now_utc_s);
         self.sync_and_flush(now_utc_s);
         delta
     }
@@ -154,8 +156,12 @@ impl FlightDeckSession {
         reason: &str,
         now_utc_s: i64,
     ) {
-        self.notam
-            .ingest_graphic_tfr_error(status_code, retry_after_s, reason, now_utc_s);
+        Arc::make_mut(&mut self.notam).ingest_graphic_tfr_error(
+            status_code,
+            retry_after_s,
+            reason,
+            now_utc_s,
+        );
         self.flush_cache_only();
     }
 
@@ -172,9 +178,13 @@ impl FlightDeckSession {
         etag: Option<String>,
         now_utc_s: i64,
     ) -> Result<NoticeDeltaSummary, NotamError> {
-        let delta =
-            self.notam
-                .ingest_nms_json(source_id, scope_key, envelope_json, etag, now_utc_s)?;
+        let delta = Arc::make_mut(&mut self.notam).ingest_nms_json(
+            source_id,
+            scope_key,
+            envelope_json,
+            etag,
+            now_utc_s,
+        )?;
         self.sync_and_flush(now_utc_s);
         Ok(delta)
     }
@@ -188,8 +198,7 @@ impl FlightDeckSession {
         cursor_utc: Option<String>,
         now_utc_s: i64,
     ) -> NoticeDeltaSummary {
-        let delta = self
-            .notam
+        let delta = Arc::make_mut(&mut self.notam)
             .ingest_nms_not_modified(source_id, scope_key, etag, cursor_utc, now_utc_s);
         self.flush_cache_only();
         delta
@@ -205,7 +214,7 @@ impl FlightDeckSession {
         reason: &str,
         now_utc_s: i64,
     ) {
-        self.notam.ingest_nms_error(
+        Arc::make_mut(&mut self.notam).ingest_nms_error(
             source_id,
             scope_key,
             status_code,
@@ -218,7 +227,7 @@ impl FlightDeckSession {
 
     /// Clears persisted backoff and planner debounces for `source_id` and flushes cache metadata.
     pub fn clear_notice_backoff(&mut self, source_id: &str) {
-        self.notam.clear_source_backoff(source_id);
+        Arc::make_mut(&mut self.notam).clear_source_backoff(source_id);
         self.flush_cache_only();
     }
 
@@ -228,14 +237,14 @@ impl FlightDeckSession {
         entry: BriefingArchiveEntry,
         now_utc_s: i64,
     ) -> NoticeDeltaSummary {
-        let delta = self.notam.ingest_briefing(entry, now_utc_s);
+        let delta = Arc::make_mut(&mut self.notam).ingest_briefing(entry, now_utc_s);
         self.sync_and_flush(now_utc_s);
         delta
     }
 
     /// Advances offline notice validity to `now_utc_s`, refreshing 3D SVS notices.
     pub fn advance_notices_time(&mut self, now_utc_s: i64) -> NotamStatusSummary {
-        let status = self.notam.advance_time(now_utc_s);
+        let status = Arc::make_mut(&mut self.notam).advance_time(now_utc_s);
         self.sync_and_flush(now_utc_s);
         status
     }
@@ -295,7 +304,7 @@ impl FlightDeckSession {
 
     fn flush_cache_only(&mut self) {
         if let Some(store) = &self.cache_store {
-            self.notam.flush_to_cache(store).ok();
+            Arc::make_mut(&mut self.notam).flush_to_cache(store).ok();
         }
     }
 

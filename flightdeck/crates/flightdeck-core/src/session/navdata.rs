@@ -157,6 +157,7 @@ impl FlightDeckSession {
         let clean = path.map(str::trim).filter(|s| !s.is_empty());
         let Some(p) = clean else {
             *guard = None;
+            self.planning.close_airspace();
             return true;
         };
         if guard
@@ -168,10 +169,12 @@ impl FlightDeckSession {
         match flightdeck_map::airspace::query::AirspacePmTilesIndex::open(std::path::Path::new(p)) {
             Ok(idx) => {
                 *guard = Some(idx);
+                self.planning.open_airspace(std::path::Path::new(p));
                 true
             }
             Err(_) => {
                 *guard = None;
+                self.planning.close_airspace();
                 false
             }
         }

@@ -37,10 +37,10 @@ use flightdeck_notam::NotamCoordinator;
 use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::planet::PlanetaryReference;
 use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState};
-use flightdeck_planning::desk::PlanningDesk;
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::E2eeKeyMaterial;
 use flightdeck_store::{CacheStore, DocSyncPlanner, UserStore};
+pub use planning::PlanningSnapshot;
 use world::surveillance::DeliveryPath;
 use world_core::DecimalYear;
 
@@ -155,7 +155,7 @@ pub struct FlightDeckSession {
     traffic: TrafficCoordinator,
     airspace: AirspaceCoordinator,
     airspace_index: std::sync::Mutex<Option<AirspacePmTilesIndex>>,
-    notam: NotamCoordinator,
+    notam: std::sync::Arc<NotamCoordinator>,
     cache_store: Option<CacheStore>,
     user_store: Option<UserStore>,
     doc_sync: DocSyncPlanner,
@@ -171,7 +171,7 @@ pub struct FlightDeckSession {
     layers: LayerConfiguration,
     flights: FlightStore,
     airmass: AirmassCoordinator,
-    planning: PlanningDesk,
+    planning: planning::PlanningState,
     map_viewport_zoom: f32,
 }
 
@@ -216,7 +216,7 @@ impl FlightDeckSession {
             traffic: TrafficCoordinator::new()?,
             airspace: AirspaceCoordinator::new(),
             airspace_index: std::sync::Mutex::new(None),
-            notam: NotamCoordinator::new(),
+            notam: std::sync::Arc::default(),
             cache_store: None,
             user_store: None,
             doc_sync: DocSyncPlanner::new(),
@@ -232,7 +232,7 @@ impl FlightDeckSession {
             layers: LayerConfiguration::default(),
             flights: FlightStore::default(),
             airmass: AirmassCoordinator::new(),
-            planning: PlanningDesk::default(),
+            planning: planning::PlanningState::default(),
             map_viewport_zoom: 10.0,
         })
     }
