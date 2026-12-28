@@ -12,7 +12,7 @@ struct PadWaypointDetailsSheet: View {
 
     let controller: FlightDeckController
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let onMoveMap: (PadMapCameraMove) -> Void
     let onInspectPlate: (PresentedPlateRequest) -> Void
     let onPinnedPlateToMap: (PinnedMapPlate) -> Void
     let onBanner: (String) -> Void
@@ -34,7 +34,7 @@ struct PadWaypointDetailsSheet: View {
         controller: FlightDeckController,
         point: NavigationPoint,
         primaryMode: Binding<PadPrimaryViewMode>,
-        orbit: Binding<OrbitCameraState>,
+        onMoveMap: @escaping (PadMapCameraMove) -> Void,
         onInspectPlate: @escaping (PresentedPlateRequest) -> Void,
         onPinnedPlateToMap: @escaping (PinnedMapPlate) -> Void,
         onBanner: @escaping (String) -> Void,
@@ -43,7 +43,7 @@ struct PadWaypointDetailsSheet: View {
         self.controller = controller
         _point = State(initialValue: point)
         _primaryMode = primaryMode
-        _orbit = orbit
+        self.onMoveMap = onMoveMap
         self.onInspectPlate = onInspectPlate
         self.onPinnedPlateToMap = onPinnedPlateToMap
         self.onBanner = onBanner
@@ -255,9 +255,10 @@ struct PadWaypointDetailsSheet: View {
     }
 
     private func show(zoom: Double, pitch: Double, bearing: Double) {
-        orbit = OrbitCameraState(
-            latitude: point.latitudeDeg, longitude: point.longitudeDeg, zoom: zoom, pitchDeg: pitch, bearingDeg: bearing
-        )
+        onMoveMap(PadMapCameraMove(
+            latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg,
+            zoom: zoom, bearingDeg: bearing, pitchDeg: pitch
+        ))
         primaryMode = .map
         dismiss()
     }

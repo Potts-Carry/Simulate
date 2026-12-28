@@ -35,7 +35,7 @@ pub use cross_bearing::{
     BearingReference, CrossBearingError, CrossBearingLeg, CrossBearingRequest,
     LEG_LENGTH_PRESETS_NM, cross_bearing_leg,
 };
-pub use map_framing::{LegFraming, MapView, frame_leg};
+pub use map_framing::{LegFraming, MapView, PlacesFraming, frame_leg, frame_places};
 pub use navdata::{
     DisplayMetrics, MapSymbologyScale, NavdataCycleWindow, NavdataStore, RenderedAeroSprite,
     compute_map_symbology_scale, render_aero_sprite_rgba,

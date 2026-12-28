@@ -68,15 +68,7 @@ struct FlightDeckPadApp: App {
                     "Production build must never resolve to staging environment"
                 )
                 #endif
-                showWholeRoute()
                 applyCommandLineLaunchOptionsIfPresent()
-            }
-            .onChange(of: controller.activeFlightPlanRecord?.id) {
-                if controller.flightPlanWaypoints.count > 1 { showWholeRoute() }
-            }
-            .onChange(of: controller.flightPlanWaypoints.count > 1) { _, isRoute in
-                // A route built on the map is already in view; one typed in the plan may be anywhere.
-                if isRoute, isFplSheetPresented { showWholeRoute() }
             }
             .task {
                 let args = ProcessInfo.processInfo.arguments
@@ -196,20 +188,11 @@ struct FlightDeckPadApp: App {
         openTrackPreview(from: url)
     }
 
-    /// Shows an imported route on the map.
+    /// Opens the map, which shows a new route by itself.
     @MainActor
     private func showImportedRoute() {
         guard !controller.flightPlanWaypoints.isEmpty else { return }
-        showWholeRoute()
         primaryMode = .map
-    }
-
-    /// Moves the map so that all of the route is in view.
-    @MainActor
-    private func showWholeRoute() {
-        guard let extent = RouteExtent(controller.flightPlanWaypoints) else { return }
-        followMode = .free
-        orbit = .showing(extent)
     }
 
     /// Opens an AirDrop / Open-In `.kml` or `.gpx` file directly into 6-DoF Preview mode.

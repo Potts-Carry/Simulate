@@ -7,7 +7,7 @@ struct PadRouteFlowEditor: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var controller: FlightDeckController
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     var initialDraftQuery: String = ""
     var autoFocusOnAppear: Bool = true
     var onInspectPlate: ((PresentedPlateRequest) -> Void)? = nil
@@ -267,9 +267,7 @@ struct PadRouteFlowEditor: View {
             interceptIsMagnetic: $interceptIsMagnetic,
             onNotice: show,
             onShowOnMap: {
-                orbit.latitude = waypoint.latitudeDeg
-                orbit.longitude = waypoint.longitudeDeg
-                orbit.zoom = max(orbit.zoom, 9.6)
+                camera.move(to: PadMapCameraMove(place: MapPlace(waypoint), zoom: max(camera.zoom, 9.6)))
                 primaryMode = .map
             },
             onRemove: { delete(at: index) },

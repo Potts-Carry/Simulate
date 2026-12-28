@@ -2922,6 +2922,12 @@ struct FlightDeckKitTests {
         #expect(previewJson.contains("\"preview_leg\""))
         #expect(previewJson.contains("\"corridor_wall\""))
         #expect(previewJson.contains("\"corridor_centerline\""))
+        // The map draws the way out from the runway, also when the missed approach has a single point.
+        let preview = try #require(controller.procedurePreview)
+        #expect(!preview.missedWaypoints.isEmpty)
+        #expect(preview.missedApproachPath == preview.primaryWaypoints.suffix(1) + preview.missedWaypoints)
+        controller.setProcedurePreview(ilsz, enrouteOrFeederTransitionIdent: viaMosss, includeMissedApproach: false)
+        #expect(controller.procedurePreview?.missedApproachPath.isEmpty == true)
 
         controller.setFlightPlanCodes(["MOSSS", "DNW", "KJAC"])
         _ = controller.applyCifpProcedure(ilsz, enrouteOrFeederTransitionIdent: viaMosss, includeMissedApproach: false)

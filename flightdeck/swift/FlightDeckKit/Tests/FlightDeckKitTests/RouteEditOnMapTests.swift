@@ -1,0 +1,160 @@
+@testable import FlightDeckKit
+import Foundation
+import Testing
+
+/// The map goes to what an edit is about, and to nothing that the pilot did not edit.
+@MainActor
+@Suite("Route edits on the map")
+struct RouteEditOnMapTests {
+    private final class Plan {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let controller: FlightDeckController
+
+        @MainActor
+        init(_ route: [FlightPlanWaypoint] = []) {
+            controller = FlightDeckController(body: .earthWgs84Egm96, fplStoreBaseDir: directory.path)
+            if !route.isEmpty { controller.applyFlightPlanAction(.setWaypoints(route)) }
+            _ = controller.takeRouteEditPlaces()
+        }
+
+        deinit { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    /// Points on one parallel, so that a point is known by its longitude.
+    private func point(_ longitudeDeg: Double) -> FlightPlanWaypoint {
+        FlightPlanWaypoint(
+            ident: "P\(Int(-longitudeDeg))", kind: .coordinate, name: "", latitudeDeg: 40, longitudeDeg: longitudeDeg
+        )
+    }
+
+    private func longitudes(shownBy controller: FlightDeckController) -> [Double] {
+        controller.takeRouteEditPlaces().map(\.longitudeDeg)
+    }
+
+    @Test("A point put into a route is shown between its neighbours, once")
+    func insertedPoint() {
+        let plan = Plan([-90, -80, -70, -60].map(point))
+        let before = plan.controller.routeEditRevision
+        plan.controller.applyFlightPlanAction(.insertWaypointAtIndex(point(-75), index: 2))
+        #expect(plan.controller.routeEditRevision != before)
+        #expect(longitudes(shownBy: plan.controller) == [-80, -75, -70])
+        #expect(longitudes(shownBy: plan.controller).isEmpty)
+    }
+
+    @Test("Undoing an edit shows the same part of the route again")
+    func undoneEdit() {
+        let plan = Plan([-90, -80, -70, -60].map(point))
+        plan.controller.applyFlightPlanAction(.insertWaypointAtIndex(point(-75), index: 2))
+        _ = plan.controller.takeRouteEditPlaces()
+        #expect(plan.controller.undoFlightPlanEdit())
+        let shown = longitudes(shownBy: plan.controller)
+        #expect(shown.min() == -80)
+        #expect(shown.max() == -70)
+    }
+
+    @Test("Edits that follow each other count as one until the map shows them")
+    func burst() {
+        let plan = Plan([-90, -80, -70, -60].map(point))
+        plan.controller.applyFlightPlanAction(.insertWaypointAtIndex(point(-85), index: 1))
+        plan.controller.applyFlightPlanAction(.insertWaypointAtIndex(point(-65), index: 4))
+        let shown = longitudes(shownBy: plan.controller)
+        #expect(shown.min() == -90)
+        #expect(shown.max() == -60)
+    }
+
+    @Test("A new destination shows the whole route")
+    func newDestination() {
+        let plan = Plan([-90, -80, -70].map(point))
+        plan.controller.applyFlightPlanAction(.appendWaypoint(point(-60)))
+        #expect(longitudes(shownBy: plan.controller) == [-90, -80, -70, -60])
+    }
+
+    @Test("Changing no position leaves the map alone")
+    func nothingMoved() throws {
+        let plan = Plan([-90, -80, -70].map(point))
+        let middle = plan.controller.flightPlanWaypoints[1]
+        plan.controller.applyFlightPlanAction(.updateWaypointMetadata(
+            id: middle.id, altitudeConstraint: .at(feet: 9_000), turnType: middle.turnType,
+            turnDirection: middle.turnDirection
+        ))
+        #expect(plan.controller.takeRouteEditPlaces().isEmpty)
+        plan.controller.applyFlightPlanAction(.reverseRoute)
+        #expect(plan.controller.takeRouteEditPlaces().isEmpty)
+    }
+
+    @Test("Direct to a point shows the aircraft and the point")
+    func directTo() {
+        let plan = Plan([-90, -80, -70, -60].map(point))
+        plan.controller.applyFlightPlanAction(.directTo(plan.controller.flightPlanWaypoints[2], ownshipPosition: point(-87)))
+        #expect(longitudes(shownBy: plan.controller).last == -70)
+    }
+
+    @Test("Opening another plan shows all of it, not the part that differs")
+    func openedPlan() throws {
+        let plan = Plan([-90, -80, -70].map(point))
+        let first = try #require(plan.controller.activeFlightPlanRecord)
+        plan.controller.startNewFlightPlan()
+        plan.controller.applyFlightPlanAction(.setWaypoints([-90, -80, -60].map(point)))
+        _ = plan.controller.takeRouteEditPlaces()
+        plan.controller.activateFlightPlanRecord(id: first.id)
+        #expect(longitudes(shownBy: plan.controller) == [-90, -80, -70])
+    }
+
+    @Test("A proposed route is shown from where it leaves the active one to where it is back on it")
+    func proposedRoute() throws {
+        let plan = Plan()
+        plan.controller.setFlightPlanCodes(["KDCA", "KORF"])
+        let ends = plan.controller.flightPlanWaypoints
+        let departure = try #require(ends.first), destination = try #require(ends.last)
+        // Route text gives a picked point to the minute, so the standby route has the first one elsewhere.
+        plan.controller.applyFlightPlanAction(
+            .setWaypoints([departure, point(-80.002), point(-70), point(-60), destination])
+        )
+        _ = plan.controller.takeRouteEditPlaces()
+        var proposed = plan.controller.flightPlanWaypoints
+        proposed[2] = point(-72)
+        plan.controller.applyFlightPlanAction(.setWaypoints(proposed), to: .standby)
+        #expect(Set(longitudes(shownBy: plan.controller).map { $0.rounded() }) == [-80, -72, -70, -60])
+    }
+
+    @Test("A procedure being chosen is shown with its airport and its missed approach")
+    func chosenProcedure() throws {
+        let controller = Plan().controller
+        let airport = try #require(controller.airportPosition(of: "KJAC"))
+        func places(_ kind: CifpProcedureKind) throws -> (shown: [MapPlace], preview: ProcedurePreviewState) {
+            let procedure = try #require(controller.availableCifpProcedures(forAirport: "KJAC", kind: kind).first)
+            controller.setProcedurePreview(
+                procedure, runwayTransitionIdent: procedure.runwayTransitions.first?.ident,
+                enrouteOrFeederTransitionIdent: procedure.enrouteOrFeederTransitions.first?.ident,
+                includeMissedApproach: true
+            )
+            return (controller.procedurePreviewPlaces, try #require(controller.procedurePreview))
+        }
+        let departure = try places(.sid)
+        #expect(departure.shown == departure.preview.waypoints.map(MapPlace.init)
+            + [MapPlace(latitudeDeg: airport.latitudeDeg, longitudeDeg: airport.longitudeDeg)])
+        let approach = try places(.approach)
+        #expect(!approach.preview.missedWaypoints.isEmpty)
+        #expect(approach.shown == approach.preview.waypoints.map(MapPlace.init))
+
+        controller.setProcedurePreview(nil)
+        #expect(controller.procedurePreviewPlaces.isEmpty)
+    }
+
+    @Test("Places are framed between what covers the map, and not at all when they are in view")
+    func framing() throws {
+        let places = [-75.0, -73.0].map { MapPlace(latitudeDeg: 40, longitudeDeg: $0) }
+        let free = try #require(FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800))
+        let aboveSheet = try #require(
+            FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, coveredBottom: 400)
+        )
+        let belowControls = try #require(
+            FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, coveredTop: 400)
+        )
+        #expect(abs(free.longitudeDeg + 74) < 1e-6)
+        #expect(aboveSheet.latitudeDeg < free.latitudeDeg)
+        #expect(belowControls.latitudeDeg > free.latitudeDeg)
+        #expect(FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, now: free) == nil)
+        #expect(FlightPlanRustBridge.mapView(showing: [], width: 1000, height: 800) == nil)
+    }
+}

@@ -1196,6 +1196,14 @@ public struct ProcedurePreviewState: Equatable, Sendable {
     public let primaryWaypoints: [FlightPlanWaypoint]
     public let missedWaypoints: [FlightPlanWaypoint]
 
+    /// Every point of the procedure in the order flown.
+    public var waypoints: [FlightPlanWaypoint] { primaryWaypoints + missedWaypoints }
+
+    /// The way out after a missed approach, from the point where the approach ends.
+    public var missedApproachPath: [FlightPlanWaypoint] {
+        missedWaypoints.isEmpty ? [] : primaryWaypoints.suffix(1) + missedWaypoints
+    }
+
     public init(
         procedure: CifpProcedureSummary,
         runwayTransitionIdent: String?,

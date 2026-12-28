@@ -259,6 +259,7 @@ extension FlightDeckController {
         }
         let before = authoritativePlanRecord?.plan
         replaceFlightPlanWaypoints(reading.waypoints, unread: reading.unread)
+        noteOpenedRoute()
         if let flight, !flightNote.isEmpty { takeImportedFlight(flight, plannedBefore: before) }
         let summary = flightPlanRouteSummary
         let imported = "Imported \(reading.waypoints.count) wpts (\(summary)) via \(formatLabel)"

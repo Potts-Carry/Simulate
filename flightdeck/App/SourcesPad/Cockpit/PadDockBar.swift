@@ -5,7 +5,7 @@ import SwiftUI
 struct PadDockBar: View {
     @Bindable var controller: FlightDeckController
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     @Binding var isPlanPresented: Bool
     @Binding var isReceiverPresented: Bool
 
@@ -18,7 +18,7 @@ struct PadDockBar: View {
                     PadTrackPreviewStrip(controller: controller) {
                         controller.closeKmlPreview()
                         primaryMode = .map
-                        orbit = .wholeGlobeDefault
+                        camera.move(to: PadMapCameraMove(to: .wholeGlobeDefault))
                     }
                 }
                 if layoutContext.isCompact {
