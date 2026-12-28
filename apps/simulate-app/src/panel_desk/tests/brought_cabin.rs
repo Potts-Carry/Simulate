@@ -44,7 +44,7 @@ const SCREEN: &str = r#"
 }
 "#;
 
-/// A copy of the C172P package with a live screen in place of the printed instruments.
+/// A copy of the C172P package with a live screen before its printed instruments.
 fn package_with_a_screen(test: &str) -> Package {
     let package = Package::new(test);
     let folder = package.folder().join(&package.id);
@@ -77,14 +77,13 @@ fn hang_screen_on_breaker(package: &Package) {
     vouch_for(&folder.join("syspack.json"), CONTROLS_ASSET_PATH, &controls);
 }
 
-/// Writes in the manifest what the changed `asset` is, and that no instruments are printed.
+/// Writes in the manifest what the changed `asset` is.
 fn vouch_for(manifest: &Path, asset: &str, content: &[u8]) {
     let written = std::fs::read(manifest).unwrap();
     let mut value: Value = serde_json::from_slice(&written).unwrap();
     let hash = Sha256::digest(content);
     let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
     value["assets"][asset] = json!({ "sha256": hash, "size_bytes": content.len() });
-    value.as_object_mut().unwrap().remove("instrument_pack");
     std::fs::write(manifest, serde_json::to_vec(&value).unwrap()).unwrap();
 }
 
