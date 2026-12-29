@@ -261,6 +261,15 @@ public enum AvionicsColorSystem {
         ]
     }
 
+    /// Glass with white print over a chart that has dark map around it. The glass is shaded, or paper under it
+    /// would take the print away.
+    public enum OnShadedGlass {
+        /// How much black is in the glass.
+        public static let shade = 0.42
+        /// How much of the white small print has. The grey of the system is too faint.
+        public static let smallPrint = 0.85
+    }
+
     // MARK: - `[ui.affiliation]` & `[ui.canvas]` Bounds (`brand.toml`)
 
     /// Friendly track symbol fill inside APP-6 / ADS-B frame (`#80E0FF`).
