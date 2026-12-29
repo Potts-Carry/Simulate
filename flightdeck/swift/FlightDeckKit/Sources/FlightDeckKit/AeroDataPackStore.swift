@@ -686,7 +686,9 @@ public final class AeroDataPackStore {
     /// Monotonic counter incremented whenever pack installation, eviction, or clock override changes.
     public private(set) var storeRevision: UInt64 = 1
     /// Published cycle catalog discovered from the remote manifest for each authority (current & upcoming cycles).
-    public private(set) var availableRemoteEntries: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:]
+    public private(set) var availableRemoteEntries: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:] {
+        didSet { catalogRevision &+= 1 }
+    }
     /// Timestamp of the last successful remote manifest catalog inspection.
     public private(set) var lastCatalogCheckUtc: Date?
     /// Changes whenever a Sectional sheet is installed or removed, so the map redraws its set.
@@ -694,7 +696,11 @@ public final class AeroDataPackStore {
     /// Changes whenever a d-TPP volume is installed or removed, so plate lookups refresh.
     public internal(set) var dtppVolumeRevision: UInt64 = 0
     /// Members of each chart set, as the manifest lists them.
-    public internal(set) var chartSetListings: [ChartSet: ChartSetListing] = [:]
+    public internal(set) var chartSetListings: [ChartSet: ChartSetListing] = [:] {
+        didSet { catalogRevision &+= 1 }
+    }
+    /// Changes whenever the lists of published editions do.
+    private(set) var catalogRevision: UInt64 = 0
     /// Changes whenever a member of a set is installed or removed.
     public internal(set) var chartSetRevisions: [ChartSet: UInt64] = [:]
     /// What the user keeps on the device; each subscribed item is kept current.
@@ -751,6 +757,8 @@ public final class AeroDataPackStore {
     @ObservationIgnored var publicIpfsGatewayBaseUrls = AeroDataPackStore.defaultIpfsGatewayBaseUrls
     @ObservationIgnored private let storeRootDirectory: URL
     @ObservationIgnored let cachesDirectoryUrl: URL
+    /// Holds the folder of every chart set, when that is not the usual place.
+    @ObservationIgnored let chartSetsDirectory: URL?
     var fplSubdirectoryPath: String {
         storeRootDirectory.appendingPathComponent("fpl", isDirectory: true).path
     }
@@ -763,6 +771,12 @@ public final class AeroDataPackStore {
     @ObservationIgnored var askedDownloads: Set<AeroDownloadItem> = []
     /// Downloads the pilot stopped. They come back with the next launch, or when asked for.
     @ObservationIgnored var stoppedDownloads: Set<AeroDownloadItem> = []
+    /// The connection as the system last described it.
+    @ObservationIgnored var connection: AeroNetwork?
+    @ObservationIgnored var offlineStateCache: OfflineState?
+    /// Tells when an area ends. Unlike ``effectiveReferenceUtc`` it cannot be set to another day,
+    /// which would delete the files of a flight that is still ahead.
+    @ObservationIgnored var realClock: () -> Date = { Date() }
     /// Whether new editions are out that the app does not fetch by itself over this connection.
     public internal(set) var isWaitingForWiFi = false
     /// The check for new editions that runs now, for everyone who asks while it does.
@@ -790,6 +804,7 @@ public final class AeroDataPackStore {
         try? FileManager.default.createDirectory(at: cachesUrl, withIntermediateDirectories: true)
         AeroChartTileProxy.markExcludedFromBackup(root)
         self.storeRootDirectory = root
+        self.chartSetsDirectory = storeDirectory
         self.cachesDirectoryUrl = cachesUrl
         self.indexFileUrl = root.appendingPathComponent("store_index.json")
         self.customIpfsGatewayBaseUrl = Self.normalizeGatewayBaseUrl(

@@ -21,7 +21,13 @@ public enum AeroChartOverlayStatus: Equatable, Sendable {
 /// Subscribing to, downloading and removing members of a ``ChartSet``: Sectional sheets and d-TPP
 /// volumes. Members of every set share one queue, so downloads run one at a time.
 extension AeroDataPackStore {
+    /// Where members of `set` are, or `nil` for the usual place.
+    func root(of set: ChartSet) -> URL? {
+        chartSetsDirectory?.appendingPathComponent(set.directoryName, isDirectory: true)
+    }
+
     private func installedMembers(of set: ChartSet, root: URL? = nil) -> ChartSheets.InstalledMembers {
+        let root = root ?? self.root(of: set)
         let key = ChartSetSnapshotKey(set: set, rootPath: ChartSheets.folderKey(of: set, root: root))
         let storeRev = chartSetRevisions[set] ?? 0
         let diskRev = ChartSheets.diskMutationRevision(for: set, root: root)
@@ -175,7 +181,7 @@ extension AeroDataPackStore {
         subscriptions.subscribe(sheets: ids.map { set.keyPrefix + $0 })
         ask(for: ids.map { .sheet(set.keyPrefix + $0) })
         let wanted = Set(ids)
-        startSheetQueue(for: subscribedSheetsMissing().filter { $0.chartSet == set && wanted.contains($0.id) })
+        startSheetQueue(for: wantedSheetsMissing().filter { $0.chartSet == set && wanted.contains($0.id) })
     }
 
     /// Subscribes to every listed member of `set` and downloads them all.
@@ -188,14 +194,22 @@ extension AeroDataPackStore {
         removeSheets(ids: [id], in: set)
     }
 
-    /// Unsubscribes from members `ids` of `set` and deletes every installed edition of them.
+    /// Unsubscribes from members `ids` of `set` and deletes every installed edition of those that no
+    /// area needs.
     public func removeSheets(ids: some Collection<String>, in set: ChartSet) {
         guard !ids.isEmpty else { return }
         subscriptions.unsubscribe(sheets: ids.map { set.keyPrefix + $0 })
+        let left = Set(handToAreas(ids.map { .sheet(set.keyPrefix + $0) }))
+        deleteSheets(ids: ids.filter { left.contains(.sheet(set.keyPrefix + $0)) }, in: set)
+    }
+
+    /// Deletes every installed edition of members `ids` of `set`.
+    func deleteSheets(ids: some Collection<String>, in set: ChartSet) {
+        guard !ids.isEmpty else { return }
         for id in ids {
             let item = AeroDownloadItem.sheet(set.keyPrefix + id)
             do {
-                try ChartSheets.removeAllEditions(of: id, set: set)
+                try ChartSheets.removeAllEditions(of: id, set: set, root: root(of: set))
                 activity[item] = nil
             } catch {
                 activity[item] = .failed("Remove failed: \(error.localizedDescription)")
@@ -239,6 +253,17 @@ extension AeroDataPackStore {
         startSheetQueue(for: others)
     }
 
+    /// Takes out of both queues what nothing asks for any more.
+    func dropUnwantedDownloads() {
+        let products = productQueuePending.filter { !isWanted(.product($0)) }
+        if !products.isEmpty { takeOutOfQueue(Set(products)) }
+        let active = activeSheets()
+        let wanted = active.filter { isWanted(.sheet($0.key)) }
+        guard wanted.count < active.count else { return }
+        cancelSheetQueue()
+        startSheetQueue(for: wanted)
+    }
+
     /// Stops the queue; subscriptions and installed members stay.
     public func cancelSheetQueue() {
         sheetQueueTask?.cancel()
@@ -258,11 +283,12 @@ extension AeroDataPackStore {
         activity.resetBatchIfIdle()
     }
 
-    /// Editions of subscribed members of every set, current and next, listed but not installed.
-    func subscribedSheetsMissing() -> [ChartSheets.Sheet] {
+    /// Editions of wanted members of every set, current and next, listed but not installed.
+    func wantedSheetsMissing() -> [ChartSheets.Sheet] {
         let listed = ChartSet.all.flatMap { currentSheets(of: $0) + upcomingSheets(of: $0) }
+        let wanted = wantedSheets
         return listed.filter { sheet in
-            subscriptions.sheets.contains(sheet.key)
+            wanted.contains(sheet.key)
                 && !installedMembers(of: sheet.chartSet).contains(sheet)
         }
     }
@@ -275,7 +301,7 @@ extension AeroDataPackStore {
         chartSetSnapshotCache = chartSetSnapshotCache.filter { $0.key.set != set }
         let revision = (chartSetRevisions[set] ?? 0) &+ 1
         if let found {
-            let key = ChartSetSnapshotKey(set: set, rootPath: ChartSheets.folderKey(of: set, root: nil))
+            let key = ChartSetSnapshotKey(set: set, rootPath: ChartSheets.folderKey(of: set, root: root(of: set)))
             chartSetSnapshotCache[key] = CachedChartSetSnapshot(
                 storeRevision: revision, diskMutationRevision: found.revision, members: found.members
             )
@@ -354,32 +380,34 @@ extension AeroDataPackStore {
     private func downloadQueuedSheet(_ sheet: ChartSheets.Sheet, moreOfSameKey: Bool) async {
         let item = AeroDownloadItem.sheet(sheet.key)
         let entryId = Self.sheetEntryId(sheet)
-        guard subscriptions.sheets.contains(sheet.key) else {
+        guard isWanted(item) else {
             activity[item] = nil
             activity.cancelEntry(id: entryId)
             return
         }
+        let here = ChartSheets.installedSheetIds(in: installedMembers(of: sheet.chartSet).entries)
+        noteArrival(of: item, isHereAlready: here.contains(sheet.id))
         activity[item] = .downloading(0)
         activity.updateEntryProgress(id: entryId, fraction: 0)
         // A stopped queue has started again for the others, which are still asked for.
         defer { if !moreOfSameKey, !Task.isCancelled { askedDownloads.remove(item) } }
         do {
             _ = try await ChartSheets.install(
-                sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls, cause: cause(of: item)
+                sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls, root: root(of: sheet.chartSet), cause: cause(of: item)
             ) { [weak self] fraction in
                 Task { @MainActor in
                     self?.recordTransfer(of: sheet, item: item, entryId: entryId, fraction: fraction)
                 }
             }
             settleTransfer(of: sheet)
-            guard subscriptions.sheets.contains(sheet.key) else {
+            guard isWanted(item) else {
                 // Removed while it was transferring: drop what just arrived.
-                try? ChartSheets.removeAllEditions(of: sheet.id, set: sheet.chartSet)
+                try? ChartSheets.removeAllEditions(of: sheet.id, set: sheet.chartSet, root: root(of: sheet.chartSet))
                 activity[item] = nil
                 activity.cancelEntry(id: entryId)
                 return
             }
-            let settled = await ChartSheets.settle(sheet, at: effectiveReferenceUtc)
+            let settled = await ChartSheets.settle(sheet, at: effectiveReferenceUtc, root: root(of: sheet.chartSet))
             guard !Task.isCancelled else {
                 // Stopped meanwhile, which took it out of the queue. The file is here all the same.
                 bumpRevision(of: sheet.chartSet, found: (settled.members, settled.revision))

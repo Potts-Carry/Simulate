@@ -73,9 +73,9 @@ fn a_choice_becomes_the_files_to_have() {
     assert_eq!(
         plan["files"],
         json!([
-            { "key": "new-york", "product": "vfrCharts", "areas": ["home", "near", "flight"], "installed": false },
-            { "key": "los-angeles", "product": "vfrCharts", "areas": [], "installed": true },
-            { "key": "dtpp/ne-1", "product": "plates", "areas": ["near", "flight"], "installed": false }
+            { "key": "new-york", "product": "vfrCharts", "areas": ["home", "near", "flight"], "whole": true, "installed": false },
+            { "key": "los-angeles", "product": "vfrCharts", "areas": [], "whole": true, "installed": true },
+            { "key": "dtpp/ne-1", "product": "plates", "areas": ["near", "flight"], "whole": true, "installed": false }
         ])
     );
     assert_eq!(plan["areas"][0]["missingBytes"], json!(60));

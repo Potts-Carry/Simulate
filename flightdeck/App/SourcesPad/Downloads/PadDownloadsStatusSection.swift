@@ -48,7 +48,7 @@ struct PadDownloadsStatusSection: View {
 
     private func headline(_ missing: Int) -> String {
         switch missing {
-        case 0 where store.subscriptions.products.isEmpty && store.subscriptions.sheets.isEmpty: "Nothing downloaded"
+        case 0 where !store.isAnythingWanted: "Nothing downloaded"
         case 0: "Everything is current"
         case 1: "1 download is missing"
         default: "\(missing) downloads are missing"

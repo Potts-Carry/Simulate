@@ -14,14 +14,14 @@ extension AeroDataPackStore {
     /// Downloads the pilot keeps whose edition in effect is not here. Parts of one product count once.
     var missingDownloads: Int {
         let airports = PadDownloadProduct.airports.authorities
-        let isAirportsMissing = airports.contains { subscriptions.products.contains($0) }
+        let isAirportsMissing = airports.contains(where: wantedProducts.contains)
             && !airports.allSatisfy(holdsCurrentEdition)
         let arePlatesByVolume = !listedSheetIds(in: .dtppVolumes).isEmpty
-        let products = subscriptions.products.filter {
+        let products = wantedProducts.filter {
             !airports.contains($0) && !(arePlatesByVolume && $0 == .faaDtpp) && !holdsCurrentEdition(of: $0)
         }
         let sheets = ChartSet.all.flatMap { currentSheets(of: $0) }.filter {
-            subscriptions.sheets.contains($0.key) && !isSheetInstalled($0)
+            isWanted(.sheet($0.key)) && !isSheetInstalled($0)
         }
         return (isAirportsMissing ? 1 : 0) + products.count + sheets.count
     }
