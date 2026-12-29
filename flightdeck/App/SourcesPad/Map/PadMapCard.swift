@@ -9,6 +9,7 @@ struct PadMapCard<Content: View>: View {
 
     @Environment(\.padLayoutContext) private var layout
     @Environment(\.padCoveredBottom) private var coveredBottom
+    @Environment(\.padCoveredLeft) private var coveredLeft
 
     private static var sideMargin: CGFloat { 14 }
 
@@ -23,11 +24,11 @@ struct PadMapCard<Content: View>: View {
             .position(x: place.frame.midX, y: place.frame.midY)
     }
 
-    /// The map between the controls at its top and what covers its bottom.
+    /// The map between the controls at its top and what covers its bottom and its left side.
     private var free: CGRect {
         let safe = layout.safeAreaInsets
         let isShort = layout.isShortHeight
-        let left = max(Self.sideMargin, safe.leading)
+        let left = max(Self.sideMargin, safe.leading, coveredLeft + PadStyle.Space.small)
         let top = max(safe.top + (isShort ? 52 : 62), isShort ? 56 : 74)
         let bottom = viewport.height - max(coveredBottom, safe.bottom) - PadStyle.Space.small
         return CGRect(

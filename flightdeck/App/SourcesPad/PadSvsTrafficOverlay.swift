@@ -118,8 +118,8 @@ struct PadTrafficRenderSnapshot {
     let scaleProfile: MapSymbologyScaleProfile
     /// Whether 3D DEM terrain displacement is currently active on the map/SVS surface.
     var terrain3DEnabled: Bool = true
-    /// Points from the middle of the map down to the place it looks at.
-    var mapMiddleOffset: Double = 0
+    /// Points from the middle of the map to the place it looks at, to the right and down.
+    var mapMiddleOffset = CGVector.zero
     /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
     var briefingBadges: [BriefingAirportBadge] = []
     /// Airport (badge key) of the item selected in the briefing panel, ringed in the SVS.
@@ -1669,7 +1669,7 @@ struct GlobeOrbitProjector {
     let globeTarget: SIMD3<Double>
     let horizonNormal: SIMD3<Double>
     let horizonOffset: Double
-    let middleOffset: Double
+    let middleOffset: CGVector
 
     private static let fovyRad: Double = 0.6435011087932844 // 2 * atan(1/3)
     private static let focalScale: Double = 3.0 // 1 / tan(fovyRad / 2)
@@ -1685,7 +1685,7 @@ struct GlobeOrbitProjector {
         centerElevationM: Double,
         bodyRadiusM: Double,
         globePose: GlobeCameraPose? = nil,
-        middleOffset: Double = 0
+        middleOffset: CGVector = .zero
     ) {
         self.middleOffset = middleOffset
         self.width = max(Double(viewport.width), 1.0)
@@ -1772,8 +1772,8 @@ struct GlobeOrbitProjector {
         let aspect = width / height
         let ndcX = (v.x * (Self.focalScale / aspect)) / negZ
         let ndcY = (v.y * Self.focalScale) / negZ
-        let sx = CGFloat((ndcX * 0.5 + 0.5) * width)
-        let sy = CGFloat((-ndcY * 0.5 + 0.5) * height + middleOffset)
+        let sx = CGFloat((ndcX * 0.5 + 0.5) * width) + middleOffset.dx
+        let sy = CGFloat((-ndcY * 0.5 + 0.5) * height) + middleOffset.dy
         guard sx >= margin, sx <= CGFloat(width) - margin,
               sy >= margin, sy <= CGFloat(height) - margin else {
             return nil

@@ -930,7 +930,7 @@ public final class FlightDeckController {
     public let pfdDisplay: PanelDisplay
     /// Persistent `IndicateAppleDisplay` Horizontal Situation Indicator (`480 x 360`).
     public let hsiDisplay: PanelDisplay
-    /// Persistent `IndicateAppleDisplay` conformal 2D HUD (pure transparent overlay, dynamic `designFrame`).
+    /// Persistent `IndicateAppleDisplay` conformal 2D HUD (pure transparent overlay).
     public let hudDisplay: PanelDisplay
     /// Persistent `IndicateAppleDisplay` 2D HWD peripheral/glance overlay (`1200 x 600`, pure transparent).
     public let hwdOverlayDisplay: PanelDisplay
@@ -1034,10 +1034,8 @@ public final class FlightDeckController {
 
         let box = self.mailbox
         let panelSize = CGSize(width: 480, height: 360)
-        // Match `Indicate`'s `HUD_SCREEN_DESCRIPTOR` (`390x390` .. `2560x1600`) 1:1 so `PanelDisplay`
-        // passes the exact viewport `designFrame` into `emitHudFrame` with zero aspect/offset skew.
+        // The range of `Indicate`'s `HUD_SCREEN_DESCRIPTOR`.
         let hudMinSize = CGSize(width: 390, height: 390)
-        let hudCanonicalSize = CGSize(width: 1280, height: 960)
         let hudMaxSize = CGSize(width: 2560, height: 1600)
         let hwdSize = CGSize(width: 1200, height: 600)
 
@@ -1065,7 +1063,7 @@ public final class FlightDeckController {
             criticalLayers: [],
             frameMin: hudMinSize,
             frameMax: hudMaxSize,
-            canonicalFrame: hudCanonicalSize,
+            canonicalFrame: HudRegistration.designFrame,
             preferredFramesPerSecond: 60
         )
         let hwdReq = PanelRequirements(
@@ -1103,7 +1101,7 @@ public final class FlightDeckController {
             background: CGColor(red: 0.04, green: 0.06, blue: 0.09, alpha: 0.94),
             nowMs: nowMs
         )
-        // Pure transparent background (`nil`) + dynamic `designFrame` emission so HUD boresight is dead-center.
+        // Without a background, the view ahead shows through.
         self.hudDisplay = PanelDisplay(
             requirements: hudReq,
             producer: ClosureSceneProducer { designFrame in

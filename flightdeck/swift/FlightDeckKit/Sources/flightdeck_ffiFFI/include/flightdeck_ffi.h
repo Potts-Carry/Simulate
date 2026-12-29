@@ -643,6 +643,22 @@ FlightDeckByteBuffer flightdeck_airac_code_at_unix(int64_t unix_secs);
 FlightDeckByteBuffer flightdeck_chart_56day_cycle_json(int64_t unix_secs);
 /* {"installed": [..], "listed": [..]} of one product and cycle -> {"installed", "fetch", "conflict"}. */
 FlightDeckByteBuffer flightdeck_choose_pack_json(const char *request_json);
+/* {"choice": {"products", "areas", "kept"}, "published": [..], "nowS"} -> {"files", "areas", "unneeded",
+ * "bytes", "missingBytes"}. */
+FlightDeckByteBuffer flightdeck_offline_plan_json(const char *request_json);
+/* {"text"} -> [{"id", "title", "group", "states", "boxes"}]; an empty text finds every area. */
+FlightDeckByteBuffer flightdeck_offline_areas_json(const char *request_json);
+/* The first 127 bytes of a tile archive -> [{"offset", "length"}, {"offset", "length"}], its index. */
+FlightDeckByteBuffer flightdeck_tile_archive_parts_json(const uint8_t *header_ptr, size_t header_len);
+/* `plan_json` is {"reads": [{"source", "offset", "length"}], "tiles", "bytes"}; the new archive is
+ * `start` followed by the answers of the reads. Free both buffers. */
+typedef struct FlightDeckTerrainCut {
+    FlightDeckByteBuffer plan_json;
+    FlightDeckByteBuffer start;
+} FlightDeckTerrainCut;
+/* {"places": [..], "published": [{"root", "leaves"}], "held": [..]}; `index` holds the header and
+ * the two index parts of each archive behind each other. */
+FlightDeckTerrainCut flightdeck_terrain_cut(const char *request_json, const uint8_t *index_ptr, size_t index_len);
 
 /* ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels,
  * briefing request payloads, .fpl/.gpx exchange, and Connext FPN/RI.

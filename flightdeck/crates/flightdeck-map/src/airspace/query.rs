@@ -25,10 +25,7 @@ pub use along::{
     AirspaceCrossing, RouteAirspaceReader, RouteSample, is_restriction, trace_crossings,
 };
 pub use bounds::GeoBounds;
-use geom::{
-    DirEntry, OutlineGeoJsonProps, binary_search_dir, maybe_gunzip, parse_directory,
-    polygons_centroid, polygons_to_outline_geojson, read_slice_at, zxy_to_tile_id,
-};
+use geom::{OutlineGeoJsonProps, polygons_centroid, polygons_to_outline_geojson, read_slice_at};
 use limit_words::charted_limits_in_words;
 pub use limit_words::limits_in_words;
 use notes::enrich_operational_notes;
@@ -45,7 +42,9 @@ use super::pmtiles::{
     CeilingSource, DecodedAirspaceFeature, PmTilesHeader, TerrainLimits,
     decode_mvt_airspace_features, parse_pmtiles_header,
 };
-use super::pmtiles_wire::pm_err;
+use crate::tile_archive::{
+    DirEntry, binary_search_dir, maybe_gunzip, parse_directory, pm_err, zxy_to_tile_id,
+};
 
 const MAX_CACHED_TILES: usize = 16;
 

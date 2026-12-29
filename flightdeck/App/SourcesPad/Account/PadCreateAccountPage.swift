@@ -21,7 +21,7 @@ struct PadCreateAccountPage: View {
 
     var body: some View {
         PadPage {
-            PadSection(note: "No email address or password is needed. This iPad keeps the passkey that opens the account.") {
+            PadSection(note: "No email address or password is needed. This \(PadDevice.name) keeps the passkey that opens the account.") {
                 PadTextRow(
                     label: "Your name", detail: "Names the passkey", prompt: "Required",
                     text: Binding { name } set: { name = String($0.prefix(Self.longestName)) }

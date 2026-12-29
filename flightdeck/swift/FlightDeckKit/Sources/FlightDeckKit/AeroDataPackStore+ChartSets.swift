@@ -173,6 +173,7 @@ extension AeroDataPackStore {
     /// Subscribes to members `ids` of `set` and downloads their current and next editions.
     public func downloadSheets(ids: [String], in set: ChartSet) {
         subscriptions.subscribe(sheets: ids.map { set.keyPrefix + $0 })
+        ask(for: ids.map { .sheet(set.keyPrefix + $0) })
         let wanted = Set(ids)
         startSheetQueue(for: subscribedSheetsMissing().filter { $0.chartSet == set && wanted.contains($0.id) })
     }
@@ -219,6 +220,7 @@ extension AeroDataPackStore {
         let others = activeSheets().filter { $0.chartSet != set }
         cancelSheetQueue()
         let installed = ChartSheets.installedSheetIds(in: installedMembers(of: set).entries)
+        stop(stopping.map { .sheet($0.key) })
         for sheet in stopping where !installed.contains(sheet.id) {
             subscriptions.set(.sheet(sheet.key), subscribed: false)
         }
@@ -230,6 +232,7 @@ extension AeroDataPackStore {
     public func stopSheetDownload(id: String, in set: ChartSet) {
         let others = activeSheets().filter { !($0.chartSet == set && $0.id == id) }
         cancelSheetQueue()
+        stop([.sheet(set.keyPrefix + id)])
         if !ChartSheets.installedSheetIds(in: installedMembers(of: set).entries).contains(id) {
             subscriptions.set(.sheet(set.keyPrefix + id), subscribed: false)
         }
@@ -358,8 +361,12 @@ extension AeroDataPackStore {
         }
         activity[item] = .downloading(0)
         activity.updateEntryProgress(id: entryId, fraction: 0)
+        // A stopped queue has started again for the others, which are still asked for.
+        defer { if !moreOfSameKey, !Task.isCancelled { askedDownloads.remove(item) } }
         do {
-            _ = try await ChartSheets.install(sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls) { [weak self] fraction in
+            _ = try await ChartSheets.install(
+                sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls, cause: cause(of: item)
+            ) { [weak self] fraction in
                 Task { @MainActor in
                     self?.recordTransfer(of: sheet, item: item, entryId: entryId, fraction: fraction)
                 }
@@ -388,6 +395,9 @@ extension AeroDataPackStore {
         } catch is CancellationError {
             activity[item] = nil
             activity.cancelEntry(id: entryId)
+        } catch where AeroTransferCause.isHeldBack(error) {
+            settleTransfer(of: sheet)
+            holdBack(item, entryId: entryId)
         } catch {
             // A failed member leaves the queue: count it as done so the bar still reaches the end.
             settleTransfer(of: sheet)

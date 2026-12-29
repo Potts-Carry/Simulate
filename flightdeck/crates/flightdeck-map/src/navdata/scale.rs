@@ -16,7 +16,7 @@ pub struct DisplayMetrics {
     pub pixels_per_inch: f32,
     /// Native point-to-pixel backing factor (`1.0..=3.0`, `<= 0` defaults to `2.0`).
     pub backing_scale: f32,
-    /// Viewing distance in millimetres (`<= 0` infers ergonomically from device form factor).
+    /// Viewing distance in millimetres (`<= 0` infers it from the density and the size of the screen).
     pub viewing_distance_mm: f32,
     /// User preference scale preset (`0.75..=1.45`, `<= 0` defaults to `1.0`).
     pub user_scale: f32,
@@ -127,6 +127,10 @@ pub fn compute_map_symbology_scale(metrics: DisplayMetrics) -> MapSymbologyScale
     }
 }
 
+/// Only the screens of phones are as dense as this. A phone is held at the same distance whatever size it
+/// unfolds to, and symbols that kept to the size of its screen would change with every fold.
+const PHONE_PIXELS_PER_INCH: f32 = 400.0;
+
 fn infer_viewing_distance_mm(metrics: DisplayMetrics, ppi: f32) -> f32 {
     if metrics.viewing_distance_mm.is_finite() && metrics.viewing_distance_mm > 0.0 {
         return metrics.viewing_distance_mm.clamp(250.0, 1_500.0);
@@ -142,7 +146,7 @@ fn infer_viewing_distance_mm(metrics: DisplayMetrics, ppi: f32) -> f32 {
         834.0
     };
     let short_edge = w.min(h);
-    if short_edge < 500.0 {
+    if short_edge < 500.0 || ppi >= PHONE_PIXELS_PER_INCH {
         350.0
     } else if short_edge < 780.0 && ppi >= 290.0 {
         460.0
@@ -152,3 +156,6 @@ fn infer_viewing_distance_mm(metrics: DisplayMetrics, ppi: f32) -> f32 {
         650.0
     }
 }
+
+#[cfg(test)]
+mod tests;

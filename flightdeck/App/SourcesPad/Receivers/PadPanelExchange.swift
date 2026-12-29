@@ -13,14 +13,14 @@ extension FlightDeckController {
             return .caution("Not sent. Connect the panel and try again.")
         }
         if !panelStatus.panelAuthenticated {
-            return .caution("The panel has not accepted this iPad yet. Reconnect and send again.")
+            return .caution("The panel has not accepted this \(PadDevice.name) yet. Reconnect and send again.")
         }
         let staysHere = flightPlanWaypoints.contains {
             $0.altitudeConstraint.isAssigned || $0.turnType != .flyBy || $0.turnDirection != .auto
         }
         return .note(
             "Sent to the panel. Waiting for it to confirm the route."
-                + (staysHere ? " Altitudes and turns stay on this iPad." : "")
+                + (staysHere ? " Altitudes and turns stay on this \(PadDevice.name)." : "")
         )
     }
 
@@ -29,7 +29,7 @@ extension FlightDeckController {
         if !isPanelConnected { return (false, .caution("No route from the panel yet. Connect it and try again.")) }
         return panelStatus.panelAuthenticated
             ? (false, .note("Asked the panel for its route."))
-            : (false, .caution("The panel has not accepted this iPad yet."))
+            : (false, .caution("The panel has not accepted this \(PadDevice.name) yet."))
     }
 }
 

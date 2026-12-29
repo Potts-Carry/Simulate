@@ -1,78 +1,14 @@
-//! `PMTiles` v3 Hilbert addressing, directory varint parsing, point-in-polygon, and GeoJSON outlines.
+//! Tile addressing, point-in-polygon, and GeoJSON outlines.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
-use flate2::read::GzDecoder;
 use flightbag_core::{AirspacePolygon, AltitudeDatum, VerticalLimit};
 use flightdeck_ownship::error::FlightDeckError;
 use world_core::GeodeticPosition;
 
 use super::super::pmtiles::{CeilingSource, TerrainLimits};
-use super::super::pmtiles_wire::{pm_err, read_varint};
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct DirEntry {
-    pub(super) tile_id: u64,
-    pub(super) offset: u64,
-    pub(super) length: u32,
-    pub(super) run_length: u32,
-}
-
-pub(super) fn binary_search_dir(entries: &[DirEntry], tile_id: u64) -> Option<DirEntry> {
-    if entries.is_empty() {
-        return None;
-    }
-    let idx = entries.partition_point(|e| e.tile_id <= tile_id);
-    let cand = entries.get(idx.checked_sub(1)?)?;
-    if cand.run_length == 0 {
-        return Some(*cand);
-    }
-    let end_id = cand.tile_id.saturating_add(u64::from(cand.run_length));
-    if tile_id < end_id { Some(*cand) } else { None }
-}
-
-pub(super) fn parse_directory(bytes: &[u8]) -> Result<Vec<DirEntry>, FlightDeckError> {
-    let mut c = 0_usize;
-    let count = usize::try_from(read_varint(bytes, &mut c)?).unwrap_or(0);
-    let mut tile_ids = Vec::with_capacity(count);
-    let mut last_id = 0_u64;
-    for _ in 0..count {
-        last_id = last_id.saturating_add(read_varint(bytes, &mut c)?);
-        tile_ids.push(last_id);
-    }
-    let mut run_lengths = Vec::with_capacity(count);
-    for _ in 0..count {
-        run_lengths.push(u32::try_from(read_varint(bytes, &mut c)?).unwrap_or(0));
-    }
-    let mut lengths = Vec::with_capacity(count);
-    for _ in 0..count {
-        lengths.push(u32::try_from(read_varint(bytes, &mut c)?).unwrap_or(0));
-    }
-    let mut entries = Vec::with_capacity(count);
-    let mut last_off = 0_u64;
-    let mut last_len = 0_u64;
-    for i in 0..count {
-        let raw_off = read_varint(bytes, &mut c)?;
-        let offset = if raw_off == 0 {
-            last_off.saturating_add(last_len)
-        } else {
-            raw_off.saturating_sub(1)
-        };
-        let length = lengths.get(i).copied().unwrap_or(0);
-        let run_length = run_lengths.get(i).copied().unwrap_or(0);
-        let tile_id = tile_ids.get(i).copied().unwrap_or(0);
-        last_off = offset;
-        last_len = u64::from(length);
-        entries.push(DirEntry {
-            tile_id,
-            offset,
-            length,
-            run_length,
-        });
-    }
-    Ok(entries)
-}
+use crate::tile_archive::pm_err;
 
 pub(super) fn read_slice_at(
     file: &mut File,
@@ -88,17 +24,6 @@ pub(super) fn read_slice_at(
     Ok(buf)
 }
 
-pub(super) fn maybe_gunzip(bytes: &[u8], compression: u8) -> Result<Vec<u8>, FlightDeckError> {
-    if compression != 2 {
-        return Ok(bytes.to_vec());
-    }
-    let mut dec = GzDecoder::new(bytes);
-    let mut out = Vec::new();
-    dec.read_to_end(&mut out)
-        .map_err(|e| pm_err(e.to_string()))?;
-    Ok(out)
-}
-
 pub(super) fn mercator(lon_deg: f64, lat_deg: f64) -> [f64; 2] {
     let lat = lat_deg.clamp(-85.051_129, 85.051_129).to_radians();
     let y = (1.0 - lat.tan().asinh() / core::f64::consts::PI) * 0.5;
@@ -112,28 +37,6 @@ pub(super) fn lon_lat_to_tile(lon_deg: f64, lat_deg: f64, zoom: u8) -> (u32, u32
     let tx = (x_f.floor() as i64).clamp(0, i64::from(max_i)) as u32;
     let ty = (y_f.floor() as i64).clamp(0, i64::from(max_i)) as u32;
     (tx, ty)
-}
-
-pub(super) fn zxy_to_tile_id(zoom: u8, mut x: u32, mut y: u32) -> u64 {
-    let z = u32::from(zoom.min(24));
-    let base = ((1_u64 << (2 * z)) - 1) / 3;
-    let n = 1_u32 << z;
-    let mut d = 0_u64;
-    let mut s = n >> 1;
-    while s > 0 {
-        let rx = u32::from((x & s) > 0);
-        let ry = u32::from((y & s) > 0);
-        d = d.saturating_add(u64::from(s) * u64::from(s) * u64::from((3 * rx) ^ ry));
-        if ry == 0 {
-            if rx == 1 {
-                x = (n - 1).saturating_sub(x);
-                y = (n - 1).saturating_sub(y);
-            }
-            core::mem::swap(&mut x, &mut y);
-        }
-        s >>= 1;
-    }
-    base.saturating_add(d)
 }
 
 pub(in crate::airspace) fn point_in_polygons(

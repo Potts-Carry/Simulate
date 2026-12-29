@@ -228,7 +228,7 @@ struct PadProcedureOptions: View {
             }
         } else {
             PadPlaceholder(
-                kind: .empty, title: "No chart on this iPad", message: "Get the charts for this airport in Downloads."
+                kind: .empty, title: "No chart on this \(PadDevice.name)", message: "Get the charts for this airport in Downloads."
             )
         }
     }

@@ -106,6 +106,6 @@ struct PadChartSetLinkRow: View {
         }
         if installed.isEmpty { return PadDownloadStatus(text: "\(text.count(listed.count)) to choose from") }
         let size = PadDownloadWords.size(installed.reduce(Int64(0)) { $0 + $1.bytes })
-        return PadDownloadStatus(text: "\(installed.count) of \(text.count(listed.count)) on this iPad, \(size)")
+        return PadDownloadStatus(text: "\(installed.count) of \(text.count(listed.count)) on this \(PadDevice.name), \(size)")
     }
 }

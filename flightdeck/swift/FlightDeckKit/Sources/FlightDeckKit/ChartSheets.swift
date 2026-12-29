@@ -387,11 +387,12 @@ public enum ChartSheets {
     /// Downloads `sheet` through `gatewayBaseUrls` by CID, then from its Release URL, verifies its
     /// header and SHA-256, and installs it; returns its path. `onProgress` receives the transfer
     /// fraction. A gateway that answers 429 is asked again after its Retry-After, a few times,
-    /// before the next source is tried.
+    /// before the next source is tried. `cause` decides over which connection it may come.
     public static func install(
         _ sheet: Sheet,
         gatewayBaseUrls: [String],
         root: URL? = nil,
+        cause: AeroTransferCause = .asked,
         onProgress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> String {
         let destination = fileUrl(for: sheet, root: root)
@@ -410,7 +411,7 @@ public enum ChartSheets {
             var attempts = 0
             while true {
                 do {
-                    try await download(url, sheet: sheet, to: destination, onProgress: onProgress)
+                    try await download(url, sheet: sheet, to: destination, cause: cause, onProgress: onProgress)
                     try writeRecord(for: sheet, at: destination, sourceHost: url.host)
                     recordDiskMutation(for: sheet.chartSet, root: root)
                     return destination.path
@@ -482,14 +483,12 @@ public enum ChartSheets {
         _ url: URL,
         sheet: Sheet,
         to destination: URL,
+        cause: AeroTransferCause,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 30
-        configuration.timeoutIntervalForResource = 3600
         let temporary = try await AeroPackStreamDownloader.download(
             from: url,
-            configuration: configuration,
+            configuration: cause.configuration(),
             expectedBytes: sheet.bytes,
             onProgress: onProgress
         )

@@ -57,7 +57,7 @@ struct PadPanelSection: View {
         guard controller.isPanelConnected else { return PadStatusLabel(status: .note, text: "Not connected") }
         return status.panelAuthenticated
             ? PadStatusLabel(status: .good, text: "\(name) is connected")
-            : PadStatusLabel(status: .caution, text: "\(name) has not accepted this iPad yet")
+            : PadStatusLabel(status: .caution, text: "\(name) has not accepted this \(PadDevice.name) yet")
     }
 
     private func procedures(_ status: PanelAndSurveillanceStatus) -> [(label: String, name: String)] {

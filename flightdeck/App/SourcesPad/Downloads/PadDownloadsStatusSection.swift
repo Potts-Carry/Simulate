@@ -27,6 +27,13 @@ struct PadDownloadsStatusSection: View {
                 }
             }
             .padListRow(padded: false)
+            if store.isWaitingForWiFi, missing > 0 {
+                PadStatusLabel(
+                    status: .note,
+                    text: "New editions come by themselves over Wi-Fi. “Update” gets them now, over this connection."
+                )
+                .padListRow()
+            }
             TimelineView(.everyMinute) { timeline in checked(at: timeline.date) }
                 .padListRow()
             if let date = store.referenceUtcOverride {
@@ -50,7 +57,7 @@ struct PadDownloadsStatusSection: View {
 
     private var storage: String {
         let bytes = store.downloadedBytes
-        return bytes > 0 ? "\(PadDownloadWords.size(bytes)) on this iPad" : "No space used yet"
+        return bytes > 0 ? "\(PadDownloadWords.size(bytes)) on this \(PadDevice.name)" : "No space used yet"
     }
 
     private func checked(at now: Date) -> some View {

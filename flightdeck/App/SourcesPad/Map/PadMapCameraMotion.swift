@@ -170,10 +170,7 @@ final class PadMapCameraMotion {
         let isInstant = !isMapShown || UIAccessibility.isReduceMotionEnabled
         let part = isInstant ? 1 : min((now - slide.startedAt) / Self.slideDuration, 1)
         let eased = 1 - pow(1 - part, 3)
-        cover = MapCover(
-            top: slide.from.top + (slide.to.top - slide.from.top) * eased,
-            bottom: slide.from.bottom + (slide.to.bottom - slide.from.bottom) * eased
-        )
+        cover = slide.from.moved(to: slide.to, by: eased)
         if part >= 1 { self.slide = nil }
         return true
     }

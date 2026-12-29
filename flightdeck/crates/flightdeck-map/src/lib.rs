@@ -1,6 +1,6 @@
 //! Aeronautical navigation symbology, SDF sprites, runway GeoJSON/markings, 3D airspace
 //! extrusion, terrain overlays, AIRAC cycle arithmetic, the choice between the packs of a
-//! cycle, route text, and map-hold route editing.
+//! cycle and of what to keep offline, route text, and map-hold route editing.
 
 pub mod airac;
 pub mod airspace;
@@ -12,11 +12,13 @@ pub mod georef;
 pub mod map_buttons;
 pub mod map_framing;
 pub mod navdata;
+pub mod offline;
 pub mod pack_edition;
 pub mod route_editor;
 pub mod route_reading;
 pub mod style;
 pub mod terrain;
+mod tile_archive;
 pub mod tot;
 
 pub use airac::{Chart56DayCycle, airac_code_at_unix, chart_56day_cycle_at_unix};
