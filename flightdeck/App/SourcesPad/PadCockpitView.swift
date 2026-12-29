@@ -1643,9 +1643,10 @@ struct PadCockpitView: View {
         let insetX = max(fullScreenSize.width * 0.05, 16.0)
         let insetY = max(fullScreenSize.height * 0.10, 24.0)
         let hudHeight = max(fullScreenSize.height - insetY * 2.0, 1.0)
-        let sceneVFovRad = 62.0 * .pi / 180.0
-        let hudVFovRad = 2.0 * atan(
-            tan(sceneVFovRad * 0.5) * Double(hudHeight / max(fullScreenSize.height, 1.0))
+        let hudVFovRad = HudRegistration.fieldOfViewRad(
+            fittedInto: CGSize(width: max(fullScreenSize.width - insetX * 2.0, 1.0), height: hudHeight),
+            over: fullScreenSize,
+            viewFieldOfViewRad: 62.0 * .pi / 180.0
         )
 
         return TransparentHudOverlay(display: controller.hudDisplay)
