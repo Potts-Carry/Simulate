@@ -95,13 +95,14 @@ KEYS = {
         ("intercom_passengers", "Passengers"), ("speaker", "Speaker"),
     ],
 }
-# The lamps, which are called as the key they stand above.
+# The lamps. Those above a key are called as the key is.
 LAMPS = {
     "ModeController": KEYS["ModeController"],
     "AudioPanel": [
-        *(key for key in KEYS["AudioPanel"] if key[1] != "MarkerMute"),
+        *KEYS["AudioPanel"],
         ("marker_outer", "MarkerOuter"), ("marker_middle", "MarkerMiddle"),
         ("marker_inner", "MarkerInner"),
+        *((f"scale_{bar}", f"Scale{bar}") for bar in range(1, 9)),
     ],
 }
 
