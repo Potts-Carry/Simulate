@@ -2,7 +2,7 @@ import Foundation
 import os
 
 /// The terrain of the pilot's areas: when it has to be fetched, and fetching it. The other products
-/// of an area are whole files; see ``keep(_:isAsked:)``.
+/// of an area are whole files; see ``fetchForAreas(_:only:)``.
 extension AeroDataPackStore {
     private enum Need {
         /// No area wants terrain, or all of it is on the device whole.

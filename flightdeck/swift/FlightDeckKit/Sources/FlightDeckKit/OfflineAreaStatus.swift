@@ -114,15 +114,14 @@ extension AeroDataPackStore {
         return try? await archive.bytes(of: area.place)
     }
 
-    /// What it costs to add `area` to the list.
+    /// What it costs to add `area` to the list. The terrain of all areas is one file, so this counts
+    /// also what another area still lacks of it.
     public func cost(of area: OfflineArea) async throws -> OfflineAreaCost {
-        let now = subscriptions.offline
-        var then = now
+        var then = subscriptions.offline
         then.areas.removeAll { $0.id == area.id }
         then.areas.append(area)
         let report = offlinePlan(for: then).areas.first { $0.id == area.id }
-        let terrain = try await terrainToFetch(for: then) - terrainToFetch(for: now)
-        let bytes = (report?.missingBytes ?? 0) + max(terrain, 0)
+        let bytes = try await (report?.missingBytes ?? 0) + terrainToFetch(for: then)
         let room = freeSpace.flatMap { $0 < bytes ? $0 : nil }
         return OfflineAreaCost(
             bytes: bytes, unavailable: report?.products.filter(\.keys.isEmpty).map(\.product) ?? [],
@@ -164,7 +163,7 @@ extension AeroDataPackStore {
         let own = ownFiles(of: product)
         var choice = subscriptions.offline
         choice.products.remove(product)
-        keep(choice, isAsked: false)
+        keep(choice)
         for (set, _) in Self.areaSets where set.ownsAny(of: own) {
             removeSheets(ids: own.compactMap { set.memberId(of: $0) }, in: set)
         }

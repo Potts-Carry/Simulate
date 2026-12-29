@@ -54,7 +54,7 @@ struct PadOfflineWhatSection: View {
                 choice.products.remove(product)
             }
             // No size is shown here, so over a metered connection it waits for “Update”.
-            store.keep(choice, isAsked: false)
+            store.keep(choice)
         }
     }
 

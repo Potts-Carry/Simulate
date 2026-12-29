@@ -145,7 +145,7 @@ extension AeroDataPackStore {
         guard !isOffline else { return false }
         if takesAway(subscriptions.offline.packing(area, for: plan)), await !publisherAnswers() { return false }
         subscriptions.setDeclined([plan, area.id], false)
-        keep(subscriptions.offline.packing(area, for: plan), isAsked: false)
+        keep(subscriptions.offline.packing(area, for: plan))
         fetchForAreas(area, only: product)
         guard product == nil else { return true }
         let missing = Self.navigationData.filter { !validity(for: $0).isValidForUse }
@@ -163,7 +163,7 @@ extension AeroDataPackStore {
         guard let bytes = try? await bytesToFetch(for: pack, plan: plan), freeSpace.map({ bytes <= $0 }) ?? true,
               await publisherAnswers(), isConnectionFree, mayComeByItself(area, for: plan), !Task.isCancelled
         else { return false }
-        keep(choice(planning: area, for: plan), isAsked: false)
+        keep(choice(planning: area, for: plan))
         return true
     }
 
@@ -173,7 +173,7 @@ extension AeroDataPackStore {
     func extendPack(_ area: OfflineArea, for plan: String) {
         guard subscriptions.offline.areas.contains(where: { $0.id == area.id && $0.place == area.place }) else { return }
         let choice = choice(planning: area, for: plan)
-        if !takesAway(choice) { keep(choice, isAsked: false) }
+        if !takesAway(choice) { keep(choice) }
     }
 
     /// The choice with `area` as the flight that is planned now, without being asked for.
@@ -192,7 +192,7 @@ extension AeroDataPackStore {
         subscriptions.setDeclined([area.planId ?? area.id], true)
         var choice = subscriptions.offline
         choice.areas.removeAll { $0.id == area.id }
-        keep(choice, isAsked: false)
+        keep(choice)
     }
 
     private var isConnectionFree: Bool { connection.map { $0.isReachable && !$0.isMetered } ?? false }

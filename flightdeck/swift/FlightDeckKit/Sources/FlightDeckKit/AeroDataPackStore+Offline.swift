@@ -113,16 +113,26 @@ extension AeroDataPackStore {
         return sets.isEmpty && products.isEmpty ? [.vfrCharts, .plates, .terrain] : Set(sets + products)
     }
 
-    /// Changes what is kept. What nothing asks for any more goes, and what is missing comes: over
-    /// any connection when the pilot has just asked for it, else as new editions do.
-    public func keep(_ choice: OfflineChoice, isAsked: Bool) {
+    /// Changes what is kept. What nothing asks for any more goes, and what is missing comes as new
+    /// editions do.
+    public func keep(_ choice: OfflineChoice) {
         guard choice != subscriptions.offline else { return }
         subscriptions.keep(choice)
         dropUnwantedDownloads()
         dropOutdatedAreaTerrain()
         removeWhatNothingAsksFor()
-        if isAsked { fetchForAreas() }
         if let connection, connection.isReachable { fetchWhatIsDue(isMetered: connection.isMetered) }
+    }
+
+    /// Adds `area`, or puts it in the place of the one with its id. When the pilot has seen its
+    /// ``cost(of:)``, its files come over any connection. The files that other areas lack were not
+    /// part of that, and still wait for one that costs nothing.
+    public func add(_ area: OfflineArea, isCostAccepted: Bool) {
+        var choice = subscriptions.offline
+        choice.areas.removeAll { $0.id == area.id }
+        choice.areas.append(area)
+        keep(choice)
+        if isCostAccepted { fetchForAreas(area) }
     }
 
     /// Fetches what the areas still lack for today, over any connection: all of them, or only `area`,

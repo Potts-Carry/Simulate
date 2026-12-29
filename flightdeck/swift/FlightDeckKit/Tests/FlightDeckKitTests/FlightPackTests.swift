@@ -141,7 +141,8 @@ struct FlightPackTests {
     func anAreaAddedByHand() async {
         defer { cleanUp() }
         await connect(Fixture.free)
-        store.keep(OfflineChoice(products: [.vfrCharts], areas: [east]), isAsked: true)
+        store.keep(OfflineChoice(products: [.vfrCharts], areas: [east]))
+        store.fetchForAreas()
         await store.keepPack(flight("east", [Self.newark, Self.whitePlains], until: Fixture.endOfFlight), for: "plan")
         #expect(areas == [east], "it still stays until it is removed")
         await store.keepPack(west, for: "plan")
@@ -153,7 +154,7 @@ struct FlightPackTests {
     func onlyThisFlight() async {
         defer { cleanUp() }
         await connect(Fixture.metered)
-        store.keep(OfflineChoice(products: [.vfrCharts], areas: [east]), isAsked: false)
+        store.keep(OfflineChoice(products: [.vfrCharts], areas: [east]))
         await store.keepPack(west, for: "plan")
         await settle()
         #expect(here == ["los-angeles"] && store.status(of: east).state == .missing)
