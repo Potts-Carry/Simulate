@@ -112,6 +112,7 @@
     {"id": "mode_controller.vertical_nav_mode", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/ModeController/Lamps/VerticalNavigation"]},
     {"id": "mode_controller.vertical_speed_mode", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/ModeController/Lamps/VerticalSpeed"]},
     {"id": "mode_controller.altitude_mode", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/ModeController/Lamps/Altitude"]},
+    {"id": "audio_panel.marker", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerMute"]},
     {"id": "audio_panel.hear_com1", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Com1"]},
     {"id": "audio_panel.hear_com2", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Com2"]},
     {"id": "audio_panel.hear_nav1", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Nav1"]},
@@ -130,6 +131,14 @@
     {"id": "audio_panel.speaker", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Speaker"]},
     {"id": "audio_panel.marker_outer", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerOuter"]},
     {"id": "audio_panel.marker_middle", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerMiddle"]},
-    {"id": "audio_panel.marker_inner", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerInner"]}
+    {"id": "audio_panel.marker_inner", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerInner"]},
+    {"id": "audio_panel.scale_1", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale1"]},
+    {"id": "audio_panel.scale_2", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale2"]},
+    {"id": "audio_panel.scale_3", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale3"]},
+    {"id": "audio_panel.scale_4", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale4"]},
+    {"id": "audio_panel.scale_5", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale5"]},
+    {"id": "audio_panel.scale_6", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale6"]},
+    {"id": "audio_panel.scale_7", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale7"]},
+    {"id": "audio_panel.scale_8", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale8"]}
   ]
 }
