@@ -4,10 +4,11 @@ extension View {
     /// Leaves a part of the map usable beside or above the plan sheet.
     func padPlanSheetPlace(
         isBesideMap: Bool, height: Binding<PresentationDetent>, keyboardHeight: Binding<CGFloat>,
-        coveredLeft: Binding<CGFloat>
+        coveredLeft: Binding<CGFloat>, window: Binding<CGSize?>
     ) -> some View {
         modifier(PadPlanSheetPlace(
-            isBesideMap: isBesideMap, height: height, keyboardHeight: keyboardHeight, coveredLeft: coveredLeft
+            isBesideMap: isBesideMap, height: height, keyboardHeight: keyboardHeight, coveredLeft: coveredLeft,
+            window: window
         ))
     }
 }
@@ -25,6 +26,8 @@ private struct PadPlanSheetPlace: ViewModifier {
     @Binding var keyboardHeight: CGFloat
     /// How much of the window the sheet beside the map takes from its left edge, or zero.
     @Binding var coveredLeft: CGFloat
+    /// The size of the window around the sheet.
+    @Binding var window: CGSize?
     /// The full height comes back only once the keyboard has gone. Offered while the keyboard is still on its
     /// way out, iPadOS takes it at once.
     @State private var isKeyboardOnScreen = false
@@ -40,6 +43,7 @@ private struct PadPlanSheetPlace: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { [isBesideMap] sheet in
                 isBesideMap ? sheet.frame(in: .global).maxX : 0
             } action: { coveredLeft = $0 }
+            .onWindowSizeChange { window = $0 }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
                 keyboardHeight = isBesideMap || height == .padPlanShort ? Self.keyboardHeight(after: note) : 0
                 if keyboardHeight > 0 { isKeyboardOnScreen = true }
@@ -56,6 +60,7 @@ private struct PadPlanSheetPlace: ViewModifier {
             .onDisappear {
                 keyboardHeight = 0
                 coveredLeft = 0
+                window = nil
             }
     }
 

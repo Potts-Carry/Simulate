@@ -177,7 +177,7 @@ if [[ -n "$rule11_hits" ]]; then
     fail "The map jumps instead of moving through mapCamera.move:"$'\n'"$rule11_hits"
 fi
 require "$cockpit_view" 'zoom: view.zoom, bearingDeg: 0' "a route is read flat and north up, however the map lay before"
-require "$cockpit_view" 'keepInSight(before: before)' "the keyboard under the plan covers the route that is being edited"
+require "$cockpit_view" '.task(id: planOverMap) { await keepInSight() }' "the keyboard under the plan covers the route that is being edited"
 require "$pad_dir/Plan/PadPlanSheetPlace.swift" 'keyboardDidHideNotification' "a plan sheet that may be full height before the keyboard has gone covers the map"
 require "$pad_dir/Plan/PadPlanSheetPlace.swift" 'presentationPlacement(isBesideMap ? .leading : .automatic)' "in a low window the plan and the keyboard cover the whole map"
 require "$cockpit_view" 'takeRouteEditPlaces(under: mapCover' "an edit made while the map is covered is never shown on it"
@@ -238,6 +238,19 @@ require "$passkey_requests" 'request.excludedCredentials = ids(of: options.exclu
 # Rule 17: a map that is built anew mostly gets the address of the one before. Taken for that one, it is
 # not told what lies over it, and draws the chart beside its own labels.
 require "$maplibre_view" 'lastRenderedMapPtr = nil' "a new map passes for the one drawn last when it gets the same address"
+
+# Rule 18: in a narrow window, as on a folded phone, the panels of the map are sheets. Two sheets asked for
+# at once push each other away without end, so a panel goes over the plan, and closes for any other sheet.
+for panel in Layers Briefing; do
+    for over_plan in true false; do
+        require "$cockpit_view" "sheet(compact${panel}SheetBinding, overPlan: $over_plan)" "folding the phone with this panel beside the plan never comes to rest"
+    done
+done
+require "$cockpit_view" 'if context.isCompact, isSheetOverMapOrPlan {' "folding the phone with a panel beside another sheet never comes to rest"
+
+# Rule 19: a phone that is folded lays its window out in steps, and leaves what a full sheet covers as it was.
+require "$cockpit_view" 'if planOverMap.isOfOtherWindow(than: restingMap) {' "folding the phone with the plan open shows the whole globe instead of the route"
+require "$pad_dir/Plan/PadPlanSheetPlace.swift" '.onWindowSizeChange { window = $0 }' "folding the phone leaves the plan as high as the window, with no map above it"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2

@@ -53,6 +53,24 @@ public struct MapCover: Equatable, Sendable {
     }
 }
 
+/// A map with what lies over its edges, in points.
+public struct MapOpening: Equatable, Sendable {
+    public var width: Double
+    public var height: Double
+    public var cover: MapCover
+
+    public init(width: Double, height: Double, cover: MapCover = MapCover()) {
+        self.width = width
+        self.height = height
+        self.cover = cover
+    }
+
+    /// Whether a map that was drawn for `other` can now have a place under an edge.
+    public func showsLess(than other: MapOpening) -> Bool {
+        width != other.width || height != other.height || cover.reachesBeyond(other.cover)
+    }
+}
+
 /// What the pilot has changed since the map last showed a change.
 struct UnshownRouteEdit {
     enum Change {
@@ -213,13 +231,15 @@ extension FlightPlanRustBridge {
         return try? view.get()
     }
 
-    /// The view that keeps `places` in sight when `cover` takes the place of `before` over the map. Nil when
-    /// the map did not show them well from `now`, because the pilot looks at something else, and when it
-    /// still does.
+    /// The view that keeps `places` in sight when `opening` takes the place of `before`, because something
+    /// comes to lie over the map or the phone is folded. Nil when the map did not show them well from `now`,
+    /// because the pilot looks at something else, and when it still does.
     public static func mapView(
-        keeping places: [MapPlace], width: Double, height: Double, cover: MapCover, before: MapCover, now: MapPose
+        keeping places: [MapPlace], in opening: MapOpening, before: MapOpening, now: MapPose
     ) -> MapViewpoint? {
-        let wereShown = mapView(showing: places, width: width, height: height, cover: before, now: now) == nil
-        return wereShown ? mapView(showing: places, width: width, height: height, cover: cover, now: now) : nil
+        func view(in opening: MapOpening) -> MapViewpoint? {
+            mapView(showing: places, width: opening.width, height: opening.height, cover: opening.cover, now: now)
+        }
+        return view(in: before) == nil ? view(in: opening) : nil
     }
 }
