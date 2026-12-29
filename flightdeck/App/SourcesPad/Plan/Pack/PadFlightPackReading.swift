@@ -106,13 +106,17 @@ private struct Gap {
     }
 }
 
-/// The headline as a row.
+/// The headline as a row. The symbol goes above the text when that is large, and leaves it the width.
 struct PadFlightPackHeadlineLabel: View {
     let headline: PadFlightPackHeadline
+    @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .title2) private var symbolWidth = PadPlanFindingRow.symbolWidth
 
     var body: some View {
-        HStack(spacing: PadStyle.Space.medium) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PadStyle.Space.small))
+            : AnyLayout(HStackLayout(spacing: PadStyle.Space.medium))
+        layout {
             Image(systemName: headline.status.symbol)
                 .font(.title2)
                 .foregroundStyle(headline.status.tint)
