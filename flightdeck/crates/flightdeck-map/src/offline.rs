@@ -7,6 +7,7 @@
 mod named;
 mod plan;
 mod reach;
+mod terrain_cut;
 
 pub use named::{NamedArea, find_areas, named_area};
 pub use plan::{
@@ -14,6 +15,7 @@ pub use plan::{
     PublishedFile, plan_offline,
 };
 pub use reach::{AreaBox, Reach};
+pub use terrain_cut::{ArchiveIndex, ArchiveRead, TerrainCut, cut_terrain};
 
 /// Width of the corridor on each side of a planned route, nautical miles.
 pub const ROUTE_SIDE_NM: f64 = 25.0;

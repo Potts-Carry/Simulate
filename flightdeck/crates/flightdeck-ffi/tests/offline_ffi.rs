@@ -5,7 +5,7 @@ use std::ffi::CString;
 
 use flightdeck_ffi::{
     FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_offline_areas_json,
-    flightdeck_offline_plan_json,
+    flightdeck_offline_plan_json, flightdeck_terrain_cut, flightdeck_tile_archive_parts_json,
 };
 use serde_json::{Value, json};
 
@@ -13,12 +13,21 @@ type Entry = unsafe extern "C" fn(*const core::ffi::c_char) -> FlightDeckByteBuf
 
 fn reply(entry: Entry, request: Option<Value>) -> Value {
     let request = request.map(|r| CString::new(r.to_string()).unwrap());
-    // SAFETY: The request is null or a valid C string, and the buffer is freed once.
+    // SAFETY: The request is null or a valid C string.
+    let answer = unsafe { entry(request.as_ref().map_or(ptr::null(), |r| r.as_ptr())) };
+    serde_json::from_slice(&take(answer)).unwrap()
+}
+
+/// The bytes of an answer, which is given back.
+fn take(answer: FlightDeckByteBuffer) -> Vec<u8> {
+    if answer.ptr.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: The library filled the buffer, and it is freed once.
     unsafe {
-        let buf = entry(request.as_ref().map_or(ptr::null(), |r| r.as_ptr()));
-        let value = serde_json::from_slice(slice::from_raw_parts(buf.ptr, buf.len)).unwrap();
-        flightdeck_byte_buffer_free(buf);
-        value
+        let bytes = slice::from_raw_parts(answer.ptr, answer.len).to_vec();
+        flightdeck_byte_buffer_free(answer);
+        bytes
     }
 }
 
@@ -101,5 +110,68 @@ fn an_area_is_found_by_its_name() {
     assert!(
         all.as_array().is_some_and(|areas| areas.len() > 90),
         "{all}"
+    );
+}
+
+/// An archive with one tile, that of the whole world, and its two parts of an index.
+fn world_archive() -> Vec<u8> {
+    let tile = b"the world";
+    // One entry: number 0, a run of 1, its length, and the first byte (plus one).
+    let directory = [1, 0, 1, tile.len() as u8, 1];
+    let mut archive = b"PMTiles\x03".to_vec();
+    let tiles_at = 127 + directory.len() as u64;
+    for number in [127, 5, tiles_at, 0, tiles_at, 0, tiles_at, 9, 1, 1, 1] {
+        archive.extend(u64::to_le_bytes(number));
+    }
+    // Ordered, nothing packed, WebP, zoom 0 only; no bounds and no centre.
+    archive.extend([1, 1, 1, 4, 0, 0]);
+    archive.resize(127, 0);
+    archive.extend(directory);
+    archive.extend(tile);
+    archive
+}
+
+#[test]
+fn terrain_is_cut_out_of_an_archive() {
+    let archive = world_archive();
+    // SAFETY: The pointer and the length are those of a live vector.
+    let parts = take(unsafe { flightdeck_tile_archive_parts_json(archive.as_ptr(), 127) });
+    let parts: Value = serde_json::from_slice(&parts).unwrap();
+    assert_eq!(
+        parts,
+        json!([{ "offset": 127, "length": 5 }, { "offset": 132, "length": 0 }])
+    );
+
+    let cut = |request: Value, index: &[u8]| {
+        let request = CString::new(request.to_string()).unwrap();
+        // SAFETY: The text is a valid C string and the index a live slice.
+        let cut = unsafe { flightdeck_terrain_cut(request.as_ptr(), index.as_ptr(), index.len()) };
+        let plan: Value = serde_json::from_slice(&take(cut.plan_json)).unwrap();
+        (plan, take(cut.start))
+    };
+    let places = json!([{ "kind": "around", "centre": [40.7, -74.2], "radiusNm": 50.0 }]);
+    let one = json!([{ "root": 5, "leaves": 0 }]);
+    let (plan, mut made) = cut(
+        json!({ "places": places, "published": one }),
+        &archive[..132],
+    );
+    let read = json!({ "source": 0, "offset": 132, "length": 9 });
+    assert_eq!(plan, json!({ "reads": [read], "tiles": 1, "bytes": 9 }));
+    made.extend(&archive[132..]);
+    assert_eq!(made.len(), archive.len());
+
+    // The archive just made holds the tile, so nothing is left to read.
+    let both = [&archive[..132], &made[..132]].concat();
+    let request = json!({ "places": places, "published": one, "held": one });
+    let (plan, _) = cut(request, &both);
+    assert_eq!(plan, json!({ "reads": [], "tiles": 0, "bytes": 0 }));
+
+    let (refused, start) = cut(
+        json!({ "places": places, "published": one }),
+        &archive[..130],
+    );
+    assert!(
+        refused["error"]["code"] == "PmTiles" && start.is_empty(),
+        "{refused}"
     );
 }

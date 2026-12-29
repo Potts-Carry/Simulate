@@ -20,6 +20,7 @@ pub mod route_editor;
 pub mod route_reading;
 pub mod style;
 pub mod terrain;
+mod tile_archive;
 pub mod tot;
 
 pub use airac::{Chart56DayCycle, airac_code_at_unix, chart_56day_cycle_at_unix};
