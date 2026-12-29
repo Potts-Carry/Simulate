@@ -59,4 +59,14 @@ struct MapCardRoomTests {
         #expect(MapCardHeight.short(inWindowOf: 400, safeBottom: 21) == 200)
         #expect(MapCardHeight.short(inWindowOf: 678, safeBottom: 34, buttonsBottom: 640) == 200)
     }
+
+    @Test("Above a keyboard a card gives its room to the map only where that shows a leg", arguments: [
+        // iPhone Duo folded and in one half of the unfolded screen, a phone, an iPad on its side and upright.
+        (678.0, 336.0, 128.0, false), (669, 314, 128, false), (874, 336, 158, false), (834, 420, 128, false),
+        (1_210, 400, 128, true),
+    ])
+    func roomAboveAKeyboard(height: Double, keyboard: Double, top: Double, isEnough: Bool) {
+        let short = MapCardHeight.short(inWindowOf: height, safeBottom: 34)
+        #expect(MapCardHeight.leavesMap(inWindowOf: height, short: short, keyboard: keyboard, top: top) == isEnough)
+    }
 }

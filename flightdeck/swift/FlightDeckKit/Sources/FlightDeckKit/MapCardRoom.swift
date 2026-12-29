@@ -21,8 +21,8 @@ extension MapOpening {
 
     /// The largest sign reaches 23 pt from its middle, and the line of its name takes 16 pt more. The rest is air.
     private static let markHalfWidth = 28.0
-    private static let markAbove = 28.0
-    private static let markBelow = 44.0
+    fileprivate static let markAbove = 28.0
+    fileprivate static let markBelow = 44.0
 }
 
 /// How high a card over the map stands when it comes up from the bottom.
@@ -41,5 +41,17 @@ public enum MapCardHeight {
     public static func short(inWindowOf height: Double, safeBottom: Double, buttonsBottom: Double? = nil) -> Double {
         let below = buttonsBottom.map { height - $0 - 2 * gap } ?? .infinity
         return max(min(highest, height * ofWindow, below) - safeBottom, lowest)
+    }
+
+    /// Whether a card of height `short` can stand on a keyboard with something of the map above it: a leg with
+    /// the names of both its ends. Without that, the room is worth more to the card.
+    ///
+    /// - Parameters:
+    ///   - height: Of the window.
+    ///   - top: What the controls at the top cover.
+    public static func leavesMap(
+        inWindowOf height: Double, short: Double, keyboard: Double, top: Double
+    ) -> Bool {
+        height - top - short - keyboard >= 2 * (MapOpening.markAbove + MapOpening.markBelow)
     }
 }
