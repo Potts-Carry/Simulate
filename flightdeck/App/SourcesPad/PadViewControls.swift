@@ -34,6 +34,7 @@ struct PadPrimaryModeSwitcher: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padMapBarButton()
                 .accessibilityHint(mode == .svs ? "Synthetic vision from the aircraft" : "")
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }

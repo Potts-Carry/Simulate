@@ -252,6 +252,11 @@ require "$cockpit_view" 'if context.isCompact, isSheetOverMapOrPlan {' "folding 
 require "$cockpit_view" 'if planOverMap.isOfOtherWindow(than: restingMap) {' "folding the phone with the plan open shows the whole globe instead of the route"
 require "$pad_dir/Plan/PadPlanSheetPlace.swift" '.onWindowSizeChange { window = $0 }' "folding the phone leaves the plan as high as the window, with no map above it"
 
+# Rule 20: the bar over the map has a fixed height, by which everything below is placed. Text of an
+# accessibility size grows out of it and runs under the clock of the phone.
+require "$pad_dir/PadViewControls.swift" '.padMapBarButton()' "large text pushes the switch between map and 3D view under the clock"
+require "$pad_dir/Search/PadMapSearchBar.swift" '.padMapBarText()' "large text turns the search bar into a tall block"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1
