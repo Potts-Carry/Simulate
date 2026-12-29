@@ -35,6 +35,8 @@ struct PadLayoutContext: Equatable, Sendable {
     var isWindowed: Bool = false
     /// Room the close, minimize and resize buttons of a window take in the top leading corner of the safe area.
     var windowControls: CGSize = .zero
+    /// Where the buttons of the map stand when there is room for them below the status at the side.
+    var sideColumn: PadSideColumn?
 
     var tier: PadLayoutTier {
         if size.width < 580 {
@@ -99,8 +101,10 @@ struct PadLayoutContext: Equatable, Sendable {
         return base
     }
 
-    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber.
+    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber. The
+    /// status at the side ends high above them, so there they reach as far as the buttons do.
     var bottomTrailingChromePadding: CGFloat {
+        if let sideColumn { return sideColumn.trailing - safeAreaInsets.trailing }
         if isWindowed {
             return max(
                 trailingChromePadding,

@@ -92,6 +92,7 @@ struct PadViewControlsCluster: View {
     let layers: PadLayerConfiguration
     @Binding var isLayersPanelExpanded: Bool
 
+    @Environment(\.padLayoutContext) private var layoutContext
     @Namespace private var controlsNamespace
 
     var body: some View {
@@ -99,6 +100,11 @@ struct PadViewControlsCluster: View {
             PadMapButtons(
                 controller: controller, camera: camera, layers: layers, isLayersPanelExpanded: $isLayersPanelExpanded,
                 followMode: $followMode, preferredFollowOrientation: $preferredFollowOrientation
+            )
+        } else if layoutContext.isCompact || layoutContext.sideColumn != nil {
+            PadAircraftViewButtons(
+                controller: controller, layers: layers, isLayersPanelExpanded: $isLayersPanelExpanded,
+                viewpoint: $svsSubMode, look: $svsLookOffset, showsHud: $showHudOverlay
             )
         } else {
             PadGlassContainer(spacing: PadMetrics.controlSpacing) {
@@ -116,10 +122,7 @@ struct PadViewControlsCluster: View {
     private var svsPerspectivePill: some View {
         VStack(spacing: 2) {
             ForEach(SvsSubMode.allCases) { mode in
-                svsButton(
-                    mode == .fpv ? "Cockpit" : "Chase",
-                    symbol: mode == .fpv ? "airplane.circle" : "camera.metering.center.weighted", isOn: svsSubMode == mode
-                ) {
+                svsButton(mode.name, symbol: mode.symbol, isOn: svsSubMode == mode) {
                     withAnimation(.snappy) { svsSubMode = mode }
                 }
             }
@@ -135,8 +138,7 @@ struct PadViewControlsCluster: View {
                 }
                 if showHudOverlay {
                     svsButton("Return", symbol: "arrow.uturn.backward.circle", isOn: svsLookOffset.automaticReturn) {
-                        svsLookOffset.automaticReturn.toggle()
-                        if svsLookOffset.automaticReturn { svsLookOffset.reset() }
+                        svsLookOffset.returnsByItself.toggle()
                     }
                     .accessibilityLabel("Return to the forward view after a glance")
                 }
