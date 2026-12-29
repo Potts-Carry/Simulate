@@ -136,8 +136,6 @@ web-sys = { workspace = true, features = [
     "Performance",
     "PointerEvent",
     "Request",
-    "RequestInit",
-    "RequestMode",
     "Response",
     "Screen",
     "ScreenOrientation",

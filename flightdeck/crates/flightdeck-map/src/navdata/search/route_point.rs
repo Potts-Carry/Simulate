@@ -37,6 +37,9 @@ pub struct UserPoint {
     pub longitude_deg: f64,
     /// Elevation in metres above the datum of the body.
     pub altitude_datum_m: f64,
+    /// Whether it is an airport. A route can only take a departure or an arrival of an airport.
+    #[serde(default)]
+    pub is_airport: bool,
 }
 
 /// How the words of a route are looked up.
@@ -215,7 +218,11 @@ fn saved_waypoint(point: &UserPoint) -> FlightPlanWaypoint {
     FlightPlanWaypoint {
         point_key: point.key.clone(),
         ident: point.ident.clone(),
-        kind: WaypointKind::Coordinate,
+        kind: if point.is_airport {
+            WaypointKind::Airport
+        } else {
+            WaypointKind::Coordinate
+        },
         name: point.name.clone(),
         region: "USER".to_owned(),
         latitude_deg: point.latitude_deg,

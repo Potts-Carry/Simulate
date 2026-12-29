@@ -19,6 +19,7 @@ use sim_avionics_bay::{
     Ground, HeardTraffic, InstalledAvionics, PanelLamp, PowerOn, ServoDemand, Tail, Units, Untold,
 };
 use sim_core::{SimInstant, TickSpan};
+use sim_geo::UtcTime;
 use sim_navaids::RunwayInUse;
 use tracing::{info, warn};
 
@@ -41,6 +42,8 @@ pub(super) struct AvionicsBay {
     heard: Heard,
     /// The runway end the tower lands aircraft on.
     runway: Option<RunwayInUse>,
+    /// The instant that the user has chosen for the sky by hand.
+    chosen_sky: Option<UtcTime>,
     /// How many sets have been switched on.
     count: u32,
 }
@@ -235,6 +238,12 @@ impl Flight {
     /// runway whose landing system the avionics hear; without one the wind decides.
     pub(crate) fn land_on(&mut self, runway: Option<RunwayInUse>) {
         self.bay.runway = runway;
+    }
+
+    /// Lets the avionics have the light of the sky as it is at `chosen`, the instant that the
+    /// user has chosen for it by hand; without one it is that of the flight.
+    pub(crate) fn light_sky_at(&mut self, chosen: Option<UtcTime>) {
+        self.bay.chosen_sky = chosen;
     }
 
     /// Takes the power from the avionics for good, as the program ends.

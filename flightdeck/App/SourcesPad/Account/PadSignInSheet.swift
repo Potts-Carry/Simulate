@@ -13,7 +13,11 @@ struct PadSignInSheet: View {
     let onSignedIn: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var isCreatingAccount = false
+    @State private var page: Page?
+
+    private enum Page {
+        case createAccount
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,7 +31,7 @@ struct PadSignInSheet: View {
                 .padding(.horizontal, PadStyle.Space.large)
                 PadOidcAccountSection(
                     settings: settings, relyingPartyId: relyingPartyId, oidc: oidc, failure: failure, hasHeading: false,
-                    onOpenCreateAccount: { isCreatingAccount = true }, onSignInSuccess: finish
+                    onOpenCreateAccount: { page = .createAccount }, onSignInSuccess: finish
                 )
             }
             .navigationTitle("Sign in")
@@ -37,7 +41,7 @@ struct PadSignInSheet: View {
                     Button("Not now") { dismiss() }
                 }
             }
-            .navigationDestination(isPresented: $isCreatingAccount) {
+            .navigationDestination(item: $page) { _ in
                 PadCreateAccountPage(
                     settings: settings, relyingPartyId: relyingPartyId, oidc: oidc, onCreated: finish
                 )

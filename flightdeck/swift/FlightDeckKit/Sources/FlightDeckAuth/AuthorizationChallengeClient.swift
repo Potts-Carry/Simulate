@@ -52,7 +52,11 @@ public struct AuthorizationChallengeClient: Sendable {
     ///
     /// Retries once from Step 1 silently if Step 3 returns `400 invalid_session`.
     /// Reports the credential ID as unknown if Step 3 returns `400 access_denied`.
+    ///
+    /// The pilot can pick a passkey of any account. With `subject`, one of another account is refused
+    /// with `otherAccount`, and what the server issued for it is given back.
     public func signIn(
+        subject: String? = nil,
         now: Date? = nil,
         reportUnknownCredential: (@Sendable (String, Data) async -> Void)? = nil,
         performAssertion: @escaping @Sendable (WebAuthnRequestOptions) async throws -> WebAuthnAssertionPayload
@@ -65,7 +69,16 @@ public struct AuthorizationChallengeClient: Sendable {
             let assertion = try await performAssertion(start.requestOptions)
             do {
                 let code = try await finishSignIn(authSession: start.authSession, assertion: assertion)
-                return try await exchangeCode(code, pkce: pkce, now: now ?? clock.now())
+                let tokens = try await exchangeCode(code, pkce: pkce, now: now ?? clock.now())
+                guard let subject else { return tokens }
+                let claims = OidcJwtDecoder.decodeClaims(
+                    from: tokens.accessToken, fallbackIssuer: settings.issuer.absoluteString
+                )
+                guard claims?.subject == subject else {
+                    await giveBack(tokens)
+                    throw AuthorizationChallengeError.otherAccount
+                }
+                return tokens
             } catch AuthorizationChallengeError.invalidSession where !retriedInvalidSession {
                 retriedInvalidSession = true
                 continue
@@ -78,6 +91,17 @@ public struct AuthorizationChallengeClient: Sendable {
                 )
             }
         }
+    }
+
+    private func giveBack(_ tokens: OidcTokens) async {
+        guard let refreshToken = tokens.refreshToken else { return }
+        // A token that could not be given back is in nobody's hands and expires on the server.
+        _ = try? await postForm(
+            url: endpoints.revoke,
+            parameters: [
+                ("client_id", settings.clientId), ("token", refreshToken), ("token_type_hint", "refresh_token"),
+            ]
+        )
     }
 
     /// Runs native passkey account creation:
@@ -467,7 +491,7 @@ private struct TokenWireResponse: Decodable {
     }
 }
 
-private struct ErrorWireResponse: Decodable {
+struct ErrorWireResponse: Decodable {
     let error: String?
     let errorDescription: String?
     let message: String?

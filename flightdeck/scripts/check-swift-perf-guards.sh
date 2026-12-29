@@ -217,6 +217,24 @@ if [[ -n "$rule14_phase_hits" ]]; then
 fi
 require "$pad_dir/Downloads/Coverage/MaplibreCoverageMetalView+Coordinator.swift" 'shownItems != parent.items' "the coverage map writes out all areas on every frame"
 
+# Rule 15: a page behind `navigationDestination(isPresented:)` is at random rebuilt thousands of times
+# when it is the first one opened after a start, and the main thread stands still for seconds. Two of
+# them on one view did so nearly every time. A destination with an item does not.
+rule15_hits="$({ grep -rnE 'navigationDestination\(isPresented:' "$pad_dir" --include='*.swift' || true; })"
+if [[ -n "$rule15_hits" ]]; then
+    fail "A page opens with a flag, which can freeze the app. Use navigationDestination(item:):"$'\n'"$rule15_hits"
+fi
+
+# Rule 16: a passkey may be on a security key. The sheet offers one only if its request goes along, and
+# no simulator has a key that would show what is missing.
+passkey_authenticator="$pad_dir/PadPasskeyAuthenticator.swift"
+passkey_requests="$pad_dir/PadPasskeyRequests.swift"
+require "$passkey_authenticator" 'PadPasskeyRequests.securityKey(options, challenge: challengeData),' "nobody can sign in with a security key"
+require "$passkey_authenticator" 'PadPasskeyRequests.newSecurityKey(options, challenge: challengeData, userID: userIdData),' "no passkey can be saved on a security key"
+require "$passkey_authenticator" 'case .immediatelyAvailable: [PadPasskeyRequests.passkey(options, challenge: challengeData)]' "the sign-in at the start asks for a security key before the pilot has asked for anything"
+require "$passkey_requests" 'request.residentKeyPreference = .required' "a security key that does not keep the account cannot open it, because the app asks for no user name"
+require "$passkey_requests" 'request.excludedCredentials = ids(of: options.excludeCredentials).map(securityKeyDescriptor)' "a second passkey on the same security key replaces the first"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1

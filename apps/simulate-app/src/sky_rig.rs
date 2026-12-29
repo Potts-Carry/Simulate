@@ -6,7 +6,7 @@
 use glam::DVec3;
 use sim_atmosphere::{WeatherConditions, WeatherPreset, WindPreset};
 use sim_core::SimInstant;
-use sim_geo::BodyEllipsoid;
+use sim_geo::{BodyEllipsoid, UtcTime};
 use sim_maplibre::{
     AtmosphereQuality, CelestialDisc, CelestialEarthShadow, CelestialStar, RegionalWeatherMap,
 };
@@ -133,6 +133,17 @@ impl SkyRig {
     #[must_use]
     pub const fn mode(&self) -> SkyTimeMode {
         self.mode
+    }
+
+    /// The instant of the sky that was drawn last, if the user has chosen its hour by hand;
+    /// `None` while the sky follows the flight.
+    #[must_use]
+    pub fn chosen_utc(&self) -> Option<UtcTime> {
+        let drawn = self
+            .cached
+            .as_ref()
+            .filter(|drawn| drawn.mode == self.mode)?;
+        (self.mode != SkyTimeMode::Auto).then(|| UtcTime::from_unix_seconds(drawn.frame.utc_unix_s))
     }
 
     /// The active Hillaire atmosphere, wind, and exposure controller.
