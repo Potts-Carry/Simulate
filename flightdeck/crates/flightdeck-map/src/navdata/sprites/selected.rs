@@ -1,6 +1,6 @@
-//! The sign of the place that the pilot has selected: its own symbol, larger, on a white ground with a black line along
-//! its outline and a thin white edge outside of that. The sign is the same on every map, so it always has the inks of a
-//! light chart, which stand out on the white ground.
+//! The sign of the place that the pilot has selected: its own symbol, larger, on a light ground with a black line along
+//! its outline and a thin light edge outside of that. The sign is the same on every map, so it always has the inks of a
+//! light chart, which stand out on the light ground.
 
 use super::airport::AirportGlyphKind;
 use super::waypoint::WaypointSpriteSpec;
@@ -12,7 +12,11 @@ pub(super) const PREFIX: &str = "selected:";
 const WHITE: Rgba = Rgba(1.0, 1.0, 1.0, 1.0);
 const BLACK: Rgba = Rgba(0.0, 0.0, 0.0, 1.0);
 
-/// How far the white ground, the black line and the white edge reach from the outline of the symbol, in points.
+/// The paper that a sign is printed on: how much of red, green and blue it gives back. White paper dazzles on a dark map
+/// at night. The paper darkens the inks as well, so they stand out on it as they do on white.
+const PAPER: [f32; 3] = [0.84, 0.85, 0.87];
+
+/// How far the light ground, the black line and the light edge reach from the outline of the symbol, in points.
 const GROUND: f32 = 1.8;
 const LINE: f32 = 4.4;
 const EDGE: f32 = 5.6;
@@ -83,6 +87,9 @@ pub(super) fn outline(ink: &mut [[f32; 4]], side: usize, scale: f32) {
         let [.., opacity] = *pixel;
         for (channel, below) in pixel.iter_mut().zip(below) {
             *channel += below * (1.0 - opacity);
+        }
+        for (channel, paper) in pixel.iter_mut().zip(PAPER) {
+            *channel *= paper;
         }
     }
 }
