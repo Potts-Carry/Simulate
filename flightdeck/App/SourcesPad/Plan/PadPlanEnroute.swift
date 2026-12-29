@@ -94,31 +94,37 @@ private struct PadPlanHazardRow: View {
     var body: some View {
         PadRowButton(action: hazard.text == nil ? nil : { withAnimation(.snappy) { showsText.toggle() } }) {
             HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.medium) {
-                Image(systemName: hazard.hazard.symbol)
-                    .foregroundStyle(hazard.onPath ? PadTheme.caution : .secondary)
-                    .frame(width: PadPlanFindingRow.symbolWidth)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hazard.hazard.words).font(.padBody)
-                    Text(
-                        "\(hazard.place), \(hazard.limits), "
-                            + "\(PadPlanWords.stretch(from: hazard.startNm, to: hazard.endNm).lowercasedFirst) from departure"
-                    )
-                    .font(.padDetail)
-                    .foregroundStyle(.secondary)
-                    Text("\(hazard.name), until \(PadFormat.zuluDay(hazard.toUnix))")
-                        .font(.padNote)
-                        .foregroundStyle(.secondary)
-                    if showsText, let text = hazard.text {
-                        Text(text).font(.padCode).textSelection(.enabled).padding(.top, PadStyle.Space.small)
-                    }
+                PadSymbolLabel {
+                    Image(systemName: hazard.hazard.symbol)
+                        .foregroundStyle(hazard.onPath ? PadTheme.caution : .secondary)
+                        .accessibilityHidden(true)
+                } words: {
+                    words
                 }
-                .multilineTextAlignment(.leading)
                 Spacer(minLength: PadStyle.Space.small)
                 if hazard.text != nil { PadDisclosure(isOpen: showsText) }
             }
             .padRow()
         }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(hazard.hazard.words).font(.padBody)
+            Text(
+                "\(hazard.place), \(hazard.limits), "
+                    + "\(PadPlanWords.stretch(from: hazard.startNm, to: hazard.endNm).lowercasedFirst) from departure"
+            )
+            .font(.padDetail)
+            .foregroundStyle(.secondary)
+            Text("\(hazard.name), until \(PadFormat.zuluDay(hazard.toUnix))")
+                .font(.padNote)
+                .foregroundStyle(.secondary)
+            if showsText, let text = hazard.text {
+                Text(text).font(.padCode).textSelection(.enabled).padding(.top, PadStyle.Space.small)
+            }
+        }
+        .multilineTextAlignment(.leading)
     }
 }
 

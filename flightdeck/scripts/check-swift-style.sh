@@ -32,6 +32,7 @@ rules=(
     'row dimmed because it opens nothing|\.disabled\((on[A-Z][A-Za-z]*|[A-Za-z]+\.text) == nil\)'
     'device named in text instead of PadDevice.name|"[^"]*[^A-Za-z](iPad|iPhone)[^A-Za-z]|"(iPad|iPhone)[^A-Za-z]'
     'swipe button in the accent colour, use .padSwipeToRemove|\.swipeActions\('
+    'symbol beside text of any size, use PadSymbolLabel|\.frame\(width: (Self|[A-Z][A-Za-z]*)\.symbolWidth\)'
     'internal issue number in text|"[^"]*\([A-Z]-[0-9]{2}[^"]*"'
 )
 
