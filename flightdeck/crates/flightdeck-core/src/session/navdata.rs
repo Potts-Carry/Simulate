@@ -2,6 +2,7 @@
 //! for [`super::FlightDeckSession`].
 
 use super::FlightDeckSession;
+use flightdeck_map::airspace::query::{RouteAirspaceReader, RouteSample};
 use flightdeck_map::cifp::CifpDatabase;
 use flightdeck_map::navdata::symbology::AeroChartStyle;
 use flightdeck_map::navdata::{
@@ -10,6 +11,8 @@ use flightdeck_map::navdata::{
 };
 use flightdeck_map::route_reading::{RouteReadRequest, RouteReading, RouteSources};
 use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_planning::assessment::{SpotAirspace, spot_airspace};
+use flightdeck_planning::cruising::FlightRules;
 
 /// The navdata and the map style of a session, as they are at one time.
 ///
@@ -220,6 +223,29 @@ impl FlightDeckSession {
         };
         let hits = idx.airspaces_at_point(lat_deg, lon_deg, self.navdata.comms());
         serde_json::to_string(&hits).unwrap_or_else(|_| String::from("[]"))
+    }
+
+    /// The most serious airspace or flight restriction over a place for a flight under `rules`, or
+    /// `None` where there is nothing to act on.
+    #[must_use]
+    pub fn spot_airspace(
+        &self,
+        now_utc_s: i64,
+        (lat_deg, lon_deg): (f64, f64),
+        rules: FlightRules,
+    ) -> Option<SpotAirspace> {
+        let mut hits = self.notice_hits_at(now_utc_s, lat_deg, lon_deg);
+        if let Ok(mut guard) = self.airspace_index.lock()
+            && let Some(index) = guard.as_mut()
+        {
+            let spot = RouteSample {
+                distance_nm: 0.0,
+                lat_deg,
+                lon_deg,
+            };
+            hits.extend(RouteAirspaceReader::new(index, self.navdata.comms()).hits_at(&spot));
+        }
+        spot_airspace(&hits, rules)
     }
 
     /// Searches offline `airspace.pmtiles` volumes by identifier or name (`"[]"` when closed).

@@ -338,8 +338,7 @@ struct RouteLegDragHudState: Equatable {
     var fromIdent: String
     var toIdent: String
     var deltaNm: Double
-    var piercedAirspaceTitle: String?
-    var piercedAirspaceAltSummary: String?
+    var airspace: SpotAirspace?
 }
 
 /// `MTKView` subclass hosted inside `PadMapHostView` that keeps its `CAMetalLayer` strictly
@@ -1536,8 +1535,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var activeLegDragPreview: PadRubberBandPreview?
         private var activeLegDragStartedByLongPress: Bool = false
         private var lastLegDragAirspaceQueryTime: CFTimeInterval = 0
-        private var lastLegDragAirspaceTitle: String?
-        private var lastLegDragAirspaceAltSummary: String?
+        private var lastLegDragAirspace: SpotAirspace?
         private var lastInspectedAirspaceGeoJson: String = ""
 
         init(parent: MaplibreMetalView) {
@@ -2341,10 +2339,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let nowMedia = CACurrentMediaTime()
             if (nowMedia - lastLegDragAirspaceQueryTime) >= 0.10 {
                 lastLegDragAirspaceQueryTime = nowMedia
-                let primaryAir = parent.controller.airspacesAtPoint(latitudeDeg: lat, longitudeDeg: lon)
-                    .first { !$0.isEnrouteBlanket }
-                lastLegDragAirspaceTitle = primaryAir?.name
-                lastLegDragAirspaceAltSummary = primaryAir?.altitudeSummary
+                lastLegDragAirspace = parent.controller.spotAirspace(latitudeDeg: lat, longitudeDeg: lon)
             }
             let hudScreenPt = metalView.map { hostPoint(from: loc, in: $0) } ?? loc
             parent.onRouteLegDragChanged?(
@@ -2353,8 +2348,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     fromIdent: fromWp.ident,
                     toIdent: toWp.ident,
                     deltaNm: viaNm - directNm,
-                    piercedAirspaceTitle: lastLegDragAirspaceTitle,
-                    piercedAirspaceAltSummary: lastLegDragAirspaceAltSummary
+                    airspace: lastLegDragAirspace
                 )
             )
             return preview

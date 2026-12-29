@@ -1589,10 +1589,10 @@ struct PadCockpitView: View {
         return PadMapNotice {
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(hud.fromIdent) to \(hud.toIdent), \(longer)").font(.padDetail.weight(.semibold))
-                if let airspace = hud.piercedAirspaceTitle {
+                if let airspace = hud.airspace {
                     PadStatusLabel(
-                        status: .caution,
-                        text: hud.piercedAirspaceAltSummary.map { "\(airspace), \($0)" } ?? airspace
+                        status: airspace.severity.status,
+                        text: "\(airspace.name), \(PadAirspaceWords.continued(airspace.altitudeSummary))"
                     )
                 }
             }

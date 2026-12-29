@@ -143,3 +143,20 @@ fn the_airspace_of_a_place_does_not_wait_for_an_evaluation() {
     assert!(session.planning_snapshot().airspace.is_some());
     assert!(session.set_airspace_pmtiles_path(None));
 }
+
+#[test]
+fn a_spot_in_open_country_has_no_airspace_to_act_on() {
+    let Some(session) = charted_session() else {
+        return;
+    };
+    let at = |place: (f64, f64)| session.spot_airspace(NOW, place, FlightRules::Vfr);
+    // Center sectors lie over it, as over every place.
+    assert_ne!(session.airspaces_at_point_json(39.0, -116.3), "[]");
+    assert_eq!(at((39.0, -116.3)), None);
+    let bravo = at(KEWR).unwrap();
+    assert_eq!(
+        (bravo.name.as_str(), bravo.severity),
+        ("NEW YORK CLASS B", Severity::Note)
+    );
+    assert_eq!(at((37.2, -116.2)).unwrap().severity, Severity::Caution);
+}

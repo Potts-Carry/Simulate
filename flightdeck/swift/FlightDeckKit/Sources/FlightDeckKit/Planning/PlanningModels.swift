@@ -375,6 +375,13 @@ public struct NearbyPilotReport: Decodable, Equatable, Sendable, Identifiable {
     public var id: String { "\(report.observedUnix)|\(report.raw)" }
 }
 
+/// The airspace a route through one place has to reckon with.
+public struct SpotAirspace: Decodable, Equatable, Sendable {
+    public let name: String
+    public let altitudeSummary: String
+    public let severity: PlanFinding.Severity
+}
+
 /// One thing the pilot should know before going.
 public struct PlanFinding: Decodable, Equatable, Sendable, Identifiable {
     public enum Severity: String, Decodable, Sendable, CaseIterable { case stop, caution, note, clear }
