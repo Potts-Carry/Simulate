@@ -187,6 +187,12 @@ require "$maplibre_view" 'zoom_velocity: pinchSpeed.zoomVelocity(at: now)' "the 
 require "$maplibre_view" 'pinchSpeed.bearingVelocity(at: now)' "the turn must go on as fast as the fingers turned"
 require "$pad_dir/Map/PadMapCameraMotion.swift" 'maplibre_visionos_decelerate_pinch(' "the renderer slows a pinch down, as it does a pan"
 
+# Rule 13: a field for codes shows what goes into the flight plan while it is typed. A plain TextField
+# goes on showing the typed text, and an answer to older text must not remove a newer letter.
+require "$pad_dir/File/PadFilingTextRow.swift" 'PadCorrectedTextField(name' "a character that no flight plan can carry stays on the screen"
+require "$pad_dir/Aircraft/PadAircraftRescueSection.swift" 'isCorrectedWhileTyping: true' "a character that no flight plan can carry stays on the screen"
+require "$pad_dir/Design/PadCorrectedTextField.swift" 'if typed == drawn { typed = answer }' "a fast typist loses letters"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1

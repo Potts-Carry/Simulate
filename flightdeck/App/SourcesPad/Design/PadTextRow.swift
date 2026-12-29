@@ -7,6 +7,9 @@ struct PadTextRow: View {
     var prompt = "Optional"
     var unit: String?
     var isLong = false
+    /// Shows at once what `text` makes of the typed text. Not for a text that is trimmed when it is
+    /// stored: a space at its end could never be typed.
+    var isCorrectedWhileTyping = false
     @Binding var text: String
 
     @FocusState private var isFocused: Bool
@@ -16,10 +19,7 @@ struct PadTextRow: View {
             isFocused = true
         } input: {
             HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.tight) {
-                TextField(
-                    label, text: singleLine, prompt: Text(prompt).foregroundStyle(.secondary),
-                    axis: isLong ? .vertical : .horizontal
-                )
+                field
                 .font(.padValue)
                 // Brighter than the prompt, so that an empty field does not look filled in.
                 .foregroundStyle(.primary)
@@ -32,6 +32,17 @@ struct PadTextRow: View {
                     Text(unit).font(.padValue).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var field: some View {
+        let prompt = Text(prompt).foregroundStyle(.secondary)
+        let axis: Axis = isLong ? .vertical : .horizontal
+        if isCorrectedWhileTyping {
+            PadCorrectedTextField(label, text: singleLine, prompt: prompt, axis: axis)
+        } else {
+            TextField(label, text: singleLine, prompt: prompt, axis: axis)
         }
     }
 
