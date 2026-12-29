@@ -30,6 +30,8 @@ public struct OfflineArea: Codable, Hashable, Identifiable, Sendable {
     public var place: OfflinePlace
     /// When it is no longer wanted, seconds since 1970; `nil` for good.
     public var untilS: Double?
+    /// The plan it came with. The area of a changed route takes its place. `nil` when the pilot added it.
+    public internal(set) var planId: String?
 
     public init(id: String, title: String, place: OfflinePlace, until: Date? = nil) {
         self.id = id

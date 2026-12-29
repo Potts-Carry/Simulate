@@ -1596,6 +1596,8 @@ struct PadCockpitView: View {
         switch subject {
         case let .point(point): inspectedWaypoint = point
         case let .airspace(airspace): inspectedAirspace = airspace
+        // Part of the plan, so nothing on the map leads there.
+        case .pack: break
         }
     }
 

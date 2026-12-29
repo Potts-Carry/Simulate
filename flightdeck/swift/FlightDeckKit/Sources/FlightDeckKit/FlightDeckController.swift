@@ -731,6 +731,8 @@ public final class FlightDeckController {
     public static let cockpitFeedEnabledDefaultsKey = "sokoly.efb.cockpitFeed.enabled.v1"
     var cachedNoticeOverlay: NoticeTfrOverlay?
     var cachedNoticeStatus: NoticeStatusSummary?
+    /// Counts every answer about notices, also one that only confirms what is here.
+    public internal(set) var noticeAnswerRevision: UInt64 = 0
     var inspectedNoticeFacility: String?
     @ObservationIgnored var immediateNoticeSyncTask: Task<Void, Never>?
     @ObservationIgnored var noticesOnline: Bool = false

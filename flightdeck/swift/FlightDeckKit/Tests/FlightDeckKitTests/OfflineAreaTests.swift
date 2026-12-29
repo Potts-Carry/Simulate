@@ -7,9 +7,9 @@ import Testing
 @Suite("Keeping products for areas")
 @MainActor
 struct OfflineAreaTests {
-    private static let endOfFlight = Date(timeIntervalSince1970: 2_241_000_000) // 2041-01-05
-    private static let free = AeroNetwork(isReachable: true, isMetered: false)
-    private static let metered = AeroNetwork(isReachable: true, isMetered: true)
+    static let endOfFlight = Date(timeIntervalSince1970: 2_241_000_000) // 2041-01-05
+    static let free = AeroNetwork(isReachable: true, isMetered: false)
+    static let metered = AeroNetwork(isReachable: true, isMetered: true)
 
     private let root: URL
     private let defaultsName: String
@@ -35,7 +35,7 @@ struct OfflineAreaTests {
         store = try Self.makeStore(root: root, defaults: defaults, list: list)
     }
 
-    private static func makeStore(root: URL, defaults: UserDefaults, list: URL) throws -> AeroDataPackStore {
+    static func makeStore(root: URL, defaults: UserDefaults, list: URL) throws -> AeroDataPackStore {
         let store = AeroDataPackStore(
             storeDirectory: root.appendingPathComponent("store"), subscriptionDefaults: defaults,
             referenceUtcOverride: AiracCycleGrid.parseIso8601Utc("2041-01-10T12:00:00Z")
@@ -47,7 +47,7 @@ struct OfflineAreaTests {
     }
 
     /// Writes a member's file and returns its entry for the list.
-    private static func publish(
+    static func publish(
         _ set: ChartSet, _ id: String, bounds: [Double], states: [String] = [], in folder: URL
     ) throws -> String {
         let file = folder.appendingPathComponent("\(set.filePrefix)\(id).\(set.fileExtension)")

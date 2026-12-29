@@ -51,20 +51,39 @@ extension AeroDataPackStore {
         guard let report, report.known else { return .unknown }
         guard !report.ended else { return .ended }
         let items = items(of: area)
+        if let running = progress(
+            of: items, bytes: report.bytes, missingBytes: report.missingBytes, isMakingTerrain: isTerrainUnderWay(for: area)
+        ) { return running }
+        guard hasPublishedLists else { return .unknown }
+        let isTerrainMissing = report.products.contains { $0.product == .terrain && !$0.keys.isEmpty }
+            && !hasTerrain(of: area)
+        return report.missingBytes > 0 || isTerrainMissing ? .missing : .complete
+    }
+
+    /// How far the downloads of `items` are, or how one of them failed. `nil` when none is under way.
+    private func progress(
+        of items: Set<AeroDownloadItem>, bytes: Int64, missingBytes: Int64, isMakingTerrain: Bool
+    ) -> OfflineAreaStatus.State? {
         let entries = activity.queueEntries.filter { items.contains($0.item) }
-        if !entries.isEmpty || isTerrainUnderWay(for: area) {
+        if !entries.isEmpty || isMakingTerrain {
             let terrain = entries.first { $0.item == .areaTerrain }?.totalBytes ?? 0
-            let total = report.bytes + terrain
-            let left = report.missingBytes + terrain - entries.reduce(0) { $0 + $1.completedBytes }
+            let total = bytes + terrain
+            let left = missingBytes + terrain - entries.reduce(0) { $0 + $1.completedBytes }
             return .running(done: min(max(total - left, 0), total), total: total)
         }
         for item in items {
             if case .failed(let reason) = activity.phase(of: item) { return .failed(reason) }
         }
-        guard hasPublishedLists else { return .unknown }
-        let isTerrainMissing = report.products.contains { $0.product == .terrain && !$0.keys.isEmpty }
-            && !hasTerrain(of: area)
-        return report.missingBytes > 0 || isTerrainMissing ? .missing : .complete
+        return nil
+    }
+
+    /// How far `product` is for `area`, or how it failed; `nil` when nothing of it is under way.
+    public func progress(of product: OfflineProduct, for area: OfflineArea) -> OfflineAreaStatus.State? {
+        let report = offlinePlan.areas.first { $0.id == area.id }?.products.first { $0.product == product }
+        return progress(
+            of: items(of: area, only: product), bytes: report?.bytes ?? 0, missingBytes: report?.missingBytes ?? 0,
+            isMakingTerrain: product == .terrain && isTerrainUnderWay(for: area)
+        )
     }
 
     /// Whether the lists of published files are here, from today or an earlier day.
@@ -75,11 +94,18 @@ extension AeroDataPackStore {
             && activity.phase(of: .areaTerrain)?.isActive == true
     }
 
-    /// What has to be on the device for `area`.
-    public func items(of area: OfflineArea) -> Set<AeroDownloadItem> {
-        let files = offlinePlan.files.filter { $0.areas.contains(area.id) }
+    /// What has to be on the device for `area`, of all products or only of `product`.
+    public func items(of area: OfflineArea, only product: OfflineProduct? = nil) -> Set<AeroDownloadItem> {
+        let files = offlinePlan.files.filter { $0.areas.contains(area.id) && (product == nil || $0.product == product) }
         let isCut = files.contains { $0.product == .terrain && !$0.whole }
         return Set(files.filter(\.whole).compactMap { AeroDownloadItem(key: $0.key) }).union(isCut ? [.areaTerrain] : [])
+    }
+
+    /// Stops the downloads for `area`, of all products or only of `product`.
+    public func stopFetching(for area: OfflineArea, only product: OfflineProduct? = nil) {
+        let items = items(of: area, only: product)
+        for entry in activity.queueEntries where items.contains(entry.item) { stopDownload(entry) }
+        if items.contains(.areaTerrain) { stopAreaTerrain() }
     }
 
     /// Size of the terrain that was cut out for `area`, or `nil` when there is none.

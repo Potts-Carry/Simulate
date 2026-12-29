@@ -774,7 +774,7 @@ public final class AeroDataPackStore {
     /// Downloads the pilot stopped. They come back with the next launch, or when asked for.
     @ObservationIgnored var stoppedDownloads: Set<AeroDownloadItem> = []
     /// The connection as the system last described it.
-    @ObservationIgnored var connection: AeroNetwork?
+    var connection: AeroNetwork?
     @ObservationIgnored var offlineStateCache: OfflineState?
     @ObservationIgnored var areaTerrainTask: Task<Void, Never>?
     /// What the archive will hold that is being made.

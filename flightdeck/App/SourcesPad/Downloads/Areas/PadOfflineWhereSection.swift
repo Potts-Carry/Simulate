@@ -65,6 +65,17 @@ struct PadOfflineAreaRow: View {
     }
 }
 
+extension AeroDownloadPhase {
+    /// What a download control shows for `state`; `nil` when nothing is under way.
+    init?(_ state: OfflineAreaStatus.State?) {
+        switch state {
+        case .running(let done, let total): self = done > 0 ? .downloading(Double(done) / Double(total)) : .queued
+        case .failed(let reason): self = .failed(reason)
+        case .ended, .unknown, .missing, .complete, nil: return nil
+        }
+    }
+}
+
 /// Download, progress with a stop, or done.
 struct PadOfflineAreaControl: View {
     let store: AeroDataPackStore
@@ -80,22 +91,15 @@ struct PadOfflineAreaControl: View {
         switch status.state {
         case .ended, .unknown: return nil
         case .complete where status.available.isEmpty: return nil
-        case .running(let done, let total): phase = done > 0 ? .downloading(Double(done) / Double(total)) : .queued
-        case .failed(let reason): phase = .failed(reason)
-        case .missing, .complete: phase = nil
+        case .running, .failed, .missing, .complete: phase = AeroDownloadPhase(status.state)
         }
     }
 
     var body: some View {
         PadDownloadControl(
-            name: area.title, phase: phase, isInstalled: isComplete, download: { store.fetchForAreas(area) }, cancel: stop
+            name: area.title, phase: phase, isInstalled: isComplete, download: { store.fetchForAreas(area) },
+            cancel: { store.stopFetching(for: area) }
         )
-    }
-
-    private func stop() {
-        let items = store.items(of: area)
-        for entry in store.activity.queueEntries where items.contains(entry.item) { store.stopDownload(entry) }
-        if items.contains(.areaTerrain) { store.stopAreaTerrain() }
     }
 }
 
