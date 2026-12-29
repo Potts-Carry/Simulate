@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ValidationField, ValidationIssue};
 use crate::vehicle::{AircraftTypeDesignator, WakeTurbulenceCategory};
 
-pub use colors::{normalize_colors, validate_colors};
+pub use colors::{normalize_colors, spell_out_colors, type_colors, validate_colors};
 pub use field18::Field18;
 pub use field19::{DurationHm, SupplementaryInfo};
 pub use location::{AerodromeLocation, LocationError};

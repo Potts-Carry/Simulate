@@ -24,7 +24,7 @@ struct PadFilingTextRow: View {
 
     private var input: some View {
         HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.tight) {
-            TextField(name, text: text, prompt: prompt, axis: field.isLong ? .vertical : .horizontal)
+            PadCorrectedTextField(name, text: text, prompt: prompt, axis: field.isLong ? .vertical : .horizontal)
                 .font(.padValue)
                 // Brighter than the prompt, so that an empty field does not look filled in.
                 .foregroundStyle(.primary)
@@ -61,6 +61,7 @@ struct PadFilingTextRow: View {
 
     private var capitalization: TextInputAutocapitalization {
         if field.isPhone { return .never }
+        if field == .aircraftColor { return .characters }
         return switch field.kind {
         case .words: field == .pilotName ? .words : .sentences
         case .duration: .never
