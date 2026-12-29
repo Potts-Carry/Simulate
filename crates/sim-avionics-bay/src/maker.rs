@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sim_geo::Geodetic;
 
-use crate::{InstalledAvionics, PanelControl, Signal};
+use crate::{InstalledAvionics, PanelControl, PanelLamp, Signal};
 
 /// The aircraft flown, as far as it decides what is installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +46,18 @@ pub trait AvionicsMaker {
     /// is pushed, let go and turned within one step is read as turned while it is in, because
     /// the release waits for the next step.
     fn controls(&self, _tail: &Tail<'_>) -> Vec<PanelControl> {
+        Vec::new()
+    }
+
+    /// The lamps on the faces of the units that a set brings into the aircraft `tail`, which it
+    /// [`fits`](Self::fits), each under a name of its own among them. The set lights them by
+    /// [`InstalledAvionics::lamps`] in this order. It is asked just before a set is switched
+    /// on. None in a set that has none, or draws them in a window of its own.
+    ///
+    /// One that the model of the aircraft has no place for is told in the log and seen
+    /// nowhere. A name that stands twice leaves the set without any, and only the log says so.
+    /// [`PanelLamp::first_repeated`] finds it, for a test of the maker's.
+    fn lamps(&self, _tail: &Tail<'_>) -> Vec<PanelLamp> {
         Vec::new()
     }
 

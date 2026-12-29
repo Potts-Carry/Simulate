@@ -63,6 +63,7 @@ mod views;
 mod weather;
 mod weather_radar;
 
+pub use cockpit_3d::LitLamps;
 use free_world::SolarSystem;
 pub use free_world::SolarSystemError;
 pub use manual::SpawnMode;

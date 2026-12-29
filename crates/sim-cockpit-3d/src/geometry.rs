@@ -10,6 +10,7 @@ use crate::schema::{ControlSpec, ControlsFile, GuardSpec, MotionSpec};
 mod carriers;
 mod fitted;
 mod flight;
+mod lamps;
 mod travel;
 
 pub(crate) use flight::FlightCarrier;
@@ -73,6 +74,7 @@ pub struct CockpitScene {
     prim_lookup: BTreeMap<String, usize>,
     control_lookup: BTreeMap<ControlId, usize>,
     left_out: Vec<String>,
+    lamps: lamps::LampParts,
 }
 
 impl CockpitScene {
@@ -92,7 +94,8 @@ impl CockpitScene {
     /// Returns [`Cockpit3dError`] if the JSON is malformed, the schema version is unsupported,
     /// any control or guard disagrees with `cockpit`, geometry is degenerate, travel entries
     /// are missing, a `push` is no button that springs back, a carrier follows no flight
-    /// control, or `carried_by` references neither a control nor a carrier or forms a cycle.
+    /// control, `carried_by` references neither a control nor a carrier or forms a cycle, or two
+    /// lamps share a name or a part.
     pub fn from_json(json: &str, cockpit: &Cockpit) -> Result<Self, Cockpit3dError> {
         let mut file: ControlsFile = serde_json::from_str(json)?;
         if file.schema_version != 1 {
@@ -148,6 +151,7 @@ impl CockpitScene {
             prim_lookup,
             control_lookup,
             left_out,
+            lamps: lamps::LampParts::compile(file.lamps)?,
         })
     }
 

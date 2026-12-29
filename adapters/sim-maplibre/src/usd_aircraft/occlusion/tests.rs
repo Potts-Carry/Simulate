@@ -262,3 +262,34 @@ fn fine_hardware_still_casts_a_shadow_without_a_light_sample() {
     assert!(!cabin_light::receives(&screw));
     assert!(super::occludes(&screw));
 }
+
+/// Whether a lamp on a panel is lit changes from one moment to the next, so the light that is
+/// baked for good knows it as a dark lens. The lights of the cabin's ceiling are baked.
+#[test]
+fn a_lamp_of_the_panel_lights_nothing_around_it() {
+    use crate::usd_aircraft::cabin_light;
+
+    let quad = |z: f32, normal| {
+        let at = |x: f32, y: f32| Vec3::new(x, y, z);
+        let [a, mut b, c, mut d] = [at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)];
+        if normal == Vec3::NEG_Z {
+            std::mem::swap(&mut b, &mut d);
+        }
+        part_from(&[[a, b, c], [a, c, d]], normal)
+    };
+    let mut floor = quad(0.0, Vec3::Z);
+    floor.role = PartRole::CabinInterior;
+    floor.material.opacity = 1.0;
+    let table = |role, glow: f32| {
+        let mut over = quad(0.3, Vec3::NEG_Z);
+        over.role = role;
+        over.material.opacity = 1.0;
+        over.material.diffuse_rgb = [0.9; 3];
+        over.material.emissive_rgb = [glow; 3];
+        assert!(super::receives(&over) && cabin_light::receives(&over));
+        cabin_light::bake::table(&[floor.clone(), over])
+    };
+    let dark = table(PartRole::CabinInterior, 0.0);
+    assert_ne!(table(PartRole::CabinInterior, 1.0), dark);
+    assert_eq!(table(PartRole::PanelLamp, 1.0), dark);
+}

@@ -4,7 +4,7 @@ use std::any::Any;
 
 use sim_core::TickSpan;
 
-use crate::{Asks, Fault, PanelKey, Readings, RoutePoint, ServoDemand, Units, Wanted};
+use crate::{Asks, Fault, LampLight, PanelKey, Readings, RoutePoint, ServoDemand, Units, Wanted};
 
 /// Avionics switched on in the aircraft flown.
 ///
@@ -76,6 +76,21 @@ pub trait InstalledAvionics: Any {
     /// refuses the aircraft's step on one that is not.
     fn asks(&self) -> Option<&Asks> {
         None
+    }
+
+    /// How the lamps on the faces of the set's units are lit, one for each of
+    /// [`AvionicsMaker::lamps`](crate::AvionicsMaker::lamps) in that order, as its last step
+    /// left them. It is read after every step, and stands until the next. A lamp that is
+    /// missing here is dark.
+    ///
+    /// The set has the whole say in how bright a lamp is: the simulator dims none for the
+    /// night. One that blinks is lit and dark in the steps of the set, and one whose unit has
+    /// no power is dark because the set reads that of its bus. Once the set is switched off,
+    /// all of them are dark. They are for lamps alone: lettering lit from behind is none.
+    ///
+    /// They only show. Nothing in a flight depends on them.
+    fn lamps(&self) -> &[LampLight] {
+        &[]
     }
 
     /// The signals the set reads of those its aircraft tells by name

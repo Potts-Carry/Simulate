@@ -44,6 +44,8 @@ pub struct MapFrameInput<'a> {
     pub storm_radars: Option<&'a crate::flight::StormRadars>,
     /// What the installed avionics show on the screens of the ownship's flight deck.
     pub cockpit_screens: super::HandedScreens<'a>,
+    /// The lamps that they light on it.
+    pub cockpit_lamps: crate::flight::LitLamps<'a>,
     /// Ownship control surfaces, propeller, gear, and lights.
     pub articulation: AirframeArticulation,
     /// Active window camera in `sim-render` convention.

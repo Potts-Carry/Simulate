@@ -33,6 +33,8 @@ mod gpu;
 mod library;
 mod live_faces;
 mod node;
+mod panel_lamps;
+mod prim_binding;
 mod shadow;
 mod skiway;
 mod sky;
@@ -328,7 +330,8 @@ fn pack_instance(
             view.wipers_on_glass && own_cockpit && part.prim_path.contains("/Wipers/");
         // A checklist clipped to the yoke goes with it.
         let on_a_control = part.role == PartRole::CockpitControl
-            || (part.role == PartRole::DisplaySurface && !part.control_joints.is_empty());
+            || (matches!(part.role, PartRole::DisplaySurface | PartRole::PanelLamp)
+                && !part.control_joints.is_empty());
         if wiper_on_glass || (hide_controls && on_a_control) {
             continue;
         }
@@ -422,12 +425,9 @@ fn pack_part(
             let light = screen_radiance(view.daylight);
             [light, light, light, material.metallic]
         } else {
-            emissive(
-                material.emissive_rgb,
-                part_draw.emissive_scale,
-                glow,
-                material.metallic,
-            )
+            let [r, g, b] = part_draw.emission_of(&material);
+            let [gr, gg, gb] = glow;
+            [r + gr, g + gg, b + gb, material.metallic]
         },
         params: draw_block::draw_params(part, part_draw, kind, xforms.seated),
         sun: [
@@ -486,10 +486,4 @@ fn pane_opacity(role: PartRole, opacity: f32) -> f32 {
     } else {
         opacity
     }
-}
-
-fn emissive(rgb: [f32; 3], scale: f32, glow: [f32; 3], metallic: f32) -> [f32; 4] {
-    let [r, g, b] = rgb;
-    let [gr, gg, gb] = glow;
-    [r * scale + gr, g * scale + gg, b * scale + gb, metallic]
 }

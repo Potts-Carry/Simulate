@@ -131,6 +131,9 @@ pub enum PartRole {
     ///
     /// [`UsdMeshPart::control_joints`]: super::UsdMeshPart::control_joints
     CockpitControl,
+    /// A lamp on a panel, which the avionics aboard light: its material gives off what it does
+    /// at full brightness, and nothing while no avionics light it.
+    PanelLamp,
 }
 
 impl PartRole {
@@ -138,7 +141,7 @@ impl PartRole {
     pub(crate) fn is_cabin(self) -> bool {
         matches!(
             self,
-            Self::CabinInterior | Self::CockpitControl | Self::DisplaySurface
+            Self::CabinInterior | Self::CockpitControl | Self::DisplaySurface | Self::PanelLamp
         ) || self.is_dial_detail()
     }
 
@@ -193,6 +196,7 @@ impl PartRole {
             "instrument_drum" => Self::InstrumentDrum,
             "instrument_flag" => Self::InstrumentFlag,
             "cockpit_control" => Self::CockpitControl,
+            "panel_lamp" => Self::PanelLamp,
             "instrument_card" => Self::InstrumentCard,
             _ => Self::CabinExterior,
         }

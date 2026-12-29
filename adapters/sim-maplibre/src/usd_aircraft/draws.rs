@@ -5,7 +5,7 @@ use glam::DMat4;
 use sim_core::AirframeArticulation;
 
 use super::roles::role_visible_to_camera;
-use super::{PartRole, SlotCameraRole, UsdAircraftAsset, dials, gear, joints};
+use super::{PartRole, PbrMaterial, SlotCameraRole, UsdAircraftAsset, dials, gear, joints};
 
 /// Evaluated per-frame transform and shading state for one [`UsdMeshPart`](super::UsdMeshPart).
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +18,9 @@ pub struct UsdPartDraw {
     pub opacity: f32,
     /// Dynamic emissive multiplier (e.g. flashing anti-collision fin beacon).
     pub emissive_scale: f32,
+    /// The colour of a lamp behind the part, whose red, green and blue scale those of its
+    /// emission; white for a part that no such lamp lights.
+    pub emissive_tint: [f32; 3],
     /// Propeller phase angle in radians (`[0, TAU)`) for procedural shutter-blur wedges.
     pub prop_phase_rad: f32,
     /// Blade pitch at three quarters radius in radians for the projected blur.
@@ -26,6 +29,15 @@ pub struct UsdPartDraw {
     pub shutter_blur_rad: f32,
     /// Whether this draw is the procedural motion-blurred propeller disc.
     pub is_prop_disc: bool,
+}
+
+impl UsdPartDraw {
+    /// The linear radiance that a part of `material` gives off in this draw.
+    #[must_use]
+    pub fn emission_of(&self, material: &PbrMaterial) -> [f32; 3] {
+        let ([r, g, b], [tr, tg, tb]) = (material.emissive_rgb, self.emissive_tint);
+        [r * tr, g * tg, b * tb].map(|c| c * self.emissive_scale)
+    }
 }
 
 impl UsdAircraftAsset {
@@ -50,17 +62,19 @@ impl UsdAircraftAsset {
         camera_role: SlotCameraRole,
         shutter_s: f64,
     ) -> Vec<UsdPartDraw> {
-        self.evaluate_draws_with_poses(articulation, camera_role, shutter_s, |_| None)
+        self.evaluate_draws_with_poses(articulation, camera_role, shutter_s, |_| None, |_| None)
     }
 
     /// [`Self::evaluate_draws_exposed`] applying optional USD airframe-frame delta transforms
-    /// from `pose_override(part_index)` in place of `sim:control*` joint evaluation.
+    /// from `pose_override(part_index)` in place of `sim:control*` joint evaluation, and the
+    /// light of a panel lamp from `lamp_light(part_index)`. A lamp that has none is dark.
     pub(crate) fn evaluate_draws_with_poses(
         &self,
         articulation: &AirframeArticulation,
         camera_role: SlotCameraRole,
         shutter_s: f64,
         pose_override: impl Fn(usize) -> Option<DMat4>,
+        lamp_light: impl Fn(usize) -> Option<[f32; 3]>,
     ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
         let mut draws = Vec::with_capacity(self.parts.len());
@@ -83,6 +97,8 @@ impl UsdAircraftAsset {
             }
             let engine_idx = joints::engine_index_for_path(&part.prim_path);
             let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
+            let lamp = (part.role == PartRole::PanelLamp).then_some(part_index);
+            let panel_light = lamp.and_then(&lamp_light);
             let (opacity, emissive_scale, is_prop_disc) = match part.role {
                 PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
                 PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
@@ -98,6 +114,7 @@ impl UsdAircraftAsset {
                 }
                 PartRole::BeaconLight => (part.material.opacity, beacon_emissive, false),
                 PartRole::LandingLight => (part.material.opacity, land_emissive, false),
+                PartRole::PanelLamp if panel_light.is_none() => (part.material.opacity, 0.0, false),
                 _ => (part.material.opacity, 1.0, false),
             };
             if opacity <= 0.005 {
@@ -115,6 +132,7 @@ impl UsdAircraftAsset {
                 part_to_aircraft,
                 opacity,
                 emissive_scale,
+                emissive_tint: panel_light.unwrap_or([1.0; 3]),
                 // Positive Y rotation moves the +X blade towards -Z in disc UV.
                 prop_phase_rad: if is_prop_disc && !part.prim_path.starts_with("/X500/") {
                     let phase = joints::shaft_sign(part) as f32 * prop_vis.phase_rad;

@@ -16,6 +16,7 @@ mod flight;
 mod glass;
 mod guards;
 mod hands;
+mod lamps;
 mod picking;
 mod push;
 mod travel;

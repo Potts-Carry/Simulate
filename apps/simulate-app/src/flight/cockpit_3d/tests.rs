@@ -19,6 +19,7 @@ use crate::tests::one_bus::OneBusMaker;
 use crate::tests::one_bus::steady::fifty_hz;
 use crate::tests::two_axis::TwoAxisMaker;
 
+mod lamps;
 mod plate;
 mod yoke;
 

@@ -474,6 +474,7 @@ fn ownship_translucent_parts_draw_post_weather_while_opaque_and_traffic_stay_pre
 }
 
 mod interior;
+mod lamps;
 mod material_kinds;
 
 #[test]

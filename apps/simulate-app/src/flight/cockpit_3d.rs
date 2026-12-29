@@ -1,5 +1,7 @@
 //! Loading and validating an aircraft package's optional 3D cockpit manifest.
 
+mod lamps;
+
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -13,14 +15,17 @@ use tracing::{info, warn};
 use super::Flight;
 use super::avionics_bay::UnitId;
 use crate::camera_view::LookOffset;
+pub use lamps::LitLamps;
 
 /// Validated 3D cockpit scene for the active flight, if the aircraft ships one.
 #[derive(Default)]
 pub(super) struct LoadedCockpit3d {
     scene: Option<Arc<CockpitScene>>,
     generation: u32,
-    /// The avionics whose controls are placed in it.
+    /// The avionics whose controls and lamps are placed in it.
     of: Option<UnitId>,
+    /// Which lamp of the avionics each lamp part of the scene is, by their order.
+    lamps: Vec<Option<usize>>,
 }
 
 impl Flight {
@@ -47,7 +52,8 @@ impl Flight {
         self.place_controls(json.as_deref());
     }
 
-    /// Places the controls aboard where the manifest `json` says, if there is one.
+    /// Places the controls aboard and the lamps of the avionics where the manifest `json` says,
+    /// if there is one.
     pub(super) fn place_controls(&mut self, json: Option<&str>) {
         let scene = json.and_then(|json| {
             let (cockpit, _) = self.cockpit_3d_state()?;
@@ -67,7 +73,7 @@ impl Flight {
             );
         }
         self.cockpit_3d.scene = scene;
-        self.cockpit_3d.of = self.bay.desk_of();
+        self.cockpit_3d.of = self.bay.brought_by();
         self.cockpit_3d.generation = self.cockpit_3d.generation.wrapping_add(1);
         let unplaced = self.unplaced_controls();
         if !unplaced.is_empty() {
@@ -77,12 +83,13 @@ impl Flight {
                  keyboard may reach them"
             );
         }
+        self.place_lamps();
     }
 
-    /// Places the controls anew when other avionics are installed than those they were
-    /// placed for, as after a change of livery in flight. No hand is on anything then.
+    /// Places the controls and the lamps anew when other avionics are installed than those they
+    /// were placed for, as after a change of livery in flight. No hand is on anything then.
     pub(super) fn follow_desk(&mut self) {
-        if self.cockpit_3d.of != self.bay.desk_of() {
+        if self.cockpit_3d.of != self.bay.brought_by() {
             self.take_hands_off();
             self.reload_cockpit_3d();
         }
