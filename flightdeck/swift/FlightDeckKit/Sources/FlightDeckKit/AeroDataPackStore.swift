@@ -699,6 +699,8 @@ public final class AeroDataPackStore {
     public internal(set) var chartSetListings: [ChartSet: ChartSetListing] = [:] {
         didSet { catalogRevision &+= 1 }
     }
+    /// The terrain of the pilot's areas.
+    var areaTerrain: AreaTerrain?
     /// Changes whenever the lists of published editions do.
     private(set) var catalogRevision: UInt64 = 0
     /// Changes whenever a member of a set is installed or removed.
@@ -774,6 +776,11 @@ public final class AeroDataPackStore {
     /// The connection as the system last described it.
     @ObservationIgnored var connection: AeroNetwork?
     @ObservationIgnored var offlineStateCache: OfflineState?
+    @ObservationIgnored var areaTerrainTask: Task<Void, Never>?
+    /// What the archive will hold that is being made.
+    @ObservationIgnored var areaTerrainUnderWay: AreaTerrain.Contents?
+    /// Bytes that can still be stored, when the system says so.
+    @ObservationIgnored var freeRoom: () -> Int64? = AeroDataPackStore.freeRoomOnDevice
     /// Tells when an area ends. Unlike ``effectiveReferenceUtc`` it cannot be set to another day,
     /// which would delete the files of a flight that is still ahead.
     @ObservationIgnored var realClock: () -> Date = { Date() }
@@ -831,6 +838,13 @@ public final class AeroDataPackStore {
         self.referenceUtcOverride = referenceUtcOverride
         _ = pruneExpiredCycles()
         seedSubscriptionsIfNeeded()
+        areaTerrain = AreaTerrain.find(in: areaTerrainDirectory)
+    }
+
+    private nonisolated static func freeRoomOnDevice() -> Int64? {
+        let values = try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // Zero is what the Simulator says.
+        return values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// Ordered, deduplicated IPFS gateway base URLs (custom user override first, then the public defaults).

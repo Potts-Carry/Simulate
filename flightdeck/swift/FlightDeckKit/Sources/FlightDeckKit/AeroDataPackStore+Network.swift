@@ -28,11 +28,14 @@ extension AeroDataPackStore {
         guard !isMetered else {
             isWaitingForWiFi = products.contains { !isUnderWay(.product($0)) }
                 || sheets.contains { !isUnderWay(.sheet($0.key)) }
+                || (isAreaTerrainMissing && !isUnderWay(.areaTerrain) && !stoppedDownloads.contains(.areaTerrain))
+            fetchAreaTerrain(isLocalOnly: true)
             return
         }
         isWaitingForWiFi = false
         enqueueProductSync(products)
         startSheetQueue(for: sheets)
+        fetchAreaTerrain()
     }
 
     private func isUnderWay(_ item: AeroDownloadItem) -> Bool {

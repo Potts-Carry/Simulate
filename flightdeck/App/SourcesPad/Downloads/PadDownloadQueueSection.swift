@@ -94,6 +94,7 @@ extension PadDownloadWords {
         case .product(.faaIfrLow): "IFR low altitude charts"
         case .product(.faaIfrHigh): "IFR high altitude charts"
         case .sheet(let key): sheetName(entry.title, key: key)
+        case .areaTerrain: "Terrain of your areas"
         }
     }
 

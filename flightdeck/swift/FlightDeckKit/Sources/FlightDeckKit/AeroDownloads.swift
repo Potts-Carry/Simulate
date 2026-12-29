@@ -7,21 +7,25 @@ public enum AeroDownloadItem: Hashable, Sendable {
     case product(AeroDataAuthority)
     /// One member of a chart set, by its key (e.g. `los-angeles` or `dtpp/ne-1`).
     case sheet(String)
+    /// The terrain of the pilot's areas, cut out of the published regions.
+    case areaTerrain
 
     private static let productPrefix = "product/"
+    private static let areaTerrainKey = "areas/terrain"
 
     /// Its name among all items.
     var key: String {
         switch self {
         case .product(let authority): Self.productPrefix + authority.rawValue
         case .sheet(let key): key
+        case .areaTerrain: Self.areaTerrainKey
         }
     }
 
     /// The item with this ``key``, or `nil` for a product this app does not know.
     init?(key: String) {
         guard key.hasPrefix(Self.productPrefix) else {
-            self = .sheet(key)
+            self = key == Self.areaTerrainKey ? .areaTerrain : .sheet(key)
             return
         }
         guard let authority = AeroDataAuthority(rawValue: String(key.dropFirst(Self.productPrefix.count))) else {
@@ -118,6 +122,7 @@ public final class AeroSubscriptions {
         switch item {
         case .product(let authority): products.contains(authority)
         case .sheet(let id): sheets.contains(id)
+        case .areaTerrain: false
         }
     }
 
@@ -128,6 +133,8 @@ public final class AeroSubscriptions {
             if subscribed { products.insert(authority) } else { products.remove(authority) }
         case .sheet(let id):
             if subscribed { sheets.insert(id) } else { sheets.remove(id) }
+        case .areaTerrain:
+            return
         }
         if subscribed { setBroughtByArea([item], false) }
         persist()
