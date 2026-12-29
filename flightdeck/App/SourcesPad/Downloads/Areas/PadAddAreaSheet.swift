@@ -116,7 +116,10 @@ struct PadAddAreaSheet: View {
         } else {
             Section {
                 ForEach(found) { area in
-                    PadAreaChoiceRow(title: area.title, detail: area.group, state: state(of: area.area)) {
+                    PadAreaChoiceRow(
+                        title: area.title, detail: area.title == area.group ? "All of it" : area.group,
+                        state: state(of: area.area)
+                    ) {
                         choose(area.area)
                     }
                 }

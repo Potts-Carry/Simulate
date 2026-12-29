@@ -38,9 +38,7 @@ struct PadChartSetMemberRow: View {
         .padding(.horizontal, PadStyle.Space.large)
         .padding(.vertical, PadStyle.Space.small)
         .padListRow(padded: false)
-        .swipeActions(edge: .trailing) {
-            if member.isOwn { Button("Remove", role: .destructive, action: remove) }
-        }
+        .padSwipeToRemove(isOn: member.isOwn, action: remove)
         .contextMenu {
             if let isSelected {
                 Button(

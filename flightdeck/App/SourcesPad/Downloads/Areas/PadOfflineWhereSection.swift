@@ -14,7 +14,7 @@ struct PadOfflineWhereSection: View {
         Section {
             ForEach(choice.areas) { area in
                 PadOfflineAreaRow(store: store, area: area, onOpen: { onOpen(area) })
-                    .swipeActions(edge: .trailing) { Button("Remove", role: .destructive) { leaving = area } }
+                    .padSwipeToRemove { leaving = area }
                     .contextMenu {
                         Button("Remove", systemImage: "trash", role: .destructive) { leaving = area }
                     }

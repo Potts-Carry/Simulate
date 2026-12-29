@@ -37,9 +37,7 @@ struct PadProductDownloadRow: View {
             )
         }
         .padListRow(padded: false)
-        .swipeActions(edge: .trailing) {
-            if product.canRemove(in: store) { Button("Remove", role: .destructive, action: remove) }
-        }
+        .padSwipeToRemove(isOn: product.canRemove(in: store), action: remove)
         .contextMenu {
             if product.canRemove(in: store) {
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
