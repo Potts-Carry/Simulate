@@ -11,6 +11,8 @@ struct PadFlightPackView: View {
     /// What is still to be fetched, once that is known.
     @State private var bytes: Int64?
     @State private var isAskingForNotices = false
+    /// Whether the last tap changed nothing because the publisher did not answer.
+    @State private var hasNoAnswer = false
 
     private var store: AeroDataPackStore { controller.dataPackStore }
 
@@ -30,7 +32,7 @@ struct PadFlightPackView: View {
             }
             Section {
                 ForEach(reading?.pack?.parts ?? []) { part in
-                    PadPackFilesRow(controller: controller, part: part, kept: kept)
+                    PadPackFilesRow(part: part, kept: kept, store: store) { get(part.product) }
                 }
                 PadPackNavigationRow(store: store, product: .airports)
                 PadPackNavigationRow(store: store, product: .procedures)
@@ -45,6 +47,7 @@ struct PadFlightPackView: View {
         .navigationTitle(controller.plannedFlightArea?.title ?? "No route")
         .navigationBarTitleDisplayMode(.inline)
         .padFlightPackReading($reading, of: controller)
+        .onChange(of: store.connection) { hasNoAnswer = false }
         .task(id: reading?.pack) {
             bytes = nil
             guard let pack = reading?.pack else { return }
@@ -81,13 +84,23 @@ struct PadFlightPackView: View {
 
     private var note: String {
         if store.isOffline { return "There is no connection now. What is here stays here." }
+        if hasNoAnswer { return "The server does not answer. What is here stays here." }
+        if controller.isFlightPackAutomatic {
+            return "This flight comes by itself on Wi-Fi, also after the route changed. Weather and NOTAMs always show their time."
+        }
         return "A changed route or alternate is checked again at once. Weather and NOTAMs always show their time."
     }
 
     private func getEverything() {
-        controller.keepFlightPack()
+        get(nil)
         askForNotices()
         Task { await controller.refreshPlan(forceWeather: true) }
+    }
+
+    /// Fetches `product`, or everything.
+    private func get(_ product: OfflineProduct?) {
+        hasNoAnswer = false
+        Task { hasNoAnswer = await !controller.keepFlightPack(only: product) }
     }
 
     private func askForNotices() {

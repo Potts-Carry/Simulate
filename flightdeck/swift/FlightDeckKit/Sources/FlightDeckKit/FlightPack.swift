@@ -125,14 +125,60 @@ extension AeroDataPackStore {
     /// Keeps `area` as that of `plan`, and fetches over any connection what it lacks: everything, or
     /// only `product`. The rest then comes as new editions do.
     ///
-    /// The files of the route planned before go at once, unless something else needs them. So without a
-    /// connection nothing changes: those files are then all the pilot has.
-    public func keepPack(_ area: OfflineArea, for plan: String, only product: OfflineProduct? = nil) {
-        guard !isOffline else { return }
+    /// Returns `false` when it changed nothing, because the files of the route planned before would go
+    /// and nobody can say that others will come: those files are then all the pilot has.
+    @discardableResult
+    public func keepPack(_ area: OfflineArea, for plan: String, only product: OfflineProduct? = nil) async -> Bool {
+        guard !isOffline else { return false }
+        if takesAway(subscriptions.offline.packing(area, for: plan)), await !publisherAnswers() { return false }
+        subscriptions.setDeclined([plan, area.id], false)
         keep(subscriptions.offline.packing(area, for: plan), isAsked: false)
         fetchForAreas(area, only: product)
-        guard product == nil else { return }
+        guard product == nil else { return true }
         let missing = Self.navigationData.filter { !validity(for: $0).isValidForUse }
         if !missing.isEmpty { downloadProductBundle(missing) }
+        return true
+    }
+
+    /// Keeps `area` as that of `plan` without being asked: over a connection that costs nothing, when
+    /// there is room for all of it, and unless the pilot took this flight off the device. Returns
+    /// whether it is kept.
+    func keepPackByItself(_ area: OfflineArea, for plan: String) async -> Bool {
+        guard isConnectionFree, mayComeByItself(area, for: plan), let pack = pack(for: area),
+              pack.parts.contains(where: { $0.files != .unpublished }) else { return false }
+        guard subscriptions.offline.packing(area, for: plan) != subscriptions.offline else { return true }
+        guard let bytes = try? await bytesToFetch(for: pack, plan: plan), freeSpace.map({ bytes <= $0 }) ?? true,
+              await publisherAnswers(), isConnectionFree, mayComeByItself(area, for: plan), !Task.isCancelled
+        else { return false }
+        keep(subscriptions.offline.packing(area, for: plan), isAsked: false)
+        return true
+    }
+
+    /// Whether the flight of `area` is not one that the pilot took off the device.
+    func mayComeByItself(_ area: OfflineArea, for plan: String) -> Bool {
+        !subscriptions.declinedFlights.contains { $0 == plan || $0 == area.id }
+    }
+
+    /// Takes `area` off the device, as the pilot wants. A flight does not come back by itself then.
+    public func removeArea(_ area: OfflineArea) {
+        subscriptions.setDeclined([area.planId ?? area.id], true)
+        var choice = subscriptions.offline
+        choice.areas.removeAll { $0.id == area.id }
+        keep(choice, isAsked: false)
+    }
+
+    private var isConnectionFree: Bool { connection.map { $0.isReachable && !$0.isMetered } ?? false }
+
+    /// Whether a place that is kept now is missing in `choice`.
+    private func takesAway(_ choice: OfflineChoice) -> Bool {
+        subscriptions.offline.areas.contains { old in !choice.areas.contains { $0.id == old.id && $0.place == old.place } }
+    }
+
+    /// Asks the publisher now. The Wi-Fi of a receiver in the cockpit looks like any other to the
+    /// system, but leads nowhere.
+    private func publisherAnswers() async -> Bool {
+        let before = lastCatalogCheckUtc
+        await refreshRemoteCatalog(primaryUrl: listUrls.primary, fallbackUrl: listUrls.fallback)
+        return lastCatalogCheckUtc != before
     }
 }

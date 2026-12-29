@@ -27,12 +27,11 @@ private struct PadPackRow<Control: View>: View {
 
 /// Charts, plates or terrain of the flight.
 struct PadPackFilesRow: View {
-    let controller: FlightDeckController
     let part: FlightPack.Part
     /// The flight in the list of areas, when it is there.
     let kept: OfflineArea?
-
-    private var store: AeroDataPackStore { controller.dataPackStore }
+    let store: AeroDataPackStore
+    let download: () -> Void
 
     var body: some View {
         let phase = AeroDownloadPhase(kept.flatMap { store.progress(of: part.product, for: $0) })
@@ -40,7 +39,7 @@ struct PadPackFilesRow: View {
             if part.files != .unpublished {
                 PadDownloadControl(
                     name: part.product.noun, phase: phase, isInstalled: part.files == .here,
-                    download: { controller.keepFlightPack(only: part.product) },
+                    download: download,
                     cancel: { if let kept { store.stopFetching(for: kept, only: part.product) } }
                 )
                 .disabled(store.isOffline && !part.isHere)

@@ -85,7 +85,7 @@ struct FlightPackTests {
         #expect(try await store.bytesToFetch(for: before, plan: "plan") == chartBytes + plateBytes)
         #expect(!before.isComplete && areas.isEmpty)
 
-        store.keepPack(east, for: "plan")
+        await store.keepPack(east, for: "plan")
         await settle()
         let after = try #require(store.pack(for: east))
         #expect(after.parts.map(\.files) == [.here, .unpublished, .here])
@@ -96,11 +96,11 @@ struct FlightPackTests {
     func anotherAlternate() async throws {
         defer { cleanUp() }
         await connect(Fixture.free)
-        store.keepPack(east, for: "plan")
+        await store.keepPack(east, for: "plan")
         await settle()
         let planned = flight("east", [Self.newark, Self.whitePlains], alternates: [Self.losAngeles])
         #expect(try #require(store.pack(for: planned)).parts[0].files.names == ["los-angeles"])
-        store.keepPack(planned, for: "plan")
+        await store.keepPack(planned, for: "plan")
         await settle()
         #expect(here == ["new-york", "los-angeles", "dtpp/ne-2"] && areas.map(\.place) == [planned.place])
     }
@@ -109,13 +109,13 @@ struct FlightPackTests {
     func aChangedRoute() async {
         defer { cleanUp() }
         await connect(Fixture.free)
-        store.keepPack(east, for: "plan")
-        store.keepPack(flight("other", [Self.newark, Self.whitePlains]), for: "another plan")
-        store.keepPack(west, for: "plan")
+        await store.keepPack(east, for: "plan")
+        await store.keepPack(flight("other", [Self.newark, Self.whitePlains]), for: "another plan")
+        await store.keepPack(west, for: "plan")
         await settle()
         #expect(areas.map(\.id) == ["route/west", "route/other"], "at the same place in the list")
         #expect(here == ["los-angeles", "new-york", "dtpp/ne-2"])
-        store.keepPack(west, for: "another plan")
+        await store.keepPack(west, for: "another plan")
         await settle()
         #expect(areas.map(\.id) == ["route/west"] && here == ["los-angeles"])
     }
@@ -124,15 +124,15 @@ struct FlightPackTests {
     func aRouteChangedInTheAir() async {
         defer { cleanUp() }
         await connect(Fixture.free)
-        store.keepPack(east, for: "plan")
+        await store.keepPack(east, for: "plan")
         await settle()
         await connect(AeroNetwork(isReachable: false, isMetered: false))
         #expect(store.isOffline)
-        store.keepPack(west, for: "plan")
+        await store.keepPack(west, for: "plan")
         await settle()
         #expect(areas.map(\.id) == ["route/east"] && here == ["new-york", "dtpp/ne-2"])
         await connect(Fixture.metered)
-        store.keepPack(west, for: "plan")
+        await store.keepPack(west, for: "plan")
         await settle()
         #expect(areas.map(\.id) == ["route/west"] && here == ["los-angeles"])
     }
@@ -142,9 +142,9 @@ struct FlightPackTests {
         defer { cleanUp() }
         await connect(Fixture.free)
         store.keep(OfflineChoice(products: [.vfrCharts], areas: [east]), isAsked: true)
-        store.keepPack(flight("east", [Self.newark, Self.whitePlains], until: Fixture.endOfFlight), for: "plan")
+        await store.keepPack(flight("east", [Self.newark, Self.whitePlains], until: Fixture.endOfFlight), for: "plan")
         #expect(areas == [east], "it still stays until it is removed")
-        store.keepPack(west, for: "plan")
+        await store.keepPack(west, for: "plan")
         await settle()
         #expect(areas.map(\.id) == ["route/east", "route/west"] && here == ["new-york", "los-angeles"])
     }
@@ -154,7 +154,7 @@ struct FlightPackTests {
         defer { cleanUp() }
         await connect(Fixture.metered)
         store.keep(OfflineChoice(products: [.vfrCharts], areas: [east]), isAsked: false)
-        store.keepPack(west, for: "plan")
+        await store.keepPack(west, for: "plan")
         await settle()
         #expect(here == ["los-angeles"] && store.status(of: east).state == .missing)
     }
@@ -163,7 +163,7 @@ struct FlightPackTests {
     func oneProduct() async {
         defer { cleanUp() }
         await connect(Fixture.metered)
-        store.keepPack(east, for: "plan", only: .plates)
+        await store.keepPack(east, for: "plan", only: .plates)
         #expect(store.progress(of: .vfrCharts, for: east) == nil)
         guard case .running(done: 0, _) = store.progress(of: .plates, for: east) else {
             Issue.record("plates have to be on their way")
@@ -171,7 +171,7 @@ struct FlightPackTests {
         }
         await settle()
         #expect(here == ["dtpp/ne-2"] && store.progress(of: .plates, for: east) == nil)
-        store.keepPack(east, for: "plan", only: .vfrCharts)
+        await store.keepPack(east, for: "plan", only: .vfrCharts)
         store.stopFetching(for: east, only: .vfrCharts)
         #expect(!store.activity.isBusy)
         await settle()

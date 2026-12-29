@@ -70,6 +70,9 @@ public final class AeroSubscriptions {
     /// Items that are on the device only because an area needs them, or needed them. Never one that
     /// is subscribed.
     private(set) var broughtByAreas: Set<AeroDownloadItem>
+    /// Flights the pilot took off the device, each by its plan or else by its area. They come back
+    /// only when the pilot asks for them.
+    private(set) var declinedFlights: [String]
     /// Whether the user's choice has been stored before; `false` on a first launch.
     public private(set) var isStored: Bool
 
@@ -78,6 +81,7 @@ public final class AeroSubscriptions {
     private static let sheetsKey = "flightdeck.aeroData.subscribedSheets"
     private static let offlineKey = "flightdeck.aeroData.offlineChoice"
     private static let broughtKey = "flightdeck.aeroData.broughtByAreas"
+    private static let declinedKey = "flightdeck.aeroData.declinedFlights"
     private static let seedVersionKey = "flightdeck.aeroData.subscriptionSeedVersion"
 
     /// The last migration step applied to these subscriptions; 0 before the first launch.
@@ -101,6 +105,17 @@ public final class AeroSubscriptions {
         let isUnreadable = storedChoice != nil && choice == nil
         let brought = isUnreadable ? [] : defaults.stringArray(forKey: Self.broughtKey) ?? []
         broughtByAreas = Set(brought.compactMap(AeroDownloadItem.init(key:)))
+        declinedFlights = defaults.stringArray(forKey: Self.declinedKey) ?? []
+    }
+
+    /// Takes note whether the flights called `names` may come to the device by themselves.
+    func setDeclined(_ names: [String], _ isDeclined: Bool) {
+        var declined = declinedFlights.filter { !names.contains($0) }
+        // Plans of long ago are not opened again, so the list need not grow for ever.
+        if isDeclined { declined = (declined + names).suffix(100) }
+        guard declined != declinedFlights else { return }
+        declinedFlights = declined
+        defaults.set(declined, forKey: Self.declinedKey)
     }
 
     /// Stores `choice` as what the user keeps for areas.
