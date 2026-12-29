@@ -123,7 +123,7 @@ struct PadPasskeysPage: View {
     private var addition: some View {
         PadSection(
             "Add a passkey",
-            note: "First confirm a passkey you have, then create the new one. For an Android phone or another tablet, choose “Save on Other Device” and scan the code with it."
+            note: "First confirm a passkey you have, then create the new one. To keep it on an Android phone, another tablet or a security key, open the other options when you are asked to save it."
         ) {
             PadTextRow(
                 label: "Name", detail: "To tell your passkeys apart", prompt: "Required", isCorrectedWhileTyping: true,

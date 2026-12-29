@@ -91,7 +91,7 @@ struct PadOidcAccountSection: View {
         if let onOpenPasskeys {
             PadDivider()
             PadLinkRow(
-                label: "Passkeys", detail: "Add one for another phone, tablet or computer", action: onOpenPasskeys
+                label: "Passkeys", detail: "Add one for another device or a security key", action: onOpenPasskeys
             )
             .disabled(working)
         }

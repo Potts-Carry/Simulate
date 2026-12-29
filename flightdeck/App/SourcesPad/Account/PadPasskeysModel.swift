@@ -192,7 +192,7 @@ final class PadPasskeysModel {
 
     private static func text(for error: any Error) -> String {
         if #available(iOS 18.0, *), (error as? ASAuthorizationError)?.code == .matchedExcludedCredential {
-            return "That password manager already has a passkey of this account. Choose “Save on Other Device” for the new one."
+            return "That password manager or key already has a passkey of this account. Save the new one somewhere else."
         }
         return error.localizedDescription
     }
