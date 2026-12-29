@@ -35,7 +35,7 @@ struct AeroNetworkTests {
         subscriptions.seedVersion = 4
         store = AeroDataPackStore(
             storeDirectory: root.appendingPathComponent("store"), subscriptionDefaults: defaults,
-            referenceUtcOverride: try #require(AiracCycleGrid.parseIso8601Utc("2041-01-10T12:00:00Z"))
+            referenceUtcOverride: AiracCycleGrid.parseIso8601Utc("2041-01-10T12:00:00Z")
         )
         store.publicIpfsGatewayBaseUrls = []
         store.listUrls = (primary: list, fallback: nil)

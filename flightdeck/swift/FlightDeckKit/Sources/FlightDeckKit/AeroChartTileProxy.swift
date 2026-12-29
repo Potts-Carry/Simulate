@@ -110,6 +110,28 @@ public final class PmtilesArchiveReader: @unchecked Sendable {
         return Self.decompressIfNeeded(raw, compression: tileCompression)
     }
 
+    /// Whether every tile is a WebP picture that is all there.
+    func holdsOnlyWholePictures() -> Bool {
+        func areWhole(_ entries: [DirEntry], depth: Int) -> Bool {
+            entries.allSatisfy { entry in
+                guard entry.runLength == 0 else { return isWholePicture(entry) }
+                guard depth < 8, let leaf = loadLeafDirectory(offset: entry.offset, length: entry.length) else { return false }
+                return areWhole(leaf, depth: depth + 1)
+            }
+        }
+        return areWhole(rootEntries, depth: 0)
+    }
+
+    private func isWholePicture(_ entry: DirEntry) -> Bool {
+        let at = tileDataOffset + entry.offset
+        guard entry.length > 12, let start = Self.preadData(fd: fd, offset: at, length: 12),
+              Self.preadData(fd: fd, offset: at + UInt64(entry.length) - 1, length: 1) != nil,
+              start.prefix(4) == Data("RIFF".utf8), start.suffix(4) == Data("WEBP".utf8) else { return false }
+        // The picture says how long it is, without these first eight bytes.
+        let size = start[4..<8].reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return size + 8 <= UInt64(entry.length)
+    }
+
     private func lookupTile(tileId: UInt64, entries: [DirEntry], depth: Int) -> (UInt64, UInt32)? {
         guard depth < 8, !entries.isEmpty else { return nil }
         var lo = 0

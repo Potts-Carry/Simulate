@@ -151,10 +151,18 @@ enum RustAnswer {
         _ request: some Encodable, through call: (UnsafePointer<CChar>?) -> FlightDeckByteBuffer
     ) -> Answer? {
         guard let json = try? JSONEncoder().encode(request) else { return nil }
-        let buffer = String(decoding: json, as: UTF8.self).withCString { call($0) }
+        return decode(String(decoding: json, as: UTF8.self).withCString { call($0) })
+    }
+
+    static func decode<Answer: Decodable>(_ buffer: FlightDeckByteBuffer) -> Answer? {
+        try? JSONDecoder().decode(Answer.self, from: take(buffer))
+    }
+
+    /// The bytes of an answer, which is given back to the library.
+    static func take(_ buffer: FlightDeckByteBuffer) -> Data {
         defer { flightdeck_byte_buffer_free(buffer) }
-        guard let bytes = buffer.ptr, buffer.len > 0 else { return nil }
-        return try? JSONDecoder().decode(Answer.self, from: Data(bytes: bytes, count: buffer.len))
+        guard let bytes = buffer.ptr, buffer.len > 0 else { return Data() }
+        return Data(bytes: bytes, count: buffer.len)
     }
 }
 

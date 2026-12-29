@@ -23,7 +23,7 @@ extension AeroDataPackStore {
         let sheets = ChartSet.all.flatMap { currentSheets(of: $0) }.filter {
             isWanted(.sheet($0.key)) && !isSheetInstalled($0)
         }
-        return (isAirportsMissing ? 1 : 0) + products.count + sheets.count
+        return (isAirportsMissing ? 1 : 0) + (isAreaTerrainMissing ? 1 : 0) + products.count + sheets.count
     }
 
     /// Space used by downloads, without what came with the app.
@@ -33,7 +33,7 @@ extension AeroDataPackStore {
             .flatMap { currentSheets(of: $0) + upcomingSheets(of: $0) }
             .filter(isSheetInstalled)
             .reduce(Int64(0)) { $0 + $1.bytes }
-        return packs + sheets
+        return packs + sheets + areaTerrainBytes
     }
 
     /// Stops one entry of the queue, or takes it out before it starts.
@@ -44,6 +44,8 @@ extension AeroDataPackStore {
         case .sheet(let key):
             guard let set = ChartSet.all.first(where: { $0.ownsKey(key) }) else { return }
             stopSheetDownload(id: set.memberId(ofKey: key), in: set)
+        case .areaTerrain:
+            stopAreaTerrain()
         }
     }
 }

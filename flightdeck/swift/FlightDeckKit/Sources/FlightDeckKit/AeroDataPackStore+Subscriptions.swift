@@ -89,6 +89,7 @@ extension AeroDataPackStore {
         ask(for: products.map(AeroDownloadItem.product) + sheets.map { .sheet($0.key) })
         enqueueProductSync(products)
         startSheetQueue(for: sheets)
+        askForAreaTerrain()
     }
 
     /// Stops downloading `authority` and keeps any remaining product downloads moving.
@@ -144,6 +145,7 @@ extension AeroDataPackStore {
             activity.cancelEntry(id: id)
         }
         cancelSheetQueue()
+        cancelAreaTerrain()
         askedDownloads = []
         activity.resetBatchIfIdle()
     }

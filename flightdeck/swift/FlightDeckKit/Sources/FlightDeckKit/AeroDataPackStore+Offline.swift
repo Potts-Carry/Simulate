@@ -119,6 +119,7 @@ extension AeroDataPackStore {
         guard choice != subscriptions.offline else { return }
         subscriptions.keep(choice)
         dropUnwantedDownloads()
+        dropOutdatedAreaTerrain()
         removeWhatNothingAsksFor()
         if isAsked { fetchForAreas() }
         if let connection, connection.isReachable { fetchWhatIsDue(isMetered: connection.isMetered) }
@@ -132,6 +133,7 @@ extension AeroDataPackStore {
         enqueueProductSync(Set(AeroDataAuthority.allCases.filter { items.contains(.product($0)) }))
         let now = effectiveReferenceUtc
         startSheetQueue(for: wantedSheetsMissing().filter { items.contains(.sheet($0.key)) && $0.isEffective(at: now) })
+        askForAreaTerrain()
     }
 
     /// Deletes files that came with an area and that nothing asks for any more. Without the lists
@@ -147,6 +149,7 @@ extension AeroDataPackStore {
             }, in: set)
         }
         subscriptions.setBroughtByArea(unneeded, false)
+        removeUnneededAreaTerrain()
     }
 
     /// Takes note that `item` comes to the device for an area only.

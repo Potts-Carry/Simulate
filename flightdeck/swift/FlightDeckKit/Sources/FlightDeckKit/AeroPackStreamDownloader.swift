@@ -39,6 +39,13 @@ final class AeroPackStreamDownloader: NSObject, URLSessionDownloadDelegate, @unc
         return min(max(asked, 1), 30)
     }
 
+    /// The error for an answer with `status`, which came in place of the data.
+    static func refusal(status: Int, retryAfter: String?) -> NSError {
+        var info: [String: Any] = [NSLocalizedDescriptionKey: "HTTP \(status)"]
+        if let seconds = retryAfter.flatMap(Double.init) { info[retryAfterKey] = seconds }
+        return NSError(domain: "AeroDataStore", code: status, userInfo: info)
+    }
+
     private init(expectedBytes: Int64, onProgress: @escaping @Sendable (Double) -> Void) {
         self.expectedBytes = expectedBytes
         self.onProgress = onProgress
@@ -108,11 +115,8 @@ final class AeroPackStreamDownloader: NSObject, URLSessionDownloadDelegate, @unc
     ) {
         if let http = downloadTask.response as? HTTPURLResponse {
             if !(200...299).contains(http.statusCode) {
-                var info: [String: Any] = [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"]
-                if let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) {
-                    info[Self.retryAfterKey] = retryAfter
-                }
-                finish(with: .failure(NSError(domain: "AeroDataStore", code: http.statusCode, userInfo: info)))
+                let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+                finish(with: .failure(Self.refusal(status: http.statusCode, retryAfter: retryAfter)))
                 return
             }
             let mime = (http.mimeType ?? "").lowercased()

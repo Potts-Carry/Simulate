@@ -123,12 +123,19 @@ extension AeroDataPackStore {
         return installedMembers(of: sheet.chartSet).contains(sheet)
     }
 
-    /// Paths of the installed terrain packs in effect now (or at `utc`), regions before the global pack.
+    /// Where `sheet` is on the device.
+    func installedFile(of sheet: ChartSheets.Sheet) -> URL? {
+        installedMembers(of: sheet.chartSet).entries.first { $0.sha256Hex == sheet.sha256Hex }?.file
+    }
+
+    /// Paths of the terrain here: that of the areas, and the packs in effect now (or at `utc`), regions
+    /// before the global pack.
     public func installedTerrainPaths(at utc: Date? = nil) -> [String] {
         _ = chartSetRevisions[.terrainRegions]
         _ = chartSetRevisions[.terrainGlobal]
         let refUtc = utc ?? effectiveReferenceUtc
-        return [ChartSet.terrainRegions, .terrainGlobal]
+        let ofAreas = [areaTerrain?.file.path].compactMap { $0 }
+        return ofAreas + [ChartSet.terrainRegions, .terrainGlobal]
             .flatMap { ChartSheets.installedPaths(from: installedMembers(of: $0).entries, at: refUtc) }
     }
 
@@ -295,7 +302,7 @@ extension AeroDataPackStore {
 
     /// Tells the screens and the map that members of `set` came or went. `found` spares them the
     /// scan of its folder, when that was done already.
-    private func bumpRevision(
+    func bumpRevision(
         of set: ChartSet, found: (members: ChartSheets.InstalledMembers, revision: UInt64)? = nil
     ) {
         chartSetSnapshotCache = chartSetSnapshotCache.filter { $0.key.set != set }
