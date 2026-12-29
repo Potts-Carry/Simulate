@@ -84,19 +84,34 @@ struct AeroNetworkTests {
         let listed = store.availableRemoteEntries[.faaCifp]?.map(\.sha256)
         #expect(listed?.count == 1)
 
-        let next = AeroDataPackStore(
-            storeDirectory: root.appendingPathComponent("store"),
-            subscriptionDefaults: try #require(UserDefaults(suiteName: defaultsName)),
-            referenceUtcOverride: AiracCycleGrid.parseIso8601Utc("2041-01-10T12:00:00Z")
-        )
+        let next = try storeAfterStart(at: "2041-01-30T12:00:00Z")
         #expect(!next.hasPublishedLists)
         await next.keptCatalogRead?.value
         #expect(next.hasPublishedLists)
         #expect(next.availableRemoteEntries[.faaCifp]?.map(\.sha256) == listed)
         #expect(next.availableRemoteEntries[.faaCifp]?.contains(where: \.isFromLiveList) == false)
         #expect(next.lastCatalogCheckUtc == nil, "the publisher was not asked")
+        #expect(next.listsReadAtUtc == store.listsReadAtUtc, "their age is that of the answer")
         next.removeWhatNothingAsksFor()
         #expect(next.validity(for: .faaCifp).isValidForUse)
+    }
+
+    @Test("Kept lists are not used once the editions they name have ended")
+    func outdatedListsAreNotUsed() async throws {
+        defer { cleanUp() }
+        await pass(AeroNetwork(isReachable: true, isMetered: false))
+        let next = try storeAfterStart(at: "2041-01-31T09:01:00Z")
+        await next.keptCatalogRead?.value
+        #expect(!next.hasPublishedLists, "what a flight lacks is not known then")
+        #expect(next.listsReadAtUtc == nil)
+    }
+
+    private func storeAfterStart(at date: String) throws -> AeroDataPackStore {
+        AeroDataPackStore(
+            storeDirectory: root.appendingPathComponent("store"),
+            subscriptionDefaults: try #require(UserDefaults(suiteName: defaultsName)),
+            referenceUtcOverride: AiracCycleGrid.parseIso8601Utc(date)
+        )
     }
 
     @Test("What the pilot asks for comes over any connection, and only that once")
