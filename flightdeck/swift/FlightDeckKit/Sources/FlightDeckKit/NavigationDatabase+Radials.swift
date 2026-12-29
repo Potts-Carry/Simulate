@@ -28,10 +28,7 @@ extension NavigationDatabaseIndex {
             radiusMeters: radiusMeters
         )
         let dispRad = bearing == 0 ? 360 : bearing
-        let name = String(
-            format: "%@ R-%03d° · %d NM (%.4f, %.4f)",
-            anchorIdent, dispRad, distNm, projected.latDeg, projected.lonDeg
-        )
+        let name = String(format: "%d NM on the %03d° radial of %@", distNm, dispRad, anchorIdent)
         return NavigationPoint(
             key: "coord:\(token)",
             identifier: token,
@@ -79,10 +76,7 @@ extension NavigationDatabaseIndex {
         let canonical = "\(half1.fix)\(half1.radStr)\(sep)\(half2.fix)\(half2.radStr)"
         let d1 = half1.radial == 0 ? 360 : half1.radial
         let d2 = half2.radial == 0 ? 360 : half2.radial
-        let name = String(
-            format: "%@ R-%03d° × %@ R-%03d° (%.4f, %.4f)",
-            half1.fix, d1, half2.fix, d2, hit.latDeg, hit.lonDeg
-        )
+        let name = String(format: "%03d° radial of %@ and %03d° radial of %@", d1, half1.fix, d2, half2.fix)
         return NavigationPoint(
             key: "coord:\(canonical)",
             identifier: canonical,

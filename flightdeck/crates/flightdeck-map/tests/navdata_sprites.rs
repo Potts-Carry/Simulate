@@ -1,5 +1,7 @@
 //! Integration tests for SDF aeronautical vector sprite rasterization.
 
+use std::collections::HashMap;
+
 use flightdeck_map::{RenderedAeroSprite, render_aero_sprite_rgba};
 
 fn pixel_at(img: &RenderedAeroSprite, x: u32, y: u32) -> [u8; 4] {
@@ -63,12 +65,15 @@ fn dump_sprites_if_requested(specs: &[&str]) -> Result<(), String> {
     let root = std::path::Path::new(&dump_dir);
     std::fs::create_dir_all(root).map_err(|e| format!("mkdir failed: {e}"))?;
     for base in specs {
-        for suffix in ["", "_lh"] {
-            let spec = format!("{base}{suffix}");
+        for spec in [
+            (*base).to_owned(),
+            format!("{base}_lh"),
+            format!("selected:{base}"),
+        ] {
             if let Some(img) = render_aero_sprite_rgba(&spec, 3.0) {
                 let mut blob = format!("{} {}\n", img.width, img.height).into_bytes();
                 blob.extend_from_slice(&img.rgba);
-                std::fs::write(root.join(format!("{spec}.rgba3")), blob)
+                std::fs::write(root.join(format!("{}.rgba3", spec.replace(':', "_"))), blob)
                     .map_err(|e| format!("write failed: {e}"))?;
             }
         }
@@ -123,6 +128,104 @@ fn aero_sprites_honor_corners_and_halos() -> Result<(), String> {
     assert!(pixel_at(&mag_rose, mag_rose.width / 2, mag_rose.height / 2 - 40)[3] >= 180);
 
     dump_sprites_if_requested(specs)
+}
+
+/// The sign of a selected place with `symbol`, at two pixels in a point.
+fn sign_of(symbol: &str) -> Result<RenderedAeroSprite, String> {
+    render_aero_sprite_rgba(&format!("selected:{symbol}"), 2.0)
+        .ok_or_else(|| format!("no sign for {symbol}"))
+}
+
+fn luminance([red, green, blue, _]: [u8; 4]) -> f64 {
+    let linear = |channel: u8| {
+        let value = f64::from(channel) / 255.0;
+        if value <= 0.040_45 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+}
+
+#[test]
+fn every_sign_of_a_selected_place_has_a_light_edge_a_dark_line_and_a_light_ground()
+-> Result<(), String> {
+    for symbol in all_sprite_bases().iter().chain(&["spot"]) {
+        let sign = sign_of(symbol)?;
+        assert_eq!(pixel_at(&sign, 0, 0)[3], 0, "{symbol} fills its corner");
+        // From each side through the middle.
+        let (last, middle) = (sign.width - 1, sign.width / 2);
+        for walk in 0..4 {
+            let mut bands = Vec::new();
+            for step in 0..sign.width {
+                let pixel = match walk {
+                    0 => pixel_at(&sign, step, middle),
+                    1 => pixel_at(&sign, last - step, middle),
+                    2 => pixel_at(&sign, middle, step),
+                    _ => pixel_at(&sign, middle, last - step),
+                };
+                let band = match pixel {
+                    [.., 0..=250] => continue,
+                    [230..=255, 230..=255, 230..=255, _] => 'w',
+                    [..=25, ..=25, ..=25, _] => 'b',
+                    _ => continue,
+                };
+                if bands.last() != Some(&band) {
+                    bands.push(band);
+                }
+            }
+            assert_eq!(
+                bands.get(..3),
+                Some(&['w', 'b', 'w'][..]),
+                "{symbol}, side {walk}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_inks_of_a_sign_stand_out_on_its_white_ground() -> Result<(), String> {
+    for symbol in all_sprite_bases() {
+        let sprite = render_aero_sprite_rgba(&format!("{symbol}_lh"), 2.0)
+            .ok_or_else(|| format!("missing {symbol}_lh"))?;
+        let mut inks = HashMap::<[u8; 4], usize>::new();
+        for &pixel in sprite.rgba.as_chunks::<4>().0 {
+            // The runways in the symbol of an airport are white on its ink.
+            if pixel[3] == 255 && pixel[..3].iter().any(|channel| *channel < 230) {
+                *inks.entry(pixel).or_default() += 1;
+            }
+        }
+        // The colours between the ink and white are on fewer pixels, along the edges.
+        let (ink, _) = inks
+            .into_iter()
+            .max_by_key(|(_, count)| *count)
+            .ok_or_else(|| format!("{symbol} has no ink"))?;
+        let contrast = 1.05 / (luminance(ink) + 0.05);
+        assert!(contrast >= 3.0, "{symbol}: {ink:?} has {contrast:.1}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_hollow_symbol_stays_hollow_in_the_sign_and_a_solid_one_solid() -> Result<(), String> {
+    let middle = |sign: &RenderedAeroSprite| pixel_at(sign, sign.width / 2, sign.height / 2);
+    // Between the arms of the open star, narrow gaps lead to its middle.
+    for hollow in ["fix_rp_open", "fix_wp_open", "fix_vfr_wp", "nav_mag_rose"] {
+        let sign = sign_of(hollow)?;
+        let beside = pixel_at(&sign, sign.width / 2 + 3, sign.height / 2 + 1);
+        assert_eq!(beside, [255; 4], "{hollow}");
+    }
+    let solid = middle(&sign_of("fix_rp_compulsory")?);
+    assert!(solid[3] == 255 && solid[0] < 60, "{solid:?}");
+    Ok(())
+}
+
+#[test]
+fn the_star_of_a_beacon_is_not_part_of_the_sign() -> Result<(), String> {
+    assert_eq!(sign_of("apt_h_m_f_b_r060")?, sign_of("apt_h_m_f_r060")?);
+    Ok(())
 }
 
 fn assert_overview_and_beacon_sprites() -> Result<(), String> {

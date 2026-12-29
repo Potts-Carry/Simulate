@@ -737,10 +737,13 @@ struct MaplibreMetalView: UIViewRepresentable {
     @Binding var isSvsGlanceHudActive: Bool
     let onCanvasInteraction: () -> Void
     var onTapBlankMap: (() -> Void)? = nil
-    var onMapLongPress: ((CGPoint, Double, Double, Double) -> Void)? = nil
+    /// Latitude, longitude and height of the ground there.
+    var onMapLongPress: ((Double, Double, Double) -> Void)? = nil
     var pinnedLegDropPreview: PadRubberBandPreview? = nil
+    /// The place that a card is about. The map marks it.
+    var selectedPlace: SelectedMapPlace? = nil
     var onRouteLegDragChanged: ((RouteLegDragHudState?) -> Void)? = nil
-    var onRouteLegDrop: ((Int, CGPoint, Double, Double, Double) -> Void)? = nil
+    var onRouteLegDrop: ((PadRubberBandPreview) -> Void)? = nil
     /// GeoJSON outline (`FeatureCollection`) highlighting the currently inspected airspace.
     var inspectedAirspaceOutlineGeoJson: String? = nil
     var onTapNavPoint: ((NavigationPoint) -> Void)? = nil
@@ -1089,6 +1092,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastHostFollowModeSnapshot: MapFollowMode?
         private var lastHostNorthLockedSnapshot: Bool?
         private var lastHostPinnedLegPreview: PadRubberBandPreview?
+        private var lastHostSelectedPlace: SelectedMapPlace?
         private var lastOverlayTelemetryKey: QuantizedOverlayTelemetryKey?
         private var lastOverlayOrbit: OrbitCameraState?
         private var lastOverlayCover = MapCover()
@@ -1538,6 +1542,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastLegDragAirspaceQueryTime: CFTimeInterval = 0
         private var lastLegDragAirspace: SpotAirspace?
         private var lastInspectedAirspaceGeoJson: String = ""
+        private var shownSelectedPlace: SelectedMapPlace?
 
         init(parent: MaplibreMetalView) {
             self.parent = parent
@@ -1664,6 +1669,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 || lastHostFollowModeSnapshot != parent.followMode
                 || lastHostNorthLockedSnapshot != parent.northLocked
                 || lastHostPinnedLegPreview != parent.pinnedLegDropPreview
+                || lastHostSelectedPlace != parent.selectedPlace
             if changed {
                 lastHostOrbitSnapshot = orbToCompare
                 lastHostLayersSnapshot = parent.layers
@@ -1671,6 +1677,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastHostFollowModeSnapshot = parent.followMode
                 lastHostNorthLockedSnapshot = parent.northLocked
                 lastHostPinnedLegPreview = parent.pinnedLegDropPreview
+                lastHostSelectedPlace = parent.selectedPlace
                 noteInteractiveActivity()
             }
         }
@@ -1915,7 +1922,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     return
                 }
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                parent.onMapLongPress?(hostPoint(from: loc, in: view), lat, lon, elev)
+                parent.onMapLongPress?(lat, lon, elev)
 
             case .changed:
                 guard activeLegDragStartedByLongPress, let legIdx = activeLegDragIndex else { return }
@@ -1928,15 +1935,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                 activeLegDragPreview = nil
                 activeLegDragStartedByLongPress = false
                 parent.onRouteLegDragChanged?(nil)
-                if let p = finalized {
-                    var lat = p.dragLatDeg
-                    var lon = p.dragLonDeg
-                    var elev = 0.0
-                    if let mapPtr {
-                        _ = maplibre_visionos_screen_to_ground(mapPtr, Double(loc.x), Double(loc.y), &lat, &lon, &elev)
-                    }
+                if let finalized {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    parent.onRouteLegDrop?(legIdx, hostPoint(from: loc, in: view), lat, lon, elev)
+                    parent.onRouteLegDrop?(finalized)
                 }
 
             case .cancelled, .failed:
@@ -2175,16 +2176,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                     activeLegDragIndex = nil
                     activeLegDragPreview = nil
                     parent.onRouteLegDragChanged?(nil)
-                    if let p = finalized {
-                        var lat = p.dragLatDeg
-                        var lon = p.dragLonDeg
-                        var elev = 0.0
-                        if let mapPtr {
-                            _ = maplibre_visionos_screen_to_ground(mapPtr, Double(loc.x), Double(loc.y), &lat, &lon, &elev)
-                        }
-                        let generator = UIImpactFeedbackGenerator(style: .medium)
-                        generator.impactOccurred()
-                        parent.onRouteLegDrop?(legIdx, hostPoint(from: loc, in: view), lat, lon, elev)
+                    if let finalized {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        parent.onRouteLegDrop?(finalized)
                     }
                 }
 
@@ -2318,8 +2312,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 toLonDeg: toWp.longitudeDeg,
                 dragLatDeg: lat,
                 dragLonDeg: lon,
-                dragElevationM: elev,
-                screenPoint: loc
+                dragElevationM: elev
             )
             activeLegDragPreview = preview
             let rMeters = max(parent.controller.bodyParameters.renderRadiusMeters, 1_000.0)
@@ -4980,6 +4973,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 )
                 syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
                 syncInspectedAirspaceIfNeeded(mapPtr: existing, desiredBody: desiredBody)
+                syncSelectedPlaceIfNeeded(mapPtr: existing)
                 syncWeatherIfNeeded(
                     mapPtr: existing,
                     desiredBody: desiredBody,
@@ -5053,6 +5047,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 )
                 syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
                 syncInspectedAirspaceIfNeeded(mapPtr: existing, desiredBody: desiredBody)
+                syncSelectedPlaceIfNeeded(mapPtr: existing)
                 syncWeatherIfNeeded(
                     mapPtr: existing,
                     desiredBody: desiredBody,
@@ -5077,6 +5072,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastUploadedGeoJsonBySource.removeAll()
                 lastAppliedLayerVisibility.removeAll()
                 lastInspectedAirspaceGeoJson = ""
+                shownSelectedPlace = nil
                 lastTrackSceneInputsKey = nil
                 lastUploadedTrackScene = nil
                 lastQuantizedSkyKey = nil
@@ -5989,6 +5985,18 @@ struct MaplibreMetalView: UIViewRepresentable {
                 mapPtr: mapPtr,
                 sourceName: EarthStyleBuilder.inspectedAirspaceSourceId,
                 geoJson: effective
+            )
+        }
+
+        private func syncSelectedPlaceIfNeeded(mapPtr: OpaquePointer) {
+            // Synthetic vision shows what is ahead of the aircraft, and not what is looked up on the map.
+            let place = parent.primaryMode == .map ? parent.selectedPlace : nil
+            guard place != shownSelectedPlace else { return }
+            shownSelectedPlace = place
+            updateGeoJsonSourceInPlace(
+                mapPtr: mapPtr,
+                sourceName: EarthStyleBuilder.selectedPlaceSourceId,
+                geoJson: parent.controller.selectedPlaceGeoJson(place)
             )
         }
 

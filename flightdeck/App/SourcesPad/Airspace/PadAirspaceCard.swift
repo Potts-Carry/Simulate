@@ -2,58 +2,28 @@ import FlightDeckKit
 import SwiftUI
 
 /// One airspace: whether it matters now, between which altitudes, and whom to call.
-struct PadAirspaceDetailSheet: View {
+struct PadAirspaceCard: View {
     let airspace: InspectedAirspace
-    var embeddedInParentStack = false
-    let onFocusOnMap: (InspectedAirspace) -> Void
-
-    @Environment(\.dismiss) private var dismiss
+    let back: (name: String, action: () -> Void)?
+    let isInPlan: Bool
+    let actions: PadMapSubjectActions
 
     var body: some View {
-        Group {
-            if embeddedInParentStack {
-                content
-            } else {
-                NavigationStack {
-                    content.toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                    }
-                }
+        PadMapCard(isInPlan: isInPlan, onClose: actions.close) {
+            PadCardTitle(name: airspace.name, detail: airspace.kindTitle, back: back)
+            if let state = airspace.restrictionState {
+                PadStatusLabel(status: state.status, text: state.text)
             }
+        } content: {
+            summary
+            if !airspace.isFlightRestriction { frequencies }
+            if !airspace.remarkLines.isEmpty { PadAirspaceRemarks(airspace: airspace) }
+            if let table = airspace.cruiseTable, !table.bands.isEmpty { PadAirspaceCruiseLevels(table: table) }
         }
-        .tint(PadTheme.accent)
-        .preferredColorScheme(.dark)
-    }
-
-    private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PadStyle.Space.section) {
-                summary
-                if !airspace.isFlightRestriction { frequencies }
-                if !airspace.remarkLines.isEmpty { PadAirspaceRemarks(airspace: airspace) }
-                if let table = airspace.cruiseTable, !table.bands.isEmpty { PadAirspaceCruiseLevels(table: table) }
-            }
-            .padding(PadStyle.Space.large)
-        }
-        .background(PadTheme.background)
-        .navigationTitle(airspace.ident.isEmpty ? "Airspace" : airspace.ident)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var summary: some View {
         PadSection {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(airspace.name).font(.padTitle)
-                Text(airspace.kindTitle).font(.padDetail).foregroundStyle(.secondary)
-                if let state = airspace.restrictionState {
-                    PadStatusLabel(status: state.status, text: state.text)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padRow()
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            PadDivider()
             PadReportValueRow(label: "Altitudes", value: airspace.altitudeSummary)
             if let hours = airspace.hoursInWords {
                 PadDivider()
@@ -64,7 +34,11 @@ struct PadAirspaceDetailSheet: View {
                 PadReportValueRow(label: airspace.isFlightRestriction ? "Issued by" : "Controlled by", value: airspace.agency)
             }
             PadDivider()
-            PadActionRow(title: "Show on the map") { onFocusOnMap(airspace) }
+            PadActionRow(title: "Show on the map") {
+                actions.moveMap(PadMapCameraMove(
+                    latitudeDeg: airspace.centerLat, longitudeDeg: airspace.centerLon, zoom: PadMapCameraMove.airspaceZoom
+                ))
+            }
         }
     }
 
@@ -82,7 +56,7 @@ struct PadAirspaceDetailSheet: View {
     }
 }
 
-extension PadAirspaceDetailSheet {
+extension PadAirspaceCard {
     /// Said when frequencies are listed but none of them is the one to call before entering.
     private var missingControl: String? {
         guard !airspace.frequencies.isEmpty, airspace.controlFrequency == nil,

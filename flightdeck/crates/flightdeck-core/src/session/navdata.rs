@@ -134,6 +134,19 @@ impl FlightDeckSession {
         )
     }
 
+    /// GeoJSON of the place that the pilot has selected, for the layers that mark it. `ident` is what the place is
+    /// called, and is empty for a spot of the map.
+    #[must_use]
+    pub fn selected_place_geojson(
+        &self,
+        position: (f64, f64),
+        ident: &str,
+        now_utc_s: f64,
+    ) -> String {
+        self.navdata
+            .selected_place_geojson(&self.planet, position, ident, now_utc_s)
+    }
+
     /// Identifier of the airport nearest `(lat_deg, lon_deg)`, or `None` when none is near.
     #[must_use]
     pub fn nearest_airport_ident(

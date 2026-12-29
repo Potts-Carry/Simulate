@@ -25,8 +25,7 @@ struct FlightDeckPadApp: App {
     @State private var isReceiverSheetPresented: Bool = false
     @State private var isDownloadsSheetPresented: Bool = false
     @State private var presentedPlateRequest: PresentedPlateRequest?
-    @State private var mapHoldSelection: MapHoldSelection?
-    @State private var inspectedWaypoint: NavigationPoint?
+    @State private var mapVisit: PadMapVisit?
     @State private var bannerText: String?
     @State private var fplInitialQuery: String = ""
     @State private var fplInitialTab: PadPlanTab = .route
@@ -50,8 +49,7 @@ struct FlightDeckPadApp: App {
                 isReceiverSheetPresented: $isReceiverSheetPresented,
                 isDownloadsSheetPresented: $isDownloadsSheetPresented,
                 presentedPlateRequest: $presentedPlateRequest,
-                mapHoldSelection: $mapHoldSelection,
-                inspectedWaypoint: $inspectedWaypoint,
+                mapVisit: $mapVisit,
                 bannerText: $bannerText,
                 fplInitialQuery: fplInitialQuery,
                 fplInitialTab: $fplInitialTab
@@ -604,27 +602,17 @@ struct FlightDeckPadApp: App {
                     orbit.latitude = lat
                     orbit.longitude = lon
                     primaryMode = .map
-                    let held = controller.makeHeldCoordinatePoint(
-                        latitudeDeg: lat,
-                        longitudeDeg: lon,
-                        groundElevationMeters: elev
-                    )
-                    let cands = controller.nearbyNavigationCandidates(latitudeDeg: lat, longitudeDeg: lon)
-                    mapHoldSelection = MapHoldSelection(
-                        screenPoint: CGPoint(x: 360, y: 560),
-                        latitudeDeg: lat,
-                        longitudeDeg: lon,
-                        groundElevationMeters: elev,
-                        heldPoint: held,
-                        candidates: cands
-                    )
+                    mapVisit = PadMapVisit(.spot(controller.heldSpot(
+                        latitudeDeg: lat, longitudeDeg: lon, elevationM: elev
+                    )))
                 }
             case "--open-details" where idx + 1 < args.count:
                 let ident = args[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
                 idx += 1
                 if let resolved = controller.resolveNavigationIdentifier(ident, near: nil)
                     ?? controller.searchNavigationPoints(ident, limit: 1).first {
-                    inspectedWaypoint = resolved
+                    primaryMode = .map
+                    mapVisit = PadMapVisit(.point(resolved))
                 }
             case "--demo-multisource-traffic":
                 controller.seedMultiSourceSurveillanceDemo(continuous: true)

@@ -211,7 +211,8 @@ fn apply_airport_scale_regime(
     }
 }
 
-fn circular_detail_symbol_id(feat: &ClassifiedNavFeature) -> String {
+/// The round symbol of an airport whose runways are drawn as they lie on the ground.
+pub(in crate::navdata) fn circular_detail_symbol_id(feat: &ClassifiedNavFeature) -> String {
     if feat.is_military {
         "apt_ov_mil".to_owned()
     } else if feat.is_private && !feat.towered {

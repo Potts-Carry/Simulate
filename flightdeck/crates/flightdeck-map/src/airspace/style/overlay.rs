@@ -5,6 +5,13 @@ use super::volumes::{Shell, class, closed_top, floating, open_top, top};
 use super::{AirspaceUndersideProfile, AirspaceWallProfile};
 use serde_json::{Value, json};
 
+/// The boundary of a selected sector keeps the colour of its class, which says what the airspace is. A thin white edge at
+/// both sides sets it off from every map, as the white edge around a selected place does.
+const BOUNDARY_CASING: &str = "#ffffff";
+/// How wide the line is, and how wide it is with the white edges, in points.
+const BOUNDARY_WIDTH: f64 = 3.0;
+const BOUNDARY_CASING_WIDTH: f64 = 5.0;
+
 /// Draw a selected FlightDeck sector, keeping lateral-only boundaries on the ground.
 #[must_use]
 pub fn inspected_airspace_layers(source: &str) -> Vec<Value> {
@@ -44,16 +51,16 @@ pub fn inspected_airspace_layers(source: &str) -> Vec<Value> {
         outline(
             "inspected-airspace-outline-casing",
             source,
-            &json!("#070d16"),
-            json!(["case", grounded, 3.8, 2.0]),
-            json!(["case", grounded, 0.38, 0.14]),
+            &json!(BOUNDARY_CASING),
+            json!(["case", grounded, BOUNDARY_CASING_WIDTH, 2.6]),
+            json!(["case", grounded, 1.0, 0.2]),
         ),
         outline(
             "inspected-airspace-outline",
             source,
             &color,
-            json!(["case", grounded, 2.3, 1.25]),
-            json!(["case", grounded, 0.80, 0.30]),
+            json!(["case", grounded, BOUNDARY_WIDTH, 1.25]),
+            json!(["case", grounded, 1.0, 0.35]),
         ),
     ];
     layers.extend(overlay_shell(source, "inspected-airspace", &color, true));
@@ -177,25 +184,40 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
         wall_profile,
     };
     let mut layers = shell.layers_with(true, !selected);
-    for floor in [true, false] {
-        let (role, predicate, stroke, width, opacity) = if floor {
-            (
-                "floor",
-                json!(["coalesce", ["get", "has_floor_rim"], floating()]),
-                Stroke::Lower,
-                3.6,
-                0.96,
-            )
-        } else {
-            ("ceiling", closed_top(), Stroke::Upper, 4.0, 0.98)
-        };
-        layers.push(stroke.place(json!({
-            "metadata":super::volumes::rim_metadata(selected && !floor),
-            "id":format!("{prefix}-rim-{role}"),"type":"line","source":source,
-            "filter":["all",filter,predicate],
-            "paint":{"line-color":color,"line-width":if selected {width} else {2.15},
-                "line-opacity":if selected {opacity} else {0.9}}
-        })));
-    }
+    layers.extend(rims(source, prefix, color, selected, &filter));
     layers
+}
+
+/// The lines around the floor and the ceiling of the sectors that `filter` lets through.
+fn rims(source: &str, prefix: &str, color: &Value, selected: bool, filter: &Value) -> Vec<Value> {
+    let rim = |role: &str, stroke: Stroke, (color, width, opacity): (&Value, f64, f64)| {
+        let is_ceiling = matches!(stroke, Stroke::Upper);
+        let reached = if is_ceiling {
+            closed_top()
+        } else {
+            json!(["coalesce", ["get", "has_floor_rim"], floating()])
+        };
+        stroke.place(json!({
+            "metadata":super::volumes::rim_metadata(selected && is_ceiling),
+            "id":format!("{prefix}-rim-{role}"),"type":"line","source":source,
+            "filter":["all",filter,reached],
+            "paint":{"line-color":color,"line-width":width,"line-opacity":opacity}
+        }))
+    };
+    if !selected {
+        return vec![
+            rim("floor", Stroke::Lower, (color, 2.15, 0.9)),
+            rim("ceiling", Stroke::Upper, (color, 2.15, 0.9)),
+        ];
+    }
+    let casing = json!(BOUNDARY_CASING);
+    vec![
+        rim(
+            "floor-casing",
+            Stroke::Lower,
+            (&casing, BOUNDARY_CASING_WIDTH, 1.0),
+        ),
+        rim("floor", Stroke::Lower, (color, BOUNDARY_WIDTH, 1.0)),
+        rim("ceiling", Stroke::Upper, (color, 4.0, 0.98)),
+    ]
 }

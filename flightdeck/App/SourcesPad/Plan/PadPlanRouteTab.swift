@@ -38,7 +38,7 @@ struct PadPlanRouteTab: View {
                     if !controller.waypoints(for: slot).isEmpty {
                         PadPlanNavLogSection(
                             controller: controller, slot: slot, presented: $presented,
-                            onInspect: { inspection = .point($0) }
+                            onInspect: { inspection = .visit(PadMapVisit(.point($0))) }
                         )
                     }
                     if slot == .active, hasRoute, isEarth {
@@ -77,7 +77,7 @@ struct PadPlanRouteTab: View {
             autoFocusOnAppear: startsTyping,
             onInspectPlate: onInspectPlate,
             onPinnedPlateToMap: onPinPlate,
-            onInspectWaypointDetails: { inspection = .point($0) },
+            onInspectWaypointDetails: { inspection = .visit(PadMapVisit(.point($0))) },
             onFocusAirportProcedures: { airport in
                 procedureAirport = airport
                 withAnimation { scroller.scrollTo(PadPlanAnchor.procedures, anchor: .top) }

@@ -113,11 +113,12 @@ struct PadSpotFromAircraft: View {
 
     var body: some View {
         if let way = PadWayFromAircraft(controller, latitudeDeg: latitudeDeg, longitudeDeg: longitudeDeg) {
-            let time = way.time.map { way.isSpeedPlanned ? "\($0) at \(String(format: "%.0f kt", way.speedKt))" : $0 }
-            Text(
-                ["\(PadPointWords.distance(way.distanceNm)) from here", way.bearing, time]
-                    .compactMap { $0 }.joined(separator: ", ")
-            )
+            let speed = way.isSpeedPlanned ? " at \(String(format: "%.0f kt", way.speedKt))" : ""
+            Text("\(PadPointWords.distance(way.distanceNm)) from here, \(way.bearing), \(way.time)\(speed)")
+        } else {
+            // Takes the room of the words above, so that nothing below moves when the position is lost.
+            Text("888 NM from here, 888° magnetic, 88 min at 888 kt").hidden()
+                .overlay(alignment: .topLeading) { Text("Distance not known without a position") }
         }
     }
 }

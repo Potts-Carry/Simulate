@@ -41,6 +41,8 @@ enum EarthStyleBuilder {
     static let graphicTfrSourceId = "graphic_tfr"
     /// GeoJSON source highlighting a tapped or searched airspace polygon boundary.
     static let inspectedAirspaceSourceId = "inspected_airspace_highlight"
+    /// GeoJSON source with the place that a card is about.
+    static let selectedPlaceSourceId = "selected_place"
     /// SVS keeps the forward view clear of chart callouts and selection footprints.
     static let airspaceMapOnlyLayerIds = [
         "airspace-label-class-b", "airspace-label-class-c", "airspace-label-class-d", "airspace-label-sua",
@@ -453,6 +455,8 @@ enum EarthStyleBuilder {
             "data": ["type": "FeatureCollection", "features": []],
         ]
 
+        sources[selectedPlaceSourceId] = selectedPlaceSource
+
         // Live Airmass station METAR/PIREP rings and altitude-filtered AIRMET/SIGMET advisories.
         let weatherStationsObj = (weatherStationsGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
             ?? ["type": "FeatureCollection", "features": []]
@@ -784,6 +788,8 @@ enum EarthStyleBuilder {
                 onPaperChart: chartRendered,
                 scaleProfile: scaleProfile
             ))
+        }
+        if hasAeroWaypoints {
             var navLayers = buildAeroNavStratifiedLayers(
                 sourceName: "aero_nav_points",
                 sourceLayer: nil,
@@ -808,6 +814,8 @@ enum EarthStyleBuilder {
             }
             out.append(contentsOf: navLayers)
         }
+        // The last layer is placed first, and the names and symbols of all others make room for it.
+        out.append(contentsOf: FlightDeckAeroStyleLayers.selectedPlace(sourceName: selectedPlaceSourceId))
 
         // 5b. Ownship & traffic are rendered synchronously at 60 Hz by `PadSvsTrafficOverlay`.
 
@@ -2306,6 +2314,7 @@ enum EarthStyleBuilder {
                 "buffer": 128,
                 "data": aeroNavObj,
             ],
+            selectedPlaceSourceId: selectedPlaceSource,
         ]
 
         var layers: [[String: Any]] = [
@@ -2339,6 +2348,7 @@ enum EarthStyleBuilder {
             onPaperChart: false,
             scaleProfile: scaleProfile
         ))
+        layers.append(contentsOf: FlightDeckAeroStyleLayers.selectedPlace(sourceName: selectedPlaceSourceId))
 
         let root: [String: Any] = [
             "version": 8,
@@ -2359,6 +2369,11 @@ enum EarthStyleBuilder {
             return fallbackEmptyStyle
         }
         return str
+    }
+
+    /// Empty until a card is open. The map view fills it in place.
+    private static var selectedPlaceSource: [String: Any] {
+        ["type": "geojson", "maxzoom": 16, "buffer": 128, "data": ["type": "FeatureCollection", "features": []]]
     }
 
     private static let fallbackEmptyStyle =

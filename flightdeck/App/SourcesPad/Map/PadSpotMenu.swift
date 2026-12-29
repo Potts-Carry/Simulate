@@ -1,92 +1,58 @@
 import FlightDeckKit
 import SwiftUI
 
-/// What can be done with a held spot. The two things done most are buttons, the others are in a menu.
-struct PadMapHoldActions: View {
+/// What is done less often with a held spot.
+struct PadSpotMenu: View {
     let controller: FlightDeckController
-    let selection: MapHoldSelection
-    let onInspectDetails: () -> Void
-    let onFocus3D: () -> Void
-    /// Closes the card and says what was done.
-    let onDone: (String) -> Void
+    let spot: PadHeldSpot
+    let actions: PadMapSubjectActions
 
     @Environment(PadPointTools.self) private var tools: PadPointTools?
+    @Environment(\.isPadCardStrip) private var isRound
     @State private var asksForCourse = false
     @State private var course = ""
     @State private var isMagnetic = true
     @State private var asksForName = false
     @State private var asksForTime = false
 
-    private var point: NavigationPoint { selection.heldPoint }
-    private var isAirborne: Bool { (controller.latestFrame?.ownship.groundSpeedKt ?? 0) >= 35 }
+    private var point: NavigationPoint { spot.point }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: PadStyle.Space.small) { buttons }
-            VStack(spacing: PadStyle.Space.small) { buttons }
-        }
-        .controlSize(.large)
-        .popover(isPresented: $asksForCourse) {
-            PadRouteInterceptView(
-                ident: point.identifier,
-                magneticPlace: controller.magneticPlace(
-                    latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg
-                ),
-                course: $course, isMagnetic: $isMagnetic, onCancel: { asksForCourse = false },
-                onGo: { trueDeg, words in
-                    controller.directToNavigationPoint(point, interceptCourseTrueDeg: trueDeg)
-                    onDone("Flying direct to \(point.identifier) on course \(words)")
-                }
-            )
-        }
-        .popover(isPresented: $asksForName) {
-            PadMapSaveWaypoint(controller: controller, selection: selection, onDone: onDone)
-        }
-        .popover(isPresented: $asksForTime) {
-            let visit = controller.routeVisit(to: point)
-            PadTimeOnTargetEditor(
-                ident: point.identifier, utcS: visit?.totUtcS, isNewToRoute: visit == nil,
-                onCancel: { asksForTime = false },
-                onSet: { onDone(controller.setTimeOnTarget(at: point, utcS: $0)) }
-            )
-        }
-    }
-
-    @ViewBuilder
-    private var buttons: some View {
-        if isAirborne {
-            directTo.buttonStyle(.borderedProminent)
-            addToRoute.buttonStyle(.bordered)
-        } else {
-            addToRoute.buttonStyle(.borderedProminent)
-            directTo.buttonStyle(.bordered)
-        }
         menu
-    }
-
-    private var addToRoute: some View {
-        Button {
-            controller.appendFlightPlanPoint(point)
-            onDone("Added \(point.identifier) to the end of the route")
-        } label: {
-            Text("Add to route").fixedSize().frame(maxWidth: .infinity)
-        }
-        .accessibilityHint("Adds this spot at the end of the route")
-    }
-
-    private var directTo: some View {
-        Button {
-            controller.directToNavigationPoint(point)
-            onDone("Flying direct to \(point.identifier)")
-        } label: {
-            Text("Direct to").fixedSize().frame(maxWidth: .infinity)
-        }
+            .popover(isPresented: $asksForCourse) {
+                PadRouteInterceptView(
+                    ident: point.identifier,
+                    magneticPlace: controller.magneticPlace(
+                        latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg
+                    ),
+                    course: $course, isMagnetic: $isMagnetic, onCancel: { asksForCourse = false },
+                    onGo: { trueDeg, words in
+                        controller.directToNavigationPoint(point, interceptCourseTrueDeg: trueDeg)
+                        actions.finish("Flying direct to \(point.identifier) on course \(words)")
+                    }
+                )
+            }
+            .popover(isPresented: $asksForName) {
+                PadMapSaveWaypoint(controller: controller, point: point, onDone: actions.finish)
+            }
+            .popover(isPresented: $asksForTime) {
+                let visit = controller.routeVisit(to: point)
+                PadTimeOnTargetEditor(
+                    ident: point.identifier, utcS: visit?.totUtcS, isNewToRoute: visit == nil,
+                    onCancel: { asksForTime = false },
+                    onSet: { actions.finish(controller.setTimeOnTarget(at: point, utcS: $0)) }
+                )
+            }
     }
 
     private var menu: some View {
         Menu {
-            Button("Details", systemImage: "info.circle", action: onInspectDetails)
-            Button("Show in 3D", systemImage: "cube.transparent", action: onFocus3D)
+            Button("Details", systemImage: "info.circle") { actions.open(.point(point)) }
+            Button("Show in 3D", systemImage: "cube.transparent") {
+                actions.moveMap(PadMapCameraMove(
+                    latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg, zoom: 12, pitchDeg: 65
+                ))
+            }
             Button("Direct to on a course…", systemImage: "arrow.triangle.merge") { asksForCourse = true }
             if let tools {
                 Button("Cross point at bearing…", systemImage: "arrow.down.forward.and.arrow.up.backward.circle") {
@@ -97,33 +63,37 @@ struct PadMapHoldActions: View {
             Button("Add to standby route", systemImage: "square.stack", action: addToStandby)
             Button("Save as your waypoint…", systemImage: "mappin.and.ellipse") { asksForName = true }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.padBody)
-                .frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
-                .contentShape(Rectangle())
+            if isRound {
+                Image(systemName: "ellipsis").padRoundButton(diameter: PadMetrics.mapButtonSize)
+            } else {
+                Image(systemName: "ellipsis")
+                    .font(.padBody)
+                    .frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
+                    .contentShape(Rectangle())
+            }
         }
-        .foregroundStyle(PadTheme.accent)
+        .foregroundStyle(isRound ? AnyShapeStyle(.primary) : AnyShapeStyle(PadTheme.accent))
         .accessibilityLabel("More")
     }
 
     /// The standby route starts as a copy of the active one, so that the spot is a change to it.
     private func addToStandby() {
         let token = point.kind == .coordinate
-            ? FlightPlanRustBridge.icaoCoordinate(latDeg: selection.latitudeDeg, lonDeg: selection.longitudeDeg)
+            ? FlightPlanRustBridge.icaoCoordinate(latDeg: point.latitudeDeg, lonDeg: point.longitudeDeg)
             : point.identifier
         if controller.waypoints(for: .standby).isEmpty, !controller.flightPlanWaypoints.isEmpty {
             controller.duplicateActiveToStandby()
         }
         controller.appendTokens([token], to: .standby)
         controller.showStandbyOnMap = true
-        onDone("Added \(token) to the standby route")
+        actions.finish("Added \(token) to the standby route")
     }
 }
 
 /// Asks for the name under which a held spot is saved.
 private struct PadMapSaveWaypoint: View {
     let controller: FlightDeckController
-    let selection: MapHoldSelection
+    let point: NavigationPoint
     let onDone: (String) -> Void
 
     @State private var ident = ""
@@ -165,10 +135,10 @@ private struct PadMapSaveWaypoint: View {
     }
 
     private func save(addsToRoute: Bool) {
-        let metres = selection.groundElevationMeters
+        let metres = point.elevationDatumM
         guard let saved = controller.saveUserWaypoint(
             identifier: ident, name: name.isEmpty ? "User Waypoint" : name,
-            latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg,
+            latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg,
             elevationDatumM: metres.isFinite ? metres : 0
         ) else {
             problem = PadUserWaypointFields.rule

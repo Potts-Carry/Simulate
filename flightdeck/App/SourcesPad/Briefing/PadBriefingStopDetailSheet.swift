@@ -57,10 +57,7 @@ struct PadBriefingStopDetailSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                }
+                PadCloseItem { dismiss() }
             }
         }
         .preferredColorScheme(.dark)

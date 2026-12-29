@@ -15,6 +15,11 @@ struct PadLayersPanelCard: View {
     var body: some View {
         if isPresentedInSheet {
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padCardStrip(strip) {
+                    PadCloseButton(diameter: PadMetrics.mapButtonSize, action: onClose)
+                    if activeSubmenu == nil { more }
+                }
         } else {
             content
                 .frame(width: min(380, layoutContext.availableWidth - 28))
@@ -23,6 +28,9 @@ struct PadLayersPanelCard: View {
                 .padFloatingPanel()
         }
     }
+
+    /// Where its buttons stand on a sheet that comes from below.
+    private var strip: PadSideColumn? { isPresentedInSheet ? layoutContext.cardStrip : nil }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -57,17 +65,12 @@ struct PadLayersPanelCard: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: PadStyle.Space.small)
-            if activeSubmenu == nil { more }
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .frame(width: PadStyle.target, height: PadStyle.target)
-                    .contentShape(Rectangle())
+            if strip == nil {
+                if activeSubmenu == nil { more }
+                PadCloseButton(action: onClose)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("Close layers")
         }
+        .frame(minHeight: PadStyle.target)
         .padding(.horizontal, PadStyle.Space.small)
         .padding(.vertical, PadStyle.Space.small)
     }
@@ -89,10 +92,9 @@ struct PadLayersPanelCard: View {
             }
             .pickerStyle(.menu)
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.headline)
-                .frame(width: PadStyle.target, height: PadStyle.target)
+            Image(systemName: "ellipsis").padRoundButton(diameter: strip == nil ? 32 : PadMetrics.mapButtonSize)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("More map settings")
     }
 

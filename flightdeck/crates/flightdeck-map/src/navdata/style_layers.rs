@@ -3,6 +3,7 @@
 
 mod airports;
 mod filters;
+mod selected_place;
 mod symbols;
 
 use serde_json::Value;
@@ -89,7 +90,7 @@ pub fn build_aero_nav_style_layers(
 }
 
 /// Serializes canonical aeronautical style layers (`kind`: `0 = iac_runways`,
-/// `1 = aero_nav_symbols`, `2 = physical_beacons`) as a JSON array string for FFI hosts.
+/// `1 = aero_nav_symbols`, `2 = physical_beacons`, `3 = selected_place`) as a JSON array string for FFI hosts.
 #[must_use]
 pub fn build_aero_style_layers_json(
     kind: u8,
@@ -102,6 +103,7 @@ pub fn build_aero_style_layers_json(
         0 => build_iac_runway_style_layers(source_name, source_layer, on_paper_chart),
         1 => build_aero_nav_symbol_style_layers(source_name, source_layer, on_paper_chart, scale),
         2 => build_physical_beacon_style_layers(source_name, on_paper_chart, scale),
+        3 => selected_place::selected_place_layers(source_name, scale),
         _ => Vec::new(),
     };
     serde_json::to_string(&layers).unwrap_or_else(|_| "[]".to_owned())

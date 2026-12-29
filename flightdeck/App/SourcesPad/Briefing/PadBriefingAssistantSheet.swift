@@ -54,9 +54,7 @@ struct PadBriefingAssistantSheet: View {
                     }
                     .accessibilityLabel("Choose who answers")
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
         }
         .preferredColorScheme(.dark)

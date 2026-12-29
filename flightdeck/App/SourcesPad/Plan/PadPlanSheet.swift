@@ -35,10 +35,14 @@ enum PadPlanPresentation: Identifiable {
 
 /// What the pilot looks at without leaving the plan. The way back leads to the plan.
 enum PadPlanInspection: Hashable {
-    case point(NavigationPoint)
-    case airspace(InspectedAirspace)
+    /// Something on the map.
+    case visit(PadMapVisit)
     /// What the flight has on the device.
     case pack
+
+    var visit: PadMapVisit? {
+        if case let .visit(visit) = self { visit } else { nil }
+    }
 }
 
 /// Plans, briefs and files a flight.
@@ -47,8 +51,8 @@ struct PadPlanSheet: View {
     @Binding var layers: PadLayerConfiguration
     @Binding var primaryMode: PadPrimaryViewMode
     let camera: PadMapCamera
-    /// The short height leaves the map above the sheet in view.
-    @Binding var height: PresentationDetent
+    /// The short sheet leaves the map above it in view.
+    @Binding var isTall: Bool
     /// Also set by a tap on the map above the sheet.
     @Binding var inspection: PadPlanInspection?
     var initialDraftQuery = ""
@@ -56,7 +60,6 @@ struct PadPlanSheet: View {
     var onInspectPlate: (PresentedPlateRequest) -> Void = { _ in }
     var onPinnedPlateToMap: (PinnedMapPlate) -> Void = { _ in }
     var onFocusProfileFix: (VerticalProfileFixPoint, [VerticalProfileFixPoint]) -> Void = { _, _ in }
-    var onShowAirspace: (InspectedAirspace) -> Void = { _ in }
     var onShowRoute: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
@@ -131,9 +134,8 @@ struct PadPlanSheet: View {
                 onBriefingLoaded: finish(with:)
             )
         case .profile:
-            PadPlanProfileTab(controller: controller, slot: slot, onShowAirspace: {
-                onShowAirspace($0)
-                height = .padPlanShort
+            PadPlanProfileTab(controller: controller, slot: slot, onOpen: {
+                inspection = .visit(PadMapVisit(.airspace($0)))
             }, onFocusFix: { fix, fixes in
                 onFocusProfileFix(fix, fixes)
                 dismiss()
@@ -156,9 +158,7 @@ struct PadPlanSheet: View {
                 PadPlanSlotMenu(controller: controller, onShowRoute: onShowRoute)
             }
         }
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { dismiss() }
-        }
+        PadCloseItem { dismiss() }
     }
 
     @ViewBuilder
@@ -183,24 +183,17 @@ struct PadPlanSheet: View {
     @ViewBuilder
     private func details(_ inspection: PadPlanInspection) -> some View {
         switch inspection {
-        case let .point(point):
-            PadWaypointDetailsSheet(
-                controller: controller, point: point, primaryMode: $primaryMode,
-                onMoveMap: { move in
+        case let .visit(visit):
+            PadMapSubjectView(controller: controller, visit: visit, isInPlan: true, actions: PadMapSubjectActions(
+                visit: Binding { self.inspection?.visit } set: { self.inspection = $0.map(PadPlanInspection.visit) },
+                moveMap: { move in
+                    primaryMode = .map
                     camera.move(to: move)
                     // The sheet uncovers the map.
-                    height = .padPlanShort
+                    isTall = false
                 },
-                onInspectPlate: onInspectPlate, onPinnedPlateToMap: pin, onBanner: { notice = $0 },
-                embeddedInParentStack: true
-            )
-            // Another point tapped on the map takes the place of this one.
-            .id(point)
-        case let .airspace(airspace):
-            PadAirspaceDetailSheet(airspace: airspace, embeddedInParentStack: true) {
-                onShowAirspace($0)
-                height = .padPlanShort
-            }
+                showPlate: onInspectPlate, pinPlate: pin, say: { notice = $0 }
+            ))
         case .pack:
             PadFlightPackView(controller: controller) { presented = .account }
         }

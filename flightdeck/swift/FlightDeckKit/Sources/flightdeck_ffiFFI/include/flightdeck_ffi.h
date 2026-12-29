@@ -301,6 +301,14 @@ FlightDeckByteBuffer flightdeck_aero_points_geojson(
     bool opaque_paper_chart,
     double now_utc_s
 );
+FlightDeckByteBuffer flightdeck_session_selected_place_geojson(
+    const FlightDeckSession *session,
+    const uint8_t *ident_utf8,
+    size_t ident_len,
+    double lat_deg,
+    double lon_deg,
+    double now_utc_s
+);
 FlightDeckByteBuffer flightdeck_session_pick_nav_point_json(
     const FlightDeckSession *session,
     double lat_deg,

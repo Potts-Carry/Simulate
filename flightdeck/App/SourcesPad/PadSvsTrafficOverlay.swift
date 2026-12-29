@@ -68,7 +68,6 @@ struct PadRubberBandPreview: Equatable {
     let dragLatDeg: Double
     let dragLonDeg: Double
     let dragElevationM: Double?
-    let screenPoint: CGPoint
 }
 
 /// Deterministic airport/runway or planetary surface label rendered synchronously without collision flicker.
@@ -367,16 +366,7 @@ final class PadTrafficOverlayUIView: UIView {
     ) {
         let frame = snapshot.frame
         let projector = GlobeOrbitProjector(
-            viewport: size,
-            centerLatDeg: effOrbit.latitude,
-            centerLonDeg: effOrbit.longitude,
-            zoom: effOrbit.zoom,
-            pitchDeg: effOrbit.pitchDeg,
-            bearingDeg: effOrbit.bearingDeg,
-            centerElevationM: effOrbit.centerElevationMeters,
-            bodyRadiusM: snapshot.bodyRadiusM,
-            globePose: effOrbit.globePose,
-            middleOffset: snapshot.mapMiddleOffset
+            viewport: size, orbit: effOrbit, bodyRadiusM: snapshot.bodyRadiusM, middleOffset: snapshot.mapMiddleOffset
         )
         let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
@@ -1649,6 +1639,24 @@ final class PadTrafficOverlayUIView: UIView {
         FlightPlanRustBridge.destination(
             fromLatDeg: latDeg, fromLonDeg: lonDeg, bearingTrueDeg: bearingDeg,
             distanceMeters: distanceM, radiusMeters: radiusM
+        )
+    }
+}
+
+extension GlobeOrbitProjector {
+    /// The projector of a camera as it stands.
+    init(viewport: CGSize, orbit: OrbitCameraState, bodyRadiusM: Double, middleOffset: CGVector) {
+        self.init(
+            viewport: viewport,
+            centerLatDeg: orbit.latitude,
+            centerLonDeg: orbit.longitude,
+            zoom: orbit.zoom,
+            pitchDeg: orbit.pitchDeg,
+            bearingDeg: orbit.bearingDeg,
+            centerElevationM: orbit.centerElevationMeters,
+            bodyRadiusM: bodyRadiusM,
+            globePose: orbit.globePose,
+            middleOffset: middleOffset
         )
     }
 }

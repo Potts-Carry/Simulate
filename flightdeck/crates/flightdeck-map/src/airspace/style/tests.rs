@@ -197,6 +197,36 @@ fn presets_keep_distinct_layers_and_controlled_callouts() {
 }
 
 #[test]
+fn the_boundary_of_a_selected_sector_keeps_the_colour_of_its_class_between_white_edges() {
+    let selected = inspected_airspace_layers("pick");
+    let place = |id: &str| {
+        selected
+            .iter()
+            .position(|layer| layer["id"] == id)
+            .expect(id)
+    };
+    let class_colour = &layer(&selected, "inspected-airspace-fill")["paint"]["fill-color"];
+    assert_eq!(class_colour[0], "match");
+    for (line, casing) in [
+        (
+            "inspected-airspace-outline",
+            "inspected-airspace-outline-casing",
+        ),
+        (
+            "inspected-airspace-rim-floor",
+            "inspected-airspace-rim-floor-casing",
+        ),
+    ] {
+        assert!(
+            place(casing) < place(line),
+            "the line lies on its white edges"
+        );
+        assert_eq!(&layer(&selected, line)["paint"]["line-color"], class_colour);
+        assert_eq!(layer(&selected, casing)["paint"]["line-color"], "#ffffff");
+    }
+}
+
+#[test]
 fn plan_view_keeps_footprints_without_mutating_oblique_rim_layouts() {
     let tfr = graphic_tfr_layers("live");
     let selected = inspected_airspace_layers("pick");

@@ -41,9 +41,8 @@ pub(super) fn parse_frd(
     );
     let display_radial = if bearing_u32 == 0 { 360 } else { bearing_u32 };
     let ident = format!("{anchor_ident}{radial_dist}");
-    let display_name = format!(
-        "{anchor_ident} R-{display_radial:03}\u{00b0} \u{00b7} {dist_u32} NM ({lat1:.4}, {lon1:.4})"
-    );
+    let display_name =
+        format!("{dist_u32} NM on the {display_radial:03}\u{00b0} radial of {anchor_ident}");
     Some(RadialResolution {
         lat_deg: lat1,
         lon_deg: lon1,
@@ -99,9 +98,8 @@ pub(super) fn parse_crossing_radials(
     let disp1 = if rad1_u32 == 0 { 360 } else { rad1_u32 };
     let disp2 = if rad2_u32 == 0 { 360 } else { rad2_u32 };
     let ident = format!("{fix1}{rad1_str}{sep}{fix2}{rad2_str}");
-    let display_name = format!(
-        "{fix1} R-{disp1:03}\u{00b0} \u{00d7} {fix2} R-{disp2:03}\u{00b0} ({lat_x:.4}, {lon_x:.4})"
-    );
+    let display_name =
+        format!("{disp1:03}\u{00b0} radial of {fix1} and {disp2:03}\u{00b0} radial of {fix2}");
     Some(RadialResolution {
         lat_deg: lat_x,
         lon_deg: lon_x,

@@ -59,7 +59,10 @@ struct PadBriefingPanel: View {
         if isPresentedInSheet {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(PadTheme.background.ignoresSafeArea())
+                .padCardStrip(strip) {
+                    PadCloseButton(diameter: PadMetrics.mapButtonSize, action: onClose)
+                    menu
+                }
         } else {
             content
                 .frame(width: Self.width(in: layoutContext))
@@ -67,6 +70,9 @@ struct PadBriefingPanel: View {
                 .padFloatingPanel()
         }
     }
+
+    /// Where its buttons stand on a card that comes from below.
+    private var strip: PadSideColumn? { isPresentedInSheet ? layoutContext.cardStrip : nil }
 
     /// Beside the map.
     static func width(in layout: PadLayoutContext) -> CGFloat { min(400, max(280, layout.availableWidth - 28)) }
@@ -97,11 +103,10 @@ struct PadBriefingPanel: View {
                 }
             }
             Spacer(minLength: 0)
-            menu
-            Button(action: onClose) {
-                Image(systemName: "xmark").frame(width: PadStyle.target, height: PadStyle.target)
+            if strip == nil {
+                menu
+                PadCloseButton(action: onClose)
             }
-            .accessibilityLabel("Close briefing")
         }
         .padding(.leading, PadStyle.Space.large)
         .padding(.trailing, PadStyle.Space.small)
@@ -127,8 +132,9 @@ struct PadBriefingPanel: View {
                 Button("Remove briefing", systemImage: "trash", role: .destructive) { asksToRemove = true }
             }
         } label: {
-            Image(systemName: "ellipsis.circle").frame(width: PadStyle.target, height: PadStyle.target)
+            Image(systemName: "ellipsis").padRoundButton(diameter: strip == nil ? 32 : PadMetrics.mapButtonSize)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("Briefing actions")
     }
 

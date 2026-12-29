@@ -22,6 +22,9 @@ struct PadMapCameraMove: Equatable {
 }
 
 extension PadMapCameraMove {
+    /// Shows most airspaces with what lies around them.
+    static let airspaceZoom = 9.8
+
     /// Goes to all of a saved view.
     init(to view: OrbitCameraState) {
         self.init(
@@ -83,12 +86,25 @@ final class PadMapCamera {
 
     /// Where the map will be once it lies still.
     func destination(from drawn: OrbitCameraState) -> MapPose {
-        let goal = requestedMove?.continuing(movingTo) ?? movingTo
+        let view = settledView(from: drawn)
         return MapPose(
-            latitudeDeg: goal?.place?.latitudeDeg ?? drawn.latitude,
-            longitudeDeg: goal?.place?.longitudeDeg ?? drawn.longitude, zoom: goal?.zoom ?? drawn.zoom,
-            bearingDeg: goal?.bearingDeg ?? drawn.bearingDeg, pitchDeg: goal?.pitchDeg ?? drawn.pitchDeg
+            latitudeDeg: view.latitude, longitudeDeg: view.longitude, zoom: view.zoom, bearingDeg: view.bearingDeg,
+            pitchDeg: view.pitchDeg
         )
+    }
+
+    /// What the map shows once it lies still.
+    func settledView(from drawn: OrbitCameraState) -> OrbitCameraState {
+        guard let goal = requestedMove?.continuing(movingTo) ?? movingTo else { return drawn }
+        var view = drawn
+        view.latitude = goal.place?.latitudeDeg ?? drawn.latitude
+        view.longitude = goal.place?.longitudeDeg ?? drawn.longitude
+        view.zoom = goal.zoom ?? drawn.zoom
+        view.bearingDeg = goal.bearingDeg ?? drawn.bearingDeg
+        view.pitchDeg = goal.pitchDeg ?? drawn.pitchDeg
+        // Of the drawn view only.
+        view.globePose = nil
+        return view
     }
 
     func setCover(_ cover: MapCover) {
