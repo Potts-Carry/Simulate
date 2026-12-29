@@ -7,7 +7,7 @@ mod limits;
 #[cfg(test)]
 mod tests;
 
-use super::pmtiles_wire::{
+use crate::tile_archive::{
     PmResult, read_fixed, read_len_bytes, read_packed_varints, read_varint, skip_field,
 };
 use core::f64::consts::PI;
@@ -19,7 +19,7 @@ use world_core::GeodeticPosition;
 
 use flightdeck_ownship::error::FlightDeckError;
 
-pub use super::pmtiles_wire::{PmTilesHeader, parse_pmtiles_header};
+pub use crate::tile_archive::{PmTilesHeader, parse_pmtiles_header};
 pub use limits::{CeilingSource, TerrainLimits};
 
 /// Decoded MVT 2.1 `airspace` polygon feature paired with its unmangled `airspace_key` and tags.
