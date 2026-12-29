@@ -70,10 +70,10 @@ struct FlightDeckPadApp: App {
                 #endif
                 applyCommandLineLaunchOptionsIfPresent()
             }
-            .task {
+            .task(id: phase == .active) {
                 let args = ProcessInfo.processInfo.arguments
-                guard !args.contains("--offline") && !args.contains("--skip-background-sync") else { return }
-                await controller.dataPackStore.syncIfNeededInBackground()
+                guard phase == .active, !args.contains("--offline"), !args.contains("--skip-background-sync") else { return }
+                await controller.dataPackStore.keepUpToDate()
             }
             .task(id: "\(phase == .active && layers.noticesTfrVisible && controller.primaryBody == .earth):\(controller.activeUserId)") {
                 guard phase == .active, layers.noticesTfrVisible, controller.primaryBody == .earth else { return }
