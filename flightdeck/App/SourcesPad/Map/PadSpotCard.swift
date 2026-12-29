@@ -71,10 +71,13 @@ struct PadSpotCard: View {
     @ViewBuilder
     private var nearby: some View {
         VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
-            Text("Nearby")
-                .font(.padSection)
-                .padding(.horizontal, PadStyle.Space.large)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: PadStyle.Space.small) {
+                Text("Nearby").font(.padSection).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if !spot.candidates.isEmpty { PadNearbyFilter(candidates: spot.candidates, category: $category) }
+            }
+            .frame(minHeight: PadStyle.target)
+            .padding(.horizontal, PadStyle.Space.large)
             if spot.candidates.isEmpty {
                 PadSection {
                     PadPlaceholder(
@@ -82,7 +85,6 @@ struct PadSpotCard: View {
                     )
                 }
             } else {
-                PadNearbyFilter(candidates: spot.candidates, category: $category)
                 if category == .all {
                     ForEach([NearbyNavigationCategory.airports, .navaids, .waypoints]) { kind in
                         // The nearest of each kind. The filter shows the others.
