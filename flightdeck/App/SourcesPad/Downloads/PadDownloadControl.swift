@@ -27,7 +27,7 @@ struct PadDownloadControl: View {
                 .font(.title2)
                 .foregroundStyle(PadStatus.good.tint)
                 .frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
-                .accessibilityLabel("On this iPad")
+                .accessibilityLabel("On this \(PadDevice.name)")
         case nil: start("arrow.down.circle", spoken: "Download \(name)")
         }
     }

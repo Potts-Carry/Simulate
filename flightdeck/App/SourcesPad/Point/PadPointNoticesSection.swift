@@ -60,7 +60,7 @@ struct PadPointNoticesSection: View {
 
     private static func reason(_ status: String?) -> String {
         switch status {
-        case "offline": "This iPad is offline."
+        case "offline": "This \(PadDevice.name) is offline."
         case "unauthenticated": "The notice service needs you to sign in."
         case nil, "ok", "pending": "They have not been asked for yet."
         default: "The notice service does not answer."

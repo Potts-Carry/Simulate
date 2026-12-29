@@ -28,7 +28,7 @@ struct PadChartSetView: View {
                 map(canSelect: canSelect)
                 let shown = query.isEmpty ? members : members.filter { $0.matches(query) }
                 section("Downloading", shown.filter(\.isRunning), canSelect: canSelect)
-                section("On this iPad", shown.filter { $0.isKept && !$0.isRunning }, canSelect: canSelect)
+                section("On this \(PadDevice.name)", shown.filter { $0.isKept && !$0.isRunning }, canSelect: canSelect)
                 section("Not downloaded", shown.filter { !$0.isKept && !$0.isRunning }, canSelect: canSelect)
                 if shown.isEmpty {
                     PadPlaceholder(
@@ -64,7 +64,7 @@ struct PadChartSetView: View {
         }
         .onChange(of: ids) { _, listed in selectedIds.formIntersection(listed) }
         .alert(
-            "Remove all \(text.plural) from this iPad?", isPresented: $isConfirmingRemoveAll
+            "Remove all \(text.plural) from this \(PadDevice.name)?", isPresented: $isConfirmingRemoveAll
         ) {
             Button("Remove all", role: .destructive) { store.removeAllSheets(in: set) }
             Button("Cancel", role: .cancel) {}

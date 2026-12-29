@@ -15,6 +15,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - ● Use the text roles (`.padTitle`, `.padSection`, `.padBody`, `.padValue`, `.padDetail`, `.padNote`). No fixed sizes: text follows the reader's text size setting.
 - ● Weights up to semibold. Size and position give rank, not heavier weights.
 - ● Say "panel" and "receiver", not who makes them: the app connects to several. The name a connected device reports may be shown.
+- ● The app runs on iPhone too. Text names the device it runs on with `PadDevice.name`.
 - ● `.padCode` is only for text whose characters have meaning by position: METARs, ICAO messages, coordinates. Numbers use tabular digits of the normal face.
 - Sentence case. Capitals only for identifiers and names that are always written so (KEWR, METAR, VFR).
 - Write what a pilot would say. No internal names, issue numbers or codes in anything a pilot can read.

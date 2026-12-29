@@ -33,7 +33,7 @@ struct PadChartSetSelectionBar: View {
         }
         .background { Rectangle().fill(Color.padCard).ignoresSafeArea() }
         .alert(
-            "Remove \(PadChartSetText.of(set).count(kept.count)) from this iPad?", isPresented: $isConfirmingRemove
+            "Remove \(PadChartSetText.of(set).count(kept.count)) from this \(PadDevice.name)?", isPresented: $isConfirmingRemove
         ) {
             Button("Remove", role: .destructive, action: remove)
             Button("Cancel", role: .cancel) {}
@@ -50,7 +50,7 @@ struct PadChartSetSelectionBar: View {
         if !missing.isEmpty {
             return "\(missing.count) to download, \(PadDownloadWords.size(missing.reduce(0) { $0 + $1.missingBytes }))"
         }
-        return running.isEmpty ? "On this iPad" : "\(running.count) downloading"
+        return running.isEmpty ? "On this \(PadDevice.name)" : "\(running.count) downloading"
     }
 
     @ViewBuilder

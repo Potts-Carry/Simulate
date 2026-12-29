@@ -17,7 +17,7 @@ struct PadCoverageLegend: View {
 
     @ViewBuilder
     private var entries: some View {
-        entry("On this iPad", fill: PadCoverageState.installed.fill, line: PadCoverageState.installed.line)
+        entry("On this \(PadDevice.name)", fill: PadCoverageState.installed.fill, line: PadCoverageState.installed.line)
         entry("Not downloaded", fill: PadCoverageState.available.fill, line: PadCoverageState.available.line)
         if items.contains(where: { $0.state == .downloading }) {
             entry("Downloading", fill: PadCoverageState.downloading.fill, line: PadCoverageState.downloading.line)

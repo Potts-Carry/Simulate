@@ -208,7 +208,7 @@ public enum TelemetrySourceMode: UInt8, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .connextLiveTcp: "Live · Panel / ADS-B / iPad GPS"
+        case .connextLiveTcp: "Live · Panel / ADS-B / device GPS"
         case .gdl90LiveUdp: "Live · GDL-90 UDP :4000"
         case .kmlReplay: "KML Track Preview"
         }
