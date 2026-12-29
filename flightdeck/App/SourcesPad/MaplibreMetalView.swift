@@ -1392,8 +1392,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                   let pose = PadMapCameraMotion.pose(showing: activeOrbit, on: mapPtr) else { return }
             let now = CACurrentMediaTime()
             let isFollowing = parent.followMode != .free
+            let offset = cameraMotion.cover.middleOffset
             let middle = isFollowing
-                ? CGPoint(x: view.bounds.midX, y: view.bounds.midY + cameraMotion.cover.middleOffset) : pinchMiddle
+                ? CGPoint(x: view.bounds.midX + offset.dx, y: view.bounds.midY + offset.dy) : pinchMiddle
             let release = MaplibreVisionOSPinchRelease(
                 pose: pose, x: middle.x, y: middle.y, zoom_velocity: pinchSpeed.zoomVelocity(at: now),
                 bearing_velocity: isFollowing ? 0 : pinchSpeed.bearingVelocity(at: now),
@@ -2964,7 +2965,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             var rawTexPtr: UnsafeRawPointer?
             if mapNeedsRender {
                 if lastRenderedCover != shownCover || lastRenderedMapPtr != mapPtr {
-                    _ = maplibre_visionos_set_padding(mapPtr, shownCover.top, 0, shownCover.bottom, 0)
+                    _ = maplibre_visionos_set_padding(
+                        mapPtr, shownCover.top, shownCover.left, shownCover.bottom, shownCover.right
+                    )
                 }
                 #if FLIGHTDECK_PERF_TRACE
                 let tRenderStart = CACurrentMediaTime()

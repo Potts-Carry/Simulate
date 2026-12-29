@@ -48,6 +48,12 @@ struct PadLayoutContext: Equatable, Sendable {
 
     var isCompact: Bool { tier == .compact }
     var isShortHeight: Bool { size.height < 520 }
+    /// Whether the plan stands at the side of the map. Above the short plan and a keyboard, a window that is
+    /// lower than both would show nothing of the map.
+    var isPlanBesideMap: Bool {
+        guard #available(iOS 27.0, *) else { return false }
+        return !isCompact && !isShortHeight && size.height < 700 && size.width > size.height
+    }
     var availableWidth: CGFloat { max(size.width - safeAreaInsets.leading - safeAreaInsets.trailing, 280) }
     var availableHeight: CGFloat { max(size.height - safeAreaInsets.top - safeAreaInsets.bottom, 320) }
 
@@ -183,6 +189,9 @@ extension EnvironmentValues {
     /// How much of the map, from its bottom edge, is covered by what stands there: the plan, or the dock and
     /// what is above it.
     @Entry var padCoveredBottom: CGFloat = PadMetrics.buttonSize
+
+    /// How much of the map, from its left edge, the plan covers when it stands beside the map.
+    @Entry var padCoveredLeft: CGFloat = 0
 }
 
 /// Safe-area-respecting floating control placement helper.
