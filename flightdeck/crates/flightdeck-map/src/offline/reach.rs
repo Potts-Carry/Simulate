@@ -142,6 +142,12 @@ impl Reach {
         reach
     }
 
+    /// Covers what `other` covers as well.
+    pub fn join(&mut self, other: Self) {
+        self.discs.extend(other.discs);
+        self.boxes.extend(other.boxes);
+    }
+
     /// Whether nothing is covered.
     #[must_use]
     pub fn is_empty(&self) -> bool {
