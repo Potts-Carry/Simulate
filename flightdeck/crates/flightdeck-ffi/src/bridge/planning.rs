@@ -5,6 +5,7 @@ use core::slice;
 
 use flightdeck_core::{FlightDeckSession, PlanningSnapshot};
 use flightdeck_planning::barbs::BarbQuery;
+use flightdeck_planning::cruising::FlightRules;
 use flightdeck_planning::desk::{PlanInput, PlanningProduct};
 use flightdeck_planning::sources::{
     FlightWeatherQuery, WxOrigin, flight_weather, parse_radar_frames, radar_frames_request,
@@ -153,6 +154,32 @@ pub unsafe extern "C" fn flightdeck_planning_wind_barbs_geojson(
         }
         Err(error) => error,
     }
+}
+
+/// The most serious airspace or flight restriction over a place as `{"name", "altitudeSummary",
+/// "severity"}`, graded as the assessment of a plan grades it, or `null` where there is nothing to
+/// act on.
+///
+/// # Safety
+///
+/// `session` must be null or a valid [`FlightDeckSession`] pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_spot_airspace_json(
+    session: *const FlightDeckSession,
+    now_utc_s: i64,
+    lat_deg: f64,
+    lon_deg: f64,
+    is_ifr: bool,
+) -> FlightDeckByteBuffer {
+    let Some(session) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let rules = if is_ifr {
+        FlightRules::Ifr
+    } else {
+        FlightRules::Vfr
+    };
+    json_ok(&session.spot_airspace(now_utc_s, (lat_deg, lon_deg), rules))
 }
 
 /// Request for the list of radar frames of an origin.

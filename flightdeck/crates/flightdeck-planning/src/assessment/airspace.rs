@@ -1,9 +1,48 @@
 //! Airspace the planned path enters, and areas to stay out of that it comes near.
 
+#[cfg(test)]
+mod tests;
+
+use flightdeck_map::airspace::query::InspectedAirspaceHit;
+use serde::Serialize;
+
 use super::wording::{altitude_msl, feet};
 use super::{Evidence, Finding, Severity, Subject};
 use crate::airspace::AirspaceArea;
 use crate::cruising::FlightRules;
+
+/// The airspace a route through one place has to reckon with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpotAirspace {
+    /// Display name.
+    pub name: String,
+    /// Published vertical limits in words.
+    pub altitude_summary: String,
+    /// How much it would matter to a flight that enters it.
+    pub severity: Severity,
+}
+
+/// The most serious airspace over one place, or `None` where there is nothing to act on.
+///
+/// It is graded as the assessment of a plan grades it, so a leg on its way to a place and the plan
+/// that then goes through it cannot disagree. Class A is left to the plan: it lies over every place,
+/// and only the altitude of the flight tells whether that matters.
+#[must_use]
+pub fn spot_airspace(hits: &[InspectedAirspaceHit], rules: FlightRules) -> Option<SpotAirspace> {
+    hits.iter()
+        .filter(|hit| hit.class_code != "A")
+        .filter_map(|hit| {
+            let (severity, _) = requirement(&hit.class_code, &hit.local_type, rules)?;
+            Some((severity, hit))
+        })
+        .min_by_key(|(severity, _)| *severity)
+        .map(|(severity, hit)| SpotAirspace {
+            name: hit.name.clone(),
+            altitude_summary: hit.altitude_summary.clone(),
+            severity,
+        })
+}
 
 pub(super) fn findings(evidence: &Evidence<'_>) -> Vec<Finding> {
     let mut found: Vec<Finding> = evidence
@@ -18,7 +57,7 @@ pub(super) fn findings(evidence: &Evidence<'_>) -> Vec<Finding> {
 
 fn entering(area: &AirspaceArea, rules: FlightRules) -> Option<Finding> {
     let entered = area.entered?;
-    let (severity, requirement) = requirement(area, rules)?;
+    let (severity, requirement) = requirement(&area.class_code, &area.local_type, rules)?;
     Some(Finding::new(
         Subject::Airspace,
         severity,
@@ -88,10 +127,14 @@ fn summary(evidence: &Evidence<'_>, nothing_found: bool) -> Option<Finding> {
     })
 }
 
-fn requirement(area: &AirspaceArea, rules: FlightRules) -> Option<(Severity, &'static str)> {
-    match (area.class_code.as_str(), rules) {
+fn requirement(
+    class_code: &str,
+    local_type: &str,
+    rules: FlightRules,
+) -> Option<(Severity, &'static str)> {
+    match (class_code, rules) {
         ("P", _) => Some((Severity::Stop, "Flight is prohibited.")),
-        ("TFR", _) if area.local_type == "ACTIVE" => {
+        ("TFR", _) if local_type == "ACTIVE" => {
             Some((Severity::Stop, "Temporary flight restriction in effect."))
         }
         ("TFR", _) => Some((

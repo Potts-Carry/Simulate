@@ -3,7 +3,7 @@ import QuartzCore
 import flightdeck_ffiFFI
 
 extension FlightDeckController {
-    private var noticeReferenceUnixS: Int64 {
+    var noticeReferenceUnixS: Int64 {
         Int64(dataPackStore.effectiveReferenceUtc.timeIntervalSince1970)
     }
 

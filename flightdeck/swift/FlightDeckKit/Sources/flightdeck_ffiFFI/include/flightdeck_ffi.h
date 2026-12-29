@@ -488,6 +488,13 @@ FlightDeckByteBuffer flightdeck_planning_wind_barbs_geojson(
     const FlightDeckPlanningSnapshot *snapshot,
     const char *query_json
 );
+FlightDeckByteBuffer flightdeck_session_spot_airspace_json(
+    const FlightDeckSession *session,
+    int64_t now_utc_s,
+    double lat_deg,
+    double lon_deg,
+    bool is_ifr
+);
 FlightDeckByteBuffer flightdeck_radar_frames_request_json(const char *origin_json);
 FlightDeckByteBuffer flightdeck_radar_frames_json(const uint8_t *bytes, size_t len);
 FlightDeckByteBuffer flightdeck_radar_tile_request_json(

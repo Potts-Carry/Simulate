@@ -331,4 +331,21 @@ struct FlightPlanningModelTests {
             }
         }
     }
+
+    @Test("A leg on its way to a spot warns only of airspace the plan would warn of")
+    func spotIsGradedLikeThePlan() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AeroDataPackStore(storeDirectory: directory)
+        let pack = try #require(store.installedPacks.first { $0.authority == .faaNasrAirspace })
+        store.setReferenceUtcOverride(pack.effectiveFromUtc.addingTimeInterval(60))
+        let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
+        // Center sectors lie over open country, as over every place.
+        #expect(!controller.airspacesAtPoint(latitudeDeg: 39.0, longitudeDeg: -116.3).isEmpty)
+        #expect(controller.spotAirspace(latitudeDeg: 39.0, longitudeDeg: -116.3) == nil)
+        #expect(controller.spotAirspace(latitudeDeg: 40.6925, longitudeDeg: -74.1687)?.severity == .note)
+        let restricted = try #require(controller.spotAirspace(latitudeDeg: 37.2, longitudeDeg: -116.2))
+        #expect(restricted.severity == .caution)
+        #expect(restricted.name.hasPrefix("R-") && !restricted.altitudeSummary.isEmpty)
+    }
 }
