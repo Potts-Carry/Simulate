@@ -57,7 +57,6 @@ struct PadBriefingAssistantSheet: View {
                 PadCloseItem { dismiss() }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var introduction: some View {

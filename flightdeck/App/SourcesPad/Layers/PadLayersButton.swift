@@ -1,17 +1,20 @@
 import FlightDeckKit
 import SwiftUI
 
-/// Opens the layers panel. A dot says that something switched on cannot be shown.
+/// Shows which kind of map there is and opens the layers panel, which changes it. A dot says that something
+/// switched on cannot be shown.
 struct PadLayersButton: View {
     let controller: FlightDeckController
     let layers: PadLayerConfiguration
+    let ground: MapGround
     @Binding var isExpanded: Bool
 
     var body: some View {
         let isIncomplete = controller.primaryBody == .earth && layers.lacksData(in: controller.dataPackStore)
         Button { isExpanded.toggle() } label: {
-            Image(systemName: controller.primaryBody == .earth ? "square.3.layers.3d" : controller.primaryBody.symbolName)
+            Image(systemName: ground == .planet ? controller.primaryBody.symbolName : ground.symbolName)
                 .font(.headline)
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(isExpanded ? AnyShapeStyle(PadTheme.accent) : AnyShapeStyle(.primary))
                 .padMapButtonSize()
                 .overlay(alignment: .topTrailing) {
@@ -22,6 +25,6 @@ struct PadLayersButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Map layers")
-        .accessibilityValue(isIncomplete ? "Something switched on has no current data" : "")
+        .accessibilityValue(isIncomplete ? "\(ground.name). Something switched on has no current data" : ground.name)
     }
 }

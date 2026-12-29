@@ -38,7 +38,12 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - Values that are compared stand in columns, right-aligned.
 - ● Column heads (`static func header`) stay on one line. Where the columns do not fit, the values go below the name.
 - ● A page with Cancel and Save keeps them in sight with `padFormBar()`.
-- Glass belongs to controls that float over the map, not to content in sheets.
+- ● Glass belongs to controls that float over the map, not to content in sheets. There is one kind, `padGlass`. No control has a tint, an outline or a shadow of its own.
+- ● All controls over the map are light or dark together (`padMapTone`). Rust decides which (`map_ground`): they are light over a bright chart or bright relief, and dark over everything else, also over ice and sand in pictures from above. Dark ones are shaded over every map that has bright places, so that small white text is read there. Cards, panels, notices and pages are always dark.
+- Text and symbols on glass use `.primary`, `.secondary` and the colours of `PadTheme`, which have a darker form for light glass.
+- The button that opens the layers shows which kind of map there is.
+- ● The system colours the clock and the signal. The app never asks for a colour scheme with `preferredColorScheme`, which would fix them; `padDarkWindow` keeps the app dark.
+- What a control does next is decided in Rust, so that it works alike on every system. How it looks is up to each app.
 
 ## Sheets and cards
 

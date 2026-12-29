@@ -51,7 +51,6 @@ private struct PadMapSheetPlace: ViewModifier {
             .presentationBackgroundInteraction(.enabled(upThrough: isBesideMap ? .large : short))
             .presentationBackground(PadTheme.background.opacity(0.95))
             .presentationDragIndicator(isBesideMap ? .hidden : .visible)
-            .preferredColorScheme(.dark)
             .padSheetSide(isBesideMap: isBesideMap)
             .onGeometryChange(for: [CGFloat].self) { sheet in
                 let frame = sheet.frame(in: .global)

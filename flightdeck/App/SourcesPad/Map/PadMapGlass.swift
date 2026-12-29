@@ -1,6 +1,17 @@
 import SwiftUI
+import FlightDeckKit
 
 extension View {
+    /// The glass of everything that floats over the map and can be used. There is one kind, without a color of its
+    /// own, so that all of it looks alike on every map. Its tone comes from `padMapTone`.
+    func padGlass(_ shape: some Shape = .capsule, isInteractive: Bool = true) -> some View {
+        modifier(PadGlass(shape: shape, isInteractive: isInteractive))
+    }
+
+    /// Gives the controls in this view the tone that suits the map. All of them over one map look alike, so this
+    /// belongs to a whole group and not to one button.
+    func padMapTone(_ camera: PadMapCamera) -> some View { modifier(PadMapTone(camera: camera)) }
+
     /// The glass of a map button. In a `PadGlassContainer` it grows out of the glass next to it, and melts
     /// back into that when it goes. `neighbour` is the button below, which this glass lets out or takes in.
     @ViewBuilder
@@ -9,14 +20,50 @@ extension View {
     ) -> some View {
         if #available(iOS 26.0, *) {
             modifier(PadGlassSwell(part: .label, trigger: neighbour))
-                .glassEffect(.regular.interactive(), in: shape)
+                .padGlass(shape)
                 .glassEffectID(id, in: namespace)
                 .glassEffectTransition(.matchedGeometry)
                 .modifier(PadGlassSwell(part: .glass, trigger: neighbour))
         } else {
-            background(.regularMaterial, in: shape)
+            padGlass(shape)
                 .transition(.blurReplace.combined(with: .opacity))
         }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var isPadGlassShaded = false
+}
+
+private struct PadGlass<Outline: Shape>: ViewModifier {
+    let shape: Outline
+    let isInteractive: Bool
+
+    @Environment(\.isPadGlassShaded) private var isShaded
+
+    /// So dark that small white text on it can be read over white paper, and still clear.
+    private static var shade: Color { Color.black.opacity(0.35) }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(
+                .regular.tint(isShaded ? Self.shade : nil).interactive(isInteractive), in: shape
+            )
+        } else {
+            content.background(isShaded ? Self.shade : .clear, in: shape).background(.regularMaterial, in: shape)
+        }
+    }
+}
+
+/// A view of its own, so that only the controls are drawn again when the map under them turns light or dark.
+private struct PadMapTone: ViewModifier {
+    let camera: PadMapCamera
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.colorScheme, camera.controlsTone == .light ? .light : .dark)
+            .environment(\.isPadGlassShaded, camera.controlsTone == .shaded)
+            .animation(.easeInOut(duration: 0.25), value: camera.controlsTone)
     }
 }
 

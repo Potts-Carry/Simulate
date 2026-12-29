@@ -1313,19 +1313,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             syncLiveOrbitToBinding(force: true, nowMedia: CACurrentMediaTime())
         }
 
-        /// Lets the glass of the buttons suit the map under them.
-        private func readBackdrop(of map: MTLTexture, in view: UIView, with commands: MTLCommandBuffer) {
+        /// Lets the glass of the controls suit the map under them.
+        private func readBackdrop(of map: MTLTexture, with commands: MTLCommandBuffer) {
             let camera = parent.camera
-            guard parent.primaryMode == .map, !camera.buttonsFrame.isNull, view.bounds.width > 0 else { return }
-            let buttons = view.convert(camera.buttonsFrame, from: nil)
-            let pixelsPerPoint = CGFloat(map.width) / view.bounds.width
-            // The capsule is always there, at the top of the buttons.
-            let middle = CGPoint(
-                x: buttons.midX * pixelsPerPoint, y: (buttons.minY + PadMetrics.mapButtonSize) * pixelsPerPoint
-            )
-            backdrop.read(map, around: middle, isMapMoving: isCameraMoving, with: commands) { brightness in
-                camera.noteBrightnessUnderButtons(brightness)
-            }
+            guard parent.primaryMode == .map else { return }
+            backdrop.read(map, isMapMoving: isCameraMoving, with: commands) { camera.note(brightness: $0) }
         }
 
         private func followedAircraft(_ ownship: OwnshipSnapshot?) -> PadFollowedAircraft? {
@@ -3059,7 +3051,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     )
                 }
                 blit.endEncoding()
-                readBackdrop(of: srcTex, in: view, with: cmdBuf)
+                readBackdrop(of: srcTex, with: cmdBuf)
                 let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow
                 if let metalLayer = view.layer as? CAMetalLayer,
                    metalLayer.presentsWithTransaction != useSyncTransaction {

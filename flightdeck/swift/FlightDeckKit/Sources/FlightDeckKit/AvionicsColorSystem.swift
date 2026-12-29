@@ -241,6 +241,26 @@ public enum AvionicsColorSystem {
     /// Warning / `EXPIRED · INVALID` navdata or chart, lost link, prohibited airspace (`#FF453A`, `5.71:1`).
     public static let warning = AvionicsRgb(255, 69, 58)
 
+    /// The same meanings on light glass, as the controls over a paper chart have it.
+    public enum OnLight {
+        public static let value = AvionicsRgb(14, 17, 22)
+        public static let label = AvionicsRgb(66, 72, 82)
+        /// Fill of the part that is chosen.
+        public static let control = AvionicsRgb(204, 208, 214)
+        /// What can be tapped.
+        public static let accent = AvionicsRgb(0, 78, 200)
+        public static let commanded = AvionicsRgb(0, 92, 112)
+        public static let plan = AvionicsRgb(158, 0, 158)
+        public static let active = AvionicsRgb(0, 100, 48)
+        public static let caution = AvionicsRgb(134, 72, 0)
+        public static let warning = AvionicsRgb(184, 0, 20)
+
+        public static let signs: [(name: String, rgb: AvionicsRgb)] = [
+            ("value", value), ("accent", accent), ("commanded", commanded), ("plan", plan), ("active", active),
+            ("caution", caution), ("warning", warning),
+        ]
+    }
+
     // MARK: - `[ui.affiliation]` & `[ui.canvas]` Bounds (`brand.toml`)
 
     /// Friendly track symbol fill inside APP-6 / ADS-B frame (`#80E0FF`).

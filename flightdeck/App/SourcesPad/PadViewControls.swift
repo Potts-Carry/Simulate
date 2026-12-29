@@ -22,7 +22,7 @@ struct PadPrimaryModeSwitcher: View {
                 } label: {
                     Label(mode == .map ? "Map" : "3D view", systemImage: mode == .map ? "map" : "viewfinder")
                         .font(.padDetail.weight(.semibold))
-                        .foregroundStyle(isActive ? PadTheme.value : PadTheme.label)
+                        .foregroundStyle(PadTheme.value)
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, PadStyle.Space.medium)
@@ -40,7 +40,7 @@ struct PadPrimaryModeSwitcher: View {
             }
         }
         .padding(3)
-        .padClearGlassRounded(cornerRadius: PadMetrics.buttonSize / 2)
+        .padGlass()
         .padGlassEffectID("flightdeck.view.switcher", in: switcherNamespace)
         .fixedSize()
     }
@@ -104,14 +104,16 @@ struct PadViewControlsCluster: View {
             )
         } else if layoutContext.isCompact || layoutContext.sideColumn != nil {
             PadAircraftViewButtons(
-                controller: controller, layers: layers, isLayersPanelExpanded: $isLayersPanelExpanded,
+                controller: controller, layers: layers, ground: camera.ground, isLayersPanelExpanded: $isLayersPanelExpanded,
                 viewpoint: $svsSubMode, look: $svsLookOffset, showsHud: $showHudOverlay
             )
         } else {
             PadGlassContainer(spacing: PadMetrics.controlSpacing) {
                 VStack(alignment: .trailing, spacing: PadMetrics.controlSpacing) {
-                    PadLayersButton(controller: controller, layers: layers, isExpanded: $isLayersPanelExpanded)
-                        .padClearGlassCircle()
+                    PadLayersButton(
+                        controller: controller, layers: layers, ground: camera.ground, isExpanded: $isLayersPanelExpanded
+                    )
+                    .padGlass(.circle)
                     svsPerspectivePill
                 }
             }
@@ -153,7 +155,7 @@ struct PadViewControlsCluster: View {
             }
         }
         .padding(PadStyle.Space.tight)
-        .padClearGlassRounded(cornerRadius: 20)
+        .padGlass(.rect(cornerRadius: 20, style: .continuous))
         .padGlassEffectID("flightdeck.svs.pill", in: controlsNamespace)
     }
 
@@ -163,7 +165,7 @@ struct PadViewControlsCluster: View {
                 Image(systemName: symbol).font(.padDetail)
                 Text(name).font(.caption2.weight(.semibold)).lineLimit(1)
             }
-            .foregroundStyle(isOn ? PadTheme.value : PadTheme.label)
+            .foregroundStyle(PadTheme.value)
             .padding(.horizontal, PadStyle.Space.small)
             .frame(minWidth: 60, minHeight: PadStyle.target)
             .background(

@@ -1,43 +1,55 @@
 import Metal
 import QuartzCore
 
-/// Reads how bright the drawn map is under the buttons on it. Glass is made for a dark or for a light
-/// background and does not find out which it has. The map can be either with every choice of layers: a
-/// chart is paper where it has a sheet, and ends in a dark sea.
+/// Reads how bright the drawn map is under the controls on it. Glass is made for a dark or for a light
+/// background and does not find out which it has. A chart can be either: it is paper where it has a sheet, and
+/// ends in a dark sea.
 @MainActor
 final class PadMapBackdrop {
     private var pixels: MTLBuffer?
     private var isReading = false
     private var lastReadAt: CFTimeInterval = 0
 
-    /// Pixels across the patch that is read. A row of them has the 256 bytes that Metal copies at least.
-    private static let side = 64
+    /// Pixels across and down a patch that is read. A row of them has the 256 bytes that Metal copies at least.
+    private static let width = 64
+    private static let height = 16
     private static let bytesPerPixel = 4
+    /// Where the patches are, as parts of the width and the height of the map: along the top and the bottom and
+    /// at the side of the buttons. All controls look alike, so what counts is how bright these are together.
+    private static let places: [(across: CGFloat, down: CGFloat)] = [
+        (0.1, 0.06), (0.5, 0.06), (0.9, 0.06), (0.95, 0.25), (0.95, 0.4), (0.1, 0.94), (0.5, 0.94), (0.9, 0.94),
+    ]
     /// Seconds between two reads while the map moves.
     private static let pause = 0.2
 
-    /// Copies a patch of `map` around `middle` along with the frame that `commands` puts on the screen, and
-    /// says later how bright it is, from 0 to 1. The last frame of a move is always read.
+    /// Copies the patches of `map` along with the frame that `commands` puts on the screen, and says later how
+    /// bright they are, from 0 to 1. The last frame of a move is always read.
     func read(
-        _ map: MTLTexture, around middle: CGPoint, isMapMoving: Bool, with commands: MTLCommandBuffer,
+        _ map: MTLTexture, isMapMoving: Bool, with commands: MTLCommandBuffer,
         then note: @escaping @MainActor @Sendable (Double) -> Void
     ) {
         let now = CACurrentMediaTime()
         guard !isReading, !isMapMoving || now - lastReadAt > Self.pause,
               map.pixelFormat == .bgra8Unorm || map.pixelFormat == .bgra8Unorm_srgb
               || map.pixelFormat == .rgba8Unorm || map.pixelFormat == .rgba8Unorm_srgb,
-              map.width >= Self.side, map.height >= Self.side else { return }
-        let bytesPerRow = Self.side * Self.bytesPerPixel
-        let length = bytesPerRow * Self.side
+              map.width >= Self.width, map.height >= Self.height else { return }
+        let bytesPerRow = Self.width * Self.bytesPerPixel
+        let bytesPerPatch = bytesPerRow * Self.height
+        let length = bytesPerPatch * Self.places.count
         if pixels == nil { pixels = map.device.makeBuffer(length: length, options: .storageModeShared) }
         guard let pixels, let copy = commands.makeBlitCommandEncoder() else { return }
-        func start(_ middle: CGFloat, _ size: Int) -> Int { min(max(Int(middle) - Self.side / 2, 0), size - Self.side) }
-        copy.copy(
-            from: map, sourceSlice: 0, sourceLevel: 0,
-            sourceOrigin: MTLOrigin(x: start(middle.x, map.width), y: start(middle.y, map.height), z: 0),
-            sourceSize: MTLSize(width: Self.side, height: Self.side, depth: 1),
-            to: pixels, destinationOffset: 0, destinationBytesPerRow: bytesPerRow, destinationBytesPerImage: length
-        )
+        for (index, place) in Self.places.enumerated() {
+            copy.copy(
+                from: map, sourceSlice: 0, sourceLevel: 0,
+                sourceOrigin: MTLOrigin(
+                    x: Int(place.across * CGFloat(map.width - Self.width)),
+                    y: Int(place.down * CGFloat(map.height - Self.height)), z: 0
+                ),
+                sourceSize: MTLSize(width: Self.width, height: Self.height, depth: 1),
+                to: pixels, destinationOffset: index * bytesPerPatch, destinationBytesPerRow: bytesPerRow,
+                destinationBytesPerImage: bytesPerPatch
+            )
+        }
         copy.endEncoding()
         isReading = true
         lastReadAt = now
@@ -58,6 +70,6 @@ final class PadMapBackdrop {
         for pixel in stride(from: 0, to: bytes.count - 3, by: Self.bytesPerPixel) {
             sum += Int(bytes[pixel]) + 2 * Int(bytes[pixel + 1]) + Int(bytes[pixel + 2])
         }
-        return Double(sum) / Double(4 * 255 * Self.side * Self.side)
+        return Double(sum) / Double(255 * bytes.count)
     }
 }

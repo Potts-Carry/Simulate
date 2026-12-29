@@ -26,7 +26,7 @@ struct PadSvsSourceChip: View {
             .padding(.horizontal, PadStyle.Space.large)
             .padding(.vertical, PadStyle.Space.small)
             .frame(minHeight: PadStyle.target)
-            .padClearGlassRounded(cornerRadius: PadStyle.target / 2)
+            .padGlass()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

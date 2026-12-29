@@ -20,6 +20,9 @@ public struct MapButtons: OptionSet, Sendable {
     /// Degrees that a map leans before it counts as leaning.
     public static let leastLeanDeg = flightdeck_map_least_lean_deg()
 
+    /// The lean after a tap on the button, for a map that leans by `pitchDeg` or is on its way there.
+    public static func leanAfterTap(pitchDeg: Double) -> Double { flightdeck_map_lean_after_tap_deg(pitchDeg) }
+
     /// `pitchDeg` is the lean that the map has or is on its way to, `bearingDeg` the bearing that points up
     /// on the screen now.
     public init(pitchDeg: Double, bearingDeg: Double, zoom: Double, turnsWithAircraft: Bool) {

@@ -63,7 +63,7 @@ struct PadPlateBar: View {
                 .accessibilityLabel("\(title). Choose another plate")
             }
         }
-        .padClearGlassRounded(cornerRadius: PadStyle.target / 2)
+        .padGlass()
     }
 
     private func choice(_ plate: ProcedurePlateDescriptor) -> some View {
@@ -104,7 +104,7 @@ struct PadPlateBar: View {
                 }
             }
         }
-        .padClearGlassRounded(cornerRadius: PadStyle.target / 2)
+        .padGlass()
     }
 
     private var mapTitle: String {

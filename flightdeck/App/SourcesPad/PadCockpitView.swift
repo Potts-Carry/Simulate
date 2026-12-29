@@ -387,9 +387,10 @@ struct PadCockpitView: View {
                             systemImage: "point.topleft.down.curvedto.point.bottomright.up"
                         )
                         .font(.padDetail.weight(.medium))
-                        .frame(minHeight: PadStyle.target - 12)
+                        .padDockButton()
                     }
-                    .padGlassPillButtonStyle()
+                    .buttonStyle(.plain)
+                    .padMapTone(mapCamera)
                 }
 
                 if shouldShowMissedApproachPill {
@@ -407,6 +408,7 @@ struct PadCockpitView: View {
                     controller: controller, primaryMode: $primaryMode, camera: mapCamera,
                     isPlanPresented: $isFplSheetPresented, isReceiverPresented: $isReceiverSheetPresented
                 )
+                .padMapTone(mapCamera)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -484,6 +486,7 @@ struct PadCockpitView: View {
                 .padding(.trailing, layoutContext.trailingChromePadding)
 
                 topPrimaryRow
+                    .padMapTone(mapCamera)
                     .padding(.leading, max(
                         layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding,
                         leadingEdgeBesideSheet
@@ -610,7 +613,9 @@ struct PadCockpitView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .preferredColorScheme(.dark)
+        .onChange(of: layers.ground(on: controller.primaryBody, isOutlook: primaryMode == .svs), initial: true) {
+            mapCamera.note(ground: $1)
+        }
     }
 
     // MARK: - Coordinated Top Chrome (Row 1 + Row 2)
@@ -689,6 +694,7 @@ struct PadCockpitView: View {
             layers: layers,
             isLayersPanelExpanded: $isLayersPanelExpanded
         )
+        .padMapTone(mapCamera)
     }
 
     private var shouldShowBriefingResultBar: Bool {
@@ -1173,7 +1179,6 @@ struct PadCockpitView: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                     .presentationBackground(PadTheme.background.opacity(0.95))
-                    .preferredColorScheme(.dark)
             }
             .padMapSheetPlace(
                 isBesideMap: isSheetBesideMap, shortHeight: planShortHeight, isTall: $isPlanTall,
@@ -1206,7 +1211,6 @@ struct PadCockpitView: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(PadTheme.background.opacity(0.95))
-        .preferredColorScheme(.dark)
     }
 
     @ViewBuilder
