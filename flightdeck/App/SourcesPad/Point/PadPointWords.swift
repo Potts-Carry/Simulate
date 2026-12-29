@@ -40,12 +40,18 @@ extension NavigationPoint {
 
     /// Empty when the name only repeats the identifier or the position, or stands for a missing one.
     var pointName: String {
-        let isMadeUp = name == identifier || name == "User Waypoint" || (kind == .coordinate && hasTypedPosition)
+        let isMadeUp = name == identifier || name == "User Waypoint" || (kind == .coordinate && isNamedByPosition)
         return isMadeUp ? "" : name.replacingOccurrences(of: " · ", with: ", ")
     }
 
-    /// Entered as coordinates, which are then its name too.
-    private var hasTypedPosition: Bool { region == "GPS" || region == "COORD" }
+    /// What it is called where its coordinates are written as well.
+    var shownName: String { isNamedByPosition ? "This spot" : identifier }
+
+    /// Touched on the map or entered as coordinates, which are then its name too.
+    var isNamedByPosition: Bool { region == "GPS" || region == "COORD" }
+
+    /// What the map writes below its mark, or nothing for a spot.
+    var signName: String { isNamedByPosition ? "" : identifier }
 }
 
 /// Bearing, distance and time from the aircraft to a place.
@@ -81,6 +87,6 @@ struct PadWayFromAircraft: Equatable {
 
     var bearing: String { "\(PadFormat.course(bearingDeg)) \(isMagnetic ? "magnetic" : "true")" }
 
-    /// Nil beyond ten hours, where a straight flight says nothing.
-    var time: String? { seconds < 36_000 ? PadFormat.duration(seconds) : nil }
+    /// Not told beyond ten hours, where a straight flight says nothing.
+    var time: String { seconds < 36_000 ? PadFormat.duration(seconds) : "Over 10 h" }
 }

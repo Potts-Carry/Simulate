@@ -281,8 +281,11 @@ struct PadDisclosure: View {
 /// One number of a summary.
 struct PadMetric: View {
     let label: String
-    let value: String
+    /// Nil while it is not known.
+    let value: String?
     var unit: String?
+    /// As wide as the value usually is. Holds its room while it is not known, so that nothing below moves.
+    var usual = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -303,7 +306,12 @@ struct PadMetric: View {
 
     @ViewBuilder
     private var parts: some View {
-        Text(value).font(.padMetric)
+        if let value {
+            Text(value).font(.padMetric)
+        } else {
+            Text(usual).hidden().overlay(alignment: .leading) { Text("–").accessibilityLabel("Not known") }
+                .font(.padMetric)
+        }
         if let unit {
             Text(unit).font(.padNote).foregroundStyle(.secondary)
         }

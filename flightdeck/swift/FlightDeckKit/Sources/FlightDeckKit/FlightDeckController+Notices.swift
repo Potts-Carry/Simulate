@@ -119,7 +119,7 @@ extension FlightDeckController {
         return cachedNoticeOverlay?.nextChange ?? cachedNoticeStatus?.nextChangeUtcS
     }
 
-    /// Updates the airport currently inspected in `PadWaypointDetailsSheet` to trigger immediate facility fetch.
+    /// Fetches the notices of an airport whose details are open first.
     public func setInspectedNoticeFacility(_ code: String?) {
         let normalized = code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let next = (normalized?.isEmpty == false) ? normalized : nil
@@ -128,6 +128,12 @@ extension FlightDeckController {
         if changed, next != nil, noticesOnline {
             triggerImmediateNoticeSync()
         }
+    }
+
+    /// Leaves the details of an airport. The details of another one may have taken their place already.
+    public func leaveNoticeFacility(_ code: String) {
+        guard inspectedNoticeFacility == code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() else { return }
+        setInspectedNoticeFacility(nil)
     }
 
     /// Clears persisted NMS backoff/error state (e.g. immediately after Passkey sign-in).

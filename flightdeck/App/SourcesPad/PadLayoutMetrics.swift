@@ -189,13 +189,6 @@ extension EnvironmentValues {
         get { self[PadLayoutContextKey.self] }
         set { self[PadLayoutContextKey.self] = newValue }
     }
-
-    /// How much of the map, from its bottom edge, is covered by what stands there: the plan, or the dock and
-    /// what is above it.
-    @Entry var padCoveredBottom: CGFloat = PadMetrics.buttonSize
-
-    /// How much of the map, from its left edge, the plan covers when it stands beside the map.
-    @Entry var padCoveredLeft: CGFloat = 0
 }
 
 /// Safe-area-respecting floating control placement helper.

@@ -35,9 +35,7 @@ struct PadReceiverAndDatumSheet: View {
             .navigationTitle(isEarth ? "Receivers and panel" : "Connection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
         }
         .padSheet()

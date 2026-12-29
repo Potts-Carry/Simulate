@@ -5,9 +5,8 @@ import SwiftUI
 struct PadPlanProfileTab: View {
     @Bindable var controller: FlightDeckController
     let slot: PlanSlotId
-    let onShowAirspace: (InspectedAirspace) -> Void
+    let onOpen: (InspectedAirspace) -> Void
     let onFocusFix: (VerticalProfileFixPoint, [VerticalProfileFixPoint]) -> Void
-    @State private var inspected: InspectedAirspace?
 
     var body: some View {
         ScrollView {
@@ -32,19 +31,13 @@ struct PadPlanProfileTab: View {
             .padding(.horizontal, PadStyle.Space.large)
             .padding(.vertical, PadStyle.Space.medium)
         }
-        .sheet(item: $inspected) { airspace in
-            PadAirspaceDetailSheet(airspace: airspace) {
-                inspected = nil
-                onShowAirspace($0)
-            }
-            .presentationDragIndicator(.visible)
-        }
     }
 
     /// Looks the sector up as a touch on the map does, which adds its notes and frequencies.
     private func inspect(_ airspace: PlanProfile.Airspace, _ shelf: PlanProfile.Airspace.Shelf) {
-        inspected = controller.airspacesAtPoint(latitudeDeg: shelf.latitudeDeg, longitudeDeg: shelf.longitudeDeg)
+        let found = controller.airspacesAtPoint(latitudeDeg: shelf.latitudeDeg, longitudeDeg: shelf.longitudeDeg)
             .first { $0.airspaceKey == airspace.airspaceKey }
+        if let found { onOpen(found) }
     }
 
     @ViewBuilder

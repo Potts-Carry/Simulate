@@ -43,9 +43,7 @@ struct PadBriefingCredentialSheet: View {
             .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
             .navigationDestination(item: $page) { page in
                 if let settings = store.oidcSettings(), let session = store.oidcSession {

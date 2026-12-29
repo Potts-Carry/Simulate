@@ -1,35 +1,18 @@
 import FlightDeckKit
 import SwiftUI
 
-/// Where the point is, and its daylight.
-struct PadPointPositionSection: View {
-    let controller: FlightDeckController
+/// When the sun rises and sets at the point. Only the Earth has it worked out.
+struct PadPointDaylightSection: View {
     let point: NavigationPoint
 
     var body: some View {
-        let celestialBody = controller.primaryBody
-        PadSection(celestialBody == .earth ? "Position" : "Position on \(celestialBody.rawValue)") {
-            coordinates
-            if celestialBody == .earth {
-                PadDivider()
-                PadReportValueRow(label: "Sunrise and sunset today", value: daylight)
-            }
-        }
+        PadSection("Daylight") { PadReportValueRow(label: "Sunrise and sunset today", value: daylight) }
     }
 
     private var daylight: String {
         let light = FlightPlanRustBridge.daylight(latDeg: point.latitudeDeg, lonDeg: point.longitudeDeg)
         let events = [light?.sunriseUnix, light?.sunsetUnix].compactMap { $0 }.map { PadFormat.zulu($0) }
         return events.isEmpty ? "None" : events.joined(separator: ", ")
-    }
-
-    private var coordinates: some View {
-        PadControlRow(label: "Coordinates", detail: "Hold for other formats") {
-            PadCopyableCoordinate(
-                controller: controller, name: point.identifier,
-                latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg
-            )
-        }
     }
 }
 

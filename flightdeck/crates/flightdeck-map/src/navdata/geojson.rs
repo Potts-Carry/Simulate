@@ -5,6 +5,7 @@ use great_circle::{LatLon, Sphere};
 use world_core::GeodeticPosition;
 
 use super::cycle::NavdataCycleWindow;
+use super::selected_place::SelectedPlace;
 use super::symbology::{ClassifiedNavFeature, lookup_airport};
 
 /// How far beyond the pavement the number of a runway end is written, metres.
@@ -42,6 +43,34 @@ pub fn build_aero_points_geojson(
         }
     }
     out.push_str("]}");
+    out
+}
+
+/// Builds the GeoJSON `FeatureCollection` with the place that the pilot has selected.
+#[must_use]
+pub(super) fn build_selected_place_geojson(place: &SelectedPlace) -> String {
+    let mut out = String::with_capacity(640);
+    out.push_str(
+        "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{",
+    );
+    if let Some(feature) = &place.feature {
+        // A tap on the sign finds the same place again.
+        append_point_fields(&mut out, feature);
+        out.push_str(&format!(",\"map_aligned\":{},", feature.map_aligned));
+    }
+    if !place.name.is_empty() {
+        out.push_str(&format!("\"sign_name\":\"{}\",", escape_json(&place.name)));
+    }
+    out.push_str(&format!(
+        "\"sign\":\"aero:{}\",\"name_offset\":{:.3},\"close_sign\":\"aero:{}\",\"close_name_offset\":{:.3}}},\
+         \"geometry\":{{\"type\":\"Point\",\"coordinates\":[{:.6},{:.6}]}}}}]}}",
+        place.sign.icon,
+        place.sign.name_offset,
+        place.close_sign.icon,
+        place.close_sign.name_offset,
+        place.position.lon_deg,
+        place.position.lat_deg
+    ));
     out
 }
 

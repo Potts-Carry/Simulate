@@ -16,6 +16,8 @@ struct PadMapButtons: View {
 
     /// Glass closer than this flows together. The buttons at rest are just far enough apart.
     private static let spacing: CGFloat = 8
+    /// With every button there is.
+    static let fullHeight = 4 * PadMetrics.mapButtonSize + 2 * spacing
 
     var body: some View {
         PadGlassContainer(spacing: Self.spacing) {

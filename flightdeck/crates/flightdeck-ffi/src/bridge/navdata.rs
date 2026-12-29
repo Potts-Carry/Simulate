@@ -255,6 +255,29 @@ pub unsafe extern "C" fn flightdeck_session_pick_nav_point_json(
     FlightDeckByteBuffer::from_vec(json.into_bytes())
 }
 
+/// GeoJSON of the place that the pilot has selected, for the layers that mark it (`kind` 3 of
+/// [`flightdeck_aero_style_layers_json`]). `ident` is what the place is called, and is empty for a spot of the map.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or valid; if `ident_len > 0`, `ident_utf8` must reference `ident_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_selected_place_geojson(
+    session: *const FlightDeckSession,
+    ident_utf8: *const u8,
+    ident_len: usize,
+    lat_deg: f64,
+    lon_deg: f64,
+    now_utc_s: f64,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let ident = unsafe { read_utf8_arg(ident_utf8, ident_len) };
+    let json = sess.selected_place_geojson((lat_deg, lon_deg), &ident, now_utc_s);
+    FlightDeckByteBuffer::from_vec(json.into_bytes())
+}
+
 /// Searches loaded `SIMWPT01` or planetary landmarks by identifier prefix (empty `[]` if expired).
 ///
 /// # Safety
@@ -438,7 +461,7 @@ pub unsafe extern "C" fn flightdeck_render_aero_sprite_rgba(
 }
 
 /// Builds canonical aeronautical MapLibre style layers JSON array (`kind`: `0 = iac_runways`,
-/// `1 = aero_nav_symbols`, `2 = physical_beacons`) shared across all EFB & simulator targets.
+/// `1 = aero_nav_symbols`, `2 = physical_beacons`, `3 = selected_place`) shared across all EFB & simulator targets.
 ///
 /// # Safety
 ///

@@ -40,10 +40,22 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - ● A page with Cancel and Save keeps them in sight with `padFormBar()`.
 - Glass belongs to controls that float over the map, not to content in sheets.
 
+## Sheets and cards
+
+- What the pilot looks at on the map (a point, an airspace, a touched spot, a leg that is being set up) and the briefing open in one card. It stands where the plan stands, at the left of the map or below it, and a second one takes the place of the first.
+- ● `.padMapSheetPlace` alone decides where a sheet on the map stands. The map goes on being usable beside it.
+- The map marks the place that a card is about with its own symbol, larger, on a white ground with a black outline and a thin white edge, and with its name. A spot without a symbol gets a black dot. The mark looks the same on every map, light or dark, and has no colour of its own, because colours have a meaning on a chart, and a ring would say "fly over". A selected airspace is filled with the colour of its class. Its boundary keeps that colour, with a thin white edge at both sides, because the colour says what the airspace is.
+- The mark is the last layer of the map (`selected_place`), so that it keeps to its place while the map moves, and the names and symbols around make room for it. No pin.
+- The map moves only when a card or an edge hides the place, or when the pilot searched for it. Then the place goes to the middle of what the card leaves free.
+- A page that is not about the map (Downloads, Account, Receivers) opens over the middle of it with `padPageSheet()`.
+- ● Everything that is only looked at closes with `PadCloseButton` or, in a bar, `PadCloseItem`, at the trailing end. A page that is filled in ends with Cancel and Save.
+- Coordinates are always written by `PadCopyableCoordinate`.
+
 ## States
 
 - Empty, loading and failed look different and say what happened. Missing data is never drawn as a good value: "no advisories" needs an answer from the source.
 - Keep showing the last good copy with its age when a refresh fails.
+- A value that comes and goes, such as the distance from the aircraft, keeps its room and shows "–" (`PadMetric.usual`). Nothing below may move under the finger.
 - A value that was assumed says so next to the value.
 - ● Rows that may have nothing to open use `PadRowButton`. A disabled row is dimmed, and a dimmed hazard reads as one that does not count.
 - ● A row that can be removed uses `padSwipeToRemove`. The app's accent colour would turn a plain Remove button blue.

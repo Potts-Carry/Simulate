@@ -16,6 +16,18 @@ public struct MapPlace: Equatable, Sendable {
     }
 }
 
+/// The place that the pilot has selected on the map.
+public struct SelectedMapPlace: Equatable, Sendable {
+    public let place: MapPlace
+    /// What it is called, or empty for a spot without a name.
+    public let ident: String
+
+    public init(_ place: MapPlace, ident: String = "") {
+        self.place = place
+        self.ident = ident
+    }
+}
+
 /// What lies over the map at its edges, in points. The map looks at the middle between.
 public struct MapCover: Equatable, Sendable {
     public var top: Double

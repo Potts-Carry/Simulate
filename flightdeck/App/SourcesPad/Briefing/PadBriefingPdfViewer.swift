@@ -49,10 +49,7 @@ struct PadBriefingPdfViewer: View {
             .navigationTitle("Briefing PDF")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                }
+                PadCloseItem(action: onClose)
             }
         }
         .preferredColorScheme(.dark)

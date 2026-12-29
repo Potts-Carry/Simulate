@@ -205,3 +205,29 @@ fn airport_tiers_have_monotonic_minzoom_and_map_aligned_places_before_upright() 
         }
     }
 }
+
+#[test]
+fn a_selected_place_is_always_shown_and_the_names_around_make_room() {
+    let json = build_aero_style_layers_json(3, "pick", None, false, MapSymbologyScale::default());
+    let layers: Vec<Value> = serde_json::from_str(&json).expect("layers");
+    let [far, close] = layers.as_slice() else {
+        panic!("one layer for the far and one for the close map");
+    };
+    assert_eq!(far["maxzoom"], close["minzoom"]);
+    assert_ne!(
+        far["layout"]["icon-image"], close["layout"]["icon-image"],
+        "the runways of an airport must stay in sight close up"
+    );
+    for layer in [far, close] {
+        assert_eq!(layer["source"], "pick");
+        assert!(layer.get("filter").is_none());
+        for part in ["icon", "text"] {
+            assert_eq!(layer["layout"][format!("{part}-allow-overlap")], true);
+            assert_eq!(layer["layout"][format!("{part}-ignore-placement")], false);
+            assert_eq!(
+                layer["layout"][format!("{part}-pitch-alignment")],
+                "viewport"
+            );
+        }
+    }
+}

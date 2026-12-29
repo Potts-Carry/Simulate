@@ -55,9 +55,7 @@ struct PadDataDownloadsSheet: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
             .refreshable { await check.run(store) }
             .task { await check.run(store) }

@@ -2,7 +2,7 @@ import FlightDeckKit
 import SwiftUI
 
 /// Briefing items at a held spot. Warnings and cautions are always all shown.
-struct PadMapHoldHazards: View {
+struct PadSpotHazards: View {
     let controller: FlightDeckController
     let hazards: [BriefingAttentionItem]
     @State private var showsAll = false
@@ -41,7 +41,7 @@ struct PadMapHoldHazards: View {
 }
 
 /// Airspaces above a held spot. A tap outlines one on the map.
-struct PadMapHoldAirspaces: View {
+struct PadSpotAirspaces: View {
     let airspaces: [InspectedAirspace]
     let selectedId: String?
     let onSelect: (InspectedAirspace?) -> Void

@@ -177,9 +177,9 @@ if [[ -n "$rule11_hits" ]]; then
     fail "The map jumps instead of moving through mapCamera.move:"$'\n'"$rule11_hits"
 fi
 require "$cockpit_view" 'zoom: view.zoom, bearingDeg: 0' "a route is read flat and north up, however the map lay before"
-require "$cockpit_view" '.task(id: planOverMap) { await keepInSight() }' "the keyboard under the plan covers the route that is being edited"
-require "$pad_dir/Plan/PadPlanSheetPlace.swift" 'keyboardDidHideNotification' "a plan sheet that may be full height before the keyboard has gone covers the map"
-require "$pad_dir/Plan/PadPlanSheetPlace.swift" 'presentationPlacement(isBesideMap ? .leading : .automatic)' "in a low window the plan and the keyboard cover the whole map"
+require "$cockpit_view" '.task(id: sheetOverMap) { await keepInSight() }' "the keyboard under the plan covers the route that is being edited"
+require "$pad_dir/Map/PadMapSheetPlace.swift" 'keyboardDidHideNotification' "a plan sheet that may be full height before the keyboard has gone covers the map"
+require "$pad_dir/Map/PadMapSheetPlace.swift" 'presentationPlacement(isBesideMap ? .leading : .automatic)' "in a low window the plan and the keyboard cover the whole map"
 require "$cockpit_view" 'takeRouteEditPlaces(under: mapCover' "an edit made while the map is covered is never shown on it"
 require "$pad_dir/PadSideColumn.swift" 'layoutGuide(for: .bar(onEdge:' "the buttons beside the map lie under the clock and the signal at the side"
 require "$cockpit_view" 'onSideColumnChange' "the buttons beside the map cover the altitude of the head-up display"
@@ -240,22 +240,42 @@ require "$passkey_requests" 'request.excludedCredentials = ids(of: options.exclu
 require "$maplibre_view" 'lastRenderedMapPtr = nil' "a new map passes for the one drawn last when it gets the same address"
 
 # Rule 18: in a narrow window, as on a folded phone, the panels of the map are sheets. Two sheets asked for
-# at once push each other away without end, so a panel goes over the plan, and closes for any other sheet.
-for panel in Layers Briefing; do
-    for over_plan in true false; do
-        require "$cockpit_view" "sheet(compact${panel}SheetBinding, overPlan: $over_plan)" "folding the phone with this panel beside the plan never comes to rest"
-    done
+# at once push each other away without end, so everything opens over the one in front, and a panel closes for a page.
+require "$cockpit_view" 'isAsked.wrappedValue && sheetHost == host' "folding the phone with a panel beside the plan never comes to rest"
+for host in 'base, on: .map' 'plan, on: .plan'; do
+    require "$cockpit_view" "withSheets($host)" "what is asked for here comes up only when another sheet is closed"
 done
-require "$cockpit_view" 'if context.isCompact, isSheetOverMapOrPlan {' "folding the phone with a panel beside another sheet never comes to rest"
+require "$cockpit_view" 'on: .card' "what is asked for beside a card comes up only when the card is closed"
+require "$cockpit_view" 'if context.isCompact, isPageOpen {' "folding the phone with a panel beside another sheet never comes to rest"
 
 # Rule 19: a phone that is folded lays its window out in steps, and leaves what a full sheet covers as it was.
-require "$cockpit_view" 'if planOverMap.isOfOtherWindow(than: restingMap) {' "folding the phone with the plan open shows the whole globe instead of the route"
-require "$pad_dir/Plan/PadPlanSheetPlace.swift" '.onWindowSizeChange { window = $0 }' "folding the phone leaves the plan as high as the window, with no map above it"
+require "$cockpit_view" 'if sheetOverMap.isOfOtherWindow(than: restingMap) {' "folding the phone with the plan open shows the whole globe instead of the route"
+require "$pad_dir/Map/PadMapSheetPlace.swift" '.onWindowSizeChange { place.window = $0 }' "folding the phone leaves the plan as high as the window, with no map above it"
 
 # Rule 20: the bar over the map has a fixed height, by which everything below is placed. Text of an
 # accessibility size grows out of it and runs under the clock of the phone.
 require "$pad_dir/PadViewControls.swift" '.padMapBarButton()' "large text pushes the switch between map and 3D view under the clock"
 require "$pad_dir/Search/PadMapSearchBar.swift" '.padMapBarText()' "large text turns the search bar into a tall block"
+
+# Rule 21: the card of a place covers a part of the map, and the place may be under it. The mark of the place is
+# a layer of the map, because a view over the map would run behind it. It is the last layer: the last one is placed
+# first, and the names and symbols around make room for it.
+require "$cockpit_view" '.task(id: PadSubjectOnMap(' "the card of a place stands on the place"
+require "$cockpit_view" 'selectedPlace: visit?.selectedPlace,' "nothing on the map says which place the open card is about"
+if [[ "$(grep -c 'syncSelectedPlaceIfNeeded(mapPtr: existing)' "$pad_dir/MaplibreMetalView.swift")" -ne 2 ]]; then
+    fail "MaplibreMetalView.swift has to move the mark of the selected place wherever it brings the sources of the map up to date"
+fi
+if ! awk '
+    /append\(contentsOf: / { is_last = /FlightDeckAeroStyleLayers\.selectedPlace\(/; if (is_last) marks++ }
+    /^        return out$|^        let root: \[String: Any\] = \[$/ { if (is_last) ends++; is_last = 0 }
+    END { exit !(marks == 2 && ends == 2) }
+' "$pad_dir/EarthStyleBuilder.swift"; then
+    fail "EarthStyleBuilder.swift has to add the mark of the selected place as the last layer of both maps, or names cover it"
+fi
+
+# Rule 22: a row that comes and goes with the position of the aircraft moves the buttons below it under the finger.
+require "$pad_dir/Point/PadPointFacts.swift" 'value: way.map { PadPointWords.distance($0.distanceNm) }' "losing the position moves what is below the distance"
+require "$pad_dir/Map/PadNearbyPoints.swift" 'Distance not known without a position' "losing the position moves what is below the distance"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2

@@ -205,24 +205,6 @@ extension View {
             .frame(width: PadMetrics.mapButtonSize, height: PadMetrics.mapButtonSize)
             .contentShape(Rectangle())
     }
-
-    func padInteractiveFplSheetPresentation() -> some View {
-        presentationDetents([.padPlanShort, .large]).padMapSheetChrome()
-    }
-
-    /// The map stays usable, and is not dimmed, above a sheet of the short height and beside one at its side.
-    func padMapSheetChrome(isBesideMap: Bool = false) -> some View {
-        self
-            .presentationBackgroundInteraction(.enabled(upThrough: isBesideMap ? .large : .padPlanShort))
-            .presentationBackground(PadTheme.background.opacity(0.95))
-            .presentationDragIndicator(isBesideMap ? .hidden : .visible)
-            .preferredColorScheme(.dark)
-    }
-}
-
-extension PresentationDetent {
-    static let padPlanShortHeight: CGFloat = 400
-    static let padPlanShort = PresentationDetent.height(padPlanShortHeight)
 }
 
 /// Unified FAA Human-Factors & `Sokoly` semantic color system for iPad FPL bar, sheet, chips, and hold cards.

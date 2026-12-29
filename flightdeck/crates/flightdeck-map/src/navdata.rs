@@ -13,6 +13,7 @@ pub mod nearest_airport;
 pub mod scale;
 /// Unified search, multi-format coordinates, PBD radials, and effective-distance ranking.
 pub mod search;
+mod selected_place;
 /// Binary `SIMWPT01`/`SIMWPT02` (`nasr_waypoints.bin`) parser and spatial bucket index.
 pub mod simwpt;
 /// Pure-Rust analytical SDF RGBA vector sprite rasterizer.

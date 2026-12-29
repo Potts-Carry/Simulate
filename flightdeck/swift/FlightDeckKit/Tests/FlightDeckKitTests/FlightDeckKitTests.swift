@@ -1753,6 +1753,20 @@ struct FlightDeckKitTests {
         #expect(picked.kind == .airport)
         #expect(!picked.runways.isEmpty)
 
+        // The map marks what the card is about by its own symbol and name.
+        let place = MapPlace(latitudeDeg: picked.latitudeDeg, longitudeDeg: picked.longitudeDeg)
+        let mark = controller.selectedPlaceGeoJson(SelectedMapPlace(place, ident: picked.identifier))
+        #expect(mark.contains(#""sign":"aero:selected:apt_xl_b"#))
+        #expect(mark.contains(#""sign_name":"KEWR""#))
+        let navaid = controller.selectedPlaceGeoJson(
+            SelectedMapPlace(MapPlace(latitudeDeg: 40.583, longitudeDeg: -74.742), ident: "SBJ")
+        )
+        #expect(navaid.contains(#""sign":"aero:selected:nav_vordme""#))
+        let spot = controller.selectedPlaceGeoJson(SelectedMapPlace(place))
+        #expect(spot.contains(#""sign":"aero:selected:spot""#))
+        #expect(!spot.contains("sign_name"))
+        #expect(controller.selectedPlaceGeoJson(nil) == #"{"type":"FeatureCollection","features":[]}"#)
+
         // After the end of the cycle Rust navdata must fail closed everywhere.
         store.setReferenceUtcOverride(dates.after28dUtc)
         let expiredGeo = controller.aeroPointsGeoJson(
@@ -2841,6 +2855,9 @@ struct FlightDeckKitTests {
             overrides: MapStyleOverridesModel(showDetailArpCircle: false)
         )
         #expect(!briefingSymbols.contains { ($0["id"] as? String) == "aero-airport-detail-symbol" })
+
+        let mark = FlightDeckAeroStyleLayers.selectedPlace(sourceName: "pick")
+        #expect(mark.map { $0["source"] as? String } == ["pick", "pick"])
 
         let beacons = FlightDeckAeroStyleLayers.physicalBeaconLayers(sourceName: "airport_beacons", onPaperChart: false)
         let labelIdx = try #require(beacons.firstIndex { ($0["id"] as? String) == "aero-airport-beacon-label" })

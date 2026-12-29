@@ -2,7 +2,7 @@ import FlightDeckKit
 import SwiftUI
 
 /// Everything about one point: what it is, what it means for the flight, and what can be done with it.
-struct PadWaypointDetailsSheet: View {
+struct PadPointCard: View {
     /// Parts of an airport's details. Other points have too little for parts.
     private enum Part: String, CaseIterable, Identifiable {
         case overview = "Weather", runways = "Runways", radio = "Radio", procedures = "Procedures"
@@ -11,18 +11,12 @@ struct PadWaypointDetailsSheet: View {
     }
 
     let controller: FlightDeckController
-    @Binding var primaryMode: PadPrimaryViewMode
-    let onMoveMap: (PadMapCameraMove) -> Void
-    let onInspectPlate: (PresentedPlateRequest) -> Void
-    let onPinnedPlateToMap: (PinnedMapPlate) -> Void
-    let onBanner: (String) -> Void
-    let embeddedInParentStack: Bool
+    let point: NavigationPoint
+    let back: (name: String, action: () -> Void)?
+    let isInPlan: Bool
+    let actions: PadMapSubjectActions
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(PadPointTools.self) private var tools: PadPointTools?
-    @State private var point: NavigationPoint
-    /// Points left for the airport nearest to them.
-    @State private var earlier: [NavigationPoint] = []
     @State private var part = Part.overview
     @State private var airport: ResolvedAirport?
     @State private var nearest: NearbyNavigationCandidate?
@@ -30,78 +24,53 @@ struct PadWaypointDetailsSheet: View {
     @State private var notice: PadRouteNotice?
     @State private var noFocusedAirport: String?
 
-    init(
-        controller: FlightDeckController,
-        point: NavigationPoint,
-        primaryMode: Binding<PadPrimaryViewMode>,
-        onMoveMap: @escaping (PadMapCameraMove) -> Void,
-        onInspectPlate: @escaping (PresentedPlateRequest) -> Void,
-        onPinnedPlateToMap: @escaping (PinnedMapPlate) -> Void,
-        onBanner: @escaping (String) -> Void,
-        embeddedInParentStack: Bool = false
-    ) {
-        self.controller = controller
-        _point = State(initialValue: point)
-        _primaryMode = primaryMode
-        self.onMoveMap = onMoveMap
-        self.onInspectPlate = onInspectPlate
-        self.onPinnedPlateToMap = onPinnedPlateToMap
-        self.onBanner = onBanner
-        self.embeddedInParentStack = embeddedInParentStack
-    }
-
     private var isEarthAirport: Bool { point.kind == .airport && controller.primaryBody == .earth }
 
     var body: some View {
-        Group {
-            if embeddedInParentStack {
-                content
-            } else {
-                NavigationStack {
-                    content.toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                    }
-                }
-            }
+        let passes = controller.passes(over: point)
+        PadMapCard(isInPlan: isInPlan, actions: buttons(isOnRoute: !passes.isEmpty), onClose: actions.close) {
+            PadCardTitle(symbol: point.pointSymbol, name: point.shownName, detail: kind, back: back)
+            // Above what scrolls, because it answers buttons anywhere on the card.
+            if let notice { PadStatusLabel(status: notice.status, text: notice.text) }
+        } content: {
+            PadPointFacts(controller: controller, point: point, airport: airport)
+            if !passes.isEmpty { PadPointOnRouteSection(passes: passes) }
+            if isEarthAirport { airportParts } else { placeParts }
+            PadPointActions(controller: controller, point: point, isOnRoute: !passes.isEmpty, onAct: act)
         }
-        .preferredColorScheme(.dark)
         .onChange(of: point.key, initial: true) { _, _ in lookUp() }
         .task(id: point.key) { await conditions.load(isEarthAirport ? point.identifier : nil, from: controller) }
         .onChange(of: notice) { _, notice in
             guard let notice else { return }
             AccessibilityNotification.Announcement(notice.text).post()
         }
-        .onDisappear { controller.setInspectedNoticeFacility(nil) }
+        .onDisappear { controller.leaveNoticeFacility(point.identifier) }
     }
 
-    private var content: some View {
-        let passes = controller.passes(over: point)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: PadStyle.Space.section) {
-                if let last = earlier.last {
-                    Button { open(last, isReturn: true) } label: {
-                        Label("Back to \(last.identifier)", systemImage: "chevron.left")
-                            .font(.padBody)
-                            .frame(minHeight: PadStyle.target)
-                            .contentShape(Rectangle())
-                    }
-                    .padding(.horizontal, PadStyle.Space.large)
-                    .padding(.vertical, -PadStyle.Space.medium)
-                }
-                PadPointHeading(controller: controller, point: point, airport: airport)
-                PadPointActions(controller: controller, point: point, isOnRoute: !passes.isEmpty, onAct: act)
-                if let notice {
-                    PadStatusLabel(status: notice.status, text: notice.text).padding(.horizontal, PadStyle.Space.large)
-                }
-                if !passes.isEmpty { PadPointOnRouteSection(passes: passes) }
-                if isEarthAirport { airportParts } else { placeParts }
-            }
-            .padding(PadStyle.Space.large)
+    /// Its full name, and below that what it is.
+    private var kind: String {
+        let kind = if point.isUserWaypoint {
+            "Your waypoint"
+        } else if let airport {
+            airport.towered ? "Airport with a control tower" : "Airport without a control tower"
+        } else {
+            point.kind.routeTitle
         }
-        .tint(PadTheme.accent)
-        .background(PadTheme.background)
-        .navigationTitle(point.identifier)
-        .navigationBarTitleDisplayMode(.inline)
+        return point.pointName.isEmpty ? kind : "\(point.pointName)\n\(kind)"
+    }
+
+    private func buttons(isOnRoute: Bool) -> [PadCardAction] {
+        // The plan can show another route than the one that is flown, which this one changes.
+        let route = controller.activeFplEditingSlot == .active ? "route" : "active route"
+        let addTitle = if isOnRoute {
+            "Add again"
+        } else {
+            point.isPilotsOwn ? "Add to end of \(route)" : "Add to \(route)"
+        }
+        return .route(
+            for: point.shownName, leadsDirect: controller.isOwnshipAirborne || isOnRoute, addTitle: addTitle,
+            add: { act(.addToRoute) }, direct: { act(.directTo) }
+        )
     }
 
     // MARK: - Airports
@@ -122,7 +91,7 @@ struct PadWaypointDetailsSheet: View {
             PadPointNoticesSection(
                 ident: point.identifier, summary: conditions.notices, isLoading: conditions.isLoadingNotices
             )
-            PadPointPositionSection(controller: controller, point: point)
+            PadPointDaylightSection(point: point)
         case .runways:
             PadPointRunwaysSection(
                 controller: controller, point: point, airport: airport, report: conditions.weather,
@@ -141,15 +110,9 @@ struct PadWaypointDetailsSheet: View {
             }
         case .procedures:
             PadProcedurePickerCard(
-                controller: controller, focusedAirportCode: $noFocusedAirport, onInspectPlate: openPlate,
-                onPinnedPlateToMap: { plate in
-                    onPinnedPlateToMap(plate)
-                    dismiss()
-                },
-                onlyAirport: point.identifier
+                controller: controller, focusedAirportCode: $noFocusedAirport, onInspectPlate: actions.showPlate,
+                onPinnedPlateToMap: actions.pinPlate, onlyAirport: point.identifier
             )
-            // The card keeps its choices, which belong to one airport.
-            .id(point.key)
         }
     }
 
@@ -174,16 +137,18 @@ struct PadWaypointDetailsSheet: View {
 
     @ViewBuilder
     private var placeParts: some View {
-        if let nearest { PadPointNearestAirportSection(nearest: nearest) { open(nearest.point) } }
-        PadPointPositionSection(controller: controller, point: point)
+        if let nearest {
+            PadPointNearestAirportSection(nearest: nearest) { actions.open(.point(nearest.point)) }
+        }
+        if controller.primaryBody == .earth { PadPointDaylightSection(point: point) }
         if point.isPilotsOwn {
             PadUserWaypointSection(
                 controller: controller, point: point,
                 onSaved: { saved in
-                    point = saved
-                    report("Saved \(saved.identifier).")
+                    actions.update(.point(saved))
+                    notice = .good("Saved \(saved.identifier).")
                 },
-                onDeleted: { finish("Deleted \(point.identifier)") }
+                onDeleted: { actions.finish("Deleted \(point.identifier)") }
             )
         }
     }
@@ -198,47 +163,28 @@ struct PadWaypointDetailsSheet: View {
         ).first { $0.point.kind == .airport }
     }
 
-    private func open(_ other: NavigationPoint, isReturn: Bool = false) {
-        if isReturn { earlier.removeLast() } else { earlier.append(point) }
-        notice = nil
-        part = .overview
-        point = other
-    }
-
-    /// Says on the sheet what was done, for what leaves the sheet open.
-    private func report(_ text: String) {
-        notice = .good(text)
-        onBanner(text)
-    }
-
-    private func finish(_ text: String) {
-        onBanner(text)
-        dismiss()
-    }
-
     private func act(_ action: PadPointAction) {
         switch action {
         case .directTo:
             controller.directToNavigationPoint(point)
-            finish("Flying direct to \(point.identifier)")
+            actions.finish("Flying direct to \(point.identifier)")
         case .addToRoute:
             if point.isPilotsOwn {
                 controller.appendFlightPlanPoint(point)
-                finish("Added \(point.identifier) to the end of the route")
+                actions.finish("Added \(point.identifier) to the end of the route")
             } else {
-                finish(controller.insertFlightPlanPointOptimally(point).note)
+                actions.finish(controller.insertFlightPlanPointOptimally(point).note)
             }
         case .setDeparture:
             controller.setOriginPoint(point)
-            finish("\(point.identifier) is the departure")
+            actions.finish("\(point.identifier) is the departure")
         case .setDestination:
             controller.setDestinationPoint(point)
-            finish("\(point.identifier) is the destination")
+            actions.finish("\(point.identifier) is the destination")
         case .crossAtBearing:
             tools?.startCrossing(controller.routeVisit(to: point) ?? FlightPlanWaypoint(point: point))
-            dismiss()
         case let .setTime(utcS):
-            report("\(controller.setTimeOnTarget(at: point, utcS: utcS)).")
+            notice = .good("\(controller.setTimeOnTarget(at: point, utcS: utcS)).")
         case .showOnMap:
             show(zoom: point.kind == .airport ? 12.2 : 10.8, pitch: 0, bearing: 0)
         case .showIn3D:
@@ -255,24 +201,16 @@ struct PadWaypointDetailsSheet: View {
     }
 
     private func show(zoom: Double, pitch: Double, bearing: Double) {
-        onMoveMap(PadMapCameraMove(
+        actions.moveMap(PadMapCameraMove(
             latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg,
             zoom: zoom, bearingDeg: bearing, pitchDeg: pitch
         ))
-        primaryMode = .map
-        dismiss()
     }
 
     private func arrive(on runway: PadPointRunway) {
         let route = controller.flightPlanWaypoints.filter { !$0.isMissedApproach }
         if route.count < 2 || route.last?.ident != point.identifier { controller.setDestinationPoint(point) }
         controller.selectDestinationRunway(runway.ident)
-        report("Arriving at \(point.identifier) on runway \(runway.ident).")
-    }
-
-    private func openPlate(_ request: PresentedPlateRequest) {
-        dismiss()
-        // The chart covers the whole screen, which only works once this sheet is gone.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { onInspectPlate(request) }
+        notice = .good("Arriving at \(point.identifier) on runway \(runway.ident).")
     }
 }

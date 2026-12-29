@@ -1,30 +1,12 @@
 import FlightDeckKit
 import SwiftUI
 
-/// A leg of the route that the pilot has dragged to a spot of the map.
-struct LegInsertSelection: Identifiable, Equatable {
-    let id = UUID()
-    let fromWaypointId: UUID
-    let toWaypointId: UUID
-    let routeRevision: UInt64
-    let fromIdent: String
-    let toIdent: String
-    var screenPoint: CGPoint
-    var latitudeDeg: Double
-    var longitudeDeg: Double
-    var groundElevationMeters: Double
-    var heldPoint: NavigationPoint
-    var candidates: [NearbyNavigationCandidate]
-}
-
 /// Asks what to put into the dragged leg: the spot itself or a point near it.
-struct PadLegInsertOverlay: View {
+struct PadLegInsertCard: View {
     let controller: FlightDeckController
-    let selection: LegInsertSelection
-    let viewportSize: CGSize
-    let onDismiss: () -> Void
-    let onInspectDetails: (NavigationPoint) -> Void
-    let onBanner: (String) -> Void
+    let insertion: PadLegInsertion
+    let isInPlan: Bool
+    let actions: PadMapSubjectActions
 
     @State private var search = ""
     @State private var category = NearbyNavigationCategory.all
@@ -33,59 +15,34 @@ struct PadLegInsertOverlay: View {
     private static let nearbyCount = 14
 
     var body: some View {
-        ZStack {
-            Color.clear
-                .contentShape(Rectangle())
-                .ignoresSafeArea()
-                .onTapGesture(perform: onDismiss)
-                .accessibilityHidden(true)
-            PadMapCard(spot: selection.screenPoint, viewport: viewportSize) {
-                VStack(alignment: .leading, spacing: 0) {
-                    PadMapCardHeader(onClose: onDismiss) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Insert into route").font(.padSection)
-                            Text("Between \(selection.fromIdent) and \(selection.toIdent)")
-                                .font(.padDetail)
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isHeader)
-                    }
-                    PadFittedScroll {
-                        VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
-                            PadSection {
-                                spot
-                                PadDivider()
-                                PadCopyableCoordinate(
-                                    controller: controller, name: "This spot",
-                                    latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg
-                                )
-                                .padding(.horizontal, PadStyle.Space.large)
-                            }
-                            nearby
-                        }
-                        .padding(.horizontal, PadStyle.Space.medium)
-                        .padding(.bottom, PadStyle.Space.large)
-                    }
-                    .scrollDismissesKeyboard(.immediately)
-                }
+        PadMapCard(isInPlan: isInPlan, onClose: actions.close) {
+            PadCardTitle(
+                name: "Insert into route", detail: "Between \(insertion.leg.fromIdent) and \(insertion.leg.toIdent)"
+            )
+        } content: {
+            VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
+                PadCopyableCoordinate(
+                    controller: controller, name: "This spot",
+                    latitudeDeg: insertion.spot.latitudeDeg, longitudeDeg: insertion.spot.longitudeDeg
+                )
+                PadSection { spot }
+                nearby
             }
         }
     }
 
     private var spot: some View {
         HStack(spacing: 0) {
-            Button { insert(selection.heldPoint) } label: {
+            Button { insert(insertion.spot) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("This spot").font(.padBody.weight(.semibold))
                     Group {
                         PadSpotFromAircraft(
-                            controller: controller, latitudeDeg: selection.latitudeDeg,
-                            longitudeDeg: selection.longitudeDeg
+                            controller: controller, latitudeDeg: insertion.spot.latitudeDeg,
+                            longitudeDeg: insertion.spot.longitudeDeg
                         )
-                        if selection.groundElevationMeters.isFinite {
-                            let height = PadPointWords.elevation(selection.groundElevationMeters, on: controller.primaryBody)
-                            Text("Elevation \(height)")
+                        if let elevationM = insertion.leg.dragElevationM, elevationM.isFinite {
+                            Text("Elevation \(PadPointWords.elevation(elevationM, on: controller.primaryBody))")
                         }
                     }
                     .font(.padNote)
@@ -99,7 +56,7 @@ struct PadLegInsertOverlay: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Inserts it into the route")
-            details(selection.heldPoint, name: "this spot")
+            details(insertion.spot, name: "this spot")
         }
         .padding(.leading, PadStyle.Space.large)
         .padding(.trailing, PadStyle.Space.tight)
@@ -108,11 +65,11 @@ struct PadLegInsertOverlay: View {
     @ViewBuilder
     private var nearby: some View {
         let found = matches
-        if selection.candidates.isEmpty {
+        if insertion.candidates.isEmpty {
             PadSection { PadPlaceholder(kind: .empty, title: "No charted points nearby") }
         } else {
             searchField
-            PadNearbyFilter(candidates: selection.candidates, category: $category)
+            PadNearbyFilter(candidates: insertion.candidates, category: $category)
             if found.isEmpty {
                 PadSection { PadPlaceholder(kind: .empty, title: "Nothing nearby matches") }
             } else {
@@ -148,7 +105,7 @@ struct PadLegInsertOverlay: View {
 
     private var matches: ArraySlice<NearbyNavigationCandidate> {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = selection.candidates.inCategory(category).filter {
+        let found = insertion.candidates.inCategory(category).filter {
             text.isEmpty || $0.point.identifier.localizedCaseInsensitiveContains(text)
                 || $0.point.name.localizedCaseInsensitiveContains(text)
         }
@@ -157,17 +114,15 @@ struct PadLegInsertOverlay: View {
 
     private func details(_ point: NavigationPoint, name: String) -> some View {
         PadMapCardButton(symbol: "info.circle", label: "Details of \(name)") {
-            onDismiss()
-            onInspectDetails(point)
+            actions.open(.point(point))
         }
     }
 
     private func insert(_ point: NavigationPoint) {
-        let leg = "between \(selection.fromIdent) and \(selection.toIdent)"
-        let isInserted = controller.insertFlightPlanPoint(point, beforeWaypointId: selection.toWaypointId)
-        onBanner(
+        let leg = "between \(insertion.leg.fromIdent) and \(insertion.leg.toIdent)"
+        let isInserted = controller.insertFlightPlanPoint(point, beforeWaypointId: insertion.leg.toWaypointId)
+        actions.finish(
             isInserted ? "Inserted \(point.identifier) \(leg)" : "The route has changed. The leg \(leg) is no longer in it."
         )
-        onDismiss()
     }
 }
