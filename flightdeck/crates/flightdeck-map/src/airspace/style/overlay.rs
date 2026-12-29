@@ -6,7 +6,7 @@ use super::{AirspaceUndersideProfile, AirspaceWallProfile};
 use serde_json::{Value, json};
 
 /// The boundary of a selected sector keeps the colour of its class, which says what the airspace is. A thin white edge at
-/// both sides sets it off from every map, as the white edge around a selected place does.
+/// both sides sets it off from every map, as the light edge around a selected place does.
 const BOUNDARY_CASING: &str = "#ffffff";
 /// How wide the line is, and how wide it is with the white edges, in points.
 const BOUNDARY_WIDTH: f64 = 3.0;

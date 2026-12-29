@@ -167,7 +167,7 @@ fn every_sign_of_a_selected_place_has_a_light_edge_a_dark_line_and_a_light_groun
                 };
                 let band = match pixel {
                     [.., 0..=250] => continue,
-                    [230..=255, 230..=255, 230..=255, _] => 'w',
+                    [205..=225, 205..=225, 205..=225, _] => 'w',
                     [..=25, ..=25, ..=25, _] => 'b',
                     _ => continue,
                 };
@@ -186,23 +186,52 @@ fn every_sign_of_a_selected_place_has_a_light_edge_a_dark_line_and_a_light_groun
 }
 
 #[test]
-fn the_inks_of_a_sign_stand_out_on_its_white_ground() -> Result<(), String> {
+fn a_sign_does_not_dazzle_at_night() -> Result<(), String> {
+    for symbol in all_sprite_bases().iter().chain(&["spot"]) {
+        let brightest = sign_of(symbol)?
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[3] > 0)
+            .map(|pixel| luminance(*pixel))
+            .fold(0.0, f64::max);
+        // White has 1.
+        assert!(
+            (0.6..=0.72).contains(&brightest),
+            "{symbol}: {brightest:.2}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_inks_of_a_sign_stand_out_on_its_ground() -> Result<(), String> {
     for symbol in all_sprite_bases() {
-        let sprite = render_aero_sprite_rgba(&format!("{symbol}_lh"), 2.0)
-            .ok_or_else(|| format!("missing {symbol}_lh"))?;
+        let sign = sign_of(symbol)?;
         let mut inks = HashMap::<[u8; 4], usize>::new();
-        for &pixel in sprite.rgba.as_chunks::<4>().0 {
-            // The runways in the symbol of an airport are white on its ink.
-            if pixel[3] == 255 && pixel[..3].iter().any(|channel| *channel < 230) {
+        for &pixel in sign.rgba.as_chunks::<4>().0 {
+            let is_line = pixel[..3].iter().all(|channel| *channel < 10);
+            // The runways in the symbol of an airport have the colour of the ground.
+            let is_ground = pixel[..3].iter().all(|channel| *channel > 200);
+            if pixel[3] == 255 && !is_line && !is_ground {
                 *inks.entry(pixel).or_default() += 1;
             }
         }
-        // The colours between the ink and white are on fewer pixels, along the edges.
+        // The colours between the ink and the ground are on fewer pixels, along the edges.
         let (ink, _) = inks
             .into_iter()
             .max_by_key(|(_, count)| *count)
             .ok_or_else(|| format!("{symbol} has no ink"))?;
-        let contrast = 1.05 / (luminance(ink) + 0.05);
+        let ground = sign
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[3] == 255)
+            .map(|pixel| luminance(*pixel))
+            .fold(0.0, f64::max);
+        let contrast = (ground + 0.05) / (luminance(ink) + 0.05);
         assert!(contrast >= 3.0, "{symbol}: {ink:?} has {contrast:.1}");
     }
     Ok(())
@@ -215,7 +244,7 @@ fn a_hollow_symbol_stays_hollow_in_the_sign_and_a_solid_one_solid() -> Result<()
     for hollow in ["fix_rp_open", "fix_wp_open", "fix_vfr_wp", "nav_mag_rose"] {
         let sign = sign_of(hollow)?;
         let beside = pixel_at(&sign, sign.width / 2 + 3, sign.height / 2 + 1);
-        assert_eq!(beside, [255; 4], "{hollow}");
+        assert!(luminance(beside) > 0.6, "{hollow}: {beside:?}");
     }
     let solid = middle(&sign_of("fix_rp_compulsory")?);
     assert!(solid[3] == 255 && solid[0] < 60, "{solid:?}");
