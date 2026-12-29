@@ -70,8 +70,8 @@ public final class AeroSubscriptions {
     /// Items that are on the device only because an area needs them, or needed them. Never one that
     /// is subscribed.
     private(set) var broughtByAreas: Set<AeroDownloadItem>
-    /// Flights the pilot took off the device, each by its plan or else by its area. They come back
-    /// only when the pilot asks for them.
+    /// Flights the pilot took off the device; see ``OfflineArea/flightName(in:)``. They come back only
+    /// when the pilot asks for them.
     private(set) var declinedFlights: [String]
     /// Whether the user's choice has been stored before; `false` on a first launch.
     public private(set) var isStored: Bool

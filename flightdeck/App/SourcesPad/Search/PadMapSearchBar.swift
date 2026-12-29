@@ -97,11 +97,13 @@ struct PadMapSearchBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padMapBarButton()
                 .accessibilityHint("Finds airports, fixes, airspace and coordinates")
                 accountButton
             }
         }
         .font(.padBody)
+        .padMapBarText()
         .padding(.leading, PadStyle.Space.medium)
         .frame(maxWidth: barWidth, minHeight: PadMetrics.buttonSize)
         .padClearGlassRounded(cornerRadius: PadMetrics.buttonSize / 2, interactive: true)
@@ -115,6 +117,7 @@ struct PadMapSearchBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .padMapBarButton()
         .padClearGlassCircle()
         .accessibilityLabel("Search the map")
     }
@@ -139,6 +142,7 @@ struct PadMapSearchBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padMapBarButton()
         .accessibilityLabel(account == .signedOut ? "Account, signed out" : "Account")
     }
 
