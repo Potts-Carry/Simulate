@@ -115,7 +115,7 @@ struct FlightPackByItselfTests {
         #expect(await store.keepPack(west, for: "plan"))
     }
 
-    @Test("A flight the pilot removed comes back only when asked for, also after the next start")
+    @Test("A flight the pilot removed comes back only when asked for, also after the next start and with a detour")
     func aRemovedFlight() async throws {
         defer { cleanUp() }
         await connect(Fixture.free)
@@ -123,12 +123,41 @@ struct FlightPackByItselfTests {
         await settle()
         store.removeArea(try #require(store.subscriptions.offline.areas.first))
         #expect(areas.isEmpty && here.isEmpty)
-        #expect(await !store.keepPackByItself(west, for: "plan"), "another route is still the same flight")
-        #expect(await store.keepPackByItself(west, for: "another plan"))
-        let stored = AeroSubscriptions(defaults: try #require(UserDefaults(suiteName: defaultsName)))
-        #expect(stored.declinedFlights == ["plan"])
-        #expect(await store.keepPack(east, for: "plan"))
-        #expect(await store.keepPackByItself(west, for: "plan"))
+        #expect(try await !anotherStart().keepPackByItself(east, for: "plan"))
+        let detour = Self.flight("detour", [[40.69, -74.17], [41.5, -74.1], [41.07, -73.71]])
+        #expect(await !store.keepPackByItself(detour, for: "plan"), "it is still the same flight")
+
+        #expect(await store.keepPackByItself(west, for: "plan"), "quite another flight in the same plan")
+        #expect(await store.keepPackByItself(east, for: "another plan"))
+        #expect(await store.keepPack(detour, for: "plan"))
+        #expect(await store.keepPackByItself(east, for: "plan"))
+    }
+
+    /// The store of the next start of the app.
+    private func anotherStart() async throws -> AeroDataPackStore {
+        let next = try Fixture.makeStore(root: root, defaults: #require(UserDefaults(suiteName: defaultsName)), list: list)
+        next.realClock = store.realClock
+        await next.keepUpToDate(over: AsyncStream { stream in
+            stream.yield(Fixture.free)
+            stream.finish()
+        })
+        await next.productQueueTask?.value
+        await next.sheetQueueTask?.value
+        return next
+    }
+
+    @Test("Another plan that is opened without Wi-Fi ends it too, also after the next start of the app")
+    func anotherPlanWithoutWiFi() async throws {
+        defer { cleanUp() }
+        passTime(days: 0)
+        await connect(Fixture.free)
+        #expect(await store.keepPackByItself(east, for: "plan"))
+        await settle()
+        let next = try await anotherStart()
+        next.noteNeed(of: west, for: "another plan")
+        #expect(next.subscriptions.offline.areas.map(\.untilS) == [Fixture.endOfFlight.addingTimeInterval(2 * 86_400).timeIntervalSince1970])
+        next.noteNeed(of: east, for: "plan")
+        #expect(next.subscriptions.offline.areas.map(\.untilS) == [nil], "its plan is the open one again")
     }
 
     @Test("With nothing switched on, or nothing published there, no area appears")
@@ -159,9 +188,9 @@ struct FlightPackByItselfTests {
         #expect(await store.keepPackByItself(west, for: "another plan"))
         await settle()
         #expect(here == ["new-york", "los-angeles"])
-        store.extendPack(east, for: "plan")
+        store.noteNeed(of: east, for: "plan")
         passTime(days: 10)
-        store.extendPack(west, for: "another plan")
+        store.noteNeed(of: west, for: "another plan")
         passTime(days: 11.5)
         await connect(Fixture.metered)
         #expect(here == ["new-york", "los-angeles"], "the two days count from the last time its plan was open")
@@ -183,13 +212,13 @@ struct FlightPackByItselfTests {
         #expect(await store.keepPackByItself(leaving(east, day: 0), for: "plan"))
         await settle()
         await connect(Fixture.metered)
-        store.extendPack(leaving(east, day: 7), for: "plan")
+        store.noteNeed(of: leaving(east, day: 7), for: "plan")
         passTime(days: 5)
         await connect(Fixture.metered)
         #expect(here == ["new-york"])
 
         store.subscriptions.keep(OfflineChoice(products: [.vfrCharts], areas: store.subscriptions.offline.areas + [west]))
-        store.extendPack(west, for: "plan")
+        store.noteNeed(of: west, for: "plan")
         #expect(areas == ["route/east", "route/west"], "that needs an answer of the publisher")
     }
 

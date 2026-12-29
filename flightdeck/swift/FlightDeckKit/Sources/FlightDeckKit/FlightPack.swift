@@ -83,6 +83,15 @@ extension OfflineChoice {
     }
 }
 
+extension OfflineArea {
+    /// How the flight of `plan` is known again once the pilot took it off the device. A plan can get
+    /// quite another route, so its two ends belong to it; what lies between them does not.
+    func flightName(in plan: String) -> String {
+        guard case .route(let places, _) = place, let start = places.first, let end = places.last else { return plan }
+        return "\(plan) \(start) \(end)"
+    }
+}
+
 extension AeroDataPackStore {
     /// Airports, airspace, procedures and airways, which are kept for the whole country.
     static let navigationData = nasrBundleAuthorities + [.faaCifp]
@@ -144,7 +153,7 @@ extension AeroDataPackStore {
     public func keepPack(_ area: OfflineArea, for plan: String, only product: OfflineProduct? = nil) async -> Bool {
         guard !isOffline else { return false }
         if takesAway(subscriptions.offline.packing(area, for: plan)), await !publisherAnswers() { return false }
-        subscriptions.setDeclined([plan, area.id], false)
+        subscriptions.setDeclined([area.flightName(in: plan), area.id], false)
         keep(subscriptions.offline.packing(area, for: plan), isAsked: false)
         fetchForAreas(area, only: product)
         guard product == nil else { return true }
@@ -167,29 +176,33 @@ extension AeroDataPackStore {
         return true
     }
 
-    /// Notes for how long `area` is needed now, if it is kept already: without an end while its plan is
-    /// open and has no time, else until after the flight. That takes no connection, and must not wait for
-    /// one, since what has ended is deleted over any.
-    func extendPack(_ area: OfflineArea, for plan: String) {
-        guard subscriptions.offline.areas.contains(where: { $0.id == area.id && $0.place == area.place }) else { return }
-        let choice = choice(planning: area, for: plan)
+    /// Notes for how long the flights that are kept are needed, now that `area` is the planned one. That
+    /// has no end while its plan is open and has no time, else it is needed until after the flight. This
+    /// takes no connection, and must not wait for one, since what has ended is deleted over any.
+    func noteNeed(of area: OfflineArea, for plan: String) {
+        let now = subscriptions.offline
+        let isKept = now.areas.contains { $0.id == area.id && $0.place == area.place }
+        let choice = isKept ? choice(planning: area, for: plan) : endingOtherFlights(than: plan, in: now)
         if !takesAway(choice) { keep(choice, isAsked: false) }
     }
 
     /// The choice with `area` as the flight that is planned now, without being asked for.
     private func choice(planning area: OfflineArea, for plan: String) -> OfflineChoice {
-        subscriptions.offline.packing(area, for: plan, isAsked: false)
-            .endingFlights(otherThan: plan, at: realClock().addingTimeInterval(FlightDeckController.flightAreaTail))
+        endingOtherFlights(than: plan, in: subscriptions.offline.packing(area, for: plan, isAsked: false))
+    }
+
+    private func endingOtherFlights(than plan: String, in choice: OfflineChoice) -> OfflineChoice {
+        choice.endingFlights(otherThan: plan, at: realClock().addingTimeInterval(FlightDeckController.flightAreaTail))
     }
 
     /// Whether the flight of `area` is not one that the pilot took off the device.
     func mayComeByItself(_ area: OfflineArea, for plan: String) -> Bool {
-        !subscriptions.declinedFlights.contains { $0 == plan || $0 == area.id }
+        !subscriptions.declinedFlights.contains { $0 == area.flightName(in: plan) || $0 == area.id }
     }
 
     /// Takes `area` off the device, as the pilot wants. A flight does not come back by itself then.
     public func removeArea(_ area: OfflineArea) {
-        subscriptions.setDeclined([area.planId ?? area.id], true)
+        subscriptions.setDeclined([area.planId.map(area.flightName) ?? area.id], true)
         var choice = subscriptions.offline
         choice.areas.removeAll { $0.id == area.id }
         keep(choice, isAsked: false)

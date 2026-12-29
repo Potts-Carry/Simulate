@@ -106,7 +106,7 @@ extension FlightDeckController {
     /// started again with every new one.
     public func keepFlightPackByItself(_ occasion: FlightPackOccasion, after wait: Duration? = nil) async {
         guard let area = plannedFlightArea else { return }
-        dataPackStore.extendPack(area, for: occasion.plan)
+        dataPackStore.noteNeed(of: area, for: occasion.plan)
         do { try await Task.sleep(for: wait ?? occasion.settlingTime) } catch { return }
         guard flightPackOccasion(isPlanOpen: occasion.isPlanOpen) == occasion, let area = plannedFlightArea,
               await dataPackStore.keepPackByItself(area, for: occasion.plan) else { return }
