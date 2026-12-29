@@ -38,7 +38,8 @@ struct PadPasskeysPage: View {
         .navigationTitle("Passkeys")
         .navigationBarTitleDisplayMode(.inline)
         // Leaving would not stop a change that has begun, only hide how it ends.
-        .navigationBarBackButtonHidden(model.step != nil)
+        // Not on the page itself: with a value there, the stack rebuilds the page thousands of times as it opens.
+        .background { if model.step != nil { Color.clear.navigationBarBackButtonHidden() } }
         .interactiveDismissDisabled(model.step != nil)
         .task { await model.load() }
         .alert(
