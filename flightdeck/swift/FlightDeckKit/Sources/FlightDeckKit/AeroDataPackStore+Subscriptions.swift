@@ -102,8 +102,8 @@ extension AeroDataPackStore {
         productQueueTask?.cancel()
         productQueueTask = nil
         productQueuePending = []
+        stop(drop.map(AeroDownloadItem.product))
         for authority in drop {
-            askedDownloads.remove(.product(authority))
             if !hasInstalledEdition(of: authority) {
                 subscriptions.set(.product(authority), subscribed: false)
             }
@@ -124,6 +124,7 @@ extension AeroDataPackStore {
 
     /// Stops all active product and chart-set downloads while keeping subscriptions and installed editions intact.
     public func stopAllDownloads() {
+        stop(activity.activeItems)
         productQueueTask?.cancel()
         productQueueTask = nil
         productQueuePending = []

@@ -220,7 +220,7 @@ extension AeroDataPackStore {
         let others = activeSheets().filter { $0.chartSet != set }
         cancelSheetQueue()
         let installed = ChartSheets.installedSheetIds(in: installedMembers(of: set).entries)
-        askedDownloads.subtract(stopping.map { .sheet($0.key) })
+        stop(stopping.map { .sheet($0.key) })
         for sheet in stopping where !installed.contains(sheet.id) {
             subscriptions.set(.sheet(sheet.key), subscribed: false)
         }
@@ -232,7 +232,7 @@ extension AeroDataPackStore {
     public func stopSheetDownload(id: String, in set: ChartSet) {
         let others = activeSheets().filter { !($0.chartSet == set && $0.id == id) }
         cancelSheetQueue()
-        askedDownloads.remove(.sheet(set.keyPrefix + id))
+        stop([.sheet(set.keyPrefix + id)])
         if !ChartSheets.installedSheetIds(in: installedMembers(of: set).entries).contains(id) {
             subscriptions.set(.sheet(set.keyPrefix + id), subscribed: false)
         }

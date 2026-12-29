@@ -761,6 +761,8 @@ public final class AeroDataPackStore {
     )
     /// Downloads the pilot wants now, over whatever connection there is.
     @ObservationIgnored var askedDownloads: Set<AeroDownloadItem> = []
+    /// Downloads the pilot stopped. They come back with the next launch, or when asked for.
+    @ObservationIgnored var stoppedDownloads: Set<AeroDownloadItem> = []
     /// Whether new editions are out that the app does not fetch by itself over this connection.
     public internal(set) var isWaitingForWiFi = false
     /// The check for new editions that runs now, for everyone who asks while it does.

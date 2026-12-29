@@ -92,6 +92,24 @@ struct AeroNetworkTests {
         store.downloadProduct(.faaCifp)
         store.stopAllDownloads()
         #expect(store.cause(of: .product(.faaCifp)) == .automatic, "stopping takes the wish back")
+        #expect(!store.stoppedDownloads.isEmpty)
+        store.downloadProduct(.faaCifp)
+        #expect(store.stoppedDownloads.isEmpty, "asking for it takes the stop back")
+    }
+
+    @Test("A download the pilot stopped does not come back with the next connection")
+    func stoppedDownloadsStayStopped() async {
+        defer { cleanUp() }
+        let free = AeroNetwork(isReachable: true, isMetered: false)
+        store.downloadProduct(.faaCifp)
+        store.stopAllDownloads()
+        await pass(free, AeroNetwork(isReachable: true, isMetered: true), free)
+        #expect(!isHere)
+        #expect(!store.isWaitingForWiFi, "what was stopped is not waited for")
+
+        store.updateAllSubscriptions()
+        await store.productQueueTask?.value
+        #expect(isHere)
     }
 
     @Test("The system itself keeps an automatic transfer off a metered connection")

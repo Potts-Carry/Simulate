@@ -19,8 +19,8 @@ extension AeroDataPackStore {
 
     private func fetchWhatIsDue(isMetered: Bool) {
         let now = effectiveReferenceUtc
-        let products = updatableProducts.filter { isSyncDue(for: $0, at: now) }
-        let sheets = subscribedSheetsMissing()
+        let products = updatableProducts.filter { isSyncDue(for: $0, at: now) && !stoppedDownloads.contains(.product($0)) }
+        let sheets = subscribedSheetsMissing().filter { !stoppedDownloads.contains(.sheet($0.key)) }
         guard !isMetered else {
             isWaitingForWiFi = products.contains { !isUnderWay(.product($0)) }
                 || sheets.contains { !isUnderWay(.sheet($0.key)) }
@@ -49,7 +49,14 @@ extension AeroDataPackStore {
     /// Takes note that the pilot wants `items` now, also those that are in the queue already.
     func ask(for items: some Sequence<AeroDownloadItem>) {
         askedDownloads.formUnion(items)
+        stoppedDownloads.subtract(items)
         isWaitingForWiFi = false
+    }
+
+    /// Takes the wish for `items` back, so that they do not come by themselves either.
+    func stop(_ items: some Sequence<AeroDownloadItem>) {
+        askedDownloads.subtract(items)
+        stoppedDownloads.formUnion(items)
     }
 
     /// Takes `item` out of the queue, to be fetched when a connection comes that costs nothing.
