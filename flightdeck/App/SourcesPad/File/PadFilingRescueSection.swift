@@ -8,11 +8,12 @@ struct PadFilingRescueSection: View {
     let focus: FocusState<PadFilingField?>.Binding
 
     private var rescue: SurvivalAndAppearance { state.record.plan.supplementary.sar }
+    private var colors: AircraftColors { AircraftColors(typed: model.text(of: .aircraftColor)) }
 
     var body: some View {
         PadFilingClosableSection(model: model, group: .rescue, title: "Search and rescue", summary: summary) {
             PadFilingGroupProblems(model: model, group: .rescue)
-            PadFilingTextRow(model: model, field: .aircraftColor, focus: focus)
+            PadFilingTextRow(model: model, field: .aircraftColor, focus: focus, detail: colors.note)
             PadDivider()
             PadFilingRow(model: model, place: .survival) { equipment }
             PadDivider()
@@ -44,9 +45,8 @@ struct PadFilingRescueSection: View {
     }
 
     private var summary: String {
-        let colors = model.text(of: .aircraftColor)
         let carried = equipment.carried
         let equipment = carried.isEmpty ? "no survival equipment" : carried.joined(separator: ", ")
-        return colors.isEmpty ? "Aircraft colors missing" : "\(colors); \(equipment)"
+        return colors.meaning.map { "\($0); \(equipment)" } ?? "Aircraft colors missing"
     }
 }

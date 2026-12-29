@@ -7,11 +7,14 @@ struct PadAircraftRescueSection: View {
     let vehicle: UserVehicle
 
     var body: some View {
-        PadSection("Search and rescue", note: "Goes into every new flight plan, where it can still be changed.") {
+        PadSection(
+            "Search and rescue",
+            note: "Goes into every new flight plan, where it can still be changed. Colors changed there change here, too."
+        ) {
             PadAircraftRow(editor: editor, field: .aircraftColor) {
                 PadTextRow(
-                    label: "Aircraft colors", detail: "Main color first, such as white, blue", prompt: "Required",
-                    isLong: true, text: $editor.colors
+                    label: "Aircraft colors", detail: AircraftColors(typed: editor.colors).note, prompt: "Required",
+                    isLong: true, isCorrectedWhileTyping: true, text: $editor.colors
                 )
                 .padCodeKeyboard()
             }

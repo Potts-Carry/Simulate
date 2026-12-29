@@ -97,8 +97,9 @@ final class PadAircraftEditor {
             return typedColors.text
         }
         set {
-            send(.setColorAndMarkings(newValue))
-            typedColors = (newValue, vehicle?.sar.colorAndMarkings ?? "")
+            let text = AircraftColors(typed: newValue).text
+            send(.setColorAndMarkings(text))
+            typedColors = (text, vehicle?.sar.colorAndMarkings ?? "")
         }
     }
 

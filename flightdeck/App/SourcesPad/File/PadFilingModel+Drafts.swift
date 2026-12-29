@@ -16,7 +16,10 @@ extension PadFilingModel {
 
     func write(_ text: String, in field: PadFilingField) {
         guard text != self.text(of: field) else { return }
-        drafts[field] = field.kind == .code ? text.uppercased() : text
+        drafts[field] = switch field {
+        case .aircraftColor: AircraftColors(typed: text).text
+        default: field.kind == .code ? text.uppercased() : text
+        }
         touched.insert(.field(field))
         saveTask?.cancel()
         guard field.savesWhileTyping else { return }
@@ -36,11 +39,22 @@ extension PadFilingModel {
     /// then it stays, with the reason under it.
     private func finish(_ field: PadFilingField) {
         saveTask?.cancel()
+        let wasWritten = drafts[field] != nil
         save(field)
+        if field == .aircraftColor, wasWritten { saveColorsWithAircraft() }
         if let draft = drafts[field], problem(in: draft, for: field) == nil, !isKeptAsDraft(field) {
             drafts[field] = nil
         }
         refreshProblems()
+    }
+
+    private func saveColorsWithAircraft() {
+        guard let record else { return }
+        do {
+            try controller.saveAircraftColors(of: record)
+        } catch {
+            failure = "The colors were not saved with the aircraft: \(error.localizedDescription)"
+        }
     }
 
     /// Stores every text that can be used.

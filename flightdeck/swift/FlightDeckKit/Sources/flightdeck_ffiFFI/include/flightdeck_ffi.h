@@ -673,6 +673,7 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
 FlightDeckByteBuffer flightdeck_fpl_read_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_show_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_form_text_unit_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_type_colors_json(const char *colors_json);
 FlightDeckByteBuffer flightdeck_fpl_planned_cruise_json(const char *written_json);
 FlightDeckByteBuffer flightdeck_fpl_write_cruise_json(const char *replanned_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
