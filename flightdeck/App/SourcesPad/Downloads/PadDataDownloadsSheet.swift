@@ -45,7 +45,7 @@ struct PadDataDownloadsSheet: View {
                 } header: {
                     PadListHeader(title: "Terrain")
                 } footer: {
-                    Text("With a connection, terrain that is not on this iPad is loaded while you look at it.")
+                    Text("With a connection, terrain that is not on this \(PadDevice.name) is loaded while you look at it.")
                         .font(.padNote)
                 }
                 Section {

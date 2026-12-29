@@ -35,6 +35,8 @@ struct PadLayoutContext: Equatable, Sendable {
     var isWindowed: Bool = false
     /// Room the close, minimize and resize buttons of a window take in the top leading corner of the safe area.
     var windowControls: CGSize = .zero
+    /// Where the buttons of the map stand when there is room for them below the status at the side.
+    var sideColumn: PadSideColumn?
 
     var tier: PadLayoutTier {
         if size.width < 580 {
@@ -48,6 +50,12 @@ struct PadLayoutContext: Equatable, Sendable {
 
     var isCompact: Bool { tier == .compact }
     var isShortHeight: Bool { size.height < 520 }
+    /// Whether the plan stands at the side of the map. Above the short plan and a keyboard, a window that is
+    /// lower than both would show nothing of the map.
+    var isPlanBesideMap: Bool {
+        guard #available(iOS 27.0, *) else { return false }
+        return !isCompact && !isShortHeight && size.height < 700 && size.width > size.height
+    }
     var availableWidth: CGFloat { max(size.width - safeAreaInsets.leading - safeAreaInsets.trailing, 280) }
     var availableHeight: CGFloat { max(size.height - safeAreaInsets.top - safeAreaInsets.bottom, 320) }
 
@@ -93,8 +101,10 @@ struct PadLayoutContext: Equatable, Sendable {
         return base
     }
 
-    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber.
+    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber. The
+    /// status at the side ends high above them, so there they reach as far as the buttons do.
     var bottomTrailingChromePadding: CGFloat {
+        if let sideColumn { return sideColumn.trailing - safeAreaInsets.trailing }
         if isWindowed {
             return max(
                 trailingChromePadding,
@@ -183,6 +193,9 @@ extension EnvironmentValues {
     /// How much of the map, from its bottom edge, is covered by what stands there: the plan, or the dock and
     /// what is above it.
     @Entry var padCoveredBottom: CGFloat = PadMetrics.buttonSize
+
+    /// How much of the map, from its left edge, the plan covers when it stands beside the map.
+    @Entry var padCoveredLeft: CGFloat = 0
 }
 
 /// Safe-area-respecting floating control placement helper.

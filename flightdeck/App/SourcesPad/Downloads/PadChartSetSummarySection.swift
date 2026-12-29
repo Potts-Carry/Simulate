@@ -13,7 +13,7 @@ struct PadChartSetSummarySection: View {
         let isBusy = store.isDownloading(in: set)
         Section {
             PadControlRow(
-                label: "\(current.count - missing.count) of \(text.count(current.count)) on this iPad", detail: validity
+                label: "\(current.count - missing.count) of \(text.count(current.count)) on this \(PadDevice.name)", detail: validity
             ) {
                 if isBusy {
                     Button("Stop") { store.stopSheetDownloads(in: set) }

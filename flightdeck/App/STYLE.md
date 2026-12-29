@@ -15,6 +15,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - ● Use the text roles (`.padTitle`, `.padSection`, `.padBody`, `.padValue`, `.padDetail`, `.padNote`). No fixed sizes: text follows the reader's text size setting.
 - ● Weights up to semibold. Size and position give rank, not heavier weights.
 - ● Say "panel" and "receiver", not who makes them: the app connects to several. The name a connected device reports may be shown.
+- ● The app runs on iPhone too. Text names the device it runs on with `PadDevice.name`.
 - ● `.padCode` is only for text whose characters have meaning by position: METARs, ICAO messages, coordinates. Numbers use tabular digits of the normal face.
 - Sentence case. Capitals only for identifiers and names that are always written so (KEWR, METAR, VFR).
 - Write what a pilot would say. No internal names, issue numbers or codes in anything a pilot can read.
@@ -36,6 +37,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - Spacing comes from `PadStyle.Space`. Rows and buttons are at least 44 points high.
 - Values that are compared stand in columns, right-aligned.
 - ● Column heads (`static func header`) stay on one line. Where the columns do not fit, the values go below the name.
+- ● A page with Cancel and Save keeps them in sight with `padFormBar()`.
 - Glass belongs to controls that float over the map, not to content in sheets.
 
 ## States

@@ -148,6 +148,7 @@ struct PadPlanHoldEditor: View {
             }
             .navigationTitle(fix.map { "Hold at \($0.ident)" } ?? "Hold")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

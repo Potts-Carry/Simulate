@@ -41,6 +41,19 @@ struct RouteEditOnMapTests {
         #expect(longitudes(shownBy: plan.controller).isEmpty)
     }
 
+    @Test("An edit made while nothing of the map is seen is shown once some of it is")
+    func editUnderCover() {
+        let plan = Plan([-90, -80, -70, -60].map(point))
+        func shown(under cover: MapCover) -> [Double] {
+            plan.controller.takeRouteEditPlaces(under: cover, width: 951, height: 669).map(\.longitudeDeg)
+        }
+        plan.controller.applyFlightPlanAction(.insertWaypointAtIndex(point(-75), index: 2))
+        #expect(shown(under: MapCover(top: 120, bottom: 620)).isEmpty)
+        #expect(shown(under: MapCover(left: 951)).isEmpty)
+        #expect(shown(under: MapCover(top: 120, left: 400, bottom: 220)) == [-80, -75, -70])
+        #expect(shown(under: MapCover()).isEmpty)
+    }
+
     @Test("Undoing an edit shows the same part of the route again")
     func undoneEdit() {
         let plan = Plan([-90, -80, -70, -60].map(point))
@@ -157,6 +170,14 @@ struct RouteEditOnMapTests {
         #expect(abs(aboveSheet.latitudeDeg - free.latitudeDeg) < 0.05)
         #expect(abs(free.zoom - aboveSheet.zoom - 1) < 0.05)
         #expect(belowControls == aboveSheet)
+        func abreast(under cover: MapCover) throws -> MapViewpoint {
+            let places = [-77.0, -71.0].map { MapPlace(latitudeDeg: 40, longitudeDeg: $0) }
+            return try #require(FlightPlanRustBridge.mapView(showing: places, width: 1000, height: 800, cover: cover))
+        }
+        // Beside a panel at either side half the width is left.
+        let besidePanel = try abreast(under: MapCover(left: 500))
+        #expect(try abs(abreast(under: MapCover()).zoom - besidePanel.zoom - 1) < 0.05)
+        #expect(try abreast(under: MapCover(right: 500)) == besidePanel)
 
         func pose(leaning pitchDeg: Double, zoomedOut zooms: Double = 0) -> MapPose {
             MapPose(

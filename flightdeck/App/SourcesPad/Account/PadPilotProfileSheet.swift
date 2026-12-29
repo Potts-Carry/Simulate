@@ -28,6 +28,7 @@ struct PadPilotProfileSheet: View {
             }
             .navigationTitle("Pilot")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

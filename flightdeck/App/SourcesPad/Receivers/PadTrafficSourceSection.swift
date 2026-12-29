@@ -59,7 +59,7 @@ struct PadTrafficSourceSection: View {
         if headsets > 0 { return (.good, headsets == 1 ? "Sending to 1 headset" : "Sending to \(headsets) headsets") }
         return controller.cockpitFeedSummary.hasKey
             ? (nil, "Looking for a headset with the same account")
-            : (.caution, "Sign in first, on this iPad and on the headset")
+            : (.caution, "Sign in first, on this \(PadDevice.name) and on the headset")
     }
 
     private static func words(for state: InternetTrafficState) -> (status: PadStatus?, text: String) {

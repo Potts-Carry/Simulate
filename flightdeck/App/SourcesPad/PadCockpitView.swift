@@ -52,6 +52,8 @@ struct PadCockpitView: View {
     @State private var shownPlaces: [MapPlace] = []
     /// Height of the keyboard under the plan sheet.
     @State private var planKeyboardHeight: CGFloat = 0
+    /// How much of the map the plan beside it covers from the left.
+    @State private var planCoveredLeft: CGFloat = 0
     /// Quantized responsive layout context injected into HUD chrome and floating panels.
     @State private var layoutContext = PadLayoutContext()
     @State private var dockHeight = PadMetrics.buttonSize
@@ -209,6 +211,7 @@ struct PadCockpitView: View {
         withModalSheets(cockpitWithEvents)
             .environment(\.padLayoutContext, layoutContext)
             .environment(\.padCoveredBottom, coveredBottom)
+            .environment(\.padCoveredLeft, planCoveredLeft)
             .environment(pointTools)
             .onChange(of: pointTools.crossing) { _, crossing in
                 if crossing == nil { controller.endCrossingPreview() } else { clearMapForCrossing() }
@@ -493,13 +496,20 @@ struct PadCockpitView: View {
                     startOnRoute()
                 }
                 .onChange(of: fullGeo.size) { _, newSize in viewportSizeBox.size = newSize }
+                .onSideColumnChange { column in withAnimation(.snappy) { layoutContext.sideColumn = column } }
             }
             .ignoresSafeArea()
 
             // The map buttons or the SVS perspective stack at the trailing edge.
             // In `.compact`, these stack cleanly below Row 2 inside the unified top chrome so banners
             // never overlap them.
-            if !layoutContext.isCompact {
+            if let column = layoutContext.sideColumn {
+                trailingMapOrSvsControls
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, column.top)
+                    .padding(.trailing, column.trailing)
+                    .ignoresSafeArea()
+            } else if !layoutContext.isCompact {
                 trailingMapOrSvsControls
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
@@ -653,7 +663,11 @@ struct PadCockpitView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
                 .padding(.leading, layoutContext.leadingChromePadding)
-                .padding(.trailing, layoutContext.trailingChromePadding + PadMetrics.mapButtonSize + 8)
+                .padding(
+                    .trailing,
+                    layoutContext.trailingChromePadding
+                        + (layoutContext.sideColumn == nil ? PadMetrics.mapButtonSize + PadMetrics.controlSpacing : 0)
+                )
                 .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
             }
 
@@ -671,7 +685,7 @@ struct PadCockpitView: View {
                             .accessibilityHidden(isTopSecondaryChromeCovered)
                     }
 
-                    if layoutContext.isCompact {
+                    if layoutContext.isCompact, layoutContext.sideColumn == nil {
                         HStack {
                             Spacer(minLength: 0)
                             trailingMapOrSvsControls
@@ -681,11 +695,14 @@ struct PadCockpitView: View {
                     }
                 }
                 .padding(.top, PadMetrics.buttonSize + 8)
-                .padding(.leading, layoutContext.leadingChromePadding)
+                .padding(.leading, max(layoutContext.leadingChromePadding, leadingEdgeBesidePlan))
                 .padding(.trailing, layoutContext.trailingChromePadding)
 
                 topPrimaryRow
-                    .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
+                    .padding(.leading, max(
+                        layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding,
+                        leadingEdgeBesidePlan
+                    ))
                     .padding(.trailing, layoutContext.trailingChromePadding)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -714,7 +731,9 @@ struct PadCockpitView: View {
                 Color.clear
                     .onChange(of: PadLayoutContext(safeProxy).quantized(step: 8), initial: true) { _, context in
                         guard context.size.width > 0, context.size.height > 0 else { return }
+                        let sideColumn = layoutContext.sideColumn
                         layoutContext = context
+                        layoutContext.sideColumn = sideColumn
                     }
             }
         }
@@ -1153,12 +1172,14 @@ struct PadCockpitView: View {
                   let stop = controller.activeBriefingTourStop else { return }
             flyToBriefingTourStop(stop)
         }
-        .task(id: controller.routeEditRevision) {
+        .task(id: PadShownChange(what: controller.routeEditRevision, isMapSeen: isMapSeen)) {
             // What comes in one go is one edit, and the new point is on the sheet before the map moves.
             do { try await Task.sleep(for: Self.moveDelay) } catch { return }
-            showOnMap(controller.takeRouteEditPlaces())
+            let size = viewportSizeBox.size
+            showOnMap(controller.takeRouteEditPlaces(under: mapCover, width: size.width, height: size.height))
         }
-        .task(id: controller.procedurePreview) {
+        .task(id: PadShownChange(what: controller.procedurePreview, isMapSeen: isMapSeen)) {
+            guard isMapSeen else { return }
             do { try await Task.sleep(for: Self.moveDelay) } catch { return }
             showOnMap(controller.procedurePreviewPlaces)
         }
@@ -1441,12 +1462,14 @@ struct PadCockpitView: View {
         )
         .sheet(isPresented: sheet($isDownloadsSheetPresented, overPlan: true), content: downloadsSheet)
         .sheet(isPresented: sheet($isAccountSheetPresented, overPlan: true), content: accountSheet)
-        .padPlanSheetPresentation(height: $planSheetHeight, keyboardHeight: $planKeyboardHeight)
+        .padPlanSheetPlace(
+            isBesideMap: layoutContext.isPlanBesideMap, height: $planSheetHeight,
+            keyboardHeight: $planKeyboardHeight, coveredLeft: $planCoveredLeft
+        )
         .onAppear {
             planSheetHeight = .padPlanShort
             if orbit.zoom < Self.routeOverviewZoom { showRouteOnMap() }
         }
-        .pageSheetSizingIfAvailable()
     }
 
     private func downloadsSheet() -> some View {
@@ -1630,12 +1653,13 @@ struct PadCockpitView: View {
     // MARK: - Pure Transparent Dead-Center Conformal HUD Overlay (`IndicateAppleDisplay`)
 
     private func transparentConformalHudOverlay(fullScreenSize: CGSize) -> some View {
-        let insetX = max(fullScreenSize.width * 0.05, 16.0)
+        let hudWidth = hudWidth(onScreenOfWidth: fullScreenSize.width)
         let insetY = max(fullScreenSize.height * 0.10, 24.0)
         let hudHeight = max(fullScreenSize.height - insetY * 2.0, 1.0)
-        let sceneVFovRad = 62.0 * .pi / 180.0
-        let hudVFovRad = 2.0 * atan(
-            tan(sceneVFovRad * 0.5) * Double(hudHeight / max(fullScreenSize.height, 1.0))
+        let hudVFovRad = HudRegistration.fieldOfViewRad(
+            fittedInto: CGSize(width: hudWidth, height: hudHeight),
+            over: fullScreenSize,
+            viewFieldOfViewRad: 62.0 * .pi / 180.0
         )
 
         return TransparentHudOverlay(display: controller.hudDisplay)
@@ -1646,10 +1670,7 @@ struct PadCockpitView: View {
                     hudGlanceFadeOpacity = 1.0
                 }
             }
-            .frame(
-                width: max(fullScreenSize.width - insetX * 2.0, 1.0),
-                height: hudHeight
-            )
+            .frame(width: hudWidth, height: hudHeight)
             .position(x: fullScreenSize.width * 0.5, y: fullScreenSize.height * 0.5)
             .onAppear {
                 controller.setHudFieldOfView(radians: Float(hudVFovRad))
@@ -1657,6 +1678,14 @@ struct PadCockpitView: View {
             .onChange(of: hudVFovRad) { _, updated in
                 controller.setHudFieldOfView(radians: Float(updated))
             }
+    }
+
+    /// The display stays in the middle, where the view ahead is, and its instruments clear of the buttons in the
+    /// side column. They leave a twentieth of its width free at either side.
+    private func hudWidth(onScreenOfWidth width: CGFloat) -> CGFloat {
+        let widest = width - 2 * max(width * 0.05, 16)
+        guard let column = layoutContext.sideColumn else { return max(widest, 1) }
+        return max(min(widest, (width - 2 * column.width) / 0.9), 1)
     }
 
     private func plateChip(_ pinned: PinnedMapPlate) -> some View {
@@ -1741,7 +1770,7 @@ struct PadCockpitView: View {
 
     /// The map shows what it showed when the plan or its keyboard comes to lie over it.
     private func keepInSight(before: MapCover) {
-        guard isFplSheetPresented, mapCover.bottom > before.bottom, primaryMode == .map, followMode == .free,
+        guard isFplSheetPresented, mapCover.reachesBeyond(before), primaryMode == .map, followMode == .free,
               controller.primaryBody == .earth, !isOwnshipAirborne else { return }
         let size = viewportSizeBox.size
         guard let view = FlightPlanRustBridge.mapView(
@@ -1790,13 +1819,27 @@ struct PadCockpitView: View {
         )
     }
 
-    /// The controls at the top, and the plan at the bottom. Without the plan the map keeps its middle in the
-    /// middle of the screen, and what the bar at the bottom covers is left free at the top as well.
+    /// Whether the plan and its keyboard leave anything to be seen of the map.
+    private var isMapSeen: Bool {
+        let size = viewportSizeBox.size
+        return mapCover.leavesMap(width: size.width, height: size.height)
+    }
+
+    /// Where the controls at the top begin when the plan stands beside the map.
+    private var leadingEdgeBesidePlan: CGFloat {
+        planCoveredLeft > 0 ? planCoveredLeft - layoutContext.safeAreaInsets.leading + PadMetrics.controlSpacing : 0
+    }
+
+    /// The controls at the top, and the plan at the bottom or at the left. Without the plan the map keeps its middle
+    /// in the middle of the screen, and what the bar at the bottom covers is left free at the top as well.
     private var mapCover: MapCover {
         // The search bar, and below it a notice.
         let controls = layoutContext.topChromePadding + 2 * PadMetrics.buttonSize + 8
         let top = controls + viewportSizeBox.safeAreaInsets.top
-        if isFplSheetPresented { return MapCover(top: top, bottom: coveredBottom) }
+        if isFplSheetPresented {
+            let right = layoutContext.sideColumn?.width ?? 0
+            return MapCover(top: top, left: planCoveredLeft, bottom: coveredBottom, right: right)
+        }
         let edge = max(top, coveredBottom + 8)
         return MapCover(top: edge, bottom: edge)
     }
@@ -1804,9 +1847,9 @@ struct PadCockpitView: View {
     /// How much of the map the plan covers from the bottom, or the dock while the plan is closed.
     private var coveredBottom: CGFloat {
         let edge = viewportSizeBox.safeAreaInsets.bottom
-        return isFplSheetPresented
-            ? PresentationDetent.padPlanShortHeight + max(edge, planKeyboardHeight)
-            : layoutContext.bottomChromePadding + dockHeight + edge
+        guard isFplSheetPresented else { return layoutContext.bottomChromePadding + dockHeight + edge }
+        let sheet = layoutContext.isPlanBesideMap ? 0 : PresentationDetent.padPlanShortHeight
+        return sheet + max(edge, planKeyboardHeight)
     }
 
     /// Smoothly frames `stop` on Map (bounds + North-Up for weather/TFR/UAS overviews, or 3D runway close-up).
@@ -2189,6 +2232,12 @@ struct PadCockpitView: View {
 private final class PadViewportSizeBox {
     var size: CGSize = CGSize(width: 1194, height: 834)
     var safeAreaInsets = EdgeInsets()
+}
+
+/// A change for the map to show, once anything of the map is seen.
+private struct PadShownChange<What: Equatable>: Equatable {
+    let what: What
+    let isMapSeen: Bool
 }
 
 private struct PendingVfrClosePrompt: Identifiable {

@@ -732,7 +732,7 @@ extension FlightDeckController {
             recordPanelWaypointMetadata(wp)
         }
         let hasCachedSpec = hasLocalAltOrTurn
-        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn/time (kept on this iPad)" : ""
+        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn/time (kept on this device)" : ""
 
         lastAutoSyncedPanelSignature = ""
         pendingPanelSendEchoUntilMediaTime = CACurrentMediaTime() + 14.0

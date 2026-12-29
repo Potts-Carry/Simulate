@@ -21,6 +21,7 @@ struct PadVehicleEditorSheet: View {
             }
             .navigationTitle("Aircraft")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

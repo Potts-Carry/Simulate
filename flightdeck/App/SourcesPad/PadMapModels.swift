@@ -21,6 +21,10 @@ enum SvsSubMode: String, CaseIterable, Identifiable {
     case chase = "Chase"
 
     var id: String { rawValue }
+
+    var name: String { self == .fpv ? "Cockpit" : "Chase" }
+
+    var symbol: String { self == .fpv ? "airplane.circle" : "camera.metering.center.weighted" }
 }
 
 /// Map follow and heading-orientation lock matching `Pilotage` iPadOS (`Free`, `North Up`, `Track Up`).

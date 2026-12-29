@@ -50,7 +50,7 @@ struct PadDownloadsStatusSection: View {
 
     private var storage: String {
         let bytes = store.downloadedBytes
-        return bytes > 0 ? "\(PadDownloadWords.size(bytes)) on this iPad" : "No space used yet"
+        return bytes > 0 ? "\(PadDownloadWords.size(bytes)) on this \(PadDevice.name)" : "No space used yet"
     }
 
     private func checked(at now: Date) -> some View {
