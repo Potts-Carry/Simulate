@@ -191,17 +191,19 @@ extension FlightDeckController {
         refreshCachedNoticeProjections(nowUtcS: refUtc)
     }
 
-    /// Runs one debounced sync cycle planned by Rust `NotamCoordinator`.
+    /// Runs one debounced sync cycle planned by Rust `NotamCoordinator`. `isForFlight` asks for what
+    /// the planned flight needs, also while the map shows no notices.
     public func runNoticeSyncCycle(
         online: Bool,
         graphicTransport: GraphicTfrTransport = GraphicTfrTransport(),
-        nmsClient: NmsNotamClient = NmsNotamClient()
+        nmsClient: NmsNotamClient = NmsNotamClient(),
+        isForFlight: Bool = false
     ) async {
         let nowS = noticeReferenceUnixS
         let authorizer = try? briefingSettingsStore.makeNmsAuthorizer(for: briefingSettings)
-        let authenticated = authorizer != nil
-        updateRustNoticeContext(authenticated: authenticated, online: online)
-        let actions = planRustSyncActions(nowUtcS: nowS)
+        let actions = planNoticeSync(
+            authenticated: authorizer != nil, online: online, isForFlight: isForFlight, nowUtcS: nowS
+        )
         guard !actions.isEmpty else { return }
 
         for action in actions {
@@ -577,8 +579,32 @@ extension FlightDeckController {
         }
     }
 
-    private func updateRustNoticeContext(authenticated: Bool, online: Bool) {
-        let waypoints = flightPlanWaypoints.map { [$0.latitudeDeg, $0.longitudeDeg] }
+    /// The planned flight, in the words in which its notices are asked for and dated.
+    private var noticeFlight: NoticeFlightPayload {
+        NoticeFlightPayload(
+            routeWaypoints: flightPlanWaypoints.map { [$0.latitudeDeg, $0.longitudeDeg] }, keyAirports: noticeAirports
+        )
+    }
+
+    /// How old the notices for the planned flight are that are here.
+    public var plannedFlightNotices: FlightNotices {
+        let nowS = noticeReferenceUnixS
+        let request = (try? JSONEncoder().encode(noticeFlight)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let answer = takeSessionData { session in
+            request.withCString { flightdeck_session_notices_flight_as_of_json(session, $0, nowS) }
+        }
+        let notams = answer.flatMap { try? JSONDecoder().decode(Int64?.self, from: $0) }
+        return FlightNotices(notamsAsOfUtcS: notams, restrictionsAsOfUtcS: cachedNoticeStatus?.tfrAsOfUtcS)
+    }
+
+    /// Tells the core what the app looks at and plans, and returns what to ask for.
+    func planNoticeSync(authenticated: Bool, online: Bool, isForFlight: Bool, nowUtcS: Int64) -> [NoticeSyncAction] {
+        updateRustNoticeContext(authenticated: authenticated, online: online, isForFlight: isForFlight)
+        return planRustSyncActions(nowUtcS: nowUtcS)
+    }
+
+    private func updateRustNoticeContext(authenticated: Bool, online: Bool, isForFlight: Bool) {
+        let flight = noticeFlight
         let ownshipCoord: [Double]? = latestFrame?.ownship.latitudeDeg.flatMap { lat in
             latestFrame?.ownship.longitudeDeg.map { lon in [lat, lon] }
         }
@@ -591,13 +617,13 @@ extension FlightDeckController {
             ],
             zoom: 8.0,
             ownship: ownshipCoord,
-            routeWaypoints: waypoints,
-            keyAirports: noticeAirports,
+            routeWaypoints: flight.routeWaypoints,
+            keyAirports: flight.keyAirports,
             inspectedFacility: inspectedNoticeFacility,
             authenticated: authenticated,
             online: online,
-            tfrEnabled: tfrOverlayVisible,
-            notamsEnabled: tfrOverlayVisible || briefingOverlayVisible || inspectedNoticeFacility != nil,
+            tfrEnabled: tfrOverlayVisible || isForFlight,
+            notamsEnabled: tfrOverlayVisible || briefingOverlayVisible || inspectedNoticeFacility != nil || isForFlight,
             routeRevision: routeOverlayRevision
         )
         guard let data = try? JSONEncoder().encode(ctx),
@@ -633,6 +659,7 @@ extension FlightDeckController {
         let changed = cachedNoticeOverlay != newOverlay || cachedNoticeStatus != newStatus
         cachedNoticeOverlay = newOverlay
         cachedNoticeStatus = newStatus
+        noticeAnswerRevision &+= 1
         if changed {
             briefingOverlayRevision &+= 1
             graphicTfrRevision &+= 1

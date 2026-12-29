@@ -87,6 +87,7 @@ struct PadPlanRouteTab: View {
 
     @ViewBuilder
     private func planSections(_ scroller: ScrollViewProxy) -> some View {
+        if slot == .active { PadPlanPackSection(controller: controller) { inspection = .pack } }
         if slot == .active, controller.activePlanHasUnfiledLocalChanges {
             PadPlanUnfiledSection(changes: controller.activePlanFiledDiffSummary) { tab = .file }
         }

@@ -97,6 +97,19 @@ extension AeroDataPackStore {
         stopProductBundleDownload([authority])
     }
 
+    /// Stops one entry of the queue, or takes it out before it starts.
+    public func stopDownload(_ entry: AeroDownloadQueueEntry) {
+        switch entry.item {
+        case .product(let authority):
+            stopProductDownload(authority)
+        case .sheet(let key):
+            guard let set = ChartSet.all.first(where: { $0.ownsKey(key) }) else { return }
+            stopSheetDownload(id: set.memberId(ofKey: key), in: set)
+        case .areaTerrain:
+            stopAreaTerrain()
+        }
+    }
+
     /// Stops downloading all `authorities` in a bundle and lets the rest of the queue continue.
     public func stopProductBundleDownload(_ authorities: [AeroDataAuthority]) {
         stop(authorities.map(AeroDownloadItem.product))

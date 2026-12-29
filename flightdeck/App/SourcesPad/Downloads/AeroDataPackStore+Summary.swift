@@ -35,17 +35,4 @@ extension AeroDataPackStore {
             .reduce(Int64(0)) { $0 + $1.bytes }
         return packs + sheets + areaTerrainBytes
     }
-
-    /// Stops one entry of the queue, or takes it out before it starts.
-    func stopDownload(_ entry: AeroDownloadQueueEntry) {
-        switch entry.item {
-        case .product(let authority):
-            stopProductDownload(authority)
-        case .sheet(let key):
-            guard let set = ChartSet.all.first(where: { $0.ownsKey(key) }) else { return }
-            stopSheetDownload(id: set.memberId(ofKey: key), in: set)
-        case .areaTerrain:
-            stopAreaTerrain()
-        }
-    }
 }

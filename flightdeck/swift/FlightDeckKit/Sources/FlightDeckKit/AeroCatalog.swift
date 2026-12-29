@@ -40,10 +40,46 @@ struct AeroCatalog: Sendable {
         }
     }
 
+    /// The lists as they are kept on the device, for a start without a connection.
+    struct Kept: Codable, Sendable {
+        /// When the publisher gave them.
+        let readAt: Date
+        /// The day for which editions were chosen then. Only a test of the validity makes it another one.
+        let referenceDate: Date
+        let entries: [RemoteAeroManifestEntry]
+
+        @concurrent func write(to file: URL) async {
+            guard let data = try? JSONEncoder().encode(self) else { return }
+            try? data.write(to: file, options: .atomic)
+        }
+
+        @concurrent static func read(from file: URL) async -> Kept? {
+            guard let data = try? Data(contentsOf: file) else { return nil }
+            return try? JSONDecoder().decode(Kept.self, from: data)
+        }
+
+        /// The catalog for `date`. `nil` once a product has no edition any more that had one when the
+        /// lists were read: a newer one is out then, and these lists do not know it.
+        @concurrent func catalog(at date: Date) async -> AeroCatalog? {
+            let catalog = await AeroCatalog.merging([entries], at: date)
+            let isOutdated = catalog.editions.values.contains { editions in
+                editions.contains { $0.isInEffect(at: referenceDate) } && !editions.contains { $0.isInEffect(at: date) }
+            }
+            return entries.isEmpty || isOutdated ? nil : catalog
+        }
+    }
+
     /// The catalog of `lists`, for the editions in effect at `date`.
     @concurrent static func merging(_ lists: [[RemoteAeroManifestEntry]], at date: Date) async -> AeroCatalog {
         var merged: [RemoteAeroManifestEntry] = []
         for list in lists { AeroDataPackStore.mergeManifestEntries(&merged, incoming: list) }
         return AeroCatalog(entries: merged, at: date)
+    }
+}
+
+private extension RemoteAeroManifestEntry {
+    func isInEffect(at date: Date) -> Bool {
+        guard let effectiveFrom, let effectiveUntil else { return false }
+        return effectiveFrom <= date && date < effectiveUntil
     }
 }

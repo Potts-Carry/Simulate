@@ -689,8 +689,10 @@ public final class AeroDataPackStore {
     public private(set) var availableRemoteEntries: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:] {
         didSet { catalogRevision &+= 1 }
     }
-    /// Timestamp of the last successful remote manifest catalog inspection.
+    /// When the publisher last answered since the app was started.
     public private(set) var lastCatalogCheckUtc: Date?
+    /// When the publisher gave the lists that are used now, which can be before the app was started.
+    public private(set) var listsReadAtUtc: Date?
     /// Changes whenever a Sectional sheet is installed or removed, so the map redraws its set.
     public internal(set) var sectionalSheetRevision: UInt64 = 0
     /// Changes whenever a d-TPP volume is installed or removed, so plate lookups refresh.
@@ -774,7 +776,7 @@ public final class AeroDataPackStore {
     /// Downloads the pilot stopped. They come back with the next launch, or when asked for.
     @ObservationIgnored var stoppedDownloads: Set<AeroDownloadItem> = []
     /// The connection as the system last described it.
-    @ObservationIgnored var connection: AeroNetwork?
+    var connection: AeroNetwork?
     @ObservationIgnored var offlineStateCache: OfflineState?
     @ObservationIgnored var areaTerrainTask: Task<Void, Never>?
     /// What the archive will hold that is being made.
@@ -788,6 +790,8 @@ public final class AeroDataPackStore {
     public internal(set) var isWaitingForWiFi = false
     /// The check for new editions that runs now, for everyone who asks while it does.
     @ObservationIgnored private var catalogCheck: Task<Void, Never>?
+    /// Reads the lists of the last time, right after the start.
+    @ObservationIgnored private(set) var keptCatalogRead: Task<Void, Never>?
 
     public init(
         storeDirectory: URL? = nil,
@@ -839,6 +843,23 @@ public final class AeroDataPackStore {
         _ = pruneExpiredCycles()
         seedSubscriptionsIfNeeded()
         areaTerrain = AreaTerrain.find(in: areaTerrainDirectory)
+        keptCatalogRead = Task { [weak self] in await self?.readKeptCatalog() }
+    }
+
+    private var keptCatalogFile: URL { storeRootDirectory.appendingPathComponent("published-lists.json") }
+
+    /// Until the publisher answers, the lists of the last time tell what there is and what is missing.
+    private func readKeptCatalog() async {
+        guard let kept = await AeroCatalog.Kept.read(from: keptCatalogFile),
+              let catalog = await kept.catalog(at: effectiveReferenceUtc), availableRemoteEntries.isEmpty else { return }
+        show(catalog)
+        listsReadAtUtc = kept.readAt
+    }
+
+    /// An answer like the last one must not redraw every screen that shows the lists.
+    private func show(_ catalog: AeroCatalog) {
+        if chartSetListings != catalog.chartSets { chartSetListings = catalog.chartSets }
+        if availableRemoteEntries != catalog.editions { availableRemoteEntries = catalog.editions }
     }
 
     private nonisolated static func freeRoomOnDevice() -> Int64? {
@@ -1302,17 +1323,27 @@ public final class AeroDataPackStore {
             }
         }
 
-        lists.append(await fetchIpnsProductManifests(
+        let named = await fetchIpnsProductManifests(
             names: ipnsNames,
             gateways: activeIpfsGatewayBaseUrls,
             cacheDirectory: storeRootDirectory.appendingPathComponent("ipns-cache", isDirectory: true)
-        ))
+        )
+        guard !lists.isEmpty else {
+            // Nobody answered, so these are copies from the device. They are better than nothing, but
+            // neither news from the publisher nor a reason to forget what else is known.
+            await keptCatalogRead?.value
+            if !hasPublishedLists { show(await AeroCatalog.merging([named], at: effectiveReferenceUtc)) }
+            return ([], lastError)
+        }
+        lists.append(named)
         let catalog = await AeroCatalog.merging(lists, at: effectiveReferenceUtc)
         if !catalog.entries.isEmpty {
-            // An answer like the last one must not redraw every screen that shows the lists.
-            if chartSetListings != catalog.chartSets { chartSetListings = catalog.chartSets }
-            if availableRemoteEntries != catalog.editions { availableRemoteEntries = catalog.editions }
-            lastCatalogCheckUtc = Date()
+            show(catalog)
+            let now = Date()
+            lastCatalogCheckUtc = now
+            listsReadAtUtc = now
+            await AeroCatalog.Kept(readAt: now, referenceDate: effectiveReferenceUtc, entries: catalog.entries)
+                .write(to: keptCatalogFile)
             return (catalog.entries, nil)
         }
         return ([], lastError)

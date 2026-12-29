@@ -125,9 +125,12 @@ extension AeroDataPackStore {
         if let connection, connection.isReachable { fetchWhatIsDue(isMetered: connection.isMetered) }
     }
 
-    /// Fetches what the areas still lack for today, over any connection: all of them, or only `area`.
-    public func fetchForAreas(_ area: OfflineArea? = nil) {
-        let files = offlinePlan.files.filter { !$0.installed && (area == nil || $0.areas.contains(area?.id ?? "")) }
+    /// Fetches what the areas still lack for today, over any connection: all of them, or only `area`,
+    /// and of it all products or only `product`.
+    public func fetchForAreas(_ area: OfflineArea? = nil, only product: OfflineProduct? = nil) {
+        let files = offlinePlan.files.filter {
+            !$0.installed && (area == nil || $0.areas.contains(area?.id ?? "")) && (product == nil || $0.product == product)
+        }
         let items = Set(files.compactMap { AeroDownloadItem(key: $0.key) }).intersection(itemsForAreas)
         ask(for: items)
         enqueueProductSync(Set(AeroDataAuthority.allCases.filter { items.contains(.product($0)) }))

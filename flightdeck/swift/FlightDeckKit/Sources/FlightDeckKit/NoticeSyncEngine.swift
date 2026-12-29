@@ -1,6 +1,12 @@
 import Foundation
 import flightdeck_ffiFFI
 
+/// A flight whose notices the Rust `NotamCoordinator` dates.
+struct NoticeFlightPayload: Encodable, Equatable, Sendable {
+    let routeWaypoints: [[Double]]
+    let keyAirports: [String]
+}
+
 /// Context sent to Rust `NotamCoordinator` `SyncPlanner`.
 public struct NoticeSyncContextPayload: Encodable, Equatable, Sendable {
     public let viewportBbox: [Double]?

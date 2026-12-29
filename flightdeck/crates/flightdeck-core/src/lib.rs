@@ -36,7 +36,8 @@ pub use flightdeck_map::{
 pub use flightdeck_map::{airspace, navdata, route_editor, terrain};
 pub use flightdeck_notam::{
     BriefingArchiveEntry, BriefingItemBadgeEntry, BriefingItemStatusBadge, FacilityNotamSummary,
-    NotamCoordinator, NotamError, NotamStatusSummary, NoticeDeltaSummary, SyncAction, SyncContext,
+    NotamCoordinator, NotamError, NotamStatusSummary, NoticeDeltaSummary, NoticeFlight, SyncAction,
+    SyncContext,
 };
 pub use flightdeck_ownship::{
     ActiveRoute, FEET_TO_METRES, FPM_TO_MPS, FlightDeckError, KNOTS_TO_MPS, OwnshipIdentity,

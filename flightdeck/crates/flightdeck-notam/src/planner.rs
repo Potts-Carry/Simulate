@@ -288,13 +288,13 @@ impl SyncPlanner {
         let mut codes: Vec<String> = Vec::new();
         if let Some(inspected) = &ctx.inspected_facility {
             let up = inspected.trim().to_ascii_uppercase();
-            if up.len() >= 3 {
+            if can_be_asked_for(&up) {
                 codes.push(up);
             }
         }
         for code in &ctx.key_airports {
             let up = code.trim().to_ascii_uppercase();
-            if up.len() >= 3
+            if can_be_asked_for(&up)
                 && !codes
                     .iter()
                     .any(|c| normalize_facility_code(c) == normalize_facility_code(&up))
@@ -303,7 +303,7 @@ impl SyncPlanner {
             }
         }
         for code in codes {
-            let scope_key = format!("facility:{code}");
+            let scope_key = format!("{FACILITY_SCOPE}{code}");
             if self.scope_due(&scope_key, now_utc_s, NMS_FACILITY_REFRESH_S) {
                 let since_utc = self
                     .scopes
@@ -325,8 +325,7 @@ impl SyncPlanner {
         if ctx.route_waypoints.len() < 2 {
             return;
         }
-        let fingerprint = route_scope_hash(&ctx.route_waypoints);
-        let scope_key = format!("corridor:{fingerprint:016x}");
+        let scope_key = corridor_scope_key(&ctx.route_waypoints);
         if self.scope_due(&scope_key, now_utc_s, NMS_AREA_REFRESH_S) {
             let since_utc = self
                 .scopes
@@ -417,6 +416,24 @@ impl SyncPlanner {
     fn record_trigger(&mut self, key: &str, now_utc_s: i64) {
         self.last_planned_utc_s.insert(key.to_owned(), now_utc_s);
     }
+}
+
+/// Start of the scope key of an airport.
+const FACILITY_SCOPE: &str = "facility:";
+
+/// The airport that a scope key stands for, or `None` when it stands for something else.
+pub(crate) fn facility_of_scope(scope_key: &str) -> Option<&str> {
+    scope_key.strip_prefix(FACILITY_SCOPE)
+}
+
+/// Whether `code` is long enough to be an airport that has NOTAMs.
+pub(crate) fn can_be_asked_for(code: &str) -> bool {
+    code.trim().len() >= 3
+}
+
+/// Scope key of the corridor along `waypoints`.
+pub(crate) fn corridor_scope_key(waypoints: &[[f64; 2]]) -> String {
+    format!("corridor:{:016x}", route_scope_hash(waypoints))
 }
 
 fn quantize_grid(lat: f64, lon: f64) -> (f64, f64) {

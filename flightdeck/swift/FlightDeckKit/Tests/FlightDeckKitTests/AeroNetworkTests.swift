@@ -77,6 +77,72 @@ struct AeroNetworkTests {
         #expect(!store.isWaitingForWiFi, "nothing is left to fetch")
     }
 
+    @Test("A start without a connection knows what was published the last time, and deletes nothing for it")
+    func listsAreKept() async throws {
+        defer { cleanUp() }
+        await pass(AeroNetwork(isReachable: true, isMetered: false))
+        let listed = store.availableRemoteEntries[.faaCifp]?.map(\.sha256)
+        #expect(listed?.count == 1)
+
+        let next = try storeAfterStart(at: "2041-01-30T12:00:00Z")
+        #expect(!next.hasPublishedLists)
+        await next.keptCatalogRead?.value
+        #expect(next.hasPublishedLists)
+        #expect(next.availableRemoteEntries[.faaCifp]?.map(\.sha256) == listed)
+        #expect(next.availableRemoteEntries[.faaCifp]?.contains(where: \.isFromLiveList) == false)
+        #expect(next.lastCatalogCheckUtc == nil, "the publisher was not asked")
+        #expect(next.listsReadAtUtc == store.listsReadAtUtc, "their age is that of the answer")
+        next.removeWhatNothingAsksFor()
+        #expect(next.validity(for: .faaCifp).isValidForUse)
+    }
+
+    @Test("Kept lists are not used once the editions they name have ended")
+    func outdatedListsAreNotUsed() async throws {
+        defer { cleanUp() }
+        await pass(AeroNetwork(isReachable: true, isMetered: false))
+        let next = try storeAfterStart(at: "2041-01-31T09:01:00Z")
+        await next.keptCatalogRead?.value
+        #expect(!next.hasPublishedLists, "what a flight lacks is not known then")
+        #expect(next.listsReadAtUtc == nil)
+    }
+
+    @Test("A check that nobody answers is none, also with copies of some lists on the device")
+    func copiesAreNoAnswer() async throws {
+        defer { cleanUp() }
+        await pass(AeroNetwork(isReachable: true, isMetered: false))
+        let copies = root.appendingPathComponent("store/ipns-cache")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        let name = "faa_dtpp"
+        try #require(AeroDataPackStore.productIpnsNames[name] != nil)
+        let list = String(decoding: try Data(contentsOf: root.appendingPathComponent("list.json")), as: UTF8.self)
+        try Data(list.replacingOccurrences(of: AeroDataAuthority.faaCifp.rawValue, with: name).utf8)
+            .write(to: copies.appendingPathComponent("\(name).json"))
+
+        let kept = root.appendingPathComponent("store/published-lists.json")
+        for isKept in [true, false] {
+            if !isKept { try FileManager.default.removeItem(at: kept) }
+            let next = try storeAfterStart(at: "2041-01-10T12:00:00Z")
+            next.publicIpfsGatewayBaseUrls = []
+            next.listUrls = (primary: root.appendingPathComponent("nowhere.json"), fallback: nil)
+            await next.keepUpToDate(over: AsyncStream { stream in
+                stream.yield(AeroNetwork(isReachable: true, isMetered: false))
+                stream.finish()
+            })
+            #expect(next.lastCatalogCheckUtc == nil)
+            #expect(next.listsReadAtUtc == (isKept ? store.listsReadAtUtc : nil))
+            #expect((next.availableRemoteEntries[.faaCifp] != nil) == isKept, "what was published stays known")
+            #expect(FileManager.default.fileExists(atPath: kept.path) == isKept)
+        }
+    }
+
+    private func storeAfterStart(at date: String) throws -> AeroDataPackStore {
+        AeroDataPackStore(
+            storeDirectory: root.appendingPathComponent("store"),
+            subscriptionDefaults: try #require(UserDefaults(suiteName: defaultsName)),
+            referenceUtcOverride: AiracCycleGrid.parseIso8601Utc(date)
+        )
+    }
+
     @Test("What the pilot asks for comes over any connection, and only that once")
     func askedDownloadsDoNotWait() async {
         defer { cleanUp() }

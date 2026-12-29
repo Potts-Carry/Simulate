@@ -67,7 +67,7 @@ struct PadDownloadsStatusSection: View {
     }
 
     private func checked(at now: Date) -> some View {
-        let last = store.lastCatalogCheckUtc.map { PadFormat.age(since: $0, now: now) }
+        let last = store.listsReadAtUtc.map { PadFormat.age(since: $0, now: now) }
         return Group {
             if check.isRunning {
                 HStack(spacing: PadStyle.Space.medium) {

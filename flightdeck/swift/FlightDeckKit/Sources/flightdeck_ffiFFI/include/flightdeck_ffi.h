@@ -1137,6 +1137,11 @@ FlightDeckByteBuffer flightdeck_session_notices_status_json(
     const FlightDeckSession *session,
     int64_t now_utc_s
 );
+FlightDeckByteBuffer flightdeck_session_notices_flight_as_of_json(
+    const FlightDeckSession *session,
+    const char *flight_json,
+    int64_t now_utc_s
+);
 FlightDeckByteBuffer flightdeck_session_notices_tfr_overlay_json(
     const FlightDeckSession *session,
     int64_t now_utc_s

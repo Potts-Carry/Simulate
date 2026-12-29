@@ -37,6 +37,8 @@ enum PadPlanPresentation: Identifiable {
 enum PadPlanInspection: Hashable {
     case point(NavigationPoint)
     case airspace(InspectedAirspace)
+    /// What the flight has on the device.
+    case pack
 }
 
 /// Plans, briefs and files a flight.
@@ -199,6 +201,8 @@ struct PadPlanSheet: View {
                 onShowAirspace($0)
                 height = .padPlanShort
             }
+        case .pack:
+            PadFlightPackView(controller: controller) { presented = .account }
         }
     }
 

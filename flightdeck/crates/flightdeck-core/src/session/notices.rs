@@ -5,7 +5,7 @@ use flightdeck_map::airspace::query::InspectedAirspaceHit;
 use flightdeck_map::airspace::tfr::TfrOverlay;
 use flightdeck_notam::{
     BriefingArchiveEntry, BriefingItemBadgeEntry, FacilityNotamSummary, NotamCoordinator,
-    NotamError, NotamStatusSummary, NoticeDeltaSummary, SyncAction, SyncContext,
+    NotamError, NotamStatusSummary, NoticeDeltaSummary, NoticeFlight, SyncAction, SyncContext,
 };
 use flightdeck_store::CacheStore;
 use std::collections::BTreeMap;
@@ -253,6 +253,12 @@ impl FlightDeckSession {
     #[must_use]
     pub fn notice_status(&self, now_utc_s: i64) -> NotamStatusSummary {
         self.notam.status(now_utc_s)
+    }
+
+    /// When the NOTAMs of `flight` were last confirmed, or `None` while one part of it has none here.
+    #[must_use]
+    pub fn flight_notices_as_of(&self, flight: &NoticeFlight, now_utc_s: i64) -> Option<i64> {
+        self.notam.flight_notices_as_of(flight, now_utc_s)
     }
 
     /// Unified 2D Graphic + non-graphic TFR GeoJSON overlay snapshot.

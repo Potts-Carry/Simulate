@@ -4,6 +4,7 @@ import flightdeck_ffiFFI
 import Foundation
 import ImageIO
 import Observation
+import os
 import Testing
 import UniformTypeIdentifiers
 @testable import FlightDeckKit
@@ -296,6 +297,33 @@ struct FlightPlanningModelTests {
         model.update([:], origin: .government, authorizer: nil)
         #expect(model.evaluations.isEmpty)
         #expect(model.terrain.isEmpty)
+    }
+
+    @Test("Weather of another route does not count, and what is missing is named")
+    func holdings() async throws {
+        let isConnected = OSAllocatedUnfairLock(initialState: true)
+        let model = model { url in
+            let isAnswered = url.path().hasSuffix("/metar") && isConnected.withLock { $0 }
+            return isAnswered ? (200, Self.metar(), [:]) : (503, Data(), [:])
+        }
+        #expect(model.holdings == WeatherHoldings(asOf: nil, missing: PlanningProduct.allCases))
+        let started = Date()
+        model.update([.active: request], origin: .government, authorizer: nil)
+        await settle { model.status(of: .observations).receipt != nil && !model.isLoadingWeather }
+        let age = try #require(model.holdings.asOf).timeIntervalSince(started)
+        #expect(age >= 0 && age < 60)
+        #expect(model.holdings.missing == PlanningProduct.allCases.filter { $0 != .observations })
+
+        let elsewhere = PlanRequest(
+            fixes: [newark, PlanFix(ident: "KLAX", latitudeDeg: 33.94, longitudeDeg: -118.41)], departureElevationFt: 17,
+            destinationElevationFt: 128, cruiseAltitudeFt: 2_500, departureUnix: nil, rules: .vfr, cruiseTasKt: 110,
+            cruiseBurnGph: 9, fuelOnBoardGal: 30, alternate: nil, corridorWidthNm: PlanCorridor.standardWidthNm
+        )
+        isConnected.withLock { $0 = false }
+        model.update([.active: elsewhere], origin: .government, authorizer: nil)
+        await settle { model.status(of: .observations).failure != nil && !model.isLoadingWeather }
+        #expect(model.status(of: .observations).receipt != nil, "the last answer is still there, for the other route")
+        #expect(model.holdings == WeatherHoldings(asOf: nil, missing: PlanningProduct.allCases))
     }
 
     @Test("The plan is checked against airspace without the pilot having looked at any")

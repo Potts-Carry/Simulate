@@ -1,5 +1,6 @@
 //! Stateful [`NotamCoordinator`] owning Graphic TFR, multi-source fusion, planning, and projections.
 
+mod flight;
 mod ingest;
 mod persistence;
 mod prune;
@@ -25,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use world_notices::NoticesStore;
 
+pub use flight::NoticeFlight;
 pub use route::RouteRestrictions;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
