@@ -5,11 +5,13 @@
 //! and the published lists into the files to have, so that every app answers alike.
 
 mod named;
+mod outline;
 mod plan;
 mod reach;
 mod terrain_cut;
 
 pub use named::{NamedArea, find_areas, named_area};
+pub use outline::{Line, Outline};
 pub use plan::{
     AreaChoice, AreaReport, KeptFile, OfflineChoice, OfflinePlan, Place, Product, ProductReport,
     PublishedFile, plan_offline,

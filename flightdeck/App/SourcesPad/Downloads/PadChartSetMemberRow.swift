@@ -38,9 +38,7 @@ struct PadChartSetMemberRow: View {
         .padding(.horizontal, PadStyle.Space.large)
         .padding(.vertical, PadStyle.Space.small)
         .padListRow(padded: false)
-        .swipeActions(edge: .trailing) {
-            if member.isKept { Button("Remove", role: .destructive, action: remove) }
-        }
+        .padSwipeToRemove(isOn: member.isOwn, action: remove)
         .contextMenu {
             if let isSelected {
                 Button(
@@ -51,9 +49,9 @@ struct PadChartSetMemberRow: View {
             if let area = member.area, area.isLocalized {
                 Button("Show on map", systemImage: "scope") { onShowOnMap(area) }
             }
-            if member.isKept {
+            if member.isOwn {
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-            } else {
+            } else if !member.isKept {
                 Button("Download", systemImage: "arrow.down.circle", action: download)
             }
         }

@@ -71,14 +71,20 @@ pub enum Place {
 }
 
 impl Place {
+    /// The boxes of a named area; none for a place without a name, or with one this app does not know.
+    pub(super) fn boxes(&self) -> Vec<AreaBox> {
+        match self {
+            Self::Named { area } => named_area(area).map_or_else(Vec::new, |area| area.boxes),
+            Self::Around { .. } | Self::Route { .. } => Vec::new(),
+        }
+    }
+
     /// How far the place reaches; nowhere when it names an area this app does not know.
     #[must_use]
     pub fn reach(&self) -> Reach {
         let at = |[lat, lon]: &[f64; 2]| LatLon::new(*lat, *lon);
         match self {
-            Self::Named { area } => {
-                named_area(area).map_or_else(Reach::default, |area| Reach::of_boxes(&area.boxes))
-            }
+            Self::Named { .. } => Reach::of_boxes(&self.boxes()),
             Self::Around { centre, radius_nm } => Reach::around(at(centre), *radius_nm),
             Self::Route { places, airports } => {
                 let places: Vec<_> = places.iter().map(at).collect();

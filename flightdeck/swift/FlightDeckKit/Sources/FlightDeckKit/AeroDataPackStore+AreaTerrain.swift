@@ -14,7 +14,7 @@ extension AeroDataPackStore {
 
     private static let entryId = "areas/terrain"
     /// Left free beside the archive itself.
-    private static let spareRoom: Int64 = 200_000_000
+    static let spareRoom: Int64 = 200_000_000
 
     /// Holds the archive.
     var areaTerrainDirectory: URL {

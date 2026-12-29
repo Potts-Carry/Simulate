@@ -11,7 +11,8 @@ struct PadChartSetSelectionBar: View {
     @State private var isConfirmingRemove = false
 
     private var running: [PadChartSetMember] { members.filter(\.isRunning) }
-    private var kept: [PadChartSetMember] { members.filter(\.isKept) }
+    /// Those that can be removed one by one.
+    private var own: [PadChartSetMember] { members.filter(\.isOwn) }
     private var missing: [PadChartSetMember] { members.filter { !$0.isRunning && !$0.isComplete } }
 
     var body: some View {
@@ -33,7 +34,7 @@ struct PadChartSetSelectionBar: View {
         }
         .background { Rectangle().fill(Color.padCard).ignoresSafeArea() }
         .alert(
-            "Remove \(PadChartSetText.of(set).count(kept.count)) from this \(PadDevice.name)?", isPresented: $isConfirmingRemove
+            "Remove \(PadChartSetText.of(set).count(own.count)) from this \(PadDevice.name)?", isPresented: $isConfirmingRemove
         ) {
             Button("Remove", role: .destructive, action: remove)
             Button("Cancel", role: .cancel) {}
@@ -61,9 +62,9 @@ struct PadChartSetSelectionBar: View {
                 Button("Stop \(running.count)") {
                     for member in running { store.stopSheetDownload(id: member.id, in: set) }
                 }
-            } else if !kept.isEmpty {
-                Button("Remove \(kept.count)", role: .destructive) {
-                    if kept.count > 1 { isConfirmingRemove = true } else { remove() }
+            } else if !own.isEmpty {
+                Button("Remove \(own.count)", role: .destructive) {
+                    if own.count > 1 { isConfirmingRemove = true } else { remove() }
                 }
             }
         }
@@ -79,7 +80,7 @@ struct PadChartSetSelectionBar: View {
     }
 
     private func remove() {
-        let ids = kept.map(\.id)
+        let ids = own.map(\.id)
         store.removeSheets(ids: ids, in: set)
         selectedIds.subtract(ids)
     }

@@ -68,6 +68,28 @@ pub unsafe extern "C" fn flightdeck_offline_areas_json(
     }
 }
 
+#[derive(Deserialize)]
+struct OutlineRequest {
+    place: Place,
+}
+
+/// Draws a place. The request is `{"place": {"kind", ..}}`; the answer is `{"edge", "path"}`, the
+/// coordinates of a `GeoJSON` `MultiPolygon` and of a `LineString`, in degrees.
+///
+/// # Safety
+///
+/// `request_json` must be null or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_offline_outline_json(
+    request_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<OutlineRequest>(request_json, "request_json") } {
+        Ok(request) => json_ok(&request.place.outline()),
+        Err(error) => error,
+    }
+}
+
 /// Says where the index of a tile archive lies, from the first bytes of the archive. The answer
 /// is `[{"offset", "length"}, {"offset", "length"}]`; the second part is empty for a small one.
 ///

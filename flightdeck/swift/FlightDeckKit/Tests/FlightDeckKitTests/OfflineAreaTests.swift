@@ -128,6 +128,25 @@ struct OfflineAreaTests {
         await pass(Self.metered, in: later)
         #expect(here.isEmpty)
         #expect(later.subscriptions.broughtByAreas.isEmpty)
+        #expect(later.subscriptions.offline == OfflineChoice(products: flight.products), "and it leaves the list")
+    }
+
+    @Test("What another area or the pilot asks for stays when an area has ended")
+    func anEndedAreaLeavesTheRest() async {
+        defer { cleanUp() }
+        let home = OfflineArea(id: "home", title: "New York", place: .named("us-ny"))
+        let west = OfflineArea(id: "west", title: "California", place: .named("us-ca"), until: Self.endOfFlight)
+        store.subscriptions.subscribe(sheets: ["los-angeles"])
+        await pass(Self.free)
+        store.keep(OfflineChoice(products: flight.products, areas: flight.areas + [west, home]), isAsked: true)
+        await settle(store)
+        #expect(here == ["new-york", "dtpp/ne-2", "los-angeles"])
+
+        store.realClock = { Self.endOfFlight.addingTimeInterval(1) }
+        await pass(Self.metered)
+        #expect(store.subscriptions.offline.areas == [home])
+        #expect(here == ["new-york", "dtpp/ne-2", "los-angeles"])
+        #expect(store.subscriptions.broughtByAreas == [.sheet("new-york"), .sheet("dtpp/ne-2")])
     }
 
     @Test("What the pilot keeps outlives the area, and what an area needs outlives the pilot's wish")
@@ -173,6 +192,77 @@ struct OfflineAreaTests {
         await settle(store)
         #expect(here == ["new-york", "dtpp/ne-2"])
         #expect(!store.isWaitingForWiFi)
+    }
+
+    @Test("An area says how it stands, from before the lists are here until its files are")
+    func howAnAreaStands() async throws {
+        defer { cleanUp() }
+        let area = try #require(flight.areas.first)
+        let choice = OfflineChoice(products: [.vfrCharts, .plates], areas: [area])
+        store.subscriptions.keep(choice)
+        #expect(store.status(of: area).state == .unknown)
+        await pass(Self.metered)
+        let before = store.status(of: area)
+        #expect(before.state == .missing && before.missingBytes == before.bytes && before.bytes > 0)
+        #expect(try await store.cost(of: area).bytes == before.missingBytes)
+        store.fetchForAreas(area)
+        #expect(store.status(of: area).state == .running(done: 0, total: before.bytes))
+        await settle(store)
+        #expect(store.status(of: area).state == .complete)
+        #expect(try await store.cost(of: area).bytes == 0)
+    }
+
+    @Test("Only the area that was tapped is fetched")
+    func oneAreaAlone() async throws {
+        defer { cleanUp() }
+        await pass(Self.metered)
+        let west = OfflineArea(id: "west", title: "California", place: .named("us-ca"))
+        store.keep(OfflineChoice(products: [.vfrCharts], areas: flight.areas + [west]), isAsked: false)
+        store.fetchForAreas(west)
+        await settle(store)
+        #expect(here == ["los-angeles"])
+        #expect(store.status(of: west).state == .complete && store.status(of: flight.areas[0]).state == .missing)
+    }
+
+    @Test("What nobody publishes in an area is named")
+    func notPublishedThere() async throws {
+        defer { cleanUp() }
+        await pass(Self.free)
+        let germany = OfflineArea(id: "eu-de", title: "Germany", place: .named("eu-de"))
+        store.keep(OfflineChoice(products: [.vfrCharts, .plates], areas: [germany]), isAsked: true)
+        #expect(store.status(of: germany).available.isEmpty)
+        #expect(Set(store.status(of: germany).unavailable) == [.vfrCharts, .plates])
+        #expect(Set(try await store.cost(of: germany).unavailable) == [.vfrCharts, .plates])
+    }
+
+    @Test("A failed file shows at its area, with the reason")
+    func aFailureShows() async throws {
+        defer { cleanUp() }
+        await pass(Self.free)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("sectional-new-york.chartpack"))
+        store.keep(OfflineChoice(products: [.vfrCharts], areas: flight.areas), isAsked: true)
+        await settle(store)
+        guard case .failed = store.status(of: flight.areas[0]).state else {
+            Issue.record("it has to fail, and is \(store.status(of: flight.areas[0]).state)")
+            return
+        }
+    }
+
+    @Test("Switching a product off takes all of it, also what was chosen file by file, and nothing else")
+    func aProductSwitchedOff() async {
+        defer { cleanUp() }
+        await pass(Self.free)
+        store.downloadSheets(ids: ["los-angeles"], in: .sectional)
+        store.keep(OfflineChoice(products: [.vfrCharts, .plates], areas: flight.areas), isAsked: true)
+        await settle(store)
+        #expect(here == ["new-york", "los-angeles", "dtpp/ne-2"])
+        #expect(store.ownFiles(of: .vfrCharts) == [.sheet("los-angeles")] && store.ownFiles(of: .plates).isEmpty)
+        #expect(store.isForAreasOnly(.sheet("new-york")) && !store.isForAreasOnly(.sheet("los-angeles")))
+        #expect(store.bytesHere(of: .vfrCharts) > 0)
+        store.stopKeeping(.vfrCharts)
+        #expect(here == ["dtpp/ne-2"])
+        #expect(store.bytesHere(of: .vfrCharts) == 0 && store.subscriptions.sheets.isEmpty)
+        #expect(store.subscriptions.offline.products == [.plates])
     }
 
     @Test("Removing an area takes its downloads out of the queue")

@@ -37,19 +37,15 @@ struct PadProductDownloadRow: View {
             )
         }
         .padListRow(padded: false)
-        .swipeActions(edge: .trailing) {
-            if isHere { Button("Remove", role: .destructive, action: remove) }
-        }
+        .padSwipeToRemove(isOn: product.canRemove(in: store), action: remove)
         .contextMenu {
-            if isHere {
+            if product.canRemove(in: store) {
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-            } else {
+            } else if !product.isKept(in: store) {
                 Button("Download", systemImage: "arrow.down.circle", action: download)
             }
         }
     }
-
-    private var isHere: Bool { store.hasInstalledEdition(in: product.authorities) }
 
     private func download() { store.downloadProductBundle(product.authorities) }
 

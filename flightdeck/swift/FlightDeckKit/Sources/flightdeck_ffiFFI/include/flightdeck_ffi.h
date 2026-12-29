@@ -648,6 +648,8 @@ FlightDeckByteBuffer flightdeck_choose_pack_json(const char *request_json);
 FlightDeckByteBuffer flightdeck_offline_plan_json(const char *request_json);
 /* {"text"} -> [{"id", "title", "group", "states", "boxes"}]; an empty text finds every area. */
 FlightDeckByteBuffer flightdeck_offline_areas_json(const char *request_json);
+/* {"place"} -> {"edge", "path"}: the coordinates of a GeoJSON MultiPolygon and of a LineString. */
+FlightDeckByteBuffer flightdeck_offline_outline_json(const char *request_json);
 /* The first 127 bytes of a tile archive -> [{"offset", "length"}, {"offset", "length"}], its index. */
 FlightDeckByteBuffer flightdeck_tile_archive_parts_json(const uint8_t *header_ptr, size_t header_len);
 /* `plan_json` is {"reads": [{"source", "offset", "length"}], "tiles", "bytes"}; the new archive is

@@ -36,7 +36,7 @@ struct PadFlightPlanListSheet: View {
                         }
                             .buttonStyle(.plain)
                             .padListRow()
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) { removeButton(for: item) }
+                            .padSwipeToRemove(isOn: item.canRemove) { remove(item) }
                             .contextMenu { removeButton(for: item) }
                     }
                 }
