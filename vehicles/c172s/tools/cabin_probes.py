@@ -18,7 +18,7 @@ def leader_count(points, normals, shared):
 def receivers(prim, shared):
     """Return expanded vertex and stored sample counts for one composed mesh."""
     role = prim.GetAttribute("sim:partRole").Get()
-    if role not in ("cabin_interior", "cockpit_control", "display_surface"):
+    if role not in ("cabin_interior", "cockpit_control", "display_surface", "panel_lamp"):
         return 0, 0
     if prim.GetAttribute("sim:omitCabinLight").Get() or (
         role == "display_surface" and prim.GetName() == "Screen"

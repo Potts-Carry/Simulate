@@ -3,6 +3,7 @@
 mod brought_cabin;
 mod cockpit_screens;
 mod display_only;
+mod lamps;
 mod on_screen;
 mod skyhawks;
 

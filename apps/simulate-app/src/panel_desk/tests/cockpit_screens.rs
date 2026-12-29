@@ -1,6 +1,6 @@
 //! Avionics on the screens of the Longitude's flight deck, on a real graphics device.
 
-use sim_avionics_bay::{AvionicsMaker, PanelControl, PowerOn, Tail};
+use sim_avionics_bay::PanelControl;
 use sim_render::OverlayQuad;
 use sim_scenario::{OperatorViewportMode, ScenarioWorld};
 
@@ -13,29 +13,10 @@ use crate::camera_view::LookOffset;
 use crate::sky_rig::SkyFrame;
 
 mod card;
+mod fitter;
 mod overlay;
 
 pub(super) const WINDOW: [u32; 2] = [960, 540];
-
-/// Fits the made-up autopilot into one aircraft.
-struct Fitter {
-    maker: TwoAxisMaker,
-    aircraft: String,
-}
-
-impl AvionicsMaker for Fitter {
-    fn fits(&self, tail: &Tail<'_>) -> bool {
-        tail.aircraft == self.aircraft
-    }
-
-    fn controls(&self, tail: &Tail<'_>) -> Vec<PanelControl> {
-        self.maker.controls(tail)
-    }
-
-    fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
-        self.maker.switch_on(tail, power)
-    }
-}
 
 /// What a test sees of the panel, and has it do.
 #[derive(Default)]
@@ -222,10 +203,20 @@ pub(super) fn seated_with(
     equipment: Equipment,
     controls: Vec<PanelControl>,
 ) -> Option<(Bench, Rc<RefCell<Deck>>)> {
+    let maker = TwoAxisMaker::for_livery("none").with_controls(controls);
+    seated_with_sets_of(maker, id, equipment)
+}
+
+/// The same with avionics of this `maker`.
+pub(super) fn seated_with_sets_of(
+    maker: TwoAxisMaker,
+    id: &str,
+    equipment: Equipment,
+) -> Option<(Bench, Rc<RefCell<Deck>>)> {
     let panel = Colours::default();
     let deck = Rc::clone(&panel.deck);
-    let maker = Fitter {
-        maker: TwoAxisMaker::for_livery("none").with_controls(controls),
+    let maker = fitter::Fitter {
+        maker,
         aircraft: id.to_owned(),
     };
     let equipment = equipment.with(Rc::new(maker), Box::new(panel));
@@ -261,6 +252,11 @@ pub(super) fn look_down(bench: &mut Bench, down_deg: f64) {
 fn look_through(bench: &mut Bench, size_px: [u32; 2], look: LookOffset) {
     bench.fly(0.1, FRAME_S, CRUISE).unwrap();
     bench.attend();
+    look_again(bench, size_px, look);
+}
+
+/// Draws that once more as the flight stands, without another step of it.
+pub(super) fn look_again(bench: &mut Bench, size_px: [u32; 2], look: LookOffset) {
     let flight = &bench.flight;
     let mode = OperatorViewportMode::Cockpit;
     let ahead = flight.display_camera(mode).unwrap();

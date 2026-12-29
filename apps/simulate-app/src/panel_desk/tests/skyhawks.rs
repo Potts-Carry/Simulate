@@ -19,20 +19,25 @@ const SCREENS: [(&str, [u32; 2]); 5] = [
     ("transponder", [600, 124]),
 ];
 /// How far down the pilot looks to have the whole panel in the window.
-const AT_THE_PANEL_DEG: f64 = 20.0;
+pub(super) const AT_THE_PANEL_DEG: f64 = 20.0;
 /// How far to the right they turn as well for what the edge of the window cuts off then.
 const TO_THE_RIGHT_DEG: f64 = 10.0;
 
 /// The entries that the package has for the controls of the 172S and of avionics.
-fn places_for_controls() -> Vec<Value> {
+pub(super) fn places_for_controls() -> Vec<Value> {
+    listed("controls")
+}
+
+/// The entries of a `list` of the package's cockpit.
+pub(super) fn listed(list: &str) -> Vec<Value> {
     let package = sim_pack::builtin_c172s_package().unwrap();
     let places = package.asset(CONTROLS_ASSET_PATH).unwrap();
     let places: Value = serde_json::from_slice(places).unwrap();
-    places["controls"].as_array().unwrap().clone()
+    places[list].as_array().unwrap().clone()
 }
 
 /// Avionics that bring a key or a knob for every place that is for them.
-fn controls_of(places: &[Value]) -> Vec<PanelControl> {
+pub(super) fn controls_of(places: &[Value]) -> Vec<PanelControl> {
     let control = |place: &Value| {
         let (unit, name) = place["id"].as_str().unwrap().split_once('.').unwrap();
         match place["motion"][0]["travel"].get("step") {
@@ -52,7 +57,7 @@ fn under_the_pixels(bench: &Bench, right_deg: f64) -> BTreeSet<String> {
 }
 
 /// The pixels of the window that show a control, each with its name.
-fn controls_by_pixel(bench: &Bench, right_deg: f64) -> Vec<([u32; 2], String)> {
+pub(super) fn controls_by_pixel(bench: &Bench, right_deg: f64) -> Vec<([u32; 2], String)> {
     let mut look = head_down(AT_THE_PANEL_DEG);
     look.nudge(right_deg.to_radians(), 0.0);
     let scene = bench.flight.cockpit_3d_scene().unwrap();

@@ -630,11 +630,29 @@ origins on their axes. Key travel and knob rotation use Y, the wheel X.
 |---|---|
 | MainDisplay | `Screen`, `Knob{Left,Right}/{Outer,Inner}`, `Keys/{Nearest,DirectTo,Menu,Back}` |
 | StandbyDisplay | `Screen`, `SettingKnob`, `Keys/Power` |
-| ModeController | `HeadingKnob`, `AltitudeKnob`, `PitchWheel`, `Keys/{Approach,Navigation,Heading,Track,Autopilot,Level,FlightDirector,YawDamper,Airspeed,VerticalNavigation,VerticalSpeed,Altitude}` |
-| AudioPanel | `VolumeKnob/{Outer,Inner}`, `Keys/{MarkerMute,Com1,Com2,Nav1,Nav2,Music,Music1,Music2,Squelch,Mic1,Mic2,Play,Aux,Pilot,Copilot,Passengers,Speaker}` |
+| ModeController | `HeadingKnob`, `AltitudeKnob`, `PitchWheel`, `Keys/{Approach,Navigation,Heading,Track,Autopilot,Level,FlightDirector,YawDamper,Airspeed,VerticalNavigation,VerticalSpeed,Altitude}`, and `Lamps/` with the names of the keys |
+| AudioPanel | `VolumeKnob/{Outer,Inner}`, `Keys/{MarkerMute,Com1,Com2,Nav1,Nav2,Music,Music1,Music2,Squelch,Mic1,Mic2,Play,Aux,Pilot,Copilot,Passengers,Speaker}`, and `Lamps/` with the names of the keys but `MarkerMute`, and `{MarkerOuter,MarkerMiddle,MarkerInner}` |
 | Navigator | `Screen`, `TuningKnob/{Outer,Inner}`, `VolumeKnob`, `Keys/{Home,DirectTo}` |
 | SecondRadio | `Screen`, `TuningKnob/{Outer,Inner}`, `VolumeKnob`, `Keys/{Monitor,Com,Nav,Swap,Menu}` |
 | Transponder | `Screen`, `Keys/{On,Standby,Altitude,Ident,Off,Vfr,Function,Cursor,Clear,Enter,Digit0,Digit1,Digit2,Digit3,Digit4,Digit5,Digit6,Digit7,Digit8,Digit9}` |
+
+The parts under `Lamps` have the role `panel_lamp`. The avionics light
+them, and without avionics they are dark. How bright they get is assumed.
+The avionics choose the colour of the lights above keys. The O, M and I
+lenses are blue, amber and white, as on other marker lamps.
+
+The mode controller has a triangular light above every key (190-01115-01,
+section 24.10.4 and figure 13-1). The figure has no dimensions, so their
+size and distance from the key are estimated. The audio panel has a light
+for each key of its two rows. This is by the guide of a sister unit
+(190-02177-03, sections 4.1 and 4.5), on which the lights are white or
+blue and hardly show while they are dark. Their size and place are those
+of the six that the photographs show lit.
+
+Open on the audio panel: whether MKR MUTE has a light, as it does on the
+sister unit, for the photographs show none; and whether the blue and the
+white dot between the banks are lights. The sister unit has a blue one for
+its wireless connection. Here the dots are part of the face.
 
 Door trim travels with its leaf under
 `/C172/Airframe/Doors/{Left,Right}/Cabin`. This includes the inner card,
@@ -1485,7 +1503,7 @@ and shot hashes with the review. The candidate gate only covers the model.
 After review, install the approved skin and both projected paint layers
 in `vehicles/c172s/usd`. Keep the cabin and panel layers from their own build.
 After a new build of the detail or the glass panel, `tools/avionics_controls.py`
-places the three switches of the buses, the keys and knobs of the glass
+places the three switches of the buses, the keys, knobs and lamps of the glass
 panel's avionics and their switches on the pilot's wheel, with the joints of
 the wheel, anew in `cockpit/controls.json`. The `pixels`
 of a unit in `design/glass_panel.json` make its screen one that the avionics

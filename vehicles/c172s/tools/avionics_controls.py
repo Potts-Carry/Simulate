@@ -2,8 +2,8 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==2.5.5", "usd-core==26.11"]
 # ///
-"""Place the switches of the buses, the keys and knobs of N642SP's avionics and the switches they
-have on the pilot's wheel and on the panel in `cockpit/controls.json`.
+"""Place the switches of the buses, the keys, knobs and lamps of N642SP's avionics and the switches
+they have on the pilot's wheel and on the panel in `cockpit/controls.json`.
 
 The simulator names the switches, and a set of avionics names its controls and reads them. The
 tables here say which part of the panel each one is. Where it stands, how large it is and which way
@@ -93,6 +93,15 @@ KEYS = {
         ("mic_com1", "Mic1"), ("mic_com2", "Mic2"), ("play", "Play"), ("hear_auxiliary", "Aux"),
         ("intercom_pilot", "Pilot"), ("intercom_copilot", "Copilot"),
         ("intercom_passengers", "Passengers"), ("speaker", "Speaker"),
+    ],
+}
+# The lamps, which are called as the key they stand above.
+LAMPS = {
+    "ModeController": KEYS["ModeController"],
+    "AudioPanel": [
+        *(key for key in KEYS["AudioPanel"] if key[1] != "MarkerMute"),
+        ("marker_outer", "MarkerOuter"), ("marker_middle", "MarkerMiddle"),
+        ("marker_inner", "MarkerInner"),
     ],
 }
 
@@ -267,12 +276,24 @@ def avionics(stage):
     yield pitch_wheel(stage)
 
 
+def lamps(stage):
+    """Every lamp of the model under the name that the avionics light it by."""
+    entries = [{"id": f"{lower_case(unit)}.{name}", "prims": [f"{AVIONICS}{unit}/Lamps/{path}"]}
+               for unit, named in LAMPS.items() for name, path in named]
+    parts = {str(prim.GetPath()) for prim in stage.Traverse()
+             if prim.GetAttribute("sim:partRole").Get() == "panel_lamp"}
+    if odd := parts.symmetric_difference(prim for entry in entries for prim in entry["prims"]):
+        raise ValueError(f"{sorted(odd)} are not both lamps of the model and named here")
+    return entries
+
+
 def document():
-    """The file, with one control or carrier on a line."""
+    """The file, with one control, carrier or lamp on a line."""
     shared, glass = (Usd.Stage.Open(str(VEHICLE / "usd" / name))
                      for name in ("c172s_detail.usdc", "n642sp_panel.usdc"))
     lists = {"carriers": [pilots_wheel(shared)],
-             "controls": [*switches(shared), *avionics(glass), *yoke(shared)]}
+             "controls": [*switches(shared), *avionics(glass), *yoke(shared)],
+             "lamps": lamps(glass)}
     text = '{\n  "schema_version": 1'
     for name, entries in lists.items():
         lines = ",\n".join("    " + json.dumps(entry) for entry in entries)
