@@ -25,6 +25,8 @@ pub mod nav_tools;
 pub mod navdata;
 /// Unified stateful NOTAM, Graphic TFR, briefing archive, and `CacheStore` persistence entry points.
 pub mod notices;
+/// What is kept on the device for use without a connection.
+pub mod offline;
 /// Multi-source surveillance, ownship ADS-B omission, and Garmin panel CXP/FPL C-ABI entry points.
 pub mod panel;
 /// Planetary reference, sky ephemeris, starfield, and conformal HUD FOV C-ABI entry points.
