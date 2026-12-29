@@ -77,6 +77,28 @@ struct AeroNetworkTests {
         #expect(!store.isWaitingForWiFi, "nothing is left to fetch")
     }
 
+    @Test("A start without a connection knows what was published the last time, and deletes nothing for it")
+    func listsAreKept() async throws {
+        defer { cleanUp() }
+        await pass(AeroNetwork(isReachable: true, isMetered: false))
+        let listed = store.availableRemoteEntries[.faaCifp]?.map(\.sha256)
+        #expect(listed?.count == 1)
+
+        let next = AeroDataPackStore(
+            storeDirectory: root.appendingPathComponent("store"),
+            subscriptionDefaults: try #require(UserDefaults(suiteName: defaultsName)),
+            referenceUtcOverride: AiracCycleGrid.parseIso8601Utc("2041-01-10T12:00:00Z")
+        )
+        #expect(!next.hasPublishedLists)
+        await next.keptCatalogRead?.value
+        #expect(next.hasPublishedLists)
+        #expect(next.availableRemoteEntries[.faaCifp]?.map(\.sha256) == listed)
+        #expect(next.availableRemoteEntries[.faaCifp]?.contains(where: \.isFromLiveList) == false)
+        #expect(next.lastCatalogCheckUtc == nil, "the publisher was not asked")
+        next.removeWhatNothingAsksFor()
+        #expect(next.validity(for: .faaCifp).isValidForUse)
+    }
+
     @Test("What the pilot asks for comes over any connection, and only that once")
     func askedDownloadsDoNotWait() async {
         defer { cleanUp() }
