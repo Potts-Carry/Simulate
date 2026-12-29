@@ -18,31 +18,32 @@ extension [NearbyNavigationCandidate] {
     }
 }
 
-/// Chooses which kind of points near a spot to list.
+/// Chooses which kind of points near a spot to list. Stands beside what heads the list, so that the points
+/// themselves begin as high as they can.
 struct PadNearbyFilter: View {
     let candidates: [NearbyNavigationCandidate]
     @Binding var category: NearbyNavigationCategory
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: PadStyle.Space.small) {
+        Menu {
+            Picker("Kind of points", selection: $category) {
                 ForEach(NearbyNavigationCategory.allCases) { choice in
                     let count = candidates.inCategory(choice).count
-                    Toggle(isOn: Binding { category == choice } set: { _ in category = choice }) {
-                        Text("\(choice.title) \(count)")
-                            .font(.padDetail)
-                            .frame(minHeight: PadStyle.target - PadStyle.Space.medium)
-                    }
-                    .disabled(count == 0 && choice != .all)
-                    .accessibilityLabel("\(choice.title), \(count)")
+                    if count > 0 || choice == category { Text("\(choice.title) (\(count))").tag(choice) }
                 }
             }
-            .toggleStyle(.button)
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .padding(.horizontal, PadStyle.Space.large)
+        } label: {
+            HStack(spacing: PadStyle.Space.tight) {
+                Text(category.title)
+                Image(systemName: "chevron.up.chevron.down").font(.padNote).accessibilityHidden(true)
+            }
+            .font(.padBody)
+            .fixedSize()
+            .frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, -PadStyle.Space.large)
+        .accessibilityLabel("Kind of points")
+        .accessibilityValue(category.title)
     }
 }
 
@@ -54,10 +55,44 @@ struct PadNearbyPointRow<Buttons: View>: View {
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
+        PadPlaceRow(symbol: candidate.point.pointSymbol, hint: hint, onTap: onTap) {
+            Text(candidate.point.identifier).fontWeight(.semibold)
+            Text(PadPointWords.offset(candidate)).font(.padDetail).foregroundStyle(.secondary)
+        } detail: {
+            Text(detail)
+        } buttons: {
+            buttons
+        }
+    }
+
+    private var detail: String {
+        let point = candidate.point
+        let kind = if point.isUserWaypoint {
+            "Your waypoint"
+        } else if point.kind == .airport, !point.runways.isEmpty {
+            // The list has both ends of each runway.
+            point.runways.count <= 2 ? "1 runway" : "\((point.runways.count + 1) / 2) runways"
+        } else {
+            point.kind.routeTitle
+        }
+        return [kind, point.pointName].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// A place in a list: its symbol, its name with what belongs beside it, and a line about it.
+struct PadPlaceRow<Name: View, Detail: View, Buttons: View>: View {
+    let symbol: String
+    let hint: String
+    let onTap: () -> Void
+    @ViewBuilder let name: Name
+    @ViewBuilder let detail: Detail
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
         HStack(spacing: 0) {
             Button(action: onTap) {
                 HStack(spacing: PadStyle.Space.medium) {
-                    Image(systemName: candidate.point.pointSymbol)
+                    Image(systemName: symbol)
                         .foregroundStyle(.secondary)
                         .frame(width: PadStyle.Space.section)
                         .accessibilityHidden(true)
@@ -66,7 +101,7 @@ struct PadNearbyPointRow<Buttons: View>: View {
                             HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.small) { name }.lineLimit(1)
                             VStack(alignment: .leading, spacing: 0) { name }
                         }
-                        Text(detail).font(.padNote).foregroundStyle(.secondary).lineLimit(2)
+                        detail.font(.padNote).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -84,25 +119,6 @@ struct PadNearbyPointRow<Buttons: View>: View {
         .padding(.leading, PadStyle.Space.large)
         .padding(.trailing, PadStyle.Space.tight)
     }
-
-    @ViewBuilder
-    private var name: some View {
-        Text(candidate.point.identifier).fontWeight(.semibold)
-        Text(PadPointWords.offset(candidate)).font(.padDetail).foregroundStyle(.secondary)
-    }
-
-    private var detail: String {
-        let point = candidate.point
-        let kind = if point.isUserWaypoint {
-            "Your waypoint"
-        } else if point.kind == .airport, !point.runways.isEmpty {
-            // The list has both ends of each runway.
-            point.runways.count <= 2 ? "1 runway" : "\((point.runways.count + 1) / 2) runways"
-        } else {
-            point.kind.routeTitle
-        }
-        return [kind, point.pointName].filter { !$0.isEmpty }.joined(separator: ", ")
-    }
 }
 
 /// Where a spot is seen from the aircraft. Follows the aircraft, so it is a view of its own.
@@ -119,6 +135,19 @@ struct PadSpotFromAircraft: View {
             // Takes the room of the words above, so that nothing below moves when the position is lost.
             Text("888 NM from here, 888° magnetic, 88 min at 888 kt").hidden()
                 .overlay(alignment: .topLeading) { Text("Distance not known without a position") }
+        }
+    }
+}
+
+/// How far a spot is from the aircraft, beside its name. Follows the aircraft, so it is a view of its own.
+struct PadSpotDistance: View {
+    let controller: FlightDeckController
+    let latitudeDeg: Double
+    let longitudeDeg: Double
+
+    var body: some View {
+        if let way = PadWayFromAircraft(controller, latitudeDeg: latitudeDeg, longitudeDeg: longitudeDeg) {
+            Text("\(PadPointWords.distance(way.distanceNm)) from here")
         }
     }
 }

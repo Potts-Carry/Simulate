@@ -21,10 +21,6 @@ struct PadLegInsertCard: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
-                PadCopyableCoordinate(
-                    controller: controller, name: "This spot",
-                    latitudeDeg: insertion.spot.latitudeDeg, longitudeDeg: insertion.spot.longitudeDeg
-                )
                 PadSection { spot }
                 nearby
             }
@@ -32,34 +28,37 @@ struct PadLegInsertCard: View {
     }
 
     private var spot: some View {
-        HStack(spacing: 0) {
-            Button { insert(insertion.spot) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("This spot").font(.padBody.weight(.semibold))
-                    Group {
-                        PadSpotFromAircraft(
-                            controller: controller, latitudeDeg: insertion.spot.latitudeDeg,
-                            longitudeDeg: insertion.spot.longitudeDeg
-                        )
-                        if let elevationM = insertion.leg.dragElevationM, elevationM.isFinite {
-                            Text("Elevation \(PadPointWords.elevation(elevationM, on: controller.primaryBody))")
-                        }
-                    }
-                    .font(.padNote)
-                    .foregroundStyle(.secondary)
+        PadPlaceRow(
+            symbol: insertion.spot.pointSymbol, hint: "Inserts it into the route", onTap: { insert(insertion.spot) }
+        ) {
+            Text("This spot").fontWeight(.semibold)
+            PadSpotDistance(
+                controller: controller, latitudeDeg: insertion.spot.latitudeDeg,
+                longitudeDeg: insertion.spot.longitudeDeg
+            )
+            .font(.padDetail)
+            .foregroundStyle(.secondary)
+        } detail: {
+            if let position {
+                ViewThatFits(in: .horizontal) {
+                    if let elevation { Text("\(position), \(elevation)") }
+                    Text(position)
                 }
-                .multilineTextAlignment(.leading)
-                .padding(.vertical, PadStyle.Space.small)
-                .frame(maxWidth: .infinity, minHeight: PadStyle.target, alignment: .leading)
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Inserts it into the route")
+        } buttons: {
             details(insertion.spot, name: "this spot")
         }
-        .padding(.leading, PadStyle.Space.large)
-        .padding(.trailing, PadStyle.Space.tight)
+    }
+
+    /// The details of the spot have it to copy, and the elevation where a narrow card has no room for it.
+    private var position: String? {
+        controller.coordinateOptions(latDeg: insertion.spot.latitudeDeg, lonDeg: insertion.spot.longitudeDeg)
+            .first(where: \.isDefault)?.value
+    }
+
+    private var elevation: String? {
+        guard let metres = insertion.leg.dragElevationM, metres.isFinite else { return nil }
+        return "elevation \(PadPointWords.elevation(metres, on: controller.primaryBody))"
     }
 
     @ViewBuilder
@@ -68,8 +67,10 @@ struct PadLegInsertCard: View {
         if insertion.candidates.isEmpty {
             PadSection { PadPlaceholder(kind: .empty, title: "No charted points nearby") }
         } else {
-            searchField
-            PadNearbyFilter(candidates: insertion.candidates, category: $category)
+            HStack(spacing: PadStyle.Space.medium) {
+                searchField
+                PadNearbyFilter(candidates: insertion.candidates, category: $category)
+            }
             if found.isEmpty {
                 PadSection { PadPlaceholder(kind: .empty, title: "Nothing nearby matches") }
             } else {
