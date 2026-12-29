@@ -9,14 +9,17 @@ struct PadBriefingCredentialSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var presented: Presented?
-    @State private var isCreatingAccount = false
-    @State private var showsPasskeys = false
+    @State private var page: Page?
     private let store = BriefingSettingsStore()
 
     private enum Presented: Identifiable {
         case pilot, aircraft
 
         var id: Self { self }
+    }
+
+    private enum Page {
+        case createAccount, passkeys
     }
 
     var body: some View {
@@ -44,20 +47,9 @@ struct PadBriefingCredentialSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .navigationDestination(isPresented: $isCreatingAccount) {
+            .navigationDestination(item: $page) { page in
                 if let settings = store.oidcSettings(), let session = store.oidcSession {
-                    PadCreateAccountPage(
-                        settings: settings, relyingPartyId: store.oidcRelyingPartyId(), oidc: session,
-                        onCreated: { dismiss() }
-                    )
-                }
-            }
-            .navigationDestination(isPresented: $showsPasskeys) {
-                if let settings = store.oidcSettings(), let session = store.oidcSession {
-                    PadPasskeysPage(
-                        settings: settings, relyingPartyId: store.oidcRelyingPartyId(), oidc: session,
-                        controller: controller
-                    )
+                    destination(page, settings, session)
                 }
             }
         }
@@ -69,13 +61,28 @@ struct PadBriefingCredentialSheet: View {
         }
     }
 
+    @ViewBuilder
+    private func destination(_ page: Page, _ settings: OidcSettings, _ session: OidcSession) -> some View {
+        switch page {
+        case .createAccount:
+            PadCreateAccountPage(
+                settings: settings, relyingPartyId: store.oidcRelyingPartyId(), oidc: session,
+                onCreated: { dismiss() }
+            )
+        case .passkeys:
+            PadPasskeysPage(
+                settings: settings, relyingPartyId: store.oidcRelyingPartyId(), oidc: session, controller: controller
+            )
+        }
+    }
+
     private func account(_ settings: OidcSettings, _ session: OidcSession) -> some View {
         PadOidcAccountSection(
             settings: settings,
             relyingPartyId: store.oidcRelyingPartyId(),
             oidc: session,
-            onOpenCreateAccount: { isCreatingAccount = true },
-            onOpenPasskeys: { showsPasskeys = true },
+            onOpenCreateAccount: { page = .createAccount },
+            onOpenPasskeys: { page = .passkeys },
             onSignInSuccess: { dismiss() }
         )
     }

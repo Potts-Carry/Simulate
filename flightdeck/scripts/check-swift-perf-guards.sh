@@ -213,12 +213,12 @@ if [[ -n "$rule14_phase_hits" ]]; then
 fi
 require "$pad_dir/Downloads/Coverage/MaplibreCoverageMetalView+Coordinator.swift" 'shownItems != parent.items' "the coverage map writes out all areas on every frame"
 
-# Rule 15: a page that says whether its back button is hidden, even with `false`, is rebuilt thousands
-# of times when it is the first one pushed, and the main thread stands still for seconds. Only a view
-# that exists while the button is hidden may ask for it.
-rule15_hits="$({ grep -rnE 'navigationBarBackButtonHidden\([^)]' "$pad_dir" --include='*.swift' || true; })"
+# Rule 15: a page behind `navigationDestination(isPresented:)` is at random rebuilt thousands of times
+# when it is the first one opened after a start, and the main thread stands still for seconds. Two of
+# them on one view did so nearly every time. A destination with an item does not.
+rule15_hits="$({ grep -rnE 'navigationDestination\(isPresented:' "$pad_dir" --include='*.swift' || true; })"
 if [[ -n "$rule15_hits" ]]; then
-    fail "A page gives its back button a value instead of hiding it from a view that comes and goes:"$'\n'"$rule15_hits"
+    fail "A page opens with a flag, which can freeze the app. Use navigationDestination(item:):"$'\n'"$rule15_hits"
 fi
 
 if [[ "$failures" -gt 0 ]]; then
