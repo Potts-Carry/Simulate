@@ -4,6 +4,7 @@ use glam::DVec3;
 use mbd_airdata::cas_from_impact_pressure_m_s;
 use sim_avionics_bay::Units;
 use sim_core::{StampedReading, TICKS_PER_SECOND};
+use sim_geo::UtcTime;
 
 use super::*;
 use crate::tests::logbook::{Entry, Logbook, LogbookMaker};
@@ -161,4 +162,30 @@ fn a_standby_behind_glass_has_motion_force_and_air_but_no_conventional_bank() {
     assert!(standby.motion.position_ecef.distance(drawn) < 10.0);
     let needles = flight.display_articulation().instrument_needles;
     assert!(needles.auxiliary.is_none());
+}
+
+#[test]
+fn the_light_is_that_of_the_sky_the_user_has_chosen_and_the_clocks_stay_with_the_flight() {
+    let mut flight = written_down(TWO_OF_MOST);
+    let hours_apart = |flight: &Flight| {
+        let last = entries(flight).last().unwrap();
+        let of_flight = flight.sim_epoch().utc_at(last.airframe_at).unwrap();
+        let from_flight = |at: UtcTime| (at.unix_seconds() - of_flight.unix_seconds()) / 3_600.0;
+        [last.sky, last.around_utc].map(from_flight)
+    };
+    fly(&mut flight, 1.0, 0.25);
+    let [sky, clock] = hours_apart(&flight);
+    assert!(sky.abs() < 1e-4, "it follows the flight: {sky} h");
+
+    let night = flight.sim_epoch().utc_at(flight.now()).unwrap();
+    flight.light_sky_at(Some(night.advanced_by(9.0 * 3_600.0)));
+    fly(&mut flight, 1.0, 0.25);
+    let [sky, still] = hours_apart(&flight);
+    assert!((sky - 9.0).abs() < 1e-3, "{sky} h");
+    assert!((still - clock).abs() < 1e-3, "{still} h");
+
+    flight.light_sky_at(None);
+    fly(&mut flight, 1.0, 0.25);
+    let [sky, _] = hours_apart(&flight);
+    assert!(sky.abs() < 1e-4, "it follows the flight again: {sky} h");
 }

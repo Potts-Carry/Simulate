@@ -67,6 +67,40 @@ fn sky_follows_the_flight_and_refreshes_stars_on_the_first_frame() {
 }
 
 #[test]
+fn an_hour_chosen_by_hand_is_told_and_the_flight_s_own_is_not() {
+    let flight = Flight::new().expect("free flight");
+    let observer = flight.vehicle_state().position_ecef;
+    let up = observer.normalize();
+    let mut rig = SkyRig::new();
+    let height_of_sun = |rig: &mut SkyRig| {
+        let sky = rig.evaluate(&flight, observer, 1_782_864_000.0);
+        90.0 - sky
+            .environment
+            .sun
+            .direction_fixed
+            .angle_between(up)
+            .to_degrees()
+    };
+    height_of_sun(&mut rig);
+    assert_eq!(rig.chosen_utc(), None, "it follows the flight");
+
+    let chosen = [SkyTimeMode::Noon, SkyTimeMode::Night].map(|mode| {
+        rig.set_mode(mode);
+        assert_eq!(rig.chosen_utc(), None, "nothing is drawn of it yet");
+        let height_deg = height_of_sun(&mut rig);
+        (height_deg, rig.chosen_utc().expect("chosen").unix_seconds())
+    });
+    let [noon, night] = &chosen;
+    assert!(noon.0 > 30.0 && night.0 < -18.0, "{chosen:?}");
+    let hours = (chosen[1].1 - chosen[0].1).rem_euclid(86_400.0) / 3_600.0;
+    assert!((hours - 11.5).abs() < 0.1, "{hours} h from noon to 23:30");
+
+    rig.set_mode(SkyTimeMode::Auto);
+    height_of_sun(&mut rig);
+    assert_eq!(rig.chosen_utc(), None);
+}
+
+#[test]
 fn apollo_1969_loads_a_kernel_pack_for_1969_lunar_and_reentry_epochs() {
     use sim_orbital::NaifId;
 
