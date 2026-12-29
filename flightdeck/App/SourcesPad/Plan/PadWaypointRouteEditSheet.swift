@@ -39,6 +39,7 @@ struct PadWaypointRouteEditSheet: View {
             }
             .navigationTitle(waypoint.map { "Edit \($0.ident)" } ?? "Edit point")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
