@@ -173,6 +173,7 @@ extension FlightDeckController {
         activeFlightPlanRecordId = updated.id
         try? saveFlightPlanRecord(updated)
         if !isSameRecord { rememberOpenPlan(id: updated.id) }
+        if previousRecord?.aircraftId != updated.aircraftId { selectAircraft(of: updated) }
 
         let compiledRaw = compileFlightPlan(record: updated)
         let activeRoute: CompiledRoute
@@ -751,7 +752,7 @@ extension FlightDeckController {
 
     /// Files speed and level as planned. The time en route is estimated again when the flight has
     /// changed, and is otherwise left as it is, because the pilot may have entered it.
-    private func applyCruisePerf(
+    func applyCruisePerf(
         into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double, isAltitudeChosen: Bool = false
     ) {
         PlannedCruise(knots: plannedCruiseKtas, altitudeFt: plannedCruiseAltitudeFt)

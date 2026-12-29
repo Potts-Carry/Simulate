@@ -21,8 +21,4 @@ extension FlightDeckController {
         userVehicles = try FplBridge.upsertVehicle(baseDir: fplStoreBaseDir, vehicle: aircraft)
         markDocSyncDirty("fleet")
     }
-
-    private func savedAircraft(of record: FlightPlanRecord) -> UserVehicle? {
-        userVehicles.first { $0.id == record.aircraftId }
-    }
 }

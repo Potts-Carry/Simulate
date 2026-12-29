@@ -1945,6 +1945,8 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setFuelEndurance(String)
     case setPersonsOnBoard(String)
     case setAircraftColor(String)
+    /// Plans a draft with another saved aircraft.
+    case useAircraft(UserVehicle)
     case setSupplementalRemarks(String)
     case setPilotInCommand(String)
     case setEmergencyRadios(vhf: Bool, uhf: Bool, elba: Bool)
@@ -1974,7 +1976,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
         case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent
-        case plan, flight, source, label, note, slot, surveillance
+        case plan, flight, source, label, note, slot, surveillance, vehicle
         case comNav = "com_nav"
         case authGate = "auth_gate"
         case aircraftId = "aircraft_id"
@@ -2049,6 +2051,8 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("setFuelEndurance", forKey: .action); try c.encode(hhmm, forKey: .hhmm)
         case let .setPersonsOnBoard(v):
             try c.encode("setPersonsOnBoard", forKey: .action); try c.encode(v, forKey: .value)
+        case let .useAircraft(v):
+            try c.encode("useAircraft", forKey: .action); try c.encode(v, forKey: .vehicle)
         case let .setAircraftColor(v):
             try c.encode("setAircraftColor", forKey: .action); try c.encode(v, forKey: .value)
         case let .setSupplementalRemarks(v):

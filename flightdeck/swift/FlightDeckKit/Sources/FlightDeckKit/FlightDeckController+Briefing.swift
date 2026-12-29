@@ -330,7 +330,10 @@ extension FlightDeckController {
         }
         syncOwnshipIcaoFromSelectedVehicle()
         markDocSyncDirty("fleet")
-        if let record = authoritativePlanRecord, let change = aircraftColorChange(for: record) {
+        guard let record = authoritativePlanRecord else { return }
+        if savedAircraft(of: record) == nil {
+            planFlight(with: vehicle)
+        } else if let change = aircraftColorChange(for: record) {
             _ = applyFormAction(change)
         }
     }
