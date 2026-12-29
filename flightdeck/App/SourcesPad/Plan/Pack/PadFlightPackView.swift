@@ -86,7 +86,7 @@ struct PadFlightPackView: View {
         if store.isOffline { return "There is no connection now. What is here stays here." }
         if hasNoAnswer { return "The server does not answer. What is here stays here." }
         if controller.isFlightPackAutomatic {
-            return "This flight comes by itself on Wi-Fi, also after the route changed. Weather and NOTAMs always show their time."
+            return "On Wi-Fi this flight comes by itself once you close the plan. Weather and NOTAMs always show their time."
         }
         return "A changed route or alternate is checked again at once. Weather and NOTAMs always show their time."
     }
