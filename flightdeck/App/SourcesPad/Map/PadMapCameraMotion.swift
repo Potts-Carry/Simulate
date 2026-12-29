@@ -17,6 +17,8 @@ final class PadMapCameraMotion {
     private enum Course {
         /// The map goes on after a finger has thrown it.
         case coast(MaplibreVisionOSPanRelease)
+        /// The map goes on after two fingers have zoomed and turned it.
+        case spin(MaplibreVisionOSPinchRelease)
         /// The map goes from one view to another.
         case ease(from: MaplibreVisionOSGlobePose, curve: Int32, duration: CFTimeInterval)
     }
@@ -25,6 +27,8 @@ final class PadMapCameraMotion {
         let pose: MaplibreVisionOSGlobePose
         /// North stays at the top from here on.
         let isTurnedNorth: Bool
+        /// The map looks where the aircraft is, and only nearer or farther than before.
+        let isZoomOnly: Bool
     }
 
     private var course: Course?
@@ -59,6 +63,27 @@ final class PadMapCameraMotion {
         begin(now)
         goal = nil
         isJoiningAircraft = false
+    }
+
+    /// Lets the map go on after a pinch and a turn. Returns whether it goes to north from a view beside it.
+    func spin(_ release: MaplibreVisionOSPinchRelease, on map: OpaquePointer, now: CFTimeInterval) -> Bool {
+        course = .spin(release)
+        begin(now)
+        goal = nil
+        isJoiningAircraft = false
+        // The renderer looks for the end with the camera of the map, which goes back to where it is now.
+        let end = Self.view(of: release, after: 60, on: map)
+        _ = Self.view(of: release, after: 0, on: map)
+        guard release.bearing_snap_deg > 0, let end else { return false }
+        let fromNorth = abs(release.pose.bearing_deg.remainder(dividingBy: 360))
+        return fromNorth > 0.1 && PadMapCamera.isNorth(end.pose.bearing_deg)
+    }
+
+    /// Whether the map goes where a motion takes it, and not where the aircraft is.
+    var setsPlace: Bool { isRunning && !isZoomOnly }
+
+    private var isZoomOnly: Bool {
+        if case .spin = course { followed != .free } else { false }
     }
 
     /// Starts from the view on the map, and goes on to what an earlier move has not reached yet.
@@ -124,7 +149,7 @@ final class PadMapCameraMotion {
                 ease(to: aim(at: aircraft, zoom: zoom), from: pose, now: now)
                 isJoiningAircraft = true
             }
-        } else if isRunning {
+        } else if isRunning, !isZoomOnly {
             goal = aim(at: aircraft, zoom: goal?.zoom).continuing(goal)
         }
     }
@@ -162,20 +187,44 @@ final class PadMapCameraMotion {
         startedAt += max(now - lastDrawnAt - Self.longestStep, 0)
         lastDrawnAt = now
         let elapsed = now - startedAt
+        let isZoomOnly = isZoomOnly
         var pose = MaplibreVisionOSGlobePose()
         let isDrawn: Bool
         var isOver = false
+        var isTurnedNorth = false
         switch course {
         case var .coast(release):
             isDrawn = maplibre_visionos_decelerate_pan(map, &release, elapsed, &pose, &isOver)
+        case .spin(let release):
+            let view = Self.view(of: release, after: elapsed, on: map)
+            isDrawn = view != nil
+            if let view { (pose, isOver) = view }
+            isTurnedNorth = isOver && release.bearing_snap_deg > 0 && PadMapCamera.isNorth(pose.bearing_deg)
         case .ease(var from, let curve, let duration):
             var to = Self.options(for: goal)
             isDrawn = maplibre_visionos_ease_globe(map, &from, &to, curve, duration, elapsed, &pose)
             isOver = elapsed >= duration
+            isTurnedNorth = isOver && (goal?.bearingDeg).map(PadMapCamera.isNorth) == true
         }
-        let isTurnedNorth = isDrawn && isOver && (goal?.bearingDeg).map(PadMapCamera.isNorth) == true
         if isOver || !isDrawn { stop() }
-        return isDrawn ? Frame(pose: pose, isTurnedNorth: isTurnedNorth) : nil
+        return isDrawn ? Frame(pose: pose, isTurnedNorth: isTurnedNorth, isZoomOnly: isZoomOnly) : nil
+    }
+
+    /// The view some seconds after a pinch, and whether the map has come to rest. How far the map may lean
+    /// depends on how near it is by then.
+    private static func view(
+        of release: MaplibreVisionOSPinchRelease, after elapsed: CFTimeInterval, on map: OpaquePointer
+    ) -> (pose: MaplibreVisionOSGlobePose, isAtRest: Bool)? {
+        var release = release
+        var pose = MaplibreVisionOSGlobePose()
+        var isAtRest = false
+        guard maplibre_visionos_decelerate_pinch(map, &release, elapsed, &pose, &isAtRest) else { return nil }
+        let steepest = OrbitCameraState.steepestPitch(forEquatorialZoom: pose.equatorial_zoom)
+        if pose.pitch_deg > steepest {
+            release.max_pitch_deg = steepest
+            guard maplibre_visionos_decelerate_pinch(map, &release, elapsed, &pose, &isAtRest) else { return nil }
+        }
+        return (pose, isAtRest)
     }
 
     /// The pose that shows `orbit`, which may say only where the map looks.

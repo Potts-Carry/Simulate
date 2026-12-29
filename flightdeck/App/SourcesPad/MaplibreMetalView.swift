@@ -1236,7 +1236,11 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastTiltTranslation: CGPoint = .zero
         private var lastRotationRad: CGFloat = 0.0
         private var rotationUnlockedDeadzone: Bool = false
-        private var rotationStartedNorthLocked: Bool = false
+        /// A turn that would end nearer to north than this ends with north up.
+        private var northSnapDeg = 0.0
+        /// How fast the fingers of a pinch move, and the middle between them, while both are on the map.
+        private var pinchSpeed = MapPinchSpeed()
+        private var pinchMiddle = CGPoint.zero
         private let hapticDetent = UIImpactFeedbackGenerator(style: .light)
 
         private var activeOrbit: OrbitCameraState {
@@ -1280,6 +1284,14 @@ struct MaplibreMetalView: UIViewRepresentable {
             noteInteractiveActivity()
             if !cameraMotion.isRunning { lastGestureEndMediaTime = nowMedia }
             if frame.isTurnedNorth { parent.northLocked = true }
+            if frame.isZoomOnly {
+                mutateActiveOrbit { orb in
+                    orb.zoom = frame.pose.style_zoom
+                    orb.pitchDeg = frame.pose.pitch_deg
+                    orb.globePose = nil
+                }
+                return
+            }
             applyGlobePose(
                 frame.pose, forceZeroBearing: frame.isTurnedNorth || (cameraMotion.goal == nil && parent.northLocked)
             )
@@ -1370,6 +1382,27 @@ struct MaplibreMetalView: UIViewRepresentable {
                 ),
                 now: now
             )
+        }
+
+        /// Lets the map go on zooming and turning when two fingers leave it. The pinch and the turn end one after
+        /// the other, and the last of them calls this for both.
+        private func startSpin(from recognizer: UIGestureRecognizer, in view: UIView) {
+            defer { northSnapDeg = 0 }
+            if recognizer.state != .ended { pinchSpeed = MapPinchSpeed() }
+            guard parent.primaryMode == .map, let mapPtr,
+                  let pose = PadMapCameraMotion.pose(showing: activeOrbit, on: mapPtr) else { return }
+            let now = CACurrentMediaTime()
+            let isFollowing = parent.followMode != .free
+            let middle = isFollowing
+                ? CGPoint(x: view.bounds.midX, y: view.bounds.midY + cameraMotion.cover.middleOffset) : pinchMiddle
+            let release = MaplibreVisionOSPinchRelease(
+                pose: pose, x: middle.x, y: middle.y, zoom_velocity: pinchSpeed.zoomVelocity(at: now),
+                bearing_velocity: isFollowing ? 0 : pinchSpeed.bearingVelocity(at: now),
+                bearing_snap_deg: isFollowing || parent.northLocked ? 0 : northSnapDeg,
+                min_eq_zoom: 0.5, max_eq_zoom: 18, max_pitch_deg: 89, north_locked: parent.northLocked
+            )
+            if cameraMotion.spin(release, on: mapPtr, now: now) { hapticDetent.impactOccurred() }
+            noteInteractiveActivity()
         }
 
         private func syncLiveOrbitToBinding(force: Bool, nowMedia: CFTimeInterval) {
@@ -2369,6 +2402,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             case .began, .changed:
                 isPinchingGesture = true
             default:
+                if isPinchingGesture, !isRotatingGesture { startSpin(from: gr, in: view) }
                 isPinchingGesture = false
             }
 
@@ -2408,6 +2442,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                 hasPinchAnchor = false
 
             case .changed:
+                // Without the second finger there is no middle between them any more.
+                guard gr.numberOfTouches > 1 else { return }
+                pinchMiddle = mid
+                pinchSpeed.noteZoom(scale: gr.scale, velocity: gr.velocity, at: CACurrentMediaTime())
                 let stepScale = max(Double(gr.scale) / max(Double(lastPinchScale), 1e-4), 0.05)
                 lastPinchScale = gr.scale
                 if parent.followMode == .free, let mapPtr {
@@ -2487,10 +2525,12 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         @objc private func handleRotation(_ gr: UIRotationGestureRecognizer) {
             noteGestureActivity()
+            guard let view = gr.view else { return }
             switch gr.state {
             case .began, .changed:
                 isRotatingGesture = (parent.primaryMode == .map)
             default:
+                if isRotatingGesture, !isPinchingGesture { startSpin(from: gr, in: view) }
                 isRotatingGesture = false
             }
             guard parent.primaryMode == .map else { return }
@@ -2498,8 +2538,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             case .began:
                 parent.onCanvasInteraction()
                 lastRotationRad = 0.0
-                rotationStartedNorthLocked = parent.northLocked
-                    || PadMapCamera.isNorth(activeOrbit.bearingDeg)
+                northSnapDeg = parent.northLocked || PadMapCamera.isNorth(activeOrbit.bearingDeg) ? 8 : 6.5
                 rotationUnlockedDeadzone = !parent.northLocked && parent.followMode == .free
                 hapticDetent.prepare()
             case .changed:
@@ -2516,6 +2555,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                     lastRotationRad = gr.rotation
                     return
                 }
+                guard gr.numberOfTouches > 1 else { return }
+                pinchSpeed.noteTurn(velocity: gr.velocity, at: CACurrentMediaTime())
                 let deltaDeg = -Double(gr.rotation - lastRotationRad) * 180.0 / .pi
                 lastRotationRad = gr.rotation
                 let maxPitch = OrbitCameraState.steepestPitch(forEquatorialZoom: activeOrbit.equatorialZoom)
@@ -2530,16 +2571,6 @@ struct MaplibreMetalView: UIViewRepresentable {
                         orb.globePose = nil
                     }
                     syncLiveOrbitToBinding(force: !isUserGestureActive, nowMedia: CACurrentMediaTime())
-                }
-            case .ended, .cancelled:
-                let distFromNorth = abs(activeOrbit.bearingDeg.remainder(dividingBy: 360.0))
-                let snapThreshold = rotationStartedNorthLocked ? 8.0 : 6.5
-                if !parent.northLocked,
-                   parent.followMode == .free,
-                   distFromNorth > 0.1,
-                   distFromNorth <= snapThreshold {
-                    hapticDetent.impactOccurred()
-                    parent.camera.move(to: PadMapCameraMove(bearingDeg: 0))
                 }
             default:
                 break
@@ -2815,7 +2846,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let sampledElev = terrainElevationMeters(latDeg: orb.latitude, lonDeg: orb.longitude) ?? cachedCenterElevationMeters
                 cachedCenterElevationMeters = sampledElev
                 orb.centerElevationMeters = sampledElev
-                if cameraMotion.isRunning {
+                if cameraMotion.setsPlace {
                     // The motion has set the view for this frame.
                 } else if parent.followMode != .free, frame?.ownship.gnssValid == true,
                           let aircraft = followedAircraft(frame?.ownship) {
