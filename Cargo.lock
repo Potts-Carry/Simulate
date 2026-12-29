@@ -1506,8 +1506,10 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
  "time",
+ "web-time",
  "world-core",
  "world-notices",
 ]
@@ -1526,7 +1528,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
- "time",
  "world-core",
  "world-notices",
 ]

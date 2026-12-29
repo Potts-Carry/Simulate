@@ -25,7 +25,6 @@ pub mod style_preset;
 pub mod symbology;
 
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use cycle::NavdataCycleWindow;
 use geojson::{
@@ -46,6 +45,8 @@ use symbology::{
 
 use flightdeck_ownship::planet::PlanetaryReference;
 use great_circle::LatLon;
+// The clock of the standard library stops the program in a browser.
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// A pick never reaches farther than this, whatever the zoom of the map.
 const MAX_PICK_RADIUS_M: f64 = 440_000.0;

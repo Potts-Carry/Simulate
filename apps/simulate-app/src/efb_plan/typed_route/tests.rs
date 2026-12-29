@@ -1,9 +1,11 @@
 //! Route text typed on the tablet and on the page.
 
 use super::{TypedRoute, read_typed_route};
-use crate::efb_plan::{ChipBadge, EfbPlanAction, EfbWorkspace, RouteToken};
+use crate::efb_plan::{ChipBadge, EfbPlanAction, EfbWorkspace, RouteData, RouteToken};
 use crate::esc_menu::HubCatalog;
 use crate::world_surface::WorldSurfaceHandle;
+
+mod with_data;
 
 fn catalog() -> HubCatalog {
     let mut catalog = HubCatalog::with_global_airports();
@@ -18,10 +20,10 @@ fn labels(tokens: &[RouteToken]) -> String {
 
 /// Types `text` into the route `before`, behind its first `place` chips.
 fn typed_into(before: &str, place: usize, text: &str) -> TypedRoute {
-    let (catalog, mut next_id) = (catalog(), 1);
-    let before = read_typed_route(before, &[], 0, &catalog, &mut next_id);
+    let (catalog, data, mut next_id) = (catalog(), RouteData::default(), 1);
+    let before = read_typed_route(before, &[], 0, &catalog, &data, &mut next_id);
     assert_eq!(before.open_text, "");
-    let typed = read_typed_route(text, &before.tokens, place, &catalog, &mut next_id);
+    let typed = read_typed_route(text, &before.tokens, place, &catalog, &data, &mut next_id);
     let mut ids: Vec<u32> = typed.tokens.iter().map(|token| token.id.0).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -139,11 +141,18 @@ fn a_runway_goes_to_the_chip_of_its_word() {
 
 #[test]
 fn chips_that_were_there_keep_what_they_have() {
-    let catalog = catalog();
+    let (catalog, data) = (catalog(), RouteData::default());
     let mut next_id = 1;
-    let mut before = read_typed_route("EFHF/18 KREML@1500 ZMRS/33", &[], 0, &catalog, &mut next_id);
+    let mut before = read_typed_route(
+        "EFHF/18 KREML@1500 ZMRS/33",
+        &[],
+        0,
+        &catalog,
+        &data,
+        &mut next_id,
+    );
     before.tokens[1].fly_over = true;
-    let typed = read_typed_route("KOHTL", &before.tokens, 1, &catalog, &mut next_id);
+    let typed = read_typed_route("KOHTL", &before.tokens, 1, &catalog, &data, &mut next_id);
     assert_eq!(typed.last_new, Some(1));
     assert_eq!(labels(&typed.tokens), "EFHF/18 KOHTL KREML 15F ZMRS/33");
     let kept: Vec<&RouteToken> = typed
@@ -153,7 +162,7 @@ fn chips_that_were_there_keep_what_they_have() {
         .collect();
     assert_eq!(kept, before.tokens.iter().collect::<Vec<_>>());
 
-    let again = read_typed_route("KREML", &before.tokens, 2, &catalog, &mut next_id);
+    let again = read_typed_route("KREML", &before.tokens, 2, &catalog, &data, &mut next_id);
     assert_eq!((again.tokens, again.last_new), (before.tokens, None));
     assert_eq!(again.status, "The route has this point already.");
 }

@@ -1,9 +1,7 @@
-//! Wire schemas and zero-dependency RFC-3339 parser matching `sokoly-cloud` `nms-relay`.
+//! Wire schemas matching `sokoly-cloud` `nms-relay`.
 
-mod rfc3339;
-
+pub use flightdeck_map::rfc3339::{format_unix_rfc3339, parse_rfc3339_unix_s};
 use great_circle::{LatLon, Sphere};
-pub use rfc3339::{format_unix_rfc3339, parse_rfc3339_unix_s};
 use serde::de::Error as _;
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

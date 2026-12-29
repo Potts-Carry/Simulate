@@ -4,13 +4,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use js_sys::Uint8Array;
 use sim_pack::{SimpackArchive, install_runtime_pack, is_runtime_pack_installed};
 use tracing::{info, warn};
-use wasm_bindgen::JsCast;
-use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Cache, Request, RequestInit, RequestMode, Response};
+use wasm_bindgen_futures::spawn_local;
 
+use super::kept_files::KeptFiles;
 use crate::esc_menu::catalog::HangarModel;
 use crate::vehicles::FreeFlightVehicle;
 
@@ -142,56 +140,12 @@ impl WebHangarLoader {
 
 async fn fetch_and_install(pack_id: &str) -> Result<(), String> {
     let url = format!("hangar/{pack_id}.simpack");
-    let bytes = fetch_bytes_cached(&url).await?;
-    let archive = SimpackArchive::from_bytes(bytes).map_err(|err| err.to_string())?;
+    let archive = KeptFiles::open(HANGAR_CACHE_NAME)
+        .await
+        .read(&url, |bytes| {
+            SimpackArchive::from_bytes(bytes).map_err(|err| err.to_string())
+        })
+        .await?;
     install_runtime_pack(pack_id, archive);
     Ok(())
-}
-
-async fn fetch_bytes_cached(url: &str) -> Result<Vec<u8>, String> {
-    let window = web_sys::window().ok_or_else(|| "missing browser window".to_owned())?;
-    let cache = open_hangar_cache(&window).await;
-    if let Some(c) = cache.as_ref()
-        && let Ok(found) = JsFuture::from(c.match_with_str(url)).await
-        && let Ok(resp) = found.dyn_into::<Response>()
-        && resp.ok()
-    {
-        return response_to_vec(&resp).await;
-    }
-    let init = RequestInit::new();
-    init.set_method("GET");
-    init.set_mode(RequestMode::SameOrigin);
-    let request = Request::new_with_str_and_init(url, &init)
-        .map_err(|err| format!("failed creating request for {url}: {err:?}"))?;
-    let resp_val = JsFuture::from(window.fetch_with_request(&request))
-        .await
-        .map_err(|err| format!("network error fetching {url}: {err:?}"))?;
-    let resp: Response = resp_val
-        .dyn_into()
-        .map_err(|_| format!("invalid response object for {url}"))?;
-    if !resp.ok() {
-        return Err(format!("HTTP {} fetching {url}", resp.status()));
-    }
-    if let Some(c) = cache.as_ref()
-        && let Ok(clone) = resp.clone()
-    {
-        drop(JsFuture::from(c.put_with_str(url, &clone)).await);
-    }
-    response_to_vec(&resp).await
-}
-
-async fn open_hangar_cache(window: &web_sys::Window) -> Option<Cache> {
-    let caches = window.caches().ok()?;
-    let val = JsFuture::from(caches.open(HANGAR_CACHE_NAME)).await.ok()?;
-    val.dyn_into::<Cache>().ok()
-}
-
-async fn response_to_vec(resp: &Response) -> Result<Vec<u8>, String> {
-    let promise = resp
-        .array_buffer()
-        .map_err(|err| format!("array_buffer failed: {err:?}"))?;
-    let buf = JsFuture::from(promise)
-        .await
-        .map_err(|err| format!("reading response body failed: {err:?}"))?;
-    Ok(Uint8Array::new(&buf).to_vec())
 }

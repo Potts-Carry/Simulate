@@ -11,7 +11,7 @@ clean_tree() {
     rm -rf "$scratch/tree"
     mkdir -p "$scratch/tree/crates/sim-spacetime/src" "$scratch/tree/crates/sim-scenario/src" \
         "$scratch/tree/crates/sim-core/src" "$scratch/tree/crates/sim-gnss/src" \
-        "$scratch/tree/apps/a/src/tests"
+        "$scratch/tree/apps/a/src/tests" "$scratch/tree/flightdeck/crates/f/src"
     printf 'const EPOCH_UNIX_S: f64 = 0.0;\n' > "$scratch/tree/crates/sim-gnss/src/constellation.rs"
     printf 'pub fn utc_at() {}\nconst UNIX_EPOCH_MJD: f64 = 40_587.0;\n' \
         > "$scratch/tree/crates/sim-spacetime/src/epoch.rs"
@@ -21,6 +21,9 @@ clean_tree() {
     printf 'const EPOCH_UNIX_S: f64 = 0.0;\nfn utc_at() {}\n' > "$scratch/tree/apps/a/src/tests.rs"
     printf 'const FIXTURE_UTC_S: f64 = 0.0;\n' > "$scratch/tree/apps/a/src/tests/fixture.rs"
     printf 'fn ok() {}\n' > "$scratch/tree/apps/a/src/main.rs"
+    printf 'use std::time::Duration;\nuse web_time::{SystemTime, UNIX_EPOCH};\n' \
+        > "$scratch/tree/flightdeck/crates/f/src/lib.rs"
+    printf 'use std::time::Instant;\n' > "$scratch/tree/flightdeck/crates/f/src/tests.rs"
 }
 
 expect_pass() {
@@ -48,4 +51,10 @@ expect_reject "utc_at in another sim-core file" \
     sh -c "printf 'fn utc_at() {}\n' > '$scratch/tree/crates/sim-core/src/other.rs'"
 expect_reject "another epoch beside the GPS slot table" \
     sh -c "printf 'const START_EPOCH_UNIX_S: f64 = 1.0;\n' >> '$scratch/tree/crates/sim-gnss/src/constellation.rs'"
+efb="$scratch/tree/flightdeck/crates/f/src/lib.rs"
+for line in 'use std::time::SystemTime;' 'use std::time::{Duration, Instant};' \
+    'let now = std::time::Instant::now();' 'use std::{fmt, time::UNIX_EPOCH};' \
+    'let now = time::SystemTime::now();'; do
+    expect_reject "$line" sh -c "printf '%s\n' '$line' >> '$efb'"
+done
 echo "check-clock tests passed"
