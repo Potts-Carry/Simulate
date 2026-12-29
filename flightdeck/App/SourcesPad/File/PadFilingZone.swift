@@ -28,8 +28,8 @@ struct PadFilingZone: Hashable, Identifiable {
     ]
 
     /// Zones to choose from, always including the selected one and the one of this device.
-    static func choices(including selected: PadFilingZone) -> [PadFilingZone] {
-        let device = PadFilingZone(identifier: TimeZone.current.identifier, name: "This iPad")
+    @MainActor static func choices(including selected: PadFilingZone) -> [PadFilingZone] {
+        let device = PadFilingZone(identifier: TimeZone.current.identifier, name: "This \(PadDevice.name)")
         var choices = [utc] + common
         for zone in [device, selected] where !choices.contains(where: { $0.identifier == zone.identifier }) {
             choices.append(zone)

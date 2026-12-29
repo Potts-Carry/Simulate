@@ -25,7 +25,7 @@ struct PadProcedureChartList: View {
 
     var body: some View {
         if isLibraryEmpty {
-            PadPlaceholder(kind: .empty, title: "No charts on this iPad", message: "Get them in Downloads.")
+            PadPlaceholder(kind: .empty, title: "No charts on this \(PadDevice.name)", message: "Get them in Downloads.")
         } else if let kind {
             PadMenuRow(
                 label: "Kind", selection: Binding(get: { kind }, set: { chosenKind = $0 })
@@ -47,7 +47,7 @@ struct PadProcedureChartList: View {
         } else {
             PadPlaceholder(
                 kind: .empty,
-                title: "No charts for \(airport ?? "this airport") on this iPad",
+                title: "No charts for \(airport ?? "this airport") on this \(PadDevice.name)",
                 message: "Get them in Downloads."
             )
         }

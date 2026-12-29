@@ -148,7 +148,7 @@ final class PadClearanceModel {
         }
         guard let key, let updated = self.desk, updated.json != desk.json else { return }
         if !PadClearanceStore(controller: controller).save(updated, for: key), updated.clearance != nil {
-            failure = "This clearance is not saved on the iPad. Write it down."
+            failure = "This clearance is not saved on the \(PadDevice.name). Write it down."
         }
     }
 

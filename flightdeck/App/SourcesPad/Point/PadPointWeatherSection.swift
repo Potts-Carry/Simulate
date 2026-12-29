@@ -23,7 +23,7 @@ struct PadPointWeatherSection: View {
             } else {
                 PadPlaceholder(
                     kind: .failed, title: "No report received for \(ident)",
-                    message: "The airport may not report weather, or this iPad is offline."
+                    message: "The airport may not report weather, or this \(PadDevice.name) is offline."
                 )
             }
         } accessory: {

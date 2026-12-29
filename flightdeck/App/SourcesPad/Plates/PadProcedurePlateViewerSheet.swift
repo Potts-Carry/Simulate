@@ -62,7 +62,7 @@ struct PadProcedurePlateViewerSheet: View {
 
     private var missing: some View {
         VStack(spacing: PadStyle.Space.small) {
-            Text("This plate is not on this iPad").font(.padTitle)
+            Text("This plate is not on this \(PadDevice.name)").font(.padTitle)
             Text("Download the approach plates and diagrams under Downloads.")
                 .font(.padBody)
                 .foregroundStyle(.secondary)
@@ -127,10 +127,10 @@ struct PadProcedurePlateViewerSheet: View {
 }
 
 extension PlatePinProblem {
-    var words: String {
+    @MainActor var words: String {
         switch self {
         case .notForMap: "This chart cannot be placed on the map."
-        case .notDownloaded: "This chart is not on this iPad. Download it first."
+        case .notDownloaded: "This chart is not on this \(PadDevice.name). Download it first."
         case .notToScale: "This chart is not drawn to scale, so it cannot be placed on the map."
         case .withoutPosition: "This chart does not say where it is, so it cannot be placed on the map."
         }
