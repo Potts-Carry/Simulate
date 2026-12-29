@@ -496,13 +496,20 @@ struct PadCockpitView: View {
                     startOnRoute()
                 }
                 .onChange(of: fullGeo.size) { _, newSize in viewportSizeBox.size = newSize }
+                .onSideColumnChange { column in withAnimation(.snappy) { layoutContext.sideColumn = column } }
             }
             .ignoresSafeArea()
 
             // The map buttons or the SVS perspective stack at the trailing edge.
             // In `.compact`, these stack cleanly below Row 2 inside the unified top chrome so banners
             // never overlap them.
-            if !layoutContext.isCompact {
+            if let column = layoutContext.sideColumn {
+                trailingMapOrSvsControls
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, column.top)
+                    .padding(.trailing, column.trailing)
+                    .ignoresSafeArea()
+            } else if !layoutContext.isCompact {
                 trailingMapOrSvsControls
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
@@ -656,7 +663,11 @@ struct PadCockpitView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
                 .padding(.leading, layoutContext.leadingChromePadding)
-                .padding(.trailing, layoutContext.trailingChromePadding + PadMetrics.mapButtonSize + 8)
+                .padding(
+                    .trailing,
+                    layoutContext.trailingChromePadding
+                        + (layoutContext.sideColumn == nil ? PadMetrics.mapButtonSize + PadMetrics.controlSpacing : 0)
+                )
                 .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
             }
 
@@ -674,7 +685,7 @@ struct PadCockpitView: View {
                             .accessibilityHidden(isTopSecondaryChromeCovered)
                     }
 
-                    if layoutContext.isCompact {
+                    if layoutContext.isCompact, layoutContext.sideColumn == nil {
                         HStack {
                             Spacer(minLength: 0)
                             trailingMapOrSvsControls
@@ -720,7 +731,9 @@ struct PadCockpitView: View {
                 Color.clear
                     .onChange(of: PadLayoutContext(safeProxy).quantized(step: 8), initial: true) { _, context in
                         guard context.size.width > 0, context.size.height > 0 else { return }
+                        let sideColumn = layoutContext.sideColumn
                         layoutContext = context
+                        layoutContext.sideColumn = sideColumn
                     }
             }
         }
@@ -1640,11 +1653,11 @@ struct PadCockpitView: View {
     // MARK: - Pure Transparent Dead-Center Conformal HUD Overlay (`IndicateAppleDisplay`)
 
     private func transparentConformalHudOverlay(fullScreenSize: CGSize) -> some View {
-        let insetX = max(fullScreenSize.width * 0.05, 16.0)
+        let hudWidth = hudWidth(onScreenOfWidth: fullScreenSize.width)
         let insetY = max(fullScreenSize.height * 0.10, 24.0)
         let hudHeight = max(fullScreenSize.height - insetY * 2.0, 1.0)
         let hudVFovRad = HudRegistration.fieldOfViewRad(
-            fittedInto: CGSize(width: max(fullScreenSize.width - insetX * 2.0, 1.0), height: hudHeight),
+            fittedInto: CGSize(width: hudWidth, height: hudHeight),
             over: fullScreenSize,
             viewFieldOfViewRad: 62.0 * .pi / 180.0
         )
@@ -1657,10 +1670,7 @@ struct PadCockpitView: View {
                     hudGlanceFadeOpacity = 1.0
                 }
             }
-            .frame(
-                width: max(fullScreenSize.width - insetX * 2.0, 1.0),
-                height: hudHeight
-            )
+            .frame(width: hudWidth, height: hudHeight)
             .position(x: fullScreenSize.width * 0.5, y: fullScreenSize.height * 0.5)
             .onAppear {
                 controller.setHudFieldOfView(radians: Float(hudVFovRad))
@@ -1668,6 +1678,14 @@ struct PadCockpitView: View {
             .onChange(of: hudVFovRad) { _, updated in
                 controller.setHudFieldOfView(radians: Float(updated))
             }
+    }
+
+    /// The display stays in the middle, where the view ahead is, and its instruments clear of the buttons in the
+    /// side column. They leave a twentieth of its width free at either side.
+    private func hudWidth(onScreenOfWidth width: CGFloat) -> CGFloat {
+        let widest = width - 2 * max(width * 0.05, 16)
+        guard let column = layoutContext.sideColumn else { return max(widest, 1) }
+        return max(min(widest, (width - 2 * column.width) / 0.9), 1)
     }
 
     private func plateChip(_ pinned: PinnedMapPlate) -> some View {
@@ -1818,7 +1836,10 @@ struct PadCockpitView: View {
         // The search bar, and below it a notice.
         let controls = layoutContext.topChromePadding + 2 * PadMetrics.buttonSize + 8
         let top = controls + viewportSizeBox.safeAreaInsets.top
-        if isFplSheetPresented { return MapCover(top: top, left: planCoveredLeft, bottom: coveredBottom) }
+        if isFplSheetPresented {
+            let right = layoutContext.sideColumn?.width ?? 0
+            return MapCover(top: top, left: planCoveredLeft, bottom: coveredBottom, right: right)
+        }
         let edge = max(top, coveredBottom + 8)
         return MapCover(top: edge, bottom: edge)
     }
