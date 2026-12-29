@@ -112,7 +112,8 @@ struct AeroNetworkTests {
         await pass(AeroNetwork(isReachable: true, isMetered: false))
         let copies = root.appendingPathComponent("store/ipns-cache")
         try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
-        let name = try #require(AeroDataPackStore.productIpnsNames.keys.first { $0 != AeroDataAuthority.faaCifp.rawValue })
+        let name = "faa_dtpp"
+        try #require(AeroDataPackStore.productIpnsNames[name] != nil)
         let list = String(decoding: try Data(contentsOf: root.appendingPathComponent("list.json")), as: UTF8.self)
         try Data(list.replacingOccurrences(of: AeroDataAuthority.faaCifp.rawValue, with: name).utf8)
             .write(to: copies.appendingPathComponent("\(name).json"))
