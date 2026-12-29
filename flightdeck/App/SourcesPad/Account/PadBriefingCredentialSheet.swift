@@ -10,6 +10,7 @@ struct PadBriefingCredentialSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var presented: Presented?
     @State private var isCreatingAccount = false
+    @State private var showsPasskeys = false
     private let store = BriefingSettingsStore()
 
     private enum Presented: Identifiable {
@@ -51,6 +52,14 @@ struct PadBriefingCredentialSheet: View {
                     )
                 }
             }
+            .navigationDestination(isPresented: $showsPasskeys) {
+                if let settings = store.oidcSettings(), let session = store.oidcSession {
+                    PadPasskeysPage(
+                        settings: settings, relyingPartyId: store.oidcRelyingPartyId(), oidc: session,
+                        controller: controller
+                    )
+                }
+            }
         }
         .padSheet()
         .sheet(item: $presented) { item in
@@ -66,6 +75,7 @@ struct PadBriefingCredentialSheet: View {
             relyingPartyId: store.oidcRelyingPartyId(),
             oidc: session,
             onOpenCreateAccount: { isCreatingAccount = true },
+            onOpenPasskeys: { showsPasskeys = true },
             onSignInSuccess: { dismiss() }
         )
     }
