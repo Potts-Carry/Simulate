@@ -79,9 +79,8 @@ struct PadChartSetSelectionBar: View {
     }
 
     private func remove() {
-        for id in kept.map(\.id) {
-            store.removeSheet(id: id, in: set)
-            selectedIds.remove(id)
-        }
+        let ids = kept.map(\.id)
+        store.removeSheets(ids: ids, in: set)
+        selectedIds.subtract(ids)
     }
 }

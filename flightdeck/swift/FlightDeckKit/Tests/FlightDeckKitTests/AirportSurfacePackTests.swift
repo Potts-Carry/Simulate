@@ -117,9 +117,9 @@ struct AirportSurfacePackTests {
         #expect(store.subscriptions.seedVersion >= 4)
         #expect(store.isProductBundleSubscribed(AeroDataPackStore.nasrBundleAuthorities))
 
-        store.activity.phases[.product(.faaNasrAirspace)] = .verifying
-        store.activity.phases[.product(.faaNasrWaypoints)] = .downloading(0.5)
-        store.activity.phases[.product(.faaAirportSurface)] = .queued
+        store.activity[.product(.faaNasrAirspace)] = .verifying
+        store.activity[.product(.faaNasrWaypoints)] = .downloading(0.5)
+        store.activity[.product(.faaAirportSurface)] = .queued
         let phase = store.bundleDownloadPhase(for: AeroDataPackStore.nasrBundleAuthorities)
         #expect(phase == .downloading(0.5))
     }

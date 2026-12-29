@@ -1,5 +1,21 @@
 import Foundation
 
+/// Lets through as much progress as an eye can follow. A transfer writes hundreds of times a second,
+/// and each report redraws the rows that show it.
+struct AeroProgressGate {
+    static let interval = Duration.milliseconds(100)
+    private var last: (fraction: Double, time: ContinuousClock.Instant)?
+
+    /// Whether to report `fraction` at `now`. The first and the full one always are.
+    mutating func admits(_ fraction: Double, at now: ContinuousClock.Instant) -> Bool {
+        if let last {
+            guard fraction > last.fraction, fraction >= 1 || now - last.time >= Self.interval else { return false }
+        }
+        last = (fraction, now)
+        return true
+    }
+}
+
 /// Progress-reporting `URLSessionDownloadDelegate` helper that preserves full native download throughput
 /// for multi-hundred-megabyte `PMTiles` archives (`1.24 GB` US VFR Sectional).
 final class AeroPackStreamDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
@@ -8,7 +24,7 @@ final class AeroPackStreamDownloader: NSObject, URLSessionDownloadDelegate, @unc
     private let lock = NSLock()
     private var continuation: CheckedContinuation<URL, Error>?
     private var activeTask: URLSessionDownloadTask?
-    private var lastReportedFraction: Double = -1.0
+    private var gate = AeroProgressGate()
     private var stagedFileUrl: URL?
 
     private static let retryAfterKey = "AeroRetryAfterSeconds"
@@ -81,15 +97,8 @@ final class AeroPackStreamDownloader: NSObject, URLSessionDownloadDelegate, @unc
     ) {
         let denom = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : max(expectedBytes, 1)
         let fraction = min(max(Double(totalBytesWritten) / Double(denom), 0.0), 1.0)
-        lock.lock()
-        let shouldEmit = (fraction - lastReportedFraction) >= 0.01 || fraction >= 0.99
-        if shouldEmit {
-            lastReportedFraction = fraction
-        }
-        lock.unlock()
-        if shouldEmit {
-            onProgress(fraction)
-        }
+        let isShown = lock.withLock { gate.admits(fraction, at: .now) }
+        if isShown { onProgress(fraction) }
     }
 
     func urlSession(

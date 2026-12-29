@@ -21,26 +21,23 @@ public enum AeroChartOverlayStatus: Equatable, Sendable {
 /// Subscribing to, downloading and removing members of a ``ChartSet``: Sectional sheets and d-TPP
 /// volumes. Members of every set share one queue, so downloads run one at a time.
 extension AeroDataPackStore {
-    private func cachedInstalledEntries(
-        for set: ChartSet,
-        root: URL? = nil
-    ) -> [ChartSheets.InstalledEntry] {
+    private func installedMembers(of set: ChartSet, root: URL? = nil) -> ChartSheets.InstalledMembers {
         let key = ChartSetSnapshotKey(set: set, rootPath: ChartSheets.folderKey(of: set, root: root))
         let storeRev = chartSetRevisions[set] ?? 0
         let diskRev = ChartSheets.diskMutationRevision(for: set, root: root)
         if let cached = chartSetSnapshotCache[key],
            cached.storeRevision == storeRev,
            cached.diskMutationRevision == diskRev {
-            return cached.entries
+            return cached.members
         }
         chartSetCacheMissCount &+= 1
-        let entries = ChartSheets.installedRecords(set: set, root: root)
+        let members = ChartSheets.InstalledMembers(ChartSheets.installedRecords(set: set, root: root))
         chartSetSnapshotCache[key] = CachedChartSetSnapshot(
             storeRevision: storeRev,
             diskMutationRevision: diskRev,
-            entries: entries
+            members: members
         )
-        return entries
+        return members
     }
 
     /// Summary of verified installed members of `set` at `utc` (defaulting to the store clock).
@@ -53,7 +50,7 @@ extension AeroDataPackStore {
         if set == .sectional { _ = sectionalSheetRevision }
         if set == .dtppVolumes { _ = dtppVolumeRevision }
         let refUtc = utc ?? effectiveReferenceUtc
-        return ChartSheets.installSummary(from: cachedInstalledEntries(for: set, root: root), at: refUtc)
+        return ChartSheets.installSummary(from: installedMembers(of: set, root: root).entries, at: refUtc)
     }
 
     /// Unified availability of the US VFR Sectional overlay across downloaded per-sheet ChartPacks
@@ -92,12 +89,17 @@ extension AeroDataPackStore {
 
     /// Listed members of `set` in effect now.
     public func currentSheets(of set: ChartSet) -> [ChartSheets.Sheet] {
-        listedChartSetMembers[set] ?? []
+        listing(of: set).current
+    }
+
+    /// The published members of `set`.
+    private func listing(of set: ChartSet) -> ChartSetListing {
+        chartSetListings[set] ?? .empty
     }
 
     /// Listed members of `set` of the next edition.
     public func upcomingSheets(of set: ChartSet) -> [ChartSheets.Sheet] {
-        upcomingChartSetMembers[set] ?? []
+        listing(of: set).upcoming
     }
 
     /// Sectional chart-pack sheets the manifest lists for the cycle in effect, by title.
@@ -112,7 +114,7 @@ extension AeroDataPackStore {
     /// Whether `sheet` is installed and verified.
     public func isSheetInstalled(_ sheet: ChartSheets.Sheet) -> Bool {
         _ = chartSetRevisions[sheet.chartSet] // re-evaluate observers after an install or removal
-        return ChartSheets.isInstalled(sheet, in: cachedInstalledEntries(for: sheet.chartSet))
+        return installedMembers(of: sheet.chartSet).contains(sheet)
     }
 
     /// Paths of the installed terrain packs in effect now (or at `utc`), regions before the global pack.
@@ -121,7 +123,7 @@ extension AeroDataPackStore {
         _ = chartSetRevisions[.terrainGlobal]
         let refUtc = utc ?? effectiveReferenceUtc
         return [ChartSet.terrainRegions, .terrainGlobal]
-            .flatMap { ChartSheets.installedPaths(from: cachedInstalledEntries(for: $0), at: refUtc) }
+            .flatMap { ChartSheets.installedPaths(from: installedMembers(of: $0).entries, at: refUtc) }
     }
 
     /// Whether `sheet` is installed and verified.
@@ -133,14 +135,14 @@ extension AeroDataPackStore {
     public func installedSectionalSheetPaths(at utc: Date? = nil) -> [String] {
         _ = sectionalSheetRevision
         let refUtc = utc ?? effectiveReferenceUtc
-        return ChartSheets.installedPaths(from: cachedInstalledEntries(for: .sectional), at: refUtc)
+        return ChartSheets.installedPaths(from: installedMembers(of: .sectional).entries, at: refUtc)
     }
 
     /// Paths of the installed d-TPP volumes in effect now (or at `utc`), for the plate viewer.
     public func installedDtppVolumePaths(at utc: Date? = nil) -> [String] {
         _ = dtppVolumeRevision
         let refUtc = utc ?? effectiveReferenceUtc
-        return ChartSheets.installedPaths(from: cachedInstalledEntries(for: .dtppVolumes), at: refUtc)
+        return ChartSheets.installedPaths(from: installedMembers(of: .dtppVolumes).entries, at: refUtc)
     }
 
     /// Whether the member `id` of `set` is subscribed.
@@ -150,20 +152,22 @@ extension AeroDataPackStore {
 
     /// The listed edition of member `id` of `set` in effect now.
     public func currentSheet(id: String, in set: ChartSet) -> ChartSheets.Sheet? {
-        currentSheets(of: set).first { $0.id == id }
+        listing(of: set).current(id)
     }
 
     /// The listed next edition of member `id` of `set`.
     public func upcomingSheet(id: String, in set: ChartSet) -> ChartSheets.Sheet? {
-        upcomingSheets(of: set).first { $0.id == id }
+        listing(of: set).upcoming(id)
+    }
+
+    /// Where member `id` of `set` is, when that is published.
+    public func area(ofSheet id: String, in set: ChartSet) -> CoverageArea? {
+        listing(of: set).area(id)
     }
 
     /// Slugs of every listed member of `set`, current or next edition, sorted by title.
     public func listedSheetIds(in set: ChartSet) -> [String] {
-        var seen: Set<String> = []
-        return (currentSheets(of: set) + upcomingSheets(of: set))
-            .sorted { $0.title < $1.title }
-            .compactMap { seen.insert($0.id).inserted ? $0.id : nil }
+        listing(of: set).ids
     }
 
     /// Subscribes to members `ids` of `set` and downloads their current and next editions.
@@ -180,25 +184,32 @@ extension AeroDataPackStore {
 
     /// Unsubscribes from member `id` of `set` and deletes every installed edition of it.
     public func removeSheet(id: String, in set: ChartSet) {
-        let key = set.keyPrefix + id
-        subscriptions.set(.sheet(key), subscribed: false)
-        do {
-            try ChartSheets.removeAllEditions(of: id, set: set)
-            activity.phases[.sheet(key)] = nil
-        } catch {
-            activity.phases[.sheet(key)] = .failed("Remove failed: \(error.localizedDescription)")
+        removeSheets(ids: [id], in: set)
+    }
+
+    /// Unsubscribes from members `ids` of `set` and deletes every installed edition of them.
+    public func removeSheets(ids: some Collection<String>, in set: ChartSet) {
+        guard !ids.isEmpty else { return }
+        subscriptions.unsubscribe(sheets: ids.map { set.keyPrefix + $0 })
+        for id in ids {
+            let item = AeroDownloadItem.sheet(set.keyPrefix + id)
+            do {
+                try ChartSheets.removeAllEditions(of: id, set: set)
+                activity[item] = nil
+            } catch {
+                activity[item] = .failed("Remove failed: \(error.localizedDescription)")
+            }
         }
+        // Once for all of them: the map opens the remaining files again each time.
         bumpRevision(of: set)
     }
 
     /// Stops `set`'s downloads, unsubscribes from all its members and deletes them.
     public func removeAllSheets(in set: ChartSet) {
         stopSheetDownloads(in: set)
-        let installed = ChartSheets.installedSheetIds(in: cachedInstalledEntries(for: set))
+        let installed = ChartSheets.installedSheetIds(in: installedMembers(of: set).entries)
         let subscribed = subscriptions.sheets.filter(set.ownsKey).map(set.memberId(ofKey:))
-        for id in installed.union(subscribed) {
-            removeSheet(id: id, in: set)
-        }
+        removeSheets(ids: installed.union(subscribed), in: set)
     }
 
     /// Stops `set`'s downloads. Members with no edition on the device are unsubscribed, so they
@@ -207,7 +218,7 @@ extension AeroDataPackStore {
         let stopping = activeSheets().filter { $0.chartSet == set }
         let others = activeSheets().filter { $0.chartSet != set }
         cancelSheetQueue()
-        let installed = ChartSheets.installedSheetIds(in: cachedInstalledEntries(for: set))
+        let installed = ChartSheets.installedSheetIds(in: installedMembers(of: set).entries)
         for sheet in stopping where !installed.contains(sheet.id) {
             subscriptions.set(.sheet(sheet.key), subscribed: false)
         }
@@ -219,7 +230,7 @@ extension AeroDataPackStore {
     public func stopSheetDownload(id: String, in set: ChartSet) {
         let others = activeSheets().filter { !($0.chartSet == set && $0.id == id) }
         cancelSheetQueue()
-        if !ChartSheets.installedSheetIds(in: cachedInstalledEntries(for: set)).contains(id) {
+        if !ChartSheets.installedSheetIds(in: installedMembers(of: set).entries).contains(id) {
             subscriptions.set(.sheet(set.keyPrefix + id), subscribed: false)
         }
         startSheetQueue(for: others)
@@ -231,8 +242,8 @@ extension AeroDataPackStore {
         sheetQueueTask = nil
         sheetQueuePending = []
         activity.resetSheetQueueProgress()
-        for item in activity.phases.keys {
-            if case .sheet = item { activity.phases[item] = nil }
+        for item in activity.items {
+            if case .sheet = item { activity[item] = nil }
         }
         let sheetEntryIds = activity.queueEntries.compactMap { entry -> String? in
             if case .sheet = entry.item { return entry.id }
@@ -249,13 +260,24 @@ extension AeroDataPackStore {
         let listed = ChartSet.all.flatMap { currentSheets(of: $0) + upcomingSheets(of: $0) }
         return listed.filter { sheet in
             subscriptions.sheets.contains(sheet.key)
-                && !ChartSheets.isInstalled(sheet, in: cachedInstalledEntries(for: sheet.chartSet))
+                && !installedMembers(of: sheet.chartSet).contains(sheet)
         }
     }
 
-    private func bumpRevision(of set: ChartSet) {
+    /// Tells the screens and the map that members of `set` came or went. `found` spares them the
+    /// scan of its folder, when that was done already.
+    private func bumpRevision(
+        of set: ChartSet, found: (members: ChartSheets.InstalledMembers, revision: UInt64)? = nil
+    ) {
         chartSetSnapshotCache = chartSetSnapshotCache.filter { $0.key.set != set }
-        chartSetRevisions[set, default: 0] &+= 1
+        let revision = (chartSetRevisions[set] ?? 0) &+ 1
+        if let found {
+            let key = ChartSetSnapshotKey(set: set, rootPath: ChartSheets.folderKey(of: set, root: nil))
+            chartSetSnapshotCache[key] = CachedChartSetSnapshot(
+                storeRevision: revision, diskMutationRevision: found.revision, members: found.members
+            )
+        }
+        chartSetRevisions[set] = revision
         if set == .terrainGlobal || set == .terrainRegions {
             AeroChartTileProxy.shared.terrainTiles.configure(paths: installedTerrainPaths())
         }
@@ -265,8 +287,8 @@ extension AeroDataPackStore {
 
     /// Whether any member of `set` is queued or transferring.
     public func isDownloading(in set: ChartSet) -> Bool {
-        activity.phases.contains { item, phase in
-            if case .sheet(let key) = item { return set.ownsKey(key) && phase.isActive }
+        activity.activeItems.contains { item in
+            if case .sheet(let key) = item { return set.ownsKey(key) }
             return false
         }
     }
@@ -296,7 +318,7 @@ extension AeroDataPackStore {
         guard !pending.isEmpty else { return }
         let refUtc = effectiveReferenceUtc
         for sheet in pending {
-            activity.phases[.sheet(sheet.key)] = .queued
+            activity[.sheet(sheet.key)] = .queued
             activity.enqueueEntry(AeroDownloadQueueEntry(
                 id: Self.sheetEntryId(sheet),
                 item: .sheet(sheet.key),
@@ -330,11 +352,11 @@ extension AeroDataPackStore {
         let item = AeroDownloadItem.sheet(sheet.key)
         let entryId = Self.sheetEntryId(sheet)
         guard subscriptions.sheets.contains(sheet.key) else {
-            activity.phases[item] = nil
+            activity[item] = nil
             activity.cancelEntry(id: entryId)
             return
         }
-        activity.phases[item] = .downloading(0)
+        activity[item] = .downloading(0)
         activity.updateEntryProgress(id: entryId, fraction: 0)
         do {
             _ = try await ChartSheets.install(sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls) { [weak self] fraction in
@@ -346,32 +368,37 @@ extension AeroDataPackStore {
             guard subscriptions.sheets.contains(sheet.key) else {
                 // Removed while it was transferring: drop what just arrived.
                 try? ChartSheets.removeAllEditions(of: sheet.id, set: sheet.chartSet)
-                activity.phases[item] = nil
+                activity[item] = nil
                 activity.cancelEntry(id: entryId)
                 return
             }
-            activity.phases[item] = moreOfSameKey ? .queued : nil
-            do {
-                try ChartSheets.removeSupersededEditions(by: sheet, at: effectiveReferenceUtc)
-            } catch {
-                activity.phases[item] = .failed("Older edition not removed: \(error.localizedDescription)")
+            let settled = await ChartSheets.settle(sheet, at: effectiveReferenceUtc)
+            guard !Task.isCancelled else {
+                // Stopped meanwhile, which took it out of the queue. The file is here all the same.
+                bumpRevision(of: sheet.chartSet, found: (settled.members, settled.revision))
+                return
+            }
+            if let failure = settled.error {
+                activity[item] = .failed("Older edition not removed: \(failure)")
+            } else {
+                activity[item] = moreOfSameKey ? .queued : nil
             }
             activity.finishEntry(id: entryId)
-            bumpRevision(of: sheet.chartSet)
+            bumpRevision(of: sheet.chartSet, found: (settled.members, settled.revision))
         } catch is CancellationError {
-            activity.phases[item] = nil
+            activity[item] = nil
             activity.cancelEntry(id: entryId)
         } catch {
             // A failed member leaves the queue: count it as done so the bar still reaches the end.
             settleTransfer(of: sheet)
-            activity.phases[item] = .failed(error.localizedDescription)
+            activity[item] = .failed(error.localizedDescription)
             activity.finishEntry(id: entryId)
         }
     }
 
     private func recordTransfer(of sheet: ChartSheets.Sheet, item: AeroDownloadItem, entryId: String, fraction: Double) {
         guard activity.phase(of: item)?.isActive == true else { return }
-        activity.phases[item] = fraction >= 0.999 ? .verifying : .downloading(fraction)
+        activity[item] = fraction >= 0.999 ? .verifying : .downloading(fraction)
         activity.updateEntryProgress(id: entryId, fraction: fraction)
         let transferred = Int64(Double(sheet.bytes) * min(max(fraction, 0), 1))
         activity.sheetQueueBytesDone += transferred - activity.sheetBytesInFlight

@@ -10,6 +10,8 @@
 #   9. Keep the map buttons on glass that suits the map under it, flows together and swells.
 #  10. Forbid opening a point or an airspace past `inspect(_:)`, which knows whether the plan is open.
 #  11. Move the map through `PadMapCamera.move` alone, and show a route flat and north up.
+#  12. Let the map go on when the fingers leave it after a pinch or a turn.
+#  14. Keep the published lists off the main thread, and the progress of a download in its own row.
 #
 # Usage: flightdeck/scripts/check-swift-perf-guards.sh [repo-root]
 set -euo pipefail
@@ -192,6 +194,24 @@ require "$pad_dir/Map/PadMapCameraMotion.swift" 'maplibre_visionos_decelerate_pi
 require "$pad_dir/File/PadFilingTextRow.swift" 'PadCorrectedTextField(name' "a character that no flight plan can carry stays on the screen"
 require "$pad_dir/Aircraft/PadAircraftRescueSection.swift" 'isCorrectedWhileTyping: true' "a character that no flight plan can carry stays on the screen"
 require "$pad_dir/Design/PadCorrectedTextField.swift" 'if typed == drawn { typed = answer }' "a fast typist loses letters"
+
+# Rule 14: Downloads. The published lists have hundreds of entries, so they are read, merged and sorted
+# in the background. Every step of a download changes its phase, so only the row that shows it reads it.
+kit_dir="$root/flightdeck/swift/FlightDeckKit/Sources/FlightDeckKit"
+rule14_hits="$(
+    { grep -rnE '(parseRemoteManifestEntries|ChartSheets\.(sheets|upcomingSheets))\(' "$kit_dir" "$pad_dir" \
+        --include='*.swift' || true; } \
+        | { grep -vE '/(AeroCatalog|AeroDataPackStore\+Ipns)\.swift:|static func parseRemoteManifestEntries\(' || true; }
+)"
+if [[ -n "$rule14_hits" ]]; then
+    fail "A published list is read outside AeroCatalog, where it can block the main thread:"$'\n'"$rule14_hits"
+fi
+require "$kit_dir/AeroDataPackStore+Ipns.swift" '@concurrent nonisolated func fetchIpnsProductManifests(' "the lists of the products are read on the main thread"
+rule14_phase_hits="$({ grep -nE 'phase\(of:' "$pad_dir/Downloads/PadChartSetMember.swift" || true; } | strip_line_comments)"
+if [[ -n "$rule14_phase_hits" ]]; then
+    fail "The list of members must not read the progress of one:"$'\n'"$rule14_phase_hits"
+fi
+require "$pad_dir/Downloads/Coverage/MaplibreCoverageMetalView+Coordinator.swift" 'shownItems != parent.items' "the coverage map writes out all areas on every frame"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2

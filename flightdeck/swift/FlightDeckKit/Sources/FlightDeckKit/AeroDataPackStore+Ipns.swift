@@ -34,7 +34,7 @@ extension AeroDataPackStore {
     /// Entries of every IPNS product manifest in `names` (authority → name). Each is fetched from
     /// the first gateway in `gateways` that answers in time; a product no gateway resolves falls
     /// back to the copy cached under `cacheDirectory` the last time it did.
-    func fetchIpnsProductManifests(
+    @concurrent nonisolated func fetchIpnsProductManifests(
         names: [String: String],
         gateways: [String],
         cacheDirectory: URL

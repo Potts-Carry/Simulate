@@ -55,13 +55,13 @@ extension MaplibreCoverageMetalView.Coordinator {
                     self.lastInteractionMediaTime = CACurrentMediaTime()
                 }
             }
-            syncHostState()
+            showContent()
             return
         }
 
         destroyMap()
 
-        let geoJson = CoverageMapModel.geoJson(items: parent.items, selectedIds: parent.selectedIds)
+        let geoJson = takeContent()
         let proxyCfg = CoverageProxyBootstrap.basemapAndGlyphConfig()
         let styleJson = CoverageMapModel.buildStyleJson(
             basemapTileUrl: proxyCfg.tileUrl,
@@ -100,8 +100,7 @@ extension MaplibreCoverageMetalView.Coordinator {
         self.mapPixelWidth = w
         self.mapPixelHeight = h
         self.mapPixelRatio = effectiveRatio
-        self.lastGeoJson = geoJson
-        self.lastRenderedGeoJson = ""
+        self.lastRenderedContent = nil
         self.lastRenderedMapPtr = nil
         self.lastRenderedDrawableSize = .zero
         self.lastRenderedPixelRatio = 0.0
