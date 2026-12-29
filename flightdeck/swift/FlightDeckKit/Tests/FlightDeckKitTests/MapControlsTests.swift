@@ -49,4 +49,17 @@ struct MapControlsTests {
         #expect(AvionicsColorSystem.OnLight.value.contrastRatio(against: AvionicsColorSystem.OnLight.control) >= 4.5)
         #expect(AvionicsColorSystem.OnLight.label.contrastRatio(against: AvionicsColorSystem.OnLight.control) >= 4.5)
     }
+
+    @Test("White print can be read on shaded glass over a chart")
+    func colorsOnShadedGlass() {
+        // What the glass shows over the brightest part of a Sectional chart, as measured on the screen.
+        let glass = AvionicsRgb(89, 98, 103)
+        let smallPrint = AvionicsColorSystem.OnShadedGlass.smallPrint
+        let part = { (ground: UInt8) in UInt8((255 * smallPrint + Double(ground) * (1 - smallPrint)).rounded()) }
+        let print = AvionicsRgb(part(glass.r), part(glass.g), part(glass.b))
+        #expect(AvionicsRgb(255, 255, 255).contrastRatio(against: glass) >= 4.5)
+        #expect(print.contrastRatio(against: glass) >= 4.5)
+        // Less black in the glass makes it brighter than what was measured.
+        #expect(AvionicsColorSystem.OnShadedGlass.shade >= 0.42)
+    }
 }
