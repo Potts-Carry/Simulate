@@ -15,6 +15,7 @@ pub use bridge::georef::*;
 pub use bridge::leg_geometry::*;
 pub use bridge::nav_tools::*;
 pub use bridge::notices::*;
+pub use bridge::offline::*;
 pub use bridge::planning::*;
 pub use bridge::route_words::*;
 pub use bridge::ssi::*;

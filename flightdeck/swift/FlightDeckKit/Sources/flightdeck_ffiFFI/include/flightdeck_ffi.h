@@ -643,6 +643,11 @@ FlightDeckByteBuffer flightdeck_airac_code_at_unix(int64_t unix_secs);
 FlightDeckByteBuffer flightdeck_chart_56day_cycle_json(int64_t unix_secs);
 /* {"installed": [..], "listed": [..]} of one product and cycle -> {"installed", "fetch", "conflict"}. */
 FlightDeckByteBuffer flightdeck_choose_pack_json(const char *request_json);
+/* {"choice": {"products", "areas", "kept"}, "published": [..], "nowS"} -> {"files", "areas", "unneeded",
+ * "bytes", "missingBytes"}. */
+FlightDeckByteBuffer flightdeck_offline_plan_json(const char *request_json);
+/* {"text"} -> [{"id", "title", "group", "states", "boxes"}]; an empty text finds every area. */
+FlightDeckByteBuffer flightdeck_offline_areas_json(const char *request_json);
 
 /* ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels,
  * briefing request payloads, .fpl/.gpx exchange, and Connext FPN/RI.
