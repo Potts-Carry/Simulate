@@ -2,7 +2,7 @@ import FlightDeckKit
 import SwiftUI
 
 /// Where on the route tab a finding or a button leads.
-enum PadPlanAnchor: Hashable { case flight, cruise, fuel, procedures }
+enum PadPlanAnchor: Hashable { case route, flight, cruise, fuel, procedures }
 
 /// Builds the route and shows what it takes to fly it.
 struct PadPlanRouteTab: View {
@@ -21,6 +21,7 @@ struct PadPlanRouteTab: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var procedureAirport: String?
+    @State private var pageHeight: CGFloat = 0
 
     private var isEarth: Bool { controller.primaryBody == .earth }
     private var hasRoute: Bool { controller.waypoints(for: slot).count >= 2 }
@@ -56,6 +57,7 @@ struct PadPlanRouteTab: View {
                 .padding(.vertical, PadStyle.Space.medium)
             }
             .scrollDismissesKeyboard(.interactively)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { pageHeight = $0 }
         }
     }
 
@@ -75,6 +77,8 @@ struct PadPlanRouteTab: View {
             camera: camera,
             initialDraftQuery: draftQuery,
             autoFocusOnAppear: startsTyping,
+            pageHeight: pageHeight,
+            onNeedsRoom: { place in withAnimation { scroller.scrollTo(PadPlanAnchor.route, anchor: place) } },
             onInspectPlate: onInspectPlate,
             onPinnedPlateToMap: onPinPlate,
             onInspectWaypointDetails: { inspection = .visit(PadMapVisit(.point($0))) },

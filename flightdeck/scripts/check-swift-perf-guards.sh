@@ -277,6 +277,15 @@ fi
 require "$pad_dir/Point/PadPointFacts.swift" 'value: way.map { PadPointWords.distance($0.distanceNm) }' "losing the position moves what is below the distance"
 require "$pad_dir/Map/PadNearbyPoints.swift" 'Distance not known without a position' "losing the position moves what is below the distance"
 
+# Rule 23: a point that is held is dragged alone. A gesture that goes on beside it, or takes over when the page is
+# stopped, slides the sheet away under the finger, and the point never gets another place.
+if grep -qE 'shouldRecognizeSimultaneouslyWith|isScrollEnabled = false' "$pad_dir/Plan/PadRouteChipDrag.swift"; then
+    fail "PadRouteChipDrag.swift has to leave the page and the sheet out of the drag, not run beside them or stop the page"
+fi
+require "$pad_dir/Plan/PadRouteChipDrag.swift" 'scroll: PadRouteDragScroll(' "a point cannot be dragged to a part of a long route that is out of sight"
+require "$pad_dir/Plan/PadRouteInputContainer.swift" 'rows.isScrollEnabled ? 0.25 : 0.16' "a point that is moved soon after it is touched slides the sheet instead"
+require "$pad_dir/Plan/PadRouteInputField.swift" 'page: pageHeight' "a long route pushes what is found for the typed words under the keyboard"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1
