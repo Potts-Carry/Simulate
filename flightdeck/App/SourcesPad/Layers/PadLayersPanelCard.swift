@@ -22,7 +22,7 @@ struct PadLayersPanelCard: View {
                 }
         } else {
             content
-                .frame(width: min(380, layoutContext.availableWidth - 28))
+                .frame(width: min(380, layoutContext.widthBetweenMargins))
                 .frame(maxHeight: min(980, layoutContext.availableHeight - 160))
                 .fixedSize(horizontal: false, vertical: true)
                 .padFloatingPanel()

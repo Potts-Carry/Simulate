@@ -34,6 +34,7 @@ rules=(
     'swipe button in the accent colour, use .padSwipeToRemove|\.swipeActions\('
     'symbol beside text of any size, use PadSymbolLabel|\.frame\(width: (Self|[A-Z][A-Za-z]*)\.symbolWidth\)'
     'close button of its own, use PadCloseButton or PadCloseItem|Button\("(Done|Close)"(, action|\) \{ dismiss)'
+    'corner radius of its own, use PadStyle|[cC]ornerRadius: ([5-9]|[1-9][0-9])|\.(presentationC|c)ornerRadius\('
     'internal issue number in text|"[^"]*\([A-Z]-[0-9]{2}[^"]*"'
 )
 

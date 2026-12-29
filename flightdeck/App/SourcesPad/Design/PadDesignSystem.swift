@@ -13,10 +13,12 @@ enum PadStyle {
         static let section: CGFloat = 28
     }
 
-    static let cardRadius: CGFloat = 20
+    // Corners of surfaces that lie in each other run parallel: the outer radius is the inner one and the gap.
     static let controlRadius: CGFloat = 10
-    /// A card radius plus the gap around the card, so that both corners run parallel.
-    static let panelRadius: CGFloat = 32
+    static let cardRadius: CGFloat = 20
+    static let panelRadius: CGFloat = cardRadius + Space.medium
+    static let buttonRadius: CGFloat = 16
+    static let buttonStackRadius: CGFloat = buttonRadius + Space.tight
     /// Smallest height of anything that can be tapped.
     static let target: CGFloat = 44
 }
@@ -141,6 +143,7 @@ extension View {
         self
             .background(PadTheme.background)
             .clipShape(RoundedRectangle(cornerRadius: PadStyle.panelRadius, style: .continuous))
+            .containerShape(RoundedRectangle(cornerRadius: PadStyle.panelRadius, style: .continuous))
             .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
             .environment(\.colorScheme, .dark)
     }

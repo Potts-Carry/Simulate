@@ -190,8 +190,12 @@ require "$cockpit_view" '.task(id: sheetOverMap) { await keepInSight() }' "the k
 require "$pad_dir/Map/PadMapSheetPlace.swift" 'keyboardDidHideNotification' "a plan sheet that may be full height before the keyboard has gone covers the map"
 require "$pad_dir/Map/PadMapSheetPlace.swift" 'presentationPlacement(isBesideMap ? .leading : .automatic)' "in a low window the plan and the keyboard cover the whole map"
 require "$cockpit_view" 'takeRouteEditPlaces(under: mapCover' "an edit made while the map is covered is never shown on it"
-require "$pad_dir/PadSideColumn.swift" 'layoutGuide(for: .bar(onEdge:' "the buttons beside the map lie under the clock and the signal at the side"
-require "$cockpit_view" 'onSideColumnChange' "the buttons beside the map cover the altitude of the head-up display"
+require "$pad_dir/PadBarPlaces.swift" 'layoutGuide(for: .bar(onEdge:' "the buttons beside the map lie under the clock and the signal at the side"
+require "$pad_dir/PadLayoutMetrics.swift" 'MapControlMargin.insideSafeArea(' "the margin is added to the safe area"
+if [[ "$(grep -cE 'margin\(inside: safeAreaInsets\.' "$pad_dir/PadLayoutMetrics.swift")" -ne 4 ]]; then
+    fail "PadLayoutMetrics.swift: the margin at each of the four edges comes from MapControlMargin, so that it is never added to the safe area"
+fi
+require "$cockpit_view" 'onBarPlacesChange' "the buttons beside the map cover the altitude of the head-up display"
 
 # Rule 12: the map does not stop dead when the fingers leave it. A pinch and a turn end one after the
 # other, and whichever is last hands both speeds to the renderer.
