@@ -30,9 +30,11 @@ struct PadOfflineWhereSection: View {
     }
 
     private func note(_ choice: OfflineChoice) -> String {
-        if choice.areas.isEmpty { return "Everything switched on above is downloaded for the areas you add." }
-        if choice.products.isEmpty { return "Switch on above what to keep for these areas." }
-        return "New editions come by themselves on Wi-Fi."
+        if choice.products.isEmpty { return "Switch on above what to keep for your areas and planned flights." }
+        if choice.areas.isEmpty {
+            return "Everything switched on above is downloaded for the areas you add, and on Wi-Fi for the flights you plan."
+        }
+        return "New editions and planned flights come by themselves on Wi-Fi."
     }
 }
 
@@ -114,9 +116,7 @@ extension View {
             presenting: area.wrappedValue
         ) { leaving in
             Button("Remove", role: .destructive) {
-                var choice = store.subscriptions.offline
-                choice.areas.removeAll { $0.id == leaving.id }
-                store.keep(choice, isAsked: false)
+                store.removeArea(leaving)
                 onRemoved()
             }
             Button("Cancel", role: .cancel) {}

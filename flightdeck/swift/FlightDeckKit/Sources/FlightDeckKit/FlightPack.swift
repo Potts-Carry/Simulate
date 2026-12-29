@@ -48,8 +48,11 @@ extension OfflineArea {
 extension OfflineChoice {
     /// The choice with `area` as that of `plan`. It takes the place of the one this plan had before its
     /// route changed. An area the pilot added by hand stays the pilot's own, and never ends sooner than it did.
-    func packing(_ area: OfflineArea, for plan: String) -> OfflineChoice {
+    /// A flight the pilot asked for once counts as asked for, also with another route.
+    func packing(_ area: OfflineArea, for plan: String, isAsked: Bool = true) -> OfflineChoice {
+        let isReplaced = { (other: OfflineArea) in other.id == area.id || other.planId == plan }
         var area = area
+        let cameByItself = !isAsked && areas.filter(isReplaced).allSatisfy { $0.cameByItself == true }
         if let known = areas.first(where: { $0.id == area.id }) {
             let isOwn = known.planId == nil
             if known.isSameFlight(as: area) {
@@ -61,12 +64,31 @@ extension OfflineChoice {
         } else {
             area.planId = plan
         }
-        let isReplaced = { (other: OfflineArea) in other.id == area.id || other.planId == plan }
+        area.cameByItself = cameByItself ? true : nil
         var choice = self
         let position = areas.firstIndex(where: isReplaced) ?? areas.endIndex
         choice.areas.removeAll(where: isReplaced)
         choice.areas.insert(area, at: position)
         return choice
+    }
+
+    /// The choice in which flights of other plans than `plan` end at `date`, if they came by themselves
+    /// and have no time. Else they would stay for good, though nobody asked for them.
+    func endingFlights(otherThan plan: String, at date: Date) -> OfflineChoice {
+        var choice = self
+        for index in areas.indices where areas[index].cameByItself == true && areas[index].planId != plan {
+            choice.areas[index].untilS = areas[index].untilS ?? date.timeIntervalSince1970
+        }
+        return choice
+    }
+}
+
+extension OfflineArea {
+    /// How the flight of `plan` is known again once the pilot took it off the device. A plan can get
+    /// quite another route, so its two ends belong to it; what lies between them does not.
+    func flightName(in plan: String) -> String {
+        guard case .route(let places, _) = place, let start = places.first, let end = places.last else { return plan }
+        return "\(plan) \(start) \(end)"
     }
 }
 
@@ -125,14 +147,79 @@ extension AeroDataPackStore {
     /// Keeps `area` as that of `plan`, and fetches over any connection what it lacks: everything, or
     /// only `product`. The rest then comes as new editions do.
     ///
-    /// The files of the route planned before go at once, unless something else needs them. So without a
-    /// connection nothing changes: those files are then all the pilot has.
-    public func keepPack(_ area: OfflineArea, for plan: String, only product: OfflineProduct? = nil) {
-        guard !isOffline else { return }
+    /// Returns `false` when it changed nothing, because the files of the route planned before would go
+    /// and nobody can say that others will come: those files are then all the pilot has.
+    @discardableResult
+    public func keepPack(_ area: OfflineArea, for plan: String, only product: OfflineProduct? = nil) async -> Bool {
+        guard !isOffline else { return false }
+        if takesAway(subscriptions.offline.packing(area, for: plan)), await !publisherAnswers() { return false }
+        subscriptions.setDeclined([area.flightName(in: plan), area.id], false)
         keep(subscriptions.offline.packing(area, for: plan), isAsked: false)
         fetchForAreas(area, only: product)
-        guard product == nil else { return }
+        guard product == nil else { return true }
         let missing = Self.navigationData.filter { !validity(for: $0).isValidForUse }
         if !missing.isEmpty { downloadProductBundle(missing) }
+        return true
+    }
+
+    /// Keeps `area` as that of `plan` without being asked: over a connection that costs nothing, when
+    /// there is room for all of it, and unless the pilot took this flight off the device. Returns
+    /// whether it is kept.
+    func keepPackByItself(_ area: OfflineArea, for plan: String) async -> Bool {
+        guard isConnectionFree, mayComeByItself(area, for: plan), let pack = pack(for: area),
+              pack.parts.contains(where: { $0.files != .unpublished }) else { return false }
+        guard choice(planning: area, for: plan) != subscriptions.offline else { return true }
+        guard let bytes = try? await bytesToFetch(for: pack, plan: plan), freeSpace.map({ bytes <= $0 }) ?? true,
+              await publisherAnswers(), isConnectionFree, mayComeByItself(area, for: plan), !Task.isCancelled
+        else { return false }
+        keep(choice(planning: area, for: plan), isAsked: false)
+        return true
+    }
+
+    /// Notes for how long the flights that are kept are needed, now that `area` is the planned one. That
+    /// has no end while its plan is open and has no time, else it is needed until after the flight. This
+    /// takes no connection, and must not wait for one, since what has ended is deleted over any.
+    func noteNeed(of area: OfflineArea, for plan: String) {
+        let now = subscriptions.offline
+        let isKept = now.areas.contains { $0.id == area.id && $0.place == area.place }
+        let choice = isKept ? choice(planning: area, for: plan) : endingOtherFlights(than: plan, in: now)
+        if !takesAway(choice) { keep(choice, isAsked: false) }
+    }
+
+    /// The choice with `area` as the flight that is planned now, without being asked for.
+    private func choice(planning area: OfflineArea, for plan: String) -> OfflineChoice {
+        endingOtherFlights(than: plan, in: subscriptions.offline.packing(area, for: plan, isAsked: false))
+    }
+
+    private func endingOtherFlights(than plan: String, in choice: OfflineChoice) -> OfflineChoice {
+        choice.endingFlights(otherThan: plan, at: realClock().addingTimeInterval(FlightDeckController.flightAreaTail))
+    }
+
+    /// Whether the flight of `area` is not one that the pilot took off the device.
+    func mayComeByItself(_ area: OfflineArea, for plan: String) -> Bool {
+        !subscriptions.declinedFlights.contains { $0 == area.flightName(in: plan) || $0 == area.id }
+    }
+
+    /// Takes `area` off the device, as the pilot wants. A flight does not come back by itself then.
+    public func removeArea(_ area: OfflineArea) {
+        subscriptions.setDeclined([area.planId.map(area.flightName) ?? area.id], true)
+        var choice = subscriptions.offline
+        choice.areas.removeAll { $0.id == area.id }
+        keep(choice, isAsked: false)
+    }
+
+    private var isConnectionFree: Bool { connection.map { $0.isReachable && !$0.isMetered } ?? false }
+
+    /// Whether a place that is kept now is missing in `choice`.
+    private func takesAway(_ choice: OfflineChoice) -> Bool {
+        subscriptions.offline.areas.contains { old in !choice.areas.contains { $0.id == old.id && $0.place == old.place } }
+    }
+
+    /// Asks the publisher now. The Wi-Fi of a receiver in the cockpit looks like any other to the
+    /// system, but leads nowhere.
+    private func publisherAnswers() async -> Bool {
+        let before = lastCatalogCheckUtc
+        await refreshRemoteCatalog(primaryUrl: listUrls.primary, fallbackUrl: listUrls.fallback)
+        return lastCatalogCheckUtc != before
     }
 }

@@ -75,6 +75,11 @@ struct FlightDeckPadApp: App {
                 guard phase == .active, !args.contains("--offline"), !args.contains("--skip-background-sync") else { return }
                 await controller.dataPackStore.keepUpToDate()
             }
+            .task(id: phase == .active ? controller.flightPackOccasion(isPlanOpen: isFplSheetPresented) : nil) {
+                guard phase == .active,
+                      let occasion = controller.flightPackOccasion(isPlanOpen: isFplSheetPresented) else { return }
+                await controller.keepFlightPackByItself(occasion)
+            }
             .task(id: "\(phase == .active && layers.noticesTfrVisible && controller.primaryBody == .earth):\(controller.activeUserId)") {
                 guard phase == .active, layers.noticesTfrVisible, controller.primaryBody == .earth else { return }
                 let args = ProcessInfo.processInfo.arguments
