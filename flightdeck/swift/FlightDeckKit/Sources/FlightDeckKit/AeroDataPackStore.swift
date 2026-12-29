@@ -1323,11 +1323,19 @@ public final class AeroDataPackStore {
             }
         }
 
-        lists.append(await fetchIpnsProductManifests(
+        let named = await fetchIpnsProductManifests(
             names: ipnsNames,
             gateways: activeIpfsGatewayBaseUrls,
             cacheDirectory: storeRootDirectory.appendingPathComponent("ipns-cache", isDirectory: true)
-        ))
+        )
+        guard !lists.isEmpty else {
+            // Nobody answered, so these are copies from the device. They are better than nothing, but
+            // neither news from the publisher nor a reason to forget what else is known.
+            await keptCatalogRead?.value
+            if !hasPublishedLists { show(await AeroCatalog.merging([named], at: effectiveReferenceUtc)) }
+            return ([], lastError)
+        }
+        lists.append(named)
         let catalog = await AeroCatalog.merging(lists, at: effectiveReferenceUtc)
         if !catalog.entries.isEmpty {
             show(catalog)
