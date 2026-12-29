@@ -30,7 +30,7 @@ struct PadBriefingTourStrip: View {
            !tour.stops.isEmpty,
            let stop = controller.activeBriefingTourStop {
             card(tour: tour, stop: stop, entries: controller.briefingEntries(of: stop))
-                .frame(maxWidth: min(560, max(260, layoutContext.availableWidth - 24)))
+                .frame(maxWidth: min(560, max(260, layoutContext.widthBetweenMargins)))
                 .padFloatingPanel()
                 // The card floats over the map and has to leave most of it free. The details have the full text size.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)

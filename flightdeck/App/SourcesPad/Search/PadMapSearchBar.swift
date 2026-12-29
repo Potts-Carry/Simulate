@@ -56,9 +56,7 @@ struct PadMapSearchBar: View {
     // MARK: Bar
 
     private var width: CGFloat {
-        let margins = layoutContext.isCompact
-            ? layoutContext.leadingChromePadding + layoutContext.trailingChromePadding : 28
-        return min(404, max(240, layoutContext.availableWidth - margins))
+        min(404, max(240, layoutContext.widthBetweenMargins))
     }
 
     private var barWidth: CGFloat {

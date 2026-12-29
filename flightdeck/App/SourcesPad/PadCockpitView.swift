@@ -316,7 +316,9 @@ struct PadCockpitView: View {
                     startOnRoute()
                 }
                 .onChange(of: fullGeo.size) { _, newSize in viewportSizeBox.size = newSize }
-                .onSideColumnChange { column in withAnimation(.snappy) { layoutContext.sideColumn = column } }
+                .onBarPlacesChange { places in
+                    withAnimation(layoutContext.barPlaces == nil ? nil : .snappy) { layoutContext.barPlaces = places }
+                }
             }
             .ignoresSafeArea()
 
@@ -332,7 +334,7 @@ struct PadCockpitView: View {
             } else if !layoutContext.isCompact {
                 trailingMapOrSvsControls
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
+                    .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + PadMetrics.controlSpacing)
                     .padding(.trailing, layoutContext.trailingChromePadding)
             }
 
@@ -423,7 +425,7 @@ struct PadCockpitView: View {
             if isSidePanelOpen {
                 briefingPanel(isInSheet: false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 12)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + PadMetrics.controlSpacing)
                 .padding(.bottom, layoutContext.bottomChromePadding + 74)
                 .padding(.leading, layoutContext.leadingChromePadding)
                 .padding(.trailing, layoutContext.trailingChromePadding)
@@ -448,7 +450,7 @@ struct PadCockpitView: View {
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + PadMetrics.controlSpacing)
                 .padding(.leading, layoutContext.leadingChromePadding)
                 .padding(
                     .trailing,
@@ -504,9 +506,9 @@ struct PadCockpitView: View {
                 Color.clear
                     .onChange(of: PadLayoutContext(safeProxy).quantized(step: 8), initial: true) { _, context in
                         guard context.size.width > 0, context.size.height > 0 else { return }
-                        let sideColumn = layoutContext.sideColumn
+                        let barPlaces = layoutContext.barPlaces
                         layoutContext = context
-                        layoutContext.sideColumn = sideColumn
+                        layoutContext.barPlaces = barPlaces
                         // In a narrow window the panels are sheets too, and two that are asked for at once
                         // push each other away without end.
                         if context.isCompact, isPageOpen {

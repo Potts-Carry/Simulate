@@ -45,6 +45,19 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - ● The system colours the clock and the signal. The app never asks for a colour scheme with `preferredColorScheme`, which would fix them; `padDarkWindow` keeps the app dark.
 - What a control does next is decided in Rust, so that it works alike on every system. How it looks is up to each app.
 
+## Edges and corners
+
+These follow Apple's design guidance ("Get to know the new design system", WWDC25) and Apple Maps.
+
+- ● Controls that float over the map stand 16 points from the edges of the window, or where the system puts a bar at that edge if that is further in: 24 points at all four edges of an iPhone Duo. The larger of both counts, never their sum. `PadLayoutContext` declares this once, with `MapControlMargin`, and every control, panel and notice uses it.
+- Buttons at the side begin one margin below the clock and the signal that the system shows there.
+- Things that float side by side or below each other are 8 points apart (`PadMetrics.controlSpacing`).
+- A sheet keeps the distance, the corners and the grabber that the system gives it.
+- There are three kinds of corners. A control is a capsule or a circle: the radius is half of its height. Surfaces that lie in each other run parallel: the inner radius is the outer one less the gap. Everything else has a fixed radius.
+- ● Every radius is in `PadStyle`, where the outer ones are worked out from the inner ones. No numbers in views, no `presentationCornerRadius`. Drawn marks up to 4 points are free.
+- Rounded rectangles are `.continuous`, as the corners of the screen are.
+- A card in a page that scrolls has a fixed radius. A radius that follows the corner of the screen would change while the card moves past it.
+
 ## Sheets and cards
 
 - What the pilot looks at on the map (a point, an airspace, a touched spot, a leg that is being set up) and the briefing open in one card. It stands where the plan stands, at the left of the map or below it, and a second one takes the place of the first.

@@ -1114,7 +1114,7 @@ final class PadTrafficOverlayUIView: UIView {
             let rendered = UIGraphicsImageRenderer(size: logicalSize, format: format).image { _ in
                 if isOnPlate {
                     Self.haloBgColor.setFill()
-                    UIBezierPath(roundedRect: CGRect(origin: .zero, size: logicalSize), cornerRadius: 5.0).fill()
+                    UIBezierPath(roundedRect: CGRect(origin: .zero, size: logicalSize), cornerRadius: 4).fill()
                 }
                 for (dx, dy) in Self.cachedHaloOffsets {
                     haloStr.draw(at: CGPoint(x: pad.width + dx, y: pad.height + dy))

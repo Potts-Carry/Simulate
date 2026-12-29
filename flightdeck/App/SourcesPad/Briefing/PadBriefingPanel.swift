@@ -75,7 +75,7 @@ struct PadBriefingPanel: View {
     private var strip: PadSideColumn? { isPresentedInSheet ? layoutContext.cardStrip : nil }
 
     /// Beside the map.
-    static func width(in layout: PadLayoutContext) -> CGFloat { min(400, max(280, layout.availableWidth - 28)) }
+    static func width(in layout: PadLayoutContext) -> CGFloat { min(400, max(280, layout.widthBetweenMargins)) }
 
     private func scroll(_ proxy: ScrollViewProxy) {
         guard let id = focusGroupId else { return }

@@ -28,8 +28,7 @@ struct PadPrimaryModeSwitcher: View {
                         .padding(.horizontal, PadStyle.Space.medium)
                         .frame(minHeight: PadMetrics.buttonSize - 6)
                         .background(
-                            isActive ? Color.padWell : Color.clear,
-                            in: RoundedRectangle(cornerRadius: PadMetrics.buttonSize / 2, style: .continuous)
+                            isActive ? Color.padWell : Color.clear, in: .capsule
                         )
                         .contentShape(Rectangle())
                 }
@@ -155,7 +154,7 @@ struct PadViewControlsCluster: View {
             }
         }
         .padding(PadStyle.Space.tight)
-        .padGlass(.rect(cornerRadius: 20, style: .continuous))
+        .padGlass(.rect(cornerRadius: PadStyle.buttonStackRadius, style: .continuous))
         .padGlassEffectID("flightdeck.svs.pill", in: controlsNamespace)
     }
 
@@ -169,7 +168,8 @@ struct PadViewControlsCluster: View {
             .padding(.horizontal, PadStyle.Space.small)
             .frame(minWidth: 60, minHeight: PadStyle.target)
             .background(
-                isOn ? Color.padWell : Color.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                isOn ? Color.padWell : Color.clear,
+                in: RoundedRectangle(cornerRadius: PadStyle.buttonRadius, style: .continuous)
             )
             .contentShape(Rectangle())
         }
