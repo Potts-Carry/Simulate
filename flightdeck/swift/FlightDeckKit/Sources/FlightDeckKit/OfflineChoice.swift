@@ -32,6 +32,8 @@ public struct OfflineArea: Codable, Hashable, Identifiable, Sendable {
     public var untilS: Double?
     /// The plan it came with. The area of a changed route takes its place. `nil` when the pilot added it.
     public internal(set) var planId: String?
+    /// `true` when it came with its plan and the pilot never asked for it.
+    var cameByItself: Bool?
 
     public init(id: String, title: String, place: OfflinePlace, until: Date? = nil) {
         self.id = id

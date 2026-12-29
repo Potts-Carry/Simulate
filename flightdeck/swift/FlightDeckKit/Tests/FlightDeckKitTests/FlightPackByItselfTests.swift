@@ -141,32 +141,119 @@ struct FlightPackByItselfTests {
         #expect(areas.isEmpty)
     }
 
+    /// The store's clock, `days` after the planned flight.
+    private func passTime(days: Double) { store.realClock = { Fixture.endOfFlight.addingTimeInterval(days * 86_400) } }
+
+    @Test("Without a time it stays while its plan is open, and ends two days after another plan took its place")
+    func aPlanWithoutATime() async {
+        defer { cleanUp() }
+        passTime(days: 0)
+        await connect(Fixture.free)
+        #expect(await store.keepPackByItself(east, for: "plan"))
+        await settle()
+        passTime(days: 9)
+        await connect(Fixture.metered)
+        #expect(here == ["new-york"], "days later at an airfield without Wi-Fi")
+
+        await connect(Fixture.free)
+        #expect(await store.keepPackByItself(west, for: "another plan"))
+        await settle()
+        #expect(here == ["new-york", "los-angeles"])
+        store.extendPack(east, for: "plan")
+        passTime(days: 10)
+        store.extendPack(west, for: "another plan")
+        passTime(days: 11.5)
+        await connect(Fixture.metered)
+        #expect(here == ["new-york", "los-angeles"], "the two days count from the last time its plan was open")
+        passTime(days: 12.5)
+        await connect(Fixture.metered)
+        #expect(areas == ["route/west"] && here == ["los-angeles"])
+    }
+
+    @Test("A flight that is put off keeps its data also without Wi-Fi, but takes no other area away for it")
+    func aFlightPutOff() async {
+        defer { cleanUp() }
+        func leaving(_ flight: OfflineArea, day: Double) -> OfflineArea {
+            var flight = flight
+            flight.untilS = Fixture.endOfFlight.addingTimeInterval((day + 2) * 86_400).timeIntervalSince1970
+            return flight
+        }
+        passTime(days: 0)
+        await connect(Fixture.free)
+        #expect(await store.keepPackByItself(leaving(east, day: 0), for: "plan"))
+        await settle()
+        await connect(Fixture.metered)
+        store.extendPack(leaving(east, day: 7), for: "plan")
+        passTime(days: 5)
+        await connect(Fixture.metered)
+        #expect(here == ["new-york"])
+
+        store.subscriptions.keep(OfflineChoice(products: [.vfrCharts], areas: store.subscriptions.offline.areas + [west]))
+        store.extendPack(west, for: "plan")
+        #expect(areas == ["route/east", "route/west"], "that needs an answer of the publisher")
+    }
+
+    @Test("What the pilot asked for once does not end with the plan, also after the route changed")
+    func anAskedFlight() async {
+        defer { cleanUp() }
+        passTime(days: 0)
+        await connect(Fixture.free)
+        #expect(await store.keepPackByItself(east, for: "plan"))
+        #expect(await store.keepPack(east, for: "plan"))
+        #expect(await store.keepPackByItself(west, for: "plan"))
+        #expect(await store.keepPackByItself(east, for: "another plan"))
+        #expect(store.subscriptions.offline.areas.first { $0.id == "route/west" }?.untilS == nil)
+        #expect(await store.keepPackByItself(west, for: "a third plan"))
+        #expect(store.subscriptions.offline.areas.first { $0.id == "route/east" }?.untilS != nil)
+    }
+
+    private func controller(_ plan: StartingPlan, store: AeroDataPackStore? = nil) -> FlightDeckController {
+        let folder = root.appendingPathComponent(UUID().uuidString)
+        let controller = FlightDeckController(
+            body: .earthWgs84Egm96, dataPackStore: store, fplStoreBaseDir: folder.path, startingPlan: plan
+        )
+        controller.filingAuthGateOverride = .authenticated(userId: "test-pilot", expiresAtUnix: 2_500_000_000)
+        return controller
+    }
+
+    @Test("It starts when nothing about the flight has changed for a while, sooner once the plan is closed")
+    func aSettledRoute() async throws {
+        defer { cleanUp() }
+        await connect(Fixture.free)
+        let controller = controller(.lastUsed, store: store)
+        // This store has no airports to look up.
+        controller.setFlightPlanCodes(["4041N07410W", "4104N07343W"])
+        let open = try #require(controller.flightPackOccasion(isPlanOpen: true))
+        let closed = try #require(controller.flightPackOccasion(isPlanOpen: false))
+        #expect(open.settlingTime > closed.settlingTime)
+
+        controller.setFlightPlanCodes(["4041N07410W", "4120N07343W"])
+        await controller.keepFlightPackByItself(open, after: .zero)
+        #expect(areas.isEmpty, "the route is another one now")
+        await controller.keepFlightPackByItself(try #require(controller.flightPackOccasion(isPlanOpen: true)), after: .zero)
+        #expect(areas.count == 1 && areas.first == controller.plannedFlightArea?.id)
+        #expect(store.subscriptions.offline.areas.first?.untilS == nil)
+    }
+
     @Test("Only a saved plan whose flight is still ahead counts, and never the route to try things out on")
     func whichPlan() throws {
         defer { cleanUp() }
-        func controller(_ plan: StartingPlan) -> FlightDeckController {
-            let folder = root.appendingPathComponent(UUID().uuidString)
-            let controller = FlightDeckController(
-                body: .earthWgs84Egm96, fplStoreBaseDir: folder.path, startingPlan: plan
-            )
-            controller.filingAuthGateOverride = .authenticated(userId: "test-pilot", expiresAtUnix: 2_500_000_000)
-            return controller
-        }
-        #expect(controller(.example).flightPackOccasion == nil)
+        #expect(controller(.example).flightPackOccasion(isPlanOpen: false) == nil)
 
         let own = controller(.lastUsed)
-        #expect(own.flightPackOccasion == nil, "no plan is open")
+        #expect(own.flightPackOccasion(isPlanOpen: false) == nil, "no plan is open")
         own.setFlightPlanCodes(["KEWR", "KDOV"])
-        let direct = try #require(own.flightPackOccasion)
+        let direct = try #require(own.flightPackOccasion(isPlanOpen: false))
         own.applyFormAction(.setAlternate1("KILG"))
-        #expect(try #require(own.flightPackOccasion) != direct, "another alternate is looked at again")
+        let planned = try #require(own.flightPackOccasion(isPlanOpen: false))
+        #expect(planned != direct, "another alternate is looked at again")
 
         own.applyFormAction(
             .setLocalDeparture(dateMmddyyyy: "06/15/2041", hhmm: "1200", tzOffsetMinutes: 0, tzLabel: "UTC")
         )
-        #expect(own.flightPackOccasion != nil)
+        #expect(try #require(own.flightPackOccasion(isPlanOpen: false)) != planned, "and so is another day")
         let end = try #require(own.plannedFlightArea?.untilS)
         own.dataPackStore.realClock = { Date(timeIntervalSince1970: end + 1) }
-        #expect(own.flightPackOccasion == nil, "the flight is over")
+        #expect(own.flightPackOccasion(isPlanOpen: false) == nil, "the flight is over")
     }
 }

@@ -31,9 +31,16 @@ public struct FlightPackOccasion: Equatable, Sendable {
     let plan: String
     let id: String
     let place: OfflinePlace
+    /// The day its data is no longer needed. Winds move the time itself every few minutes.
+    let endDay: Int?
     let products: Set<OfflineProduct>
     let hasLists: Bool
     let connection: AeroNetwork?
+    let isPlanOpen: Bool
+
+    /// How long nothing may change until the route counts as settled. A plan beside the map can stay open
+    /// all the time, so closing it only makes this shorter.
+    var settlingTime: Duration { isPlanOpen ? .seconds(60) : .seconds(5) }
 }
 
 /// The planned flight with all it needs on the device.
@@ -75,35 +82,34 @@ extension FlightDeckController {
 
     /// The planned flight as something to keep without being asked; `nil` for the route to try things out
     /// on, when the flight is over or not saved as a plan, and in the air, where the pilot needs what is
-    /// on the device.
-    public var flightPackOccasion: FlightPackOccasion? {
+    /// on the device. `isPlanOpen` tells whether the plan is on the screen, where it may still change.
+    public func flightPackOccasion(isPlanOpen: Bool) -> FlightPackOccasion? {
         guard startingPlan == .lastUsed, !isOwnshipAirborne, let record = authoritativePlanRecord, !record.isFlightOver,
               let area = plannedFlightArea,
               area.untilS != nil || planRequests[.active]?.departureUnix == nil else { return nil }
         let store = dataPackStore
         return FlightPackOccasion(
-            plan: record.id, id: area.id, place: area.place, products: store.subscriptions.offline.products,
-            hasLists: store.hasPublishedLists, connection: store.connection
+            plan: record.id, id: area.id, place: area.place, endDay: area.untilS.map { Int($0 / 86_400) },
+            products: store.subscriptions.offline.products, hasLists: store.hasPublishedLists,
+            connection: store.connection, isPlanOpen: isPlanOpen
         )
     }
 
     /// Whether the planned flight comes to the device by itself over a connection that costs nothing.
     public var isFlightPackAutomatic: Bool {
-        guard let occasion = flightPackOccasion, !occasion.products.isEmpty, let area = plannedFlightArea else { return false }
+        guard let occasion = flightPackOccasion(isPlanOpen: true), !occasion.products.isEmpty,
+              let area = plannedFlightArea else { return false }
         return dataPackStore.mayComeByItself(area, for: occasion.plan)
     }
 
-    /// Keeps the planned flight without being asked, once nothing about it has changed for `wait`. To be
-    /// started again with every new ``flightPackOccasion``.
-    public func keepFlightPackByItself(after wait: Duration = .seconds(5)) async {
-        do { try await Task.sleep(for: wait) } catch { return }
-        guard let occasion = flightPackOccasion, var area = plannedFlightArea else { return }
-        if area.untilS == nil, keptFlightArea == nil || keptFlightArea?.untilS != nil {
-            // A plan without a time is reckoned as leaving now. Its data stays for as long as the plan
-            // is looked at every other day, and not for good, since nobody asked for that.
-            area.untilS = dataPackStore.realClock().addingTimeInterval(Self.flightAreaTail).timeIntervalSince1970
-        }
-        guard await dataPackStore.keepPackByItself(area, for: occasion.plan) else { return }
+    /// Keeps the planned flight without being asked, once `occasion` has stayed the same for `wait`. To be
+    /// started again with every new one.
+    public func keepFlightPackByItself(_ occasion: FlightPackOccasion, after wait: Duration? = nil) async {
+        guard let area = plannedFlightArea else { return }
+        dataPackStore.extendPack(area, for: occasion.plan)
+        do { try await Task.sleep(for: wait ?? occasion.settlingTime) } catch { return }
+        guard flightPackOccasion(isPlanOpen: occasion.isPlanOpen) == occasion, let area = plannedFlightArea,
+              await dataPackStore.keepPackByItself(area, for: occasion.plan) else { return }
         await refreshFlightNotices()
     }
 

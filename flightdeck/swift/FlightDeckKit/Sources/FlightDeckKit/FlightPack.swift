@@ -48,8 +48,11 @@ extension OfflineArea {
 extension OfflineChoice {
     /// The choice with `area` as that of `plan`. It takes the place of the one this plan had before its
     /// route changed. An area the pilot added by hand stays the pilot's own, and never ends sooner than it did.
-    func packing(_ area: OfflineArea, for plan: String) -> OfflineChoice {
+    /// A flight the pilot asked for once counts as asked for, also with another route.
+    func packing(_ area: OfflineArea, for plan: String, isAsked: Bool = true) -> OfflineChoice {
+        let isReplaced = { (other: OfflineArea) in other.id == area.id || other.planId == plan }
         var area = area
+        let cameByItself = !isAsked && areas.filter(isReplaced).allSatisfy { $0.cameByItself == true }
         if let known = areas.first(where: { $0.id == area.id }) {
             let isOwn = known.planId == nil
             if known.isSameFlight(as: area) {
@@ -61,11 +64,21 @@ extension OfflineChoice {
         } else {
             area.planId = plan
         }
-        let isReplaced = { (other: OfflineArea) in other.id == area.id || other.planId == plan }
+        area.cameByItself = cameByItself ? true : nil
         var choice = self
         let position = areas.firstIndex(where: isReplaced) ?? areas.endIndex
         choice.areas.removeAll(where: isReplaced)
         choice.areas.insert(area, at: position)
+        return choice
+    }
+
+    /// The choice in which flights of other plans than `plan` end at `date`, if they came by themselves
+    /// and have no time. Else they would stay for good, though nobody asked for them.
+    func endingFlights(otherThan plan: String, at date: Date) -> OfflineChoice {
+        var choice = self
+        for index in areas.indices where areas[index].cameByItself == true && areas[index].planId != plan {
+            choice.areas[index].untilS = areas[index].untilS ?? date.timeIntervalSince1970
+        }
         return choice
     }
 }
@@ -146,12 +159,27 @@ extension AeroDataPackStore {
     func keepPackByItself(_ area: OfflineArea, for plan: String) async -> Bool {
         guard isConnectionFree, mayComeByItself(area, for: plan), let pack = pack(for: area),
               pack.parts.contains(where: { $0.files != .unpublished }) else { return false }
-        guard subscriptions.offline.packing(area, for: plan) != subscriptions.offline else { return true }
+        guard choice(planning: area, for: plan) != subscriptions.offline else { return true }
         guard let bytes = try? await bytesToFetch(for: pack, plan: plan), freeSpace.map({ bytes <= $0 }) ?? true,
               await publisherAnswers(), isConnectionFree, mayComeByItself(area, for: plan), !Task.isCancelled
         else { return false }
-        keep(subscriptions.offline.packing(area, for: plan), isAsked: false)
+        keep(choice(planning: area, for: plan), isAsked: false)
         return true
+    }
+
+    /// Notes for how long `area` is needed now, if it is kept already: without an end while its plan is
+    /// open and has no time, else until after the flight. That takes no connection, and must not wait for
+    /// one, since what has ended is deleted over any.
+    func extendPack(_ area: OfflineArea, for plan: String) {
+        guard subscriptions.offline.areas.contains(where: { $0.id == area.id && $0.place == area.place }) else { return }
+        let choice = choice(planning: area, for: plan)
+        if !takesAway(choice) { keep(choice, isAsked: false) }
+    }
+
+    /// The choice with `area` as the flight that is planned now, without being asked for.
+    private func choice(planning area: OfflineArea, for plan: String) -> OfflineChoice {
+        subscriptions.offline.packing(area, for: plan, isAsked: false)
+            .endingFlights(otherThan: plan, at: realClock().addingTimeInterval(FlightDeckController.flightAreaTail))
     }
 
     /// Whether the flight of `area` is not one that the pilot took off the device.
