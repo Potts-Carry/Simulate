@@ -18,7 +18,20 @@ fn upright(places: &[[f64; 2]]) -> PlacesFraming {
         height_points: 1194.0,
         covered_top_points: 120.0,
         covered_bottom_points: 420.0,
+        covered_left_points: 0.0,
+        covered_right_points: 0.0,
         now: None,
+    }
+}
+
+/// An open iPhone Duo, with the plan at its left side. What is left of the map is no wider than high.
+fn beside_plan(places: &[[f64; 2]]) -> PlacesFraming {
+    PlacesFraming {
+        width_points: 951.0,
+        height_points: 669.0,
+        covered_bottom_points: 40.0,
+        covered_left_points: 409.0,
+        ..upright(places)
     }
 }
 
@@ -74,12 +87,15 @@ fn drawn(view: &MapPose, map_height: f64, [lat, lon]: [f64; 2]) -> Option<(f64, 
 
 /// The places as parts of the free half width and height from the middle of the free map.
 fn in_free_map(framing: &PlacesFraming, view: &MapPose, places: &[[f64; 2]]) -> Vec<(f64, f64)> {
-    let free = framing.height_points - framing.covered_top_points - framing.covered_bottom_points;
+    let free_height =
+        framing.height_points - framing.covered_top_points - framing.covered_bottom_points;
+    let free_width =
+        framing.width_points - framing.covered_left_points - framing.covered_right_points;
     places
         .iter()
         .map(|place| {
             let (right, down) = drawn(view, framing.height_points, *place).expect("in sight");
-            (right / framing.width_points * 2.0, down / free * 2.0)
+            (right / free_width * 2.0, down / free_height * 2.0)
         })
         .collect()
 }
@@ -93,7 +109,8 @@ fn reach(drawn: &[(f64, f64)]) -> f64 {
 
 #[test]
 fn places_fill_the_free_part_of_the_map() {
-    for framing in [upright(&[NEWARK, BOSTON]), sideways(&[NEWARK, BOSTON])] {
+    let places = [NEWARK, BOSTON];
+    for framing in [upright(&places), sideways(&places), beside_plan(&places)] {
         let view = frame_places(&framing).unwrap();
         let seen = in_free_map(&framing, &pose(&view), &[NEWARK, BOSTON]);
         assert!((reach(&seen) - 0.7).abs() < 0.01, "{view:?} {seen:?}");
@@ -293,6 +310,11 @@ fn nothing_to_show_and_nowhere_to_show_it_move_nothing() {
     let covered = PlacesFraming {
         covered_bottom_points: 1200.0,
         ..upright(&[NEWARK])
+    };
+    assert_eq!(frame_places(&covered), None);
+    let covered = PlacesFraming {
+        covered_right_points: 542.0,
+        ..beside_plan(&[NEWARK])
     };
     assert_eq!(frame_places(&covered), None);
 }

@@ -49,6 +49,12 @@ pub struct PlacesFraming {
     /// Points at the bottom of the map that a sheet covers.
     #[serde(default)]
     pub covered_bottom_points: f64,
+    /// Points at the left of the map that a panel covers.
+    #[serde(default)]
+    pub covered_left_points: f64,
+    /// Points at the right of the map that a panel covers.
+    #[serde(default)]
+    pub covered_right_points: f64,
     /// Where the map looks now. The view stays when it shows the places well enough.
     #[serde(default)]
     pub now: Option<MapPose>,
@@ -72,11 +78,13 @@ struct Free {
 
 impl Free {
     fn of(framing: &PlacesFraming) -> Option<Self> {
-        let covered = framing.covered_top_points + framing.covered_bottom_points;
-        let height = framing.height_points - covered;
-        let is_usable = framing.width_points > 0.0 && height > 0.0;
+        let covered_height = framing.covered_top_points + framing.covered_bottom_points;
+        let covered_width = framing.covered_left_points + framing.covered_right_points;
+        let height = framing.height_points - covered_height;
+        let width = framing.width_points - covered_width;
+        let is_usable = width > 0.0 && height > 0.0;
         is_usable.then_some(Self {
-            half_width: framing.width_points / 2.0,
+            half_width: width / 2.0,
             half_height: height / 2.0,
             map_height: framing.height_points,
         })

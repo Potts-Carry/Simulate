@@ -16,18 +16,41 @@ public struct MapPlace: Equatable, Sendable {
     }
 }
 
-/// What lies over the map at its top and bottom edge, in points. The map looks at the middle between.
+/// What lies over the map at its edges, in points. The map looks at the middle between.
 public struct MapCover: Equatable, Sendable {
     public var top: Double
+    public var left: Double
     public var bottom: Double
+    public var right: Double
 
-    public init(top: Double = 0, bottom: Double = 0) {
+    public init(top: Double = 0, left: Double = 0, bottom: Double = 0, right: Double = 0) {
         self.top = top
+        self.left = left
         self.bottom = bottom
+        self.right = right
     }
 
-    /// Points from the middle of the map down to the place it looks at.
-    public var middleOffset: Double { (top - bottom) / 2 }
+    /// Points from the middle of the map right and down to the place it looks at.
+    public var middleOffset: CGVector { CGVector(dx: (left - right) / 2, dy: (top - bottom) / 2) }
+
+    /// Whether a map of this size is still seen between its edges.
+    public func leavesMap(width: Double, height: Double) -> Bool {
+        width > left + right && height > top + bottom
+    }
+
+    /// Whether this covers more of any edge than `other`.
+    public func reachesBeyond(_ other: MapCover) -> Bool {
+        top > other.top || left > other.left || bottom > other.bottom || right > other.right
+    }
+
+    /// The cover on the way from this one to `other`, where 1 is there.
+    public func moved(to other: MapCover, by part: Double) -> MapCover {
+        func between(_ from: Double, _ to: Double) -> Double { from + (to - from) * part }
+        return MapCover(
+            top: between(top, other.top), left: between(left, other.left), bottom: between(bottom, other.bottom),
+            right: between(right, other.right)
+        )
+    }
 }
 
 /// What the pilot has changed since the map last showed a change.
@@ -114,6 +137,12 @@ extension FlightDeckController {
         }
     }
 
+    /// The places of `takeRouteEditPlaces()`, once `cover` leaves anything to be seen of a map of this size.
+    /// Until then the edits wait, and those that follow count as one with them.
+    public func takeRouteEditPlaces(under cover: MapCover, width: Double, height: Double) -> [MapPlace] {
+        cover.leavesMap(width: width, height: height) ? takeRouteEditPlaces() : []
+    }
+
     /// The places of the procedure that the pilot is choosing. A departure or arrival comes with its
     /// airport, which is not one of its points.
     public var procedurePreviewPlaces: [MapPlace] {
@@ -132,6 +161,8 @@ struct PlacesFraming: Encodable {
     let heightPoints: Double
     let coveredTopPoints: Double
     let coveredBottomPoints: Double
+    let coveredLeftPoints: Double
+    let coveredRightPoints: Double
     let now: MapPose?
 }
 
@@ -175,7 +206,8 @@ extension FlightPlanRustBridge {
     ) -> MapViewpoint? {
         let framing = PlacesFraming(
             places: places.map { [$0.latitudeDeg, $0.longitudeDeg] }, widthPoints: width, heightPoints: height,
-            coveredTopPoints: cover.top, coveredBottomPoints: cover.bottom, now: now
+            coveredTopPoints: cover.top, coveredBottomPoints: cover.bottom,
+            coveredLeftPoints: cover.left, coveredRightPoints: cover.right, now: now
         )
         let view: Result<MapViewpoint, NavigationToolError> = call(framing, flightdeck_frame_places_json)
         return try? view.get()

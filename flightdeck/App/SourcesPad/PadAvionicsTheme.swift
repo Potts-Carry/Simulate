@@ -199,21 +199,16 @@ extension View {
             .contentShape(Rectangle())
     }
 
-    /// The plan sheet at its short height leaves the map above it usable.
-    func padPlanSheetPresentation(height: Binding<PresentationDetent>, keyboardHeight: Binding<CGFloat>) -> some View {
-        modifier(PadPlanSheetHeight(height: height, keyboardHeight: keyboardHeight))
-    }
-
     func padInteractiveFplSheetPresentation() -> some View {
         presentationDetents([.padPlanShort, .large]).padMapSheetChrome()
     }
 
-    /// The map stays usable, and is not dimmed, above a sheet of the short height.
-    func padMapSheetChrome() -> some View {
+    /// The map stays usable, and is not dimmed, above a sheet of the short height and beside one at its side.
+    func padMapSheetChrome(isBesideMap: Bool = false) -> some View {
         self
-            .presentationBackgroundInteraction(.enabled(upThrough: .padPlanShort))
+            .presentationBackgroundInteraction(.enabled(upThrough: isBesideMap ? .large : .padPlanShort))
             .presentationBackground(PadTheme.background.opacity(0.95))
-            .presentationDragIndicator(.visible)
+            .presentationDragIndicator(isBesideMap ? .hidden : .visible)
             .preferredColorScheme(.dark)
     }
 }
