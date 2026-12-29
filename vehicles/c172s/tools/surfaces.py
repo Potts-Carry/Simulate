@@ -221,6 +221,19 @@ FINISHES = {
     "VisorRail": ((0.092, 0.058, 0.073), 0.46, 0.28),
     "VisorBevel": ((.025, .033, .034), .06, .18),
     "VisorTint": ((0.0015, 0.0035, 0.0030), 0.0, 0.10, 0.95),
+    # The lenses of the avionics' lamps as they are when dark.
+    "KeyLens": ((0.078, 0.080, 0.086), 0.0, 0.42),
+    "BlueLens": ((0.017, 0.25, 0.61), 0.0, 0.33),
+    "AmberLens": ((0.90, 0.116, 0.024), 0.0, 0.37),
+    "WhiteLens": ((0.80, 0.76, 0.66), 0.0, 0.39),
+}
+
+# What the same lenses give off with the lamp behind them at full brightness, assumed.
+LAMP_GLOW = {
+    "KeyLens": (1.0, 1.0, 1.0),
+    "BlueLens": (0.0, 0.13, 0.9),
+    "AmberLens": (0.95, 0.22, 0.0),
+    "WhiteLens": (1.0, 0.96, 0.86),
 }
 
 
@@ -781,6 +794,8 @@ def finish(stage, name, component=""):
         ]
         if opacity is not None:
             inputs.append(("opacity", Sdf.ValueTypeNames.Float, opacity))
+        if name in LAMP_GLOW:
+            inputs.append(("emissiveColor", Sdf.ValueTypeNames.Color3f, Gf.Vec3f(*LAMP_GLOW[name])))
         for key, ty, value in inputs:
             shader.CreateInput(key, ty).Set(value)
         material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
@@ -923,7 +938,7 @@ class Assembly:
             if name in self.origins:
                 UsdGeom.XformCommonAPI(prim).SetTranslate(Gf.Vec3d(*self.origins[name]))
             controls(prim, joints)
-            source.write(mesh, crease=role in ("cabin_interior", "cockpit_control"))
+            source.write(mesh, crease=role in ("cabin_interior", "cockpit_control", "panel_lamp"))
             spec = FINISHES.get(material)
             if role == "cabin_glass" or (spec is not None and len(spec) > 3 and spec[3] < 1.0):
                 mesh.CreateDoubleSidedAttr(True)

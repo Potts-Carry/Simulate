@@ -250,7 +250,7 @@ def scene(stage, tail):
         m = UsdGeom.Mesh(prim)
         name = str(prim.GetPath())
         role = prim.GetAttribute("sim:partRole").Get()
-        if (role in ("cabin_interior", "cockpit_control", "display_surface")
+        if (role in ("cabin_interior", "cockpit_control", "display_surface", "panel_lamp")
                 and not prim.GetAttribute("sim:omitCabinLight").Get() and prim.GetName() != "Screen"):
             count += len(m.GetPointsAttr().Get())
         if not name.startswith(("/C172/Airframe/", "/C172/Cabin/Lining/",

@@ -146,6 +146,11 @@ def buttons(assembly, path, specs, w, h):
         key(assembly, path, name, at(x, z), w * MM, h * MM, text)
 
 
+def lamp(assembly, path, name, finish):
+    """A lamp of the avionics is a part of its own, which they light."""
+    return assembly.group(path + "/Lamps", "panel_lamp")(finish, name)
+
+
 def mode(assembly, path, width, height):
     """Control stations from the four-corner rectification of 0412."""
     part = assembly.group(path)
@@ -155,14 +160,20 @@ def mode(assembly, path, width, height):
                  (.010, .026), 0, BEZEL, .0009, .01955)
     # Face intersections, in the bezel frame, from 0397 and 0411–13.
     # The two centre rows sit between the three outboard rows.
-    buttons(assembly, path, [
+    keys = [
         ("Approach", "APR", -38.57, 13.82), ("Navigation", "NAV", -38.42, -1.49),
         ("Heading", "HDG", -58.14, -17.16), ("Track", "TRK", -38.39, -17.14),
         ("Autopilot", "AP", -18.75, 6.41), ("Level", "LVL", 1.41, 6.49),
         ("FlightDirector", "FD", -18.79, -9.54), ("YawDamper", "YD", .55, -9.84),
         ("Airspeed", "IAS", 38.8, 14.4), ("VerticalNavigation", "VNAV", 37.9, -1.79),
         ("VerticalSpeed", "VS", 39.29, -16.88), ("Altitude", "ALT", 56.98, -17.15)
-    ], 12.5, 9.2)
+    ]
+    buttons(assembly, path, keys, 12.5, 9.2)
+    # A mode light above every key, 190-01115-01, section 24.10.4 and figure 13-1. The figure has no
+    # dimensions: their size and their distance from the key are estimated.
+    for name, _, x, z in keys:
+        tip = np.array([at(x + 2.3, z + 8.4), at(x - 2.3, z + 8.4), at(x, z + 5.9)])
+        lamp(assembly, path, name, "KeyLens").loft([tip, tip - .0003 * Y])
     for name, x, z, text in (("HeadingKnob", -57.01, 8.30, "HDG/TRK"),
                               ("AltitudeKnob", 58.23, 8.41, "ALT SEL")):
         encoder(assembly, path, name, at(x, z))
@@ -198,17 +209,20 @@ def audio(assembly, path, width, height):
     for names, texts, z in zip(rows, labels, (6.21, -6.45)):
         for name, label, x in zip(names, texts, columns):
             key(assembly, path, name, at(x, z), .0105, .007, label)
-            if name.startswith(("Mic", "Com")) or name in ("Pilot", "Copilot"):
-                part("Nylon").box(at(x, z + 5.3, .18), (.003, .0005, .0009))
+            # Every key has a light, as on the sister unit, 190-02177-03, sections 4.1 and 4.5.
+            # Six of them were seen lit, and their size and place are those of all.
+            lamp(assembly, path, name, "KeyLens").box(at(x, z + 5.3, .18), (.003, .0005, .0009))
     # The unlettered audio key has a handset and note in the reference.
     music = assembly.group(path + "/Keys/Music")("Ivory", "Note")
     music.bar(-.0038 * Y - .0012 * Z, -.0038 * Y + .0018 * Z, .00027, 6)
     music.bar(-.0038 * Y + .0018 * Z, .0017 * X - .0038 * Y + .0011 * Z, .00036, 6)
     music.bar(-.0006 * X - .0037 * Y - .0014 * Z, -.0006 * X - .0042 * Y - .0014 * Z, .00084, 12)
     buttons(assembly, path, [("MarkerMute", "MKR\nMUTE", -71.4, 5.85)], 10, 7)
-    for i, (letter, finish) in enumerate(zip("OMI", ("Blue", "Orange", "Ivory"))):
+    for i, (name, finish) in enumerate((("Outer", "BlueLens"), ("Middle", "AmberLens"),
+                                        ("Inner", "WhiteLens"))):
         pos = at(-60.7, 6.36 - i * 6.8)
-        part(finish).box(pos, (.006, .0012, .0068))
+        lamp(assembly, path, "Marker" + name, finish).box(pos, (.006, .0012, .0068))
+        letter = name[0]
         assembly.display(path + "/Legends/Marker" + letter, pos - .0007 * Y, .004, .005, letter)
     part("Blue").bar(at(0, 7), at(0, 7, .6), .0018)
     part("Nylon").bar(at(0, 0), at(0, 0, .6), .0016)
