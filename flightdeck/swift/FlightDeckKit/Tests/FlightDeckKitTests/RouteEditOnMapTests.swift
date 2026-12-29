@@ -191,7 +191,8 @@ struct RouteEditOnMapTests {
         // A keyboard comes up under the plan.
         func keeping(_ places: [MapPlace], from now: MapPose) -> MapViewpoint? {
             FlightPlanRustBridge.mapView(
-                keeping: places, width: 1000, height: 800, cover: MapCover(bottom: 400), before: MapCover(), now: now
+                keeping: places, in: MapOpening(width: 1000, height: 800, cover: MapCover(bottom: 400)),
+                before: MapOpening(width: 1000, height: 800), now: now
             )
         }
         #expect(keeping(places, from: pose(leaning: 0)) == aboveSheet)
@@ -200,5 +201,32 @@ struct RouteEditOnMapTests {
         #expect(keeping(places, from: elsewhere) == nil)
         #expect(keeping(places, from: pose(leaning: 0, zoomedOut: 3)) == nil)
         #expect(keeping([], from: pose(leaning: 0)) == nil)
+    }
+
+    /// A phone that is folded: the plan stands beside the map before, and under it afterwards.
+    @Test func placesStayInSightWhenTheWindowChanges() throws {
+        let places = [MapPlace(latitudeDeg: 40.69, longitudeDeg: -74.17), MapPlace(latitudeDeg: 42.36, longitudeDeg: -71.01)]
+        let unfolded = MapOpening(width: 951, height: 669, cover: MapCover(top: 110, left: 408, bottom: 34, right: 72))
+        let folded = MapOpening(width: 452, height: 658, cover: MapCover(top: 110, bottom: 430))
+        #expect(folded.showsLess(than: unfolded))
+        #expect(unfolded.showsLess(than: folded))
+        #expect(!folded.showsLess(than: folded))
+
+        func view(in opening: MapOpening) throws -> MapPose {
+            let view = try #require(FlightPlanRustBridge.mapView(
+                showing: places, width: opening.width, height: opening.height, cover: opening.cover
+            ))
+            return MapPose(
+                latitudeDeg: view.latitudeDeg, longitudeDeg: view.longitudeDeg, zoom: view.zoom, bearingDeg: 0, pitchDeg: 0
+            )
+        }
+        let now = try view(in: unfolded)
+        let after = try #require(FlightPlanRustBridge.mapView(keeping: places, in: folded, before: unfolded, now: now))
+        #expect(after.zoom < now.zoom)
+        #expect(try after.zoom == view(in: folded).zoom)
+        // Unfolded again there is more room, and the route is still well in sight.
+        #expect(try FlightPlanRustBridge.mapView(
+            keeping: places, in: unfolded, before: folded, now: view(in: folded)
+        ) == nil)
     }
 }
