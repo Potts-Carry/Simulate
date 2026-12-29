@@ -565,13 +565,20 @@ extension FlightDeckController {
         }
     }
 
+    /// Airports whose NOTAMs the planned flight needs: where it starts, where it lands, and its alternates.
+    var noticeAirports: [String] {
+        // A missed approach ends at a fix. The flight still lands at the airport before it.
+        let route = flightPlanWaypoints.prefix { !$0.isMissedApproach }
+        let alternates = [PlanSlotId.alternate1, .alternate2].compactMap { slot in
+            waypoints(for: slot).last { !$0.isMissedApproach }
+        }
+        return ([route.first, route.last].compactMap { $0 } + alternates).map(\.ident).reduce(into: []) { all, ident in
+            if !all.contains(ident) { all.append(ident) }
+        }
+    }
+
     private func updateRustNoticeContext(authenticated: Bool, online: Bool) {
         let waypoints = flightPlanWaypoints.map { [$0.latitudeDeg, $0.longitudeDeg] }
-        var keyAirports: [String] = []
-        if let first = flightPlanWaypoints.first?.ident { keyAirports.append(first) }
-        if let last = flightPlanWaypoints.last?.ident, !keyAirports.contains(last) {
-            keyAirports.append(last)
-        }
         let ownshipCoord: [Double]? = latestFrame?.ownship.latitudeDeg.flatMap { lat in
             latestFrame?.ownship.longitudeDeg.map { lon in [lat, lon] }
         }
@@ -585,7 +592,7 @@ extension FlightDeckController {
             zoom: 8.0,
             ownship: ownshipCoord,
             routeWaypoints: waypoints,
-            keyAirports: keyAirports,
+            keyAirports: noticeAirports,
             inspectedFacility: inspectedNoticeFacility,
             authenticated: authenticated,
             online: online,
