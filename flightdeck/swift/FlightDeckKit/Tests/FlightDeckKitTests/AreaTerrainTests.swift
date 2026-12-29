@@ -240,6 +240,32 @@ struct AreaTerrainTests {
         #expect(terrain().contains(Tile(z: 6, x: 33, y: 21)) && terrain().isStrictSubset(of: all))
     }
 
+    @Test("The size of an area is known before it is added, and its share of the archive after")
+    func sizes() async throws {
+        defer { cleanUp() }
+        await pass(Self.free)
+        store.subscriptions.keep(OfflineChoice(products: [.terrain]))
+        let cost = try await store.cost(of: Self.first)
+        #expect(cost.bytes > 0 && cost.unavailable.isEmpty && cost.roomThatIsTooLittle == nil)
+        store.keep(choice(Self.first), isAsked: true)
+        await settle()
+        let first = try #require(await store.terrainBytes(of: Self.first))
+        // Beside the tiles an archive has an index.
+        #expect((0...1_000).contains(store.areaTerrainBytes - first) && first <= cost.bytes)
+        #expect(await store.terrainBytes(of: Self.second) == nil)
+
+        let more = try await store.cost(of: Self.second)
+        store.keep(choice(Self.first, Self.second), isAsked: true)
+        await settle()
+        let second = try #require(await store.terrainBytes(of: Self.second))
+        #expect(await store.terrainBytes(of: Self.first) == first, "another area changes nothing")
+        #expect(more.bytes < second, "tiles of both areas come once")
+
+        store.freeRoom = { 200_000_010 }
+        let far = OfflineArea(id: "far", title: "Far", place: .around(centre: [0, -60], radiusNm: 1_000))
+        #expect(try await store.cost(of: far).roomThatIsTooLittle == 10)
+    }
+
     @Test("Without enough space nothing starts, and the reason is said")
     func noRoom() async {
         defer { cleanUp() }

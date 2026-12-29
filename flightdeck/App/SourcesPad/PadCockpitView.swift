@@ -1473,9 +1473,7 @@ struct PadCockpitView: View {
     }
 
     private func downloadsSheet() -> some View {
-        PadDataDownloadsSheet(
-            controller: controller, mapCenterLatitude: orbit.latitude, mapCenterLongitude: orbit.longitude
-        )
+        PadDataDownloadsSheet(controller: controller)
         .presentationDetents([.large])
         .pageSheetSizingIfAvailable()
         .presentationDragIndicator(.visible)

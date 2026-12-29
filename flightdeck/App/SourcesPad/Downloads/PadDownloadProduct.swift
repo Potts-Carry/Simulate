@@ -38,8 +38,16 @@ extension PadDownloadProduct {
 
     /// Whether the edition in effect is here as last corrected and will be replaced by the next one.
     func isKept(in store: AeroDataPackStore) -> Bool {
-        authorities.allSatisfy(store.holdsCurrentEdition) && store.isProductBundleSubscribed(authorities)
-            && missingCorrection(in: store) == nil
+        authorities.allSatisfy(store.holdsCurrentEdition) && isWanted(in: store) && missingCorrection(in: store) == nil
+    }
+
+    private func isWanted(in store: AeroDataPackStore) -> Bool {
+        authorities.allSatisfy { store.isWanted(.product($0)) }
+    }
+
+    /// Whether removing it changes something. What only an area needs goes with that area.
+    func canRemove(in store: AeroDataPackStore) -> Bool {
+        store.hasInstalledEdition(in: authorities) && !authorities.allSatisfy { store.isForAreasOnly(.product($0)) }
     }
 
     private func missingCorrection(in store: AeroDataPackStore) -> AeroPackCorrection? {
@@ -81,7 +89,7 @@ extension PadDownloadProduct {
 
     /// What happens when the edition in effect ends.
     private func outlook(in store: AeroDataPackStore, _ editions: [AeroPackValidity]) -> String {
-        guard store.isProductBundleSubscribed(authorities) else { return "Download it to keep it current." }
+        guard isWanted(in: store) else { return "Download it to keep it current." }
         let isNextHere = editions.allSatisfy {
             if case .valid(_, _, let hasNext) = $0 { hasNext } else { false }
         }

@@ -13,6 +13,13 @@ public enum OfflinePlace: Hashable, Sendable {
     case around(centre: [Double], radiusNm: Double)
     /// The corridor of a planned route: its path, and its airports with the alternates.
     case route(places: [[Double]], airports: [[Double]])
+
+    private struct OutlineRequest: Encodable { let place: OfflinePlace }
+
+    /// How it looks on a map.
+    public func outline() -> CoverageOutline {
+        RustAnswer.decode(OutlineRequest(place: self), through: flightdeck_offline_outline_json) ?? CoverageOutline()
+    }
 }
 
 /// One entry of the pilot's list of areas.

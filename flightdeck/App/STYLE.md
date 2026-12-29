@@ -46,6 +46,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - Keep showing the last good copy with its age when a refresh fails.
 - A value that was assumed says so next to the value.
 - ● Rows that may have nothing to open use `PadRowButton`. A disabled row is dimmed, and a dimmed hazard reads as one that does not count.
+- ● A row that can be removed uses `padSwipeToRemove`. The app's accent colour would turn a plain Remove button blue.
 - ● Ask before removing or replacing something in an alert with Cancel. A confirmation dialog on iPad points at the section it is attached to, not at the button.
 
 ## Motion and access
