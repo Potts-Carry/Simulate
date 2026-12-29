@@ -2,88 +2,6 @@ import FlightDeckKit
 import SwiftUI
 import UIKit
 
-/// Holds the chips and, as their sibling, the text field.
-final class PadRouteInputContainerView: UIView {
-    let chipLayout = PadRouteChipLayout()
-    private(set) lazy var collectionView: UICollectionView = {
-        let view = UICollectionView(frame: .zero, collectionViewLayout: chipLayout)
-        view.backgroundColor = .clear
-        view.isScrollEnabled = false
-        view.showsHorizontalScrollIndicator = false
-        view.showsVerticalScrollIndicator = false
-        view.keyboardDismissMode = .none
-        view.dragInteractionEnabled = false
-        view.allowsFocus = false
-        view.remembersLastFocusedIndexPath = false
-        return view
-    }()
-
-    let textField = PadAsciiBackspaceTextField()
-    var autoFocusOnAppear = true
-    var didDismissInitialFocus = false
-    private var didPerformInitialFocus = false
-    var measureGeometry: ((CGFloat) -> PadRouteInputGeometry)?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        clipsToBounds = true
-
-        textField.textColor = PadTheme.uiValue
-        textField.tintColor = PadTheme.uiAccent
-        textField.keyboardType = .asciiCapable
-        textField.autocapitalizationType = .allCharacters
-        textField.autocorrectionType = .no
-        textField.spellCheckingType = .no
-        textField.smartQuotesType = .no
-        textField.smartDashesType = .no
-        textField.smartInsertDeleteType = .no
-        textField.returnKeyType = .done
-
-        addSubview(collectionView)
-        addSubview(textField)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        return nil
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        guard window != nil, autoFocusOnAppear, !didPerformInitialFocus else { return }
-        didPerformInitialFocus = true
-        DispatchQueue.main.async { [weak self] in
-            self?.focusTextFieldAtEnd()
-        }
-        // The sheet that hosts the field can take the keyboard away while it is still arriving.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-            self?.focusTextFieldAtEnd()
-        }
-    }
-
-    private func focusTextFieldAtEnd() {
-        guard window != nil, autoFocusOnAppear, !didDismissInitialFocus else { return }
-        if !textField.isFirstResponder {
-            textField.becomeFirstResponder()
-        }
-        let end = textField.endOfDocument
-        textField.selectedTextRange = textField.textRange(from: end, to: end)
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard let geometry = measureGeometry?(bounds.width) else { return }
-        collectionView.frame = bounds
-        if chipLayout.frames != geometry.chipFrames || chipLayout.contentSize != bounds.size {
-            chipLayout.frames = geometry.chipFrames
-            chipLayout.contentSize = bounds.size
-            chipLayout.invalidateLayout()
-        }
-        textField.frame = geometry.fieldFrame
-    }
-}
-
 /// Route points as chips with a text field between or after them.
 struct PadRouteInputField: UIViewRepresentable {
     let waypoints: [FlightPlanWaypoint]
@@ -92,6 +10,9 @@ struct PadRouteInputField: UIViewRepresentable {
     /// Part of the value so that a change of text size reaches the UIKit fonts.
     let typeSize: DynamicTypeSize
     let placeholder: String
+    /// Height of the page around the field. A longer route scrolls in the field, so that what belongs to it stays
+    /// next to it.
+    let pageHeight: CGFloat
     @Binding var selectedIndex: Int?
     @Binding var insertionIndex: Int
     @Binding var draft: String
@@ -131,6 +52,7 @@ struct PadRouteInputField: UIViewRepresentable {
             || coordinator.shownActiveIndex != activeWaypointIndex
             || coordinator.shownSelectedIndex != selectedIndex
         let insertionChanged = coordinator.shownInsertionIndex != insertionIndex
+        if !coordinator.isDragging { coordinator.follow(self, in: container) }
         coordinator.parent = self
         coordinator.shownInsertionIndex = insertionIndex
         if sizeChanged { coordinator.refreshMetrics() }
@@ -164,8 +86,10 @@ struct PadRouteInputField: UIViewRepresentable {
             insertionIndex: insertionIndex,
             draft: draft
         )
-        // The field does not scroll, so it has to be as high as the whole route.
-        return CGSize(width: width, height: geometry.totalHeight)
+        let height = RouteFieldScroll.height(
+            ofRows: geometry.totalHeight, rowHeight: context.coordinator.metrics.rowHeight, page: pageHeight
+        )
+        return CGSize(width: width, height: height)
     }
 }
 
@@ -204,14 +128,15 @@ final class PadRouteInputCoordinator: NSObject {
         collectionView.register(PadRouteChipCell.self, forCellWithReuseIdentifier: PadRouteChipCell.reuseId)
 
         let reorderPress = UILongPressGestureRecognizer(target: self, action: #selector(handleReorder(_:)))
-        reorderPress.minimumPressDuration = 0.16
         reorderPress.allowableMovement = 12
+        container.reorderPress = reorderPress
         reorderPress.delegate = self
         collectionView.addGestureRecognizer(reorderPress)
 
         let backgroundTap = UITapGestureRecognizer(target: self, action: #selector(handleBackgroundTap(_:)))
         backgroundTap.cancelsTouchesInView = false
         container.addGestureRecognizer(backgroundTap)
+        container.kept = parent.autoFocusOnAppear ? .entry : .chip(parent.activeWaypointIndex)
 
         container.measureGeometry = { [weak self] width in
             self?.geometry(forWidth: width)
