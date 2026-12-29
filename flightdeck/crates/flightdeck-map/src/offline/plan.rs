@@ -129,10 +129,11 @@ pub struct PublishedFile {
     /// Postal codes of the states it covers, when the publisher names them.
     #[serde(default)]
     pub states: Vec<String>,
-    /// Whether it is on the device.
+    /// Whether this edition is on the device.
     #[serde(default)]
     pub installed: bool,
-    /// Whether an area brought it to the device, rather than the pilot's own choice of the file.
+    /// Whether it is on the device, in any edition, because an area brought it rather than the
+    /// pilot's own choice of the file.
     #[serde(default)]
     pub came_with_area: bool,
 }
@@ -152,8 +153,10 @@ pub struct KeptFile {
     pub key: String,
     /// What it holds.
     pub product: Product,
-    /// Identifiers of the areas it is wanted for; empty when it was chosen by itself.
+    /// Identifiers of the areas it is wanted for; empty when only the pilot asks for it.
     pub areas: Vec<String>,
+    /// Whether all of it is wanted, and not only the tiles of its areas.
+    pub whole: bool,
     /// Whether it is on the device.
     pub installed: bool,
 }
@@ -249,9 +252,10 @@ pub fn plan_offline(
     }
     let all_known = plan.areas.iter().all(|area| area.known || area.ended);
     for (file, areas) in published.iter().zip(wanted_for) {
-        if !areas.is_empty() || choice.kept.contains(&file.key) {
-            plan.want(file, areas);
-        } else if all_known && file.installed && file.came_with_area && file.says_where() {
+        let kept = choice.kept.contains(&file.key);
+        if kept || !areas.is_empty() {
+            plan.want(file, areas, kept || !file.product.is_cut_to_area());
+        } else if all_known && file.came_with_area && file.says_where() {
             plan.unneeded.push(file.key.clone());
         }
     }
@@ -259,9 +263,9 @@ pub fn plan_offline(
 }
 
 impl OfflinePlan {
-    fn want(&mut self, file: &PublishedFile, areas: Vec<String>) {
-        // A file chosen by itself is kept whole, also one that areas only take a part of.
-        if areas.is_empty() || !file.product.is_cut_to_area() {
+    /// `whole`: a file chosen by itself is kept whole, also one that areas only take a part of.
+    fn want(&mut self, file: &PublishedFile, areas: Vec<String>, whole: bool) {
+        if whole {
             self.bytes = self.bytes.saturating_add(file.bytes);
             if !file.installed {
                 self.missing_bytes = self.missing_bytes.saturating_add(file.bytes);
@@ -271,6 +275,7 @@ impl OfflinePlan {
             key: file.key.clone(),
             product: file.product,
             areas,
+            whole,
             installed: file.installed,
         });
     }

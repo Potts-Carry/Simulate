@@ -220,6 +220,36 @@ fn terrain_is_cut_so_the_size_of_its_file_does_not_count() {
 }
 
 #[test]
+fn terrain_chosen_by_itself_is_kept_whole_also_where_an_area_takes_a_part() {
+    let mut chosen = choice(&[Product::Terrain], vec![named("us-nj")]);
+    let key = {
+        let plan = plan_offline(&chosen, &published(), 0.0);
+        assert!(plan.files.iter().all(|file| !file.whole));
+        plan.files[0].key.clone()
+    };
+    chosen.kept.insert(key.clone());
+    let plan = plan_offline(&chosen, &published(), 0.0);
+    let file = plan.files.iter().find(|file| file.key == key).unwrap();
+    assert!(file.whole && !file.areas.is_empty());
+    let size = published()
+        .iter()
+        .find(|file| file.key == key)
+        .unwrap()
+        .bytes;
+    assert_eq!((plan.bytes, plan.missing_bytes), (size, size));
+}
+
+#[test]
+fn an_older_edition_that_came_with_an_area_goes_with_it() {
+    let mut files = published();
+    files[0].came_with_area = true;
+    assert_eq!(
+        plan_offline(&choice(&[Product::VfrCharts], vec![]), &files, 0.0).unneeded,
+        ["new-york"]
+    );
+}
+
+#[test]
 fn a_corridor_reaches_as_far_as_it_says_and_no_farther() {
     let (from, to) = (LatLon::new(40.0, -100.0), LatLon::new(40.0, -80.0));
     let reach = Reach::along(&[from, to], &[]);

@@ -29,9 +29,10 @@ extension AeroDataPackStore {
         enqueueProductSync(Set(authorities))
     }
 
-    /// Unsubscribes from `authority` and deletes its downloaded editions.
+    /// Unsubscribes from `authority` and deletes its downloaded editions, unless an area needs them.
     public func removeProduct(_ authority: AeroDataAuthority) {
         subscriptions.set(.product(authority), subscribed: false)
+        guard !handToAreas([.product(authority)]).isEmpty else { return }
         activity[.product(authority)] = nil
         removeOrOffloadPack(for: authority)
     }
@@ -82,9 +83,9 @@ extension AeroDataPackStore {
         return .downloading(min(max(progressSum / Double(max(phases.count, 1)), 0.0), 1.0))
     }
 
-    /// Brings every subscription up to date now, over any connection: products first, then sheets.
+    /// Brings everything that is wanted up to date now, over any connection: products first, then sheets.
     public func updateAllSubscriptions() {
-        let (products, sheets) = (updatableProducts, subscribedSheetsMissing())
+        let (products, sheets) = (updatableProducts, wantedSheetsMissing())
         ask(for: products.map(AeroDownloadItem.product) + sheets.map { .sheet($0.key) })
         enqueueProductSync(products)
         startSheetQueue(for: sheets)
@@ -97,16 +98,20 @@ extension AeroDataPackStore {
 
     /// Stops downloading all `authorities` in a bundle and lets the rest of the queue continue.
     public func stopProductBundleDownload(_ authorities: [AeroDataAuthority]) {
-        let drop = Set(authorities)
+        stop(authorities.map(AeroDownloadItem.product))
+        for authority in authorities where !hasInstalledEdition(of: authority) {
+            subscriptions.set(.product(authority), subscribed: false)
+        }
+        takeOutOfQueue(Set(authorities))
+    }
+
+    /// Takes `authorities` out of the queue and lets the others continue.
+    func takeOutOfQueue(_ drop: Set<AeroDataAuthority>) {
         let remaining = productQueuePending.filter { !drop.contains($0) }
         productQueueTask?.cancel()
         productQueueTask = nil
         productQueuePending = []
-        stop(drop.map(AeroDownloadItem.product))
         for authority in drop {
-            if !hasInstalledEdition(of: authority) {
-                subscriptions.set(.product(authority), subscribed: false)
-            }
             activity[.product(authority)] = nil
             let entryIds = activity.queueEntries.compactMap { entry -> String? in
                 if case .product(let itemAuth) = entry.item, itemAuth == authority { return entry.id }
@@ -180,6 +185,7 @@ extension AeroDataPackStore {
         }
         guard !wanted.isEmpty else { return }
         for authority in wanted {
+            noteArrival(of: .product(authority), isHereAlready: hasInstalledEdition(of: authority))
             if !productQueuePending.contains(authority) {
                 productQueuePending.append(authority)
             }
@@ -218,7 +224,8 @@ extension AeroDataPackStore {
     /// with an edition on the device, downloaded or built in, including packs whose index records
     /// were only recovered after step 1 ran. A step never re-adds what the user removed after it.
     /// Step 4 adds `.faaAirportSurface` under the unified NASR subscription. A step never
-    /// re-adds what the user removed after it.
+    /// re-adds what the user removed after it. Step 5 switches on the products of these files, for
+    /// the areas the user may add.
     func seedSubscriptionsIfNeeded() {
         if subscriptions.seedVersion < 1 && !subscriptions.isStored {
             let navigation: [AeroDataAuthority] = Self.nasrBundleAuthorities + [.faaCifp, .faaDtpp]
@@ -226,7 +233,7 @@ extension AeroDataPackStore {
                 subscriptions.set(.product(authority), subscribed: true)
             }
             subscribeProductsHeld { !$0.isBundledSeed }
-            subscriptions.subscribe(sheets: SectionalChartpack.installedSheetIds())
+            subscriptions.subscribe(sheets: SectionalChartpack.installedSheetIds(root: root(of: .sectional)))
         }
         if subscriptions.seedVersion < 3 {
             subscribeProductsHeld { !$0.isBundledSeed || !self.disabledSeedAuthorities.contains($0.authority) }
@@ -239,7 +246,10 @@ extension AeroDataPackStore {
                 }
             }
         }
-        subscriptions.seedVersion = 4
+        if subscriptions.seedVersion < 5 {
+            subscriptions.keep(OfflineChoice(products: productsChosenSoFar))
+        }
+        subscriptions.seedVersion = 5
     }
 
     private func subscribeProductsHeld(where matches: (InstalledAeroPack) -> Bool) {

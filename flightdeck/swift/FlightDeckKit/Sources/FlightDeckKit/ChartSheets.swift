@@ -458,15 +458,17 @@ public enum ChartSheets {
 
     /// Finishes the install of `sheet`: removes what it replaces and reads what is installed now.
     /// Away from the main thread, since it reads a file for every installed member.
-    @concurrent internal static func settle(_ sheet: Sheet, at date: Date) async -> (members: InstalledMembers, revision: UInt64, error: String?) {
+    @concurrent internal static func settle(
+        _ sheet: Sheet, at date: Date, root: URL? = nil
+    ) async -> (members: InstalledMembers, revision: UInt64, error: String?) {
         var failure: String?
         do {
-            try removeSupersededEditions(by: sheet, at: date)
+            try removeSupersededEditions(by: sheet, at: date, root: root)
         } catch {
             failure = error.localizedDescription
         }
-        let revision = diskMutationRevision(for: sheet.chartSet, root: nil)
-        return (InstalledMembers(installedRecords(set: sheet.chartSet)), revision, failure)
+        let revision = diskMutationRevision(for: sheet.chartSet, root: root)
+        return (InstalledMembers(installedRecords(set: sheet.chartSet, root: root)), revision, failure)
     }
 
     /// Removes one installed edition of a member.
