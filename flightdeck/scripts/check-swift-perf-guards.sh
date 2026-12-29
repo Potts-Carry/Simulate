@@ -300,6 +300,15 @@ require "$pad_dir/Plan/PadRouteChipDrag.swift" 'scroll: PadRouteDragScroll(' "a 
 require "$pad_dir/Plan/PadRouteInputContainer.swift" 'rows.isScrollEnabled ? 0.25 : 0.16' "a point that is moved soon after it is touched slides the sheet instead"
 require "$pad_dir/Plan/PadRouteInputField.swift" 'page: pageHeight' "a long route pushes what is found for the typed words under the keyboard"
 
+# Rule 24: charts come one by one while the pilot looks at the map. A map that is made anew for each of them goes
+# blank and draws everything again, a hundred times for all charts of the country.
+if [[ "$(grep -c 'bringSheets(desiredSheets, onto: existing' "$pad_dir/MaplibreMetalView.swift")" -ne 2 ]]; then
+    fail "MaplibreMetalView.swift has to put new charts on the map that stands, wherever it decides whether to make another"
+fi
+if grep -nE '(sectionalSheetRevision|chartSetRevisions|[dD]raped?SectionalManifestUrl).* == ' "$pad_dir/MaplibreMetalView.swift"; then
+    fail "MaplibreMetalView.swift makes the map anew for a new chart; ask MapSheets.change(to:) what the map needs"
+fi
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1

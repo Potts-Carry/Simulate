@@ -819,10 +819,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var mapPtr: OpaquePointer?
         private var configuredBody: CelestialBody?
         private var configuredLayers: PadLayerConfiguration?
-        /// `AeroDataPackStore.sectionalSheetRevision` the map's Sectional sheet set was built from.
-        private var configuredSectionalRevision: UInt64?
-        private var configuredTerrainRevision: UInt64?
-        private var configuredDrapeSectionalManifestUrl: String?
+        /// The chart and terrain files that are on the map.
+        private var configuredSheets: MapSheets?
         private var cachedSectionalRev: UInt64?
         private var cachedSectionalDayKey: Int = -1
         private var cachedInstalledSectionalPaths: [String] = []
@@ -2759,7 +2757,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 && EarthStyleBuilder.hasValidAeroChart(
                     config: parent.layers,
                     resolvedPacks: cachedPackSet,
-                    drapedSectionalManifestUrl: configuredDrapeSectionalManifestUrl,
+                    drapedSectionalManifestUrl: configuredSheets?.drapedUrl,
                     hasNativeSectional: !cachedInstalledSectionalPaths.isEmpty && (configuredLayers?.terrain3D != true)
                 )
             let skyConfigChanged = (lastSkyTerminatorState != parent.layers.solarTerminator)
@@ -4084,7 +4082,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let chartIds = EarthStyleBuilder.chartLayerIds(
                     for: loadedChartOnMap,
                     resolvedPacks: resolvedPacks,
-                    hasDrapedSectional: configuredDrapeSectionalManifestUrl != nil
+                    hasDrapedSectional: configuredSheets?.drapedUrl != nil
                 )
                 let restoredOpacity = (layers.aeroChart == .none)
                     ? 0.0
@@ -4854,6 +4852,44 @@ struct MaplibreMetalView: UIViewRepresentable {
             return true
         }
 
+        private func sheetsForMap(
+            drapedUrl: String?, body: CelestialBody, layers: PadLayerConfiguration, referenceUtc: Date
+        ) -> MapSheets {
+            let revisions = parent.controller.dataPackStore.chartSetRevisions
+            let terrainRevision = (revisions[.terrainGlobal] ?? 0) &+ (revisions[.terrainRegions] ?? 0)
+            let isFlat = body.isEarthWgs84 && layers.aeroChart == .usVfr && !layers.terrain3D
+            return MapSheets(
+                drapedUrl: drapedUrl,
+                flatPaths: isFlat ? refreshCachedSectionalPathsIfNeeded(referenceUtc: referenceUtc) : [],
+                terrainRevision: terrainRevision,
+                terrainMaxZoom: AeroChartTileProxy.shared.terrainMaxZoom()
+            )
+        }
+
+        /// Draws the map from `next`. All that is on it stays while the new charts come. Returns false if only
+        /// another map can show them.
+        private func bringSheets(_ next: MapSheets, onto map: OpaquePointer, layers: PadLayerConfiguration) -> Bool {
+            guard let shown = configuredSheets else { return false }
+            guard case .charts(let drapedUrl, let flatPaths) = shown.change(to: next) else { return false }
+            if let drapedUrl {
+                let source = EarthStyleBuilder.drapedSectionalSource(manifestUrl: drapedUrl)
+                guard let json = try? JSONSerialization.data(withJSONObject: source),
+                      let text = String(data: json, encoding: .utf8),
+                      maplibre_visionos_set_raster_source(map, EarthStyleBuilder.drapedSectionalSourceId, text)
+                else { return false }
+            }
+            if let flatPaths, !drawFlatSheets(flatPaths, on: map, layers: layers) { return false }
+            configuredSheets = shown.replaced(by: next)
+            if drapedUrl != nil || flatPaths != nil { noteInteractiveActivity() }
+            return true
+        }
+
+        private func drawFlatSheets(_ paths: [String], on map: OpaquePointer, layers: PadLayerConfiguration) -> Bool {
+            let layerId = EarthStyleBuilder.nativeSectionalLayerId
+            guard ChartpackLayerFFI.add(map: map, layerId: layerId, paths: paths) else { return false }
+            return maplibre_visionos_set_chartpack_opacity(map, layerId, Float(min(max(layers.chartOpacity, 0.25), 1.0)))
+        }
+
         private func ensureMapConfigured(width: UInt32, height: UInt32, for view: MTKView) {
             guard width > 0, height > 0, view.bounds.width > 1.0, view.bounds.height > 1.0 else {
                 return
@@ -4878,9 +4914,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             let desiredRouteRev = parent.controller.routeOverlayRevision
             let desiredRunwayRev = parent.controller.runwayOverlayRevision
             let desiredPlateRev = parent.controller.plateOverlayRevision
-            let desiredSectionalRevision = parent.controller.dataPackStore.sectionalSheetRevision
-            let desiredTerrainRevision = (parent.controller.dataPackStore.chartSetRevisions[.terrainGlobal] ?? 0)
-                &+ (parent.controller.dataPackStore.chartSetRevisions[.terrainRegions] ?? 0)
+            let desiredSheets = sheetsForMap(
+                drapedUrl: desiredDrapeSectionalManifestUrl, body: desiredBody, layers: desiredLayers, referenceUtc: refUtc
+            )
             let scaleProfile = currentSymbologyScale(for: view, layers: desiredLayers)
             currentSymbologyProfile = scaleProfile
             let boundsW = Double(max(view.bounds.width, 1.0))
@@ -4897,11 +4933,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                desiredBody.isEarthWgs84,
                let previousLayers = configuredLayers,
                configuredPackSet == desiredPacks,
-               configuredSectionalRevision == desiredSectionalRevision,
-               configuredTerrainRevision == desiredTerrainRevision,
-               configuredDrapeSectionalManifestUrl == desiredDrapeSectionalManifestUrl,
                !scaleChanged,
                canApplyLayerChangeInPlace(from: previousLayers, to: desiredLayers),
+               bringSheets(desiredSheets, onto: existing, layers: desiredLayers),
                (!needsInPlaceResize || resizeExistingMapInPlace(existing, width: width, height: height, effectiveRatio: effectiveRatio, for: view)) {
                 let svsTerrainActive = isSvsTerrainActive(layers: desiredLayers)
                 let targetOpacity = (svsTerrainActive || desiredLayers.aeroChart == .none)
@@ -4910,7 +4944,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let layerIds = EarthStyleBuilder.chartLayerIds(
                     for: loadedChartOnMap,
                     resolvedPacks: desiredPacks ?? currentResolvedPacks(),
-                    hasDrapedSectional: configuredDrapeSectionalManifestUrl != nil
+                    hasDrapedSectional: configuredSheets?.drapedUrl != nil
                 )
                 for layerId in layerIds where layerId != "vfr-terminal-drape" {
                     layerId.withCString { layerCStr in
@@ -4979,10 +5013,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                configuredBody == desiredBody,
                configuredLayers == desiredLayers,
                configuredPackSet == desiredPacks,
-               configuredSectionalRevision == desiredSectionalRevision,
-               configuredTerrainRevision == desiredTerrainRevision,
-               configuredDrapeSectionalManifestUrl == desiredDrapeSectionalManifestUrl,
                !scaleChanged,
+               bringSheets(desiredSheets, onto: existing, layers: desiredLayers),
                (!needsInPlaceResize || resizeExistingMapInPlace(existing, width: width, height: height, effectiveRatio: effectiveRatio, for: view)) {
                 // Live in-place GeoJSON, ImageSource, and native GPU track updates (<0.2 ms) — NEVER destroy or reload map tiles!
                 _ = syncTracksIfNeeded(mapPtr: existing)
@@ -5173,20 +5205,10 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
             guard let created else { return }
 
-            let nativePaths = (desiredBody.isEarthWgs84 && desiredLayers.aeroChart == .usVfr && !desiredLayers.terrain3D)
-                ? refreshCachedSectionalPathsIfNeeded(referenceUtc: refUtc)
-                : []
-            if !nativePaths.isEmpty {
-                let added = ChartpackLayerFFI.add(map: created, layerId: EarthStyleBuilder.nativeSectionalLayerId,
-                                                   paths: nativePaths)
+            if !desiredSheets.flatPaths.isEmpty {
+                let added = drawFlatSheets(desiredSheets.flatPaths, on: created, layers: desiredLayers)
                 NSLog("[chartpack] native Sectional layer %@ (%d sheets)", added ? "added" : "FAILED to open",
-                      nativePaths.count)
-                if added {
-                    let alpha = Float(min(max(desiredLayers.chartOpacity, 0.25), 1.0))
-                    EarthStyleBuilder.nativeSectionalLayerId.withCString { layerCStr in
-                        _ = maplibre_visionos_set_chartpack_opacity(created, layerCStr, alpha)
-                    }
-                }
+                      desiredSheets.flatPaths.count)
             }
             CdtiSpriteProvider.register(on: created)
             BriefingSpriteProvider.register(on: created)
@@ -5221,9 +5243,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             self.mapPtr = created
             self.configuredBody = desiredBody
             self.configuredLayers = desiredLayers
-            self.configuredSectionalRevision = desiredSectionalRevision
-            self.configuredTerrainRevision = desiredTerrainRevision
-            self.configuredDrapeSectionalManifestUrl = desiredDrapeSectionalManifestUrl
+            self.configuredSheets = desiredSheets
             self.loadedChartOnMap = desiredBody.isEarthWgs84 ? desiredLayers.aeroChart : .none
             self.configuredPackSet = desiredPacks
             self.vfrTerminalActive = activeOrbit.equatorialZoom >= EarthStyleBuilder.vfrTerminalEnterEquatorialZoom
@@ -5795,7 +5815,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let onPaperChart = EarthStyleBuilder.hasValidAeroChart(
                     config: desiredLayers,
                     resolvedPacks: desiredPacks ?? currentResolvedPacks(),
-                    drapedSectionalManifestUrl: configuredDrapeSectionalManifestUrl,
+                    drapedSectionalManifestUrl: configuredSheets?.drapedUrl,
                     hasNativeSectional: !cachedInstalledSectionalPaths.isEmpty && !desiredLayers.terrain3D
                 )
                 query = parent.controller.makeAeroPointsQuery(

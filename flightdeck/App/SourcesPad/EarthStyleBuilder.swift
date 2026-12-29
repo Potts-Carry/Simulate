@@ -27,6 +27,13 @@ enum EarthStyleBuilder {
         }
     }
 
+    /// The Sectional sheets draped over the terrain. A new sheet replaces only this source on a running map.
+    static let drapedSectionalSourceId = "vfr_sectional"
+
+    static func drapedSectionalSource(manifestUrl: String) -> [String: Any] {
+        ["type": "raster", "url": manifestUrl, "tileSize": 256]
+    }
+
     /// Style layer id of the GPU-drawn Sectional chart pack.
     static let nativeSectionalLayerId = "vfr-sectional-native"
     /// Dedicated SVS terrain color-relief, hillshade, and water layers (toggled in-place in `.svs`).
@@ -349,11 +356,7 @@ enum EarthStyleBuilder {
             if let secPack = resolvedPacks.vfrSectional, !nativeSectional {
                 sources["vfr_sectional"] = chartRasterSourceConfig(for: secPack, terrain3D: config.terrain3D)
             } else if !nativeSectional, let manifestUrl = drapedSectionalManifestUrl {
-                sources["vfr_sectional"] = [
-                    "type": "raster",
-                    "url": manifestUrl,
-                    "tileSize": 256,
-                ]
+                sources[drapedSectionalSourceId] = drapedSectionalSource(manifestUrl: manifestUrl)
             }
             if let tacPack = resolvedPacks.vfrTerminal {
                 sources["vfr_terminal"] = chartRasterSourceConfig(for: tacPack, terrain3D: config.terrain3D)
