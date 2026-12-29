@@ -61,11 +61,10 @@ struct FlightDeckXRApp: App {
                 for session in UIApplication.shared.openSessions where session.role == .windowApplicationVolumetric {
                     UIApplication.shared.requestSceneSessionDestruction(session, options: nil)
                 }
-                // Mount/refresh installed offline DataPackStore packs on launch without blocking UI.
-                let online = !ProcessInfo.processInfo.arguments.contains("--offline")
-                if online {
-                    await controller.dataPackStore.syncIfNeededInBackground()
-                }
+            }
+            .task(id: scenePhase == .active) {
+                guard scenePhase == .active, !ProcessInfo.processInfo.arguments.contains("--offline") else { return }
+                await controller.dataPackStore.keepUpToDate()
             }
             .task(id: "\(scenePhase == .active):\(controller.activeUserId)") {
                 guard scenePhase == .active else { return }

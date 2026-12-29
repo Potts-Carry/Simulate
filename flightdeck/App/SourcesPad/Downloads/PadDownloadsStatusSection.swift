@@ -27,6 +27,13 @@ struct PadDownloadsStatusSection: View {
                 }
             }
             .padListRow(padded: false)
+            if store.isWaitingForWiFi, missing > 0 {
+                PadStatusLabel(
+                    status: .note,
+                    text: "New editions come by themselves over Wi-Fi. “Update” gets them now, over this connection."
+                )
+                .padListRow()
+            }
             TimelineView(.everyMinute) { timeline in checked(at: timeline.date) }
                 .padListRow()
             if let date = store.referenceUtcOverride {

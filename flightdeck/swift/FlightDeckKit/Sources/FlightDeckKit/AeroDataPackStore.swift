@@ -755,7 +755,14 @@ public final class AeroDataPackStore {
         storeRootDirectory.appendingPathComponent("fpl", isDirectory: true).path
     }
     @ObservationIgnored private let indexFileUrl: URL
-    @ObservationIgnored private var didAttemptLaunchSync: Bool = false
+    /// Where the lists of published editions are.
+    @ObservationIgnored var listUrls = (
+        primary: AeroDataPackStore.defaultPrimaryManifestUrl, fallback: AeroDataPackStore.defaultFallbackManifestUrl
+    )
+    /// Downloads the pilot wants now, over whatever connection there is.
+    @ObservationIgnored var askedDownloads: Set<AeroDownloadItem> = []
+    /// Whether new editions are out that the app does not fetch by itself over this connection.
+    public internal(set) var isWaitingForWiFi = false
     /// The check for new editions that runs now, for everyone who asks while it does.
     @ObservationIgnored private var catalogCheck: Task<Void, Never>?
 
@@ -1040,11 +1047,6 @@ public final class AeroDataPackStore {
         return removedCount
     }
 
-    /// Triggers a single-authority manifest sync (e.g. from a per-pack `Download` button).
-    public func syncAuthority(_ authority: AeroDataAuthority) async {
-        await syncFromManifest(onlyAuthorities: [authority])
-    }
-
     /// Fetches the remote publishing manifest (without downloading cycle blobs) to update `availableRemoteEntries`.
     public func refreshRemoteCatalog(
         primaryUrl: URL? = AeroDataPackStore.defaultPrimaryManifestUrl,
@@ -1193,21 +1195,6 @@ public final class AeroDataPackStore {
                 checkedAtUtc: Date()
             )
         }
-    }
-
-    /// Once per app launch, quietly brings every subscription up to date: products missing,
-    /// expired, or expiring within 7 days, and subscribed Sectional sheets of the current and the
-    /// next edition.
-    public func syncIfNeededInBackground() async {
-        guard !didAttemptLaunchSync else { return }
-        didAttemptLaunchSync = true
-        await refreshRemoteCatalog()
-        startSheetQueue(for: subscribedSheetsMissing())
-        let refUtc = effectiveReferenceUtc
-        let subscribed = subscriptions.products
-        let needsSync = subscribed.contains { isSyncDue(for: $0, at: refUtc) }
-        guard needsSync else { return }
-        await syncFromManifest(onlyAuthorities: subscribed)
     }
 
     /// Whether the lists offer something for `authority` that the device should not wait for.
@@ -1466,6 +1453,8 @@ public final class AeroDataPackStore {
                 } catch is CancellationError {
                     endCancelledSync()
                     return
+                } catch where AeroTransferCause.isHeldBack(error) {
+                    holdBack(.product(authority), entryId: itemPlan.entryId)
                 } catch {
                     authorityErrors.append("\(authority.title): \(error.localizedDescription)")
                     activity[.product(authority)] = .failed(error.localizedDescription)
@@ -1609,9 +1598,7 @@ public final class AeroDataPackStore {
             try Task.checkCancellation()
             do {
                 let isPrivate = Self.isLocalOrPrivateUrl(candidateUrl)
-                let config = URLSessionConfiguration.ephemeral
-                config.timeoutIntervalForRequest = isPrivate ? 15.0 : 30.0
-                config.timeoutIntervalForResource = 3600.0
+                let config = cause(of: .product(authority)).configuration(requestTimeout: isPrivate ? 15 : 30)
                 let tempDownloadedUrl = try await AeroPackStreamDownloader.download(
                     from: candidateUrl,
                     configuration: config,

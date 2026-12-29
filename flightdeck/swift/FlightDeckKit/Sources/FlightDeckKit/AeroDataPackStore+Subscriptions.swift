@@ -16,6 +16,7 @@ extension AeroDataPackStore {
     /// Subscribes to `authority` and downloads its current and next editions.
     public func downloadProduct(_ authority: AeroDataAuthority) {
         subscriptions.set(.product(authority), subscribed: true)
+        ask(for: [.product(authority)])
         enqueueProductSync([authority])
     }
 
@@ -24,6 +25,7 @@ extension AeroDataPackStore {
         for authority in authorities {
             subscriptions.set(.product(authority), subscribed: true)
         }
+        ask(for: authorities.map(AeroDownloadItem.product))
         enqueueProductSync(Set(authorities))
     }
 
@@ -80,14 +82,12 @@ extension AeroDataPackStore {
         return .downloading(min(max(progressSum / Double(max(phases.count, 1)), 0.0), 1.0))
     }
 
-    /// Brings every subscription up to date now: products first, then sheets.
+    /// Brings every subscription up to date now, over any connection: products first, then sheets.
     public func updateAllSubscriptions() {
-        var productTargets = subscriptions.products
-        if !listedSheetIds(in: .dtppVolumes).isEmpty, !installedDtppVolumePaths().isEmpty {
-            productTargets.remove(.faaDtpp)
-        }
-        enqueueProductSync(productTargets)
-        startSheetQueue(for: subscribedSheetsMissing())
+        let (products, sheets) = (updatableProducts, subscribedSheetsMissing())
+        ask(for: products.map(AeroDownloadItem.product) + sheets.map { .sheet($0.key) })
+        enqueueProductSync(products)
+        startSheetQueue(for: sheets)
     }
 
     /// Stops downloading `authority` and keeps any remaining product downloads moving.
@@ -103,6 +103,7 @@ extension AeroDataPackStore {
         productQueueTask = nil
         productQueuePending = []
         for authority in drop {
+            askedDownloads.remove(.product(authority))
             if !hasInstalledEdition(of: authority) {
                 subscriptions.set(.product(authority), subscribed: false)
             }
@@ -137,6 +138,7 @@ extension AeroDataPackStore {
             activity.cancelEntry(id: id)
         }
         cancelSheetQueue()
+        askedDownloads = []
         activity.resetBatchIfIdle()
     }
 
@@ -171,7 +173,7 @@ extension AeroDataPackStore {
     }
 
     /// Product syncs run one after another, since each reports through the shared `syncState`.
-    private func enqueueProductSync(_ authorities: Set<AeroDataAuthority>) {
+    func enqueueProductSync(_ authorities: Set<AeroDataAuthority>) {
         let wanted = AeroDataAuthority.allCases.filter {
             authorities.contains($0) && !(activity.phase(of: .product($0))?.isActive ?? false)
         }
@@ -197,10 +199,14 @@ extension AeroDataPackStore {
         productQueueTask = Task { @MainActor [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled else { return }
-            await self.syncFromManifest(onlyAuthorities: wantedSet)
+            await self.syncFromManifest(
+                primaryUrl: self.listUrls.primary, fallbackUrl: self.listUrls.fallback, onlyAuthorities: wantedSet
+            )
             for authority in wanted where self.activity.phase(of: .product(authority)) == .queued {
                 self.activity[.product(authority)] = nil
             }
+            // A stopped queue has started again for the others, which are still asked for.
+            if !Task.isCancelled { self.askedDownloads.subtract(wanted.map(AeroDownloadItem.product)) }
             self.activity.resetBatchIfIdle()
         }
     }
