@@ -106,6 +106,34 @@ struct AeroNetworkTests {
         #expect(next.listsReadAtUtc == nil)
     }
 
+    @Test("A check that nobody answers is none, also with copies of some lists on the device")
+    func copiesAreNoAnswer() async throws {
+        defer { cleanUp() }
+        await pass(AeroNetwork(isReachable: true, isMetered: false))
+        let copies = root.appendingPathComponent("store/ipns-cache")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        let name = try #require(AeroDataPackStore.productIpnsNames.keys.first { $0 != AeroDataAuthority.faaCifp.rawValue })
+        let list = String(decoding: try Data(contentsOf: root.appendingPathComponent("list.json")), as: UTF8.self)
+        try Data(list.replacingOccurrences(of: AeroDataAuthority.faaCifp.rawValue, with: name).utf8)
+            .write(to: copies.appendingPathComponent("\(name).json"))
+
+        let kept = root.appendingPathComponent("store/published-lists.json")
+        for isKept in [true, false] {
+            if !isKept { try FileManager.default.removeItem(at: kept) }
+            let next = try storeAfterStart(at: "2041-01-10T12:00:00Z")
+            next.publicIpfsGatewayBaseUrls = []
+            next.listUrls = (primary: root.appendingPathComponent("nowhere.json"), fallback: nil)
+            await next.keepUpToDate(over: AsyncStream { stream in
+                stream.yield(AeroNetwork(isReachable: true, isMetered: false))
+                stream.finish()
+            })
+            #expect(next.lastCatalogCheckUtc == nil)
+            #expect(next.listsReadAtUtc == (isKept ? store.listsReadAtUtc : nil))
+            #expect((next.availableRemoteEntries[.faaCifp] != nil) == isKept, "what was published stays known")
+            #expect(FileManager.default.fileExists(atPath: kept.path) == isKept)
+        }
+    }
+
     private func storeAfterStart(at date: String) throws -> AeroDataPackStore {
         AeroDataPackStore(
             storeDirectory: root.appendingPathComponent("store"),
