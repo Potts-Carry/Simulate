@@ -9,7 +9,7 @@ public struct AuthorizationChallengeEndpoints: Equatable, Sendable {
     public let token: URL
     public let revoke: URL
     public let pow: URL
-    /// Future extension endpoints (not yet enabled on staging).
+    /// The passkeys of the signed-in account, see `PasskeyManagementClient`.
     public let passkeysBase: URL
     public let sessionsBase: URL
 
@@ -286,7 +286,8 @@ public struct WebAuthnAssertionPayload: Equatable, Sendable {
         self.userHandle = userHandle
     }
 
-    public func toJSONString() throws -> String {
+    /// The `PublicKeyCredential.toJSON()` as a value, for a request with a JSON body.
+    var wire: AssertionWireJSON {
         let encodedID = AuthorizationChallengeBase64URL.encode(credentialID)
         let response = AssertionResponseJSON(
             authenticatorData: AuthorizationChallengeBase64URL.encode(authenticatorData),
@@ -294,13 +295,16 @@ public struct WebAuthnAssertionPayload: Equatable, Sendable {
             signature: AuthorizationChallengeBase64URL.encode(signature),
             userHandle: userHandle.flatMap { $0.isEmpty ? nil : AuthorizationChallengeBase64URL.encode($0) }
         )
-        let wire = AssertionWireJSON(
+        return AssertionWireJSON(
             id: encodedID,
             rawId: encodedID,
             type: "public-key",
             response: response,
             clientExtensionResults: [:]
         )
+    }
+
+    public func toJSONString() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(wire)
@@ -311,7 +315,7 @@ public struct WebAuthnAssertionPayload: Equatable, Sendable {
     }
 }
 
-private struct AssertionWireJSON: Encodable {
+struct AssertionWireJSON: Encodable {
     let id: String
     let rawId: String
     let type: String
@@ -319,7 +323,7 @@ private struct AssertionWireJSON: Encodable {
     let clientExtensionResults: [String: String]
 }
 
-private struct AssertionResponseJSON: Encodable {
+struct AssertionResponseJSON: Encodable {
     let authenticatorData: String
     let clientDataJSON: String
     let signature: String
@@ -345,7 +349,8 @@ public struct WebAuthnRegistrationPayload: Equatable, Sendable {
         self.transports = transports
     }
 
-    public func toJSONString() throws -> String {
+    /// The `PublicKeyCredential.toJSON()` as a value, for a request with a JSON body.
+    var wire: RegistrationWireJSON {
         let encodedID = AuthorizationChallengeBase64URL.encode(credentialID)
         let nonEmptyTransports = transports?.filter { !$0.isEmpty }
         let response = RegistrationResponseWireJSON(
@@ -353,13 +358,16 @@ public struct WebAuthnRegistrationPayload: Equatable, Sendable {
             clientDataJSON: AuthorizationChallengeBase64URL.encode(clientDataJSON),
             transports: (nonEmptyTransports?.isEmpty == false) ? nonEmptyTransports : nil
         )
-        let wire = RegistrationWireJSON(
+        return RegistrationWireJSON(
             id: encodedID,
             rawId: encodedID,
             type: "public-key",
             response: response,
             clientExtensionResults: [:]
         )
+    }
+
+    public func toJSONString() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(wire)
@@ -370,7 +378,7 @@ public struct WebAuthnRegistrationPayload: Equatable, Sendable {
     }
 }
 
-private struct RegistrationWireJSON: Encodable {
+struct RegistrationWireJSON: Encodable {
     let id: String
     let rawId: String
     let type: String
@@ -378,7 +386,7 @@ private struct RegistrationWireJSON: Encodable {
     let clientExtensionResults: [String: String]
 }
 
-private struct RegistrationResponseWireJSON: Encodable {
+struct RegistrationResponseWireJSON: Encodable {
     let attestationObject: String
     let clientDataJSON: String
     let transports: [String]?
@@ -415,6 +423,8 @@ public enum AuthorizationChallengeError: Error, LocalizedError, Equatable, Senda
     case invalidSession(description: String?)
     case accessDenied(description: String?, relyingPartyId: String? = nil, credentialID: Data? = nil)
     case orphanedPasskey(relyingPartyId: String, credentialID: Data)
+    /// The passkey opened another account than the one that is signed in.
+    case otherAccount
     case tooManyRequests(retryAfterSeconds: Int?, description: String?)
     case endpointNotAvailable
     case invalidPowChallenge(String)
@@ -431,6 +441,8 @@ public enum AuthorizationChallengeError: Error, LocalizedError, Equatable, Senda
             return "This passkey is not known to the server"
         case .orphanedPasskey:
             return "This passkey was not registered. Create the account again."
+        case .otherAccount:
+            return "That passkey belongs to another account. Use one of the account that is signed in."
         case let .tooManyRequests(retryAfterSeconds, _):
             if let retryAfterSeconds, retryAfterSeconds > 0 {
                 let minutes = max(1, (retryAfterSeconds + 59) / 60)

@@ -27,6 +27,12 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
 
     private var pending: PendingOperation?
     private var activeController: ASAuthorizationController?
+    /// Takes what a passkey gives for the key of the synced data.
+    private let syncMaterial: PasskeyPrfHandoffStore
+
+    init(syncMaterial: PasskeyPrfHandoffStore = .shared) {
+        self.syncMaterial = syncMaterial
+    }
 
     func performAssertion(
         options: WebAuthnRequestOptions,
@@ -90,6 +96,14 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
         if let attestation = Self.attestationPreference(from: options.attestation) {
             req.attestationPreference = attestation
         }
+        // Without this, a second passkey in the same password manager would replace the first one
+        // there, and the first would stay on the server without anybody who has it.
+        if #available(iOS 17.4, *) {
+            req.excludedCredentials = options.excludeCredentials.compactMap { credential in
+                AuthorizationChallengeBase64URL.decode(credential.id)
+                    .map(ASAuthorizationPlatformPublicKeyCredentialDescriptor.init(credentialID:))
+            }
+        }
         if #available(iOS 18.0, visionOS 2.0, macOS 15.0, *) {
             let salt = DocSyncCrypto.globalPrfSalt()
             if salt.count == 32 {
@@ -151,7 +165,7 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
                     let salt = DocSyncCrypto.globalPrfSalt()
                     if secret.count == 32, salt.count == 32 {
                         let credId = Self.base64UrlEncode(platform.credentialID)
-                        PasskeyPrfHandoffStore.shared.store(
+                        self.syncMaterial.store(
                             PasskeyPrfAssertionMaterial(credentialId: credId, prfSecret: secret, prfSalt: salt)
                         )
                     }
@@ -180,7 +194,7 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
                     let salt = DocSyncCrypto.globalPrfSalt()
                     if secret.count == 32, salt.count == 32 {
                         let credId = Self.base64UrlEncode(reg.credentialID)
-                        PasskeyPrfHandoffStore.shared.store(
+                        self.syncMaterial.store(
                             PasskeyPrfAssertionMaterial(credentialId: credId, prfSecret: secret, prfSalt: salt)
                         )
                     }
@@ -257,15 +271,18 @@ final class PadPasskeyAuthCoordinator {
     private let webSignIn = AuthgateWebSignIn()
     private let stateStore = OidcSignInStateStore()
 
+    /// With `subject`, only a passkey of that account is accepted.
     func signIn(
         settings: OidcSettings,
         relyingPartyId: String?,
         into oidc: OidcSession,
-        mode: PadPasskeyAssertionMode
+        mode: PadPasskeyAssertionMode,
+        subject: String? = nil
     ) async throws {
         let client = AuthorizationChallengeClient(settings: settings, relyingPartyId: relyingPartyId)
         do {
             let tokens = try await client.signIn(
+                subject: subject,
                 reportUnknownCredential: { rpId, credentialID in
                     await PadPasskeyAuthenticator.reportUnknownPublicKeyCredential(
                         relyingPartyIdentifier: rpId,
@@ -277,7 +294,7 @@ final class PadPasskeyAuthCoordinator {
                 }
             )
             await completeSignIn(tokens: tokens, settings: settings, into: oidc)
-        } catch AuthorizationChallengeError.redirectToWeb {
+        } catch AuthorizationChallengeError.redirectToWeb where subject == nil {
             PasskeyPrfHandoffStore.shared.clear()
             try await signInInBrowser(settings: settings, into: oidc)
         } catch {
@@ -286,18 +303,14 @@ final class PadPasskeyAuthCoordinator {
         }
     }
 
-    /// Re-runs an interactive Passkey assertion strictly to unlock E2EE sync when a device lacks
-    /// both iCloud Keychain SMK and pending PRF material.
-    func unlockSyncWithPasskey(
-        settings: OidcSettings,
-        relyingPartyId: String?,
-        into oidc: OidcSession
-    ) async throws {
+    /// Signs in again to the account that is signed in: to unlock its synced data on this device, or
+    /// because the server wants a fresh sign-in for what comes next.
+    func confirmAccount(settings: OidcSettings, relyingPartyId: String?, into oidc: OidcSession) async throws {
+        let token = try await oidc.accessToken()
+        let account = OidcJwtDecoder.decodeClaims(from: token, fallbackIssuer: settings.issuer.absoluteString)
+        guard let account else { throw OidcError.notSignedIn }
         try await signIn(
-            settings: settings,
-            relyingPartyId: relyingPartyId,
-            into: oidc,
-            mode: .interactive
+            settings: settings, relyingPartyId: relyingPartyId, into: oidc, mode: .interactive, subject: account.subject
         )
     }
 

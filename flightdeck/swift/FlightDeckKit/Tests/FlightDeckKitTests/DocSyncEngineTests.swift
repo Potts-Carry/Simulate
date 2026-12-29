@@ -329,4 +329,44 @@ struct DocSyncEngineTests {
         #expect(reopenedB.userVehicles.isEmpty)
         #expect(fleetStoreB.load().isEmpty)
     }
+
+    @Test("A passkey added later opens the synced data on a device that has only that passkey")
+    func addedPasskeyOpensSyncedData() async throws {
+        let rootA = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let rootB = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: rootA)
+            try? FileManager.default.removeItem(at: rootB)
+        }
+        let server = InMemoryDocSyncServer()
+        let (transport, wrapTransport) = Self.makeTransports(server: server)
+        let ipad = try Self.makeController(root: rootA, suitePrefix: "sync-add-a")
+        let phone = try Self.makeController(root: rootB, suitePrefix: "sync-add-b")
+        let auth = StubOidcAuthorizer()
+        let ipadKeys = InMemoryDocSyncKeyProvider()
+        let phoneKeys = InMemoryDocSyncKeyProvider()
+        let added = PasskeyPrfAssertionMaterial(
+            credentialId: "added_passkey", prfSecret: Data(repeating: 0x44, count: 32),
+            prfSalt: DocSyncCrypto.globalPrfSalt()
+        )
+
+        // A device without the key has nothing to share.
+        #expect(await !ipad.shareDocSyncKey(
+            with: added, keyWrapTransport: wrapTransport, keyProvider: ipadKeys, authorizerOverride: auth
+        ))
+        _ = await ipad.runDocSyncCycle(
+            online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: ipadKeys,
+            authorizerOverride: auth
+        )
+        #expect(await ipad.shareDocSyncKey(
+            with: added, keyWrapTransport: wrapTransport, keyProvider: ipadKeys, authorizerOverride: auth
+        ))
+
+        _ = await phone.runDocSyncCycle(
+            online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: phoneKeys,
+            authorizerOverride: auth, prfMaterialOverride: added
+        )
+        #expect(phoneKeys.loadKey(for: phone.activeUserId) == ipadKeys.loadKey(for: ipad.activeUserId))
+        #expect(phoneKeys.loadKey(for: phone.activeUserId) != nil)
+    }
 }
