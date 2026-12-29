@@ -176,6 +176,17 @@ public struct AreaTerrain: Equatable, Sendable {
         }
     }
 
+    /// Size of the part of the archive that is for `place`. Tiles that two places need count for both.
+    @concurrent func bytes(of place: OfflinePlace) async throws -> Int64 {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let index = try await TileArchiveIndex { offset, length in
+            try handle.seek(toOffset: offset)
+            return try handle.read(upToCount: Int(length)) ?? Data()
+        }
+        return try TerrainCut(places: [place], published: [index], held: []).reads.reduce(0) { $0 + Int64($1.length) }
+    }
+
     /// Reads that are under way at the same time.
     private static let concurrentReads = 4
 

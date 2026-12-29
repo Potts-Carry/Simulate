@@ -1,41 +1,18 @@
 import FlightDeckKit
 import SwiftUI
 
-/// Whether everything the pilot keeps is current, and the button that makes it so.
+/// What is being downloaded, or whether everything the pilot keeps is current and the button that makes it so.
 struct PadDownloadsStatusSection: View {
     let store: AeroDataPackStore
     let check: PadDownloadCheck
 
     var body: some View {
-        let missing = store.missingDownloads
         Section {
-            PadControlRow(label: headline(missing), detail: storage) {
-                if store.activity.isBusy {
-                    EmptyView()
-                } else if missing > 0 {
-                    Button("Update") { store.updateAllSubscriptions() }
-                        .padButton(isFirst: true)
-                } else {
-                    Button("Check now") {
-                        Task {
-                            await check.run(store)
-                            store.updateAllSubscriptions()
-                        }
-                    }
-                    .padButton(isFirst: false)
-                    .disabled(check.isRunning)
-                }
+            if store.activity.isBusy {
+                PadDownloadProgressRows(store: store)
+            } else {
+                state(store.missingDownloads)
             }
-            .padListRow(padded: false)
-            if store.isWaitingForWiFi, missing > 0 {
-                PadStatusLabel(
-                    status: .note,
-                    text: "New editions come by themselves over Wi-Fi. “Update” gets them now, over this connection."
-                )
-                .padListRow()
-            }
-            TimelineView(.everyMinute) { timeline in checked(at: timeline.date) }
-                .padListRow()
             if let date = store.referenceUtcOverride {
                 PadStatusLabel(
                     status: .caution,
@@ -44,6 +21,35 @@ struct PadDownloadsStatusSection: View {
                 .padListRow()
             }
         }
+    }
+
+    @ViewBuilder
+    private func state(_ missing: Int) -> some View {
+        PadControlRow(label: headline(missing), detail: storage) {
+            if missing > 0 {
+                Button("Update") { store.updateAllSubscriptions() }
+                    .padButton(isFirst: true)
+            } else {
+                Button("Check now") {
+                    Task {
+                        await check.run(store)
+                        store.updateAllSubscriptions()
+                    }
+                }
+                .padButton(isFirst: false)
+                .disabled(check.isRunning)
+            }
+        }
+        .padListRow(padded: false)
+        if store.isWaitingForWiFi, missing > 0 {
+            PadStatusLabel(
+                status: .note,
+                text: "This comes by itself on Wi-Fi. “Update” gets it now, over this connection."
+            )
+            .padListRow()
+        }
+        TimelineView(.everyMinute) { timeline in checked(at: timeline.date) }
+            .padListRow()
     }
 
     private func headline(_ missing: Int) -> String {

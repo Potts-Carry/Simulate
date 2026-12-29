@@ -21,10 +21,10 @@ extension AeroDataPackStore {
         let items: Set<AeroDownloadItem>
     }
 
-    private static let areaProducts: [(AeroDataAuthority, OfflineProduct)] = [
+    static let areaProducts: [(AeroDataAuthority, OfflineProduct)] = [
         (.faaVfrTerminal, .terminalCharts), (.faaIfrLow, .ifrCharts), (.faaIfrHigh, .ifrCharts),
     ]
-    private static let areaSets: [(ChartSet, OfflineProduct)] = [
+    static let areaSets: [(ChartSet, OfflineProduct)] = [
         (.sectional, .vfrCharts), (.dtppVolumes, .plates), (.terrainGlobal, .terrain), (.terrainRegions, .terrain),
     ]
 
@@ -125,15 +125,15 @@ extension AeroDataPackStore {
         if let connection, connection.isReachable { fetchWhatIsDue(isMetered: connection.isMetered) }
     }
 
-    /// Fetches what the areas still lack for today, over any connection.
-    public func fetchForAreas() {
-        let items = Set(offlinePlan.files.filter { !$0.installed }.compactMap { AeroDownloadItem(key: $0.key) })
-            .intersection(itemsForAreas)
+    /// Fetches what the areas still lack for today, over any connection: all of them, or only `area`.
+    public func fetchForAreas(_ area: OfflineArea? = nil) {
+        let files = offlinePlan.files.filter { !$0.installed && (area == nil || $0.areas.contains(area?.id ?? "")) }
+        let items = Set(files.compactMap { AeroDownloadItem(key: $0.key) }).intersection(itemsForAreas)
         ask(for: items)
         enqueueProductSync(Set(AeroDataAuthority.allCases.filter { items.contains(.product($0)) }))
         let now = effectiveReferenceUtc
         startSheetQueue(for: wantedSheetsMissing().filter { items.contains(.sheet($0.key)) && $0.isEffective(at: now) })
-        askForAreaTerrain()
+        if files.contains(where: { $0.product == .terrain }) { askForAreaTerrain() }
     }
 
     /// Deletes files that came with an area and that nothing asks for any more. Without the lists
@@ -150,6 +150,14 @@ extension AeroDataPackStore {
         }
         subscriptions.setBroughtByArea(unneeded, false)
         removeUnneededAreaTerrain()
+        dropEndedAreas()
+    }
+
+    /// Takes areas off the list whose time is over. Their files are gone by now.
+    private func dropEndedAreas() {
+        var choice = subscriptions.offline
+        choice.areas.removeAll { $0.hasEnded(at: realClock()) }
+        if choice != subscriptions.offline { subscriptions.keep(choice) }
     }
 
     /// Takes note that `item` comes to the device for an area only.

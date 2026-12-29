@@ -5,7 +5,8 @@ use std::ffi::CString;
 
 use flightdeck_ffi::{
     FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_offline_areas_json,
-    flightdeck_offline_plan_json, flightdeck_terrain_cut, flightdeck_tile_archive_parts_json,
+    flightdeck_offline_outline_json, flightdeck_offline_plan_json, flightdeck_terrain_cut,
+    flightdeck_tile_archive_parts_json,
 };
 use serde_json::{Value, json};
 
@@ -29,6 +30,20 @@ fn take(answer: FlightDeckByteBuffer) -> Vec<u8> {
         flightdeck_byte_buffer_free(answer);
         bytes
     }
+}
+
+#[test]
+fn a_place_can_be_drawn() {
+    let (kewr, kbos) = ([40.6925, -74.1687], [42.3629, -71.0064]);
+    let route = json!({ "kind": "route", "places": [kewr, kbos], "airports": [kewr, kbos] });
+    let drawn = reply(
+        flightdeck_offline_outline_json,
+        Some(json!({ "place": route })),
+    );
+    let ring = drawn["edge"][0][0].as_array().unwrap();
+    assert!(ring.len() > 60 && ring.first() == ring.last());
+    assert!(drawn["path"].as_array().unwrap().len() > 2);
+    assert!(reply(flightdeck_offline_outline_json, None)["error"].is_object());
 }
 
 #[test]

@@ -37,6 +37,12 @@ enum PadDownloadWords {
         return formatter.string(fromByteCount: bytes)
     }
 
+    /// Space on the device, of which nobody needs to know the last megabytes.
+    static func room(_ bytes: Int64) -> String {
+        let step: Int64 = bytes >= 10_000_000_000 ? 1_000_000_000 : 100_000_000
+        return size(bytes >= step ? bytes / step * step : bytes)
+    }
+
     static func day(_ date: Date) -> String {
         date.formatted(.dateTime.day().month(.abbreviated))
     }
