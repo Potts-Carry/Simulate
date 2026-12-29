@@ -43,6 +43,7 @@ struct PadBriefingAssistantSheet: View {
                 )
             }
             .background(PadTheme.background.ignoresSafeArea())
+            .padReadableGrey()
             .navigationTitle("Ask about the briefing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

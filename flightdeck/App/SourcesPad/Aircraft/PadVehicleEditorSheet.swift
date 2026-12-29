@@ -19,6 +19,7 @@ struct PadVehicleEditorSheet: View {
                     Color.clear
                 }
             }
+            .padReadableGrey()
             .navigationTitle("Aircraft")
             .navigationBarTitleDisplayMode(.inline)
             .padFormBar()

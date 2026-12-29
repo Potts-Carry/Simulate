@@ -95,7 +95,7 @@ struct PadRouteFlowEditor: View {
         )
         .sheet(item: $editedWaypointItem) { item in
             PadWaypointRouteEditSheet(controller: controller, waypointId: item.waypointId)
-                .presentationDetents([.medium, .large])
+                .padSheetHeights([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .alert("Clear the \(slotName) route?", isPresented: $isClearConfirmPresented) {

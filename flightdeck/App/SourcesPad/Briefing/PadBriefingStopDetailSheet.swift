@@ -54,6 +54,7 @@ struct PadBriefingStopDetailSheet: View {
                 }
             }
             .background(PadTheme.background.ignoresSafeArea())
+            .padReadableGrey()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

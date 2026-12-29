@@ -43,8 +43,11 @@ private struct PadGlass<Outline: Shape>: ViewModifier {
 
     /// So dark that small white text on it can be read over white paper, and still clear.
     private static var shade: Color { Color.black.opacity(0.35) }
+    /// The grey of the system is too faint for small print on glass, at 3:1.
+    private static var grey: Color { Color.primary.opacity(0.75) }
 
     func body(content: Content) -> some View {
+        let content = content.foregroundStyle(Color.primary, Self.grey)
         if #available(iOS 26.0, *) {
             content.glassEffect(
                 .regular.tint(isShaded ? Self.shade : nil).interactive(isInteractive), in: shape

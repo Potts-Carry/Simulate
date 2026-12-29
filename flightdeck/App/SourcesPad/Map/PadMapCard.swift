@@ -52,6 +52,7 @@ struct PadMapCard<Title: View, More: View, Content: View>: View {
             more.environment(\.isPadCardStrip, true)
         }
         .tint(PadTheme.accent)
+        .padReadableGrey()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
     }

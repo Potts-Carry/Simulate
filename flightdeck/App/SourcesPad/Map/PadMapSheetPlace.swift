@@ -46,7 +46,7 @@ private struct PadMapSheetPlace: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .presentationDetents(heights, selection: height)
+            .padSheetHeights(heights, selection: height)
             // The map is neither dimmed nor out of reach.
             .presentationBackgroundInteraction(.enabled(upThrough: isBesideMap ? .large : short))
             .presentationBackground(PadTheme.background.opacity(0.95))

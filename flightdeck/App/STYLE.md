@@ -48,6 +48,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 ## Sheets and cards
 
 - What the pilot looks at on the map (a point, an airspace, a touched spot, a leg that is being set up) and the briefing open in one card. It stands where the plan stands, at the left of the map or below it, and a second one takes the place of the first.
+- ● Every sheet gets its heights from `.padSheetHeights`, and a page in a `NavigationStack` that is neither a `PadPage` nor a `.padList` has `.padReadableGrey`. Without them the system draws grey text in a sheet that is not full height at a contrast of 3:1.
 - ● `.padMapSheetPlace` alone decides where a sheet on the map stands. The map goes on being usable beside it.
 - The map marks the place that a card is about with its own symbol, larger, on a light grey ground with a black outline and a thin light edge, and with its name. White would dazzle at night. A spot without a symbol gets a black dot. The mark looks the same on every map, light or dark, and has no colour of its own, because colours have a meaning on a chart, and a ring would say "fly over". A selected airspace is filled with the colour of its class. Its boundary keeps that colour, with a thin white edge at both sides, because the colour says what the airspace is.
 - The mark is the last layer of the map (`selected_place`), so that it keeps to its place while the map moves, and the names and symbols around make room for it. No pin.

@@ -146,6 +146,7 @@ struct PadPlanHoldEditor: View {
                 }
                 .padding(PadStyle.Space.large)
             }
+            .padReadableGrey()
             .navigationTitle(fix.map { "Hold at \($0.ident)" } ?? "Hold")
             .navigationBarTitleDisplayMode(.inline)
             .padFormBar()
@@ -156,7 +157,7 @@ struct PadPlanHoldEditor: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .padSheetHeights([.medium])
         .onAppear(perform: load)
     }
 

@@ -13,6 +13,7 @@ struct PadPage<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(PadTheme.background)
+        .padReadableGrey()
     }
 }
 

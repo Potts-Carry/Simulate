@@ -46,6 +46,7 @@ struct PadBriefingPdfViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(PadTheme.background.ignoresSafeArea())
+            .padReadableGrey()
             .navigationTitle("Briefing PDF")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

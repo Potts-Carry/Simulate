@@ -141,6 +141,17 @@ if [[ -n "$places" ]]; then
     failures=$((failures + 1))
 fi
 
+# The system draws grey text in a sheet that is not full height so faint that it is hard to read. The sheet turns
+# that off, and a page in a NavigationStack has to do so again.
+heights="$(grep -rnE '(^|[^a-zA-Z])presentationDetents\(' "$pad_dir" --include='*.swift' \
+    --exclude='View+PadSheet.swift' || true)"
+pages="$(grep -rlE 'NavigationStack( |\()' "$pad_dir" --include='*.swift' --exclude='View+PadSheet.swift' \
+    | xargs grep -LE 'PadPage|\.padList\(|\.padReadableGrey\(' || true)"
+if [[ -n "$heights$pages" ]]; then
+    echo "check-swift-style: faint grey text, use .padSheetHeights and .padReadableGrey:"$'\n'"${heights//"$root/"/  }${pages//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
 # A path in someone's home folder works on one computer only.
 homes="$(grep -rnE '"/(Users|home)/' "$root/flightdeck" \
     --include='*.swift' --include='*.rs' --include='*.py' \

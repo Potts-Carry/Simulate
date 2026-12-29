@@ -1128,7 +1128,7 @@ struct PadCockpitView: View {
                     }
                 }
             )
-            .presentationDetents([.medium, .large])
+            .padSheetHeights([.medium, .large])
             .pageSheetSizingIfAvailable()
             .presentationDragIndicator(.visible)
         }
@@ -1145,7 +1145,7 @@ struct PadCockpitView: View {
                 }
             }
         )
-        .presentationDetents([.medium, .large])
+        .padSheetHeights([.medium, .large])
         .pageSheetSizingIfAvailable()
         .presentationDragIndicator(.visible)
     }
@@ -1176,7 +1176,7 @@ struct PadCockpitView: View {
         return withSheets(plan, on: .plan)
             .sheet(isPresented: Binding { isBriefingOpen && isBriefingInCard } set: { if !$0 { closeBriefing() } }) {
                 briefingPanel(isInSheet: true)
-                    .presentationDetents([.medium, .large])
+                    .padSheetHeights([.medium, .large])
                     .presentationDragIndicator(.visible)
                     .presentationBackground(PadTheme.background.opacity(0.95))
             }
@@ -1208,7 +1208,7 @@ struct PadCockpitView: View {
                 layersSubmenu = nil
             }
         )
-        .presentationDetents([.medium, .large])
+        .padSheetHeights([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(PadTheme.background.opacity(0.95))
     }
@@ -1980,7 +1980,7 @@ struct PadCockpitView: View {
             settings: offer.settings, relyingPartyId: offer.relyingPartyId, oidc: offer.oidc,
             failure: offer.failure, onSignedIn: { controller.reloadUserFilingStore() }
         )
-        .presentationDetents([.large])
+        .padSheetHeights([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -2099,7 +2099,7 @@ private struct PadVfrCloseAlert: ViewModifier {
 private extension View {
     /// A page that is not about the map: over the middle of it, as high as the window.
     func padPageSheet() -> some View {
-        presentationDetents([.large]).pageSheetSizingIfAvailable().presentationDragIndicator(.visible)
+        padSheetHeights([.large]).pageSheetSizingIfAvailable().presentationDragIndicator(.visible)
     }
 
     @ViewBuilder

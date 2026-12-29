@@ -78,6 +78,7 @@ struct PadPlanSheet: View {
                 if isEarth { header }
                 content
             }
+            .padReadableGrey()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
@@ -176,7 +177,7 @@ struct PadPlanSheet: View {
             case let .waypoint(id): PadWaypointRouteEditSheet(controller: controller, waypointId: id)
             }
         }
-        .presentationDetents(item.isShort ? [.medium, .large] : [.large])
+        .padSheetHeights(item.isShort ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
     }
 
