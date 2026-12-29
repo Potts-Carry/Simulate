@@ -191,6 +191,7 @@ require "$pad_dir/Map/PadMapSheetPlace.swift" 'keyboardDidHideNotification' "a p
 require "$pad_dir/Map/PadMapSheetPlace.swift" 'presentationPlacement(isBesideMap ? .leading : .automatic)' "in a low window the plan and the keyboard cover the whole map"
 require "$cockpit_view" 'takeRouteEditPlaces(under: mapCover' "an edit made while the map is covered is never shown on it"
 require "$pad_dir/PadBarPlaces.swift" 'layoutGuide(for: .bar(onEdge:' "the buttons beside the map lie under the clock and the signal at the side"
+require "$pad_dir/Map/PadMapSheetPlace.swift" 'MapCardHeight.leavesMap(' "in a low window the plan is a strip between the keyboard and a map that shows nothing"
 require "$pad_dir/PadLayoutMetrics.swift" 'MapControlMargin.insideSafeArea(' "the margin is added to the safe area"
 if [[ "$(grep -cE 'margin\(inside: safeAreaInsets\.' "$pad_dir/PadLayoutMetrics.swift")" -ne 4 ]]; then
     fail "PadLayoutMetrics.swift: the margin at each of the four edges comes from MapControlMargin, so that it is never added to the safe area"

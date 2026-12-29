@@ -1105,7 +1105,8 @@ struct PadCockpitView: View {
             on: .card
         )
         .padMapSheetPlace(
-            isBesideMap: isSheetBesideMap, shortHeight: cardShortHeight, isTall: $isCardTall, place: $cardPlace
+            isBesideMap: isSheetBesideMap, shortHeight: cardShortHeight, coveredTop: coveredTop,
+            isTall: $isCardTall, place: $cardPlace
         )
     }
 
@@ -1183,8 +1184,8 @@ struct PadCockpitView: View {
                     .presentationBackground(PadTheme.background.opacity(0.95))
             }
             .padMapSheetPlace(
-                isBesideMap: isSheetBesideMap, shortHeight: planShortHeight, isTall: $isPlanTall,
-                place: $planPlace
+                isBesideMap: isSheetBesideMap, shortHeight: planShortHeight, coveredTop: coveredTop,
+                isTall: $isPlanTall, place: $planPlace
             )
             .onAppear {
                 isPlanTall = false

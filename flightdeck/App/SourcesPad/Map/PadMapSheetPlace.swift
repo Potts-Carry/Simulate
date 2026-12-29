@@ -1,3 +1,4 @@
+import FlightDeckKit
 import SwiftUI
 
 /// Where a sheet stands on the map.
@@ -20,10 +21,14 @@ extension View {
     /// - Parameters:
     ///   - isBesideMap: Whether the sheet stands at the left of the map, as high as the window, and not below it.
     ///   - shortHeight: The height above which the map is seen.
+    ///   - coveredTop: What the controls at the top of the map cover.
     func padMapSheetPlace(
-        isBesideMap: Bool, shortHeight: CGFloat, isTall: Binding<Bool>, place: Binding<PadSheetOnMap>
+        isBesideMap: Bool, shortHeight: CGFloat, coveredTop: CGFloat, isTall: Binding<Bool>,
+        place: Binding<PadSheetOnMap>
     ) -> some View {
-        modifier(PadMapSheetPlace(isBesideMap: isBesideMap, shortHeight: shortHeight, isTall: isTall, place: place))
+        modifier(PadMapSheetPlace(
+            isBesideMap: isBesideMap, shortHeight: shortHeight, coveredTop: coveredTop, isTall: isTall, place: place
+        ))
     }
 }
 
@@ -31,10 +36,12 @@ extension View {
 ///
 /// Above the sheet: one that may be full height is made so by iPadOS as soon as a keyboard comes up, and one
 /// that may not stands on the keyboard. iPadOS dims the map meanwhile, and the first tap on it puts the keyboard
-/// away. Beside the sheet: it is as high as the window.
+/// away. In a low window the sheet and the keyboard leave nothing of the map that is worth seeing, so there the
+/// sheet gets the full height. Beside the sheet: it is as high as the window.
 private struct PadMapSheetPlace: ViewModifier {
     let isBesideMap: Bool
     let shortHeight: CGFloat
+    let coveredTop: CGFloat
     @Binding var isTall: Bool
     @Binding var place: PadSheetOnMap
     /// The full height comes back only once the keyboard has gone. Offered while the keyboard is still on its
@@ -61,7 +68,8 @@ private struct PadMapSheetPlace: ViewModifier {
             }
             .onWindowSizeChange { place.window = $0 }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-                place.keyboardHeight = isBesideMap || !isTall ? Self.keyboardHeight(after: note) : 0
+                let keyboard = Self.keyboardHeight(after: note)
+                place.keyboardHeight = isBesideMap || (!isTall && leavesMap(above: keyboard)) ? keyboard : 0
                 if place.keyboardHeight > 0 { isKeyboardOnScreen = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
@@ -74,6 +82,13 @@ private struct PadMapSheetPlace: ViewModifier {
                 isKeyboardOnScreen = false
             }
             .onDisappear { place = PadSheetOnMap() }
+    }
+
+    private func leavesMap(above keyboard: CGFloat) -> Bool {
+        guard let window = place.window else { return true }
+        return MapCardHeight.leavesMap(
+            inWindowOf: window.height, short: shortHeight, keyboard: keyboard, top: coveredTop
+        )
     }
 
     private var short: PresentationDetent { .height(shortHeight) }
