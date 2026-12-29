@@ -424,6 +424,52 @@ struct NmsNotamClientTests {
             Issue.record("Expected 304 Not Modified")
         }
     }
+
+    @Test("A relay that answers 401 soon after sign-in does not cost the pilot the session")
+    func keepsTheSessionAfterAnEarly401() async throws {
+        let relayHost = "nms-early-401.example.test"
+        let seenTokens = LockedStringList()
+        NmsMockURLProtocol.register(host: relayHost) { request in
+            seenTokens.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
+            return (401, [:], #"{"error":{"code":"unauthorized","message":"keys not loaded"}}"#)
+        }
+        defer { NmsMockURLProtocol.unregister(host: relayHost) }
+
+        // A refresh token as Rauthy issues it: valid 420 s after the access token.
+        let issued = Int(Date().timeIntervalSince1970)
+        let claims = Data(#"{"iat":\#(issued),"nbf":\#(issued + 420)}"#.utf8).base64EncodedString()
+            .replacingOccurrences(of: "=", with: "")
+        let authServerCalls = LockedStringList()
+        let oidc = OidcSession(
+            client: OidcClient(settings: OidcSettings(
+                issuer: try #require(URL(string: "https://auth.example.test/auth/v1/")),
+                clientId: "flightdeck-ipad",
+                redirectUri: try #require(URL(string: "flightdeck://oauth/callback"))
+            )) { request in
+                // What Rauthy answers to a refresh token that is used too early.
+                let url = try #require(request.url)
+                authServerCalls.append(url.path)
+                let refused = try #require(HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil))
+                return (Data(#"{"error":"invalid_grant"}"#.utf8), refused)
+            },
+            store: InMemoryRefreshTokenStore(snapshot: nil)
+        )
+        await oidc.signedIn(with: OidcTokens(
+            accessToken: "fresh", accessTokenExpiry: Date().addingTimeInterval(600),
+            refreshToken: "e30.\(claims).c2ln", idToken: nil
+        ))
+
+        await #expect(throws: NmsClientError.unauthorized(message: "keys not loaded")) {
+            _ = try await NmsNotamClient(session: NmsMockURLProtocol.session(), environment: .staging).fetchFacilityRaw(
+                facility: "KJFK",
+                settings: BriefingRelaySettings(baseURLString: "https://\(relayHost)"),
+                authorizer: OidcRelayAuthorizer(session: oidc)
+            )
+        }
+        #expect(seenTokens.all == ["Bearer fresh", "Bearer fresh"])
+        #expect(authServerCalls.all.isEmpty)
+        #expect(oidc.isSignedIn)
+    }
 }
 
 private final class MockBearerAuthorizer: RelayAuthorizationProvider, @unchecked Sendable {
