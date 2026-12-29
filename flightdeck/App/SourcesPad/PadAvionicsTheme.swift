@@ -192,9 +192,16 @@ extension View {
         }
     }
 
+    /// The bar over the map keeps its height, since everything below is placed by it, and larger text does
+    /// not fit in it.
+    func padMapBarText() -> some View { dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+
+    /// A button in the bar over the map. Holding it shows it large, as in the bars of the system.
+    func padMapBarButton() -> some View { padMapBarText().accessibilityShowsLargeContentViewer() }
+
     /// A map button keeps its size, and larger text does not fit in it.
     func padMapButtonSize() -> some View {
-        dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        padMapBarText()
             .frame(width: PadMetrics.mapButtonSize, height: PadMetrics.mapButtonSize)
             .contentShape(Rectangle())
     }
