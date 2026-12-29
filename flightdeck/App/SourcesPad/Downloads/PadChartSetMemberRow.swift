@@ -10,6 +10,8 @@ struct PadChartSetMemberRow: View {
     let onSelect: () -> Void
     let onShowOnMap: (CoverageArea) -> Void
 
+    private var phase: AeroDownloadPhase? { store.activity.phase(of: member.item) }
+
     var body: some View {
         HStack(spacing: PadStyle.Space.medium) {
             if let isSelected {
@@ -29,7 +31,7 @@ struct PadChartSetMemberRow: View {
                 label
             }
             PadDownloadControl(
-                name: member.title, phase: member.phase, isInstalled: member.isComplete, download: download,
+                name: member.title, phase: phase, isInstalled: member.isComplete, download: download,
                 cancel: { store.stopSheetDownload(id: member.id, in: member.set) }
             )
         }
@@ -58,7 +60,7 @@ struct PadChartSetMemberRow: View {
     }
 
     private var label: some View {
-        let status = member.status
+        let status = member.status(phase)
         return VStack(alignment: .leading, spacing: 2) {
             Text(member.title).font(.padBody)
             if !member.places.isEmpty {

@@ -24,7 +24,7 @@ struct PadChartSetSummarySection: View {
                 }
             }
             .padListRow(padded: false)
-            if isBusy { progress.padListRow() }
+            if isBusy { PadSharedQueueProgress(activity: store.activity).padListRow() }
         } footer: {
             if !isBusy, !missing.isEmpty {
                 Text(
@@ -37,12 +37,22 @@ struct PadChartSetSummarySection: View {
         }
     }
 
-    /// The queue is shared, so it can also hold other products and members of other sets.
-    private var progress: some View {
-        let activity = store.activity
+    private var validity: String {
+        guard let first = store.currentSheets(of: set).first else { return "The first edition is not in effect yet" }
+        let end = "Valid until \(PadDownloadWords.day(first.effectiveUntilUtc))."
+        guard let next = store.upcomingSheets(of: set).first else { return end }
+        return "\(end) The edition of \(PadDownloadWords.day(next.effectiveFromUtc)) is published."
+    }
+}
+
+/// The queue is shared, so it can also hold other products and members of other sets.
+private struct PadSharedQueueProgress: View {
+    let activity: AeroDownloadActivity
+
+    var body: some View {
         let items = max(activity.totalBatchItems, activity.queueEntries.count)
         let current = activity.currentTransfers.first ?? activity.queuedTransfers.first
-        return VStack(alignment: .leading, spacing: PadStyle.Space.small) {
+        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
             PadRowLabel(
                 text: current.map(PadDownloadWords.name) ?? "Starting",
                 detail: "\(activity.completedBatchItems) of \(items) downloads done, "
@@ -52,12 +62,5 @@ struct PadChartSetSummarySection: View {
             ProgressView(value: activity.overallFraction)
                 .accessibilityLabel("All downloads")
         }
-    }
-
-    private var validity: String {
-        guard let first = store.currentSheets(of: set).first else { return "The first edition is not in effect yet" }
-        let end = "Valid until \(PadDownloadWords.day(first.effectiveUntilUtc))."
-        guard let next = store.upcomingSheets(of: set).first else { return end }
-        return "\(end) The edition of \(PadDownloadWords.day(next.effectiveFromUtc)) is published."
     }
 }

@@ -19,9 +19,14 @@ extension MaplibreCoverageMetalView {
         var mapPixelWidth: UInt32 = 0
         var mapPixelHeight: UInt32 = 0
         var mapPixelRatio: Double = 0.0
-        var lastGeoJson: String = ""
+        /// What the map was given last. It is asked for on every frame, and to write the areas of a
+        /// large set out takes longer than a frame.
+        var shownItems: [PadCoverageItem] = []
+        var shownSelection: Set<String> = []
+        /// Counts what the map was given.
+        var contentRevision: UInt64 = 0
         var lastRenderedCamera: OrbitCameraState?
-        var lastRenderedGeoJson: String = ""
+        var lastRenderedContent: UInt64?
         var lastRenderedMapPtr: OpaquePointer?
         var lastRenderedDrawableSize: CGSize = .zero
         var lastRenderedPixelRatio: Double = 0.0
@@ -112,21 +117,33 @@ extension MaplibreCoverageMetalView {
             view.draw()
         }
 
+        /// Takes over what SwiftUI changed, and draws at full pace for a moment.
         func syncHostState() {
             lastInteractionMediaTime = CACurrentMediaTime()
             if let metalView, metalView.preferredFramesPerSecond < 60 {
                 metalView.preferredFramesPerSecond = 60
             }
-            guard let mapPtr else { return }
-            let nextGeo = CoverageMapModel.geoJson(items: parent.items, selectedIds: parent.selectedIds)
-            if nextGeo != lastGeoJson {
-                lastGeoJson = nextGeo
-                "coverage_areas".withCString { srcCStr in
-                    nextGeo.withCString { jsonCStr in
-                        _ = maplibre_visionos_set_geojson_source(mapPtr, srcCStr, jsonCStr)
-                    }
+            showContent()
+        }
+
+        /// Hands the areas to the map when they are others than it has. Every frame asks for this, so
+        /// it must not count as something that happened: the map would never come to rest.
+        func showContent() {
+            guard let mapPtr, shownItems != parent.items || shownSelection != parent.selectedIds else { return }
+            let geoJson = takeContent()
+            "coverage_areas".withCString { srcCStr in
+                geoJson.withCString { jsonCStr in
+                    _ = maplibre_visionos_set_geojson_source(mapPtr, srcCStr, jsonCStr)
                 }
             }
+        }
+
+        /// The areas to draw, remembered as given to the map.
+        func takeContent() -> String {
+            shownItems = parent.items
+            shownSelection = parent.selectedIds
+            contentRevision &+= 1
+            return CoverageMapModel.geoJson(items: shownItems, selectedIds: shownSelection)
         }
 
         func destroyMap() {

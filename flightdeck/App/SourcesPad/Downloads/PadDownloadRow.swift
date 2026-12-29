@@ -84,13 +84,13 @@ struct PadChartSetLinkRow: View {
     }
 
     private var phase: AeroDownloadPhase? {
-        entries.first { $0.phase != .queued }?.phase
+        entries.first(where: \.isRunning)?.phase
             ?? (entries.isEmpty && !store.isDownloading(in: set) ? nil : .queued)
     }
 
     private func status(_ text: PadChartSetText) -> PadDownloadStatus {
-        let waiting = entries.filter { $0.phase == .queued }.count
-        if let current = entries.first(where: { $0.phase != .queued }) {
+        let waiting = entries.filter { !$0.isRunning }.count
+        if let current = entries.first(where: \.isRunning) {
             let progress = PadDownloadStatus(current.phase, bytes: current.totalBytes)?.text ?? ""
             return PadDownloadStatus(
                 text: "\(current.title): \(progress)" + (waiting > 0 ? ". \(waiting) waiting" : "")

@@ -11,8 +11,8 @@ struct PadDownloadQueueSection: View {
         let activity = store.activity
         if activity.isBusy {
             Section {
-                total(activity).padListRow()
-                ForEach(activity.currentTransfers) { row(for: $0) }
+                PadDownloadBatchProgress(activity: activity).padListRow()
+                ForEach(activity.currentTransfers) { PadDownloadQueueRow(store: store, entry: $0) }
                 let waiting = activity.queuedTransfers
                 if !waiting.isEmpty {
                     PadDisclosureRow(
@@ -20,7 +20,7 @@ struct PadDownloadQueueSection: View {
                         isOpen: $isQueueOpen
                     )
                     .padListRow(padded: false)
-                    if isQueueOpen { ForEach(waiting) { row(for: $0) } }
+                    if isQueueOpen { ForEach(waiting) { PadDownloadQueueRow(store: store, entry: $0) } }
                 }
             } header: {
                 PadListHeader(title: "Downloading") {
@@ -30,9 +30,19 @@ struct PadDownloadQueueSection: View {
         }
     }
 
-    private func total(_ activity: AeroDownloadActivity) -> some View {
+    private func preview(_ waiting: [AeroDownloadQueueEntry]) -> String {
+        let names = waiting.prefix(2).map(PadDownloadWords.name).joined(separator: ", ")
+        return waiting.count > 2 ? "\(names) and \(waiting.count - 2) more" : names
+    }
+}
+
+/// How far all downloads together are.
+struct PadDownloadBatchProgress: View {
+    let activity: AeroDownloadActivity
+
+    var body: some View {
         let items = max(activity.totalBatchItems, activity.queueEntries.count)
-        return VStack(alignment: .leading, spacing: PadStyle.Space.small) {
+        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
             PadRowLabel(
                 text: items > 0 ? "\(activity.completedBatchItems) of \(items) done" : "Starting",
                 detail: activity.totalBatchBytes > 0
@@ -46,25 +56,26 @@ struct PadDownloadQueueSection: View {
                 .accessibilityLabel("All downloads")
         }
     }
+}
 
-    private func row(for entry: AeroDownloadQueueEntry) -> some View {
-        PadControlRow(label: PadDownloadWords.name(of: entry), detail: detail(of: entry)) {
+/// One download that runs or waits.
+struct PadDownloadQueueRow: View {
+    let store: AeroDataPackStore
+    let entry: AeroDownloadQueueEntry
+
+    var body: some View {
+        let name = PadDownloadWords.name(of: entry)
+        PadControlRow(label: name, detail: detail) {
             PadDownloadControl(
-                name: PadDownloadWords.name(of: entry), phase: entry.phase, isInstalled: false,
-                download: {}, cancel: { store.stopDownload(entry) }
+                name: name, phase: entry.phase, isInstalled: false, download: {}, cancel: { store.stopDownload(entry) }
             )
         }
         .padListRow(padded: false)
     }
 
-    private func detail(of entry: AeroDownloadQueueEntry) -> String? {
+    private var detail: String? {
         let progress = PadDownloadStatus(entry.phase, bytes: entry.totalBytes)?.text
         return [progress, entry.editionLabel == nil ? nil : "next edition"].compactMap { $0 }.joined(separator: ", ")
-    }
-
-    private func preview(_ waiting: [AeroDownloadQueueEntry]) -> String {
-        let names = waiting.prefix(2).map(PadDownloadWords.name).joined(separator: ", ")
-        return waiting.count > 2 ? "\(names) and \(waiting.count - 2) more" : names
     }
 }
 

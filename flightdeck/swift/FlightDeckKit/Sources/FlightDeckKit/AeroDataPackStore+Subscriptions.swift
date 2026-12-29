@@ -30,7 +30,7 @@ extension AeroDataPackStore {
     /// Unsubscribes from `authority` and deletes its downloaded editions.
     public func removeProduct(_ authority: AeroDataAuthority) {
         subscriptions.set(.product(authority), subscribed: false)
-        activity.phases[.product(authority)] = nil
+        activity[.product(authority)] = nil
         removeOrOffloadPack(for: authority)
     }
 
@@ -106,7 +106,7 @@ extension AeroDataPackStore {
             if !hasInstalledEdition(of: authority) {
                 subscriptions.set(.product(authority), subscribed: false)
             }
-            activity.phases[.product(authority)] = nil
+            activity[.product(authority)] = nil
             let entryIds = activity.queueEntries.compactMap { entry -> String? in
                 if case .product(let itemAuth) = entry.item, itemAuth == authority { return entry.id }
                 return nil
@@ -126,8 +126,8 @@ extension AeroDataPackStore {
         productQueueTask?.cancel()
         productQueueTask = nil
         productQueuePending = []
-        for item in activity.phases.keys {
-            if case .product = item { activity.phases[item] = nil }
+        for item in activity.items {
+            if case .product = item { activity[item] = nil }
         }
         let productEntryIds = activity.queueEntries.compactMap { entry -> String? in
             if case .product = entry.item { return entry.id }
@@ -180,7 +180,7 @@ extension AeroDataPackStore {
             if !productQueuePending.contains(authority) {
                 productQueuePending.append(authority)
             }
-            activity.phases[.product(authority)] = .queued
+            activity[.product(authority)] = .queued
             let estBytes = availableCycles(for: authority).first?.bytes ?? 0
             activity.enqueueEntry(AeroDownloadQueueEntry(
                 id: Self.productEntryId(authority),
@@ -199,7 +199,7 @@ extension AeroDataPackStore {
             guard let self, !Task.isCancelled else { return }
             await self.syncFromManifest(onlyAuthorities: wantedSet)
             for authority in wanted where self.activity.phase(of: .product(authority)) == .queued {
-                self.activity.phases[.product(authority)] = nil
+                self.activity[.product(authority)] = nil
             }
             self.activity.resetBatchIfIdle()
         }
