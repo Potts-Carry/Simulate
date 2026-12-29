@@ -235,6 +235,10 @@ require "$passkey_authenticator" 'case .immediatelyAvailable: [PadPasskeyRequest
 require "$passkey_requests" 'request.residentKeyPreference = .required' "a security key that does not keep the account cannot open it, because the app asks for no user name"
 require "$passkey_requests" 'request.excludedCredentials = ids(of: options.excludeCredentials).map(securityKeyDescriptor)' "a second passkey on the same security key replaces the first"
 
+# Rule 17: a map that is built anew mostly gets the address of the one before. Taken for that one, it is
+# not told what lies over it, and draws the chart beside its own labels.
+require "$maplibre_view" 'lastRenderedMapPtr = nil' "a new map passes for the one drawn last when it gets the same address"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "check-swift-perf-guards: $failures violation(s)" >&2
     exit 1

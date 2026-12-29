@@ -5071,6 +5071,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
                 maplibre_visionos_destroy(existing)
                 mapPtr = nil
+                // The next map can get the same address, and would then pass for the one drawn last.
+                lastRenderedMapPtr = nil
                 loadedChartOnMap = .none
                 lastUploadedGeoJsonBySource.removeAll()
                 lastAppliedLayerVisibility.removeAll()
