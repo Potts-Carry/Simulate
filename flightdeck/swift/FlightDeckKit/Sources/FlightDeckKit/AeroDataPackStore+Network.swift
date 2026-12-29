@@ -22,24 +22,34 @@ extension AeroDataPackStore {
     }
 
     func fetchWhatIsDue(isMetered: Bool) {
-        let now = effectiveReferenceUtc
-        let products = updatableProducts.filter { isSyncDue(for: $0, at: now) && !stoppedDownloads.contains(.product($0)) }
-        let sheets = wantedSheetsMissing().filter { !stoppedDownloads.contains(.sheet($0.key)) }
         guard !isMetered else {
-            isWaitingForWiFi = products.contains { !isUnderWay(.product($0)) }
-                || sheets.contains { !isUnderWay(.sheet($0.key)) }
-                || (isAreaTerrainMissing && !isUnderWay(.areaTerrain) && !stoppedDownloads.contains(.areaTerrain))
+            isWaitingForWiFi = isAnythingDueLeftAlone
             fetchAreaTerrain(isLocalOnly: true)
             return
         }
         isWaitingForWiFi = false
-        enqueueProductSync(products)
-        startSheetQueue(for: sheets)
+        enqueueProductSync(dueProducts)
+        startSheetQueue(for: dueSheets)
         fetchAreaTerrain()
     }
 
-    private func isUnderWay(_ item: AeroDownloadItem) -> Bool {
-        activity.phase(of: item)?.isActive ?? false
+    private var dueProducts: Set<AeroDataAuthority> {
+        let now = effectiveReferenceUtc
+        return updatableProducts.filter { isSyncDue(for: $0, at: now) && !stoppedDownloads.contains(.product($0)) }
+    }
+
+    private var dueSheets: [ChartSheets.Sheet] {
+        wantedSheetsMissing().filter { !stoppedDownloads.contains(.sheet($0.key)) }
+    }
+
+    /// Whether something is due that is neither on its way nor asked for.
+    private var isAnythingDueLeftAlone: Bool {
+        let isLeftAlone = { (item: AeroDownloadItem) in
+            !self.askedDownloads.contains(item) && !(self.activity.phase(of: item)?.isActive ?? false)
+        }
+        return dueProducts.contains { isLeftAlone(.product($0)) }
+            || dueSheets.contains { isLeftAlone(.sheet($0.key)) }
+            || (isAreaTerrainMissing && isLeftAlone(.areaTerrain) && !stoppedDownloads.contains(.areaTerrain))
     }
 
     /// Products to look after. Plates come as volumes once one of those is here.
@@ -57,7 +67,8 @@ extension AeroDataPackStore {
     func ask(for items: some Sequence<AeroDownloadItem>) {
         askedDownloads.formUnion(items)
         stoppedDownloads.subtract(items)
-        isWaitingForWiFi = false
+        // What was not asked for goes on waiting.
+        if isWaitingForWiFi { isWaitingForWiFi = isAnythingDueLeftAlone }
     }
 
     /// Takes the wish for `items` back, so that they do not come by themselves either.

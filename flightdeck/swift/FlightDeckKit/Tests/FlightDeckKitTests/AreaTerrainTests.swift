@@ -118,7 +118,8 @@ struct AreaTerrainTests {
         defer { cleanUp() }
         await pass(Self.free)
         let toFetch = try await store.terrainToFetch(for: choice(Self.first))
-        store.keep(choice(Self.first), isAsked: true)
+        store.keep(choice(Self.first))
+        store.fetchForAreas()
         #expect(store.activity.phase(of: .areaTerrain) == .queued)
         await settle()
         #expect(store.activity.phase(of: .areaTerrain) == nil && !store.activity.isBusy)
@@ -139,10 +140,12 @@ struct AreaTerrainTests {
     func anEndedAreaTakesNothingFromAnother() async throws {
         defer { cleanUp() }
         await pass(Self.free)
-        store.keep(choice(Self.second), isAsked: true)
+        store.keep(choice(Self.second))
+        store.fetchForAreas()
         await settle()
         let ofSecond = terrain()
-        store.keep(choice(Self.first, Self.second), isAsked: true)
+        store.keep(choice(Self.first, Self.second))
+        store.fetchForAreas()
         await settle()
         #expect(terrain().isStrictSuperset(of: ofSecond))
 
@@ -154,7 +157,8 @@ struct AreaTerrainTests {
         let files = try FileManager.default.contentsOfDirectory(atPath: store.areaTerrainDirectory.path)
         #expect(files.count == 2, "the archive and its description")
 
-        store.keep(OfflineChoice(), isAsked: true)
+        store.keep(OfflineChoice())
+        store.fetchForAreas()
         #expect(terrain().isEmpty && store.areaTerrain == nil)
     }
 
@@ -162,7 +166,8 @@ struct AreaTerrainTests {
     func foundAgain() async throws {
         defer { cleanUp() }
         await pass(Self.free)
-        store.keep(choice(Self.first), isAsked: true)
+        store.keep(choice(Self.first))
+        store.fetchForAreas()
         await settle()
         let made = try #require(store.areaTerrain)
         let found = try #require(AreaTerrain.find(in: store.areaTerrainDirectory))
@@ -174,7 +179,7 @@ struct AreaTerrainTests {
     func waitsForATap() async {
         defer { cleanUp() }
         await pass(Self.metered)
-        store.keep(choice(Self.first), isAsked: false)
+        store.keep(choice(Self.first))
         await settle()
         #expect(terrain().isEmpty && store.isWaitingForWiFi)
         store.fetchForAreas()
@@ -188,7 +193,8 @@ struct AreaTerrainTests {
     func stopped() async {
         defer { cleanUp() }
         await pass(Self.free)
-        store.keep(choice(Self.first), isAsked: true)
+        store.keep(choice(Self.first))
+        store.fetchForAreas()
         store.stopAreaTerrain()
         #expect(!store.activity.isBusy)
         await pass(Self.free)
@@ -202,7 +208,8 @@ struct AreaTerrainTests {
     func aNewEdition() async throws {
         defer { cleanUp() }
         await pass(Self.free)
-        store.keep(choice(Self.first), isAsked: true)
+        store.keep(choice(Self.first))
+        store.fetchForAreas()
         await settle()
         let old = terrain()
 
@@ -228,7 +235,8 @@ struct AreaTerrainTests {
         await pass(Self.free)
         store.downloadSheets(ids: ["east"], in: .terrainRegions)
         await settle()
-        store.keep(choice(Self.second), isAsked: true)
+        store.keep(choice(Self.second))
+        store.fetchForAreas()
         await settle()
         let all = terrain()
         let file = try #require(store.areaTerrain).file
@@ -240,6 +248,20 @@ struct AreaTerrainTests {
         #expect(terrain().contains(Tile(z: 6, x: 33, y: 21)) && terrain().isStrictSubset(of: all))
     }
 
+    @Test("The terrain of all areas is one file, so adding one says what it costs with that of the others")
+    func addingAnAreaBringsAllTerrain() async throws {
+        defer { cleanUp() }
+        await pass(Self.metered)
+        store.keep(choice(Self.first))
+        await settle()
+        #expect(!store.hasTerrain(of: Self.first))
+        let cost = try await store.cost(of: Self.second)
+        #expect(try await cost.bytes == store.terrainToFetch(for: choice(Self.first, Self.second)))
+        store.add(Self.second, isCostAccepted: true)
+        await settle()
+        #expect(store.hasTerrain(of: Self.first) && store.hasTerrain(of: Self.second))
+    }
+
     @Test("The size of an area is known before it is added, and its share of the archive after")
     func sizes() async throws {
         defer { cleanUp() }
@@ -247,7 +269,8 @@ struct AreaTerrainTests {
         store.subscriptions.keep(OfflineChoice(products: [.terrain]))
         let cost = try await store.cost(of: Self.first)
         #expect(cost.bytes > 0 && cost.unavailable.isEmpty && cost.roomThatIsTooLittle == nil)
-        store.keep(choice(Self.first), isAsked: true)
+        store.keep(choice(Self.first))
+        store.fetchForAreas()
         await settle()
         let first = try #require(await store.terrainBytes(of: Self.first))
         // Beside the tiles an archive has an index.
@@ -255,7 +278,8 @@ struct AreaTerrainTests {
         #expect(await store.terrainBytes(of: Self.second) == nil)
 
         let more = try await store.cost(of: Self.second)
-        store.keep(choice(Self.first, Self.second), isAsked: true)
+        store.keep(choice(Self.first, Self.second))
+        store.fetchForAreas()
         await settle()
         let second = try #require(await store.terrainBytes(of: Self.second))
         #expect(await store.terrainBytes(of: Self.first) == first, "another area changes nothing")
@@ -271,7 +295,8 @@ struct AreaTerrainTests {
         defer { cleanUp() }
         store.freeRoom = { 1_000_000 }
         await pass(Self.free)
-        store.keep(choice(Self.first), isAsked: true)
+        store.keep(choice(Self.first))
+        store.fetchForAreas()
         await settle()
         #expect(terrain().isEmpty)
         guard case .failed(let reason) = store.activity.phase(of: .areaTerrain) else {

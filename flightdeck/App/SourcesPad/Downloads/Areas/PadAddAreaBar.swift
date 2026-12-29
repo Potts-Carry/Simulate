@@ -76,11 +76,9 @@ struct PadAddAreaBar: View {
     }
 
     private func add() {
-        var choice = store.subscriptions.offline
-        choice.areas.removeAll { $0.id == area.id }
-        choice.areas.append(area)
         // Only a size that was shown is agreed to; without one it waits for Wi-Fi.
-        if case .known = answer { store.keep(choice, isAsked: true) } else { store.keep(choice, isAsked: false) }
+        let isSizeShown = if case .known = answer { true } else { false }
+        store.add(area, isCostAccepted: isSizeShown)
         onAdded()
     }
 }
