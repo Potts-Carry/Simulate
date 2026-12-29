@@ -55,6 +55,8 @@ fn live(device: &wgpu::Device) -> Result<[isize; 2], wgpu::PollError> {
 const WARM_UP_FRAMES: u32 = 120;
 /// Frames the counters hold still before the warm-up counts as over.
 const SETTLED_FRAMES: u32 = 60;
+/// Frames that may leave nothing behind.
+const MEASURED_FRAMES: u32 = 200;
 /// Frames after which a warm-up that never settles is measured anyway, and fails.
 const WARM_UP_LIMIT: u32 = 3000;
 
@@ -117,8 +119,14 @@ fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting()
         };
     }
     let before = settled.0;
-    for step in step..step + 200 {
+    let first = step;
+    // A tile that is laid out again has both layouts until the new one is uploaded, so the
+    // count waits for a frame that nothing is on its way to.
+    while step < first + MEASURED_FRAMES
+        || (efb.map.redraw_reasons().awaits_tiles() && step < first + WARM_UP_LIMIT)
+    {
         frame(&mut efb, step);
+        step += 1;
     }
     let after = live(&device)?;
     let [buffers, textures] = before;
@@ -126,7 +134,8 @@ fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting()
     assert!(buffers > 0, "the counters count: {before:?}");
     assert!(
         end_buffers <= buffers && end_textures <= textures,
-        "live [buffers, textures] grew from {before:?} to {after:?} over 200 frames"
+        "live [buffers, textures] grew from {before:?} to {after:?} over {} frames",
+        step - first
     );
     Ok(())
 }
