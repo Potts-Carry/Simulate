@@ -23,4 +23,15 @@ extension View {
             .preferredColorScheme(.dark)
             .tint(PadTheme.accent)
     }
+
+    /// Keeps Cancel and Save in sight on a page that is filled in. On a small screen iOS lets the bar of a page
+    /// scroll away with it.
+    @ViewBuilder
+    func padFormBar() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            self
+        }
+    }
 }

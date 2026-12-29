@@ -36,6 +36,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - Spacing comes from `PadStyle.Space`. Rows and buttons are at least 44 points high.
 - Values that are compared stand in columns, right-aligned.
 - ● Column heads (`static func header`) stay on one line. Where the columns do not fit, the values go below the name.
+- ● A page with Cancel and Save keeps them in sight with `padFormBar()`.
 - Glass belongs to controls that float over the map, not to content in sheets.
 
 ## States

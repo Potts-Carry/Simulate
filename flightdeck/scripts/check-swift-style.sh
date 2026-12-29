@@ -121,6 +121,14 @@ if [[ -n "$heads" ]]; then
     failures=$((failures + 1))
 fi
 
+# On a small screen iOS lets the bar of a page scroll away, and Cancel and Save with it.
+forms="$(grep -rlE 'placement: \.confirmationAction' "$pad_dir" --include='*.swift' \
+    | xargs grep -lE 'Button\("Cancel"\)' | xargs grep -LE '\.padFormBar\(\)' || true)"
+if [[ -n "$forms" ]]; then
+    echo "check-swift-style: Cancel and Save can scroll away, add .padFormBar():"$'\n'"${forms//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
 # A path in someone's home folder works on one computer only.
 homes="$(grep -rnE '"/(Users|home)/' "$root/flightdeck" \
     --include='*.swift' --include='*.rs' --include='*.py' \
