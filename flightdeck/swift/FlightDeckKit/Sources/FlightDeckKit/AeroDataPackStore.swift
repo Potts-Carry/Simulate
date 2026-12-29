@@ -689,8 +689,10 @@ public final class AeroDataPackStore {
     public private(set) var availableRemoteEntries: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:] {
         didSet { catalogRevision &+= 1 }
     }
-    /// When the publisher last answered since the app was started. The lists can be from an earlier day.
+    /// When the publisher last answered since the app was started.
     public private(set) var lastCatalogCheckUtc: Date?
+    /// When the publisher gave the lists that are used now, which can be before the app was started.
+    public private(set) var listsReadAtUtc: Date?
     /// Changes whenever a Sectional sheet is installed or removed, so the map redraws its set.
     public internal(set) var sectionalSheetRevision: UInt64 = 0
     /// Changes whenever a d-TPP volume is installed or removed, so plate lookups refresh.
@@ -848,9 +850,10 @@ public final class AeroDataPackStore {
 
     /// Until the publisher answers, the lists of the last time tell what there is and what is missing.
     private func readKeptCatalog() async {
-        guard let catalog = await AeroCatalog.kept(at: keptCatalogFile, for: effectiveReferenceUtc),
-              availableRemoteEntries.isEmpty else { return }
+        guard let kept = await AeroCatalog.Kept.read(from: keptCatalogFile),
+              let catalog = await kept.catalog(at: effectiveReferenceUtc), availableRemoteEntries.isEmpty else { return }
         show(catalog)
+        listsReadAtUtc = kept.readAt
     }
 
     /// An answer like the last one must not redraw every screen that shows the lists.
@@ -1328,8 +1331,11 @@ public final class AeroDataPackStore {
         let catalog = await AeroCatalog.merging(lists, at: effectiveReferenceUtc)
         if !catalog.entries.isEmpty {
             show(catalog)
-            lastCatalogCheckUtc = Date()
-            await catalog.keep(at: keptCatalogFile)
+            let now = Date()
+            lastCatalogCheckUtc = now
+            listsReadAtUtc = now
+            await AeroCatalog.Kept(readAt: now, referenceDate: effectiveReferenceUtc, entries: catalog.entries)
+                .write(to: keptCatalogFile)
             return (catalog.entries, nil)
         }
         return ([], lastError)
