@@ -282,4 +282,4 @@ fn meet(new: &mut Vec<FlightPlanWaypoint>, rest: &mut [FlightPlanWaypoint]) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -13,6 +13,8 @@ pub mod map_buttons;
 pub mod map_framing;
 pub mod navdata;
 pub mod pack_edition;
+pub mod published_navdata;
+pub mod rfc3339;
 pub mod route_editor;
 pub mod route_reading;
 pub mod style;

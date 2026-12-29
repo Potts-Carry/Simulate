@@ -52,6 +52,7 @@ pub fn glyph_char(ch: char) -> char {
     let ch = match ch {
         '&' => '/',
         '\u{2014}' | '\u{2013}' | '_' => '-',
+        '\u{2192}' => '>',
         other => other.to_ascii_uppercase(),
     };
     if PANEL_GLYPHS.glyph(ch).is_ok() {

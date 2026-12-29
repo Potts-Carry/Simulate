@@ -11,6 +11,11 @@ mod map_interaction;
 pub mod navlog;
 pub mod panel_sync;
 pub mod presets;
+#[cfg_attr(
+    not(any(target_arch = "wasm32", test)),
+    allow(dead_code, reason = "only the web page downloads the data")
+)]
+pub mod route_data;
 pub mod tokens;
 pub mod typed_route;
 
@@ -22,6 +27,7 @@ pub use autoland::{EfbAutopilot, EfbAutopilotPhase};
 use navlog::LinkedRoute;
 pub use navlog::{ActiveLegSummary, NavLogRow};
 pub use presets::EfbPresetId;
+pub use route_data::RouteData;
 pub use tokens::{ChipBadge, RouteToken, autocomplete_candidates};
 pub use typed_route::read_typed_route;
 
@@ -175,6 +181,8 @@ pub struct EfbWorkspace {
     pub omni_query: String,
     /// Whether keyboard typing is captured by `omni_query`.
     pub omni_focused: bool,
+    /// What typed route text is looked up in beside the simulator's own places.
+    pub route_data: RouteData,
     /// Whether clicking empty map space inserts a `MapPin` waypoint.
     pub map_click_insert: bool,
     /// Undo stack of prior `tokens` snapshots (bounded to `16`).
@@ -203,6 +211,7 @@ impl Default for EfbWorkspace {
             progress: RouteProgress::default(),
             omni_query: String::new(),
             omni_focused: false,
+            route_data: RouteData::default(),
             map_click_insert: false,
             undo_stack: Vec::new(),
             linked: LinkedRoute::default(),
@@ -341,7 +350,14 @@ impl EfbWorkspace {
         let place = self
             .selected_chip
             .map_or(self.tokens.len(), |sel| sel.wrapping_add(1));
-        let typed = read_typed_route(&raw, &self.tokens, place, catalog, &mut self.next_fix_id);
+        let typed = read_typed_route(
+            &raw,
+            &self.tokens,
+            place,
+            catalog,
+            &self.route_data,
+            &mut self.next_fix_id,
+        );
         self.omni_query = typed.open_text;
         self.status_banner = typed.status.to_ascii_uppercase();
         if typed.tokens == self.tokens {
@@ -352,6 +368,12 @@ impl EfbWorkspace {
         self.selected_chip = typed.last_new.or(self.selected_chip);
         self.clamp_progress();
         true
+    }
+
+    /// Reads the route text that waited for navigation data, once the download has ended, and tells
+    /// whether that changed the route.
+    pub fn submit_waiting_text(&mut self, catalog: &HubCatalog) -> bool {
+        self.route_data.takes_waiting(&self.omni_query) && self.submit_omni_tokens(catalog)
     }
 
     /// Resolves the destination [`AirportRecord`] and [`LandingRunwayGeometry`] when the

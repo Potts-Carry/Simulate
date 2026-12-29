@@ -1,4 +1,4 @@
-//! Zero-dependency RFC-3339 UTC timestamp parser and formatter.
+//! RFC 3339 timestamps, read into and written from Unix seconds.
 
 use time::{Date, Month};
 

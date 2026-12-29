@@ -1,15 +1,17 @@
 //! What route text is read as, and that the text written for a route reads as that route again.
 
 mod fixture;
+pub(crate) mod packs;
+mod user_points;
 mod whole_routes;
 
 use crate::flight_plan::{
     FlightPlanAction, FlightPlanState, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind,
 };
-use crate::navdata::search::UserPoint;
 
 use super::{PointIds, RouteReadRequest, RouteText};
-use fixture::{AIRWAYS, edited, idents, plan, procedures, read, read_request, state_of, written};
+use fixture::{edited, idents, plan, procedures, read, read_request, state_of, written};
+use packs::AIRWAYS;
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -342,43 +344,6 @@ fn a_picked_point_goes_along_the_words_before_it() {
     let alone = pick("ENO", "V3");
     assert_eq!(idents(&alone.waypoints), "KQQA SBJ ENO KQQB");
     assert_eq!(alone.unresolved, ["V3"]);
-}
-
-#[test]
-fn a_saved_point_does_not_hide_a_published_one_in_a_flight_plan() {
-    let saved = |ident: &str| UserPoint {
-        key: format!("usr:earth:{ident}"),
-        ident: ident.to_owned(),
-        name: "Mine".to_owned(),
-        latitude_deg: 45.5,
-        longitude_deg: -80.5,
-        altitude_datum_m: 0.0,
-    };
-    let read_as = |text: RouteText| {
-        read_request(&RouteReadRequest {
-            text,
-            point_ids: PointIds::starting_at("00000000-0000-4000-8000-000000000000").unwrap(),
-            user_points: vec![saved("SBJ"), saved("FARM")],
-            near: None,
-            can_use_navdata: true,
-            now_utc_s: 1_000.0,
-        })
-    };
-    let names = |reading: super::RouteReading| -> Vec<String> {
-        reading.waypoints.into_iter().map(|w| w.name).collect()
-    };
-    let text = words("SBJ FARM");
-    let pasted = read_as(RouteText::Pasted {
-        words: text.clone(),
-    });
-    assert_eq!(names(pasted), ["SBJ", "Mine"]);
-    let typed = read_as(RouteText::Typed {
-        words: text,
-        route: Vec::new(),
-        place: 0,
-        departure: None,
-    });
-    assert_eq!(names(typed), ["Mine", "Mine"]);
 }
 
 #[test]
