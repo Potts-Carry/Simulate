@@ -68,7 +68,7 @@ extension AeroDataPackStore {
     }
 
     /// Whether the lists of published files are here, from today or an earlier day.
-    public var hasPublishedLists: Bool { !listedSheetIds(in: .sectional).isEmpty || lastCatalogCheckUtc != nil }
+    public var hasPublishedLists: Bool { !availableRemoteEntries.isEmpty || !listedSheetIds(in: .sectional).isEmpty }
 
     private func isTerrainUnderWay(for area: OfflineArea) -> Bool {
         areaTerrainUnderWay?.places.contains(area.place) == true

@@ -40,6 +40,20 @@ struct AeroCatalog: Sendable {
         }
     }
 
+    /// Keeps the lists on the device, for a start without a connection.
+    @concurrent func keep(at file: URL) async {
+        struct Kept: Encodable { let entries: [RemoteAeroManifestEntry] }
+        guard let data = try? JSONEncoder().encode(Kept(entries: entries)) else { return }
+        try? data.write(to: file, options: .atomic)
+    }
+
+    /// The lists kept at `file`, for the editions in effect at `date`.
+    @concurrent static func kept(at file: URL, for date: Date) async -> AeroCatalog? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        let list = await List.read(data)
+        return list.entries.isEmpty ? nil : await merging([list.entries], at: date)
+    }
+
     /// The catalog of `lists`, for the editions in effect at `date`.
     @concurrent static func merging(_ lists: [[RemoteAeroManifestEntry]], at date: Date) async -> AeroCatalog {
         var merged: [RemoteAeroManifestEntry] = []
