@@ -3,6 +3,7 @@
 use glam::{DQuat, DVec3};
 use sim_atmosphere::AtmosphereField;
 use sim_core::{AirframeArticulation, SimInstant, StampedReading, VehicleState};
+use sim_geo::UtcTime;
 use sim_navaids::Listener;
 use sim_rf::RfScene;
 
@@ -52,6 +53,10 @@ pub struct Readings<'a> {
     /// The weather over the whole region, as stations on the ground observe it. It holds
     /// the hour of the flight's weather, whatever hour it is asked for.
     pub weather: &'a dyn AtmosphereField,
+    /// The instant whose sun stands in the sky around the aircraft, for a sensor of the light
+    /// in the cockpit. It is the flight's own time, unless the user has chosen an hour for the
+    /// sky by hand: then only the light goes by that, and no clock.
+    pub sky: UtcTime,
     /// The autopilot's servos.
     pub servos: ServoReport,
     /// What the aircraft's systems tell by names of their own, as their last finished step

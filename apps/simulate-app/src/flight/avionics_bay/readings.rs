@@ -98,6 +98,7 @@ impl Flight {
             },
             traffic: &traffic,
             weather: &weather,
+            sky: self.bay.chosen_sky.unwrap_or(utc),
             servos: self.servo_report().unwrap_or_default(),
             signals: &signals,
             signals_at: self.told_at(),
