@@ -144,7 +144,7 @@ final class PadTrafficOverlayUIView: UIView {
     }
 
     private static let fgLabelFont = UIFont.monospacedSystemFont(ofSize: 10.0, weight: .bold)
-    private static let haloBgColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
+    private static let haloBgColor = PadTheme.uiBackground.withAlphaComponent(0.95)
     private static let cachedHaloOffsets: [(CGFloat, CGFloat)] = [
         (-1.3, 0.0), (1.3, 0.0), (0.0, -1.3), (0.0, 1.3), (-0.9, -0.9), (0.9, 0.9),
     ]
@@ -408,9 +408,9 @@ final class PadTrafficOverlayUIView: UIView {
                         vec.lineCapStyle = .round
                         strokeWithHalo(
                             path: vec,
-                            fgColor: UIColor(PadTheme.plan).withAlphaComponent(0.95),
+                            fgColor: PadTheme.uiPlan.withAlphaComponent(0.95),
                             fgWidth: 2.1,
-                            haloColor: UIColor(PadTheme.background).withAlphaComponent(0.92),
+                            haloColor: PadTheme.uiBackground.withAlphaComponent(0.92),
                             haloWidth: 4.0,
                             dash: [6.0, 4.0]
                         )
@@ -557,9 +557,9 @@ final class PadTrafficOverlayUIView: UIView {
                         vec.lineCapStyle = .round
                         strokeWithHalo(
                             path: vec,
-                            fgColor: UIColor(PadTheme.plan).withAlphaComponent(0.95),
+                            fgColor: PadTheme.uiPlan.withAlphaComponent(0.95),
                             fgWidth: 2.1,
-                            haloColor: UIColor(PadTheme.background).withAlphaComponent(0.90),
+                            haloColor: PadTheme.uiBackground.withAlphaComponent(0.90),
                             haloWidth: 4.0,
                             dash: [6.0, 4.0]
                         )
@@ -663,7 +663,7 @@ final class PadTrafficOverlayUIView: UIView {
         gnssValid: Bool,
         scaleProfile: MapSymbologyScaleProfile
     ) {
-        let halo = UIColor(PadTheme.background).withAlphaComponent(0.95)
+        let halo = PadTheme.uiBackground.withAlphaComponent(0.95)
         guard let headingRelRad else {
             // Honest orientation-neutral puck when aircraft position is known but heading is withheld.
             let r: CGFloat = 7.0 * CGFloat(scaleProfile.ownshipIconScale)
@@ -672,16 +672,16 @@ final class PadTrafficOverlayUIView: UIView {
                 halo.setStroke()
                 puck.lineWidth = 3.4
                 puck.stroke()
-                UIColor(PadTheme.value).setFill()
+                PadTheme.uiValue.setFill()
                 puck.fill()
-                UIColor(PadTheme.commanded).setStroke()
+                PadTheme.uiCommanded.setStroke()
                 puck.lineWidth = 1.6
                 puck.stroke()
             } else {
-                UIColor(PadTheme.label).withAlphaComponent(0.85).setStroke()
+                PadTheme.uiLabel.withAlphaComponent(0.85).setStroke()
                 puck.lineWidth = 1.8
                 puck.stroke()
-                drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: UIColor(PadTheme.caution))
+                drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: PadTheme.uiCaution)
             }
             return
         }
@@ -716,19 +716,19 @@ final class PadTrafficOverlayUIView: UIView {
             path.lineWidth = 3.6
             path.stroke()
 
-            UIColor(PadTheme.value).setFill()
+            PadTheme.uiValue.setFill()
             path.fill()
 
-            UIColor(PadTheme.commanded).setStroke()
+            PadTheme.uiCommanded.setStroke()
             path.lineWidth = 1.4
             path.stroke()
         } else {
             let dashPattern: [CGFloat] = [3.0, 2.0]
             path.setLineDash(dashPattern, count: dashPattern.count, phase: 0)
-            UIColor(PadTheme.label).withAlphaComponent(0.85).setStroke()
+            PadTheme.uiLabel.withAlphaComponent(0.85).setStroke()
             path.lineWidth = 1.8
             path.stroke()
-            drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: UIColor(PadTheme.caution))
+            drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: PadTheme.uiCaution)
         }
     }
 
@@ -746,7 +746,7 @@ final class PadTrafficOverlayUIView: UIView {
         let adapt = CGFloat(scaleProfile.adaptiveScale)
         let r: CGFloat = (target.onGround ? 7.4 : 9.6) * adapt
         let fgColor = Self.threatColor(for: target, fadedOwnshipShadow: true)
-        let haloColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
+        let haloColor = PadTheme.uiBackground.withAlphaComponent(0.95)
 
         if let vTip = velocityTipPt, hypot(vTip.x - pt.x, vTip.y - pt.y) > r + 4.0 {
             let dx = vTip.x - pt.x
@@ -783,11 +783,11 @@ final class PadTrafficOverlayUIView: UIView {
         if !target.ownshipShadow, target.threat == .resolutionAdvisory {
             let sr = r * 1.45
             let box = UIBezierPath(rect: CGRect(x: pt.x - sr, y: pt.y - sr, width: sr * 2.0, height: sr * 2.0))
-            strokeWithHalo(path: box, fgColor: UIColor(PadTheme.warning), fgWidth: 1.8, haloColor: haloColor, haloWidth: 3.2)
+            strokeWithHalo(path: box, fgColor: PadTheme.uiWarning, fgWidth: 1.8, haloColor: haloColor, haloWidth: 3.2)
         } else if !target.ownshipShadow, target.threat == .trafficAdvisory || target.displayTier == .runwayOccupancyCandidate {
             let er = r * 1.48
             let ring = UIBezierPath(ovalIn: CGRect(x: pt.x - er, y: pt.y - er, width: er * 2.0, height: er * 2.0))
-            strokeWithHalo(path: ring, fgColor: UIColor(PadTheme.caution), fgWidth: 1.7, haloColor: haloColor, haloWidth: 3.2)
+            strokeWithHalo(path: ring, fgColor: PadTheme.uiCaution, fgWidth: 1.7, haloColor: haloColor, haloWidth: 3.2)
         }
 
         if isDesignated {
@@ -826,8 +826,8 @@ final class PadTrafficOverlayUIView: UIView {
         ownship: OwnshipSnapshot,
         callsign: String
     ) {
-        let halo = UIColor(PadTheme.background).withAlphaComponent(0.94)
-        let cmdColor = UIColor(PadTheme.commanded)
+        let halo = PadTheme.uiBackground.withAlphaComponent(0.94)
+        let cmdColor = PadTheme.uiCommanded
         if let gPt = groundPt, hypot(gPt.x - pt.x, gPt.y - pt.y) > 8.0 {
             let stem = UIBezierPath()
             stem.move(to: pt)
@@ -870,7 +870,7 @@ final class PadTrafficOverlayUIView: UIView {
         let rangeScale = CGFloat(min(max(3.2 / max(target.slantRangeNm, 0.8), 0.78), 1.42))
         let r: CGFloat = 9.0 * rangeScale
         let fgColor = Self.threatColor(for: target, fadedOwnshipShadow: false)
-        let haloColor = UIColor(PadTheme.background).withAlphaComponent(0.94)
+        let haloColor = PadTheme.uiBackground.withAlphaComponent(0.94)
 
         if let gPt = groundShadowPt, hypot(gPt.x - pt.x, gPt.y - pt.y) > r + 4.0 {
             let stem = UIBezierPath()
@@ -1011,7 +1011,7 @@ final class PadTrafficOverlayUIView: UIView {
         }
         strokeWithHalo(
             path: lock,
-            fgColor: UIColor(PadTheme.active),
+            fgColor: PadTheme.uiActive,
             fgWidth: fgWidth,
             haloColor: haloColor,
             haloWidth: haloWidth
@@ -1139,19 +1139,19 @@ final class PadTrafficOverlayUIView: UIView {
 
     private static func threatColor(for target: TrafficTarget, fadedOwnshipShadow: Bool) -> UIColor {
         if fadedOwnshipShadow && target.ownshipShadow {
-            return UIColor(PadTheme.label).withAlphaComponent(0.65)
+            return PadTheme.uiLabel.withAlphaComponent(0.65)
         }
         if target.displayTier == .runwayOccupancyCandidate {
-            return UIColor(PadTheme.caution)
+            return PadTheme.uiCaution
         }
         if target.onGround {
-            return UIColor(PadTheme.label)
+            return PadTheme.uiLabel
         }
         return switch target.threat {
-        case .resolutionAdvisory: UIColor(PadTheme.warning)
-        case .trafficAdvisory: UIColor(PadTheme.caution)
-        case .proximate: UIColor(PadTheme.accent)
-        case .other: UIColor(PadTheme.value)
+        case .resolutionAdvisory: PadTheme.uiWarning
+        case .trafficAdvisory: PadTheme.uiCaution
+        case .proximate: PadTheme.uiAccent
+        case .other: PadTheme.uiValue
         }
     }
 
@@ -1173,7 +1173,7 @@ final class PadTrafficOverlayUIView: UIView {
            ) {
             let adapt = CGFloat(snapshot.scaleProfile.adaptiveScale)
             let labelPt = CGPoint(x: start.x, y: start.y - 17.0 * adapt)
-            drawHaloLabel(text: leg.ident, at: labelPt, size: 12.0 * adapt, color: UIColor(PadTheme.commanded))
+            drawHaloLabel(text: leg.ident, at: labelPt, size: 12.0 * adapt, color: PadTheme.uiCommanded)
             placedLabelRects.append(labelCollisionRect(text: leg.ident, at: labelPt, size: 12.0 * adapt, padX: 6.0 * adapt, padY: 4.0 * adapt))
         }
 
@@ -1193,7 +1193,7 @@ final class PadTrafficOverlayUIView: UIView {
                 if let p0 = projector.project(latDeg: extLat, lonDeg: extLon, elevationM: groundRefM, margin: -240.0),
                    let p1 = projector.project(latDeg: vtf.fafLatDeg, lonDeg: vtf.fafLonDeg, elevationM: groundRefM, margin: -240.0) {
                     let mid = CGPoint(x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5)
-                    drawHaloLabel(text: "VTF \(String(format: "%03.0f°", vtf.inboundCourseTrueDeg))", at: CGPoint(x: mid.x, y: mid.y - 10), size: 9.5, color: UIColor(PadTheme.plan))
+                    drawHaloLabel(text: "VTF \(String(format: "%03.0f°", vtf.inboundCourseTrueDeg))", at: CGPoint(x: mid.x, y: mid.y - 10), size: 9.5, color: PadTheme.uiPlan)
                 }
             }
 
@@ -1215,7 +1215,7 @@ final class PadTrafficOverlayUIView: UIView {
                         radiusMeters: snapshot.bodyRadiusM
                     ).distanceNauticalMiles
                     let metricsLabel = String(format: "%.1f + %.1f NM", leg1Nm, leg2Nm)
-                    drawHaloLabel(text: metricsLabel, at: CGPoint(x: pD.x, y: pD.y - 22.0), size: 10.5, color: UIColor(PadTheme.commanded))
+                    drawHaloLabel(text: metricsLabel, at: CGPoint(x: pD.x, y: pD.y - 22.0), size: 10.5, color: PadTheme.uiCommanded)
                 }
             }
 
@@ -1232,8 +1232,8 @@ final class PadTrafficOverlayUIView: UIView {
                 let adapt = CGFloat(snapshot.scaleProfile.adaptiveScale)
 
                 let textColor: UIColor = wp.isActive
-                    ? UIColor(PadTheme.plan)
-                    : (wp.isPast ? UIColor(PadTheme.label) : UIColor(PadTheme.value))
+                    ? PadTheme.uiPlan
+                    : (wp.isPast ? PadTheme.uiLabel : PadTheme.uiValue)
                 let skipNativeNavLabel = snapshot.isEarthWgs84
                     && snapshot.suppressCoalescedAirportLabels
                     && wp.hasNavdataSymbol
@@ -1298,7 +1298,7 @@ final class PadTrafficOverlayUIView: UIView {
                 let fontSize: CGFloat = (anchor.isPriority && !coalesceAirportOnly) ? 12.5 : 11.0
                 let rect = labelCollisionRect(text: labelText, at: labelPt, size: fontSize, padX: 7.0, padY: 4.0)
                 guard !placedLabelRects.contains(where: { $0.intersects(rect) }) else { continue }
-                let color = anchor.isPriority ? UIColor(PadTheme.commanded) : UIColor(PadTheme.value)
+                let color = anchor.isPriority ? PadTheme.uiCommanded : PadTheme.uiValue
                 drawHaloLabel(text: labelText, at: labelPt, size: fontSize, color: color)
                 placedLabelRects.append(rect)
             }
@@ -1331,7 +1331,7 @@ final class PadTrafficOverlayUIView: UIView {
         var placedLabelRects: [CGRect] = []
         var drawnRouteIdents = Set<String>()
         let groundAltM = cam.ownDemM ?? 0.0
-        let haloColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
+        let haloColor = PadTheme.uiBackground.withAlphaComponent(0.95)
 
         func relEnu(lat: Double, lon: Double, altM: Double) -> SIMD3<Float> {
             cam.enuFromEye(latDeg: lat, lonDeg: lon, altM: altM, bodyRadiusM: snapshot.bodyRadiusM)
@@ -1355,8 +1355,8 @@ final class PadTrafficOverlayUIView: UIView {
                 }
                 let radius: CGFloat = wp.isActive ? 4.8 : 4.0
                 let fillColor: UIColor = wp.isActive
-                    ? UIColor(PadTheme.plan)
-                    : (wp.isPast ? UIColor(PadTheme.disabled) : UIColor(PadTheme.commanded))
+                    ? PadTheme.uiPlan
+                    : (wp.isPast ? PadTheme.uiDisabled : PadTheme.uiCommanded)
                 if wp.isFlyOver {
                     let overflyR = radius + 3.4
                     let outerRing = UIBezierPath(ovalIn: CGRect(x: pt.x - overflyR, y: pt.y - overflyR, width: overflyR * 2.0, height: overflyR * 2.0))
@@ -1370,7 +1370,7 @@ final class PadTrafficOverlayUIView: UIView {
                 dot.fill()
 
                 let labelPt = CGPoint(x: pt.x, y: pt.y - 13.5)
-                let textColor: UIColor = wp.isActive ? UIColor(PadTheme.plan) : UIColor(PadTheme.value)
+                let textColor: UIColor = wp.isActive ? PadTheme.uiPlan : PadTheme.uiValue
                 drawHaloLabel(text: wp.ident, at: labelPt, size: 10.8, color: textColor)
                 placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: 10.8, padX: 6.0, padY: 4.0))
                 if !wp.timeTag.isEmpty {
@@ -1423,7 +1423,7 @@ final class PadTrafficOverlayUIView: UIView {
                 }
                 let rect = labelCollisionRect(text: labelText, at: pt, size: 11.0, padX: 7.0, padY: 4.0)
                 guard !placedLabelRects.contains(where: { $0.intersects(rect) }) else { continue }
-                let color = item.anchor.isPriority ? UIColor(PadTheme.commanded) : UIColor(PadTheme.value)
+                let color = item.anchor.isPriority ? PadTheme.uiCommanded : PadTheme.uiValue
                 drawHaloLabel(text: labelText, at: pt, size: 11.0, color: color)
                 placedLabelRects.append(rect)
             }
@@ -1484,7 +1484,7 @@ final class PadTrafficOverlayUIView: UIView {
             let color = Self.briefingColor(item.badge.severity)
             if item.dist > tagRangeM {
                 ctx.setFillColor(color.cgColor)
-                ctx.setStrokeColor(UIColor(PadTheme.background).cgColor)
+                ctx.setStrokeColor(PadTheme.uiBackground.cgColor)
                 ctx.setLineWidth(1.5)
                 let r: CGFloat = 4.5
                 let dot = CGRect(x: item.pt.x - r, y: item.pt.y - r, width: 2 * r, height: 2 * r)
@@ -1496,7 +1496,7 @@ final class PadTrafficOverlayUIView: UIView {
                 // Selection ring around the tag (screen space, so it never lies on the terrain).
                 let r: CGFloat = item.dist <= tagRangeM ? 26 : 12
                 let center = CGPoint(x: item.pt.x, y: item.pt.y - (item.dist <= tagRangeM ? 18 : 0))
-                ctx.setStrokeColor(UIColor(PadTheme.commanded).cgColor)
+                ctx.setStrokeColor(PadTheme.uiCommanded.cgColor)
                 ctx.setLineWidth(3)
                 ctx.strokeEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
             }
@@ -1514,8 +1514,8 @@ final class PadTrafficOverlayUIView: UIView {
 
     static func briefingColor(_ severity: BriefingSeverity) -> UIColor {
         switch severity {
-        case .warning: UIColor(PadTheme.warning)
-        case .caution: UIColor(PadTheme.caution)
+        case .warning: PadTheme.uiWarning
+        case .caution: PadTheme.uiCaution
         default: UIColor(red: 0.55, green: 0.60, blue: 0.68, alpha: 1)
         }
     }
@@ -1546,7 +1546,7 @@ final class PadTrafficOverlayUIView: UIView {
         let labelOrigin = CGPoint(x: body.maxX + 2 * k, y: body.midY - labelSize.height / 2)
         let halo: [NSAttributedString.Key: Any] = [
             .font: labelFont,
-            .strokeColor: UIColor(PadTheme.background),
+            .strokeColor: PadTheme.uiBackground,
             .strokeWidth: 8.0,
         ]
         (label as NSString).draw(at: labelOrigin, withAttributes: halo)

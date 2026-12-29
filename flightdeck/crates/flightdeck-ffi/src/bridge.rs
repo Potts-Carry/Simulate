@@ -19,6 +19,8 @@ pub mod georef;
 pub mod layers_airmass;
 /// Leg lengths and courses, destinations, and crossing courses on a sphere C-ABI entry points.
 pub mod leg_geometry;
+/// The controls over the map: which there are, what a tap does, and whether they are light or dark.
+pub mod map_controls;
 /// Coordinate formats, bearing references, crossing a point on a bearing, time on target, and leg sequencing.
 pub mod nav_tools;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.

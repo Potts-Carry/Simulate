@@ -945,6 +945,46 @@ uint32_t flightdeck_map_buttons(double pitch_deg, double bearing_deg, double zoo
 /// fingers leave it.
 double flightdeck_map_least_lean_deg(void);
 
+/// The lean in degrees that a tap on the button gives a map that leans by `pitch_deg`, or is on its
+/// way to that lean.
+double flightdeck_map_lean_after_tap_deg(double pitch_deg);
+
+/// How the map goes with the aircraft: not at all, in the middle with north at the top, or in the
+/// middle with its track up.
+#define FLIGHTDECK_MAP_FOLLOW_FREE 0u
+#define FLIGHTDECK_MAP_FOLLOW_NORTH_UP 1u
+#define FLIGHTDECK_MAP_FOLLOW_TRACK_UP 2u
+
+/// The `FLIGHTDECK_MAP_FOLLOW_*` after a tap on the button that finds the aircraft, and after one on
+/// the compass.
+uint32_t flightdeck_map_follow_after_tap(uint32_t code);
+uint32_t flightdeck_map_follow_after_compass_tap(uint32_t code);
+
+/// What the map is drawn on: the plain dark map, shaded relief, pictures from above, a chart as it is
+/// printed, another planet, or the view from the aircraft.
+#define FLIGHTDECK_MAP_GROUND_DARK 0u
+#define FLIGHTDECK_MAP_GROUND_RELIEF 1u
+#define FLIGHTDECK_MAP_GROUND_PHOTO 2u
+#define FLIGHTDECK_MAP_GROUND_CHART 3u
+#define FLIGHTDECK_MAP_GROUND_PLANET 4u
+#define FLIGHTDECK_MAP_GROUND_OUTLOOK 5u
+
+/// What the map of the Earth is drawn on, for a `base_surface` and a `chart_overlay` as
+/// `flightdeck_set_layers_json` takes them.
+uint32_t flightdeck_map_ground(const char *base_surface, const char *chart_overlay);
+
+/// Clear, with white signs.
+#define FLIGHTDECK_MAP_TONE_DARK 0u
+/// Clear and shaded, with white signs.
+#define FLIGHTDECK_MAP_TONE_SHADED 1u
+/// Light, with dark signs.
+#define FLIGHTDECK_MAP_TONE_LIGHT 2u
+
+/// How the controls look over a map on `FLIGHTDECK_MAP_GROUND_*`, as `FLIGHTDECK_MAP_TONE_*`. `brightness` is
+/// how bright the drawn map is where controls stand, from 0 to 1. They keep how they look `now` while the map
+/// is neither light nor dark.
+uint32_t flightdeck_map_controls_tone(uint32_t ground, double brightness, uint32_t now);
+
 /// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.
 FlightDeckByteBuffer flightdeck_route_edit_focus_json(const char *edit_json);
 FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);

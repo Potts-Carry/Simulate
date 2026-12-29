@@ -1,4 +1,6 @@
-use super::{LEAST_LEAN_DEG, LeanButton, MapAttitude, MapButtons, map_buttons};
+use super::{
+    LEAST_LEAN_DEG, LeanButton, MapAttitude, MapButtons, MapFollow, lean_after_tap_deg, map_buttons,
+};
 
 const FLAT: MapAttitude = MapAttitude {
     pitch_deg: 0.0,
@@ -138,4 +140,28 @@ fn any_lean_that_a_released_map_keeps_can_be_undone() {
         ..FLAT
     };
     assert_eq!(shown(laid_flat_on_release).lean, None);
+}
+
+#[test]
+fn a_tap_leans_a_flat_map_and_lays_a_leaning_one_flat() {
+    let leaning = lean_after_tap_deg(0.0);
+    assert!(leaning >= LEAST_LEAN_DEG);
+    assert!((lean_after_tap_deg(leaning)).abs() < f64::EPSILON);
+    // One that the fingers leave like this is laid flat, so it counts as flat.
+    assert!(lean_after_tap_deg(LEAST_LEAN_DEG / 2.0) >= LEAST_LEAN_DEG);
+}
+
+#[test]
+fn the_first_tap_finds_the_aircraft_and_the_next_ones_turn_the_map() {
+    let first = MapFollow::Free.after_follow_tap();
+    assert_eq!(first, MapFollow::NorthUp);
+    assert_eq!(first.after_follow_tap(), MapFollow::TrackUp);
+    assert_eq!(MapFollow::TrackUp.after_follow_tap(), MapFollow::NorthUp);
+}
+
+#[test]
+fn the_compass_keeps_the_aircraft() {
+    assert_eq!(MapFollow::TrackUp.after_compass_tap(), MapFollow::NorthUp);
+    assert_eq!(MapFollow::NorthUp.after_compass_tap(), MapFollow::NorthUp);
+    assert_eq!(MapFollow::Free.after_compass_tap(), MapFollow::Free);
 }

@@ -238,25 +238,6 @@ fn an_edit_and_its_places_reach_the_map() {
 }
 
 #[test]
-fn the_buttons_of_a_map_reach_the_host() {
-    let (street, region) = (16.0, 8.0);
-    assert_eq!(flightdeck_map_buttons(0.0, 0.0, region, false), 0);
-    assert_eq!(
-        flightdeck_map_buttons(0.0, 0.0, street, false),
-        FLIGHTDECK_MAP_BUTTON_LEAN
-    );
-    assert_eq!(
-        flightdeck_map_buttons(45.0, 30.0, region, false),
-        FLIGHTDECK_MAP_BUTTON_LAY_FLAT | FLIGHTDECK_MAP_BUTTON_COMPASS
-    );
-    assert_eq!(
-        flightdeck_map_buttons(0.0, 0.0, region, true),
-        FLIGHTDECK_MAP_BUTTON_COMPASS
-    );
-    assert!(flightdeck_map_least_lean_deg() > 0.0);
-}
-
-#[test]
 fn route_words_reach_the_host() {
     let read = |words: &Value, is_flight_plan| {
         let words = cstr(&words.to_string());

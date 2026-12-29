@@ -6,6 +6,7 @@ import SwiftUI
 struct PadAircraftViewButtons: View {
     let controller: FlightDeckController
     let layers: PadLayerConfiguration
+    let ground: MapGround
     @Binding var isLayersPanelExpanded: Bool
     @Binding var viewpoint: SvsSubMode
     @Binding var look: SvsLookOffset
@@ -20,7 +21,9 @@ struct PadAircraftViewButtons: View {
         PadGlassContainer(spacing: Self.spacing) {
             VStack(spacing: Self.spacing) {
                 VStack(spacing: 0) {
-                    PadLayersButton(controller: controller, layers: layers, isExpanded: $isLayersPanelExpanded)
+                    PadLayersButton(
+                        controller: controller, layers: layers, ground: ground, isExpanded: $isLayersPanelExpanded
+                    )
                     viewMenu
                 }
                 .padMapGlass(.capsule, id: "always", in: glass, neighbour: look.isNonDefault ? "center" : nil)

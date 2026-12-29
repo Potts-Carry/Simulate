@@ -106,7 +106,7 @@ struct PadMapSearchBar: View {
         .padMapBarText()
         .padding(.leading, PadStyle.Space.medium)
         .frame(maxWidth: barWidth, minHeight: PadMetrics.buttonSize)
-        .padClearGlassRounded(cornerRadius: PadMetrics.buttonSize / 2, interactive: true)
+        .padGlass()
     }
 
     private var compactButton: some View {
@@ -118,7 +118,7 @@ struct PadMapSearchBar: View {
         }
         .buttonStyle(.plain)
         .padMapBarButton()
-        .padClearGlassCircle()
+        .padGlass(.circle)
         .accessibilityLabel("Search the map")
     }
 

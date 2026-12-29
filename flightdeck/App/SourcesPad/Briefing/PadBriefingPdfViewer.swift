@@ -46,13 +46,13 @@ struct PadBriefingPdfViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(PadTheme.background.ignoresSafeArea())
+            .padReadableGrey()
             .navigationTitle("Briefing PDF")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 PadCloseItem(action: onClose)
             }
         }
-        .preferredColorScheme(.dark)
         .task {
             // A PDFDocument cannot be passed between threads. PDFKit reads its pages only when they are shown.
             content = PDFDocument(data: pdfData).map(Content.pages) ?? .failed

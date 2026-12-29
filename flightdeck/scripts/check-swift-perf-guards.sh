@@ -62,17 +62,14 @@ if [[ ${#rule3_files[@]} -gt 0 ]]; then
     fi
 fi
 
-# Rule 4: Forbid occluded material blur inside 94%-opaque cockpitFloatingChrome / cockpitFloatingCapsule.
-theme_file="$pad_dir/PadAvionicsTheme.swift"
+# Rule 4: there is one kind of glass, `padGlass`. Kinds with a tint, an outline or a shadow of their own look
+# black over one map and grey over the next.
 rule4_hits="$(
-    awk '
-        /func cockpitFloating(Chrome|Capsule)\(/ { in_fn = 1; start = NR }
-        in_fn && /Material/ { printf "%s:%d:%s\n", FILENAME, NR, $0 }
-        in_fn && /^    \}$/ { in_fn = 0 }
-    ' "$theme_file"
+    { grep -rnE '\.glassEffect\(|buttonStyle\(\.glass|GlassButtonStyle|Glass\.(regular|clear)' "$pad_dir" --include='*.swift' || true; } \
+        | strip_line_comments | grep -v 'Map/PadMapGlass\.swift:' || true
 )"
 if [[ -n "$rule4_hits" ]]; then
-    fail "Occluded Material blur inside opaque cockpitFloatingChrome/cockpitFloatingCapsule:"$'\n'"$rule4_hits"
+    fail "Glass of its own kind (use padGlass):"$'\n'"$rule4_hits"
 fi
 
 # Rule 5: MaplibreMetalView.swift may read parent.controller.isEarthNavdataUsable only inside currentResolvedPacks().
@@ -129,8 +126,9 @@ if [[ -n "$rule8_hits" ]]; then
 fi
 
 # Rule 9: the map buttons are one body of glass, as in Apple Maps. A button comes and goes with
-# `camera.buttons` and flows out of and into the glass above it, which swells meanwhile. The glass is
-# light only where the drawn map is bright: light glass on a dark map is a flat grey plate.
+# `camera.buttons` and flows out of and into the glass above it, which swells meanwhile. All controls over
+# the map have the same glass, and are light or dark together: light glass on a dark map is a flat grey
+# plate, and signs that turn black over a bright spot of a satellite picture turn white again beside it.
 buttons_view="$pad_dir/Map/PadMapButtons.swift"
 map_glass="$pad_dir/Map/PadMapGlass.swift"
 require() {
@@ -138,7 +136,18 @@ require() {
 }
 require "$buttons_view" 'PadGlassContainer(' "buttons outside one container do not flow together"
 require "$buttons_view" '.animation(.smooth(duration: 0.4), value: camera.buttons)' "buttons come and go in one jump"
-require "$buttons_view" 'colorScheme, camera.isBrightUnderButtons ? .light : .dark' "the glass has to follow the drawn map"
+require "$map_glass" 'colorScheme, camera.controlsTone == .light ? .light : .dark' "the glass has to follow the drawn map"
+require "$map_glass" 'isPadGlassShaded, camera.controlsTone == .shaded' "white text cannot be read over sand, ice or paper"
+require "$pad_dir/Map/PadMapCamera.swift" 'ground.tone(brightness:' "Rust decides the tone of the controls, by the kind of map first"
+# The row with the search, the map buttons, the briefing item and the dock.
+if [[ "$(grep -cF '.padMapTone(mapCamera)' "$cockpit_view")" -lt 4 ]]; then
+    fail "PadCockpitView.swift: a group of controls lacks .padMapTone(mapCamera), so it stays dark over a bright chart"
+fi
+scheme_hits="$({ grep -rnE '\.preferredColorScheme\(' "$pad_dir" --include='*.swift' || true; } | strip_line_comments)"
+if [[ -n "$scheme_hits" ]]; then
+    fail "preferredColorScheme fixes the colour of the clock and the signal, which the system fits to the map:"$'\n'"$scheme_hits"
+fi
+require "$pad_dir/FlightDeckPadApp.swift" '.padDarkWindow()' "the keyboard, alerts and menus are white at night in a device that is set to light"
 require "$map_glass" '.glassEffectTransition(.matchedGeometry)' "buttons fade in and out in place"
 require "$map_glass" 'PadGlassSwell(part: .label, trigger: neighbour)' "the label has to dissolve while the glass swells"
 require "$map_glass" 'PadGlassSwell(part: .glass, trigger: neighbour)' "the glass has to swell"

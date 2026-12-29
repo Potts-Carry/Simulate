@@ -58,10 +58,12 @@ final class PadMapCamera {
     private(set) var pitchDeg = 0.0
     /// What the map shows to undo the way it lies.
     private(set) var buttons: MapButtons = []
-    /// Whether the map is bright under its buttons, as a chart on paper is.
-    private(set) var isBrightUnderButtons = false
-    /// Where the buttons stand in the window.
-    @ObservationIgnored var buttonsFrame = CGRect.null
+    /// What the map is drawn on.
+    private(set) var ground = MapGround.dark
+    /// How the controls over the map look.
+    private(set) var controlsTone = MapControlsTone.dark
+    /// How bright the drawn map was last where controls stand, from 0 to 1.
+    @ObservationIgnored private var brightness = 0.0
 
     /// How near the map is. No view may be drawn from it, so it is not watched.
     @ObservationIgnored private(set) var zoom = 0.0
@@ -73,9 +75,6 @@ final class PadMapCamera {
     @ObservationIgnored private var turnsWithAircraft = false
     /// Wakes a map that draws rarely because nothing on it changes.
     @ObservationIgnored var onRequest: (() -> Void)?
-
-    /// The lean that a tap gives.
-    private static let tilt = 60.0
 
     /// Moves the map to a view. A move to a place leaves the aircraft that the map follows.
     func move(to move: PadMapCameraMove) {
@@ -115,7 +114,7 @@ final class PadMapCamera {
 
     /// Lays a leaning map flat, and leans a flat one over.
     func toggleLean() {
-        move(to: PadMapCameraMove(pitchDeg: buttons.contains(.layFlat) ? 0 : Self.tilt))
+        move(to: PadMapCameraMove(pitchDeg: MapButtons.leanAfterTap(pitchDeg: leanDeg)))
     }
 
     func takeRequestedMove() -> PadMapCameraMove? {
@@ -134,20 +133,24 @@ final class PadMapCamera {
         updateButtons()
     }
 
+    /// The lean that the map has or is on its way to.
+    private var leanDeg: Double { requestedMove?.pitchDeg ?? movingTo?.pitchDeg ?? pitchDeg }
+
     /// Whoever watches the buttons is told only when one comes or goes, not for each drawn view.
     private func updateButtons() {
         let buttons = MapButtons(
-            pitchDeg: requestedMove?.pitchDeg ?? movingTo?.pitchDeg ?? pitchDeg, bearingDeg: bearingDeg, zoom: zoom,
+            pitchDeg: leanDeg, bearingDeg: bearingDeg, zoom: zoom,
             turnsWithAircraft: turnsWithAircraft
         )
         if self.buttons != buttons { self.buttons = buttons }
     }
 
-    /// Takes over how bright the map is under the buttons, from 0 to 1. Around the middle nothing changes, so
-    /// a map that is neither does not make them flicker.
-    func noteBrightnessUnderButtons(_ brightness: Double) {
-        let isBright = brightness > (isBrightUnderButtons ? 0.42 : 0.58)
-        if isBrightUnderButtons != isBright { isBrightUnderButtons = isBright }
+    /// Takes over what the map is drawn on, or how bright the drawn map is where controls stand, from 0 to 1.
+    func note(ground: MapGround? = nil, brightness: Double? = nil) {
+        if let ground, self.ground != ground { self.ground = ground }
+        self.brightness = brightness ?? self.brightness
+        let tone = self.ground.tone(brightness: self.brightness, now: controlsTone)
+        if controlsTone != tone { controlsTone = tone }
     }
 
     static func isNorth(_ bearingDeg: Double) -> Bool {

@@ -23,7 +23,9 @@ struct PadMapButtons: View {
         PadGlassContainer(spacing: Self.spacing) {
             VStack(spacing: Self.spacing) {
                 VStack(spacing: 0) {
-                    PadLayersButton(controller: controller, layers: layers, isExpanded: $isLayersPanelExpanded)
+                    PadLayersButton(
+                        controller: controller, layers: layers, ground: camera.ground, isExpanded: $isLayersPanelExpanded
+                    )
                     followButton
                 }
                 .padMapGlass(.capsule, id: "always", in: glass, neighbour: isLeanShown ? "lean" : compassID)
@@ -36,10 +38,7 @@ struct PadMapButtons: View {
                 }
             }
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { camera.buttonsFrame = $0 }
-        .environment(\.colorScheme, camera.isBrightUnderButtons ? .light : .dark)
         .animation(.smooth(duration: 0.4), value: camera.buttons)
-        .animation(.easeInOut(duration: 0.25), value: camera.isBrightUnderButtons)
         .animation(.snappy(duration: 0.25), value: followMode)
     }
 
@@ -76,23 +75,21 @@ struct PadMapButtons: View {
         }
     }
 
-    /// The first tap goes to the aircraft with north up, the next turns the map with the aircraft, and
-    /// one more turns it back.
     private func follow() {
         if controller.latestFrame?.ownship.gnssValid != true,
            controller.sourceMode == .connextLiveTcp || controller.sourceMode == .gdl90LiveUdp {
             controller.allowDeviceGnssFallback = true
             controller.syncDeviceSensorsActivation()
         }
-        let next = followMode == .northUp ? MapFollowMode.trackUp : .northUp
-        preferredFollowOrientation = next
-        followMode = next
+        followMode = followMode.afterFollowTap
+        preferredFollowOrientation = followMode
     }
 
     private func turnNorth() {
-        if followMode == .trackUp {
-            preferredFollowOrientation = .northUp
-            followMode = .northUp
+        let next = followMode.afterCompassTap
+        if next != followMode {
+            preferredFollowOrientation = next
+            followMode = next
         }
         camera.move(to: PadMapCameraMove(bearingDeg: 0))
     }

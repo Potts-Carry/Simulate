@@ -56,6 +56,7 @@ struct FlightDeckPadApp: App {
             )
             // Switches and sliders take this; without it a switch is green next to blue buttons.
             .tint(PadTheme.accent)
+            .padDarkWindow()
             .onAppear {
                 applyWindowSizeRestrictions()
                 guard !didApplyLaunchOptions else { return }

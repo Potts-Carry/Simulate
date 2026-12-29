@@ -54,7 +54,7 @@ struct PadBriefingCredentialSheet: View {
         .padSheet()
         .sheet(item: $presented) { item in
             sheet(item)
-                .presentationDetents([.large])
+                .padSheetHeights([.large])
                 .presentationDragIndicator(.visible)
         }
     }

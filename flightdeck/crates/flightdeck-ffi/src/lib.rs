@@ -13,6 +13,7 @@ pub use bridge::flight_plan::*;
 pub use bridge::fpl::*;
 pub use bridge::georef::*;
 pub use bridge::leg_geometry::*;
+pub use bridge::map_controls::*;
 pub use bridge::nav_tools::*;
 pub use bridge::notices::*;
 pub use bridge::offline::*;

@@ -13,14 +13,14 @@ struct PadPage<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(PadTheme.background)
+        .padReadableGrey()
     }
 }
 
 extension View {
-    /// Appearance of a sheet, which does not follow the light or dark setting of the iPad.
+    /// Ground and tint of a sheet.
     func padSheet() -> some View {
         presentationBackground(PadTheme.background)
-            .preferredColorScheme(.dark)
             .tint(PadTheme.accent)
     }
 

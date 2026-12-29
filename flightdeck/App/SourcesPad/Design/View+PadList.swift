@@ -6,6 +6,7 @@ extension View {
         listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(PadTheme.background)
+            .padReadableGrey()
     }
 
     /// Row of such a list with the margins of `padRow`, unless the row brings them itself.

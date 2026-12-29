@@ -41,12 +41,13 @@ struct PadProcedurePlateViewerSheet: View {
             }
             // Without a plate there is nothing the controls could cover, and the way back has to show.
             if isChromeVisible || page == nil {
-                chrome.transition(.opacity)
+                chrome
+                    .environment(\.colorScheme, isDark || page == nil ? .dark : .light)
+                    .transition(.opacity)
             }
         }
         .tint(PadTheme.accent)
         .statusBarHidden(!isChromeVisible && page != nil)
-        .preferredColorScheme(isDark || page == nil ? .dark : .light)
     }
 
     @ViewBuilder
