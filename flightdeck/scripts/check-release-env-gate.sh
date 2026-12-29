@@ -41,6 +41,16 @@ if grep -iE 'staging|test|mode=developer' "${prod_entitlements}"; then
     fail "FlightDeckPad.Production.entitlements contains forbidden staging/test domain or developer mode"
 fi
 
+# iOS skips the developer entry unless "Associated Domains Development" is on in the settings of that
+# device, and the passkey sign-in then says that the app is not associated with the domain. The plain
+# entry works everywhere; the developer entry reads the server itself, before the copy at Apple follows.
+for staging_entitlements in SourcesPad/FlightDeckPad.Staging.entitlements Sources/FlightDeckXR.Staging.entitlements; do
+    for entry in 'webcredentials:auth-staging.sokoly.systems' 'webcredentials:auth-staging.sokoly.systems?mode=developer'; do
+        grep -qF "<string>${entry}</string>" "${repo_root}/flightdeck/App/${staging_entitlements}" \
+            || fail "${staging_entitlements} missing ${entry}"
+    done
+done
+
 if grep -iE 'api-test\.sokoly\.systems|auth-staging\.sokoly\.systems' "${base_xcconfig}"; then
     fail "Base.xcconfig must not hardcode staging hosts"
 fi
