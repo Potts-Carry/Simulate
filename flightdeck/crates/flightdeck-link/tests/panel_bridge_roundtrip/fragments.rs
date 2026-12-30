@@ -309,3 +309,38 @@ fn service_registration_subscribes_to_1003_and_2202() {
         "missing 0x2202 subscription"
     );
 }
+
+#[test]
+fn decodes_live_gtn650_direct_to_double_dot_and_loaded_approach() {
+    use flightdeck_link::connext::plan::decode_fpn_route;
+
+    let dto_named = decode_fpn_route(b"FPN/RP:ON:N40347W074442..SBJ,N40350W074445");
+    assert_eq!(dto_named.waypoints.len(), 2);
+    assert_eq!(dto_named.waypoints[0].ident, "P.POS");
+    assert!(dto_named.waypoints[0].has_coords);
+    assert!((dto_named.waypoints[0].latitude_deg - 40.5783).abs() < 0.01);
+    assert_eq!(dto_named.waypoints[1].ident, "SBJ");
+    assert!(dto_named.waypoints[1].has_coords);
+
+    let dto_coord = decode_fpn_route(b"FPN/RP:ON:N40347W074442..N40404W073308");
+    assert_eq!(dto_coord.waypoints.len(), 2);
+    assert_eq!(dto_coord.waypoints[0].ident, "P.POS");
+    assert_eq!(dto_coord.waypoints[1].ident, "N4040W07331");
+    assert!(dto_coord.waypoints[1].has_coords);
+    assert!((dto_coord.waypoints[1].latitude_deg - 40.6733).abs() < 0.01);
+
+    let approach = decode_fpn_route(
+        b"FPN/RP:F:N40,N40340W074588:F:SBJ,N40350W074445:F:N40404W073308:AA:N51:AP:R04",
+    );
+    assert_eq!(approach.waypoints.len(), 4);
+    assert_eq!(approach.waypoints[0].ident, "N40");
+    assert_eq!(approach.waypoints[1].ident, "SBJ");
+    assert_eq!(approach.waypoints[2].ident, "N4040W07331");
+    assert_eq!(approach.waypoints[3].ident, "N51");
+    assert!(!approach.waypoints[3].has_coords);
+    assert_eq!(approach.approach_tag.as_deref(), Some("R04"));
+
+    let cleared = decode_fpn_route(b"FPN/RP");
+    assert!(cleared.waypoints.is_empty());
+    assert_eq!(cleared.approach_tag, None);
+}

@@ -322,4 +322,84 @@ struct ConnextPanelReceiveTests {
         #expect(offToggleLogger.rawCaptureRecords == 0)
         #expect(offToggleLogger.listRawCaptureURLs().isEmpty)
     }
+
+    @Test("Direct-To double-dot syntax imports target cleanly and selects existing coordinate waypoint without duplication")
+    func handlesDirectToDoubleDotSyntax() {
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        controller.sourceMode = .connextLiveTcp
+        controller.isGarminAccessoryConnected = true
+        let prevAutoSync = controller.autoSyncPanelRoute
+        defer { controller.autoSyncPanelRoute = prevAutoSync }
+        controller.autoSyncPanelRoute = true
+
+        // 1. Standalone Direct-To from present position omits synthetic P.POS origin.
+        let dtoOnly = Self.makeFpnRecord(src: 0x10, body: "FPN/RP:ON:N40347W074442..SBJ,N40350W074445")
+        _ = controller.ingestConnextBytes(dtoOnly, nowMs: 6_000)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.flightPlanWaypoints.map(\.ident) == ["SBJ"])
+        #expect(controller.panelSyncNote.contains("Direct-To SBJ"))
+
+        // 2. Direct-To a user coordinate inside a loaded route activates the existing waypoint without duplicating.
+        var routeAndDto = Self.makeFpnRecord(
+            src: 0x02,
+            body: "FPN/RP:F:N40,N40340W074588:F:SBJ,N40350W074445:F:N40404W073308"
+        )
+        routeAndDto.append(Self.makeFpnRecord(src: 0x10, body: "FPN/RP:ON:N40347W074442..N40404W073308"))
+        _ = controller.ingestConnextBytes(routeAndDto, nowMs: 6_500)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.flightPlanWaypoints.count == 3)
+        #expect(controller.activeWaypointIndex == 2)
+        #expect(controller.panelSyncNote.contains("Direct-To"))
+    }
+
+    @Test("Auto-sync clears route when panel clears a previously synced route, but preserves pre-planned route on empty connect")
+    func autoSyncHandlesPanelClearTransitionOnly() {
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        controller.sourceMode = .connextLiveTcp
+        controller.isGarminAccessoryConnected = true
+        let prevAutoSync = controller.autoSyncPanelRoute
+        defer { controller.autoSyncPanelRoute = prevAutoSync }
+        controller.autoSyncPanelRoute = true
+
+        // Initial connect to an empty panel must preserve the iPad's pre-planned route.
+        let initial = controller.flightPlanWaypoints.map(\.ident)
+        #expect(!initial.isEmpty)
+        let emptyFpn = Self.makeFpnRecord(src: 0x02, body: "FPN/RP")
+        _ = controller.ingestConnextBytes(emptyFpn, nowMs: 7_000)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.flightPlanWaypoints.map(\.ident) == initial)
+
+        // Sync a real route, then clear it on the panel -> iPad clears as well.
+        let route = Self.makeFpnRecord(src: 0x02, body: "FPN/RP:F:KEWR,N40415W074101:F:SBJ,N40350W074445")
+        _ = controller.ingestConnextBytes(route, nowMs: 7_500)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.flightPlanWaypoints.map(\.ident) == ["KEWR", "SBJ"])
+
+        var clearBoth = Self.makeFpnRecord(src: 0x02, body: "FPN/RP")
+        clearBoth.append(Self.makeFpnRecord(src: 0x10, body: "FPN/RP"))
+        _ = controller.ingestConnextBytes(clearBoth, nowMs: 8_000)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.flightPlanWaypoints.isEmpty)
+        #expect(controller.panelSyncNote == "Panel cleared active flight plan.")
+    }
+
+    @Test("Loaded approach FPN/RP imports bare :AA: destination and captures :AP: tag")
+    func importsLoadedApproachTag() {
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        controller.sourceMode = .connextLiveTcp
+        controller.isGarminAccessoryConnected = true
+        let prevAutoSync = controller.autoSyncPanelRoute
+        defer { controller.autoSyncPanelRoute = prevAutoSync }
+        controller.autoSyncPanelRoute = true
+
+        var approach = Self.makeFpnRecord(
+            src: 0x02,
+            body: "FPN/RP:F:N40,N40340W074588:F:SBJ,N40350W074445:F:N40404W073308:AA:N51:AP:R04"
+        )
+        approach.append(Self.makeFpnRecord(src: 0x10, body: "FPN/RP"))
+        _ = controller.ingestConnextBytes(approach, nowMs: 9_000)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.panelStatus.panelApproachTag == "R04")
+        #expect(controller.flightPlanWaypoints.map(\.ident) == ["N40", "SBJ", "N4040W07331", "N51"])
+    }
 }

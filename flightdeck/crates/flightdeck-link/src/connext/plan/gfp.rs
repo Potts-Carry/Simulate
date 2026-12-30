@@ -121,6 +121,12 @@ fn push_gfp_segment_waypoints(
     if val.is_empty() {
         return;
     }
+    if matches!(tag, "ON" | "OF")
+        && let Some((lhs, rhs)) = val.split_once("..")
+    {
+        push_direct_to_pair(out, lhs.trim(), rhs.trim(), decode_wp);
+        return;
+    }
     if let Some(wp) = decode_wp(val) {
         out.push(wp);
         return;
@@ -142,6 +148,39 @@ fn push_gfp_segment_waypoints(
     let (base, alt) = split_altitude_modifier(val);
     if is_clean_bare_ident(base) {
         out.push(ident_only_waypoint(base, alt));
+    }
+}
+
+fn push_direct_to_pair(
+    out: &mut Vec<RouteWaypoint>,
+    lhs: &str,
+    rhs: &str,
+    decode_wp: fn(&str) -> Option<RouteWaypoint>,
+) {
+    if !lhs.is_empty() {
+        if parse_fpn_coord(lhs).is_some()
+            && let Some(mut wp) = decode_wp(lhs)
+        {
+            wp.ident = "P.POS".to_owned();
+            out.push(wp);
+        } else if let Some(wp) = decode_wp(lhs) {
+            out.push(wp);
+        } else {
+            let (base, alt) = split_altitude_modifier(lhs);
+            if is_clean_bare_ident(base) {
+                out.push(ident_only_waypoint(base, alt));
+            }
+        }
+    }
+    if !rhs.is_empty() {
+        if let Some(wp) = decode_wp(rhs) {
+            out.push(wp);
+        } else {
+            let (base, alt) = split_altitude_modifier(rhs);
+            if is_clean_bare_ident(base) {
+                out.push(ident_only_waypoint(base, alt));
+            }
+        }
     }
 }
 

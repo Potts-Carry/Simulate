@@ -1002,10 +1002,21 @@ extension FlightDeckController {
             return
         }
         let signature = Self.panelRouteSignature(status)
-        guard !signature.isEmpty, signature != lastAutoSyncedPanelSignature else {
+        if CACurrentMediaTime() < pendingPanelSendEchoUntilMediaTime {
             return
         }
-        if CACurrentMediaTime() < pendingPanelSendEchoUntilMediaTime {
+        if signature.isEmpty {
+            if !lastAutoSyncedPanelSignature.isEmpty,
+               status.panelRouteRxCount > 0,
+               (status.panelLastFpnRaw.isEmpty || status.panelLastFpnRaw == "FPN/RP") {
+                clearFlightPlan()
+                lastAutoSyncedPanelSignature = ""
+                panelSyncNote = "Panel cleared active flight plan."
+                publishAutoSyncBanner(panelSyncNote)
+            }
+            return
+        }
+        guard signature != lastAutoSyncedPanelSignature else {
             return
         }
         applyImportedPanelWaypoints(from: status, isAutoSync: true)
@@ -1239,9 +1250,24 @@ extension FlightDeckController {
         var directToHeadline: String?
 
         if let activeTo, !activeTo.isEmpty {
+            let fromIsPpos = status.panelActiveLegFrom?.caseInsensitiveCompare("P.POS") == .orderedSame
             if let matchIdx = resolved.firstIndex(where: { wp in
-                guard wp.ident.caseInsensitiveCompare(activeTo) == .orderedSame else { return false }
-                if let toLat = status.panelActiveLegToLat, let toLon = status.panelActiveLegToLon {
+                if wp.ident.caseInsensitiveCompare(activeTo) == .orderedSame {
+                    if let toLat = status.panelActiveLegToLat, let toLon = status.panelActiveLegToLon {
+                        let d = RouteLegMetrics.between(
+                            lat1Deg: wp.latitudeDeg,
+                            lon1Deg: wp.longitudeDeg,
+                            lat2Deg: toLat,
+                            lon2Deg: toLon,
+                            radiusMeters: bodyParameters.renderRadiusMeters
+                        ).distanceMeters
+                        return d <= 18_520.0
+                    }
+                    return true
+                }
+                if wp.kind == .coordinate,
+                   let toLat = status.panelActiveLegToLat,
+                   let toLon = status.panelActiveLegToLon {
                     let d = RouteLegMetrics.between(
                         lat1Deg: wp.latitudeDeg,
                         lon1Deg: wp.longitudeDeg,
@@ -1249,11 +1275,14 @@ extension FlightDeckController {
                         lon2Deg: toLon,
                         radiusMeters: bodyParameters.renderRadiusMeters
                     ).distanceMeters
-                    return d <= 18_520.0
+                    return d <= 1_000.0
                 }
-                return true
+                return false
             }) {
                 targetDirectIdx = matchIdx
+                if fromIsPpos {
+                    directToHeadline = "Panel Direct-To \(resolved[matchIdx].ident)"
+                }
             } else if let toLat = status.panelActiveLegToLat, let toLon = status.panelActiveLegToLon {
                 let destWp = resolvePanelWaypointItem(
                     ident: activeTo,

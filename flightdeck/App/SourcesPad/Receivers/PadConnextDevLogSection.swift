@@ -143,9 +143,11 @@ private struct PadConnextDevLogPage: View {
             logger.flushRawCapture()
             shareRawURL = logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
         }
-        .onChange(of: logger.rawCaptureRecords) { _, _ in
+        .onChange(of: logger.rawCaptureFileURL) { _, url in
+            shareRawURL = url ?? logger.listRawCaptureURLs().first
+        }
+        .onDisappear {
             logger.flushRawCapture()
-            shareRawURL = logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

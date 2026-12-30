@@ -3026,6 +3026,15 @@ struct MaplibreMetalView: UIViewRepresentable {
             #if FLIGHTDECK_PERF_TRACE
             let tBlitStart = CACurrentMediaTime()
             #endif
+            let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow
+            if rawTexPtr != nil,
+               let metalLayer = view.layer as? CAMetalLayer,
+               metalLayer.presentsWithTransaction != useSyncTransaction {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                metalLayer.presentsWithTransaction = useSyncTransaction
+                CATransaction.commit()
+            }
             if let rawTexPtr,
                let srcTex = Unmanaged<AnyObject>.fromOpaque(rawTexPtr).takeUnretainedValue() as? MTLTexture,
                let commandQueue,
@@ -3050,14 +3059,6 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
                 blit.endEncoding()
                 readBackdrop(of: srcTex, with: cmdBuf)
-                let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow
-                if let metalLayer = view.layer as? CAMetalLayer,
-                   metalLayer.presentsWithTransaction != useSyncTransaction {
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    metalLayer.presentsWithTransaction = useSyncTransaction
-                    CATransaction.commit()
-                }
                 if useSyncTransaction {
                     cmdBuf.commit()
                     #if FLIGHTDECK_PERF_TRACE
