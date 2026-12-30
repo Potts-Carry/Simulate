@@ -35,6 +35,7 @@ indicate-interaction = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+web-time = { workspace = true }
 world = { workspace = true }
 world-core = { workspace = true }
 world-geomag = { workspace = true }

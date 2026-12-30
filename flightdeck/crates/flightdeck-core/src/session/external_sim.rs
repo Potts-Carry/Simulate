@@ -8,6 +8,7 @@ use flightdeck_link::xplane_udp::{
     XPlaneUdpMessage, apply_xplane_message, parse_xplane_udp_datagram,
 };
 use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 impl FlightDeckSession {
     /// Active external simulator label reported by incoming `XGPS`/`XATT`/`XTRA` UDP `:49002` packets.
@@ -87,13 +88,10 @@ impl FlightDeckSession {
         }
         let events = self.fisb.ingest_uplink(uplink);
         self.seed_fisb_station_positions(&events);
-        #[cfg(not(target_arch = "wasm32"))]
-        let now_utc_s = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now_utc_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        #[cfg(target_arch = "wasm32")]
-        let now_utc_s = 0_i64;
-        let _ = self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
+        self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
     }
 
     pub(super) fn apply_connext_session_event(
