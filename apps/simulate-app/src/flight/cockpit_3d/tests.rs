@@ -1,4 +1,5 @@
-//! The switches of a 172S's buses, thrown by a hand in the drawn cockpit.
+//! The switches of a 172S's buses and the dimmers of its lights, worked by a hand in the drawn
+//! cockpit.
 
 use std::rc::Rc;
 
@@ -19,6 +20,7 @@ use crate::tests::one_bus::OneBusMaker;
 use crate::tests::one_bus::steady::fifty_hz;
 use crate::tests::two_axis::TwoAxisMaker;
 
+mod dimmers;
 mod lamps;
 mod plate;
 mod yoke;
@@ -93,22 +95,22 @@ fn sight(flight: &Flight, name: &str, end: End) -> Ray {
     found.unwrap_or_else(|| panic!("{name} is out of reach"))
 }
 
+/// Tells `hand` of `event`, and the flight of what it did.
+fn hands_on(flight: &mut Flight, hand: &mut PointerSession, event: PointerEvent) {
+    let scene = Arc::clone(flight.cockpit_3d_scene().unwrap());
+    let (now, poses) = (flight.now(), poses(flight));
+    let (cockpit, positions) = flight.cockpit_3d_state().unwrap();
+    for action in hand.handle(event, now, cockpit, &scene, &positions, &poses) {
+        assert!(flight.work(action), "{action:?}");
+    }
+}
+
 /// A click on one end of the switch `name`, and the aircraft's next steps.
 fn press(flight: &mut Flight, name: &str, end: End) {
     let ray = sight(flight, name, end);
     let mut hand = PointerSession::default();
-    let scene = Arc::clone(flight.cockpit_3d_scene().unwrap());
-    for event in [
-        PointerEvent::Press { hand: 0, ray },
-        PointerEvent::Release { hand: 0 },
-    ] {
-        let (now, poses) = (flight.now(), poses(flight));
-        let (cockpit, positions) = flight.cockpit_3d_state().unwrap();
-        let actions = hand.handle(event, now, cockpit, &scene, &positions, &poses);
-        for action in actions {
-            assert!(flight.work(action), "{action:?}");
-        }
-    }
+    hands_on(flight, &mut hand, PointerEvent::Press { hand: 0, ray });
+    hands_on(flight, &mut hand, PointerEvent::Release { hand: 0 });
     wait(flight, 0.1);
 }
 
@@ -249,7 +251,7 @@ fn a_172s_with_systems_of_its_own_has_not_these_switches() {
     let systems = OneBusMaker::of("c172s").stepping_every(fifty_hz());
     flight.equip_systems(vec![Rc::new(systems)]).unwrap();
     let scene = flight.cockpit_3d_scene().unwrap();
-    for name in SWITCHES {
+    for name in SWITCHES.into_iter().chain(dimmers::NAMES) {
         assert_eq!(flight.control_called(name), None);
         assert!(scene.left_out().iter().any(|left| left == name));
     }

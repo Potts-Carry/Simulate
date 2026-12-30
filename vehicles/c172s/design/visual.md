@@ -698,6 +698,14 @@ Three rockers there are parts of their own, `MasterAlternator`,
 `MasterBattery` and `AvionicsSwitch`. The model has them switched on, and
 `cockpit/controls.json` rocks them to off about a pin behind the middle.
 The 20° of the master and the 8° of the avionics switch are estimated.
+`RadioDimmer` and `PanelDimmer` are the silver end and the skirt of the knob
+below RADIO LT and PANEL LT, and turn apart about its axle, clockwise for
+more light. Before the upper legend stands a dot and before the lower a ring,
+as the small and the large mark in figure 7-2 of 172SPHUS05. That the dot
+means the end and the ring the skirt is assumed, and so are the 270° of
+their turn. The model has both turned down. Neither has a mark, so nobody
+sees how far it is turned. The knob of the glareshield and pedestal lights
+below them is fixed.
 `GoAroundPlunger` and `GoAroundCap` are pressed as one button. The trim
 paddles rock by an estimated 8°. That their upper end is nose down and the
 lower nose up is assumed, since neither is marked.
@@ -1508,9 +1516,9 @@ and shot hashes with the review. The candidate gate only covers the model.
 After review, install the approved skin and both projected paint layers
 in `vehicles/c172s/usd`. Keep the cabin and panel layers from their own build.
 After a new build of the detail or the glass panel, `tools/avionics_controls.py`
-places the three switches of the buses, the keys, knobs and lamps of the glass
-panel's avionics and their switches on the pilot's wheel, with the joints of
-the wheel, anew in `cockpit/controls.json`. The `pixels`
+places the three switches of the buses, the two dimmers, the keys, knobs and
+lamps of the glass panel's avionics and their switches on the pilot's wheel,
+with the joints of the wheel, anew in `cockpit/controls.json`. The `pixels`
 of a unit in `design/glass_panel.json` make its screen one that the avionics
 can light. They have the proportions of `lit_mm`, since a picture fills it.
 Include intentional assembly edits separately. Changes to the shared

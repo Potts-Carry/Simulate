@@ -27,7 +27,7 @@ pub struct Buttons {
 }
 
 /// Split master, auxiliary panel controls and individual failures.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Switches {
     /// Battery contactor.
     pub battery: bool,
@@ -35,6 +35,10 @@ pub struct Switches {
     pub alternator: bool,
     /// Avionics load switch.
     pub avionics: bool,
+    /// Dimmer of the lights of the avionics, per cent of its turn from dark to its stop.
+    pub radio_light_percent: f64,
+    /// Dimmer of the lights in the instruments, per cent of its turn from dark to its stop.
+    pub panel_light_percent: f64,
     /// Left and right pump failures.
     pub failed_pumps: [bool; 2],
     /// Diagnosed left and right tank sender faults.
@@ -65,13 +69,15 @@ impl Switches {
         self.alternator = battery && alternator;
     }
 
-    /// Initial detents when starting in flight or parked.
+    /// Initial detents when starting in flight or parked, with the lights dark.
     #[must_use]
     pub const fn new(powered: bool) -> Self {
         Self {
             battery: powered,
             alternator: powered,
             avionics: powered,
+            radio_light_percent: 0.,
+            panel_light_percent: 0.,
             failed_pumps: [false; 2],
             failed_senders: [false; 2],
             failed_oil_temperature: false,

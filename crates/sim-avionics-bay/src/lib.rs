@@ -14,9 +14,12 @@
 //! [`StepsTurned`]. It also takes some things by name, such as a
 //! test to run ([`PowerOn::takes`]); a set asks for them with [`Asks`].
 //!
-//! A light single without such systems, whose electrics the simulator models, tells three of
-//! these signals: `elec.bus.main.voltage` and `elec.bus.avionics.voltage` in `V`, and
-//! `elec.battery.current` in `A`, positive into the battery. A bus switched off is told as 0 V.
+//! A light single without such systems, whose electrics the simulator models, tells five of
+//! these signals: `elec.bus.main.voltage` and `elec.bus.avionics.voltage` in `V`,
+//! `elec.battery.current` in `A`, positive into the battery, and in `V` the lines that light the
+//! avionics and the instruments, `elec.lighting.radio.voltage` and `elec.lighting.panel.voltage`,
+//! as high as the crew turned the dimmer of each. A bus switched off is told as 0 V, and so is a
+//! line whose dimmer is turned down.
 //!
 //! A maker also names the keys and knobs its units have ([`AvionicsMaker::controls`]). The
 //! model of the aircraft says where they are, and the set reads them as signals like any other.
