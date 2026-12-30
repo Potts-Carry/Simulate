@@ -61,6 +61,7 @@ impl TrafficCoordinator {
                 build_display_target_for(track, &rel, is_shadow, &self.source_ledger, now_us);
             out.push(ProjectedCandidate {
                 has_explicit_callsign: track.callsign.is_some(),
+                has_relative_altitude: rel.above_ownship_m.is_some(),
                 has_altitude: track.pressure_altitude_ft.is_some()
                     || track.geometric_altitude_ft.is_some(),
                 has_velocity: track

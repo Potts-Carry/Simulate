@@ -2,6 +2,7 @@
 //! ship over it, and one error type. It knows no radio link, chart or screen.
 
 pub mod error;
+pub mod guidance;
 pub mod planet;
 pub mod telemetry;
 

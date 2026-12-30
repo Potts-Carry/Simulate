@@ -61,7 +61,9 @@ struct PadPanelTransferMenu: View {
                 if let departure = status.panelDepartureTag { Text("Departure: \(departure)") }
                 if let arrival = status.panelArrivalTag { Text("Arrival: \(arrival)") }
                 if let approach = status.panelApproachTag { Text("Approach: \(approach)") }
-                if let from = status.panelActiveLegFrom, let to = status.panelActiveLegTo {
+                if let line = status.panelGuidance.text {
+                    Text(line)
+                } else if let from = status.panelActiveLegFrom, let to = status.panelActiveLegTo {
                     Text("Flying from \(from) to \(to)")
                 }
                 Text("Routes received: \(status.panelRouteRxCount), sent: \(status.panelRouteTxCount)")

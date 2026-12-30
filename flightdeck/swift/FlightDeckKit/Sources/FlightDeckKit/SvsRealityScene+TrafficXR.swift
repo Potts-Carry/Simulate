@@ -56,7 +56,7 @@ extension SvsRealityScene {
             let isDesignated = designatedTrackId == target.trackId
             let rgb = trafficColorRgb(target: target)
             let symOpacity = target.ownshipShadow ? opacity * 0.55 : opacity
-            let altLine = formatRelAltitude(target.relAltitudeHundredsFt) + verticalSenseArrow(target.verticalTrend)
+            let altLine = target.altitudeTag
             let showCallsign = (isDesignated || target.threat >= .proximate)
                 && !target.callsign.isEmpty
                 && (isDesignated || target.callsign != target.addressHex)
@@ -283,8 +283,7 @@ extension SvsRealityScene {
             _ = updateBarSegment(slot.segB, from: wingB, to: tipPos, thickness: 0.0068, rgba: rgba, cachedColorKey: &segKeyB)
             slot.segColorKey = segKeyA
 
-            let arrow = verticalSenseArrow(target.verticalTrend)
-            let altTag = formatRelAltitude(target.relAltitudeHundredsFt) + arrow
+            let altTag = target.altitudeTag
             let subTag = isDesignated ? target.callsign : String(format: "%.1fNM", target.slantRangeNm)
             let tagPos = tipPos - SIMD3<Float>(radial2D.x * 0.175, radial2D.y * 0.110, 0)
             slot.labelHolder.position = tagPos
@@ -351,21 +350,6 @@ extension SvsRealityScene {
             return Self.rgbFloat(AvionicsColorSystem.commanded)
         case .other:
             return Self.rgbFloat(AvionicsColorSystem.value)
-        }
-    }
-
-    private func formatRelAltitude(_ relHundreds: Int32) -> String {
-        if relHundreds == 0 {
-            return "00"
-        }
-        return String(format: "%+03d", relHundreds)
-    }
-
-    private func verticalSenseArrow(_ trend: TrafficVerticalTrend) -> String {
-        switch trend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
         }
     }
 

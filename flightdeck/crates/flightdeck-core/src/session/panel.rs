@@ -2,20 +2,80 @@
 //! ADS-B shadow omission, CXP authentication configuration, and bidirectional `FPN/RP` / `FPN/RI`
 //! flight-plan sync on [`super::FlightDeckSession`].
 
+mod overlay;
+mod sync;
 use super::FlightDeckSession;
+use crate::fusion::OwnshipSensorFusion;
+use flightdeck_link::connext::ConnextEvent;
 use flightdeck_link::connext::auth::ConnextAuthConfig;
 use flightdeck_link::connext::plan::{json_escape, parse_raw_fpn_body_json, parse_waypoints_json};
 use flightdeck_link::internet_adsb::parse_internet_adsb_observations;
 use flightdeck_link::traffic::ownship_icao::resolve_ownship_query;
 use flightdeck_ownship::error::FlightDeckError;
-use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity};
+use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState, TelemetryGroup};
+
+fn fresh_position(own: &OwnshipState, now_ms: u64) -> bool {
+    own.gnss_valid
+        && own
+            .clock
+            .age_ms(TelemetryGroup::Position, now_ms)
+            .is_some_and(|ms| ms <= 5000.)
+}
+
+// Classify against the same aircraft position as the live display, even if
+// the panel is sending only flight-plan messages.
+pub(super) fn apply_fallback_pair(
+    own: &mut OwnshipState,
+    event: &ConnextEvent,
+    fusion: &OwnshipSensorFusion,
+    now_ms: u64,
+) -> bool {
+    let ConnextEvent::GuidancePair { endpoints, bare_on } = event else {
+        return false;
+    };
+    if fresh_position(own, now_ms) {
+        return false;
+    }
+    let mut pos = fusion
+        .device_gnss_snapshot(now_ms)
+        .cloned()
+        .unwrap_or_default();
+    pos.route = core::mem::take(&mut own.route);
+    pos.panel_variation_deg_east = own.panel_variation_deg_east;
+    pos.apply_panel_pair(&endpoints.0, &endpoints.1, *bare_on);
+    own.route = pos.route;
+    true
+}
+pub(super) use sync::PanelSyncGate;
 
 impl FlightDeckSession {
+    pub(super) fn refresh_panel_state(&mut self, now_ms: u64) {
+        self.panel_state.clone_from(&self.ownship);
+        if !fresh_position(&self.ownship, now_ms) {
+            let own = &mut self.panel_state;
+            let device = self.fusion.device_gnss_snapshot(now_ms);
+            own.gnss_valid = device.is_some();
+            if let Some(speed) = device.and_then(|d| d.ground_speed_kt) {
+                own.ground_speed_kt = Some(speed);
+            }
+            own.latitude_deg = device.and_then(|d| d.latitude_deg);
+            own.longitude_deg = device.and_then(|d| d.longitude_deg);
+            own.magnetic_variation_deg_east = device.and_then(|d| d.magnetic_variation_deg_east);
+            own.refresh_panel_guidance();
+            self.ownship.route.obs_from = own.route.obs_from;
+        }
+    }
+
     /// Resets per-connection Connext handshake, framing, and route state while keeping
     /// configured authorization credentials intact (must be called on `EASession`/TCP close or reopen).
     pub fn reset_connext(&mut self) {
         self.connext.reset();
-        self.panel_route = ActiveRoute::default();
+        self.panel_sync.reset_connection();
+        self.panel_state = Default::default();
+        if self.source_mode != super::TelemetrySourceMode::KmlReplay {
+            self.ownship.route = ActiveRoute::default();
+            self.ownship.panel_variation_deg_east = None;
+        }
         self.panel_ownship = None;
     }
 
@@ -55,12 +115,15 @@ impl FlightDeckSession {
         &mut self,
         waypoints_json: &str,
     ) -> Result<Vec<Vec<u8>>, FlightDeckError> {
-        if let Some(fpn_body) = parse_raw_fpn_body_json(waypoints_json) {
-            let record = self.connext.write_raw_fpn_body(&fpn_body)?;
-            return Ok(vec![record]);
+        let record = if let Some(fpn_body) = parse_raw_fpn_body_json(waypoints_json) {
+            self.connext.write_raw_fpn_body(&fpn_body)?
+        } else {
+            self.connext
+                .write_flight_plan(&parse_waypoints_json(waypoints_json)?)?
+        };
+        if let Some(body) = record.get(8..) {
+            self.panel_sync.sent(self.received_route(), body);
         }
-        let wps = parse_waypoints_json(waypoints_json)?;
-        let record = self.connext.write_flight_plan(&wps)?;
         Ok(vec![record])
     }
 
@@ -148,12 +211,6 @@ impl FlightDeckSession {
             self.encode_panel_route_json();
         let fus = self.fusion.summary(self.last_render_ms);
         let stats = self.connext.stats();
-        let ahrs_fmt = if stats.last_ahrs_format != 0 {
-            format!("0x{:08X}", stats.last_ahrs_format)
-        } else {
-            String::new()
-        };
-
         format!(
             "{{\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
              \"ownship_source\":\"{}\",\"total_tracks\":{},\"visible_tracks\":{},\"ownship_phase\":\"{}\",\
@@ -164,6 +221,7 @@ impl FlightDeckSession {
              \"panel_connext_records\":{},\"panel_nmea_rx_count\":{},\"panel_ahrs_rx_count\":{},\
              \"panel_ahrs_format_hex\":\"{}\",\"panel_traffic_rx_count\":{},\
              \"panel_model\":\"{}\",\"panel_serial\":\"{}\",\"panel_firmware\":\"{}\",\
+             \"panel_guidance\":{},\"panel_inventory\":{},\"panel_inventory_revision\":{},\
              \"panel_part\":\"{}\",\"panel_route_rx_count\":{},\"panel_active_leg_rx_count\":{},\
              \"panel_route_tx_count\":{},\"panel_last_fpn_raw\":\"{}\",\
              \"panel_last_tx_fpn_raw\":\"{}\",\"panel_departure_tag\":{},\"panel_arrival_tag\":{},\
@@ -193,11 +251,14 @@ impl FlightDeckSession {
             stats.decoded_records,
             stats.nmea_rx_count,
             stats.ahrs_rx_count,
-            ahrs_fmt,
+            self.ahrs_format(),
             stats.traffic_rx_count,
             json_escape(fields.get(2).map_or("", String::as_str)),
             json_escape(fields.get(1).map_or("", String::as_str)),
             json_escape(fields.first().map_or("", String::as_str)),
+            overlay::guidance(&self.panel_state),
+            overlay::inventory(self.connext.inventory()),
+            self.connext.inventory_revision(),
             json_escape(fields.get(3).map_or("", String::as_str)),
             stats.route_rx_count,
             stats.active_leg_rx_count,
@@ -220,6 +281,13 @@ impl FlightDeckSession {
         )
     }
 
+    fn ahrs_format(&self) -> String {
+        match self.connext.stats().last_ahrs_format {
+            0 => String::new(),
+            format => format!("0x{format:08X}"),
+        }
+    }
+
     fn ownship_identity_fields(&self) -> (&'static str, String, String) {
         let (own_id, own_src) = self.resolved_ownship_identity();
         let icao_hex = own_id
@@ -237,14 +305,7 @@ impl FlightDeckSession {
     }
 
     fn encode_panel_route_json(&self) -> (String, String, String, String, String) {
-        let route_ref = if !self.panel_route.waypoints.is_empty()
-            || self.panel_route.active_leg.is_some()
-            || self.panel_route.direct_to.is_some()
-        {
-            &self.panel_route
-        } else {
-            &self.ownship.route
-        };
+        let route_ref = &self.panel_state.route;
         let mut wp_entries = Vec::with_capacity(route_ref.waypoints.len());
         for wp in &route_ref.waypoints {
             let alt_json = wp.altitude_constraint.as_deref().map_or_else(

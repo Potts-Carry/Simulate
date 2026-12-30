@@ -740,6 +740,7 @@ struct PadCockpitView: View {
             || showsRadarTimeline
             || shouldShowBriefingResultBar
             || shownChartDataGaps != nil
+            || controller.panelStatus.panelGuidance.text != nil
             || bannerText != nil
             || inspectedHotspot != nil
             || routeEditNotice != nil
@@ -811,7 +812,14 @@ struct PadCockpitView: View {
                     withAnimation(.snappy) { dismissedGaps = gaps }
                 }
             }
-            if let banner = bannerText {
+            if let guidance = controller.panelStatus.panelGuidance.text {
+                PadMapNotice {
+                    Text(guidance).font(.padDetail).lineLimit(1).minimumScaleFactor(0.8)
+                } actions: {
+                    EmptyView()
+                }
+            }
+            if let banner = bannerText, banner != controller.panelStatus.panelGuidance.text {
                 statusToast(banner)
             }
             if let hs = inspectedHotspot {

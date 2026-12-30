@@ -167,6 +167,7 @@ extension FlightDeckController {
         let routesBefore = recordUndo || isApplyingFlightPlanUndoRedo ? editableRoutes : nil
         let previousRecord = authoritativePlanRecord
         let isSameRecord = previousRecord?.id == updated.id
+        if !isSameRecord { panelPlanHistory = [] }
         let previousRouteSummary = flightPlanRouteSummary
 
         authoritativePlanRecord = updated
@@ -255,6 +256,7 @@ extension FlightDeckController {
             )
         }
 
+        if nextState.waypoints.isEmpty { panelPlanHistory = [] }
         compiledFlightPlan = CompiledFlightPlan(
             recordId: updated.id,
             active: activeRoute,

@@ -794,15 +794,7 @@ final class PadTrafficOverlayUIView: UIView {
             drawDesignationBrackets(at: pt, bracketRadius: r * 1.75, legLength: r * 0.55, haloColor: haloColor, fgWidth: 1.8, haloWidth: 3.4)
         }
 
-        let arrow: String = switch target.verticalTrend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
-        }
-        let fallbackAltStr = target.relAltitudeHundredsFt == 0
-            ? "00\(arrow)"
-            : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
-        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
+        let altStr = target.altitudeTag
         let above = target.relAltitudeHundredsFt >= 0
         let showCs = !target.ownshipShadow
             && (isDesignated || target.threat >= .proximate || target.displayTier == .runwayOccupancyCandidate || zoom >= 9.0)
@@ -933,15 +925,7 @@ final class PadTrafficOverlayUIView: UIView {
             drawDesignationBrackets(at: pt, bracketRadius: r * 1.55, legLength: r * 0.55, haloColor: haloColor, fgWidth: 1.9, haloWidth: 3.6)
         }
 
-        let arrow: String = switch target.verticalTrend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
-        }
-        let fallbackAltStr = target.relAltitudeHundredsFt == 0
-            ? "00\(arrow)"
-            : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
-        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
+        let altStr = target.altitudeTag
         let above = target.relAltitudeHundredsFt > 0
         let altY = above ? (pt.y - r - 9.5) : (pt.y + r + 9.5)
         if !suppressLabels, (!target.onGround || target.displayTier == .runwayOccupancyCandidate) {

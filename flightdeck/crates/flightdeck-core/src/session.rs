@@ -37,7 +37,7 @@ use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye_and_approach};
 use flightdeck_notam::NotamCoordinator;
 use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::planet::PlanetaryReference;
-use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState};
+use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState};
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::E2eeKeyMaterial;
 use flightdeck_store::{CacheStore, DocSyncPlanner, UserStore};
@@ -140,7 +140,8 @@ pub struct FlightDeckSession {
     last_fused_ownship: Option<OwnshipState>,
     fusion: OwnshipSensorFusion,
     panel_ownship: Option<OwnshipIdentity>,
-    panel_route: ActiveRoute,
+    panel_state: OwnshipState,
+    panel_sync: panel::PanelSyncGate,
     gdl90_ownship: Option<OwnshipIdentity>,
     manual_ownship: Option<OwnshipIdentity>,
     internet_adsb_epoch: u32,
@@ -201,7 +202,8 @@ impl FlightDeckSession {
             last_fused_ownship: None,
             fusion: OwnshipSensorFusion::new(),
             panel_ownship: None,
-            panel_route: ActiveRoute::default(),
+            panel_state: OwnshipState::default(),
+            panel_sync: panel::PanelSyncGate::default(),
             gdl90_ownship: None,
             manual_ownship: None,
             internet_adsb_epoch: 1,
@@ -322,6 +324,10 @@ impl FlightDeckSession {
         self.source_mode = mode;
         self.mode_started_ms = None;
         self.ownship = OwnshipState::default();
+        if mode != TelemetrySourceMode::KmlReplay && self.planet.is_earth_wgs84() {
+            self.ownship.route.clone_from(&self.panel_state.route);
+            self.ownship.panel_variation_deg_east = self.panel_state.panel_variation_deg_east;
+        }
         self.last_fused_ownship = None;
         self.fusion.reset_kinematics();
     }
@@ -367,14 +373,16 @@ impl FlightDeckSession {
             self.source_mode,
             TelemetrySourceMode::ConnextLive | TelemetrySourceMode::Gdl90Live
         );
-        let mut scratch = OwnshipState::default();
         for ev in &batch.events {
             self.apply_connext_session_event(ev, now_ms);
             let target_own = if drive_ownship {
                 &mut self.ownship
             } else {
-                &mut scratch
+                &mut self.panel_state
             };
+            if panel::apply_fallback_pair(target_own, ev, &self.fusion, now_ms) {
+                continue;
+            }
             let targets = apply_connext_event(target_own, ev, now_ms);
             if self.planet.is_earth_wgs84() {
                 for t in &targets {
@@ -386,9 +394,12 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.refresh_panel_state(now_ms);
             self.cockpit_feed.note_connext_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
+        } else {
+            self.panel_state.refresh_geomag_on(self.epoch, &self.planet);
         }
         batch.writes
     }

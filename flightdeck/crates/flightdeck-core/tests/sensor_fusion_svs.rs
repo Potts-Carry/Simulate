@@ -238,13 +238,15 @@ fn ipad_own_gnss_backup_drives_ownship_when_external_garmin_and_gdl90_disconnect
         1_050,
     );
 
-    // Even 12 seconds later (stationary iOS CoreLocation coalescing), `OWN GPS+BARO` remains valid!
+    // Even 12 seconds later (stationary iOS CoreLocation coalescing), `OWN GPS` remains valid!
     let snap = session.render_frame(12_500).expect("snap");
     assert!(snap.ownship.gnss_valid);
+    assert_eq!(snap.ownship.cabin_pressure_altitude_ft, Some(155.));
+    assert_eq!(snap.ownship.pressure_altitude_ft, None);
     assert!((snap.ownship.latitude_deg.expect("lat") - 40.5829).abs() < 1e-4);
     assert!(snap.ownship.true_heading_deg.is_some());
     let status = session.surveillance_and_panel_status_json();
-    assert!(status.contains("\"nav_source\":\"OWN GPS+BARO\""));
+    assert!(status.contains("\"nav_source\":\"OWN GPS\""));
 }
 
 #[test]

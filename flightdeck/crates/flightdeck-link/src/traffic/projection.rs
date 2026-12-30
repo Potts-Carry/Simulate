@@ -46,7 +46,7 @@ pub(super) fn resolve_relative(
             north_m: rel.north_m,
             east_m: rel.east_m,
             horizontal_range_m: rel.horizontal_range_m,
-            above_ownship_m: rel.relative_altitude.map(|a| a.above_ownship_m),
+            above_ownship_m: pressure_difference(own_world, rel.fix.pressure_altitude_ft),
             cpa: rel.cpa.map(|c| (c.time_to_cpa_s, c.horizontal_miss_m)),
             active: track.phase == TrackPhase::Active,
         }),
@@ -55,6 +55,10 @@ pub(super) fn resolve_relative(
         }
         Err(refusal) => Err(refusal),
     }
+}
+
+fn pressure_difference(own: &Ownship, target_ft: Option<i32>) -> Option<f64> {
+    Some((f64::from(target_ft?) - own.pressure_altitude_ft?) * FEET_TO_METRES)
 }
 
 fn coasting_fallback_relative(
@@ -76,14 +80,7 @@ fn coasting_fallback_relative(
         .to_ned(level_with_own)
         .map_err(|_| TrafficRefusal::ReferenceNotUsable)?;
     let pressure_altitude_ft = track.pressure_altitude_ft.map(|a| a.value);
-    let above_ownship_m =
-        if let (Some(t_ft), Some(o_ft)) = (pressure_altitude_ft, own_world.pressure_altitude_ft) {
-            Some((f64::from(t_ft) - o_ft) * FEET_TO_METRES)
-        } else {
-            track.geometric_altitude_ft.map(|g| {
-                f64::from(g.value) * FEET_TO_METRES - own_world.position.ellipsoidal_height_m
-            })
-        };
+    let above_ownship_m = pressure_difference(own_world, pressure_altitude_ft);
     Ok(ProjectedRelative {
         lat_deg: pos.value.latitude_deg,
         lon_deg: pos.value.longitude_deg,
@@ -161,7 +158,20 @@ pub(super) fn apply_phase_tiering(
     for cand in survivors {
         let tier = classify_target_tier(&cand.target, own_phase, runway);
         let visible = evaluate_visibility(tier, &cand.target, own_phase, ctx);
-        let alt_tag = format_altitude_tag(&cand.target, own_phase);
+        let alt_tag = if cand.has_relative_altitude || cand.target.on_ground {
+            format_altitude_tag(&cand.target, own_phase)
+        } else {
+            let absolute = if cand.has_altitude {
+                format_altitude_tag(&cand.target, OwnshipFlightPhase::NoOwnshipFix)
+            } else {
+                String::new()
+            };
+            cand.target.placard = format!(
+                "{} {absolute} {:.1}NM",
+                cand.target.callsign, cand.target.slant_range_nm
+            );
+            absolute
+        };
         cand.target.display_tier = tier;
         cand.target.visible_in_filter = visible;
         cand.target.altitude_tag = alt_tag;
@@ -298,7 +308,11 @@ pub(super) fn build_hud_and_display_lists(
 
     for surv in survivors {
         let target = surv.target;
-        if has_live_own_gnss && !target.ownship_shadow && picture.contacts().len() < MAX_CONTACTS {
+        if has_live_own_gnss
+            && surv.has_relative_altitude
+            && !target.ownship_shadow
+            && picture.contacts().len() < MAX_CONTACTS
+        {
             let contact = to_hud_contact_from_target(&target, own_vel_ned);
             if let Some(idx) = picture.push(contact)
                 && (designated_track_id == Some(target.track_id)
@@ -432,9 +446,10 @@ mod tests {
         assert!((ref_geo.position.ellipsoidal_height_m - 1_600.0).abs() < 1e-6);
         assert_eq!(ref_geo.pressure_altitude_ft, Some(5_000.0));
 
-        // Falls back to pressure altitude only when geometric altitude is unavailable.
+        // Without geometry the pressure value remains available only for relative altitude.
         own.gnss_altitude_m = None;
         let (ref_fb, _, _) = build_ownship_reference(&own, None, &planet);
-        assert!((ref_fb.position.ellipsoidal_height_m - 5_000.0 * FEET_TO_METRES).abs() < 1e-6);
+        assert_eq!(ref_fb.pressure_altitude_ft, Some(5_000.));
+        assert_eq!(own.camera_height_m(), None);
     }
 }

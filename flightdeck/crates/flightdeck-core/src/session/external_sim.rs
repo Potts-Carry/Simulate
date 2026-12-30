@@ -76,6 +76,7 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.refresh_panel_state(now_ms);
             self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
@@ -104,17 +105,6 @@ impl FlightDeckSession {
             ConnextEvent::Traffic {
                 ownship: Some(id), ..
             } => self.panel_ownship = Some(id.clone()),
-            ConnextEvent::Route(wps) => self.panel_route.waypoints.clone_from(wps),
-            ConnextEvent::RouteProcedures {
-                departure_tag,
-                arrival_tag,
-                approach_tag,
-            } => {
-                self.panel_route.departure_tag.clone_from(departure_tag);
-                self.panel_route.arrival_tag.clone_from(arrival_tag);
-                self.panel_route.approach_tag.clone_from(approach_tag);
-            }
-            ConnextEvent::ActiveLeg(wps) => self.panel_route.apply_active_leg_waypoints(wps),
             ConnextEvent::FisBUplink(uplink) => self.ingest_connext_fisb_uplink(uplink, now_ms),
             _ => {}
         }
@@ -170,6 +160,7 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.refresh_panel_state(now_ms);
             self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);

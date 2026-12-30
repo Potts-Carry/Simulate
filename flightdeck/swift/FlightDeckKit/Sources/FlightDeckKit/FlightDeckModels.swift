@@ -313,17 +313,14 @@ public struct OwnshipSnapshot: Equatable, Sendable {
         return altitudeMslM
     }
 
-    /// Keep a pressure-only feed usable for the camera without claiming it measures MSL.
-    public var cameraHeightM: Double? {
-        if let navigationHeightM { return navigationHeightM }
-        guard let pressureAltitudeFt, pressureAltitudeFt.isFinite else { return nil }
-        return pressureAltitudeFt * 0.3048
-    }
+    /// Geometric height for the synthetic vision camera.
+    public var cameraHeightM: Double? { navigationHeightM }
 
-    /// Tag for the projected aircraft marker, including the pressure-only fallback.
+    /// Pressure can be labelled explicitly on the marker when MSL is missing.
     public var mapAltitudeLabel: String? {
-        guard let height = cameraHeightM else { return nil }
-        return String(format: "%.0fFT", height / 0.3048) + (navigationHeightM == nil ? " PA" : "")
+        if let navigationHeightM { return String(format: "%.0fFT", navigationHeightM / 0.3048) }
+        guard let pressureAltitudeFt, pressureAltitudeFt.isFinite else { return nil }
+        return String(format: "%.0fFT PA", pressureAltitudeFt)
     }
 
     /// Published MSL floors are integral feet. No MSL solution leaves all floors visible.
@@ -786,6 +783,7 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var panelDepartureTag: String?
     public var panelArrivalTag: String?
     public var panelApproachTag: String?
+    public var panelGuidance = PanelGuidanceSummary()
     public var panelWaypoints: [PanelWaypointSummary] = []
     public var panelActiveLegFrom: String?
     public var panelActiveLegFromLat: Double?

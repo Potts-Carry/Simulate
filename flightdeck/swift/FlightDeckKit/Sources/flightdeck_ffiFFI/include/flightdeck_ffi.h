@@ -156,6 +156,11 @@ void flightdeck_session_configure_connext_auth(
     size_t blob_len
 );
 FlightDeckByteBuffer flightdeck_session_request_panel_fpl(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_panel_sync_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len
+);
 FlightDeckByteBuffer flightdeck_session_write_panel_fpl_json(
     FlightDeckSession *session,
     const uint8_t *json_utf8,

@@ -13,6 +13,8 @@
 mod erection;
 pub mod math;
 mod resolve;
+mod vertical;
+use vertical::GpsClimb;
 mod smoothing;
 
 use self::math::{MountMatrix, Quat64, Vec3};
@@ -96,7 +98,7 @@ pub struct DeviceGnssSample {
     pub ground_speed_kt: Option<f64>,
     /// Optional true ground track (`deg`, `[0, 360)`).
     pub ground_track_true_deg: Option<f64>,
-    /// Optional vertical speed (`fpm`).
+    /// Legacy cabin rate input in fpm, ignored for air data.
     pub vertical_speed_fpm: Option<f64>,
 }
 
@@ -135,8 +137,9 @@ pub struct OwnshipSensorFusion {
     last_device_gnss_ms: Option<u64>,
     prev_vel_enu_mps: Option<(Vec3, u64)>,
     kinematic_accel_enu_mps2: Vec3,
-    prev_alt_sample: Option<(f64, u64)>,
-    derived_vsi_fpm: Option<f64>,
+    external_climb: GpsClimb,
+    device_climb: GpsClimb,
+    standard_pressure: bool,
     smoother: LiveKinematicSmoother,
     last_nav_source: &'static str,
     last_att_source: &'static str,
@@ -168,8 +171,9 @@ impl OwnshipSensorFusion {
             last_device_gnss_ms: None,
             prev_vel_enu_mps: None,
             kinematic_accel_enu_mps2: Vec3::default(),
-            prev_alt_sample: None,
-            derived_vsi_fpm: None,
+            external_climb: GpsClimb::default(),
+            device_climb: GpsClimb::default(),
+            standard_pressure: false,
             smoother: LiveKinematicSmoother::default(),
             last_nav_source: "SIM",
             last_att_source: "SIM",
@@ -214,8 +218,9 @@ impl OwnshipSensorFusion {
     pub fn reset_kinematics(&mut self) {
         self.prev_vel_enu_mps = None;
         self.kinematic_accel_enu_mps2 = Vec3::default();
-        self.prev_alt_sample = None;
-        self.derived_vsi_fpm = None;
+        self.external_climb = GpsClimb::default();
+        self.device_climb = GpsClimb::default();
+        self.standard_pressure = false;
         self.smoother.reset();
     }
 
@@ -281,37 +286,20 @@ impl OwnshipSensorFusion {
         planet: &PlanetaryReference,
         now_ms: u64,
     ) {
-        if let Some(alt_m) = own.best_altitude_m() {
-            if let Some((prev_alt, prev_ms)) = self.prev_alt_sample {
-                let dt_s = (now_ms.saturating_sub(prev_ms) as f64) * 0.001;
-                if (0.04..=4.0).contains(&dt_s) {
-                    let raw_fpm = ((alt_m - prev_alt) / dt_s) / FPM_TO_MPS;
-                    let clamped_fpm = raw_fpm.clamp(-6_000.0, 6_000.0);
-                    let alpha = 1.0 - libm::exp(-dt_s / 0.08);
-                    self.derived_vsi_fpm = Some(match self.derived_vsi_fpm {
-                        Some(prev_vsi) => prev_vsi * (1.0 - alpha) + clamped_fpm * alpha,
-                        None => clamped_fpm,
-                    });
-                }
-            }
-            if self
-                .prev_alt_sample
-                .is_none_or(|(_, t)| now_ms.saturating_sub(t) >= 50)
-            {
-                self.prev_alt_sample = Some((alt_m, now_ms));
-            }
-        }
+        self.external_climb.observe(own);
+        let derived_vsi = self.external_climb.rate(now_ms);
+        self.observe_motion(own, derived_vsi, now_ms);
+        self.smoother
+            .observe_external(own, planet, derived_vsi, now_ms);
+    }
 
+    fn observe_motion(&mut self, own: &OwnshipState, derived_vsi: Option<f64>, now_ms: u64) {
         if own.ground_vector_valid
             && let (Some(gs_kt), Some(trk_deg)) = (own.ground_speed_kt, own.ground_track_true_deg)
         {
             let spd = gs_kt * KNOTS_TO_MPS;
             let trk = trk_deg.to_radians();
-            let vz = own
-                .vertical_speed_fpm
-                .or(self.derived_vsi_fpm)
-                .unwrap_or(0.0)
-                * FPM_TO_MPS;
+            let vz = own.vertical_speed_fpm.or(derived_vsi).unwrap_or(0.0) * FPM_TO_MPS;
             let vel = Vec3::new(spd * trk.sin(), spd * trk.cos(), vz);
             if let Some((prev_v, prev_ms)) = self.prev_vel_enu_mps {
                 let dt_s = (now_ms.saturating_sub(prev_ms) as f64) * 0.001;
@@ -334,8 +322,6 @@ impl OwnshipSensorFusion {
                 self.prev_vel_enu_mps = Some((vel, now_ms));
             }
         }
-        self.smoother
-            .observe_external(own, planet, self.derived_vsi_fpm, now_ms);
     }
 
     /// Ingests a `60–100 Hz` host device IMU sample, running the GNSS-centripetal-aided Mahony
@@ -399,13 +385,8 @@ impl OwnshipSensorFusion {
             .clock
             .mark(TelemetryGroup::Position, now_ms);
 
-        self.device_gnss.pressure_altitude_ft =
+        self.device_gnss.cabin_pressure_altitude_ft =
             sample.pressure_altitude_ft.filter(|v| v.is_finite());
-        if self.device_gnss.pressure_altitude_ft.is_some() {
-            self.device_gnss
-                .clock
-                .mark(TelemetryGroup::PressureAltitude, now_ms);
-        }
         if let Some(gs) = sample.ground_speed_kt.filter(|v| v.is_finite()) {
             self.device_gnss.ground_speed_kt = Some(gs.max(0.0));
             self.device_gnss
@@ -416,7 +397,8 @@ impl OwnshipSensorFusion {
             self.device_gnss.ground_track_true_deg = Some(trk.rem_euclid(360.0));
             self.device_gnss.ground_vector_valid = true;
         }
-        self.device_gnss.vertical_speed_fpm = sample.vertical_speed_fpm.filter(|v| v.is_finite());
+        self.device_climb.observe(&self.device_gnss);
+        self.device_gnss.vertical_speed_fpm = self.device_climb.rate(now_ms);
         if self.device_gnss.vertical_speed_fpm.is_some() {
             self.device_gnss
                 .clock
@@ -428,8 +410,8 @@ impl OwnshipSensorFusion {
             self.device_gnss.magnetic_heading_deg = Some(mh);
             self.device_gnss.true_heading_deg = Some((mh + var).rem_euclid(360.0));
         }
-        let dev_copy = self.device_gnss.clone();
-        self.observe_external_kinematics(&dev_copy, planet, now_ms);
+
+        self.observe_motion(&self.device_gnss.clone(), None, now_ms);
         self.last_device_gnss_ms = Some(now_ms);
     }
 

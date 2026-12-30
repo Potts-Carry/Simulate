@@ -68,6 +68,33 @@ pub unsafe extern "C" fn flightdeck_session_request_panel_fpl(
     encode_write_batch(&sess.request_panel_flight_plan())
 }
 
+/// Returns one panel sync decision with ordered metadata indices for the active plan.
+///
+/// Pass current local points, retained history, and the manual and automatic flags.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or valid; if `json_len > 0`, `json_utf8` must reference `json_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_panel_sync_json(
+    session: *mut FlightDeckSession,
+    json_utf8: *const u8,
+    json_len: usize,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_mut() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    if json_len == 0 || json_utf8.is_null() {
+        return FlightDeckByteBuffer::empty();
+    }
+    // SAFETY: Caller guarantees `json_utf8` points to `json_len` readable bytes.
+    let bytes = unsafe { slice::from_raw_parts(json_utf8, json_len) };
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(sess.panel_sync_json(text).into_bytes())
+}
+
 /// Encodes EFB waypoints JSON (`[{"ident":"KEWR","lat":40.6925,"lon":-74.1687},...]`) into an
 /// outbound Garmin `FPN/RI:F:...` flight-plan write batch (`svc 0x50, src 0x01, sub 0x1000`).
 ///

@@ -27,6 +27,9 @@ impl FlightDeckSession {
     pub fn ingest_device_gnss(&mut self, sample: DeviceGnssSample, now_ms: u64) {
         self.fusion
             .ingest_device_gnss(sample, self.epoch, &self.planet, now_ms);
+        if self.source_mode != super::TelemetrySourceMode::KmlReplay {
+            self.refresh_panel_state(now_ms);
+        }
     }
 
     /// Cages (`Zero Pitch & Roll`) the `SO(3)` device mount matrix to the current gravity vector.
