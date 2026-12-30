@@ -221,7 +221,7 @@ struct ConnextPanelReceiveTests {
     }
 
     @Test("Raw capture TSV records AHRS/FIS-B/Traffic/Baro/FPL, logs FIS-B product ID, and zeroes auth secrets")
-    func rawCaptureWritesTsvAndZeroesAuthSecrets() throws {
+    func rawCaptureWritesTsvAndZeroesAuthSecrets() async throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let logURL = tempDir.appendingPathComponent("connext-dev.log")
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -269,15 +269,17 @@ struct ConnextPanelReceiveTests {
         fisbBody[14] = 0x70
         logger.recordInbound(makeDataFrame(src: 0x10, svc: 0x30, body: fisbBody))
 
-        logger.flushRawCapture()
+        await logger.drainRecording()
         let files = logger.listRawCaptureURLs()
         #expect(files.count == 1)
         #expect(logger.rawCaptureRecords == 7)
 
-        let tsv = try String(contentsOf: files[0], encoding: .utf8)
+        let file = try #require(logger.rawCaptureFileURL)
+        let tsv = try String(contentsOf: file, encoding: .utf8)
         let lines = tsv.split(separator: "\n", omittingEmptySubsequences: true)
-        #expect(lines.first == "# time_ms\tdirection\thex (auth records redacted)")
-        #expect(lines.count == 8)
+        #expect(lines.first?.hasPrefix("0\tclock\t") == true)
+        #expect(lines.count == 9)
+        #expect(lines.contains { $0.contains("\tapp_state\t") })
 
         let rxRows = lines.dropFirst().filter { $0.contains("\tdevice_to_controller\t") }
         let txRows = lines.dropFirst().filter { $0.contains("\tcontroller_to_device\t") }
@@ -288,8 +290,8 @@ struct ConnextPanelReceiveTests {
         let secretInHex = secretIn.map { String(format: "%02x", $0) }.joined()
         #expect(!tsv.contains(secretOutHex))
         #expect(!tsv.contains(secretInHex))
-        #expect(txRows[0].hasSuffix(String(repeating: "00", count: secretOut.count)))
-        #expect(rxRows[0].hasSuffix(String(repeating: "00", count: secretIn.count)))
+        #expect(txRows.first?.hasSuffix(String(repeating: "00", count: secretOut.count)) == true)
+        #expect(rxRows.first?.hasSuffix(String(repeating: "00", count: secretIn.count)) == true)
 
         let summaryLog = logger.exportText()
         #expect(summaryLog.contains("pids=[413]"))
@@ -377,9 +379,12 @@ struct ConnextPanelReceiveTests {
         controller.refreshPanelAndSurveillanceStatus()
         #expect(controller.flightPlanWaypoints.map(\.ident) == ["KEWR", "SBJ"])
 
+        controller.ingestDeviceGnss(
+            latitudeDeg: 0, longitudeDeg: 0, gnssAltitudeM: 0, groundSpeedKt: 15, groundTrackTrueDeg: 0
+        )
         var clearBoth = Self.makeFpnRecord(src: 0x02, body: "FPN/RP")
         clearBoth.append(Self.makeFpnRecord(src: 0x10, body: "FPN/RP"))
-        _ = controller.ingestConnextBytes(clearBoth, nowMs: 8_000)
+        _ = controller.ingestConnextBytes(clearBoth, nowMs: RecordingInstant.sessionNowMs)
         controller.refreshPanelAndSurveillanceStatus()
         #expect(controller.flightPlanWaypoints.isEmpty)
         #expect(controller.panelSyncNote == "Panel cleared active flight plan.")
@@ -434,12 +439,12 @@ struct ConnextPanelReceiveTests {
         let sub2000 = ConnextDevProbeWire.encodeControlPoll(.init(id: 0x0000, sub: 0x2000))
         #expect(sub2000 == [0x01, 0x0D, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x20])
 
-        // Default groups cover all 36 FS 210 unsubscribed capabilities with no duplicates or baseline overlap.
+        // Default groups cover only staging probe channels with no duplicates or baseline overlap.
         let groups = ConnextDevProbeWire.probeGroups(advertisedCaps: [])
         let allTuples = groups.flatMap(\.tuples)
         let uniqueTuples = Set(allTuples)
-        #expect(allTuples.count == 36)
-        #expect(uniqueTuples.count == 36)
+        #expect(allTuples.count == 21)
+        #expect(uniqueTuples.count == 21)
         #expect(uniqueTuples.isDisjoint(with: ConnextDevWireLogger.baselineChannels))
 
         // Extra advertised safe tuple appears in an extra-caps group; unsafe ones are ignored.
@@ -453,7 +458,7 @@ struct ConnextPanelReceiveTests {
     }
 
     @Test("Wire logger writes TSV-safe markers, tracks discovered channels, and stays no-op when disabled")
-    func devWireLoggerMarkersAndObservedChannelDiff() throws {
+    func devWireLoggerMarkersAndObservedChannelDiff() async throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: tempDir) }
         let logURL = tempDir.appendingPathComponent("connext-dev.log")
@@ -464,6 +469,7 @@ struct ConnextPanelReceiveTests {
             rawCaptureEnabled: true
         )
 
+        logger.panelConnected()
         logger.recordMarker("BARO_UP", detail: "+0.30\tinHg")
         let snap = logger.captureProbeWindowSnapshot()
 
@@ -471,7 +477,7 @@ struct ConnextPanelReceiveTests {
         var baroAlt: [UInt8] = [0x01, 0x0C, 0x00, 0x0C, 0x01, 0x22, 0x00, 0x00]
         withUnsafeBytes(of: Float(300.0).bitPattern.littleEndian) { baroAlt.append(contentsOf: $0) }
         logger.recordInbound(Data(baroAlt))
-        logger.flushRawCapture()
+        await logger.drainRecording()
 
         let diff = logger.diffSince(snap)
         #expect(diff.newChannels.count == 1)

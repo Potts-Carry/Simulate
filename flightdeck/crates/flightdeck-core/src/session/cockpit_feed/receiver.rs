@@ -257,6 +257,7 @@ pub(super) fn resolve_predicted_ownship(
         sess.planet.sphere(),
         total_lead_s,
         now_ms,
+        slot.last_rx_ms,
     );
     apply_airdata(&mut out, slot.flags, &p, total_lead_s, now_ms);
     apply_predicted_velocity_lead(&mut out, d_hdg_deg, d_pitch_deg, now_ms);
@@ -354,6 +355,7 @@ fn apply_predicted_position(
     sphere: Sphere,
     lead_s: f64,
     now_ms: u64,
+    received_ms: u64,
 ) {
     if (flags & FLAG_HAS_POSITION) == 0 || !p.lat_deg.is_finite() || !p.lon_deg.is_finite() {
         return;
@@ -371,7 +373,7 @@ fn apply_predicted_position(
         out.ground_speed_kt = Some(gs_kt);
         out.ground_track_true_deg = Some(trk_deg.rem_euclid(360.0));
         out.ground_vector_valid = true;
-        out.clock.mark(TelemetryGroup::GroundVector, now_ms);
+        out.clock.mark(TelemetryGroup::GroundVector, received_ms);
     }
     out.latitude_deg = Some(lat);
     out.longitude_deg = Some(lon);

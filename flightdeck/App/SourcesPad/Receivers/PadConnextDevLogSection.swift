@@ -13,6 +13,9 @@ struct PadConnextDevLogSection: View {
             "Panel wire log (dev)",
             note: "Captures full flight-plan messages, capability lists, altitude records, weather uplinks, and unknown services. Auth secrets are redacted."
         ) {
+            if let warning = logger.recordingWarning {
+                Text(warning).font(.padNote).foregroundStyle(PadTheme.caution)
+            }
             NavigationLink {
                 PadConnextDevLogPage(controller: controller)
             } label: {
@@ -27,7 +30,7 @@ struct PadConnextDevLogSection: View {
             } label: {
                 PadLinkLabel(
                     label: "Ground test probe",
-                    detail: "36-channel sweep & cockpit checklist"
+                    detail: "Read-only polls and ramp checks"
                 )
             }
             .buttonStyle(.plain)
@@ -69,13 +72,12 @@ private enum PadDevLogFilter: String, CaseIterable, Identifiable {
 private struct PadConnextDevLogPage: View {
     let controller: FlightDeckController
     @State private var filter: PadDevLogFilter = .all
-    @State private var shareRawURL: URL?
 
     var body: some View {
         let logger = controller.connextDevLogger
         @Bindable var bindableLogger = logger
         let filtered = logger.recentEntries.reversed().filter(filter.matches)
-        let activeRawURL = shareRawURL ?? logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
+        let activeRawURL = logger.rawCaptureFileURL?.deletingLastPathComponent() ?? logger.savedFlights.first
         let rawSizeText = ByteCountFormatter.string(fromByteCount: Int64(logger.rawCaptureBytes), countStyle: .file)
 
         VStack(spacing: 0) {
@@ -89,24 +91,18 @@ private struct PadConnextDevLogPage: View {
                             .foregroundStyle(PadTheme.label)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text("\(logger.rawCaptureRecords) records · \(rawSizeText) / 16 MB cap · auth redacted")
+                        Text("\(logger.rawCaptureRecords) records · \(rawSizeText) · 16 MB per part · auth redacted")
                             .font(.padNote)
                             .foregroundStyle(PadTheme.label)
                     }
                     Spacer(minLength: PadStyle.Space.small)
-                    Button("New") {
-                        logger.startNewRawCapture()
-                        shareRawURL = nil
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(logger.rawCaptureRecords == 0 && logger.rawCaptureFileURL == nil)
-                    if let url = activeRawURL, FileManager.default.fileExists(atPath: url.path) {
-                        ShareLink(item: url) {
-                            Label("Share raw", systemImage: "square.and.arrow.up")
+                    if let url = activeRawURL { FlightRecordingShare(url: url) }
+                }
+                if logger.savedFlights.count > 1 {
+                    Menu("Share a saved flight") {
+                        ForEach(logger.savedFlights, id: \.self) { url in
+                            ShareLink(item: url) { Text(url.lastPathComponent) }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
                     }
                 }
             }
@@ -150,10 +146,6 @@ private struct PadConnextDevLogPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             logger.flushRawCapture()
-            shareRawURL = logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
-        }
-        .onChange(of: logger.rawCaptureFileURL) { _, url in
-            shareRawURL = url ?? logger.listRawCaptureURLs().first
         }
         .onDisappear {
             logger.flushRawCapture()
@@ -169,7 +161,7 @@ private struct PadConnextDevLogPage: View {
                     UIPasteboard.general.string = filtered.joined(separator: "\n")
                 }
                 .disabled(filtered.isEmpty)
-                if let url = logger.logFileURL, FileManager.default.fileExists(atPath: url.path) {
+                if let url = logger.logFileURL {
                     ShareLink(item: url) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
@@ -179,6 +171,20 @@ private struct PadConnextDevLogPage: View {
                 }
                 .disabled(logger.recentEntries.isEmpty)
             }
+        }
+    }
+}
+
+struct FlightRecordingShare: View {
+    let url: URL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
+            ShareLink(item: url) { Label("Share flight", systemImage: "square.and.arrow.up") }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            Text("Contains positions and identities. Stays here until you share.")
+                .font(.padNote)
         }
     }
 }

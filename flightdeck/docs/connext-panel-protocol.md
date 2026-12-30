@@ -29,9 +29,8 @@ records from decoded bodies. Their comments identify synthetic timing and bytes.
 
 ### Capability list
 
-**Measured.** The FS 210 advertised 56 entries. The app already handles 20
-(`ConnextDevWireLogger.baselineChannels`, including session traffic). The other
-36 formed the probe list. An advertisement alone does not establish a payload
+**Measured.** The FS 210 advertised 56 entries. At the time of measurement the app handled 20
+channels including session traffic. The other 36 formed the original probe list. An advertisement alone does not establish a payload
 format or permission to subscribe.
 
 | Subtype | Baseline IDs | Additional IDs |
@@ -269,11 +268,25 @@ unlocked to `0x0C–0x0F` locked.
 ## 6. Dev diagnostics
 
 Staging builds provide **Receivers → Connection details → Panel wire log (dev)**,
-a rolling `connext-dev.log` and optional `parse_capture_tsv`-compatible
-`connext-raw-<yyyyMMdd-HHmmss>.tsv` files (16 MB cap). Production builds
-disable the logger and viewer. Authentication redaction alone does not
-protect paired-device data. Avoid the staging device-info probe group, which
-includes both `0x1008` and the throughput streams.
+a rolling `connext-dev.log` and [version 2 flight folders](connext-recording-format.md).
+Ground sweeps use one-shot polls. They exclude paired devices, throughput tests,
+0x2101 and the three production GPS twins. No sweep owns a subscription.
+
+The 1 Hz registration stays in place. The controller requests the three 5 Hz
+channels once after registration only if CAPS offers all three with subtype
+zero. CAPS contains 8–256 unique little-endian (u16 ID, u16 subtype) pairs.
+In status JSON, `panel_gps.features` uses lowercase four-digit hex IDs, adding
+`/ssss` for a nonzero subtype. States are `not_offered`, `silent` (no packet in
+the last 10 seconds) and `live` with `age_ms` and `rate_hz` over up to 128 recent
+observations. Rate is zero until two distinct timestamps are available.
+`panel_gps` also has `fast`, `bad_checksum` and `missing_checksum`.
+
+GGA and RMC join by UTC millisecond across midnight. GSA has no UTC field.
+Associate it with an adjacent fix in the same rate group within the 150 ms
+window. Three complete fast fixes in two seconds enable the high rate.
+A 1.5 second loss returns to the base rate. Newer slow fixes remain eligible
+during that interval. Emit a UTC only once. A present, incorrect NMEA XOR
+checksum discards the sentence. A missing checksum is counted and accepted.
 
 ## Open questions
 

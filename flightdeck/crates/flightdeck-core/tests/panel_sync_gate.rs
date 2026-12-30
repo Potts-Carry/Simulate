@@ -23,7 +23,8 @@ fn receive(s: &mut FlightDeckSession, source: u8, body: &str) {
 }
 
 fn decide(s: &mut FlightDeckSession, local: Value, history: Value, manual: bool) -> Value {
-    let request = json!({"local":local,"history":history,"manual":manual,"automatic":true});
+    let request =
+        json!({"now_ms":120000,"local":local,"history":history,"manual":manual,"automatic":true});
     serde_json::from_str(&s.panel_sync_json(&request.to_string())).unwrap_or_default()
 }
 
@@ -32,6 +33,21 @@ fn action(s: &mut FlightDeckSession) -> Value {
         .pointer("/action")
         .cloned()
         .unwrap_or_default()
+}
+
+fn ground_fix(s: &mut FlightDeckSession) {
+    s.ingest_device_gnss(
+        flightdeck_core::DeviceGnssSample {
+            latitude_deg: 0.,
+            longitude_deg: 0.,
+            gnss_altitude_m: 0.,
+            pressure_altitude_ft: None,
+            vertical_speed_fpm: None,
+            ground_speed_kt: Some(15.),
+            ground_track_true_deg: Some(1.),
+        },
+        120000,
+    );
 }
 
 fn send(s: &mut FlightDeckSession) -> Test {
@@ -131,6 +147,7 @@ fn manual_get_ends_wait_and_airborne_empty_preserves_plan() -> Test {
     receive(&mut s, 2, "FPN/RP");
     assert_eq!(action(&mut s), "empty_airborne");
     let mut ground = session()?;
+    ground_fix(&mut ground);
     receive(&mut ground, 2, "FPN/RP");
     assert_eq!(action(&mut ground), "keep");
     receive(&mut ground, 2, OLD);
@@ -143,6 +160,7 @@ fn manual_get_ends_wait_and_airborne_empty_preserves_plan() -> Test {
 #[test]
 fn guidance_alone_can_only_select_or_seed_empty_plan() -> Test {
     let mut s = session()?;
+    ground_fix(&mut s);
     let local = json!([{"ident":"AAA","lat":0,"lon":0},{"ident":"CCC","lat":0,"lon":2}]);
     let dto = "FPN/RP:ON:N00000E000001..BBB,N00000E001000";
     receive(&mut s, 16, dto);
@@ -240,5 +258,32 @@ fn airborne_device_protects_plan_before_first_render() -> Test {
     );
     receive(&mut s, 2, "FPN/RP");
     assert_eq!(action(&mut s), "empty_airborne");
+    Ok(())
+}
+
+#[test]
+fn automatic_empty_needs_current_ground_evidence() -> Test {
+    let mut actions = Vec::new();
+    for now in [None, Some(123000), Some(123001), Some(130000)] {
+        let mut s = session()?;
+        receive(&mut s, 2, OLD);
+        assert_eq!(action(&mut s), "import");
+        if now.is_some() {
+            ground_fix(&mut s);
+        }
+        receive(&mut s, 2, "FPN/RP");
+        let req = json!({"local":[],"history":[],"manual":false,"automatic":true,"now_ms":now.unwrap_or(120000)});
+        let answer: Value = serde_json::from_str(&s.panel_sync_json(&req.to_string()))?;
+        actions.push(answer.get("action").cloned().unwrap_or_default());
+    }
+    assert_eq!(
+        actions,
+        [
+            "empty_airborne",
+            "clear",
+            "empty_airborne",
+            "empty_airborne"
+        ]
+    );
     Ok(())
 }

@@ -25,7 +25,8 @@ fn session() -> Result<FlightDeckSession, flightdeck_core::FlightDeckError> {
 }
 
 fn read(panel: &mut FlightDeckSession, record: &[u8]) -> Value {
-    panel.ingest_connext_bytes(record, 1000);
+    panel.ingest_connext_bytes(record, 850);
+    panel.tick_connext(1000);
     serde_json::from_str(&panel.surveillance_and_panel_status_json()).unwrap_or_default()
 }
 
@@ -216,17 +217,18 @@ fn obs_crosses_once_and_uses_signed_fix_plane() -> Test {
         apply_connext_event(&mut own, &event, 0);
     }
     assert!(own.route.active_leg.is_none() && own.route.direct_to.is_none());
-    for (lon, from) in [
+    for (idx, (lon, from)) in [
         ("001.0,W", false),
         ("000.001,E", false),
         ("001.0,E", true),
         ("000.001,W", true),
-    ] {
-        let body = format!("$GPGGA,120000,0000.5,N,00{lon},1,9,1,100,M,0,M,,");
-        for event in link
-            .ingest(&encode_data_record(12, 0, 32, 0, body.as_bytes()), 10)
-            .events
-        {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let body = format!("$GPGGA,12000{idx},0000.5,N,00{lon},1,9,1,100,M,0,M,,");
+        link.ingest(&encode_data_record(12, 0, 32, 0, body.as_bytes()), 10);
+        for event in link.tick(160).events {
             apply_connext_event(&mut own, &event, 10);
         }
         let nav = build_aircraft_state(&own, 10, &planet, false)
@@ -335,7 +337,12 @@ fn obs_instrument_variation_agrees_with_panel_rmc() -> Test {
     let rmc = b"$GPRMC,120000,A,1000.0,N,01000.0,E,50,45,010126,012.1,W";
     let mut stream = encode_data_record(12, 2, 32, 0, rmc);
     stream.extend(records(OBS).nth(1).ok_or("OBS")?);
-    for event in link.ingest(&stream, 100).events {
+    for event in link
+        .ingest(&stream, 100)
+        .events
+        .into_iter()
+        .chain(link.tick(250).events)
+    {
         apply_connext_event(&mut own, &event, 100);
     }
     own.refresh_geomag_on(world_core::DecimalYear(2026.), &planet);

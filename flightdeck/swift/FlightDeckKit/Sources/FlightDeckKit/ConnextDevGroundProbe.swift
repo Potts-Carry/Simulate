@@ -51,6 +51,10 @@ public enum ConnextDevProbeWire {
 
     /// Returns `true` only if `tuple` is safe for read-only control polling/subscribing.
     public static func isAllowedReadOnlyProbe(_ tuple: ChannelTuple) -> Bool {
+        switch tuple.id {
+        case 0x1008, 0x1010...0x1019, 0x2101, 0x2001, 0x2003, 0x2005: return false
+        default: break
+        }
         if tuple.svc == 0x00 && tuple.sub == 0x0000 {
             return false
         }
@@ -58,6 +62,14 @@ public enum ConnextDevProbeWire {
             return false
         }
         return true
+    }
+
+    // Only the poll operation has no persistent side effects. Reject subscriptions,
+    // baseline channels, extra trailing records and unrecognised control formats.
+    static func canSend(_ packet: [UInt8], allowed: Bool) -> Bool {
+        guard allowed, packet.count == 13 else { return false }
+        let key = ChannelTuple(src: packet[9], svc: packet[10], sub: UInt16(packet[11]) | UInt16(packet[12]) << 8)
+        return !ConnextDevWireLogger.baselineChannels.contains(key) && encodeControlPoll(key) == packet
     }
 
     /// Encodes a single 13-byte `kind = 0x02` control poll frame for `tuple`.
@@ -139,7 +151,7 @@ public enum ConnextDevProbeWire {
         }
     }
 
-    /// Default 5 prioritized groups covering the 36 unsubscribed Flight Stream 210 capabilities.
+    /// One-shot polls only. A cancelled sweep can never leave a subscription active.
     public static let defaultUnsubscribedGroups: [ProbeGroup] = [
         ProbeGroup(
             id: "air-data",
@@ -148,20 +160,8 @@ public enum ConnextDevProbeWire {
                 ChannelTuple(id: 0x2201, sub: 0x0000),
                 ChannelTuple(id: 0x2203, sub: 0x0000),
             ],
-            subscribeParam: 0x00,
-            mode: .subscribeThenPoll
-        ),
-        ProbeGroup(
-            id: "ahrs-gps",
-            title: "AHRS & GPS extras (0x2101, 0x2001/03/05)",
-            tuples: [
-                ChannelTuple(id: 0x2101, sub: 0x0000),
-                ChannelTuple(id: 0x2001, sub: 0x0000),
-                ChannelTuple(id: 0x2003, sub: 0x0000),
-                ChannelTuple(id: 0x2005, sub: 0x0000),
-            ],
-            subscribeParam: 0x00,
-            mode: .subscribeThenPoll
+            subscribeParam: nil,
+            mode: .pollOnly
         ),
         ProbeGroup(
             id: "surv-fpl",
@@ -170,30 +170,19 @@ public enum ConnextDevProbeWire {
                 ChannelTuple(id: 0x3000, sub: 0x0000),
                 ChannelTuple(id: 0x5004, sub: 0x1000),
             ],
-            subscribeParam: 0x0A,
-            mode: .subscribeThenPoll
+            subscribeParam: nil,
+            mode: .pollOnly
         ),
         ProbeGroup(
             id: "device-info",
-            title: "Avionics info (0x1006–0x1019)",
+            title: "Avionics info (0x1006, 0x1007, 0x100A)",
             tuples: [
                 ChannelTuple(id: 0x1006, sub: 0x0000),
                 ChannelTuple(id: 0x1007, sub: 0x0000),
-                ChannelTuple(id: 0x1008, sub: 0x0000),
                 ChannelTuple(id: 0x100A, sub: 0x0000),
-                ChannelTuple(id: 0x1010, sub: 0x0000),
-                ChannelTuple(id: 0x1011, sub: 0x0000),
-                ChannelTuple(id: 0x1012, sub: 0x0000),
-                ChannelTuple(id: 0x1013, sub: 0x0000),
-                ChannelTuple(id: 0x1014, sub: 0x0000),
-                ChannelTuple(id: 0x1015, sub: 0x0000),
-                ChannelTuple(id: 0x1016, sub: 0x0000),
-                ChannelTuple(id: 0x1017, sub: 0x0000),
-                ChannelTuple(id: 0x1018, sub: 0x0000),
-                ChannelTuple(id: 0x1019, sub: 0x0000),
             ],
-            subscribeParam: 0x0A,
-            mode: .pollThenSubscribeChunked(chunkSize: 4)
+            subscribeParam: nil,
+            mode: .pollOnly
         ),
         ProbeGroup(
             id: "sub-2000",
@@ -273,10 +262,6 @@ public final class ConnextDevGroundProbeRunner {
         public let title: String
         /// Plain-language cockpit instruction.
         public let cockpitInstruction: String
-        /// `true` when executed by the automated sweep rather than manual cockpit action.
-        public let isAutomated: Bool
-        /// `true` when marked optional.
-        public let isOptional: Bool
         /// Current step status.
         public var status: StepStatus = .pending
         /// Human-readable summary recorded when the step finishes.
@@ -311,7 +296,6 @@ public final class ConnextDevGroundProbeRunner {
 
     private static let packetPaceNs: UInt64 = 200_000_000
     private static let groupListenNs: UInt64 = 1_500_000_000
-    private static let holdPollDelayNs: UInt64 = 6_000_000_000
 
     /// Whether the automated capability sweep is currently transmitting/listening.
     public private(set) var isRunningAutoSweep: Bool = false
@@ -325,38 +309,17 @@ public final class ConnextDevGroundProbeRunner {
     public private(set) var lastQuickMarkerText: String = ""
 
     @ObservationIgnored private var sweepTask: Task<Void, Never>?
-    @ObservationIgnored private var holdPollTask: Task<Void, Never>?
     @ObservationIgnored private var stepSnapshots: [String: ConnextDevWireLogger.ProbeWindowSnapshot] = [:]
 
     /// Creates a new idle probe runner.
     public init() {}
 
-    /// Starts a fresh raw capture file, clears step progress, and logs `SESSION_START`.
-    public func startCleanTestSession(controller: FlightDeckController) {
-        let logger = controller.connextDevLogger
-        guard logger.isEnabled else { return }
-        stopAutoSweep(controller: controller)
-        holdPollTask?.cancel()
-        holdPollTask = nil
-        if !logger.isRawCaptureEnabled {
-            logger.isRawCaptureEnabled = true
-        }
-        logger.startNewRawCapture()
-        resetSteps()
-        groupSummaries = []
-        sweepProgressText = ""
-        lastQuickMarkerText = "Started fresh capture file."
-        logger.recordMarker("SESSION_START", detail: "caps=\(logger.advertisedCaps.count)")
-    }
-
     /// Runs a paced, cancellable read-only sweep over all unsubscribed capabilities.
     public func runAutoCapsSweep(controller: FlightDeckController) {
         let logger = controller.connextDevLogger
-        guard logger.isEnabled else { return }
-        sweepTask?.cancel()
+        guard controller.canProbePanel, !isRunningAutoSweep else { return }
         isRunningAutoSweep = true
         groupSummaries = []
-        setStepStatus(id: "auto-caps", status: .inProgress, summary: "Running sweep...")
         let groups = ConnextDevProbeWire.probeGroups(advertisedCaps: logger.advertisedCaps)
         sweepProgressText = "Starting \(groups.count) groups..."
 
@@ -373,7 +336,7 @@ public final class ConnextDevGroundProbeRunner {
                 let packets = ConnextDevProbeWire.encodePackets(for: group)
                 for pkt in packets {
                     if Task.isCancelled { break }
-                    controller.sendDevProbePackets([pkt])
+                    guard controller.sendDevProbePackets([pkt]) else { return }
                     try? await Task.sleep(nanoseconds: Self.packetPaceNs)
                 }
                 if Task.isCancelled { break }
@@ -399,20 +362,14 @@ public final class ConnextDevGroundProbeRunner {
                 logger.flushRawCapture()
             }
 
-            let wasCancelled = Task.isCancelled
+            guard !Task.isCancelled else { return }
             self.isRunningAutoSweep = false
             self.sweepTask = nil
-            if wasCancelled {
-                self.sweepProgressText = "Sweep stopped."
-                self.setStepStatus(id: "auto-caps", status: .pending, summary: "Stopped early")
-            } else {
-                let summary = totalDiscovered > 0
-                    ? "Found \(totalDiscovered) new channel\(totalDiscovered == 1 ? "" : "s")"
-                    : "No new channels answered"
-                self.sweepProgressText = "Sweep complete — \(summary)."
-                self.setStepStatus(id: "auto-caps", status: .completed, summary: summary)
-                logger.recordMarker("PROBE_SWEEP_END", detail: "new_total=\(totalDiscovered)")
-            }
+            let summary = totalDiscovered > 0
+                ? "Found \(totalDiscovered) new channel\(totalDiscovered == 1 ? "" : "s")"
+                : "No new channels answered"
+            self.sweepProgressText = "Sweep complete — \(summary)."
+            logger.recordMarker("PROBE_SWEEP_END", detail: "new_total=\(totalDiscovered)")
             logger.flushRawCapture()
         }
     }
@@ -424,53 +381,42 @@ public final class ConnextDevGroundProbeRunner {
         sweepTask = nil
         isRunningAutoSweep = false
         sweepProgressText = "Sweep stopped."
-        setStepStatus(id: "auto-caps", status: .pending, summary: "Stopped early")
         controller?.connextDevLogger.recordMarker("PROBE_STOPPED")
     }
 
     /// Marks a guided step as active and records its `STEP_START` marker.
     public func startStep(id: String, controller: FlightDeckController) {
-        let logger = controller.connextDevLogger
-        guard logger.isEnabled else { return }
+        guard controller.canProbePanel else { return }
+        begin(id: id, logger: controller.connextDevLogger)
+    }
+
+    func begin(id: String, logger: ConnextDevWireLogger) {
+        guard logger.isEnabled, steps.contains(where: { $0.id == id && $0.status != .inProgress }) else { return }
         stepSnapshots[id] = logger.captureProbeWindowSnapshot()
         setStepStatus(id: id, status: .inProgress, summary: "Recording...")
         logger.recordMarker("STEP_START", detail: id)
-
-        if id == "committed-hold" {
-            holdPollTask?.cancel()
-            holdPollTask = Task { @MainActor [weak controller] in
-                try? await Task.sleep(nanoseconds: Self.holdPollDelayNs)
-                guard let controller, !Task.isCancelled else { return }
-                controller.connextDevLogger.recordMarker("AUTO_POLL_HOLD")
-                _ = controller.requestPanelFlightPlanPoll()
-            }
-        }
     }
 
-    /// Marks a guided step complete, computes its channel diff, and writes `STEP_END`.
-    public func finishStep(id: String, controller: FlightDeckController) {
-        let logger = controller.connextDevLogger
-        guard logger.isEnabled else { return }
-        if id == "committed-hold" {
-            holdPollTask?.cancel()
-            holdPollTask = nil
+    /// Finish a ramp check with the value actually entered by the pilot.
+    public func finishStep(id: String, value: String, controller: FlightDeckController) {
+        guard controller.canProbePanel else { return }
+        complete(id: id, value: value, logger: controller.connextDevLogger)
+    }
+
+    func complete(id: String, value: String, logger: ConnextDevWireLogger) {
+        let entered = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard logger.isEnabled, !entered.isEmpty, let snap = stepSnapshots.removeValue(forKey: id) else { return }
+        let diff = logger.diffSince(snap)
+        var parts: [String] = []
+        if !diff.newChannels.isEmpty {
+            parts.append("New: \(diff.newChannels.map { "\($0.tuple.key) (\($0.lastLen) B)" }.joined(separator: ", "))")
         }
-        let summary: String
-        if let snap = stepSnapshots.removeValue(forKey: id) {
-            let diff = logger.diffSince(snap)
-            var parts: [String] = []
-            if !diff.newChannels.isEmpty {
-                parts.append("New: \(diff.newChannels.map { "\($0.tuple.key) (\($0.lastLen) B)" }.joined(separator: ", "))")
-            }
-            if !diff.changedChannels.isEmpty {
-                parts.append("Changed: \(diff.changedChannels.map { $0.tuple.key }.joined(separator: ", "))")
-            }
-            summary = parts.isEmpty ? "Captured in raw log (no new channels)" : parts.joined(separator: " · ")
-        } else {
-            summary = "Marked complete"
+        if !diff.changedChannels.isEmpty {
+            parts.append("Changed: \(diff.changedChannels.map { $0.tuple.key }.joined(separator: ", "))")
         }
+        let summary = parts.isEmpty ? "No new channels" : parts.joined(separator: " · ")
         setStepStatus(id: id, status: .completed, summary: summary)
-        logger.recordMarker("STEP_END", detail: "\(id) \(summary)")
+        logger.recordMarker("STEP_END", detail: "\(id) value=\(entered)")
         logger.refreshObservedChannels()
         logger.flushRawCapture()
     }
@@ -478,7 +424,7 @@ public final class ConnextDevGroundProbeRunner {
     /// Drops a one-tap timestamped note marker into both the log and raw TSV capture.
     public func addQuickNote(_ text: String, controller: FlightDeckController) {
         let logger = controller.connextDevLogger
-        guard logger.isEnabled else { return }
+        guard controller.canProbePanel else { return }
         let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return }
         logger.recordMarker("NOTE", detail: cleaned)
@@ -498,55 +444,18 @@ public final class ConnextDevGroundProbeRunner {
     }
 
     private static func makeDefaultSteps() -> [GuidedStep] {
-        [
-            GuidedStep(
-                id: "auto-caps",
-                number: 1,
-                title: "Auto-probe 36 unsubscribed channels",
-                cockpitInstruction: "Keep avionics powered and the panel connected. Tap Run auto-probe and wait ~15 s while the app polls and subscribes to unsubscribed air-data, AHRS, GPS, avionics-info, traffic, FPL, and 0x2000 channels.",
-                isAutomated: true,
-                isOptional: false
-            ),
-            GuidedStep(
-                id: "baro-knob",
-                number: 2,
-                title: "Baro knob check (QNH / indicated alt)",
-                cockpitInstruction: "With 0x2201 and 0x2203 subscribed from Step 1, tap Start, turn the panel altimeter baro knob +0.30 inHg, hold 5 s, turn back to field QNH, hold 5 s, then tap Finish step.",
-                isAutomated: false,
-                isOptional: false
-            ),
-            GuidedStep(
-                id: "committed-hold",
-                number: 3,
-                title: "Committed Hold on navigator",
-                cockpitInstruction: "Tap Start, create a Hold at any waypoint on the navigator, press Load Hold (commit it, not just preview), wait 6 s for auto-poll, then exit or delete the Hold and tap Finish step.",
-                isAutomated: false,
-                isOptional: false
-            ),
-            GuidedStep(
-                id: "obs-dto-clear",
-                number: 4,
-                title: "OBS/CRS, Direct-To & Clear route",
-                cockpitInstruction: "Tap Start, toggle OBS/CRS or heading bug if wired, activate a Direct-To (check banner says Panel Direct-To), then clear the flight plan on the navigator (confirm EFB clears), and tap Finish step.",
-                isAutomated: false,
-                isOptional: false
-            ),
-            GuidedStep(
-                id: "map-svs-check",
-                number: 5,
-                title: "Map & 3D view freeze check",
-                cockpitInstruction: "Tap Start, leave this screen to switch Map ↔ 3D view twice, pan the map, verify live attitude moves smoothly without freezing, return here, and tap Finish step.",
-                isAutomated: false,
-                isOptional: false
-            ),
-            GuidedStep(
-                id: "ahrs-axes",
-                number: 6,
-                title: "AHRS axes 4–6 bump",
-                cockpitInstruction: "Tap Start, hold still 3 s, gently rock a wingtip or push the tail (or a slight taxi turn) if safe, hold still 3 s, then tap Finish step to isolate AHRS bytes 10–15.",
-                isAutomated: false,
-                isOptional: true
-            ),
+        let checks = [
+            ("obs-vor", "OBS to a VOR", "Select a VOR, turn OBS and enter the dialed course in degrees."),
+            ("obs-fix", "OBS to a distant fix", "Select a fix over 100 NM away, turn OBS and enter the dialed course in degrees."),
+            ("hold-left", "Left turns", "Load a left-turn hold. Enter the inbound course."),
+            ("hold-nm", "Distance legs", "Load a hold with distance legs. Enter the length in NM."),
+            ("hold-altitude", "Hold altitude", "Load a hold with an altitude. Enter the altitude in feet."),
+            ("constraint", "Resend after a constraint", "Set a constraint on the GTN, resend the route and enter the constraint."),
+            ("send-wait", "Wait after sending", "Send the route. Wait 60 seconds and enter what changed."),
+            ("restart", "Restart the GTN", "Restart the GTN. When it reconnects, enter what changed.")
         ]
+        return checks.enumerated().map { index, item in
+            GuidedStep(id: item.0, number: index + 1, title: item.1, cockpitInstruction: item.2)
+        }
     }
 }

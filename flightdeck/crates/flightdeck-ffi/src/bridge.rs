@@ -103,10 +103,10 @@ pub use panel::{
     flightdeck_session_clear_discovered_panels, flightdeck_session_configure_connext_auth,
     flightdeck_session_discovered_panels_json, flightdeck_session_ingest_discovery_beacon,
     flightdeck_session_ingest_internet_adsb_json, flightdeck_session_ingest_xplane_udp,
-    flightdeck_session_panel_surveillance_json, flightdeck_session_panel_sync_json,
-    flightdeck_session_request_panel_fpl, flightdeck_session_reset_connext,
-    flightdeck_session_set_ownship_filter, flightdeck_session_write_panel_fpl_json,
-    flightdeck_xplane_udp_port,
+    flightdeck_session_panel_surveillance_json, flightdeck_session_panel_surveillance_json_at,
+    flightdeck_session_panel_sync_json, flightdeck_session_request_panel_fpl,
+    flightdeck_session_reset_connext, flightdeck_session_set_ownship_filter,
+    flightdeck_session_write_panel_fpl_json, flightdeck_xplane_udp_port,
 };
 pub use planet::{
     FlightDeckBodyInfo, FlightDeckSkyState, flightdeck_session_body_info,
@@ -121,7 +121,8 @@ pub use registry::{flightdeck_aircraft_classify_json, flightdeck_aircraft_parse_
 pub use route_words::*;
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,
-    flightdeck_session_ingest_device_imu, flightdeck_session_reset_attitude_cage,
+    flightdeck_session_ingest_device_imu, flightdeck_session_ingest_device_pressure,
+    flightdeck_session_probes_allowed, flightdeck_session_reset_attitude_cage,
     flightdeck_session_set_allow_device_gnss, flightdeck_session_set_attitude_fusion_mode,
 };
 pub use ssi::*;

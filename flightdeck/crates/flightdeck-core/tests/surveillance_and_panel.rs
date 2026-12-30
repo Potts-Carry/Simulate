@@ -86,8 +86,12 @@ fn garmin_cxp_handshake_auth_lifecycle_and_fpl() -> Result<(), Box<dyn Error>> {
     let nonce_arr = <[u8; 16]>::try_from(resp_pkt.get(28..44).ok_or("missing nonce")?)?;
 
     let accept = cfg.digest(&nonce_arr);
+    let gps_only: Vec<u8> = [0u16, 2, 4, 0x1000, 0x2000, 0x2002, 0x2004, 0x2010]
+        .into_iter()
+        .flat_map(|id| u32::from(id).to_le_bytes())
+        .collect();
     let mut post_accept = encode_data_record(0x0c, 0x04, 0x00, 0x0000, &accept);
-    post_accept.extend_from_slice(&encode_data_record(0x0c, 0x00, 0x00, 0x0000, &[0u8; 220]));
+    post_accept.extend_from_slice(&encode_data_record(0x0c, 0x00, 0x00, 0x0000, &gps_only));
     let b4 = ingestor.ingest(&post_accept, 1_750);
     assert!(ingestor.authenticated());
     assert_eq!(ingestor.phase(), ConnextHandshakePhase::Authenticated);
@@ -95,7 +99,7 @@ fn garmin_cxp_handshake_auth_lifecycle_and_fpl() -> Result<(), Box<dyn Error>> {
     assert!(
         ingestor
             .ingest(
-                &encode_data_record(0x0c, 0x00, 0x00, 0x0000, &[0u8; 220]),
+                &encode_data_record(0x0c, 0x00, 0x00, 0x0000, &gps_only),
                 1_800
             )
             .writes
@@ -165,7 +169,7 @@ fn garmin_bidirectional_fpl_get_and_send_roundtrip() -> Result<(), Box<dyn Error
 }
 
 fn build_panel_ownship_and_ual_bytes() -> Vec<u8> {
-    let gga = b"$GPGGA,120000.00,4041.5500,N,07410.1200,W,2,12,0.8,950.0,M,-34.0,M,,*00\r\n";
+    let gga = b"$GPGGA,120000.00,4041.5500,N,07410.1200,W,2,12,0.8,950.0,M,-34.0,M,,*53\r\n";
     let mut body = vec![0u8];
     let mut own_slot = [0u8; 31];
     if let Some(id_dst) = own_slot.get_mut(0..3) {

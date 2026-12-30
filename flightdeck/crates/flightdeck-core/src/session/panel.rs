@@ -4,6 +4,7 @@
 
 mod overlay;
 mod sync;
+mod telemetry;
 use super::FlightDeckSession;
 use crate::fusion::OwnshipSensorFusion;
 use flightdeck_link::connext::ConnextEvent;
@@ -55,8 +56,18 @@ impl FlightDeckSession {
             let own = &mut self.panel_state;
             let device = self.fusion.device_gnss_snapshot(now_ms);
             own.gnss_valid = device.is_some();
-            if let Some(speed) = device.and_then(|d| d.ground_speed_kt) {
-                own.ground_speed_kt = Some(speed);
+            if let Some(d) = device {
+                own.ground_speed_kt = d.ground_speed_kt;
+                own.ground_track_true_deg = d.ground_track_true_deg;
+                own.gnss_altitude_m = d.gnss_altitude_m;
+                for group in [
+                    TelemetryGroup::GroundVector,
+                    TelemetryGroup::GeometricAltitude,
+                ] {
+                    if let Some(t) = d.clock.timestamp_ms(group) {
+                        own.clock.mark(group, t);
+                    }
+                }
             }
             own.latitude_deg = device.and_then(|d| d.latitude_deg);
             own.longitude_deg = device.and_then(|d| d.longitude_deg);
@@ -204,15 +215,21 @@ impl FlightDeckSession {
     /// state, and connected Garmin panel status + `FPN/RP` route into UTF-8 JSON for Swift UI synchronization.
     #[must_use]
     pub fn surveillance_and_panel_status_json(&self) -> String {
+        self.surveillance_and_panel_status_json_at(self.last_render_ms)
+    }
+
+    /// Receiver status evaluated at the host's current monotonic time.
+    pub fn surveillance_and_panel_status_json_at(&self, now: u64) -> String {
         let counts = self.traffic.last_counts();
-        let (own_src, icao_hex, own_cs) = self.ownship_identity_fields();
-        let fields = self.connext.device_fields();
+        let ((own_src, icao_hex, own_cs), fields) =
+            (self.ownship_identity_fields(), self.connext.device_fields());
         let (wps_json, active_leg_json, dep_tag_json, arr_tag_json, app_tag_json) =
             self.encode_panel_route_json();
         let fus = self.fusion.summary(self.last_render_ms);
         let stats = self.connext.stats();
+        let recording = self.recording_fields(now);
         format!(
-            "{{\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
+            "{{{recording},\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
              \"ownship_source\":\"{}\",\"total_tracks\":{},\"visible_tracks\":{},\"ownship_phase\":\"{}\",\
              \"panel_tracks\":{},\"hardware_adsb_tracks\":{},\"internet_adsb_tracks\":{},\"simulated_tracks\":{},\
              \"omitted_ownship_tracks\":{},\"deduped_ghost_tracks\":{},\"multi_source_tracks\":{},\

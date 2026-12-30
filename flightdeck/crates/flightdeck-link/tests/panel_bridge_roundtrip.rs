@@ -154,6 +154,13 @@ fn connext_open_simulator_telemetry_and_route_roundtrip() -> Result<(), Box<dyn 
     telemetry.extend_from_slice(&encode_nmea_rmc_record(
         39.1300, -75.4660, 118.5, 42.0, -11.8, 43_215,
     ));
+    telemetry.extend(flightdeck_link::connext::encode_data_record(
+        12,
+        4,
+        32,
+        0,
+        b"$GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0\r\n",
+    ));
     let gs_mps = 120.0 * KNOTS_TO_MPS;
     let trk_rad = 45.0_f64.to_radians();
     let up_mps = 550.0 * FPM_TO_MPS;

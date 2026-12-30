@@ -7,6 +7,11 @@ use crate::fusion::{
 };
 
 impl FlightDeckSession {
+    /// Store a cabin-only pressure sample without advancing any aircraft clock.
+    pub fn ingest_device_pressure(&mut self, hpa: f64, time_ms: u64) {
+        self.fusion.pressure(hpa, time_ms);
+    }
+
     /// Sets the active [`AttitudeFusionMode`] (`AutoPanelThenImu`, `PanelPlusImuGyro`, `OwnImuPrimary`).
     pub fn set_attitude_fusion_mode(&mut self, mode: AttitudeFusionMode) {
         self.fusion.set_mode(mode);
@@ -29,6 +34,7 @@ impl FlightDeckSession {
             .ingest_device_gnss(sample, self.epoch, &self.planet, now_ms);
         if self.source_mode != super::TelemetrySourceMode::KmlReplay {
             self.refresh_panel_state(now_ms);
+            self.observe_panel_flight(now_ms);
         }
     }
 

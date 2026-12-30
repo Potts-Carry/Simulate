@@ -99,6 +99,7 @@ struct Input {
     manual: bool,
     automatic: bool,
     lookup: Option<Point>,
+    now_ms: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -215,12 +216,12 @@ impl FlightDeckSession {
             active,
             PanelGuidance::Obs { .. } | PanelGuidance::DirectTo { .. }
         );
-        let airborne = self.panel_state.ground_speed_kt.is_some_and(|v| v > 40.)
-            || self
-                .last_fused_ownship
-                .as_ref()
-                .and_then(|own| own.ground_speed_kt)
-                .is_some_and(|v| v > 40.);
+        let pending_motion = self.connext.pending_high_speed();
+        let airborne = if input.manual {
+            self.flight.airborne_or_fast() || pending_motion
+        } else {
+            !input.now_ms.is_some_and(|t| self.flight.can_clear_route(t)) || pending_motion
+        };
         let route = self.received_route();
         let gate = &mut self.panel_sync;
         let decision = gate.decide(route, input.manual, input.automatic, airborne, overlay);

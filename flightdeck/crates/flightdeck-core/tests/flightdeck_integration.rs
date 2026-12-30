@@ -70,7 +70,8 @@ fn connext_live_capture_decodes_ownship_traffic_callsigns_and_route() -> Result<
         session.ingest_connext_bytes(&decode_hex(REAL_CAPTURE_ROWS[1].1)?, REAL_CAPTURE_ROWS[1].0);
     let _ =
         session.ingest_connext_bytes(&decode_hex(REAL_CAPTURE_ROWS[2].1)?, REAL_CAPTURE_ROWS[2].0);
-    let telemetry_snap = session.render_frame(2_200)?;
+    session.tick_connext(2_308);
+    let telemetry_snap = session.render_frame(2_308)?;
     assert!(telemetry_snap.ownship.gnss_valid);
     assert_eq!(
         telemetry_snap
@@ -464,25 +465,29 @@ fn gga_reports_msl_validity_and_rmc_only_updates_position() -> Result<(), Box<dy
     use flightdeck_core::connext::encode_data_record;
     let mut session = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
     session.set_source_mode(TelemetrySourceMode::ConnextLive);
-    let gga = |value: &str| {
-        let body =
-            format!("$GPGGA,160000.00,4046.5000,N,07400.0000,W,1,10,0.8,{value},-34.0,M,,\r\n");
+    let gga = |value: &str, ms: u64| {
+        let body = format!(
+            "$GPGGA,1600{:02}.{:03},4046.5000,N,07400.0000,W,1,10,0.8,{value},-34.0,M,,\r\n",
+            ms / 1000,
+            ms % 1000
+        );
         encode_data_record(0x0c, 0, 0x20, 0, body.as_bytes())
     };
-    let rmc = encode_data_record(
-        0x0c,
-        2,
-        0x20,
-        0,
-        b"$GPRMC,160000.00,A,4046.5000,N,07400.0000,W,0.0,0.0,171226,13.0,W,A\r\n",
-    );
+    let rmc = |second| {
+        let body = format!(
+            "$GPRMC,1600{second:02}.00,A,4046.5000,N,07400.0000,W,0.0,0.0,171226,13.0,W,A\r\n"
+        );
+        encode_data_record(0x0c, 2, 0x20, 0, body.as_bytes())
+    };
     for (time, invalid) in [(1_000, ",M"), (2_000, "300.0,F"), (3_000, "NaN,M")] {
-        session.ingest_connext_bytes(&gga("335.28,M"), time);
-        session.ingest_connext_bytes(&rmc, time + 10);
-        let valid = session.render_pad_frame(time + 20)?.ownship;
+        session.ingest_connext_bytes(&gga("335.28,M", time), time);
+        session.ingest_connext_bytes(&rmc(time / 1000), time + 10);
+        session.tick_connext(time + 150);
+        let valid = session.render_pad_frame(time + 150)?.ownship;
         assert_eq!(valid.navigation_height_m(), Some(335.28));
-        session.ingest_connext_bytes(&gga(invalid), time + 500);
-        let lost = session.render_pad_frame(time + 510)?.ownship;
+        session.ingest_connext_bytes(&gga(invalid, time + 500), time + 500);
+        session.tick_connext(time + 650);
+        let lost = session.render_pad_frame(time + 650)?.ownship;
         assert!(lost.gnss_valid);
         assert_eq!(lost.navigation_height_m(), None);
     }

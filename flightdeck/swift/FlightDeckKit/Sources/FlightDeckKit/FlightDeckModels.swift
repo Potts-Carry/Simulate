@@ -748,6 +748,15 @@ public struct FlightRecordModel: Codable, Equatable, Identifiable, Sendable {
 /// Live multi-source `world-surveillance` statistics, ownship ADS-B identity/omission state,
 /// and Garmin panel CXP handshake + `FPN` flight-plan status.
 public struct PanelAndSurveillanceStatus: Equatable, Sendable {
+    /// Hysteretic flight phase supplied by the ownship detector.
+    public var flightPhase = "unknown"
+    /// Rust interlock for staging ground probes.
+    public var probesAllowed = false
+    /// Ground speed observed within the past three seconds.
+    public var speedFresh = false
+    /// Diagnostic only, distinct from aircraft pressure altitude.
+    public var cabinPressureAltitudeFt: Double?
+
     public var omitOwnshipAdsb: Bool = true
     public var ownshipIcaoHex: String = ""
     public var ownshipCallsign: String = ""

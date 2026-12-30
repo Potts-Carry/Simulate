@@ -12,15 +12,6 @@ public final class ConnextDevWireLogger {
     private static let maxRecordLen = 4_096
     private static let maxReassembledLen = 16_384
     private static let maxEntries = 250
-    private static let maxFileBytes = 1_048_576
-    private static let trimKeepBytes = 262_144
-    private static let maxRawCaptureBytes = 16 * 1024 * 1024
-    private static let rawFlushLineThreshold = 25
-    private static let rawFlushByteThreshold = 4_096
-    private static let rawFilePrefix = "connext-raw-"
-    private static let rawFileExtension = "tsv"
-    private static let rawHeader = "# time_ms\tdirection\thex (auth records redacted)\n"
-
     /// Wire channel identifier `(id = (svc << 8) | src, sub)`.
     public struct ChannelTuple: Hashable, Sendable, Comparable {
         /// Combined `(svc << 8) | src` wire identifier.
@@ -69,7 +60,7 @@ public final class ConnextDevWireLogger {
         public var lastPayloadChangedAt: Date
         /// Number of distinct payload updates observed.
         public var payloadChanges: UInt64
-        /// `true` for the 20 baseline channels already subscribed/used by the app.
+        /// `true` for the baseline channels already subscribed/used by the app.
         public let isBaselineSubscribed: Bool
     }
 
@@ -78,7 +69,7 @@ public final class ConnextDevWireLogger {
         fileprivate let counts: [ChannelTuple: (rxCount: UInt64, payloadChanges: UInt64)]
     }
 
-    /// The 20 standard Flight Stream 210 channels already subscribed or handled by the app.
+    /// The standard Flight Stream 210 channels already subscribed or handled by the app.
     nonisolated public static let baselineChannels: Set<ChannelTuple> = [
         ChannelTuple(id: 0x0000, sub: 0x0000),
         ChannelTuple(id: 0x0002, sub: 0x0000),
@@ -87,6 +78,7 @@ public final class ConnextDevWireLogger {
         ChannelTuple(id: 0x1003, sub: 0x0000),
         ChannelTuple(id: 0x1009, sub: 0x0000),
         ChannelTuple(id: 0x2000, sub: 0x0000),
+        ChannelTuple(id: 0x2001), ChannelTuple(id: 0x2003), ChannelTuple(id: 0x2005),
         ChannelTuple(id: 0x2002, sub: 0x0000),
         ChannelTuple(id: 0x2004, sub: 0x0000),
         ChannelTuple(id: 0x2010, sub: 0x0000),
@@ -122,23 +114,34 @@ public final class ConnextDevWireLogger {
     public let isEnabled: Bool
     /// Optional path to the rolling log file (`<Documents>/connext-dev.log` when active).
     public let logFileURL: URL?
-    /// Directory where timestamped `connext-raw-<yyyyMMdd-HHmmss>.tsv` captures are written.
+    /// Root containing one directory per recorded flight.
     public let rawCaptureDirectoryURL: URL?
-    /// Whether raw TSV capture recording is enabled (always `false` when ``isEnabled`` is `false`).
+    /// Staging-only switch. Turning it off also pauses periodic clock rows.
     public var isRawCaptureEnabled: Bool {
         didSet {
-            if !isEnabled {
-                if isRawCaptureEnabled { isRawCaptureEnabled = false }
-                return
-            }
+            guard isEnabled else { isRawCaptureEnabled = false; return }
             if persistRawCaptureSetting {
                 UserDefaults.standard.set(isRawCaptureEnabled, forKey: Self.rawCaptureEnabledDefaultsKey)
             }
             if !isRawCaptureEnabled {
-                flushRawCapture()
+                recording?.disconnect(at: RecordingInstant(), pause: true)
+                recordingStarted = false
+            } else if connected {
+                panelConnected()
             }
         }
     }
+    /// Shown only in Receivers, once per stopped recording.
+    public private(set) var recordingWarning: String?
+    /// Folders ready for explicit sharing.
+    public private(set) var savedFlights: [URL] = []
+    @ObservationIgnored private var recording: ConnextRecordingQueue?
+    @ObservationIgnored private var connected = false
+    @ObservationIgnored var recordingStarted = false
+    @ObservationIgnored var state = ConnextRecordingState()
+    @ObservationIgnored var previousState: ConnextRecordingState?
+    @ObservationIgnored var lastEvent: UInt64 = 0
+    @ObservationIgnored let observers = RecordingObservers()
     /// Active raw TSV capture file URL, created lazily on the first captured record.
     public private(set) var rawCaptureFileURL: URL?
     /// Number of framed records written (or buffered) in the current raw capture file.
@@ -167,22 +170,9 @@ public final class ConnextDevWireLogger {
     @ObservationIgnored private var lastBaroLoggedFt: Float?
     @ObservationIgnored private var lastBaroLoggedDate: Date = .distantPast
     @ObservationIgnored private var capsLogged: Bool = false
-    @ObservationIgnored private var rawCaptureStartDate: Date?
-    @ObservationIgnored private var pendingRawLines: String = ""
-    @ObservationIgnored private var pendingRawLineCount: Int = 0
-    @ObservationIgnored private var rawCaptureLimitReached: Bool = false
-
     private static let isoFormatter: ISO8601DateFormatter = {
         let fmt = ISO8601DateFormatter()
         fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fmt
-    }()
-
-    private static let rawTimestampFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.timeZone = TimeZone(secondsFromGMT: 0)
-        fmt.dateFormat = "yyyyMMdd-HHmmss"
         return fmt
     }()
 
@@ -205,13 +195,17 @@ public final class ConnextDevWireLogger {
                 resolvedLogURL = docs?.appendingPathComponent("connext-dev.log")
             }
             self.logFileURL = resolvedLogURL
-            self.rawCaptureDirectoryURL = rawCaptureDirectoryURL ?? resolvedLogURL?.deletingLastPathComponent()
+            self.rawCaptureDirectoryURL = rawCaptureDirectoryURL ?? resolvedLogURL?.deletingLastPathComponent().appendingPathComponent("connext-flights", isDirectory: true)
             let stored = UserDefaults.standard.object(forKey: Self.rawCaptureEnabledDefaultsKey) as? Bool ?? true
             self.isRawCaptureEnabled = rawCaptureEnabled ?? stored
         } else {
             self.logFileURL = nil
             self.rawCaptureDirectoryURL = nil
             self.isRawCaptureEnabled = false
+        }
+        if let directory = self.rawCaptureDirectoryURL {
+            recording = ConnextRecordingQueue(root: directory) { [weak self] in self?.publish($0) }
+            observeLifecycle()
         }
     }
 
@@ -221,12 +215,14 @@ public final class ConnextDevWireLogger {
     /// Feeds raw inbound Connext bytes from the panel.
     public func recordInbound(_ data: Data) {
         guard isEnabled, !data.isEmpty else { return }
+        if !recordingStarted && isRawCaptureEnabled { panelConnected() }
         ingest(Array(data), into: &rxDecoder)
     }
 
     /// Feeds outbound Connext packets written toward the panel.
     public func recordOutbound(_ packets: [[UInt8]]) {
         guard isEnabled, !packets.isEmpty else { return }
+        if !recordingStarted && isRawCaptureEnabled { panelConnected() }
         for packet in packets where !packet.isEmpty {
             ingest(packet, into: &txDecoder)
         }
@@ -261,21 +257,19 @@ public final class ConnextDevWireLogger {
     /// Strictly no-op when ``isEnabled`` is `false`.
     public func recordMarker(_ label: String, detail: String = "") {
         guard isEnabled else { return }
+        recordMarker(label, detail: detail, at: RecordingInstant())
+    }
+
+    func recordMarker(_ label: String, detail: String, at now: RecordingInstant) {
         let cleanLabel = Self.sanitizeMarkerField(label)
         let cleanDetail = Self.sanitizeMarkerField(detail)
         let logText = cleanDetail.isEmpty ? "MARK \(cleanLabel)" : "MARK \(cleanLabel) — \(cleanDetail)"
         appendLine(logText)
-        guard isRawCaptureEnabled, !rawCaptureLimitReached, rawCaptureDirectoryURL != nil else { return }
-        let now = Date()
-        if rawCaptureStartDate == nil {
-            rawCaptureStartDate = now
+        guard isRawCaptureEnabled, recordingStarted else { return }
+        enqueue(rowAt: now) { writer in
+            writer.record("# MARKER", "\(cleanLabel)\t\(cleanDetail)", at: now)
+            writer.flush()
         }
-        let elapsedMs = UInt64(max(0.0, now.timeIntervalSince(rawCaptureStartDate ?? now) * 1_000.0))
-        let isoUtc = Self.isoFormatter.string(from: now)
-        let line = "# MARKER\t\(elapsedMs)\t\(isoUtc)\t\(cleanLabel)\t\(cleanDetail)\n"
-        pendingRawLines.append(line)
-        pendingRawLineCount &+= 1
-        flushRawCapture()
     }
 
     /// Captures current observed RX counters for diffing a probe window or guided cockpit step.
@@ -326,81 +320,48 @@ public final class ConnextDevWireLogger {
         observedChannels = sorted
     }
 
-    /// Flushes any buffered raw TSV capture rows to disk.
-    public func flushRawCapture() {
-        guard isEnabled, !pendingRawLines.isEmpty else { return }
-        let url = ensureRawCaptureFileURL()
-        guard let url, let data = pendingRawLines.data(using: .utf8) else { return }
-        pendingRawLines.removeAll(keepingCapacity: true)
-        pendingRawLineCount = 0
-        let fm = FileManager.default
-        if !fm.fileExists(atPath: url.path) {
-            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let initial = Data(Self.rawHeader.utf8) + data
-            if (try? initial.write(to: url, options: .atomic)) != nil {
-                rawCaptureBytes = initial.count
-            }
-            return
-        }
-        if let handle = try? FileHandle(forWritingTo: url) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
-            if let attrs = try? fm.attributesOfItem(atPath: url.path),
-               let size = attrs[.size] as? Int {
-                rawCaptureBytes = size
-            } else {
-                rawCaptureBytes += data.count
-            }
-        }
-    }
-
-    /// Closes the current raw TSV capture file so the next framed record starts a fresh file.
-    public func startNewRawCapture() {
+    /// Open a new flight or resume one within the disconnect grace period.
+    public func panelConnected() {
         guard isEnabled else { return }
-        flushRawCapture()
-        rawCaptureFileURL = nil
-        rawCaptureStartDate = nil
-        rawCaptureRecords = 0
-        rawCaptureBytes = 0
-        rawCaptureLimitReached = false
-        pendingRawLines.removeAll()
-        pendingRawLineCount = 0
-        revision &+= 1
+        connected = true
+        guard isRawCaptureEnabled else { return }
+        recording?.connect(at: RecordingInstant())
+        recordingStarted = true
+        previousState = nil
+        recordState()
     }
 
-    /// Lists saved `connext-raw-*.tsv` capture files in ``rawCaptureDirectoryURL``, newest first.
-    public func listRawCaptureURLs() -> [URL] {
-        guard isEnabled, let dir = rawCaptureDirectoryURL else { return [] }
-        let items = (try? FileManager.default.contentsOfDirectory(
-            at: dir,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        return items
-            .filter {
-                $0.lastPathComponent.hasPrefix(Self.rawFilePrefix)
-                    && $0.pathExtension == Self.rawFileExtension
-            }
-            .sorted { $0.lastPathComponent > $1.lastPathComponent }
-    }
-
-    /// Removes all saved `connext-raw-*.tsv` capture files and resets raw capture counters.
-    public func clearRawCaptures() {
+    /// Flush immediately and start the 30 minute grace period.
+    public func panelDisconnected() {
         guard isEnabled else { return }
-        pendingRawLines.removeAll()
-        pendingRawLineCount = 0
-        rawCaptureFileURL = nil
-        rawCaptureStartDate = nil
-        rawCaptureRecords = 0
-        rawCaptureBytes = 0
-        rawCaptureLimitReached = false
-        let fm = FileManager.default
-        for url in listRawCaptureURLs() {
-            try? fm.removeItem(at: url)
-        }
-        revision &+= 1
+        connected = false
+        recording?.disconnect(at: RecordingInstant(), pause: !isRawCaptureEnabled)
     }
+
+    func enqueue(rowAt now: RecordingInstant? = nil, _ work: @escaping @Sendable (ConnextFlightWriter) -> Void) {
+        guard let recording, !recording.submit(work), let now else { return }
+        let current = state
+        recording.drop(at: now) { current.json() }
+    }
+
+    private func publish(_ snapshot: ConnextRecordingQueue.Snapshot) {
+        if snapshot.file != rawCaptureFileURL { rawCaptureFileURL = snapshot.file }
+        if savedFlights != snapshot.folders { savedFlights = snapshot.folders }
+        if rawCaptureRecords != snapshot.records { rawCaptureRecords = snapshot.records }
+        if rawCaptureBytes != snapshot.bytes { rawCaptureBytes = snapshot.bytes }
+        if isRawCaptureEnabled, recordingWarning != snapshot.warning { recordingWarning = snapshot.warning }
+    }
+
+    /// Schedule a flush without waiting on the file system.
+    public func flushRawCapture() { recording?.flush() }
+
+    /// Wait asynchronously for already submitted records and metadata.
+    func drainRecording() async {
+        if let snapshot = await recording?.drain() { publish(snapshot) }
+    }
+
+    /// Newest flight folders first.
+    public func listRawCaptureURLs() -> [URL] { savedFlights }
 
     /// Clears both the in-memory ring buffer and the on-disk log file.
     public func clear() {
@@ -419,20 +380,13 @@ public final class ConnextDevWireLogger {
         lastBaroLoggedDate = .distantPast
         capsLogged = false
         if let url = logFileURL {
-            try? FileManager.default.removeItem(at: url)
+            enqueue { _ in try? FileManager.default.removeItem(at: url) }
         }
         revision &+= 1
     }
 
-    /// Returns the full rolling log text (disk contents when available, else in-memory buffer).
-    public func exportText() -> String {
-        if let url = logFileURL,
-           let content = try? String(contentsOf: url, encoding: .utf8),
-           !content.isEmpty {
-            return content
-        }
-        return recentEntries.joined(separator: "\n")
-    }
+    /// The in-memory ring. Share the rolling file for older entries.
+    public func exportText() -> String { recentEntries.joined(separator: "\n") }
 
     private func ingest(_ bytes: [UInt8], into decoder: inout StreamDecoder) {
         decoder.buffer.append(contentsOf: bytes)
@@ -466,6 +420,14 @@ public final class ConnextDevWireLogger {
 
     private func processFrame(_ frame: [UInt8], kind: UInt8, decoder: inout StreamDecoder) {
         let dir = decoder.dir
+        if kind != 0x02, frame[4] == 8, frame[5] == 16 {
+            // Never pass paired-device bytes to reassembly, previews or a disk queue.
+            let length = frame.count - 8
+            let safe: [UInt8] = [1, 10, 0, kind, 8, 16, frame[6], frame[7], UInt8(length & 255), UInt8(length >> 8)]
+            recordRawFrame(safe, kind: kind, direction: dir == "RX" ? "device_to_controller" : "controller_to_device")
+            appendLine("\(dir) 0x1008 len=\(length)")
+            return
+        }
         recordRawFrame(
             frame,
             kind: kind,
@@ -488,6 +450,7 @@ public final class ConnextDevWireLogger {
             decoder.fragments.removeValue(forKey: key)
             body = rawBody
         case 0x04:
+            guard decoder.fragments.count < 8 || decoder.fragments[key] != nil else { return }
             decoder.fragments[key] = rawBody.count <= Self.maxReassembledLen ? rawBody : nil
             return
         case 0x00:
@@ -512,6 +475,7 @@ public final class ConnextDevWireLogger {
     }
 
     private func logControlRecord(dir: String, body: [UInt8]) {
+        if seenControlBodies.count >= 128 { seenControlBodies.removeAll(keepingCapacity: true) }
         if dir == "TX", body.count == 9, body.starts(with: [0x00, 0x00, 0x00, 0x00, 0x01]) {
             let keyBytes = [UInt8](body)
             if !seenControlBodies.insert(keyBytes).inserted { return }
@@ -524,6 +488,9 @@ public final class ConnextDevWireLogger {
     }
 
     private func logDataRecord(key: StreamKey, kind: UInt8, body: [UInt8]) {
+        if lastBodyByKey.count >= 256 { lastBodyByKey.removeAll() }
+        if seenSimpleStreams.count >= 256 { seenSimpleStreams.removeAll() }
+        if seenNmeaPrefixes.count >= 128 { seenNmeaPrefixes.removeAll() }
         let header = String(format: "%@ K=0x%02X svc=0x%02X src=0x%02X sub=0x%04X len=%d", key.dir, kind, key.svc, key.src, key.sub, body.count)
 
         if key.dir == "RX",
@@ -537,7 +504,7 @@ public final class ConnextDevWireLogger {
                 appendLine("\(header) <auth redacted>")
                 return
             }
-            if key.dir == "RX", key.src == 0x00, key.sub == 0x0000, body.count >= 32, body.count.isMultiple(of: 4), !capsLogged {
+            if key.dir == "RX", key.src == 0x00, key.sub == 0x0000, (32...1024).contains(body.count), body.count.isMultiple(of: 4), !capsLogged {
                 capsLogged = true
                 var pairs: [String] = []
                 var tuples: [ChannelTuple] = []
@@ -686,18 +653,24 @@ public final class ConnextDevWireLogger {
             recentEntries.removeFirst(recentEntries.count - Self.maxEntries)
         }
         revision &+= 1
-        appendToDisk(line)
+        if let url = logFileURL { enqueue { _ in Self.appendToDisk(line, url: url) } }
     }
 
-    private func appendToDisk(_ line: String) {
-        guard let url = logFileURL, let data = (line + "\n").data(using: .utf8) else { return }
+    nonisolated private static func appendToDisk(_ line: String, url: URL) {
+        guard let data = (line + "\n").data(using: .utf8) else { return }
         let fm = FileManager.default
         if let attrs = try? fm.attributesOfItem(atPath: url.path),
            let size = attrs[.size] as? Int,
-           size > Self.maxFileBytes,
+           size > 1_048_576,
            let existing = try? Data(contentsOf: url) {
-            let trimmed = existing.suffix(Self.trimKeepBytes)
+            let trimmed = existing.suffix(262_144)
             try? Data(trimmed).write(to: url, options: .atomic)
+        }
+        defer {
+            var file = url
+            var flags = URLResourceValues()
+            flags.isExcludedFromBackup = true
+            try? file.setResourceValues(flags)
         }
         if fm.fileExists(atPath: url.path),
            let handle = try? FileHandle(forWritingTo: url) {
@@ -711,40 +684,12 @@ public final class ConnextDevWireLogger {
     }
 
     private func recordRawFrame(_ frame: [UInt8], kind: UInt8, direction: String) {
-        guard isEnabled, isRawCaptureEnabled, !rawCaptureLimitReached, rawCaptureDirectoryURL != nil else { return }
-        let now = Date()
-        if rawCaptureStartDate == nil {
-            rawCaptureStartDate = now
+        guard isRawCaptureEnabled, recordingStarted else { return }
+        let now = RecordingInstant()
+        let safe = redactedRawFrame(frame, kind: kind)
+        enqueue(rowAt: now) { writer in
+            writer.record(direction, Self.encodeHex(safe.prefix(safe.count)), at: now)
         }
-        let elapsedMs = UInt64(max(0.0, now.timeIntervalSince(rawCaptureStartDate ?? now) * 1_000.0))
-        let safeFrame = redactedRawFrame(frame, kind: kind)
-        let line = "\(elapsedMs)\t\(direction)\t\(hex(safeFrame, limit: safeFrame.count))\n"
-        let projectedBytes = rawCaptureBytes + pendingRawLines.utf8.count + line.utf8.count
-        let headerOverhead = rawCaptureFileURL == nil ? Self.rawHeader.utf8.count : 0
-        if projectedBytes + headerOverhead > Self.maxRawCaptureBytes {
-            rawCaptureLimitReached = true
-            flushRawCapture()
-            appendLine("SYS raw capture cap reached (\(Self.maxRawCaptureBytes / (1024 * 1024)) MB)")
-            return
-        }
-        pendingRawLines.append(line)
-        pendingRawLineCount &+= 1
-        rawCaptureRecords &+= 1
-        if pendingRawLineCount >= Self.rawFlushLineThreshold
-            || pendingRawLines.utf8.count >= Self.rawFlushByteThreshold {
-            flushRawCapture()
-        }
-    }
-
-    private func ensureRawCaptureFileURL() -> URL? {
-        if let existing = rawCaptureFileURL {
-            return existing
-        }
-        guard let dir = rawCaptureDirectoryURL else { return nil }
-        let stamp = Self.rawTimestampFormatter.string(from: rawCaptureStartDate ?? Date())
-        let url = dir.appendingPathComponent("\(Self.rawFilePrefix)\(stamp).\(Self.rawFileExtension)")
-        rawCaptureFileURL = url
-        return url
     }
 
     /// Zeroes payload bytes (`8...`) on auth records (`svc=0x00, src ∈ {0x01,0x02,0x03,0x04}`)
@@ -815,6 +760,7 @@ public final class ConnextDevWireLogger {
         let tuple = ChannelTuple(src: src, svc: svc, sub: sub)
         let now = Date()
         let isNew = (channelStatsByTuple[tuple] == nil)
+        guard !isNew || channelStatsByTuple.count < 256 else { return }
         let isBaseline = Self.baselineChannels.contains(tuple)
         let bodyChanged = (lastObservedBodyByTuple[tuple] != body)
         if bodyChanged {
@@ -857,16 +803,27 @@ public final class ConnextDevWireLogger {
     }
 
     private static func sanitizeMarkerField(_ raw: String) -> String {
-        raw
+        String(raw.prefix(1024))
             .replacingOccurrences(of: "\t", with: " ")
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    nonisolated private static func encodeHex(_ input: ArraySlice<UInt8>) -> String {
+        let alphabet = Array("0123456789abcdef".utf8)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(input.count * 2)
+        for b in input {
+            bytes.append(alphabet[Int(b >> 4)])
+            bytes.append(alphabet[Int(b & 15)])
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
     private func hex(_ bytes: [UInt8], limit: Int = 512) -> String {
         let slice = bytes.prefix(limit)
-        let encoded = slice.map { String(format: "%02x", $0) }.joined()
+        let encoded = Self.encodeHex(slice)
         return bytes.count > limit ? "\(encoded)..." : encoded
     }
 

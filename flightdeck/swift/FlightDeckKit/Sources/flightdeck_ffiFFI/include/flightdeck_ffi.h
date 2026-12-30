@@ -178,6 +178,7 @@ void flightdeck_session_set_ownship_filter(
     const uint8_t *query_utf8,
     size_t query_len
 );
+FlightDeckByteBuffer flightdeck_session_panel_surveillance_json_at(const FlightDeckSession *session, uint64_t now_ms);
 FlightDeckByteBuffer flightdeck_session_panel_surveillance_json(const FlightDeckSession *session);
 uint16_t flightdeck_discovery_beacon_port(void);
 bool flightdeck_session_ingest_discovery_beacon(
@@ -225,6 +226,8 @@ void flightdeck_session_ingest_device_imu(
     double mag_hdg_deg,
     uint64_t now_ms
 );
+void flightdeck_session_ingest_device_pressure(FlightDeckSession *session, double hpa, uint64_t time_ms);
+bool flightdeck_session_probes_allowed(const FlightDeckSession *session, uint64_t now_ms);
 /* alt_msl_m is NaN for a horizontal-only GNSS fix. */
 void flightdeck_session_ingest_device_gnss(
     FlightDeckSession *session,
