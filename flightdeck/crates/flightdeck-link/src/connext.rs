@@ -8,6 +8,8 @@ pub mod device;
 pub(crate) mod framing;
 pub mod nmea;
 pub mod plan;
+#[cfg(test)]
+mod ramp_fixtures;
 pub mod telemetry_encode;
 
 #[cfg(test)]
