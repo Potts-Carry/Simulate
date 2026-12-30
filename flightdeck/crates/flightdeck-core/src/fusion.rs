@@ -9,6 +9,7 @@
 //! 3. **Gimbal-Lock-Free Mount Caging**: Orthonormal `SO(3)` mount calibration (`Zero Pitch & Roll`)
 //!    supporting any mount tilt from `0°` flat kneeboard to `90°` vertical instrument panel.
 
+pub mod cabin_pressure;
 /// Pure `SO(3)` quaternion, vector, and mount-caging math.
 mod erection;
 pub mod math;

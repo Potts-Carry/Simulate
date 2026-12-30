@@ -13,6 +13,13 @@ struct PadConnextDevLogSection: View {
             "Panel wire log (dev)",
             note: "Captures full flight-plan messages, capability lists, altitude records, weather uplinks, and unknown services. Auth secrets are redacted."
         ) {
+            if logger.reportOnGround {
+                NavigationLink {
+                    PadFlightReportPage(logger: logger)
+                } label: {
+                    Text(logger.flightReport?.title ?? "Flight report")
+                }
+            }
             if let warning = logger.recordingWarning {
                 Text(warning).font(.padNote).foregroundStyle(PadTheme.caution)
             }
@@ -34,6 +41,51 @@ struct PadConnextDevLogSection: View {
                 )
             }
             .buttonStyle(.plain)
+        }
+    }
+}
+
+private struct PadFlightReportPage: View {
+    let logger: ConnextDevWireLogger
+
+    var body: some View {
+        List {
+            if logger.reportOnGround {
+                Button("Current recording") { logger.refreshReport(all: false) }
+                    .disabled(logger.rawCaptureFileURL == nil)
+                Button("All saved flights") { logger.refreshReport(all: true) }
+                    .disabled(logger.savedFlights.isEmpty)
+                if logger.reportBusy {
+                    ProgressView("Reading recordings")
+                } else if let report = logger.flightReport {
+                    Section(logger.reportIncludesSaved ? "All saved flights" : "Current recording") {
+                        Text(report.title)
+                        if report.cut {
+                            Text("Recording cut. Only verified data was used.")
+                        }
+                        ForEach(report.exclusions, id: \.self) { reason in
+                            Text(reason).font(.padNote)
+                        }
+                        ShareLink(item: report.share) {
+                            Label("Share report", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    ForEach(report.entries) { entry in
+                        VStack(alignment: .leading) {
+                            Text(entry.test.question)
+                            Text(entry.summary).font(.padNote)
+                        }
+                    }
+                } else {
+                    Text(logger.savedFlights.isEmpty ? "No recordings yet." : "Could not read the recordings.")
+                }
+            } else {
+                Text("Reports are available on the ground.")
+            }
+        }
+        .navigationTitle("Flight report")
+        .onAppear {
+            if !logger.reportBusy { logger.refreshReport(all: logger.rawCaptureFileURL == nil) }
         }
     }
 }

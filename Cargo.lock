@@ -1465,6 +1465,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "flightdeck-flighttest"
+version = "0.1.0"
+dependencies = [
+ "flightdeck-core",
+ "flightdeck-link",
+ "flightdeck-ownship",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "time",
+ "toml_edit",
+]
+
+[[package]]
 name = "flightdeck-link"
 version = "0.1.0"
 dependencies = [

@@ -155,3 +155,17 @@ checkpoint. A crash or live share may leave extra bytes or an additional part.
 Report any hash or count mismatch. For recovery, scan numbered parts, keep
 complete LF-terminated rows, and discard any torn final line. Never invent a
 missing payload. A recovered prefix is not a verified whole recording.
+
+### Postflight analysis
+
+A writer that can checkpoint an interruption adds an optional `openGap` object to
+the manifest. It uses the gap row fields `reason`, `from_ms` and `dropped` as of the
+checkpoint. The first successful recovery checkpoint removes it. An open gap,
+a gap without its recovery state, or an integrity failure marks a flight cut.
+Older writers and failures preventing even a manifest update can leave only a
+saved prefix, indistinguishable from a normal stop. A live report checks the
+synchronized row counts and hashes in one manifest snapshot. Offline analysis
+checks the entire directory, including any bytes beyond that prefix.
+
+See [the flight programme](../flight-tests/README.md) for analysis, redaction
+and the optional offline reference files.

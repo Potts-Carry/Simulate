@@ -41,6 +41,7 @@ EFB_CRATES=(
     aircraft-registry
     flightdeck-briefing
     flightdeck-core
+    flightdeck-flighttest
     flightdeck-link
     flightdeck-map
     flightdeck-notam

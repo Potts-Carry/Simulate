@@ -36,7 +36,22 @@ extension ConnextDevWireLogger {
     }
 
     func observeStatus(_ obj: [String: Any], status: PanelAndSurveillanceStatus, revision: UInt64) {
-        guard isEnabled, isRawCaptureEnabled else { return }
+        guard isEnabled else { return }
+        reportPhase(status.flightPhase)
+        if isRawCaptureEnabled { observeRecordingState(obj, status: status, revision: revision) }
+        for event in obj["flight_events"] as? [[String: Any]] ?? [] {
+            guard let sequence = (event["sequence"] as? NSNumber)?.uint64Value, sequence > lastEvent,
+                  let kind = event["kind"] as? String, let ms = (event["time_ms"] as? NSNumber)?.uint64Value else { continue }
+            lastEvent = sequence
+            if isRawCaptureEnabled {
+                let now = RecordingInstant()
+                recordMarker(kind, detail: "delay_ms=\(now.delay(since: ms))", at: now)
+            }
+            reportEvent(kind)
+        }
+    }
+
+    private func observeRecordingState(_ obj: [String: Any], status: PanelAndSurveillanceStatus, revision: UInt64) {
         state.altitude_class = obj["altitude_class"] as? String ?? "unknown"
         state.guidance = status.panelGuidance.kind.rawValue
         state.flight_phase = status.flightPhase
@@ -47,13 +62,6 @@ extension ConnextDevWireLogger {
         let boxes = obj["panel_inventory"] as? [[String: Any]] ?? []
         let versions = [status.panelFirmware] + boxes.compactMap { $0["software"] as? String }
         enqueue { $0.software(versions) }
-        for event in obj["flight_events"] as? [[String: Any]] ?? [] {
-            guard let sequence = (event["sequence"] as? NSNumber)?.uint64Value, sequence > lastEvent,
-                  let kind = event["kind"] as? String, let ms = (event["time_ms"] as? NSNumber)?.uint64Value else { continue }
-            lastEvent = sequence
-            let now = RecordingInstant()
-            recordMarker(kind, detail: "delay_ms=\(now.delay(since: ms))", at: now)
-        }
     }
 
     func recordState() {

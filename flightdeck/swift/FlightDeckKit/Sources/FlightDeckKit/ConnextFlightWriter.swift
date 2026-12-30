@@ -57,6 +57,13 @@ final class ConnextFlightWriter {
         let end: String
         let panelSoftware: [String]
         let parts: [Part]
+        var openGap: OpenGap?
+    }
+
+    struct OpenGap: Codable {
+        let reason: String
+        let from_ms: UInt64
+        let dropped: Int
     }
 
     private let root: URL
@@ -80,6 +87,24 @@ final class ConnextFlightWriter {
     }
 
     private var gap: Gap?
+    private var savingRecovery = false
+
+    private var openGap: OpenGap? {
+        guard let gap, !savingRecovery else { return nil }
+        return OpenGap(reason: gap.reason.rawValue, from_ms: gap.from, dropped: gap.dropped)
+    }
+
+    // A paused writer may only have enough space for the reserved manifest.
+    // Keep the last synchronized part hashes, even if a retry also fails.
+    private func checkpointLoss() {
+        guard let folder, let openGap else { return }
+        let url = folder.appendingPathComponent("manifest.json")
+        guard let data = try? Data(contentsOf: url),
+              var saved = try? JSONDecoder().decode(Manifest.self, from: data) else { return }
+        saved.openGap = openGap
+        try? JSONEncoder().encode(saved).write(to: url, options: .atomic)
+    }
+
     private var firstCause: Cause?
     private var full = false
     private var checkpoint: Part?
@@ -353,7 +378,7 @@ final class ConnextFlightWriter {
             let part = Part(name: file.lastPathComponent, rows: rows, sha256: hash)
             let manifest = Manifest(
                 version: 2, appBuild: build, start: utc.string(from: started.utc),
-                end: utc.string(from: end), panelSoftware: versions.sorted(), parts: closed + [part]
+                end: utc.string(from: end), panelSoftware: versions.sorted(), parts: closed + [part], openGap: openGap
             )
             let data = try JSONEncoder().encode(manifest)
             try data.write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
@@ -389,6 +414,7 @@ final class ConnextFlightWriter {
             warning = firstPrefix + "Recording paused (backlog)."
         }
         gap?.dropped += count
+        checkpointLoss()
     }
 
     // A checkpoint covers the synchronized file prefix AND its atomic manifest.
@@ -413,6 +439,8 @@ final class ConnextFlightWriter {
         records -= pendingWire
         clearPending()
         try? restorePrefix()
+        savingRecovery = false
+        checkpointLoss()
     }
 
     private func restorePrefix() throws {
@@ -447,7 +475,9 @@ final class ConnextFlightWriter {
             guard handle != nil else { return }
             try append(lines, now)
             rows += 1
+            savingRecovery = true
             flush(at: now)
+            savingRecovery = false
             guard handle != nil else { return }
             gap = nil
             let duration = elapsed - loss.from

@@ -9,6 +9,7 @@ members = [
     "flightdeck/crates/aircraft-registry",
     "flightdeck/crates/flightdeck-briefing",
     "flightdeck/crates/flightdeck-core",
+    "flightdeck/crates/flightdeck-flighttest",
     "flightdeck/crates/flightdeck-link",
     "flightdeck/crates/flightdeck-map",
     "flightdeck/crates/flightdeck-notam",

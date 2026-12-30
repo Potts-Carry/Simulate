@@ -259,7 +259,8 @@ pub(super) fn handle_fpl_service_payload(
 }
 
 /// Splits NUL-terminated ASCII device identification fields from a `svc 0x10` record body.
-pub(super) fn parse_device_fields(body: &[u8]) -> Vec<String> {
+#[must_use]
+pub fn parse_device_fields(body: &[u8]) -> Vec<String> {
     let mut rem = body.get(2..).unwrap_or(&[]);
     let mut fields = Vec::new();
     while fields.len() < 4 {
@@ -332,6 +333,31 @@ pub fn encode_ahrs_record(mag_heading_deg: f64, pitch_deg: f64, roll_deg: f64) -
     encode_data_record(DATA_KIND, 0, 0x21, 0, &body)
 }
 
+/// Split one legacy or format-2 row. Marker payloads retain UTC, label and detail.
+/// # Errors
+/// Returns an error for a malformed data line or timestamp.
+pub fn capture_fields(line: &str) -> Result<Option<(u64, &str, &str)>, FlightDeckError> {
+    let line = line.trim_end_matches(['\r', '\n']);
+    let invalid = || FlightDeckError::ConnextRecord {
+        reason: "invalid capture row".into(),
+    };
+    let (t, stream, payload) = if let Some(rest) = line.strip_prefix("# MARKER\t") {
+        let (ms, rest) = rest.split_once('\t').ok_or_else(invalid)?;
+        (ms, "# MARKER", rest)
+    } else {
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            return Ok(None);
+        }
+        let mut fields = line.splitn(3, '\t');
+        (
+            fields.next().ok_or_else(invalid)?,
+            fields.next().ok_or_else(invalid)?,
+            fields.next().ok_or_else(invalid)?,
+        )
+    };
+    Ok(Some((t.parse().map_err(|_| invalid())?, stream, payload)))
+}
+
 /// Parses `device_to_controller` rows from a `real-session.tsv` capture text.
 ///
 /// # Errors
@@ -341,24 +367,9 @@ pub fn encode_ahrs_record(mag_heading_deg: f64, pitch_deg: f64, roll_deg: f64) -
 pub fn parse_capture_tsv(tsv: &str) -> Result<Vec<ReplayRow>, FlightDeckError> {
     let mut rows = Vec::new();
     for line in tsv.split_inclusive('\n') {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let mut parts = trimmed.split('\t');
-        let (Some(time_str), Some(direction), Some(hex_str)) =
-            (parts.next(), parts.next(), parts.next())
-        else {
+        let Some((time_ms, "device_to_controller", hex_str)) = capture_fields(line)? else {
             continue;
         };
-        if direction != "device_to_controller" {
-            continue;
-        }
-        let time_ms: u64 = time_str
-            .parse()
-            .map_err(|_| FlightDeckError::ConnextRecord {
-                reason: format!("invalid timestamp {time_str}"),
-            })?;
         if !line.ends_with('\n') {
             // Preserve complete legacy EOF records, ignore a torn final frame.
             let Ok(bytes) = decode_hex(hex_str) else {

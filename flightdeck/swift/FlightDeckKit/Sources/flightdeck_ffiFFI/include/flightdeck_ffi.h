@@ -228,6 +228,10 @@ void flightdeck_session_ingest_device_imu(
 );
 void flightdeck_session_ingest_device_pressure(FlightDeckSession *session, double hpa, uint64_t time_ms);
 bool flightdeck_session_probes_allowed(const FlightDeckSession *session, uint64_t now_ms);
+uint64_t flightdeck_flight_report_begin(void);
+void flightdeck_flight_report_cancel(uint64_t token);
+FlightDeckByteBuffer flightdeck_flight_reports_json(const char *request, bool active, uint64_t token);
+FlightDeckByteBuffer flightdeck_flight_report_json(const char *path);
 /* alt_msl_m is NaN for a horizontal-only GNSS fix. */
 void flightdeck_session_ingest_device_gnss(
     FlightDeckSession *session,
