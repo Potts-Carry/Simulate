@@ -2,6 +2,7 @@
 
 use sim_aircraft_systems::conventional::Supply;
 use sim_avionics_bay::{Signal, Untold, Why};
+use sim_core::{ControlWork, CrewAction};
 use sim_scenery::{AerodromeId, OsmAerodromeDiagram};
 use winit::keyboard::KeyCode;
 
@@ -39,7 +40,7 @@ fn strike(flight: &mut Flight, code: KeyCode) -> bool {
 }
 
 /// The same, and what the avionics read a moment later.
-fn after(flight: &mut Flight, code: KeyCode) -> [f64; 3] {
+fn after(flight: &mut Flight, code: KeyCode) -> [f64; 5] {
     assert!(strike(flight, code), "{code:?}");
     fly(flight, 0.1, 0.05);
     read(flight)
@@ -49,10 +50,23 @@ fn kept(flight: &Flight) -> Kept {
     Steady::of(flight.avionics().unwrap()).kept.clone()
 }
 
-/// The volts of the main and the avionics bus and the amps into the battery.
-fn read(flight: &Flight) -> [f64; 3] {
+/// Turns the dimmer `name` up to `percent`, and what the avionics read a moment later.
+fn turned(flight: &mut Flight, name: &str, percent: f64) -> [f64; 5] {
+    let id = flight.control_called(name).unwrap();
+    assert!(flight.work(CrewAction::WorkControl {
+        panel_id: id.panel,
+        control_id: id.control,
+        work: ControlWork::To(percent),
+    }));
+    fly(flight, 0.1, 0.05);
+    read(flight)
+}
+
+/// The volts of the main and the avionics bus, the amps into the battery, and the volts that
+/// light the avionics and the instruments.
+fn read(flight: &Flight) -> [f64; 5] {
     let read = kept(flight).read;
-    <[Option<f64>; 3]>::try_from(read)
+    <[Option<f64>; 5]>::try_from(read)
         .unwrap()
         .map(Option::unwrap)
 }
@@ -63,7 +77,7 @@ fn untold(flight: &Flight) -> Vec<(Signal, Why)> {
     untold.iter().map(with_reason).collect()
 }
 
-/// The reasons of avionics that are told none of the three.
+/// The reasons of avionics that are told none of them.
 fn all_untold() -> Vec<(Signal, Why)> {
     Supply::signals()
         .map(|signal| (signal, Why::NoSuchName))
@@ -85,28 +99,48 @@ fn avionics_of_either_172s_hear_the_switches_of_the_crew() {
         let mut flight = reading_172s(tail);
         assert_eq!(untold(&flight), [], "{tail}");
         fly(&mut flight, 1.0, 0.25);
-        let [main, avionics, amps] = read(&flight);
+        let [main, avionics, amps, lights @ ..] = read(&flight);
         assert!(regulated(main) && avionics == main && amps > 0.0, "{tail}");
+        assert_eq!(lights, [0.0; 2], "{tail}: nobody turned a dimmer up");
         let log = kept(&flight).log;
         let fed = |told: &Vec<Option<f64>>| told[..2].iter().all(|v| v.is_some_and(regulated));
         assert!(log.iter().all(fed), "{tail}: from the first step on");
 
-        let [main, avionics, _] = after(&mut flight, AVIONICS);
+        let [main, avionics, ..] = after(&mut flight, AVIONICS);
         assert!(
             regulated(main) && avionics == 0.0,
             "{tail}: {main} {avionics}"
         );
-        let [main, avionics, _] = after(&mut flight, AVIONICS);
+        let [main, avionics, ..] = after(&mut flight, AVIONICS);
         assert!(regulated(main) && avionics == main, "{tail}");
 
-        let [main, avionics, amps] = after(&mut flight, ALTERNATOR);
+        let [main, avionics, amps, ..] = after(&mut flight, ALTERNATOR);
         assert!(on_battery(main) && avionics == main, "{tail}: {main}");
         assert!(amps < 0.0, "{tail}: {amps}");
         assert!(regulated(after(&mut flight, ALTERNATOR)[0]), "{tail}");
 
-        assert_eq!(after(&mut flight, MASTER), [0.0; 3], "{tail}");
-        let [main, avionics, _] = after(&mut flight, MASTER);
+        assert_eq!(after(&mut flight, MASTER), [0.0; 5], "{tail}");
+        let [main, avionics, ..] = after(&mut flight, MASTER);
         assert!(regulated(main) && avionics == main, "{tail}");
+    }
+}
+
+#[test]
+fn avionics_of_either_172s_hear_how_far_each_dimmer_is_turned_up() {
+    for tail in TAILS {
+        let mut flight = reading_172s(tail);
+        fly(&mut flight, 1.0, 0.25);
+        let [main, .., radio, panel] = turned(&mut flight, "elec.lighting.radio", 50.0);
+        assert!(regulated(main), "{tail}: {main}");
+        assert_eq!([radio, panel], [main / 2.0, 0.0], "{tail}");
+        let [main, .., radio, panel] = turned(&mut flight, "elec.lighting.panel", 100.0);
+        assert_eq!([radio, panel], [main / 2.0, main], "{tail}");
+
+        let [main, avionics, _, lights @ ..] = after(&mut flight, AVIONICS);
+        assert_eq!((avionics, lights), (0.0, [main / 2.0, main]), "{tail}");
+        let [main, _, _, lights @ ..] = after(&mut flight, ALTERNATOR);
+        assert!(on_battery(main) && lights == [main / 2.0, main], "{tail}");
+        assert_eq!(after(&mut flight, MASTER), [0.0; 5], "{tail}");
     }
 }
 
@@ -125,18 +159,18 @@ fn a_flight_from_a_cold_ramp_begins_without_power() {
                 .unwrap();
             read(flight)
         };
-        assert_eq!(wait(&mut flight), [0.0; 3], "{tail}");
+        assert_eq!(wait(&mut flight), [0.0; 5], "{tail}");
         assert!(strike(&mut flight, MASTER));
-        let [main, avionics, amps] = wait(&mut flight);
+        let [main, avionics, amps, ..] = wait(&mut flight);
         assert!(on_battery(main) && avionics == 0.0 && amps < 0.0, "{tail}");
         assert!(strike(&mut flight, AVIONICS));
-        let [main, avionics, _] = wait(&mut flight);
+        let [main, avionics, ..] = wait(&mut flight);
         assert!(on_battery(main) && avionics == main, "{tail}");
 
         flight
             .spawn_at_aerodrome(&field, 0, SpawnMode::Threshold)
             .unwrap();
-        let [main, avionics, _] = wait(&mut flight);
+        let [main, avionics, ..] = wait(&mut flight);
         assert!(main > 23.0 && avionics == main, "{tail}: the engine runs");
     }
 }
@@ -179,7 +213,7 @@ fn another_aircraft_tells_nothing_of_the_kind() {
         fly(&mut flight, 0.5, 0.25);
         assert_eq!(kept(&flight).named, 0, "{vehicle:?}");
         assert_eq!(untold(&flight), all_untold(), "{vehicle:?}");
-        assert_eq!(kept(&flight).read, [None; 3], "{vehicle:?}");
+        assert_eq!(kept(&flight).read, [None; 5], "{vehicle:?}");
         for code in [MASTER, ALTERNATOR, AVIONICS] {
             assert!(!strike(&mut flight, code), "{vehicle:?} {code:?}");
         }

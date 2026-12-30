@@ -5,8 +5,15 @@ use sim_core::{EngineGauges, MagnetoSwitch, SystemControls};
 
 /// What the electrics of a light single are at one moment, told to installed avionics by name.
 ///
-/// These are the two buses and the battery. The supply of a single unit is not among them:
-/// which unit hangs on which breaker has to come from a source of the wiring.
+/// These are the two buses, the battery and the two lines that light the panel. The supply of a
+/// single unit is not among them: which unit hangs on which breaker, or is lit by which line, has
+/// to come from a source of the wiring.
+///
+/// Figure 7-7 of 172SPHUS05 feeds the instrument lights from both main buses, ahead of the
+/// avionics switch. Assumed are that the dimmer of the avionics' lights hangs there as well, and
+/// that the volts behind a dimmer go with its turn. Section 7, interior lighting, has the test
+/// switch of the annunciators keep lights of the avionics off by day. That is not in the volts
+/// told here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Supply {
     /// The main bus, V: none while the battery switch is off, `None` where the engine does not
@@ -15,6 +22,12 @@ pub struct Supply {
     /// The bus behind the avionics switch, V: that of the main bus, and none while the switch
     /// is off.
     pub avionics_v: Option<f64>,
+    /// The line of the lights in the avionics behind the dimmer marked RADIO LT, V: none while
+    /// that is turned down.
+    pub radio_light_v: Option<f64>,
+    /// The line of the lights in the instruments behind the dimmer marked PANEL LT, V: none
+    /// while that is turned down.
+    pub panel_light_v: Option<f64>,
     /// The current into the battery, A, negative on discharge. The load behind it is the one
     /// the maintenance manual lists for this model. What the installed avionics draw instead of
     /// its radios is not in it.
@@ -31,33 +44,52 @@ impl Supply {
             return Self {
                 main_v: dead,
                 avionics_v: dead,
+                radio_light_v: dead,
+                panel_light_v: dead,
                 battery_a: dead,
             };
         }
         let senders = Senders::of(gauges);
         let fed = electrical(sys, senders.rpm, senders.oil_switch());
         let main_v = fed.map(|(volts, _)| volts);
+        let behind_dimmer = |percent: f64| {
+            if percent > 0. {
+                main_v.map(|volts| volts * (percent / 100.))
+            } else {
+                dead
+            }
+        };
         Self {
             main_v,
             avionics_v: if switches.avionics { main_v } else { dead },
+            radio_light_v: behind_dimmer(switches.radio_light_percent),
+            panel_light_v: behind_dimmer(switches.panel_light_percent),
             battery_a: fed.map(|(_, amps)| amps),
         }
     }
 
     /// The names under which avionics find the values of [`told`](Self::told), in their order.
     #[must_use]
-    pub fn signals() -> [Signal; 3] {
+    pub fn signals() -> [Signal; 5] {
         [
             Signal::quantity("elec.bus.main.voltage", "V"),
             Signal::quantity("elec.bus.avionics.voltage", "V"),
             Signal::quantity("elec.battery.current", "A"),
+            Signal::quantity("elec.lighting.radio.voltage", "V"),
+            Signal::quantity("elec.lighting.panel.voltage", "V"),
         ]
     }
 
     /// The values of [`signals`](Self::signals).
     #[must_use]
-    pub const fn told(&self) -> [Option<f64>; 3] {
-        [self.main_v, self.avionics_v, self.battery_a]
+    pub const fn told(&self) -> [Option<f64>; 5] {
+        [
+            self.main_v,
+            self.avionics_v,
+            self.battery_a,
+            self.radio_light_v,
+            self.panel_light_v,
+        ]
     }
 }
 
