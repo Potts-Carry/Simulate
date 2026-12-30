@@ -168,4 +168,54 @@ struct ConnextPanelReceiveTests {
         #expect(logger.logFileURL == nil)
         #expect(!FileManager.default.fileExists(atPath: tempURL.path))
     }
+
+    @Test("Along-track offset waypoint KHWV -3 (3 NM before KHWV) is preserved and labeled, not snapped onto KHWV")
+    func preservesAndLabelsAlongTrackOffsetWaypoint() {
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let fpn = Self.makeFpnRecord(
+            src: 0x02,
+            body: "FPN/RP:F:KISP,N40478W073060:F:KHWV,N40489W072559:F:KHWV,N40493W072520"
+        )
+        _ = controller.ingestConnextBytes(fpn, nowMs: 5_000)
+        #expect(controller.getPlanFromPanel())
+        #expect(controller.flightPlanWaypoints.count == 3)
+        #expect(controller.flightPlanWaypoints[0].ident == "KISP")
+        #expect(controller.flightPlanWaypoints[1].kind == .coordinate)
+        #expect(controller.flightPlanWaypoints[1].ident == "KHWV -3")
+        #expect(abs(controller.flightPlanWaypoints[1].latitudeDeg - 40.815) < 0.01)
+        #expect(abs(controller.flightPlanWaypoints[1].longitudeDeg - (-72.9317)) < 0.01)
+        #expect(controller.flightPlanWaypoints[2].ident == "KHWV")
+        #expect(controller.flightPlanWaypoints[2].kind == .airport)
+    }
+
+    @Test("FIS-B dev wire log deduplicates alternating frames=1/2 empty uplinks per station and logs non-zero data")
+    func fisbDevLogDeduplicatesEmptyAlternation() {
+        let logger = ConnextDevWireLogger(isEnabled: true)
+        func makeFisbRecord(count: UInt8, nonZeroByte: UInt8 = 0) -> Data {
+            var body = [UInt8](repeating: 0, count: 1 + Int(count) * 432)
+            body[0] = count
+            // Station header matching live FAA ground station 40.8226, -74.5558.
+            body[1] = 0x3A; body[2] = 0x0F; body[3] = 0x0B
+            body[4] = 0x95; body[5] = 0xF7; body[6] = 0x10
+            body[7] = 0xB2; body[8] = 0x80
+            if nonZeroByte != 0 {
+                body[10] = nonZeroByte
+            }
+            let total = UInt16(8 + body.count)
+            return Data([
+                0x01, UInt8(total & 0xff), UInt8((total >> 8) & 0xff),
+                0x0C, 0x10, 0x30, 0x00, 0x00,
+            ] + body)
+        }
+        logger.recordInbound(makeFisbRecord(count: 1))
+        logger.recordInbound(makeFisbRecord(count: 2))
+        logger.recordInbound(makeFisbRecord(count: 1))
+        let emptyCount = logger.recentEntries.filter { $0.contains("FIS-B") }.count
+        #expect(emptyCount == 1)
+
+        logger.recordInbound(makeFisbRecord(count: 1, nonZeroByte: 0x42))
+        let afterDataCount = logger.recentEntries.filter { $0.contains("FIS-B") }.count
+        #expect(afterDataCount == 2)
+        #expect(logger.recentEntries.last?.contains("data") == true)
+    }
 }

@@ -307,7 +307,10 @@ public final class ConnextDevWireLogger {
         case 0x30:
             if key.src == 0x10 {
                 let count = body.first.map(Int.init) ?? 0
+                let hasPayload = body.dropFirst(9).prefix(424).contains { $0 != 0 }
+                let stateTag = hasPayload ? "data" : "empty"
                 let summary: String
+                let dedupKey: String
                 if body.count >= 7 {
                     var uLat = (Int32(body[1]) << 15) | (Int32(body[2]) << 7) | (Int32(body[3]) >> 1)
                     if (uLat & (1 << 22)) != 0 { uLat -= (1 << 23) }
@@ -315,12 +318,15 @@ public final class ConnextDevWireLogger {
                     if (uLon & (1 << 23)) != 0 { uLon -= (1 << 24) }
                     let latDeg = Double(uLat) * 360.0 / Double(1 << 24)
                     let lonDeg = Double(uLon) * 360.0 / Double(1 << 24)
-                    summary = String(format: "FIS-B frames=%d station=%.4f,%.4f", count, latDeg, lonDeg)
+                    let station = String(format: "%.4f,%.4f", latDeg, lonDeg)
+                    summary = "FIS-B frames=\(count) \(stateTag) station=\(station)"
+                    dedupKey = "\(station):\(stateTag)"
                 } else {
-                    summary = "FIS-B frames=\(count)"
+                    summary = "FIS-B frames=\(count) \(stateTag)"
+                    dedupKey = stateTag
                 }
-                if lastFisbSummary != summary {
-                    lastFisbSummary = summary
+                if lastFisbSummary != dedupKey {
+                    lastFisbSummary = dedupKey
                     appendLine("\(header) \(summary) hex=\(hex(body, limit: 32))")
                 }
             } else if seenSimpleStreams.insert(key).inserted {

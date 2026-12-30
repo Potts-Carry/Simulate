@@ -1056,6 +1056,10 @@ extension FlightDeckController {
         near: FlightPlanWaypoint?
     ) -> FlightPlanWaypoint {
         let ident = rawIdent.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Garmin Connext Nddmmm rounds to ±0.05 NM (~93 m). Keep the snap tight (1 km / 0.54 NM)
+        // so ≥1 NM along-track offsets such as `KHWV -3` (3.0 NM before KHWV) keep their real coordinates.
+        let snapToleranceM = 1_000.0
+        var offsetFromMatchedDbM: Double?
         if let navPt = resolveNavigationIdentifier(ident, near: near) {
             let distM = hasCoords ? RouteLegMetrics.between(
                 lat1Deg: navPt.latitudeDeg,
@@ -1064,9 +1068,10 @@ extension FlightDeckController {
                 lon2Deg: longitudeDeg,
                 radiusMeters: bodyParameters.renderRadiusMeters
             ).distanceMeters : 0.0
-            if !hasCoords || distM <= 18_520.0 {
+            if !hasCoords || distM <= snapToleranceM {
                 return FlightPlanWaypoint(point: navPt)
             }
+            offsetFromMatchedDbM = distM
         }
         if isEarthNavdataUsable, let apt = lookupAirport(ident) {
             let distM = hasCoords ? RouteLegMetrics.between(
@@ -1076,7 +1081,7 @@ extension FlightDeckController {
                 lon2Deg: longitudeDeg,
                 radiusMeters: bodyParameters.renderRadiusMeters
             ).distanceMeters : 0.0
-            if !hasCoords || distM <= 18_520.0 {
+            if !hasCoords || distM <= snapToleranceM {
                 return FlightPlanWaypoint(
                     pointKey: "apt:\(apt.code)",
                     ident: apt.code,
@@ -1088,19 +1093,74 @@ extension FlightDeckController {
                     runways: apt.runways
                 )
             }
+            if offsetFromMatchedDbM == nil {
+                offsetFromMatchedDbM = distM
+            }
         }
         let ns = latitudeDeg >= 0 ? "N" : "S"
         let ew = longitudeDeg >= 0 ? "E" : "W"
         let coordText = String(format: "%.3f%@/%.3f%@", abs(latitudeDeg), ns, abs(longitudeDeg), ew)
+        let name: String = if let distM = offsetFromMatchedDbM, distM <= 185_200.0, !ident.isEmpty {
+            String(format: "Panel Offset · %.1f NM from %@", distM / 1_852.0, ident.uppercased())
+        } else {
+            "Panel User Wpt · \(coordText)"
+        }
         let key = String(format: "panel:%@@%.5f,%.5f", ident, latitudeDeg, longitudeDeg)
         return FlightPlanWaypoint(
             pointKey: key,
             ident: ident.isEmpty ? coordText : ident,
             kind: .coordinate,
-            name: "Panel User Wpt · \(coordText)",
+            name: name,
             latitudeDeg: latitudeDeg,
             longitudeDeg: longitudeDeg
         )
+    }
+
+    private static func labelAdjacentOffsetWaypoints(
+        _ waypoints: inout [FlightPlanWaypoint],
+        radiusMeters: Double
+    ) {
+        func formattedNm(_ nm: Double) -> String {
+            let rounded = nm.rounded()
+            return abs(nm - rounded) < 0.15 ? String(Int(rounded)) : String(format: "%.1f", nm)
+        }
+        for idx in waypoints.indices where waypoints[idx].kind == .coordinate {
+            let baseIdent = waypoints[idx].ident.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !baseIdent.isEmpty else { continue }
+            if idx + 1 < waypoints.count,
+               waypoints[idx + 1].kind != .coordinate,
+               waypoints[idx + 1].ident.caseInsensitiveCompare(baseIdent) == .orderedSame {
+                let distNm = RouteLegMetrics.between(
+                    lat1Deg: waypoints[idx].latitudeDeg,
+                    lon1Deg: waypoints[idx].longitudeDeg,
+                    lat2Deg: waypoints[idx + 1].latitudeDeg,
+                    lon2Deg: waypoints[idx + 1].longitudeDeg,
+                    radiusMeters: radiusMeters
+                ).distanceMeters / 1_852.0
+                if distNm >= 0.5 && distNm <= 100.0 {
+                    let nmText = formattedNm(distNm)
+                    waypoints[idx].ident = "\(baseIdent) -\(nmText)"
+                    waypoints[idx].name = "\(nmText) NM before \(baseIdent)"
+                    continue
+                }
+            }
+            if idx > 0,
+               waypoints[idx - 1].kind != .coordinate,
+               waypoints[idx - 1].ident.caseInsensitiveCompare(baseIdent) == .orderedSame {
+                let distNm = RouteLegMetrics.between(
+                    lat1Deg: waypoints[idx - 1].latitudeDeg,
+                    lon1Deg: waypoints[idx - 1].longitudeDeg,
+                    lat2Deg: waypoints[idx].latitudeDeg,
+                    lon2Deg: waypoints[idx].longitudeDeg,
+                    radiusMeters: radiusMeters
+                ).distanceMeters / 1_852.0
+                if distNm >= 0.5 && distNm <= 100.0 {
+                    let nmText = formattedNm(distNm)
+                    waypoints[idx].ident = "\(baseIdent) +\(nmText)"
+                    waypoints[idx].name = "\(nmText) NM after \(baseIdent)"
+                }
+            }
+        }
     }
 
     private func applyImportedPanelWaypoints(from status: PanelAndSurveillanceStatus, isAutoSync: Bool) {
@@ -1167,6 +1227,8 @@ extension FlightDeckController {
             }
             resolved.append(wp)
         }
+
+        Self.labelAdjacentOffsetWaypoints(&resolved, radiusMeters: bodyParameters.renderRadiusMeters)
 
         // 3. Hydrate published CIFP procedure altitude constraints & Fly-Over flags when FPN/RP includes
         // GFP procedure tags (:D:, :A:, :AP:) from the panel navigator.

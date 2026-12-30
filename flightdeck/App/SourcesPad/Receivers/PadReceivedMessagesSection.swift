@@ -17,6 +17,15 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Messages", value: "\(status.panelConnextRecords)")
             PadDivider()
             PadValueRow(label: "Position", value: "\(status.panelNmeaRxCount)")
+            if let own = controller.latestFrame?.ownship,
+               own.altitudeMslM != nil || own.pressureAltitudeFt != nil {
+                PadDivider()
+                PadValueRow(
+                    label: "Altitude",
+                    value: Self.altitudeSummary(own),
+                    detail: own.pressureAltitudeFt != nil ? "Baro is uncorrected 29.92 pressure altitude" : nil
+                )
+            }
             PadDivider()
             PadValueRow(
                 label: "Attitude", value: "\(status.panelAhrsRxCount)",
@@ -53,6 +62,17 @@ struct PadReceivedMessagesSection: View {
     private func identity(_ status: PanelAndSurveillanceStatus) -> String {
         guard !status.panelModel.isEmpty else { return "Not identified" }
         return status.panelFirmware.isEmpty ? status.panelModel : "\(status.panelModel), version \(status.panelFirmware)"
+    }
+
+    private static func altitudeSummary(_ ownship: OwnshipSnapshot) -> String {
+        var parts: [String] = []
+        if let mslM = ownship.altitudeMslM, mslM.isFinite {
+            parts.append(String(format: "%.0f ft MSL", mslM / 0.3048))
+        }
+        if let paFt = ownship.pressureAltitudeFt, paFt.isFinite {
+            parts.append(String(format: "%.0f ft PA", paFt))
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// Steps in which a panel accepts a device. A connection that does not come about stops at one.
