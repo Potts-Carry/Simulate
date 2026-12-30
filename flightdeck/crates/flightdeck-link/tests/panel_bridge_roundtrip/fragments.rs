@@ -40,8 +40,7 @@ fn make_traffic_slot(
 
 #[test]
 fn fragmented_traffic_440_plus_491_reassembles_and_preserves_following_fpn() {
-    // Mirrors Flight Stream 210 capture 1785471746 frames 499 (0x04, body=440) + 502 (0x08, body=491)
-    // = 931 bytes = 1 header byte + 30 * 31-byte slots, with slot 14 straddling the fragment boundary.
+    // Split inside slot 14 to verify that a target survives a fragment boundary.
     let mut full = Vec::with_capacity(1 + 30 * 31);
     full.push(0x00);
     let mut own = [0u8; 31];
@@ -66,9 +65,7 @@ fn fragmented_traffic_440_plus_491_reassembles_and_preserves_following_fpn() {
     }
     assert_eq!(full.len(), 931);
 
-    let first_frag = encode_data_record(0x04, 0x02, 0x30, 0x0000, &full[..440]);
-    let mut stream = first_frag;
-    // Second fragment followed immediately by svc 0x10 and svc 0x50 FPN/RP.
+    let mut stream = encode_data_record(0x04, 0x02, 0x30, 0x0000, &full[..440]);
     stream.extend_from_slice(&encode_data_record(0x08, 0x02, 0x30, 0x0000, &full[440..]));
     stream.extend_from_slice(&encode_data_record(
         0x0c,
