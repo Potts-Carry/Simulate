@@ -84,6 +84,7 @@ impl FlightDeckSession {
     /// configured authorization credentials intact (must be called on `EASession`/TCP close or reopen).
     pub fn reset_connext(&mut self) {
         self.connext.reset();
+        self.barometer.panel = None;
         self.panel_sync.reset_connection();
         self.panel_state = Default::default();
         if self.source_mode != super::TelemetrySourceMode::KmlReplay {

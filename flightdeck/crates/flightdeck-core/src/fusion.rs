@@ -376,7 +376,10 @@ impl OwnshipSensorFusion {
         planet: &PlanetaryReference,
         now_ms: u64,
     ) {
-        if !sample.latitude_deg.is_finite() || !sample.longitude_deg.is_finite() {
+        if self.last_device_gnss_ms.is_some_and(|t| now_ms < t)
+            || !sample.latitude_deg.is_finite()
+            || !sample.longitude_deg.is_finite()
+        {
             return;
         }
         self.device_gnss.latitude_deg = Some(sample.latitude_deg.clamp(-90.0, 90.0));
@@ -469,7 +472,7 @@ impl OwnshipSensorFusion {
         if hpa > 100. && hpa < 1200. && self.cabin_ms.is_none_or(|t| time > t) {
             self.cabin_ms = Some(time);
             self.device_gnss.cabin_pressure_altitude_ft =
-                Some(145_366.45 * (1. - libm::pow(hpa / 1013.25, 0.190_284)));
+                Some(flightdeck_ownship::altimetry::pressure_altitude_ft(hpa));
         }
     }
 }

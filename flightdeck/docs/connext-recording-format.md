@@ -120,11 +120,11 @@ hex, just as `parse_capture_tsv` does.
 
 ### App state
 
-All nine fields are required. JSON object order is immaterial.
+The following nine fields are required. JSON object order is immaterial.
 
 | Field | Type and values |
 |---|---|
-| `altitude_class` | String. `pressure`, `geometric_msl`, `local_relative` or `unknown` for the tape. |
+| `altitude_class` | String. `baro_indicated`, `pressure`, `geometric_msl`, `local_relative` or `unknown` for the tape. |
 | `guidance` | String. `none`, `leg`, `direct_to` or `obs`. |
 | `route_revision` | Unsigned integer revision of the active app route. |
 | `route_cause` | String. `initial`, `local`, `panel_auto` or `panel_manual` for the last revision. |
@@ -132,6 +132,26 @@ All nine fields are required. JSON object order is immaterial.
 | `attitude_source`, `position_source` | Strings from fusion status, or `unknown`. Treat unrecognised labels as opaque. |
 | `app` | String. `foreground` or `background`. |
 | `screen_locked` | Boolean. iOS protected-data unavailability is the lock indicator. Other platforms default to false. |
+
+An app state row is a complete snapshot. Four additional fields are optional
+and remain private to the original flight. The redacted export omits them.
+
+| Field | Type and values |
+|---|---|
+| `baro_setting_hpa` | Number. Pilot selection in hPa, preserving inHg precision. |
+| `baro_standard` | Boolean. True only for an explicit STD selection. |
+| `cabin_behaviour` | String. `Unknown`, `Outside` or `Pressurized`. |
+| `cabin_finding` | String. `Clear`, `Vent`, `OldSetting`, `StaticBlocked` or `CabinLeak`. These are observations for review only. |
+
+An absent dial pair means no recorded selection. Automatic STD and a suggested
+METAR leave both fields absent. The selection survives a loss of panel pressure,
+clears on confirmed landing and starts empty at launch. The tape class describes
+the reference even when the value is blank. After 2.5 seconds without panel
+pressure, a pressure-based tape blanks. At 4 seconds it switches to MSL, using
+only fresh GPS. An absent finding means there was no current comparison.
+Replay recomputes pressure checks from the sensor streams. Repeated settings
+do not restart the comparison. A landing uses the last local selection before
+the ground transition and requires agreement with archived QNH within 0.5 hPa.
 
 ### Markers and recovery
 

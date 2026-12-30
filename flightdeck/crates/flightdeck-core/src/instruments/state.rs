@@ -116,7 +116,12 @@ fn populate_altitude_and_air(
     now_ms: u64,
 ) {
     let gnss_alt = ownship.navigation_height_m();
-    if planet.has_atmosphere
+    let tape = ownship.altimetry.as_deref();
+    let baro_setting_hpa = tape.and_then(|t| t.setting).map(|s| s.hpa as f32);
+    state.selections.baro_sel_hpa = baro_setting_hpa;
+    if let Some(t) = tape {
+        state.altitude = declared_altitude(t);
+    } else if planet.has_atmosphere
         && let Some(pa_ft) = ownship.tape_pressure_ft()
     {
         state.altitude = AltitudeDeclaration {
@@ -157,7 +162,8 @@ fn populate_altitude_and_air(
         .age_ms(TelemetryGroup::Airspeed, now_ms)
         .map(|a| a as f32)
         .or(nav_age_ms);
-    if (planet.has_atmosphere && ownship.pressure_altitude_ft.is_some())
+    if baro_setting_hpa.is_some()
+        || (planet.has_atmosphere && ownship.pressure_altitude_ft.is_some())
         || gnss_alt.is_some()
         || ias_mps.is_some()
         || vsi_mps.is_some()
@@ -165,7 +171,7 @@ fn populate_altitude_and_air(
         state.air = Stamped {
             data: Some(AirData {
                 ias_mps,
-                baro_setting_hpa: None,
+                baro_setting_hpa,
                 tas_mps: None,
                 vsi_mps,
             }),
@@ -372,5 +378,23 @@ fn quaternion_roll_pitch(roll_rad: f32, pitch_rad: f32) -> Quat {
         x: sr * cp,
         y: cr * sp,
         z: -sr * sp,
+    }
+}
+
+fn declared_altitude(t: &flightdeck_ownship::altimetry::Indication) -> AltitudeDeclaration {
+    use flightdeck_ownship::altimetry::Class;
+    AltitudeDeclaration {
+        reference_class: match t.class {
+            Class::Baro => AltitudeClass::BaroIndicated,
+            Class::Std => AltitudeClass::Pressure,
+            Class::Msl => AltitudeClass::GeometricMsl,
+        },
+        sample_m: t.feet.map(|ft| (ft * FEET_TO_METRES) as f32),
+        geoid_model: if t.class == Class::Msl {
+            GeoidModelId(1)
+        } else {
+            GeoidModelId::UNDECLARED
+        },
+        origin: OriginId(0),
     }
 }

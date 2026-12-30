@@ -38,6 +38,9 @@ impl FlightDeckSession {
             if let Gdl90Message::UatUplink(uplink) = msg {
                 let events = self.fisb.ingest_uplink(uplink);
                 self.seed_fisb_station_positions(&events);
+                self.barometer
+                    .reports
+                    .fisb(&events, &self.navdata, now_utc_s, now_ms);
                 let _ = self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
             }
             if let Gdl90Message::Ownship(rep) = msg {
@@ -92,6 +95,9 @@ impl FlightDeckSession {
         let now_utc_s = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
+        self.barometer
+            .reports
+            .fisb(&events, &self.navdata, now_utc_s, now_ms);
         self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
     }
 
@@ -102,6 +108,11 @@ impl FlightDeckSession {
     ) {
         use flightdeck_link::connext::ConnextEvent;
         match ev {
+            ConnextEvent::PressureAltitudeFeet(ft)
+                if ft.is_finite() && self.barometer.panel.is_none_or(|(t, _)| now_ms >= t) =>
+            {
+                self.barometer.panel = Some((now_ms, *ft));
+            }
             ConnextEvent::Traffic {
                 ownship: Some(id), ..
             } => self.panel_ownship = Some(id.clone()),

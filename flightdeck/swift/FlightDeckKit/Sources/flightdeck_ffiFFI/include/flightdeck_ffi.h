@@ -226,6 +226,10 @@ void flightdeck_session_ingest_device_imu(
     double mag_hdg_deg,
     uint64_t now_ms
 );
+/* 1 hundredths inHg, 2 hPa, 3 STD, 4/5 relative steps, 6 clear. STD and clear take zero. */
+bool flightdeck_session_dial_altimeter(FlightDeckSession *session, uint8_t unit, int32_t value);
+uint64_t flightdeck_session_altimetry_revision(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_altimetry_json(const FlightDeckSession *session);
 void flightdeck_session_ingest_device_pressure(FlightDeckSession *session, double hpa, uint64_t time_ms);
 bool flightdeck_session_probes_allowed(const FlightDeckSession *session, uint64_t now_ms);
 uint64_t flightdeck_flight_report_begin(void);

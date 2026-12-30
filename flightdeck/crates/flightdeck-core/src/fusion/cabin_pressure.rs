@@ -1,6 +1,9 @@
 //! Initial, unvalidated pressure checks. Inputs are changes over the same interval,
 //! never comparisons between absolute altitudes. Start every flight at Unknown.
 
+mod monitor;
+pub use monitor::{Evidence, Monitor};
+
 /// Starting limits in feet, seconds and feet per minute.
 mod limits {
     pub const CLIMB: f64 = 1500.;
@@ -25,7 +28,7 @@ pub const LEARNING_CLIMB_FT: f64 = CLIMB;
 pub const LEAK_OBSERVATION_SECONDS: f64 = WINDOW;
 
 /// Cabin response learned from a climb.
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[derive(serde::Serialize, Debug, PartialEq, Eq, Clone, Copy, Default)]
 pub enum Behaviour {
     /// Insufficient or ambiguous climb.
     #[default]
@@ -52,7 +55,7 @@ pub struct Changes {
 }
 
 /// One candidate finding in a window.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(serde::Serialize, Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Finding {
     /// No rule fired.
     Clear,

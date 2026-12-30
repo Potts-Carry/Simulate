@@ -6,6 +6,7 @@
 pub mod bridge;
 
 pub use bridge::airspace::*;
+pub use bridge::altimetry::*;
 pub use bridge::cifp::*;
 pub use bridge::cockpit_feed::*;
 pub use bridge::doc_sync::*;

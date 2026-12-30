@@ -94,6 +94,7 @@ impl FlightDeckSession {
             sample(own, now),
             own.clock.timestamp_ms(TelemetryGroup::GroundVector),
         );
+        self.barometer_phase();
     }
 
     /// Whether staging probes may transmit at the current flight phase and speed.
@@ -111,13 +112,29 @@ impl FlightDeckSession {
                 sample(own, now),
                 own.clock.timestamp_ms(TelemetryGroup::GroundVector),
             );
+            self.barometer_phase();
         }
     }
 
-    fn altitude_class(&self) -> &'static str {
+    fn altitude_class(
+        &self,
+        altimetry: Option<&flightdeck_ownship::altimetry::Indication>,
+    ) -> &'static str {
         let Some(own) = self.last_fused_ownship.as_ref() else {
             return "unknown";
         };
+        if own.altimetry.is_some() {
+            let Some(tape) = altimetry else {
+                return "unknown";
+            };
+            use flightdeck_ownship::altimetry::Class;
+            return match (tape.feet, tape.class) {
+                (_, Class::Baro) => "baro_indicated",
+                (_, Class::Std) => "pressure",
+                (None, _) => "unknown",
+                (_, Class::Msl) => "geometric_msl",
+            };
+        }
         if self.planet.has_atmosphere && own.tape_pressure_ft().is_some() {
             "pressure"
         } else if own.navigation_height_m().is_none() {
@@ -138,10 +155,19 @@ impl FlightDeckSession {
             .map(|e| json!({"sequence":e.sequence,"time_ms":e.time_ms,"kind":e.kind}))
             .collect();
         let (height, time) = self.fusion.cabin();
+        let cabin = self
+            .barometer
+            .cabin
+            .details(now, (height, time), self.barometer.panel);
+        let height = height.filter(|_| {
+            time.and_then(|t| now.checked_sub(t))
+                .is_some_and(|age| age <= flightdeck_ownship::altimetry::FRESH_MS)
+        });
+        let altimetry = self.status_altimetry(now);
         let fields = json!({"flight_phase":self.flight.phase().label(),"flight_events":events,
-            "speed_fresh":self.flight.speed_fresh(now),"probes_allowed":self.probes_allowed(now),"altitude_class":self.altitude_class(),
-            "panel_gps":self.connext.gps_status(now),
-            "cabin_pressure_altitude_ft":height,"cabin_pressure_ms":time});
+            "speed_fresh":self.flight.speed_fresh(now),"probes_allowed":self.probes_allowed(now),"altitude_class":self.altitude_class(altimetry.as_ref()),
+            "panel_gps":self.connext.gps_status(now), "altimetry":altimetry,
+            "cabin":cabin, "cabin_pressure_altitude_ft":height,"cabin_pressure_ms":time});
         fields
             .to_string()
             .trim_start_matches('{')

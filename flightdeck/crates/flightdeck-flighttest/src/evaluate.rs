@@ -87,14 +87,6 @@ impl Segment {
                 if let Some((_, s)) = row.payload.split_once('\t')
                     && let Some((label, detail)) = s.split_once('\t')
                 {
-                    if label == "NOTE"
-                        && detail.starts_with("qnh=")
-                        && detail.get(4..).is_some_and(|x| {
-                            x.parse::<f64>().is_ok_and(|v| (850.0..=1100.).contains(&v))
-                        })
-                    {
-                        self.pressure.setting(ms);
-                    }
                     self.nav.marker(ms, now, label, detail, book);
                 }
             }
@@ -104,7 +96,8 @@ impl Segment {
                     .parse::<f64>()
                     .ok()
                     .filter(|v| (100.0..=1100.).contains(v))
-                    .map(|p| (ms, altitude(p)))
+                    .map(|p| (ms, altitude(p)));
+                self.complete_pressure(ms, book);
             }
             "device_gps" => {
                 if !book.position.is_some_and(|r| {
@@ -122,6 +115,13 @@ impl Segment {
         }
         Ok(())
     }
+    // Receiver bursts can finish in any order. Use the fix timestamp on
+    // each attempt. The monitor admits a complete interval only once.
+    fn complete_pressure(&mut self, ms: u64, book: &mut Book) {
+        if let Some(fix) = self.fix.filter(|f| ms.abs_diff(f.ms) <= 500) {
+            self.pressure.sample(fix, self.air, book);
+        }
+    }
     fn position(&mut self, fix: Fix, source: &'static str, book: &mut Book) {
         if book
             .position
@@ -132,6 +132,7 @@ impl Segment {
             let old = std::mem::take(&mut self.pressure);
             self.pressure.panel = old.panel;
             self.pressure.cabin = old.cabin;
+            self.pressure.setting(fix.ms, old.selection);
             old.finish(book);
             self.nav.change_source(book);
             self.attitude.end_vertical(book);
@@ -158,11 +159,21 @@ impl Segment {
             && airborne == Some("on_ground")
             && let Some(fix) = self.fix.filter(|f| ms.saturating_sub(f.ms) < 2000)
         {
-            self.pressure.landing(fix, book);
+            self.pressure.landing(ms, fix, book);
             if let Some(station) = &self.nav.destination {
                 book.request(station, now);
             }
         }
+        if self.air && airborne == Some("on_ground") {
+            self.pressure.landed();
+        }
+        // Read the pre-landing selection first: the landing row already cleared it.
+        let local = state.get("baro_standard").and_then(Value::as_bool) == Some(false);
+        let hpa = state
+            .get("baro_setting_hpa")
+            .and_then(Value::as_f64)
+            .filter(|_| local);
+        self.pressure.setting(ms, hpa);
         self.air = airborne == Some("airborne");
         self.panel.lock |= state.get("screen_locked").and_then(Value::as_bool) == Some(true);
         self.panel.background |= state.get("app").and_then(Value::as_str) == Some("background");
@@ -228,7 +239,8 @@ impl Segment {
                     .ok()
                     .map(f32::from_le_bytes)
                     .filter(|v| v.is_finite())
-                    .map(|x| (ms, f64::from(x)))
+                    .map(|x| (ms, f64::from(x)));
+                self.complete_pressure(ms, book);
             }
             0x3002 => {
                 panel::traffic(&body, utc, book);

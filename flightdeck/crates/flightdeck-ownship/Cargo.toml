@@ -16,6 +16,7 @@ geodesy = { workspace = true }
 glam = { workspace = true }
 great-circle = { workspace = true }
 libm = { workspace = true }
+serde.workspace = true
 thiserror = { workspace = true }
 world-core = { workspace = true }
 world-geomag = { workspace = true }

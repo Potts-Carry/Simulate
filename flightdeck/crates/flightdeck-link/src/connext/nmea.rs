@@ -12,6 +12,8 @@ const TRAFFIC_ENTRY_LEN: usize = 31;
 /// Position fix parsed from a `$GPGGA`, `$GNGGA`, `$GPRMC`, or `$GNRMC` sentence.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConnextPositionFix {
+    /// Original sentence reception, before waiting for the rest of the epoch.
+    pub received_ms: Option<u64>,
     /// Latitude in degrees (`-90..=90`).
     pub latitude_deg: f64,
     /// Longitude in degrees (`-180..=180`).
@@ -285,6 +287,7 @@ fn decode_gga(fields: &[&str]) -> Option<ConnextPositionFix> {
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|m| m.is_finite());
     Some(ConnextPositionFix {
+        received_ms: None,
         latitude_deg: lat,
         longitude_deg: lon,
         altitude_m,
@@ -299,6 +302,7 @@ fn decode_rmc_position(fields: &[&str]) -> Option<ConnextPositionFix> {
     let lat = parse_nmea_coord(fields.get(3)?, fields.get(4)?)?;
     let lon = parse_nmea_coord(fields.get(5)?, fields.get(6)?)?;
     Some(ConnextPositionFix {
+        received_ms: None,
         latitude_deg: lat,
         longitude_deg: lon,
         altitude_m: None,
@@ -454,14 +458,7 @@ fn decode_entry_callsign(entry: &[u8]) -> Option<String> {
 fn decode_ascii_callsign_slice(slice: &[u8]) -> Option<String> {
     let start = usize::from(slice.first().is_some_and(|&b| b < 0x20));
     let sub = slice.get(start..)?;
-    let mut end = 0usize;
-    while let Some(&b) = sub.get(end) {
-        if b == 0 {
-            break;
-        }
-        end = end.wrapping_add(1);
-    }
-    let until_nul = sub.get(..end)?;
+    let until_nul = sub.split(|&byte| byte == 0).next()?;
     let trimmed_str = core::str::from_utf8(until_nul).ok()?.trim();
     if trimmed_str.is_empty()
         || trimmed_str

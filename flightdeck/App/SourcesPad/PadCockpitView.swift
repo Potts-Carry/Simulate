@@ -404,6 +404,12 @@ struct PadCockpitView: View {
                     .controlSize(.large)
                 }
 
+                if isConformalHudVisible {
+                    PadBaroDial(controller: controller)
+                        .padMapTone(mapCamera)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+
                 PadTimeOnTargetBar(controller: controller, tools: pointTools)
 
                 PadDockBar(

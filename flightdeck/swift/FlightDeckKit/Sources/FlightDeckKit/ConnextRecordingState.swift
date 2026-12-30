@@ -53,6 +53,7 @@ extension ConnextDevWireLogger {
 
     private func observeRecordingState(_ obj: [String: Any], status: PanelAndSurveillanceStatus, revision: UInt64) {
         state.altitude_class = obj["altitude_class"] as? String ?? "unknown"
+        state.observeAltimetry(status.altimetry, cabin: status.cabin)
         state.guidance = status.panelGuidance.kind.rawValue
         state.flight_phase = status.flightPhase
         state.position_source = status.navSource

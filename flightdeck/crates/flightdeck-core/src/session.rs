@@ -2,6 +2,7 @@
 //! telemetry links (`Garmin Connext` + `GDL-90` + `Internet ADS-B`), Digital Crown passthrough blend,
 //! 3D terrain, 3D airspace, `world-surveillance` traffic fusion, and `Indicate` instruments.
 
+mod altimetry;
 mod cockpit_feed;
 mod doc_sync;
 mod external_sim;
@@ -141,6 +142,7 @@ pub struct FlightDeckSession {
     fusion: OwnshipSensorFusion,
     panel_ownship: Option<OwnshipIdentity>,
     panel_state: OwnshipState,
+    barometer: altimetry::Barometer,
     flight: flightdeck_ownship::flight_phase::Detector,
     panel_sync: panel::PanelSyncGate,
     gdl90_ownship: Option<OwnshipIdentity>,
@@ -204,6 +206,7 @@ impl FlightDeckSession {
             fusion: OwnshipSensorFusion::new(),
             panel_ownship: None,
             panel_state: OwnshipState::default(),
+            barometer: Default::default(),
             flight: Default::default(),
             panel_sync: panel::PanelSyncGate::default(),
             gdl90_ownship: None,
@@ -384,18 +387,12 @@ impl FlightDeckSession {
         if self.ownship.identity.is_none() {
             self.ownship.identity = self.resolved_ownship_identity().0;
         }
-        let fused_own = self
-            .resolve_cockpit_feed_if_fresh(now_ms)
-            .unwrap_or_else(|| {
-                self.fusion.resolve_ownship(
-                    &self.ownship,
-                    self.source_mode,
-                    self.epoch,
-                    &self.planet,
-                    now_ms,
-                )
-            });
-
+        let fused_own = if let Some(remote) = self.resolve_cockpit_feed_if_fresh(now_ms) {
+            self.observe_flight(&remote, now_ms);
+            remote
+        } else {
+            self.local_ownship(now_ms)
+        };
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
         let eye_override = self.active_eye_override_for(&fused_own);
@@ -433,8 +430,7 @@ impl FlightDeckSession {
             terrain_mesh.ground_elevation_msl_m,
             now_ms,
         )?;
-        self.observe_flight(&fused_own, now_ms);
-        self.last_fused_ownship = Some(fused_own.clone());
+        self.publish_ownship(&fused_own);
 
         Ok(FlightDeckFrameSnapshot {
             planet: self.planet,

@@ -75,6 +75,9 @@ impl FlightDeckSession {
                 });
             }
         };
+        if normalized == "metar" {
+            self.barometer.reports.awc(bytes, now_utc_s, now_ms);
+        }
         if accepted > 0 {
             self.persist_weather_product(
                 &format!("awc:{normalized}"),

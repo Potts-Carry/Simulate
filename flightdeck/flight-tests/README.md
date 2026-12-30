@@ -4,8 +4,16 @@
 check that raw capture is on and that storage is available. For ramp questions only, follow
 the ground test steps. For a constraint, put the original reading in **Before**. Resend the route
 and fill in **After** from the panel, entering `none` if it disappeared. For the send check,
-wait 60 seconds before accepting. Finish each hold check while that hold is active. A ground note `qnh=1013.25` marks
-when the setting was dialed. No extra equipment, subscription or connection is needed.
+wait 60 seconds before accepting. Finish each hold check while that hold is active.
+No extra equipment, subscription or connection is needed.
+
+**Check the HUD altimeter on the ground.** In the first-person HUD, tap **Set baro**
+or the current setting. Choose inHg or hPa. Drag the dial or tap − or + to dial
+the same setting as the panel altimeter. The app cannot read or change the panel
+setting. Compare the **BARO FT** reading with the panel altitude. They should
+agree within **50 ft**. If they differ by more, check both settings and record
+the difference. The recorder captures the HUD setting automatically. A note
+cannot supply it. **Use GPS altitude** clears the selection.
 
 **In flight** fly normally. Do not operate the test programme, make notes or fly a manoeuvre
 for a test. Missing evidence can wait for another flight. The checks never change a setting,

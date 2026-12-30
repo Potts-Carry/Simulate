@@ -83,6 +83,11 @@ impl FlightDeckSession {
                 .saturating_sub(received_utc_s)
                 .unsigned_abs()
                 .saturating_mul(1_000);
+            if entry.kind == "metar" {
+                self.barometer
+                    .reports
+                    .awc(&entry.payload, now_utc_s, now_ms);
+            }
             replayed_any |= self.replay_cached_weather(
                 &entry.kind,
                 &entry.payload,

@@ -756,6 +756,10 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var speedFresh = false
     /// Diagnostic only, distinct from aircraft pressure altitude.
     public var cabinPressureAltitudeFt: Double?
+    /// Display and recorder share this decision.
+    public var altimetry: HudAltimetry?
+    /// Receiver diagnostics only.
+    public var cabin: CabinDetails?
 
     public var omitOwnshipAdsb: Bool = true
     public var ownshipIcaoHex: String = ""
