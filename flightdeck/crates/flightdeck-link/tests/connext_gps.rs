@@ -210,3 +210,285 @@ fn slow_and_fast_halves_preserve_the_same_fix() {
     );
     assert!(d.tick(1160).events.is_empty());
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Clock {
+    VoidFirst,
+    Spike,
+    Backward,
+    Forward,
+    WrongFirst,
+    Midnight,
+    Reconnect,
+}
+
+fn utc(clock: Clock, ms: u64, step: u64) -> String {
+    let base = match clock {
+        Clock::VoidFirst | Clock::WrongFirst if ms == 0 => 86_340_000,
+        Clock::VoidFirst | Clock::WrongFirst => 50_400_000 - step,
+        Clock::Spike if ms == 3000 => 54_000_000,
+        Clock::Forward if ms >= 3000 => 54_000_000,
+        Clock::Backward if ms >= 3000 => 50_382_000,
+        Clock::Midnight => 86_397_000,
+        Clock::Reconnect if ms >= 3000 => 43_200_000,
+        _ => 50_400_000,
+    };
+    let t = (base + ms) % 86_400_000;
+    format!(
+        "{:02}{:02}{:02}.{:03}",
+        t / 3600000,
+        t / 60000 % 60,
+        t / 1000 % 60,
+        t % 1000
+    )
+}
+
+fn check_clock(clock: Clock) {
+    for (slow, fast) in [(true, false), (false, true), (true, true)] {
+        let mut d = ConnextIngestor::new();
+        let step = if fast { 200 } else { 1000 };
+        let mut last = 0;
+        for ms in (0..=10000).step_by(step) {
+            if ms == 0 || (ms == 3000 && clock == Clock::Reconnect) {
+                d.reset();
+                d.ingest(&caps(), ms);
+            }
+            let void = ms == 0 && clock == Clock::VoidFirst;
+            let time = utc(clock, ms, step as u64);
+            let mut bytes = Vec::new();
+            for lane in [0, 1] {
+                if (lane == 0 && slow && ms % 1000 == 0) || (lane == 1 && fast) {
+                    if void {
+                        bytes.extend(nmea(
+                            2 + lane,
+                            "$GPRMC,235900,V,0000.0,N,00000.0,E,,,010126,0,W\r\n",
+                        ));
+                    } else {
+                        bytes.extend(epoch(&time, lane));
+                    }
+                }
+            }
+            let mut events = d.ingest(&bytes, ms).events;
+            events.extend(d.due_gps(ms + 150).events);
+            let label = format!("{clock:?}, slow={slow}, fast={fast}, ms={ms}");
+            assert!(fixes(&events) <= 1, "duplicate {label}");
+            if void {
+                assert!(
+                    events
+                        .iter()
+                        .any(|e| matches!(e, ConnextEvent::Position(p) if !p.fix_valid)),
+                    "{label}"
+                );
+                continue;
+            }
+            let valid = events
+                .iter()
+                .any(|e| matches!(e, ConnextEvent::Position(p) if p.fix_valid));
+            let waiting = match clock {
+                Clock::Spike => ms == 3000,
+                Clock::Forward | Clock::Backward => (3000..3000 + 2 * step as u64).contains(&ms),
+                Clock::WrongFirst => ms > 0 && ms < 3 * step as u64,
+                _ => false,
+            };
+            assert!(ms - last <= 4000, "GPS gap {label}");
+            if valid {
+                last = ms;
+            }
+            let ready = (slow && ms % 1000 == 0) || d.fast_gps_active();
+            assert_eq!(valid, !waiting && ready, "{label}");
+        }
+    }
+}
+
+#[test]
+fn void_utc_cannot_block_first_fix() {
+    check_clock(Clock::VoidFirst);
+}
+
+#[test]
+fn isolated_hour_spike_is_ignored() {
+    check_clock(Clock::Spike);
+}
+
+#[test]
+fn backward_step_recovers_on_third_epoch() {
+    check_clock(Clock::Backward);
+}
+
+#[test]
+fn forward_step_waits_for_third_epoch() {
+    check_clock(Clock::Forward);
+}
+
+#[test]
+fn wrong_first_valid_clock_recovers() {
+    check_clock(Clock::WrongFirst);
+}
+
+#[test]
+fn midnight_and_reconnect_preserve_all_cadences() {
+    check_clock(Clock::Midnight);
+    check_clock(Clock::Reconnect);
+}
+
+#[test]
+fn repeated_or_inconsistent_epochs_do_not_confirm_a_jump() {
+    let mut d = ConnextIngestor::new();
+    d.ingest(&caps(), 0);
+    d.ingest(&epoch("120000", 0), 0);
+    for (i, utc) in ["130000", "130000", "130001", "130020", "130021"]
+        .into_iter()
+        .enumerate()
+    {
+        for lane in [0, 1] {
+            assert_eq!(
+                fixes(&d.ingest(&epoch(utc, lane), 1000 + i as u64 * 1000).events),
+                0,
+                "{utc}"
+            );
+        }
+    }
+    assert_eq!(fixes(&d.ingest(&epoch("120006", 0), 6000).events), 1);
+}
+
+#[test]
+fn pending_void_cannot_cancel_a_newer_fix() {
+    let mut d = ConnextIngestor::new();
+    let void = nmea(2, "$GPRMC,235900,V,0000.0,N,00000.0,E,,,010126,0,W\r\n");
+    d.ingest(&void, 0);
+    assert_eq!(fixes(&d.ingest(&epoch("140000", 0), 100).events), 1);
+    assert_eq!(fixes(&d.due_gps(150).events), 0);
+}
+
+#[test]
+fn replaying_recent_fast_epochs_cannot_roll_back_the_clock() {
+    let mut d = ConnextIngestor::new();
+    d.ingest(&caps(), 0);
+    let epochs = [
+        "120000.0", "120000.2", "120000.4", "120000.6", "120000.8", "120001.0",
+    ];
+    for (i, time) in epochs.into_iter().enumerate() {
+        d.ingest(&epoch(time, 1), i as u64 * 200);
+    }
+    for (i, time) in epochs.into_iter().skip(2).enumerate() {
+        assert_eq!(
+            fixes(&d.ingest(&epoch(time, 1), 1200 + i as u64 * 200).events),
+            0,
+            "{time}"
+        );
+    }
+}
+
+// Tag each UTC with a distinct GGA height so duplicate positions are visible
+// even when several complete epochs arrive in one read.
+fn tagged_epoch(n: u64, fast: bool, base: u64) -> Vec<u8> {
+    let ms = base + n * if fast { 200 } else { 1000 };
+    let time = format!("1400{:02}.{:03}", ms / 1000, ms % 1000);
+    let mut bytes = epoch(&time, u8::from(fast));
+    let tag = (100 + n).to_string();
+    if let Some(i) = bytes.windows(7).position(|w| w == b",100,M,")
+        && let Some(height) = bytes.get_mut(i + 1..i + 4)
+    {
+        height.copy_from_slice(tag.as_bytes());
+    }
+    bytes
+}
+
+fn check_recovery(burst: u64, outage: bool, base: u64) {
+    let mut d = ConnextIngestor::new();
+    d.ingest(&caps(), 0);
+    let fast = burst > 1;
+    let start = if outage { 10000 } else { 0 };
+    if outage {
+        assert_eq!(fixes(&d.ingest(&epoch("140020", 0), 0).events), 1);
+        assert_eq!(fixes(&d.ingest(&epoch("150030", 0), start).events), 0);
+    } else {
+        d.ingest(&epoch("235900", u8::from(fast)), 0);
+    }
+    let mut latest = None;
+    let mut n = 0u64;
+    for elapsed in (0..=8000).step_by(200) {
+        let now = start + elapsed;
+        let mut bytes = Vec::new();
+        let next = if fast {
+            (n + burst) * 200
+        } else {
+            // Alternating 400 ms late and 400 ms early.
+            n * 1000 + if n.is_multiple_of(2) { 1400 } else { 600 }
+        };
+        if elapsed == next {
+            for _ in 0..burst {
+                bytes.extend(tagged_epoch(n, fast, base));
+                n = n.wrapping_add(1);
+            }
+            bytes.extend(tagged_epoch(n - 1, fast, base));
+        }
+        let events = if bytes.is_empty() {
+            d.due_gps(now).events
+        } else {
+            d.ingest(&bytes, now).events
+        };
+        for event in events {
+            if let ConnextEvent::Position(p) = event {
+                assert!(
+                    p.fix_valid && p.altitude_m > latest,
+                    "duplicate at {elapsed} ms"
+                );
+                latest = p.altitude_m;
+            }
+        }
+        if elapsed == 4000 || elapsed == 8000 {
+            assert_eq!(
+                latest,
+                Some((99 + n) as f64),
+                "at {elapsed} ms, burst {burst}, base {base}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wrong_first_clock_with_three_epoch_reads() {
+    check_recovery(3, false, 0);
+}
+
+#[test]
+fn wrong_first_clock_with_five_epoch_reads() {
+    check_recovery(5, false, 0);
+}
+
+#[test]
+fn wrong_first_clock_with_jittered_seconds() {
+    check_recovery(1, false, 0);
+}
+
+#[test]
+fn isolated_spike_after_ten_second_outage() {
+    check_recovery(1, true, 30000);
+    // Also cover a clock set back 18 seconds while the link was down.
+    check_recovery(1, true, 12000);
+}
+
+#[test]
+fn late_slow_twin_cannot_replace_the_newest_burst_fix() {
+    let mut d = ConnextIngestor::new();
+    d.ingest(&caps(), 0);
+    d.ingest(&epoch("235900", 0), 0);
+    for second in 1..=4 {
+        let mut bytes = Vec::new();
+        for i in 0..5 {
+            bytes.extend(tagged_epoch((second - 1) * 5 + i, true, 0));
+        }
+        bytes.extend(tagged_epoch(second - 1, false, 0));
+        let events = d.ingest(&bytes, second * 1000).events;
+        if second == 4 {
+            assert_eq!(fixes(&events), 1);
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, ConnextEvent::Position(p) if p.altitude_m == Some(119.)))
+            );
+        }
+    }
+    assert_eq!(fixes(&d.tick(4200).events), 0);
+}

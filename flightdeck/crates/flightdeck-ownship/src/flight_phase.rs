@@ -48,6 +48,34 @@ pub struct Event {
     pub kind: &'static str,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct HeightRange {
+    since: Option<u64>,
+    low: f64,
+    high: f64,
+}
+
+impl HeightRange {
+    fn extend(previous: Option<Self>, now: u64, height: Option<f64>) -> Option<Self> {
+        let Some(h) = height.filter(|h| h.is_finite()) else {
+            // A dropout breaks continuity but a jump on return still vetoes the other source.
+            return previous.map(|range| Self {
+                since: None,
+                ..range
+            });
+        };
+        let mut range = previous.unwrap_or(Self {
+            since: None,
+            low: h,
+            high: h,
+        });
+        range.since.get_or_insert(now);
+        range.low = range.low.min(h);
+        range.high = range.high.max(h);
+        Some(range)
+    }
+}
+
 /// Stateful detector. Keep across short link losses.
 #[derive(Clone, Debug, Default)]
 pub struct Detector {
@@ -55,7 +83,8 @@ pub struct Detector {
     speed: Option<f64>,
     speed_ms: Option<u64>,
     last: Option<u64>,
-    slow: Option<u64>,
+    gps: Option<HeightRange>,
+    pressure: Option<HeightRange>,
     fast: Option<u64>,
     base: Option<Sample>,
     track: Option<(f64, u64)>,
@@ -84,11 +113,9 @@ impl Detector {
         self.phase == FlightPhase::Airborne || self.speed.is_some_and(|v| v > 30.)
     }
 
-    /// Only a recent taxi speed permits a staging probe.
+    /// Only confirmed ground operation with recent taxi speed permits a staging probe.
     pub fn probes_allowed(&self, now: u64) -> bool {
-        self.phase != FlightPhase::Airborne
-            && self.speed_fresh(now)
-            && self.speed.is_some_and(|v| v <= 30.)
+        self.can_clear_route(now) && self.speed.is_some_and(|v| v <= 30.)
     }
 
     /// Automatic deletion needs positive evidence of ground operation.
@@ -130,7 +157,8 @@ impl Detector {
             return;
         }
         if speed.is_none() || self.last.is_some_and(|t| now.saturating_sub(t) > 3000) {
-            self.slow = None;
+            self.gps = None;
+            self.pressure = None;
             self.fast = None;
             self.track = None;
             self.end_turn(now);
@@ -149,20 +177,11 @@ impl Detector {
         let baro = s.pressure_ft.zip(base.pressure_ft).map(|(a, b)| a - b);
         if v <= 30. {
             self.fast = None;
-            if self.phase == FlightPhase::Airborne {
-                if v > 22. || gps.or(baro).is_some_and(|dh| dh.abs() > 40.) {
-                    self.slow = None;
-                    self.base = Some(s);
-                } else if now.saturating_sub(*self.slow.get_or_insert(now)) >= 12000 {
-                    self.phase = FlightPhase::OnGround;
-                    self.mark("landing", now);
-                }
-            } else {
-                self.phase = FlightPhase::OnGround;
-                self.base = Some(s);
-            }
+            self.base = Some(s);
+            self.observe_ground(now, v, s);
         } else {
-            self.slow = None;
+            self.gps = None;
+            self.pressure = None;
             if self.phase != FlightPhase::Airborne {
                 self.phase = FlightPhase::Unknown;
                 let rising = gps.is_some_and(|d| d >= 60.) || baro.is_some_and(|d| d >= 80.);
@@ -184,6 +203,37 @@ impl Detector {
             self.end_turn(now);
             self.vertical = None;
             self.climbing = false;
+        }
+    }
+
+    fn observe_ground(&mut self, now: u64, speed: f64, s: Sample) {
+        let landing = self.phase == FlightPhase::Airborne;
+        if self.phase == FlightPhase::OnGround
+            || (landing && speed > 22.)
+            || (s.gps_ft.is_none() && s.pressure_ft.is_none())
+        {
+            self.gps = None;
+            self.pressure = None;
+            return;
+        }
+        // One source must span the dwell. Movement on either vetoes both.
+        self.gps = HeightRange::extend(self.gps, now, s.gps_ft);
+        self.pressure = HeightRange::extend(self.pressure, now, s.pressure_ft);
+        let ranges = self.gps.into_iter().chain(self.pressure);
+        if ranges.clone().any(|h| h.high - h.low > 40.) {
+            self.gps = HeightRange::extend(None, now, s.gps_ft);
+            self.pressure = HeightRange::extend(None, now, s.pressure_ft);
+            return;
+        }
+        let dwell = if landing { 12000 } else { 5000 };
+        if ranges
+            .filter_map(|h| h.since)
+            .any(|start| now.saturating_sub(start) >= dwell)
+        {
+            self.phase = FlightPhase::OnGround;
+            if landing {
+                self.mark("landing", now);
+            }
         }
     }
 

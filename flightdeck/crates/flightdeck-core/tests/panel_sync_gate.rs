@@ -36,18 +36,18 @@ fn action(s: &mut FlightDeckSession) -> Value {
 }
 
 fn ground_fix(s: &mut FlightDeckSession) {
-    s.ingest_device_gnss(
-        flightdeck_core::DeviceGnssSample {
-            latitude_deg: 0.,
-            longitude_deg: 0.,
-            gnss_altitude_m: 0.,
-            pressure_altitude_ft: None,
-            vertical_speed_fpm: None,
-            ground_speed_kt: Some(15.),
-            ground_track_true_deg: Some(1.),
-        },
-        120000,
-    );
+    let fix = flightdeck_core::DeviceGnssSample {
+        latitude_deg: 0.,
+        longitude_deg: 0.,
+        gnss_altitude_m: 0.,
+        pressure_altitude_ft: None,
+        vertical_speed_fpm: None,
+        ground_speed_kt: Some(15.),
+        ground_track_true_deg: Some(1.),
+    };
+    for t in 115..=120 {
+        s.ingest_device_gnss(fix, t * 1000);
+    }
 }
 
 fn send(s: &mut FlightDeckSession) -> Test {
@@ -266,11 +266,11 @@ fn automatic_empty_needs_current_ground_evidence() -> Test {
     let mut actions = Vec::new();
     for now in [None, Some(123000), Some(123001), Some(130000)] {
         let mut s = session()?;
-        receive(&mut s, 2, OLD);
-        assert_eq!(action(&mut s), "import");
         if now.is_some() {
             ground_fix(&mut s);
         }
+        receive(&mut s, 2, OLD);
+        assert_eq!(action(&mut s), "import");
         receive(&mut s, 2, "FPN/RP");
         let req = json!({"local":[],"history":[],"manual":false,"automatic":true,"now_ms":now.unwrap_or(120000)});
         let answer: Value = serde_json::from_str(&s.panel_sync_json(&req.to_string()))?;

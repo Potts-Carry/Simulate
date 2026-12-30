@@ -8,6 +8,53 @@ use std::collections::{BTreeMap, VecDeque};
 
 const DAY: i64 = 86_400_000;
 const WAIT: u64 = 150;
+const CLOCK_SLACK: u64 = 3000;
+const RECOVERY_MS: u64 = 4000;
+
+#[derive(Clone, Copy, Debug)]
+struct Stamp {
+    utc: i64,
+    received: u64,
+}
+
+impl Stamp {
+    // Allow the same receive jitter as the sentence join window.
+    fn follows(self, prev: Self) -> bool {
+        let elapsed = self.received.saturating_sub(prev.received);
+        self.utc > prev.utc && elapsed > 0 && self.utc.abs_diff(prev.utc).abs_diff(elapsed) <= WAIT
+    }
+}
+
+// Keep just the newest valid epoch while the clock is suspect. UTC continuity
+// is independent of how the transport batches its reads.
+#[derive(Clone, Debug)]
+struct Candidate {
+    stamp: Stamp,
+    aligned: u8,
+    consecutive: u8,
+    fix: Epoch,
+}
+
+impl Candidate {
+    fn next(stamp: Stamp, previous: Option<&Self>) -> Self {
+        let mut aligned = 1;
+        let mut consecutive = 1;
+        if let Some(prev) = previous {
+            if stamp.follows(prev.stamp) {
+                aligned = prev.aligned.wrapping_add(1);
+            }
+            if stamp.utc > prev.stamp.utc && stamp.utc.abs_diff(prev.stamp.utc) <= CLOCK_SLACK {
+                consecutive = prev.consecutive.saturating_add(1);
+            }
+        }
+        Self {
+            stamp,
+            aligned,
+            consecutive,
+            fix: Epoch::default(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 struct Epoch {
@@ -19,16 +66,35 @@ struct Epoch {
 }
 
 impl Epoch {
+    fn record(&mut self, pos: ConnextPositionFix, buf: &[u8], now: u64) {
+        if pos.reports_altitude {
+            self.gga = Some(pos);
+        } else {
+            self.rmc = Some(pos);
+            self.vector = nmea::decode_nmea_ground_vector(buf).map(|v| ConnextGroundVector {
+                received_ms: Some(now),
+                ..v
+            });
+        }
+    }
+
+    fn valid(&self) -> bool {
+        self.gga.is_some_and(|p| p.fix_valid) || self.rmc.is_some_and(|p| p.fix_valid)
+    }
+
     fn complete(&self) -> bool {
         self.gsa && self.gga.is_some_and(|p| p.fix_valid) && self.rmc.is_some_and(|p| p.fix_valid)
     }
 
-    fn emit(self, out: &mut Vec<ConnextEvent>) {
+    fn emit(self, now: u64, out: &mut Vec<ConnextEvent>, motion_without_track: &mut Option<u64>) {
         let fix = self.gga.filter(|p| p.fix_valid).or(self.rmc).or(self.gga);
         if let Some(pos) = fix {
             out.push(ConnextEvent::Position(pos));
         }
         if let Some(v) = self.vector {
+            if self.rmc.is_some_and(|p| p.fix_valid) {
+                *motion_without_track = (!v.fix_valid && v.speed_kt > 30.).then_some(now);
+            }
             out.push(ConnextEvent::GroundVector(v));
         }
     }
@@ -47,7 +113,9 @@ pub(super) struct Receiver {
     slow: Lane,
     fast: Lane,
     fragments: BTreeMap<u8, (Vec<u8>, u64)>,
-    reference: Option<i64>,
+    reference: Option<Stamp>,
+    candidate: Option<Candidate>,
+    last_void: Option<i64>,
     emitted: Option<i64>,
     streak: VecDeque<u64>,
     motion_without_track: Option<u64>,
@@ -87,6 +155,66 @@ pub(super) fn verified(text: &str) -> Option<&str> {
 }
 
 impl Receiver {
+    // Check a distinct valid UTC once across both lanes, before applying either
+    // lane's watermark. Otherwise a clock correction backwards can never win.
+    fn accept_time(&mut self, utc: i64, received: u64) -> bool {
+        let stamp = Stamp { utc, received };
+        if let Some(last) = self.reference {
+            if utc == last.utc {
+                return true;
+            }
+            let elapsed = received.saturating_sub(last.received);
+            let delta = utc.abs_diff(last.utc);
+            if utc < last.utc && delta.saturating_add(elapsed) <= CLOCK_SLACK {
+                return false; // Ordinary reordering inside the clock tolerance.
+            }
+            if utc < last.utc || delta > elapsed.saturating_add(CLOCK_SLACK) {
+                // An older twin in the same burst must not replace the newest candidate.
+                if self
+                    .candidate
+                    .as_ref()
+                    .is_some_and(|c| utc <= c.stamp.utc && utc.abs_diff(c.stamp.utc) <= CLOCK_SLACK)
+                {
+                    return false;
+                }
+                let next = Candidate::next(stamp, self.candidate.as_ref());
+                if next.aligned < 3 {
+                    self.candidate = Some(next);
+                    return false;
+                }
+                self.clear_lanes();
+            }
+        }
+        self.reference = Some(stamp);
+        self.candidate = None;
+        true
+    }
+
+    fn clear_lanes(&mut self) {
+        self.fast = Lane::default();
+        self.slow = Lane::default();
+        self.emitted = None;
+        self.last_void = None;
+    }
+
+    // Run after a complete read or on a timer between reads. A lone spike
+    // after silence and a second unrelated clock jump cannot force a reset.
+    pub(super) fn recover(&mut self, now: u64, out: &mut Vec<ConnextEvent>) {
+        if self
+            .reference
+            .is_some_and(|last| now.saturating_sub(last.received) >= RECOVERY_MS)
+            && let Some(c) = self.candidate.take_if(|c| {
+                // Keep the height within the panel's freshness window, even on timer release.
+                c.consecutive >= 3 && now.saturating_sub(c.stamp.received) <= 2500
+            })
+        {
+            self.clear_lanes();
+            self.reference = Some(c.stamp);
+            self.emitted = Some(c.stamp.utc);
+            c.fix.emit(now, out, &mut self.motion_without_track);
+        }
+    }
+
     pub(super) fn disable_fast(&mut self) {
         self.fast = Lane::default();
         self.active = false;
@@ -188,7 +316,6 @@ impl Receiver {
             return;
         }
         let fast = src % 2 == 1;
-        let lane = if fast { &mut self.fast } else { &mut self.slow };
         let mut fields = body.split(',');
         let tag = fields.next();
         if matches!(tag, Some("$GPGSA" | "$GNGSA")) {
@@ -198,6 +325,7 @@ impl Receiver {
             {
                 return;
             }
+            let lane = if fast { &mut self.fast } else { &mut self.slow };
             if let Some(ep) = lane.latest.and_then(|t| lane.pending.get_mut(&t)) {
                 ep.gsa = true;
             } else {
@@ -210,13 +338,20 @@ impl Receiver {
             let Some(raw) = fields.next().and_then(utc_ms) else {
                 return;
             };
-            let anchor = self.reference.unwrap_or(raw);
+            let anchor = self.reference.map_or(raw, |stamp| stamp.utc);
             let time = anchor + (raw - anchor + DAY / 2).rem_euclid(DAY) - DAY / 2;
-            if lane.finished.is_some_and(|last| time <= last) {
+            let accepted = !pos.fix_valid || self.accept_time(time, now);
+            if !accepted
+                && let Some(c) = &mut self.candidate
+                && c.stamp.utc == time
+            {
+                c.fix.record(pos, buf, now);
+            }
+            let lane = if fast { &mut self.fast } else { &mut self.slow };
+            if !accepted || lane.finished.is_some_and(|last| time <= last) {
                 lane.latest = None;
                 return;
             }
-            self.reference = Some(anchor.max(time));
             if lane.pending.len() >= 32 && !lane.pending.contains_key(&time) {
                 return;
             }
@@ -229,15 +364,7 @@ impl Receiver {
                 .preceding_gsa
                 .take()
                 .is_some_and(|t| now.saturating_sub(t) < WAIT);
-            if pos.reports_altitude {
-                ep.gga = Some(pos);
-            } else {
-                ep.rmc = Some(pos);
-                ep.vector = nmea::decode_nmea_ground_vector(buf).map(|v| ConnextGroundVector {
-                    received_ms: Some(now),
-                    ..v
-                });
-            }
+            ep.record(pos, buf, now);
         }
         self.emit_ready(now, out);
     }
@@ -275,6 +402,19 @@ impl Receiver {
                 let Some((_, mut ep)) = lane.pending.pop_first() else {
                     break;
                 };
+                if !ep.valid() {
+                    // A void indication can invalidate the display, never date the next fix.
+                    if self.last_void != Some(time)
+                        && self.reference.is_none_or(|last| ep.first >= last.received)
+                        && self.emitted.is_none_or(|t| time > t)
+                        && !twin.pending.get(&time).is_some_and(Epoch::valid)
+                    {
+                        self.last_void = Some(time);
+                        self.candidate = None;
+                        ep.emit(now, out, &mut self.motion_without_track);
+                    }
+                    continue;
+                }
                 lane.finished = Some(time);
                 if fast && complete {
                     while self.streak.len() >= 3
@@ -298,13 +438,8 @@ impl Receiver {
                     ep.rmc = ep.rmc.or(other.rmc);
                     ep.vector = ep.vector.or(other.vector);
                 }
-                if let Some(v) = ep.vector
-                    && ep.rmc.is_some_and(|p| p.fix_valid)
-                {
-                    self.motion_without_track = (!v.fix_valid && v.speed_kt > 30.).then_some(now);
-                }
                 self.emitted = Some(time);
-                ep.emit(out);
+                ep.emit(now, out, &mut self.motion_without_track);
             }
         }
     }
@@ -315,6 +450,7 @@ impl super::ConnextIngestor {
     pub fn due_gps(&mut self, now_ms: u64) -> super::ConnextBatch {
         let mut batch = super::ConnextBatch::default();
         self.gps.drain(now_ms, &mut batch.events);
+        self.gps.recover(now_ms, &mut batch.events);
         batch
     }
 

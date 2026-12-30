@@ -252,6 +252,7 @@ impl ConnextIngestor {
             self.stats.decoded_records = self.stats.decoded_records.wrapping_add(1);
             self.decode_frame(&frame, now_ms, &mut batch);
         }
+        self.gps.recover(now_ms, &mut batch.events);
         batch
     }
 
@@ -259,6 +260,7 @@ impl ConnextIngestor {
     pub fn tick(&mut self, now_ms: u64) -> ConnextBatch {
         let mut batch = ConnextBatch::default();
         self.gps.drain(now_ms, &mut batch.events);
+        self.gps.recover(now_ms, &mut batch.events);
         if self.phase != ConnextHandshakePhase::Authenticated {
             return batch;
         }

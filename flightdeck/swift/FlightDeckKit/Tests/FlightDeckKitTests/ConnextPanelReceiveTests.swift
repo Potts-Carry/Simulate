@@ -379,9 +379,13 @@ struct ConnextPanelReceiveTests {
         controller.refreshPanelAndSurveillanceStatus()
         #expect(controller.flightPlanWaypoints.map(\.ident) == ["KEWR", "SBJ"])
 
-        controller.ingestDeviceGnss(
-            latitudeDeg: 0, longitudeDeg: 0, gnssAltitudeM: 0, groundSpeedKt: 15, groundTrackTrueDeg: 0
-        )
+        let now = RecordingInstant.sessionNowMs
+        for age in stride(from: UInt64(5_000), through: 0, by: -1_000) {
+            controller.ingestDeviceGnss(
+                latitudeDeg: 0, longitudeDeg: 0, gnssAltitudeM: 0,
+                groundSpeedKt: 15, groundTrackTrueDeg: 0, nowMs: now - min(now, age)
+            )
+        }
         var clearBoth = Self.makeFpnRecord(src: 0x02, body: "FPN/RP")
         clearBoth.append(Self.makeFpnRecord(src: 0x10, body: "FPN/RP"))
         _ = controller.ingestConnextBytes(clearBoth, nowMs: RecordingInstant.sessionNowMs)

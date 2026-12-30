@@ -95,13 +95,15 @@ fn never_seen_speed_disables_probe() -> Test {
 #[test]
 fn renders_cannot_renew_speed() -> Test {
     let mut s = live()?;
-    taxi(&mut s, 1000, Some(15.));
-    assert!(s.probes_allowed(1000));
-    for t in [3400, 4000] {
+    for t in 1..=6 {
+        taxi(&mut s, t * 1000, Some(15.));
+    }
+    assert!(s.probes_allowed(6000));
+    for t in [8400, 9000] {
         s.render_pad_frame(t)?;
         assert!(s.probes_allowed(t));
     }
-    for t in [4001, 11000] {
+    for t in [9001, 16000] {
         s.render_pad_frame(t)?;
         assert!(!s.probes_allowed(t));
     }
@@ -153,14 +155,16 @@ fn alternating_panel_gps() -> Test {
 #[test]
 fn status_expires_without_another_observation() -> Test {
     let mut s = live()?;
-    taxi(&mut s, 1000, Some(15.));
-    for now in [4000, 4001, 11000] {
+    for t in 1..=6 {
+        taxi(&mut s, t * 1000, Some(15.));
+    }
+    for now in [9000, 9001, 16000] {
         let status: Value = serde_json::from_str(&s.surveillance_and_panel_status_json_at(now))?;
         assert_eq!(
             status.get("speed_fresh").and_then(Value::as_bool),
-            Some(now == 4000)
+            Some(now == 9000)
         );
-        assert_eq!(s.probes_allowed(now), now == 4000);
+        assert_eq!(s.probes_allowed(now), now == 9000);
     }
     Ok(())
 }
@@ -181,5 +185,42 @@ fn delayed_epoch_cannot_refresh_taxi_speed() -> Test {
     s.tick_connext(11000);
     s.render_pad_frame(11000)?;
     assert!(!s.probes_allowed(11000));
+    Ok(())
+}
+
+#[test]
+fn pressure_climb_blocks_probes_with_steady_device_gps() -> Test {
+    let mut s = live()?;
+    for t in 0..=10 {
+        let pressure = (t as f32 * 25.).to_le_bytes();
+        s.ingest_connext_bytes(&encode_data_record(12, 0, 34, 0, &pressure), t * 1000);
+        taxi(&mut s, t * 1000, Some(25.));
+    }
+    assert!(!s.probes_allowed(10000));
+    Ok(())
+}
+
+#[test]
+fn renders_cannot_renew_pressure_for_ground_dwell() -> Test {
+    let mut s = live()?;
+    s.ingest_connext_bytes(&encode_data_record(12, 0, 34, 0, &0f32.to_le_bytes()), 0);
+    for now in [0, 2500] {
+        s.ingest_device_gnss(
+            flightdeck_core::DeviceGnssSample {
+                latitude_deg: 0.,
+                longitude_deg: 0.,
+                gnss_altitude_m: f64::NAN,
+                pressure_altitude_ft: None,
+                vertical_speed_fpm: None,
+                ground_speed_kt: Some(15.),
+                ground_track_true_deg: Some(45.),
+            },
+            now,
+        );
+    }
+    for t in [3000, 4000, 5000] {
+        s.render_pad_frame(t)?;
+    }
+    assert!(!s.probes_allowed(5000));
     Ok(())
 }

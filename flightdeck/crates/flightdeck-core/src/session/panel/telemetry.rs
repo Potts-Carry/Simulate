@@ -20,8 +20,8 @@ fn sample(own: &OwnshipState, now: u64) -> Sample {
             .filter(|_| own.gnss_valid && fresh(TelemetryGroup::GeometricAltitude))
             .map(|m| m / FEET_TO_METRES),
         pressure_ft: own
-            .tape_pressure_ft()
-            .filter(|_| fresh(TelemetryGroup::PressureAltitude)),
+            .pressure_altitude_ft
+            .filter(|v| v.is_finite() && fresh(TelemetryGroup::PressureAltitude)),
         track_deg: own.ground_track_true_deg.filter(|_| vector),
     }
 }
