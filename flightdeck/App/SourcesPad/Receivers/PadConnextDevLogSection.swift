@@ -22,6 +22,15 @@ struct PadConnextDevLogSection: View {
                 )
             }
             .buttonStyle(.plain)
+            NavigationLink {
+                PadConnextGroundProbePage(controller: controller)
+            } label: {
+                PadLinkLabel(
+                    label: "Ground test probe",
+                    detail: "36-channel sweep & cockpit checklist"
+                )
+            }
+            .buttonStyle(.plain)
         }
     }
 }
@@ -151,6 +160,11 @@ private struct PadConnextDevLogPage: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink {
+                    PadConnextGroundProbePage(controller: controller)
+                } label: {
+                    Label("Probe", systemImage: "checklist")
+                }
                 Button("Copy", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = filtered.joined(separator: "\n")
                 }

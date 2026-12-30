@@ -21,6 +21,87 @@ public final class ConnextDevWireLogger {
     private static let rawFileExtension = "tsv"
     private static let rawHeader = "# time_ms\tdirection\thex (auth records redacted)\n"
 
+    /// Wire channel identifier `(id = (svc << 8) | src, sub)`.
+    public struct ChannelTuple: Hashable, Sendable, Comparable {
+        /// Combined `(svc << 8) | src` wire identifier.
+        public let id: UInt16
+        /// 16-bit Connext subtype.
+        public let sub: UInt16
+
+        /// Creates a channel tuple from combined `(id, sub)`.
+        public init(id: UInt16, sub: UInt16 = 0) {
+            self.id = id
+            self.sub = sub
+        }
+
+        /// Creates a channel tuple from `(src, svc, sub)`.
+        public init(src: UInt8, svc: UInt8, sub: UInt16 = 0) {
+            self.id = (UInt16(svc) << 8) | UInt16(src)
+            self.sub = sub
+        }
+
+        /// Source byte (`id & 0xFF`).
+        public var src: UInt8 { UInt8(id & 0xFF) }
+        /// Service byte (`(id >> 8) & 0xFF`).
+        public var svc: UInt8 { UInt8((id >> 8) & 0xFF) }
+        /// Canonical key formatted as `0xXXXX/0xXXXX`.
+        public var key: String { String(format: "0x%04X/0x%04X", id, sub) }
+
+        public static func < (lhs: ChannelTuple, rhs: ChannelTuple) -> Bool {
+            if lhs.sub != rhs.sub { return lhs.sub < rhs.sub }
+            return lhs.id < rhs.id
+        }
+    }
+
+    /// Live RX statistics and short preview for one observed wire channel.
+    public struct ObservedChannel: Identifiable, Equatable, Sendable {
+        /// Channel tuple.
+        public let tuple: ChannelTuple
+        /// Stable identifier (`tuple.key`).
+        public var id: String { tuple.key }
+        /// Total framed RX records received on this tuple in the current session.
+        public var rxCount: UInt64
+        /// Length of the most recent payload in bytes.
+        public var lastLen: Int
+        /// Short printable ASCII or hex preview of the most recent payload.
+        public var lastPreview: String
+        /// Timestamp of the last payload change.
+        public var lastPayloadChangedAt: Date
+        /// Number of distinct payload updates observed.
+        public var payloadChanges: UInt64
+        /// `true` for the 20 baseline channels already subscribed/used by the app.
+        public let isBaselineSubscribed: Bool
+    }
+
+    /// Snapshot of observed channel counters used to diff probe windows or guided steps.
+    public struct ProbeWindowSnapshot: Sendable {
+        fileprivate let counts: [ChannelTuple: (rxCount: UInt64, payloadChanges: UInt64)]
+    }
+
+    /// The 20 standard Flight Stream 210 channels already subscribed or handled by the app.
+    nonisolated public static let baselineChannels: Set<ChannelTuple> = [
+        ChannelTuple(id: 0x0000, sub: 0x0000),
+        ChannelTuple(id: 0x0002, sub: 0x0000),
+        ChannelTuple(id: 0x0004, sub: 0x0000),
+        ChannelTuple(id: 0x1000, sub: 0x0000),
+        ChannelTuple(id: 0x1003, sub: 0x0000),
+        ChannelTuple(id: 0x1009, sub: 0x0000),
+        ChannelTuple(id: 0x2000, sub: 0x0000),
+        ChannelTuple(id: 0x2002, sub: 0x0000),
+        ChannelTuple(id: 0x2004, sub: 0x0000),
+        ChannelTuple(id: 0x2010, sub: 0x0000),
+        ChannelTuple(id: 0x2100, sub: 0x0000),
+        ChannelTuple(id: 0x2110, sub: 0x0000),
+        ChannelTuple(id: 0x2200, sub: 0x0000),
+        ChannelTuple(id: 0x2202, sub: 0x0000),
+        ChannelTuple(id: 0x3002, sub: 0x0000),
+        ChannelTuple(id: 0x3010, sub: 0x0000),
+        ChannelTuple(id: 0x5000, sub: 0x1000),
+        ChannelTuple(id: 0x5002, sub: 0x1000),
+        ChannelTuple(id: 0x5010, sub: 0x1000),
+        ChannelTuple(id: 0x5020, sub: 0x1000),
+    ]
+
     /// `UserDefaults` key controlling whether raw Connext TSV flight capture is enabled in staging/dev builds.
     public static let rawCaptureEnabledDefaultsKey = "com.sokolysystems.flightdeck.connextDevRawCapture.v1"
 
@@ -68,11 +149,17 @@ public final class ConnextDevWireLogger {
     public private(set) var recentEntries: [String] = []
     /// Monotonic revision incremented on each appended or cleared entry batch.
     public private(set) var revision: UInt64 = 0
+    /// Capabilities advertised by the connected panel (`RX svc=0x00 src=0x00 sub=0x0000`).
+    public private(set) var advertisedCaps: [ChannelTuple] = []
+    /// Published snapshot of observed RX channels (non-baseline discoveries sorted first).
+    public private(set) var observedChannels: [ObservedChannel] = []
 
     @ObservationIgnored private let persistRawCaptureSetting: Bool
     @ObservationIgnored private var rxDecoder = StreamDecoder(dir: "RX")
     @ObservationIgnored private var txDecoder = StreamDecoder(dir: "TX")
     @ObservationIgnored private var lastBodyByKey: [StreamKey: [UInt8]] = [:]
+    @ObservationIgnored private var channelStatsByTuple: [ChannelTuple: ObservedChannel] = [:]
+    @ObservationIgnored private var lastObservedBodyByTuple: [ChannelTuple: [UInt8]] = [:]
     @ObservationIgnored private var seenNmeaPrefixes: Set<String> = []
     @ObservationIgnored private var seenSimpleStreams: Set<StreamKey> = []
     @ObservationIgnored private var seenControlBodies: Set<[UInt8]> = []
@@ -154,6 +241,10 @@ public final class ConnextDevWireLogger {
         txDecoder.buffer.removeAll()
         txDecoder.fragments.removeAll()
         lastBodyByKey.removeAll()
+        channelStatsByTuple.removeAll()
+        lastObservedBodyByTuple.removeAll()
+        observedChannels.removeAll()
+        advertisedCaps.removeAll()
         seenNmeaPrefixes.removeAll()
         seenSimpleStreams.removeAll()
         seenControlBodies.removeAll()
@@ -162,6 +253,77 @@ public final class ConnextDevWireLogger {
         lastBaroLoggedDate = .distantPast
         capsLogged = false
         appendLine("SYS session reset")
+    }
+
+    /// Writes a timestamped marker comment into both the rolling log and the active raw TSV capture.
+    ///
+    /// Marker rows start with `# MARKER` so TSV parsers treat them as comments.
+    /// Strictly no-op when ``isEnabled`` is `false`.
+    public func recordMarker(_ label: String, detail: String = "") {
+        guard isEnabled else { return }
+        let cleanLabel = Self.sanitizeMarkerField(label)
+        let cleanDetail = Self.sanitizeMarkerField(detail)
+        let logText = cleanDetail.isEmpty ? "MARK \(cleanLabel)" : "MARK \(cleanLabel) — \(cleanDetail)"
+        appendLine(logText)
+        guard isRawCaptureEnabled, !rawCaptureLimitReached, rawCaptureDirectoryURL != nil else { return }
+        let now = Date()
+        if rawCaptureStartDate == nil {
+            rawCaptureStartDate = now
+        }
+        let elapsedMs = UInt64(max(0.0, now.timeIntervalSince(rawCaptureStartDate ?? now) * 1_000.0))
+        let isoUtc = Self.isoFormatter.string(from: now)
+        let line = "# MARKER\t\(elapsedMs)\t\(isoUtc)\t\(cleanLabel)\t\(cleanDetail)\n"
+        pendingRawLines.append(line)
+        pendingRawLineCount &+= 1
+        flushRawCapture()
+    }
+
+    /// Captures current observed RX counters for diffing a probe window or guided cockpit step.
+    public func captureProbeWindowSnapshot() -> ProbeWindowSnapshot {
+        guard isEnabled else { return ProbeWindowSnapshot(counts: [:]) }
+        var map: [ChannelTuple: (rxCount: UInt64, payloadChanges: UInt64)] = [:]
+        map.reserveCapacity(channelStatsByTuple.count)
+        for (tuple, info) in channelStatsByTuple {
+            map[tuple] = (info.rxCount, info.payloadChanges)
+        }
+        return ProbeWindowSnapshot(counts: map)
+    }
+
+    /// Returns channels that first appeared or changed payload since `snapshot`.
+    public func diffSince(
+        _ snapshot: ProbeWindowSnapshot,
+        includeBaseline: Bool = false
+    ) -> (newChannels: [ObservedChannel], changedChannels: [ObservedChannel]) {
+        guard isEnabled else { return ([], []) }
+        var newlySeen: [ObservedChannel] = []
+        var changed: [ObservedChannel] = []
+        for (tuple, info) in channelStatsByTuple {
+            if !includeBaseline && info.isBaselineSubscribed {
+                continue
+            }
+            if let prev = snapshot.counts[tuple] {
+                if info.payloadChanges > prev.payloadChanges {
+                    changed.append(info)
+                }
+            } else {
+                newlySeen.append(info)
+            }
+        }
+        newlySeen.sort { $0.tuple < $1.tuple }
+        changed.sort { $0.tuple < $1.tuple }
+        return (newlySeen, changed)
+    }
+
+    /// Publishes the latest in-memory RX channel statistics into ``observedChannels``.
+    public func refreshObservedChannels() {
+        guard isEnabled else { return }
+        let sorted = channelStatsByTuple.values.sorted { lhs, rhs in
+            if lhs.isBaselineSubscribed != rhs.isBaselineSubscribed {
+                return !lhs.isBaselineSubscribed
+            }
+            return lhs.tuple < rhs.tuple
+        }
+        observedChannels = sorted
     }
 
     /// Flushes any buffered raw TSV capture rows to disk.
@@ -245,6 +407,10 @@ public final class ConnextDevWireLogger {
         guard isEnabled else { return }
         recentEntries.removeAll()
         lastBodyByKey.removeAll()
+        channelStatsByTuple.removeAll()
+        lastObservedBodyByTuple.removeAll()
+        observedChannels.removeAll()
+        advertisedCaps.removeAll()
         seenNmeaPrefixes.removeAll()
         seenSimpleStreams.removeAll()
         seenControlBodies.removeAll()
@@ -360,6 +526,11 @@ public final class ConnextDevWireLogger {
     private func logDataRecord(key: StreamKey, kind: UInt8, body: [UInt8]) {
         let header = String(format: "%@ K=0x%02X svc=0x%02X src=0x%02X sub=0x%04X len=%d", key.dir, kind, key.svc, key.src, key.sub, body.count)
 
+        if key.dir == "RX",
+           !(key.svc == 0x00 && (key.src == 0x01 || key.src == 0x02 || key.src == 0x03 || key.src == 0x04)) {
+            trackObservedRx(src: key.src, svc: key.svc, sub: key.sub, body: body)
+        }
+
         switch key.svc {
         case 0x00:
             if key.src == 0x01 || key.src == 0x02 || key.src == 0x03 || key.src == 0x04 {
@@ -369,13 +540,16 @@ public final class ConnextDevWireLogger {
             if key.dir == "RX", key.src == 0x00, key.sub == 0x0000, body.count >= 32, body.count.isMultiple(of: 4), !capsLogged {
                 capsLogged = true
                 var pairs: [String] = []
+                var tuples: [ChannelTuple] = []
                 var idx = 0
                 while idx + 3 < body.count {
                     let capId = UInt16(body[idx]) | (UInt16(body[idx + 1]) << 8)
                     let capSub = UInt16(body[idx + 2]) | (UInt16(body[idx + 3]) << 8)
                     pairs.append(String(format: "0x%04X/0x%04X", capId, capSub))
+                    tuples.append(ChannelTuple(id: capId, sub: capSub))
                     idx += 4
                 }
+                advertisedCaps = tuples
                 appendLine("\(header) CAPS count=\(pairs.count) [\(pairs.joined(separator: ", "))]")
                 return
             }
@@ -431,17 +605,22 @@ public final class ConnextDevWireLogger {
             }
 
         case 0x21:
-            if seenSimpleStreams.insert(key).inserted {
-                if key.src == 0x00, body.count == 16 {
-                    let fmt = UInt32(body[0]) | (UInt32(body[1]) << 8) | (UInt32(body[2]) << 16) | (UInt32(body[3]) << 24)
-                    let scale = 180.0 / 32_768.0
-                    let hdg = Double(Int16(bitPattern: UInt16(body[4]) | (UInt16(body[5]) << 8))) * scale
-                    let pitch = Double(Int16(bitPattern: UInt16(body[6]) | (UInt16(body[7]) << 8))) * scale
-                    let roll = Double(Int16(bitPattern: UInt16(body[8]) | (UInt16(body[9]) << 8))) * scale
-                    appendLine(String(format: "%@ AHRS fmt=0x%08X hdg=%.1f pitch=%.1f roll=%.1f hex=%@", header, fmt, hdg, pitch, roll, hex(body, limit: 32)))
-                } else {
-                    appendLine("\(header) AHRS sample hex=\(hex(body, limit: 48))")
+            if key.src == 0x00 || key.src == 0x10 {
+                if seenSimpleStreams.insert(key).inserted {
+                    if key.src == 0x00, body.count == 16 {
+                        let fmt = UInt32(body[0]) | (UInt32(body[1]) << 8) | (UInt32(body[2]) << 16) | (UInt32(body[3]) << 24)
+                        let scale = 180.0 / 32_768.0
+                        let hdg = Double(Int16(bitPattern: UInt16(body[4]) | (UInt16(body[5]) << 8))) * scale
+                        let pitch = Double(Int16(bitPattern: UInt16(body[6]) | (UInt16(body[7]) << 8))) * scale
+                        let roll = Double(Int16(bitPattern: UInt16(body[8]) | (UInt16(body[9]) << 8))) * scale
+                        appendLine(String(format: "%@ AHRS fmt=0x%08X hdg=%.1f pitch=%.1f roll=%.1f hex=%@", header, fmt, hdg, pitch, roll, hex(body, limit: 32)))
+                    } else {
+                        appendLine("\(header) AHRS sample hex=\(hex(body, limit: 48))")
+                    }
                 }
+            } else if lastBodyByKey[key] != body {
+                lastBodyByKey[key] = body
+                appendLine("\(header) AHRS-OTHER hex=\(hex(body, limit: 256)) ascii=\"\(safeAscii(body, limit: 128))\"")
             }
 
         case 0x30:
@@ -482,9 +661,14 @@ public final class ConnextDevWireLogger {
                     lastFisbSummary = dedupKey
                     appendLine("\(header) \(summary) hex=\(hex(body, limit: 32))")
                 }
-            } else if seenSimpleStreams.insert(key).inserted {
-                let slots = max((body.count - 1) / 31, 0)
-                appendLine("\(header) TRAFFIC slots=\(slots) hex=\(hex(body, limit: 48))")
+            } else if key.src == 0x02 {
+                if seenSimpleStreams.insert(key).inserted {
+                    let slots = max((body.count - 1) / 31, 0)
+                    appendLine("\(header) TRAFFIC slots=\(slots) hex=\(hex(body, limit: 48))")
+                }
+            } else if lastBodyByKey[key] != body {
+                lastBodyByKey[key] = body
+                appendLine("\(header) SURV-OTHER hex=\(hex(body, limit: 256)) ascii=\"\(safeAscii(body, limit: 128))\"")
             }
 
         default:
@@ -625,6 +809,59 @@ public final class ConnextDevWireLogger {
             ? firstPayloadBytes.map { hex($0, limit: 64) }
             : nil
         return (hasPayload, productIds, sampleHex)
+    }
+
+    private func trackObservedRx(src: UInt8, svc: UInt8, sub: UInt16, body: [UInt8]) {
+        let tuple = ChannelTuple(src: src, svc: svc, sub: sub)
+        let now = Date()
+        let isNew = (channelStatsByTuple[tuple] == nil)
+        let isBaseline = Self.baselineChannels.contains(tuple)
+        let bodyChanged = (lastObservedBodyByTuple[tuple] != body)
+        if bodyChanged {
+            lastObservedBodyByTuple[tuple] = body
+        }
+        if var existing = channelStatsByTuple[tuple] {
+            existing.rxCount &+= 1
+            existing.lastLen = body.count
+            if bodyChanged {
+                existing.payloadChanges &+= 1
+                existing.lastPayloadChangedAt = now
+                existing.lastPreview = makePreview(body)
+            }
+            channelStatsByTuple[tuple] = existing
+        } else {
+            channelStatsByTuple[tuple] = ObservedChannel(
+                tuple: tuple,
+                rxCount: 1,
+                lastLen: body.count,
+                lastPreview: makePreview(body),
+                lastPayloadChangedAt: now,
+                payloadChanges: 1,
+                isBaselineSubscribed: isBaseline
+            )
+        }
+        // Only publish updates when a brand-new tuple appears or a non-baseline channel changes,
+        // avoiding 25 Hz SwiftUI observation churn on routine baseline traffic/attitude streams.
+        if isNew || (!isBaseline && bodyChanged) {
+            refreshObservedChannels()
+        }
+    }
+
+    private func makePreview(_ body: [UInt8]) -> String {
+        if body.isEmpty { return "(empty)" }
+        if isMostlyPrintable(body) {
+            let text = safeAscii(body, limit: 40).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            if !text.isEmpty { return "\"\(text)\"" }
+        }
+        return hex(body, limit: 24)
+    }
+
+    private static func sanitizeMarkerField(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "\t", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func hex(_ bytes: [UInt8], limit: Int = 512) -> String {

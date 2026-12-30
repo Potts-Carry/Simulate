@@ -402,4 +402,107 @@ struct ConnextPanelReceiveTests {
         #expect(controller.panelStatus.panelApproachTag == "R04")
         #expect(controller.flightPlanWaypoints.map(\.ident) == ["N40", "SBJ", "N4040W07331", "N51"])
     }
+
+    @Test("Probe wire encoder matches Connext control format and blocks unsafe channels")
+    func probeWireEncoderMatchesConnextControlFormatAndBlocksUnsafeChannels() {
+        let baro1 = ConnextDevWireLogger.ChannelTuple(id: 0x2201, sub: 0x0000)
+        let baro3 = ConnextDevWireLogger.ChannelTuple(id: 0x2203, sub: 0x0000)
+
+        let poll = ConnextDevProbeWire.encodeControlPoll(baro1)
+        #expect(poll == [0x01, 0x0D, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x22, 0x00, 0x00])
+
+        let subAndPoll = ConnextDevProbeWire.encodeControlSubscribeAndPoll([baro1, baro3], param: 0x00)
+        #expect(subAndPoll == [
+            0x01, 0x20, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x22, 0x00, 0x00, 0x01, 0x00, 0x01, 0x01, 0x22, 0x00, 0x00,
+            0x00, 0x03, 0x22, 0x00, 0x00, 0x01, 0x00, 0x01, 0x03, 0x22, 0x00, 0x00,
+        ])
+
+        // Block auth/session control (svc=0x00, sub=0x0000) and FPL write slot (svc=0x50, src=0x01).
+        #expect(ConnextDevProbeWire.encodeControlPoll(.init(id: 0x0000, sub: 0x0000)) == nil)
+        #expect(ConnextDevProbeWire.encodeControlPoll(.init(id: 0x0002, sub: 0x0000)) == nil)
+        #expect(ConnextDevProbeWire.encodeControlPoll(.init(id: 0x0004, sub: 0x0000)) == nil)
+        #expect(ConnextDevProbeWire.encodeControlPoll(.init(id: 0x5001, sub: 0x1000)) == nil)
+        #expect(ConnextDevProbeWire.encodeControlSubscribeAndPoll([
+            .init(id: 0x0002, sub: 0x0000),
+            .init(id: 0x5001, sub: 0x1000),
+        ], param: 0x0A) == nil)
+
+        // Allow subtype 0x2000 under svc=0x00.
+        let sub2000 = ConnextDevProbeWire.encodeControlPoll(.init(id: 0x0000, sub: 0x2000))
+        #expect(sub2000 == [0x01, 0x0D, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x20])
+
+        // Default groups cover all 36 FS 210 unsubscribed capabilities with no duplicates or baseline overlap.
+        let groups = ConnextDevProbeWire.probeGroups(advertisedCaps: [])
+        let allTuples = groups.flatMap(\.tuples)
+        let uniqueTuples = Set(allTuples)
+        #expect(allTuples.count == 36)
+        #expect(uniqueTuples.count == 36)
+        #expect(uniqueTuples.isDisjoint(with: ConnextDevWireLogger.baselineChannels))
+
+        // Extra advertised safe tuple appears in an extra-caps group; unsafe ones are ignored.
+        let withExtra = ConnextDevProbeWire.probeGroups(advertisedCaps: [
+            .init(id: 0x5001, sub: 0x1000),
+            .init(id: 0x0002, sub: 0x0000),
+            .init(id: 0x2299, sub: 0x0000),
+        ])
+        #expect(withExtra.last?.id == "extra-caps")
+        #expect(withExtra.last?.tuples == [.init(id: 0x2299, sub: 0x0000)])
+    }
+
+    @Test("Wire logger writes TSV-safe markers, tracks discovered channels, and stays no-op when disabled")
+    func devWireLoggerMarkersAndObservedChannelDiff() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let logURL = tempDir.appendingPathComponent("connext-dev.log")
+        let logger = ConnextDevWireLogger(
+            isEnabled: true,
+            logFileURL: logURL,
+            rawCaptureDirectoryURL: tempDir,
+            rawCaptureEnabled: true
+        )
+
+        logger.recordMarker("BARO_UP", detail: "+0.30\tinHg")
+        let snap = logger.captureProbeWindowSnapshot()
+
+        // Feed a non-baseline 0x2201/0x0000 4-byte float record.
+        var baroAlt: [UInt8] = [0x01, 0x0C, 0x00, 0x0C, 0x01, 0x22, 0x00, 0x00]
+        withUnsafeBytes(of: Float(300.0).bitPattern.littleEndian) { baroAlt.append(contentsOf: $0) }
+        logger.recordInbound(Data(baroAlt))
+        logger.flushRawCapture()
+
+        let diff = logger.diffSince(snap)
+        #expect(diff.newChannels.count == 1)
+        #expect(diff.newChannels.first?.tuple == .init(id: 0x2201, sub: 0x0000))
+        #expect(diff.newChannels.first?.isBaselineSubscribed == false)
+        #expect(diff.newChannels.first?.rxCount == 1)
+        #expect(diff.newChannels.first?.lastLen == 4)
+
+        let logText = logger.exportText()
+        #expect(logText.contains("MARK BARO_UP — +0.30 inHg"))
+
+        let rawURL = try #require(logger.rawCaptureFileURL)
+        let rawText = try String(contentsOf: rawURL, encoding: .utf8)
+        let lines = rawText.split(separator: "\n", omittingEmptySubsequences: true)
+        #expect(lines.contains(where: { $0.hasPrefix("# MARKER\t") && $0.contains("\tBARO_UP\t+0.30 inHg") }))
+        // Every non-comment line must remain a strict 3-column TSV row.
+        for line in lines where !line.hasPrefix("#") {
+            #expect(line.split(separator: "\t").count == 3)
+        }
+
+        // Disabled logger performs zero writes and leaves empty state.
+        let disabledDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: disabledDir) }
+        let disabled = ConnextDevWireLogger(
+            isEnabled: false,
+            logFileURL: disabledDir.appendingPathComponent("disabled.log"),
+            rawCaptureDirectoryURL: disabledDir,
+            rawCaptureEnabled: true
+        )
+        disabled.recordMarker("SHOULD_NOT_WRITE", detail: "noop")
+        disabled.recordInbound(Data(baroAlt))
+        #expect(disabled.observedChannels.isEmpty)
+        #expect(disabled.recentEntries.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: disabledDir.path))
+    }
 }

@@ -489,6 +489,8 @@ public final class FlightDeckController {
     }
     /// Dev/staging-gated Connext wire logger (no-op in production builds).
     public let connextDevLogger = ConnextDevWireLogger()
+    /// Dev/staging-gated ground-test probe runner (persists across view navigation; no-op in production builds).
+    public let connextGroundProbe = ConnextDevGroundProbeRunner()
     /// Status banner note for `Get Plan from Panel` / `Send Plan to Panel` actions.
     public var panelSyncNote: String = ""
     /// Latest auto-synced panel Direct-To / route notification message for cockpit banner toasts.

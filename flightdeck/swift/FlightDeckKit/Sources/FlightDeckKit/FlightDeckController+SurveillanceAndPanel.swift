@@ -1048,6 +1048,13 @@ extension FlightDeckController {
         return "\(wpPart)#\(legPart)"
     }
 
+    /// Transmits dev/staging-only read-only probe packets over active panel links.
+    /// Strictly no-op when `connextDevLogger.isEnabled` is `false`.
+    public func sendDevProbePackets(_ packets: [[UInt8]]) {
+        guard connextDevLogger.isEnabled, !packets.isEmpty else { return }
+        dispatchConnextWrites(packets)
+    }
+
     func dispatchConnextWrites(_ writes: [[UInt8]]) {
         guard !writes.isEmpty else { return }
         connextDevLogger.recordOutbound(writes)
