@@ -5,6 +5,7 @@
 pub mod auth;
 pub mod codec;
 pub mod device;
+pub(crate) mod framing;
 pub mod nmea;
 pub mod plan;
 pub mod telemetry_encode;
@@ -20,7 +21,7 @@ use plan::{encode_fpn_poll_pair, encode_fpn_ri_raw_record, encode_fpn_ri_record}
 use auth::{
     CONTROLLER_COUNTER_BODY, ConnextAuthConfig, ConnextHandshakePhase, DEVICE_COUNTER_BODY,
     DEVICE_START_BODY, GREETING_BODY, encode_authorization_material, encode_controller_open,
-    encode_service_registration,
+    encode_fpl_filetype_negotiation, encode_service_registration,
 };
 use codec::{handle_fpl_service_payload, parse_device_fields};
 use flightdeck_ownship::error::FlightDeckError;
@@ -32,7 +33,6 @@ use nmea::{
 };
 pub(crate) const MARKER: u8 = 0x01;
 pub(crate) const CONTROL_KIND: u8 = 0x02;
-pub(crate) const TRAFFIC_KIND: u8 = 0x04;
 pub(crate) const DATA_KIND: u8 = 0x0c;
 pub(crate) const CONTROL_HEADER: usize = 4;
 pub(crate) const DATA_HEADER: usize = 8;
@@ -62,13 +62,15 @@ pub enum ConnextEvent {
     Attitude(ConnextAttitude),
     /// Barometric pressure altitude in feet (`service 0x22`, `subtype 0`).
     PressureAltitudeFeet(f64),
-    /// ADS-B ownship identity and position-valid traffic targets (`service 0x30`).
+    /// ADS-B ownship identity and position-valid traffic targets (`service 0x30`, `source 0x02`).
     Traffic {
         /// Optional slot-0 ownship identity (`mode_s_code` + `callsign`).
         ownship: Option<OwnshipIdentity>,
         /// Decoded traffic targets.
         targets: Vec<ConnextTrafficTarget>,
     },
+    /// Raw 432-byte UAT FIS-B weather uplink frame (`service 0x30`, `source 0x10`).
+    FisBUplink(Vec<u8>),
     /// Full flight plan route (`service 0x50`, `source 0x02`).
     Route(Vec<RouteWaypoint>),
     /// Optional Garmin GFP procedure tags (`:D:`/`:R:`, `:A:`, `:AP:`) from `service 0x50, source 0x02`.
@@ -99,6 +101,7 @@ pub struct ConnextBatch {
 #[derive(Clone, Debug, Default)]
 pub struct ConnextIngestor {
     buffer: Vec<u8>,
+    fragments: framing::FragmentAssembler,
     phase: ConnextHandshakePhase,
     auth_config: Option<ConnextAuthConfig>,
     last_nonce: Option<[u8; 16]>,
@@ -118,6 +121,7 @@ impl ConnextIngestor {
     pub const fn new() -> Self {
         Self {
             buffer: Vec::new(),
+            fragments: framing::FragmentAssembler::new(),
             phase: ConnextHandshakePhase::AwaitGreeting,
             auth_config: None,
             last_nonce: None,
@@ -188,6 +192,7 @@ impl ConnextIngestor {
     /// Resets per-connection framing and handshake state while retaining configured `auth_config`.
     pub fn reset(&mut self) {
         self.buffer.clear();
+        self.fragments.clear();
         self.phase = ConnextHandshakePhase::AwaitGreeting;
         self.last_nonce = None;
         self.accepted = false;
@@ -240,35 +245,7 @@ impl ConnextIngestor {
     pub fn ingest(&mut self, bytes: &[u8], now_ms: u64) -> ConnextBatch {
         self.buffer.extend_from_slice(bytes);
         let mut batch = ConnextBatch::default();
-        while self.buffer.len() >= CONTROL_HEADER {
-            if self.buffer.first() != Some(&MARKER) {
-                self.buffer.remove(0);
-                continue;
-            }
-            let (Some(len_lo), Some(len_hi), Some(kind)) = (
-                self.buffer.get(1).copied(),
-                self.buffer.get(2).copied(),
-                self.buffer.get(3).copied(),
-            ) else {
-                break;
-            };
-            let total_len = usize::from(u16::from_le_bytes([len_lo, len_hi]));
-            let req_header = match kind {
-                CONTROL_KIND => CONTROL_HEADER,
-                DATA_KIND | TRAFFIC_KIND => DATA_HEADER,
-                _ => {
-                    self.buffer.remove(0);
-                    continue;
-                }
-            };
-            if total_len < req_header {
-                self.buffer.remove(0);
-                continue;
-            }
-            if self.buffer.len() < total_len {
-                break;
-            }
-            let frame: Vec<u8> = self.buffer.drain(..total_len).collect();
+        while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.stats.decoded_records = self.stats.decoded_records.wrapping_add(1);
             self.decode_frame(&frame, now_ms, &mut batch);
         }
@@ -310,6 +287,13 @@ impl ConnextIngestor {
                 batch
                     .writes
                     .push(encode_control_record(CONTROLLER_COUNTER_BODY));
+            } else if self.authenticated()
+                && self.registration_sent
+                && !self.fpl_negotiation_sent
+                && body.len() >= 16
+            {
+                batch.writes.push(encode_fpl_filetype_negotiation());
+                self.fpl_negotiation_sent = true;
             }
             batch.events.push(ConnextEvent::Control(body));
             return;
@@ -320,15 +304,21 @@ impl ConnextIngestor {
             return;
         };
         let subtype = u16::from_le_bytes([sub_lo, sub_hi]);
-        let body = frame.get(DATA_HEADER..).unwrap_or(&[]);
-        if self.handle_auth_and_session(source, service, subtype, body, now_ms, batch) {
+        let raw_body = frame.get(DATA_HEADER..).unwrap_or(&[]);
+        let Some(body) = self
+            .fragments
+            .push(kind, source, service, subtype, raw_body)
+        else {
+            return;
+        };
+        if self.handle_auth_and_session(source, service, subtype, &body, now_ms, batch) {
             return;
         }
         self.decode_service_payload(
             source,
             service,
             subtype,
-            body,
+            &body,
             &mut batch.events,
             &mut batch.writes,
         );
@@ -471,6 +461,11 @@ impl ConnextIngestor {
                     events.push(ConnextEvent::PressureAltitudeFeet(f64::from(
                         f32::from_le_bytes(arr),
                     )));
+                }
+            }
+            (0x30, _) if source == 0x10 => {
+                for frame in framing::decode_fisb_uplinks(body) {
+                    events.push(ConnextEvent::FisBUplink(frame));
                 }
             }
             (0x30, _) => {

@@ -586,11 +586,14 @@ extension FlightDeckController {
     /// while preserving bundled/configured CXP credentials.
     public func resetConnextSession() {
         pendingPanelImportBaselineRx = nil
+        pendingPanelImportDeadlineMediaTime = 0
+        pendingPanelImportRetriedPoll = false
         pendingPanelSendEchoUntilMediaTime = 0
         pendingPanelSendSentCoords = []
         pendingPanelSendFollowUpPollTask?.cancel()
         pendingPanelSendFollowUpPollTask = nil
         lastAutoSyncedPanelSignature = ""
+        connextDevLogger.recordSessionReset()
         _ = sessionHandle.withSession { session in
             flightdeck_session_reset_connext(session)
         }
@@ -612,14 +615,16 @@ extension FlightDeckController {
             || (panelStatus.panelActiveLegTo != nil && panelStatus.panelActiveLegToLat != nil)
         if hasCachedTarget {
             applyImportedPanelWaypoints(from: panelStatus, isAutoSync: false)
-            // Also accept an updated response if the live panel replies to our fresh poll within 4 s.
+            // Also accept an updated response if the live panel replies to our fresh poll within 8 s.
             pendingPanelImportBaselineRx = priorRx
-            pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 4.0
+            pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 8.0
+            pendingPanelImportRetriedPoll = false
             return true
         }
 
         pendingPanelImportBaselineRx = priorRx
-        pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 4.5
+        pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 8.0
+        pendingPanelImportRetriedPoll = false
         if isGarminAccessoryConnected || isConnextConnected {
             panelSyncNote = panelStatus.panelAuthenticated
                 ? "Requested active flight plan from the panel — awaiting FPN/RP..."
@@ -931,15 +936,27 @@ extension FlightDeckController {
         let currentRxTotal = next.panelRouteRxCount &+ next.panelActiveLegRxCount
         let hasPanelTarget = !next.panelWaypoints.isEmpty
             || (next.panelActiveLegTo != nil && next.panelActiveLegToLat != nil)
-        if let baseline = pendingPanelImportBaselineRx,
-           CACurrentMediaTime() <= pendingPanelImportDeadlineMediaTime,
-           currentRxTotal > baseline,
-           hasPanelTarget {
-            pendingPanelImportBaselineRx = nil
-            applyImportedPanelWaypoints(from: next, isAutoSync: false)
-        } else if pendingPanelImportBaselineRx != nil,
-                  CACurrentMediaTime() > pendingPanelImportDeadlineMediaTime {
-            pendingPanelImportBaselineRx = nil
+        let nowMedia = CACurrentMediaTime()
+        if let baseline = pendingPanelImportBaselineRx {
+            if currentRxTotal > baseline {
+                pendingPanelImportBaselineRx = nil
+                pendingPanelImportRetriedPoll = false
+                if hasPanelTarget {
+                    applyImportedPanelWaypoints(from: next, isAutoSync: false)
+                } else if next.panelLastFpnRaw.isEmpty || next.panelLastFpnRaw == "FPN/RP" {
+                    panelSyncNote = "Panel has no active flight plan."
+                } else {
+                    panelSyncNote = "Panel sent an unrecognized route (\(next.panelLastFpnRaw))."
+                }
+            } else if nowMedia > pendingPanelImportDeadlineMediaTime {
+                pendingPanelImportBaselineRx = nil
+                pendingPanelImportRetriedPoll = false
+                panelSyncNote = "Panel did not reply with a route."
+            } else if !pendingPanelImportRetriedPoll,
+                      nowMedia >= (pendingPanelImportDeadlineMediaTime - 5.0) {
+                pendingPanelImportRetriedPoll = true
+                _ = requestPanelFlightPlanPoll()
+            }
         }
 
         if confirmPendingPanelSendIfMatched(status: next) {
@@ -1022,6 +1039,7 @@ extension FlightDeckController {
 
     func dispatchConnextWrites(_ writes: [[UInt8]]) {
         guard !writes.isEmpty else { return }
+        connextDevLogger.recordOutbound(writes)
         connextClient?.send(writes)
         garminAccessoryClient?.send(writes)
     }
@@ -1383,7 +1401,7 @@ extension FlightDeckController {
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: rmc))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x21, sub: 0x0000, body: ahrsBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x22, sub: 0x0000, body: baroBody))
-        all.append(contentsOf: frameRecord(kind: 0x04, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x50, sub: 0x1000, body: fpnRoute))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x10, svc: 0x50, sub: 0x1000, body: fpnActive))
         return Data(all)
@@ -1516,7 +1534,7 @@ extension FlightDeckController {
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: gga))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: rmc))
         // Deliberately NO `svc: 0x21` AHRS packet — authentic Garmin `GPS 175` GNSS-only navigator!
-        all.append(contentsOf: frameRecord(kind: 0x04, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x50, sub: 0x1000, body: fpnRoute))
         return Data(all)
     }

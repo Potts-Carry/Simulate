@@ -25,7 +25,7 @@ use crate::instruments::{CameraViewPose, HeadPose, InstrumentScenes, InstrumentS
 use crate::kml::{KmlFlightTrack, KmlReplayPlayer};
 use crate::layers::LayerConfiguration;
 use flightdeck_link::airmass::AirmassCoordinator;
-use flightdeck_link::connext::{ConnextEvent, ConnextIngestor, apply_connext_event};
+use flightdeck_link::connext::{ConnextIngestor, apply_connext_event};
 use flightdeck_link::fisb::FisBUplinkDecoder;
 use flightdeck_link::gdl90::Gdl90Decoder;
 use flightdeck_link::sky::{SkyEvaluator, SkySnapshot};
@@ -369,23 +369,7 @@ impl FlightDeckSession {
         );
         let mut scratch = OwnshipState::default();
         for ev in &batch.events {
-            match ev {
-                ConnextEvent::Traffic {
-                    ownship: Some(id), ..
-                } => self.panel_ownship = Some(id.clone()),
-                ConnextEvent::Route(wps) => self.panel_route.waypoints.clone_from(wps),
-                ConnextEvent::RouteProcedures {
-                    departure_tag,
-                    arrival_tag,
-                    approach_tag,
-                } => {
-                    self.panel_route.departure_tag.clone_from(departure_tag);
-                    self.panel_route.arrival_tag.clone_from(arrival_tag);
-                    self.panel_route.approach_tag.clone_from(approach_tag);
-                }
-                ConnextEvent::ActiveLeg(wps) => self.panel_route.apply_active_leg_waypoints(wps),
-                _ => {}
-            }
+            self.apply_connext_session_event(ev, now_ms);
             let target_own = if drive_ownship {
                 &mut self.ownship
             } else {

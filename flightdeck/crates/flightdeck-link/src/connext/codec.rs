@@ -124,7 +124,7 @@ pub fn apply_connext_event(
             ownship.route.approach_tag.clone_from(approach_tag);
         }
         ConnextEvent::ActiveLeg(wps) => ownship.route.apply_active_leg_waypoints(wps),
-        ConnextEvent::DeviceInfo(_) | ConnextEvent::Control(_) => {}
+        ConnextEvent::DeviceInfo(_) | ConnextEvent::FisBUplink(_) | ConnextEvent::Control(_) => {}
     }
     if ownship
         .clock
@@ -209,7 +209,9 @@ pub(super) fn handle_fpl_service_payload(
     }
     if let Ok(ascii) = core::str::from_utf8(body) {
         let trimmed = ascii.trim_matches(|c: char| c.is_whitespace() || c == '\0');
-        if source == 0x02 && !trimmed.is_empty() {
+        if (source == 0x02 || (source == 0x10 && stats.last_fpn_raw.is_empty()))
+            && !trimmed.is_empty()
+        {
             stats.last_fpn_raw = trimmed.chars().take(160).collect();
         }
         if trimmed.starts_with("FPN/RP") || trimmed.starts_with("FPN/RI") {

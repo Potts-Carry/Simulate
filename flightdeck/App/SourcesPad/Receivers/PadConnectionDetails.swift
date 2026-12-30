@@ -11,6 +11,9 @@ struct PadConnectionDetails: View {
             PadPanelRelaySection(controller: controller)
             PadLinkChoiceSection(controller: controller)
             PadReceivedMessagesSection(controller: controller)
+            #if FLIGHTDECK_STAGING
+            PadConnextDevLogSection(controller: controller)
+            #endif
         }
         .navigationTitle("Connection details")
         .navigationBarTitleDisplayMode(.inline)

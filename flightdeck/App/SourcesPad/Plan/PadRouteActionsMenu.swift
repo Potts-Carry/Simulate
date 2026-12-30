@@ -2,10 +2,10 @@ import FlightDeckKit
 import SwiftUI
 import UIKit
 
-/// Everything done to the route as a whole: reversing, exchanging it with files, other apps and the
-/// panel, and clearing it.
+/// Everything done to the route as a whole: reversing, exchanging it with files and other apps,
+/// and clearing it.
 ///
-/// Files, other apps and the panel always exchange the active route, also while another one is edited.
+/// Files and other apps always exchange the active route, also while another one is edited.
 struct PadRouteActionsMenu: View {
     @Environment(\.openURL) private var openURL
     @Bindable var controller: FlightDeckController
@@ -25,12 +25,6 @@ struct PadRouteActionsMenu: View {
 
     private var isActiveRouteEmpty: Bool { controller.flightPlanWaypoints.isEmpty }
 
-    private var hasProcedures: Bool {
-        controller.activeDepartureProcedure != nil
-            || controller.activeArrivalProcedure != nil
-            || controller.activeApproachProcedure != nil
-    }
-
     var body: some View {
         Menu {
             Section {
@@ -46,7 +40,6 @@ struct PadRouteActionsMenu: View {
             if controller.primaryBody == .earth {
                 importSection
                 exportSection
-                panelSection
             }
             Section {
                 Button("Clear route", systemImage: "trash", role: .destructive, action: onClear)
@@ -93,50 +86,7 @@ struct PadRouteActionsMenu: View {
         }
     }
 
-    private var panelSection: some View {
-        let status = controller.panelStatus
-        return Section(status.panelModel.isEmpty ? "Panel" : status.panelModel) {
-            Button("Send to panel", systemImage: "square.and.arrow.up") {
-                onNotice(controller.sendRouteToPanel(.enrouteFixesOnly))
-            }
-            .disabled(isActiveRouteEmpty)
-            if hasProcedures {
-                Button("Send with procedures", systemImage: "square.and.arrow.up.on.square") {
-                    onNotice(controller.sendRouteToPanel(.garminGfpProcedures))
-                }
-                .disabled(isActiveRouteEmpty)
-            }
-            if controller.isPanelConnected {
-                Button("Paste route and send to panel", systemImage: "doc.on.clipboard.fill", action: pasteAndSend)
-            }
-            Button("Get from panel", systemImage: "square.and.arrow.down") {
-                _ = getFromPanel()
-            }
-            if controller.isPanelConnected {
-                Button("Get from panel and open in ForeFlight", systemImage: "arrow.triangle.swap") {
-                    if getFromPanel(), let link = foreFlightLink { openURL(link) }
-                }
-            }
-            Menu("Panel status") {
-                Text(connectionWords)
-                Text(controller.panelStatus.panelRoutePreview)
-                if let departure = status.panelDepartureTag { Text("Departure: \(departure)") }
-                if let arrival = status.panelArrivalTag { Text("Arrival: \(arrival)") }
-                if let approach = status.panelApproachTag { Text("Approach: \(approach)") }
-                if let from = status.panelActiveLegFrom, let to = status.panelActiveLegTo {
-                    Text("Flying from \(from) to \(to)")
-                }
-                Text("Altitudes and turns are not sent")
-            }
-        }
-    }
-
     // MARK: - Words
-
-    private var connectionWords: String {
-        guard controller.isPanelConnected else { return "Not connected" }
-        return controller.panelStatus.panelAuthenticated ? "Connected" : "Connected, not yet accepted by the panel"
-    }
 
     private func imported(_ result: ExternalFlightPlanImportResult) -> PadRouteNotice {
         if result.succeeded { insertionIndex = Int.max }
@@ -175,31 +125,6 @@ struct PadRouteActionsMenu: View {
         } catch {
             onNotice(.caution(error.localizedDescription))
         }
-    }
-
-    private func pasteAndSend() {
-        selectedIndex = nil
-        guard let text = clipboard(expecting: "a route or a ForeFlight link") else { return }
-        let result = controller.importExternalFlightPlan(textOrUrlString: text)
-        let read = imported(result)
-        guard result.succeeded else {
-            onNotice(read)
-            return
-        }
-        guard result.isComplete else {
-            onNotice(.caution("\(read.text) The route was not sent to the panel."))
-            return
-        }
-        let sent = controller.sendRouteToPanel(.enrouteFixesOnly)
-        onNotice(PadRouteNotice(status: sent.status, text: "\(read.text) \(sent.text)"))
-    }
-
-    private func getFromPanel() -> Bool {
-        selectedIndex = nil
-        let answer = controller.askPanelForRoute()
-        if answer.isReceived { insertionIndex = Int.max }
-        onNotice(answer.notice)
-        return answer.isReceived
     }
 }
 
