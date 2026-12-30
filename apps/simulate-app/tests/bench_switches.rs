@@ -1,4 +1,4 @@
-//! The switches of a 172S on the bench, thrown by a program outside of the simulator.
+//! The switches and dimmers of a 172S on the bench, worked by a program outside of the simulator.
 
 use sim_aircraft_systems::Place;
 use sim_core::{ControlInputs, ControlWork};
@@ -41,5 +41,23 @@ fn the_bench_throws_the_switches_of_the_buses() -> Result<(), Box<dyn std::error
     bench.take_aircraft("c172p")?;
     assert_eq!(on(&bench), [None; 3]);
     assert!(!bench.work(battery, ON));
+    Ok(())
+}
+
+#[test]
+fn the_bench_turns_the_dimmers_of_the_lights() -> Result<(), Box<dyn std::error::Error>> {
+    let mut bench = Bench::new(Equipment::default())?;
+    let dimmers = ["elec.lighting.radio", "elec.lighting.panel"];
+    let stand = |bench: &Bench| dimmers.map(|name| Some(bench.standing(name)?.at));
+    assert_eq!(stand(&bench), [Some(Place::At(0.)); 2]);
+    assert!(bench.work("elec.lighting.panel", ControlWork::To(40.)));
+    bench.fly(0.1, 0.05, ControlInputs::default())?;
+    assert_eq!(
+        stand(&bench),
+        [Some(Place::At(0.)), Some(Place::At(40.))],
+        "each on its own"
+    );
+    bench.take_aircraft("c172p")?;
+    assert_eq!(stand(&bench), [None; 2]);
     Ok(())
 }

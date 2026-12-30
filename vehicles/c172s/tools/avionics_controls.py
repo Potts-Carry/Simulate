@@ -2,13 +2,14 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==2.5.5", "usd-core==26.11"]
 # ///
-"""Place the switches of the buses, the keys, knobs and lamps of N642SP's avionics and the switches
-they have on the pilot's wheel and on the panel in `cockpit/controls.json`.
+"""Place the switches of the buses, the dimmers of the lights, the keys, knobs and lamps of
+N642SP's avionics and the switches they have on the pilot's wheel and on the panel in
+`cockpit/controls.json`.
 
-The simulator names the switches, and a set of avionics names its controls and reads them. The
-tables here say which part of the panel each one is. Where it stands, how large it is and which way
-it faces is measured on that part of the model as `build_detail.py` wrote it. With --check nothing
-is written, and a file that does not belong to the model is an error.
+The simulator names the switches and the dimmers, and a set of avionics names its controls and
+reads them. The tables here say which part of the panel each one is. Where it stands, how large it
+is and which way it faces is measured on that part of the model as `build_detail.py` wrote it. With
+--check nothing is written, and a file that does not belong to the model is an error.
 """
 
 import argparse
@@ -30,6 +31,7 @@ PUSH = .001  # Travel of a key or of a pushed knob in metres, assumed.
 PIN = .0015  # The pin of a rocker behind its middle in metres, assumed.
 TRIM = 8.  # How far the trim paddles rock to either end in degrees, assumed.
 FACE = -.010  # The front of a bezel, in the frame of its unit.
+DIMMED = 270.  # Turn of a dimmer from dark to its stop in degrees, assumed.
 
 # Name of a switch both tails have, its part, and how far its upper end comes out of the panel when
 # it is off, in degrees, assumed: the model has them drawn on. The master then lies as far the other
@@ -38,6 +40,10 @@ SWITCHES = [
     ("elec.battery", "MasterBattery", 20.), ("elec.alternator", "MasterAlternator", 20.),
     ("elec.avionics", "AvionicsSwitch", 8.),
 ]
+
+# Name of a dimmer both tails have and its part. That the dot before RADIO LT stands for the end of
+# the knob and the ring before PANEL LT for its skirt is assumed: both turn about one axle.
+DIMMERS = [("elec.lighting.radio", "RadioDimmer"), ("elec.lighting.panel", "PanelDimmer")]
 
 # Name of a knob, its part, and whether it is pushed as well.
 KNOBS = {
@@ -139,9 +145,8 @@ class Part:
         local = (self.points - self.origin) @ self.axes.T
         self.low, self.high = local.min(axis=0), local.max(axis=0)
 
-    def square_up(self):
-        """Take the axes of a part made of boxes from its faces, where it leans in the frame it is
-        written in: most of their area looks out at the hand, and the least up and down."""
+    def ways(self):
+        """The ways that the faces look, from the one that the least of their area does."""
         if set(self.counts) != {3}:
             raise ValueError(f"{self.path} is not made of triangles")
         a, b, c = self.corners.reshape(-1, 3, 3).transpose(1, 0, 2)
@@ -149,10 +154,29 @@ class Part:
         area = np.linalg.norm(faces, axis=1)
         solid = area > 1e-12
         lean = faces[solid].T @ (faces[solid] / area[solid, None])
-        up, _, into = np.linalg.eigh(lean)[1].T
+        share, ways = np.linalg.eigh(lean)
+        return share, ways.T
+
+    def square_up(self):
+        """Take the axes of a part made of boxes from its faces, where it leans in the frame it is
+        written in: most of their area looks out at the hand, and the least up and down."""
+        _, (up, _, into) = self.ways()
         up, into = up * np.sign(up[2]), into * np.sign(into[1])
         self.axes = np.array([np.cross(into, up), into, up])
         self.origin = (self.points.min(axis=0) + self.points.max(axis=0)) / 2
+        self.measure()
+
+    def find_axle(self):
+        """Take the axes of a part turned on a lathe from its faces, where it leans in the frame it
+        is written in: as much of their area looks one way across the axle as another."""
+        (least, middle, most), ways = self.ways()
+        into = ways[0 if middle - least > most - middle else 2]
+        into = into * np.sign(into[1])
+        right = np.cross(into, (0., 0., 1.))
+        right /= np.linalg.norm(right)
+        self.axes = np.array([right, into, np.cross(right, into)])
+        self.measure()
+        self.origin = self.middle()
         self.measure()
 
     def into(self):
@@ -191,6 +215,16 @@ def switches(stage):
                   "travel": {"off": round(math.radians(throw), 6), "on": 0.}}
         yield {"id": name, "panel": "electrics", "prims": {"moving": [part.path]},
                "touch": part.touch(), "motion": [motion]}
+
+
+def dimmers(stage):
+    """Each turns about the axle of its knob, and clockwise for the crew gives more light."""
+    for name, path in DIMMERS:
+        part = Part(stage, PANEL + "Surround/" + path)
+        part.find_axle()
+        travel = {"least": 0., "most": round(math.radians(DIMMED), 6)}
+        yield {"id": name, "panel": "electrics", "prims": {"moving": [part.path]},
+               "touch": part.touch(), "motion": part.motion("turn", part.into(), travel)}
 
 
 def pilots_wheel(stage):
@@ -293,7 +327,7 @@ def document():
     shared, glass = (Usd.Stage.Open(str(VEHICLE / "usd" / name))
                      for name in ("c172s_detail.usdc", "n642sp_panel.usdc"))
     lists = {"carriers": [pilots_wheel(shared)],
-             "controls": [*switches(shared), *avionics(glass), *yoke(shared)],
+             "controls": [*switches(shared), *dimmers(shared), *avionics(glass), *yoke(shared)],
              "lamps": lamps(glass)}
     text = '{\n  "schema_version": 1'
     for name, entries in lists.items():
