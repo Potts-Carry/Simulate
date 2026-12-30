@@ -18,7 +18,7 @@ struct PadConnextDevLogSection: View {
             } label: {
                 PadLinkLabel(
                     label: "Open wire log",
-                    detail: "\(logger.recentEntries.count) events · \(logger.logFileURL?.lastPathComponent ?? "memory")"
+                    detail: "\(logger.recentEntries.count) events · raw \(logger.rawCaptureRecords) recs"
                 )
             }
             .buttonStyle(.plain)
@@ -60,11 +60,51 @@ private enum PadDevLogFilter: String, CaseIterable, Identifiable {
 private struct PadConnextDevLogPage: View {
     let controller: FlightDeckController
     @State private var filter: PadDevLogFilter = .all
+    @State private var shareRawURL: URL?
 
     var body: some View {
         let logger = controller.connextDevLogger
+        @Bindable var bindableLogger = logger
         let filtered = logger.recentEntries.reversed().filter(filter.matches)
+        let activeRawURL = shareRawURL ?? logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
+        let rawSizeText = ByteCountFormatter.string(fromByteCount: Int64(logger.rawCaptureBytes), countStyle: .file)
+
         VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: PadStyle.Space.small) {
+                Toggle("Record raw flight capture", isOn: $bindableLogger.isRawCaptureEnabled)
+                    .font(.padBody)
+                HStack(alignment: .center, spacing: PadStyle.Space.small) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(activeRawURL?.lastPathComponent ?? "Starts on next packet")
+                            .font(.padCode)
+                            .foregroundStyle(PadTheme.label)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text("\(logger.rawCaptureRecords) records · \(rawSizeText) / 16 MB cap · auth redacted")
+                            .font(.padNote)
+                            .foregroundStyle(PadTheme.label)
+                    }
+                    Spacer(minLength: PadStyle.Space.small)
+                    Button("New") {
+                        logger.startNewRawCapture()
+                        shareRawURL = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(logger.rawCaptureRecords == 0 && logger.rawCaptureFileURL == nil)
+                    if let url = activeRawURL, FileManager.default.fileExists(atPath: url.path) {
+                        ShareLink(item: url) {
+                            Label("Share raw", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .padCard(padding: PadStyle.Space.medium)
+            .padding(.horizontal, PadStyle.Space.large)
+            .padding(.top, PadStyle.Space.small)
+
             Picker("Filter", selection: $filter) {
                 ForEach(PadDevLogFilter.allCases) { item in
                     Text(item.rawValue).tag(item)
@@ -99,6 +139,14 @@ private struct PadConnextDevLogPage: View {
         .padReadableGrey()
         .navigationTitle("Panel wire log")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            logger.flushRawCapture()
+            shareRawURL = logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
+        }
+        .onChange(of: logger.rawCaptureRecords) { _, _ in
+            logger.flushRawCapture()
+            shareRawURL = logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Copy", systemImage: "doc.on.doc") {

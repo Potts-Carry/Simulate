@@ -14,6 +14,15 @@ public final class ConnextDevWireLogger {
     private static let maxEntries = 250
     private static let maxFileBytes = 1_048_576
     private static let trimKeepBytes = 262_144
+    private static let maxRawCaptureBytes = 16 * 1024 * 1024
+    private static let rawFlushLineThreshold = 25
+    private static let rawFlushByteThreshold = 4_096
+    private static let rawFilePrefix = "connext-raw-"
+    private static let rawFileExtension = "tsv"
+    private static let rawHeader = "# time_ms\tdirection\thex (auth records redacted)\n"
+
+    /// `UserDefaults` key controlling whether raw Connext TSV flight capture is enabled in staging/dev builds.
+    public static let rawCaptureEnabledDefaultsKey = "com.sokolysystems.flightdeck.connextDevRawCapture.v1"
 
     private struct StreamKey: Hashable {
         let dir: String
@@ -32,11 +41,35 @@ public final class ConnextDevWireLogger {
     public let isEnabled: Bool
     /// Optional path to the rolling log file (`<Documents>/connext-dev.log` when active).
     public let logFileURL: URL?
+    /// Directory where timestamped `connext-raw-<yyyyMMdd-HHmmss>.tsv` captures are written.
+    public let rawCaptureDirectoryURL: URL?
+    /// Whether raw TSV capture recording is enabled (always `false` when ``isEnabled`` is `false`).
+    public var isRawCaptureEnabled: Bool {
+        didSet {
+            if !isEnabled {
+                if isRawCaptureEnabled { isRawCaptureEnabled = false }
+                return
+            }
+            if persistRawCaptureSetting {
+                UserDefaults.standard.set(isRawCaptureEnabled, forKey: Self.rawCaptureEnabledDefaultsKey)
+            }
+            if !isRawCaptureEnabled {
+                flushRawCapture()
+            }
+        }
+    }
+    /// Active raw TSV capture file URL, created lazily on the first captured record.
+    public private(set) var rawCaptureFileURL: URL?
+    /// Number of framed records written (or buffered) in the current raw capture file.
+    public private(set) var rawCaptureRecords: UInt64 = 0
+    /// Total bytes written to disk for the current raw capture file.
+    public private(set) var rawCaptureBytes: Int = 0
     /// Most recent formatted wire log entries (newest last, capped at 250 entries).
     public private(set) var recentEntries: [String] = []
     /// Monotonic revision incremented on each appended or cleared entry batch.
     public private(set) var revision: UInt64 = 0
 
+    @ObservationIgnored private let persistRawCaptureSetting: Bool
     @ObservationIgnored private var rxDecoder = StreamDecoder(dir: "RX")
     @ObservationIgnored private var txDecoder = StreamDecoder(dir: "TX")
     @ObservationIgnored private var lastBodyByKey: [StreamKey: [UInt8]] = [:]
@@ -47,6 +80,10 @@ public final class ConnextDevWireLogger {
     @ObservationIgnored private var lastBaroLoggedFt: Float?
     @ObservationIgnored private var lastBaroLoggedDate: Date = .distantPast
     @ObservationIgnored private var capsLogged: Bool = false
+    @ObservationIgnored private var rawCaptureStartDate: Date?
+    @ObservationIgnored private var pendingRawLines: String = ""
+    @ObservationIgnored private var pendingRawLineCount: Int = 0
+    @ObservationIgnored private var rawCaptureLimitReached: Bool = false
 
     private static let isoFormatter: ISO8601DateFormatter = {
         let fmt = ISO8601DateFormatter()
@@ -54,19 +91,40 @@ public final class ConnextDevWireLogger {
         return fmt
     }()
 
+    private static let rawTimestampFormatter: DateFormatter = {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        fmt.dateFormat = "yyyyMMdd-HHmmss"
+        return fmt
+    }()
+
     /// Creates a logger gated by `FlightDeckBuildGate.resolveEnvironment() == .staging` by default.
-    public init(isEnabled: Bool? = nil, logFileURL: URL? = nil) {
+    public init(
+        isEnabled: Bool? = nil,
+        logFileURL: URL? = nil,
+        rawCaptureDirectoryURL: URL? = nil,
+        rawCaptureEnabled: Bool? = nil
+    ) {
         let active = isEnabled ?? (FlightDeckBuildGate.resolveEnvironment() == .staging)
         self.isEnabled = active
+        self.persistRawCaptureSetting = (rawCaptureEnabled == nil)
         if active {
+            let resolvedLogURL: URL?
             if let logFileURL {
-                self.logFileURL = logFileURL
+                resolvedLogURL = logFileURL
             } else {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-                self.logFileURL = docs?.appendingPathComponent("connext-dev.log")
+                resolvedLogURL = docs?.appendingPathComponent("connext-dev.log")
             }
+            self.logFileURL = resolvedLogURL
+            self.rawCaptureDirectoryURL = rawCaptureDirectoryURL ?? resolvedLogURL?.deletingLastPathComponent()
+            let stored = UserDefaults.standard.object(forKey: Self.rawCaptureEnabledDefaultsKey) as? Bool ?? true
+            self.isRawCaptureEnabled = rawCaptureEnabled ?? stored
         } else {
             self.logFileURL = nil
+            self.rawCaptureDirectoryURL = nil
+            self.isRawCaptureEnabled = false
         }
     }
 
@@ -90,6 +148,7 @@ public final class ConnextDevWireLogger {
     /// Marks a Connext session reset/reconnect and clears per-session dedup caches.
     public func recordSessionReset() {
         guard isEnabled else { return }
+        flushRawCapture()
         rxDecoder.buffer.removeAll()
         rxDecoder.fragments.removeAll()
         txDecoder.buffer.removeAll()
@@ -103,6 +162,82 @@ public final class ConnextDevWireLogger {
         lastBaroLoggedDate = .distantPast
         capsLogged = false
         appendLine("SYS session reset")
+    }
+
+    /// Flushes any buffered raw TSV capture rows to disk.
+    public func flushRawCapture() {
+        guard isEnabled, !pendingRawLines.isEmpty else { return }
+        let url = ensureRawCaptureFileURL()
+        guard let url, let data = pendingRawLines.data(using: .utf8) else { return }
+        pendingRawLines.removeAll(keepingCapacity: true)
+        pendingRawLineCount = 0
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: url.path) {
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let initial = Data(Self.rawHeader.utf8) + data
+            if (try? initial.write(to: url, options: .atomic)) != nil {
+                rawCaptureBytes = initial.count
+            }
+            return
+        }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+            if let attrs = try? fm.attributesOfItem(atPath: url.path),
+               let size = attrs[.size] as? Int {
+                rawCaptureBytes = size
+            } else {
+                rawCaptureBytes += data.count
+            }
+        }
+    }
+
+    /// Closes the current raw TSV capture file so the next framed record starts a fresh file.
+    public func startNewRawCapture() {
+        guard isEnabled else { return }
+        flushRawCapture()
+        rawCaptureFileURL = nil
+        rawCaptureStartDate = nil
+        rawCaptureRecords = 0
+        rawCaptureBytes = 0
+        rawCaptureLimitReached = false
+        pendingRawLines.removeAll()
+        pendingRawLineCount = 0
+        revision &+= 1
+    }
+
+    /// Lists saved `connext-raw-*.tsv` capture files in ``rawCaptureDirectoryURL``, newest first.
+    public func listRawCaptureURLs() -> [URL] {
+        guard isEnabled, let dir = rawCaptureDirectoryURL else { return [] }
+        let items = (try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return items
+            .filter {
+                $0.lastPathComponent.hasPrefix(Self.rawFilePrefix)
+                    && $0.pathExtension == Self.rawFileExtension
+            }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    /// Removes all saved `connext-raw-*.tsv` capture files and resets raw capture counters.
+    public func clearRawCaptures() {
+        guard isEnabled else { return }
+        pendingRawLines.removeAll()
+        pendingRawLineCount = 0
+        rawCaptureFileURL = nil
+        rawCaptureStartDate = nil
+        rawCaptureRecords = 0
+        rawCaptureBytes = 0
+        rawCaptureLimitReached = false
+        let fm = FileManager.default
+        for url in listRawCaptureURLs() {
+            try? fm.removeItem(at: url)
+        }
+        revision &+= 1
     }
 
     /// Clears both the in-memory ring buffer and the on-disk log file.
@@ -165,6 +300,11 @@ public final class ConnextDevWireLogger {
 
     private func processFrame(_ frame: [UInt8], kind: UInt8, decoder: inout StreamDecoder) {
         let dir = decoder.dir
+        recordRawFrame(
+            frame,
+            kind: kind,
+            direction: dir == "RX" ? "device_to_controller" : "controller_to_device"
+        )
         if kind == 0x02 {
             let body = Array(frame.dropFirst(4))
             logControlRecord(dir: dir, body: body)
@@ -307,8 +447,21 @@ public final class ConnextDevWireLogger {
         case 0x30:
             if key.src == 0x10 {
                 let count = body.first.map(Int.init) ?? 0
-                let hasPayload = body.dropFirst(9).prefix(424).contains { $0 != 0 }
-                let stateTag = hasPayload ? "data" : "empty"
+                let apduSummary = summarizeFisbApdus(in: body, count: count)
+                let stateTag = apduSummary.hasPayload ? "data" : "empty"
+                let pidsPart: String
+                let dedupSuffix: String
+                if !apduSummary.productIds.isEmpty {
+                    let joined = apduSummary.productIds.map(String.init).joined(separator: ",")
+                    pidsPart = " pids=[\(joined)]"
+                    dedupSuffix = "\(stateTag):\(joined)"
+                } else if let sampleHex = apduSummary.sampleHex {
+                    pidsPart = " payload64=\(sampleHex)"
+                    dedupSuffix = "\(stateTag):raw"
+                } else {
+                    pidsPart = ""
+                    dedupSuffix = stateTag
+                }
                 let summary: String
                 let dedupKey: String
                 if body.count >= 7 {
@@ -319,11 +472,11 @@ public final class ConnextDevWireLogger {
                     let latDeg = Double(uLat) * 360.0 / Double(1 << 24)
                     let lonDeg = Double(uLon) * 360.0 / Double(1 << 24)
                     let station = String(format: "%.4f,%.4f", latDeg, lonDeg)
-                    summary = "FIS-B frames=\(count) \(stateTag) station=\(station)"
-                    dedupKey = "\(station):\(stateTag)"
+                    summary = "FIS-B frames=\(count) \(stateTag) station=\(station)\(pidsPart)"
+                    dedupKey = "\(station):\(dedupSuffix)"
                 } else {
-                    summary = "FIS-B frames=\(count) \(stateTag)"
-                    dedupKey = stateTag
+                    summary = "FIS-B frames=\(count) \(stateTag)\(pidsPart)"
+                    dedupKey = dedupSuffix
                 }
                 if lastFisbSummary != dedupKey {
                     lastFisbSummary = dedupKey
@@ -371,6 +524,107 @@ public final class ConnextDevWireLogger {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: url, options: .atomic)
         }
+    }
+
+    private func recordRawFrame(_ frame: [UInt8], kind: UInt8, direction: String) {
+        guard isEnabled, isRawCaptureEnabled, !rawCaptureLimitReached, rawCaptureDirectoryURL != nil else { return }
+        let now = Date()
+        if rawCaptureStartDate == nil {
+            rawCaptureStartDate = now
+        }
+        let elapsedMs = UInt64(max(0.0, now.timeIntervalSince(rawCaptureStartDate ?? now) * 1_000.0))
+        let safeFrame = redactedRawFrame(frame, kind: kind)
+        let line = "\(elapsedMs)\t\(direction)\t\(hex(safeFrame, limit: safeFrame.count))\n"
+        let projectedBytes = rawCaptureBytes + pendingRawLines.utf8.count + line.utf8.count
+        let headerOverhead = rawCaptureFileURL == nil ? Self.rawHeader.utf8.count : 0
+        if projectedBytes + headerOverhead > Self.maxRawCaptureBytes {
+            rawCaptureLimitReached = true
+            flushRawCapture()
+            appendLine("SYS raw capture cap reached (\(Self.maxRawCaptureBytes / (1024 * 1024)) MB)")
+            return
+        }
+        pendingRawLines.append(line)
+        pendingRawLineCount &+= 1
+        rawCaptureRecords &+= 1
+        if pendingRawLineCount >= Self.rawFlushLineThreshold
+            || pendingRawLines.utf8.count >= Self.rawFlushByteThreshold {
+            flushRawCapture()
+        }
+    }
+
+    private func ensureRawCaptureFileURL() -> URL? {
+        if let existing = rawCaptureFileURL {
+            return existing
+        }
+        guard let dir = rawCaptureDirectoryURL else { return nil }
+        let stamp = Self.rawTimestampFormatter.string(from: rawCaptureStartDate ?? Date())
+        let url = dir.appendingPathComponent("\(Self.rawFilePrefix)\(stamp).\(Self.rawFileExtension)")
+        rawCaptureFileURL = url
+        return url
+    }
+
+    /// Zeroes payload bytes (`8...`) on auth records (`svc=0x00, src ∈ {0x01,0x02,0x03,0x04}`)
+    /// while preserving record framing length and header bytes.
+    private func redactedRawFrame(_ frame: [UInt8], kind: UInt8) -> [UInt8] {
+        guard kind != 0x02,
+              frame.count >= 8,
+              frame[5] == 0x00,
+              frame[4] == 0x01 || frame[4] == 0x02 || frame[4] == 0x03 || frame[4] == 0x04 else {
+            return frame
+        }
+        var out = frame
+        for idx in 8..<out.count {
+            out[idx] = 0x00
+        }
+        return out
+    }
+
+    /// Scans DO-282B information frames inside `svc=0x30, src=0x10` 432-byte uplinks for 11-bit Product IDs.
+    private func summarizeFisbApdus(
+        in body: [UInt8],
+        count: Int
+    ) -> (hasPayload: Bool, productIds: [UInt16], sampleHex: String?) {
+        var hasPayload = false
+        var productIds: [UInt16] = []
+        var firstPayloadBytes: [UInt8]?
+        let uplinkCount = max(count, 0)
+        for index in 0..<uplinkCount {
+            let base = 1 + index * 432
+            guard base + 432 <= body.count else { break }
+            let appStart = base + 8
+            let appEnd = base + 432
+            let appBytes = Array(body[appStart..<appEnd])
+            if appBytes.contains(where: { $0 != 0 }) {
+                hasPayload = true
+                if firstPayloadBytes == nil {
+                    firstPayloadBytes = appBytes
+                }
+            }
+            var offset = 0
+            while offset + 2 <= appBytes.count {
+                let b0 = appBytes[offset]
+                let b1 = appBytes[offset + 1]
+                let length = (Int(b0) << 1) | (Int(b1) >> 7)
+                let frameType = b1 & 0x0F
+                if length == 0 && frameType == 0 {
+                    break
+                }
+                let start = offset + 2
+                let end = start + length
+                guard end <= appBytes.count else { break }
+                if frameType == 0 && length >= 2 {
+                    let pid = (UInt16(appBytes[start] & 0x1F) << 6) | (UInt16(appBytes[start + 1]) >> 2)
+                    if !productIds.contains(pid) {
+                        productIds.append(pid)
+                    }
+                }
+                offset = end
+            }
+        }
+        let sampleHex: String? = (hasPayload && productIds.isEmpty)
+            ? firstPayloadBytes.map { hex($0, limit: 64) }
+            : nil
+        return (hasPayload, productIds, sampleHex)
     }
 
     private func hex(_ bytes: [UInt8], limit: Int = 512) -> String {

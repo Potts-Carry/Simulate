@@ -218,4 +218,108 @@ struct ConnextPanelReceiveTests {
         #expect(afterDataCount == 2)
         #expect(logger.recentEntries.last?.contains("data") == true)
     }
+
+    @Test("Raw capture TSV records AHRS/FIS-B/Traffic/Baro/FPL, logs FIS-B product ID, and zeroes auth secrets")
+    func rawCaptureWritesTsvAndZeroesAuthSecrets() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let logURL = tempDir.appendingPathComponent("connext-dev.log")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let logger = ConnextDevWireLogger(
+            isEnabled: true,
+            logFileURL: logURL,
+            rawCaptureDirectoryURL: tempDir,
+            rawCaptureEnabled: true
+        )
+
+        func makeDataFrame(src: UInt8, svc: UInt8, sub: UInt16 = 0x0000, body: [UInt8]) -> Data {
+            let total = UInt16(8 + body.count)
+            return Data([
+                0x01, UInt8(total & 0xff), UInt8((total >> 8) & 0xff),
+                0x0C, src, svc, UInt8(sub & 0xff), UInt8((sub >> 8) & 0xff),
+            ] + body)
+        }
+
+        // Auth frames (src=0x01 outbound, src=0x03 inbound) must have payload bytes zeroed.
+        let secretOut = Array("SUPER_SECRET_SALT!".utf8)
+        let secretIn: [UInt8] = [0xDE, 0xAD, 0xBE, 0xEF, 0xCA, 0xFE, 0xBA, 0xBE]
+        logger.recordOutbound([Array(makeDataFrame(src: 0x01, svc: 0x00, body: secretOut))])
+        logger.recordInbound(makeDataFrame(src: 0x03, svc: 0x00, body: secretIn))
+
+        // AHRS (0x21), Baro (0x22), Traffic (0x30/0x02), FPL (0x50).
+        logger.recordInbound(makeDataFrame(src: 0x00, svc: 0x21, body: [0x03, 0x64, 0x3F, 0x10] + [UInt8](repeating: 0x01, count: 12)))
+        logger.recordInbound(makeDataFrame(src: 0x00, svc: 0x22, body: [0x00, 0x00, 0x48, 0x43]))
+        logger.recordInbound(makeDataFrame(src: 0x02, svc: 0x30, body: [UInt8](repeating: 0x05, count: 32)))
+        logger.recordOutbound([Array(makeDataFrame(src: 0x01, svc: 0x50, sub: 0x1000, body: Array("FPN/RI:F:KEWR,N40415W074101".utf8)))])
+
+        // FIS-B 432-byte uplink carrying unsegmented APDU with Product ID 413 (METAR).
+        var fisbBody = [UInt8](repeating: 0, count: 1 + 432)
+        fisbBody[0] = 1
+        fisbBody[1] = 0x3A; fisbBody[2] = 0x0F; fisbBody[3] = 0x0B
+        fisbBody[4] = 0x95; fisbBody[5] = 0xF7; fisbBody[6] = 0x10
+        fisbBody[7] = 0xB2; fisbBody[8] = 0x80
+        // Frame header: length=4 (0x02, 0x00), frame_type=0 (FIS-B APDU)
+        fisbBody[9] = 0x02
+        fisbBody[10] = 0x00
+        // Product ID 413 = (6 << 6) | 29
+        fisbBody[11] = UInt8((413 >> 6) & 0x1F)
+        fisbBody[12] = UInt8(((413 & 0x3F) << 2) & 0xFC)
+        fisbBody[13] = 0x48
+        fisbBody[14] = 0x70
+        logger.recordInbound(makeDataFrame(src: 0x10, svc: 0x30, body: fisbBody))
+
+        logger.flushRawCapture()
+        let files = logger.listRawCaptureURLs()
+        #expect(files.count == 1)
+        #expect(logger.rawCaptureRecords == 7)
+
+        let tsv = try String(contentsOf: files[0], encoding: .utf8)
+        let lines = tsv.split(separator: "\n", omittingEmptySubsequences: true)
+        #expect(lines.first == "# time_ms\tdirection\thex (auth records redacted)")
+        #expect(lines.count == 8)
+
+        let rxRows = lines.dropFirst().filter { $0.contains("\tdevice_to_controller\t") }
+        let txRows = lines.dropFirst().filter { $0.contains("\tcontroller_to_device\t") }
+        #expect(rxRows.count == 5)
+        #expect(txRows.count == 2)
+
+        let secretOutHex = secretOut.map { String(format: "%02x", $0) }.joined()
+        let secretInHex = secretIn.map { String(format: "%02x", $0) }.joined()
+        #expect(!tsv.contains(secretOutHex))
+        #expect(!tsv.contains(secretInHex))
+        #expect(txRows[0].hasSuffix(String(repeating: "00", count: secretOut.count)))
+        #expect(rxRows[0].hasSuffix(String(repeating: "00", count: secretIn.count)))
+
+        let summaryLog = logger.exportText()
+        #expect(summaryLog.contains("pids=[413]"))
+    }
+
+    @Test("Raw capture writes no files when logger or raw toggle is disabled")
+    func rawCaptureWritesNothingWhenDisabled() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let disabledLogger = ConnextDevWireLogger(
+            isEnabled: false,
+            logFileURL: tempDir.appendingPathComponent("a.log"),
+            rawCaptureDirectoryURL: tempDir,
+            rawCaptureEnabled: true
+        )
+        #expect(!disabledLogger.isRawCaptureEnabled)
+        disabledLogger.recordInbound(Self.makeFpnRecord(src: 0x02, body: "FPN/RP:F:KEWR,N40415W074101"))
+        disabledLogger.flushRawCapture()
+        #expect(disabledLogger.rawCaptureFileURL == nil)
+        #expect(!FileManager.default.fileExists(atPath: tempDir.path))
+
+        let offToggleLogger = ConnextDevWireLogger(
+            isEnabled: true,
+            logFileURL: tempDir.appendingPathComponent("b.log"),
+            rawCaptureDirectoryURL: tempDir,
+            rawCaptureEnabled: false
+        )
+        offToggleLogger.recordInbound(Self.makeFpnRecord(src: 0x02, body: "FPN/RP:F:KEWR,N40415W074101"))
+        offToggleLogger.flushRawCapture()
+        #expect(offToggleLogger.rawCaptureRecords == 0)
+        #expect(offToggleLogger.listRawCaptureURLs().isEmpty)
+    }
 }
