@@ -13,8 +13,6 @@ fn aboard(bench: &mut Bench) -> Option<&'static str> {
         Some("Sim1000")
     } else if set.is::<sim3x_simulate::FlightDeck>() {
         Some("Sim3X")
-    } else if set.is::<sim5000_simulate::Set>() {
-        Some("Sim5000")
     } else {
         Some("unknown")
     }
@@ -27,7 +25,6 @@ fn who_picks_an_aircraft_has_its_avionics() {
     let mut bench = Bench::new(equipment).unwrap();
     for (aircraft, avionics) in [
         ("c172s", Some("Sim3X")),
-        ("longitude", Some("Sim5000")),
         (sim1000_aircraft::ID, Some("Sim1000")),
         ("c172p", None),
     ] {
@@ -53,6 +50,6 @@ fn without_a_folder_for_its_aircraft_only_sim1000_is_missing() {
     let equipment = installed(std::iter::empty(), &file).unwrap();
     let mut bench = Bench::new(equipment).unwrap();
     assert!(bench.take_aircraft(sim1000_aircraft::ID).is_err());
-    bench.take_aircraft("longitude").unwrap();
-    assert_eq!(aboard(&mut bench), Some("Sim5000"));
+    bench.take_aircraft("c172s").unwrap();
+    assert_eq!(aboard(&mut bench), Some("Sim3X"));
 }

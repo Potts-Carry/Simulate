@@ -42,9 +42,8 @@ cargo run --locked -p sim-airspace --example airspace     # offline NY/NJ pad ex
 ```
 
 `simulate` is `simulate-app` with the avionics of
-[Sim1000](https://github.com/SokolySystems/Sim1000),
-[Sim3X](https://github.com/luofang34/Sim3X) and
-[Sim5000](https://github.com/luofang34/Sim5000) installed. The hangar in the Flight Hub
+[Sim1000](https://github.com/SokolySystems/Sim1000) and
+[Sim3X](https://github.com/luofang34/Sim3X) installed. The hangar in the Flight Hub
 names them beside the aircraft that has them. It takes the same options.
 
 Press `Esc` in the cockpit to open the Flight Hub. There you can pick an
@@ -143,7 +142,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `ironbird` | `apps/ironbird` | Headless XIL, calibration, and design-estimation runner |
 | `link-replay` | `apps/link-replay` | Native headless simulation-link runner with persistent tile cache, offscreen wgpu terrain camera, and NEES/RNP telemetry recorder |
 | `nav-trial` | `apps/nav-trial` | Headless route navigation trial: Navigate's filter scored per sensor set |
-| `simulate` | `apps/simulate` | The desktop cockpit with the avionics of Sim1000, Sim3X and Sim5000 in their aircraft |
+| `simulate` | `apps/simulate` | The desktop cockpit with the avionics of Sim1000 and Sim3X in their aircraft |
 | `simulate-app` | `apps/simulate-app` | Interactive cockpit for desktop and browser |
 | `wargame-harness` | `apps/wargame-harness` | Pure-Rust OMS VCRM checker, hardware-fabric benchmark, and multi-branch deterministic rollout harness |
 

@@ -1,6 +1,6 @@
-//! The Simulate program with its sister projects' avionics: Sim1000 in a light single, Sim3X in
-//! N642SP and Sim5000 in the Citation Longitude. Whoever picks one of these aircraft in the
-//! hangar has its avionics. Everything else is as in `simulate-app`.
+//! The Simulate program with its sister projects' avionics: Sim1000 in a light single and Sim3X
+//! in N642SP. Whoever picks one of these aircraft in the hangar has its avionics. Everything else
+//! is as in `simulate-app`.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod decks;

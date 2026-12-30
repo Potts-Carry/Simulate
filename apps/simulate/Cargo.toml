@@ -17,7 +17,6 @@ simulate-app = { workspace = true }
 sim1000-aircraft = { workspace = true }
 sim1000-simulate = { workspace = true }
 sim3x-simulate = { workspace = true }
-sim5000-simulate = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

@@ -11,19 +11,16 @@ use simulate_app::Equipment;
 #[cfg(test)]
 mod tests;
 
-/// The avionics of all three projects. Those of Sim3X read their options from `arguments`. The
+/// The avionics of both projects. Those of Sim3X read their options from `arguments`. The
 /// aircraft of Sim1000 is written into `folder`.
 ///
-/// Without that aircraft the others still fly, so the hangar only tells what is wrong with it.
+/// Without that aircraft the other still flies, so the hangar only tells what is wrong with it.
 pub(crate) fn installed(
     arguments: impl Iterator<Item = String>,
     folder: &Path,
 ) -> Result<Equipment, OptionsError> {
     let options = Options::given(arguments, |name| std::env::var_os(name))?;
-    let mut equipment = sim3x_simulate::install(Equipment::default(), options).with(
-        Rc::new(sim5000_simulate::Maker::default()),
-        Box::new(sim5000_simulate::Panel::new()),
-    );
+    let mut equipment = sim3x_simulate::install(Equipment::default(), options);
     match light_single(folder) {
         Ok((panel, package)) => {
             equipment = equipment
