@@ -2,6 +2,7 @@
 
 pub mod airspace;
 pub mod altimetry;
+pub mod fisb;
 /// Leidos NGB briefing parsing, anchoring, guided tour planning/validation, tool execution, and GeoJSON.
 pub mod briefing;
 /// `FBCIFP01` airway/procedure lookup, assembly, GeoJSON, and route splicing C-ABI entry points.

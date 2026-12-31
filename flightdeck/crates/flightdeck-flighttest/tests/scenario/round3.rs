@@ -1,7 +1,7 @@
 use super::{
     Flight, Report, Test, Verdict, fly, report,
     scenario::{
-        uplinks::{packet, twgo},
+        uplinks::{advisory, packet, polygon, twgo},
         write,
     },
 };
@@ -35,7 +35,10 @@ fn weather(id: u16, body: &[u8], mut row: Value, count: u64) -> Trial {
     let obj = row.as_object_mut().ok_or("object")?;
     obj.insert("from".into(), json!("2026-01-01T11:00:00Z"));
     obj.insert("until".into(), json!("2026-01-01T13:00:00Z"));
-    obj.insert("id".into(), json!(format!("fisb-{id}-26-1")));
+    obj.insert(
+        "id".into(),
+        json!(format!("fisb-{id}-{:02}-1", if id == 8 { 6 } else { 26 })),
+    );
     fs::write(
         dir.path().join(format!("{name}.json")),
         json!([row]).to_string(),
@@ -83,7 +86,7 @@ fn shape_conflicts_surface_before_minimum() -> Test {
         json!({"points":[[0,0],[0.022,0],[0,0.025]]}),
         json!({"points":[[0,0],[0,0.022],[0,0.022]]}),
     ] {
-        let r = weather(11, &graphic(), row, 1)?;
+        let r = weather(11, &advisory(1), row, 1)?;
         let e = entry(&r, "fisb-advisories")?;
         assert!(
             matches!(e.verdict, Verdict::NotEnoughData { have: 1, .. })
@@ -97,7 +100,7 @@ fn shape_conflicts_surface_before_minimum() -> Test {
 fn mismatched_archive_kinds_supply_no_evidence() -> Test {
     for (body, row) in [
         (graphic(), json!({"text":"NOT A SHAPE"})),
-        (twgo("TFR"), json!({"top_ft":4000})),
+        (twgo("NOTAM-TFR TEST"), json!({"top_ft":4000})),
     ] {
         let r = weather(8, &body, row, 1)?;
         assert_eq!(entry(&r, "fisb-tfr")?.have, 0);
@@ -107,7 +110,12 @@ fn mismatched_archive_kinds_supply_no_evidence() -> Test {
 #[test]
 fn repeated_twgo_is_one_report() -> Test {
     for (id, key) in [(8, "fisb-tfr"), (11, "fisb-advisories")] {
-        let r = weather(id, &twgo("WX"), json!({"text":"WX"}), 6)?;
+        let content = if id == 8 {
+            "NOTAM-TFR TEST"
+        } else {
+            "AIRMET TEST"
+        };
+        let r = weather(id, &twgo(content), json!({"text":content}), 6)?;
         assert_eq!(entry(&r, key)?.have, 1);
     }
     Ok(())
@@ -419,10 +427,7 @@ fn paired_counts_survive_different_flight_profiles() -> Test {
 
 #[test]
 fn small_shape_keeps_distinct_nearby_vertices() -> Test {
-    let mut body = graphic();
-    *body.get_mut(7).ok_or("length")? = 43;
-    *body.get_mut(19).ok_or("count")? = 3;
-    body.extend([0, 0, 0, 0, 4, 10]);
+    let body = polygon(1, 6, true);
     let r = weather(
         8,
         &body,
@@ -430,16 +435,14 @@ fn small_shape_keeps_distinct_nearby_vertices() -> Test {
         1,
     )?;
     let e = entry(&r, "fisb-tfr")?;
+    assert_eq!(e.have, 1);
     assert!(!e.summary.contains("conflict"), "{}", e.summary);
     Ok(())
 }
 
 #[test]
 fn both_closed_shapes_can_start_at_different_vertices() -> Test {
-    let mut body = graphic();
-    *body.get_mut(7).ok_or("length")? = 43;
-    *body.get_mut(19).ok_or("count")? = 3;
-    body.extend([0, 0, 0, 0, 0, 10]);
+    let body = advisory(1);
     let r = weather(
         11,
         &body,
@@ -447,6 +450,7 @@ fn both_closed_shapes_can_start_at_different_vertices() -> Test {
         1,
     )?;
     let e = entry(&r, "fisb-advisories")?;
+    assert_eq!(e.have, 1);
     assert!(!e.summary.contains("conflict"), "{}", e.summary);
     Ok(())
 }

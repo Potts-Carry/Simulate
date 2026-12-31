@@ -39,12 +39,7 @@ impl FlightDeckSession {
                 self.motion.interrupt();
             }
             if let Gdl90Message::UatUplink(uplink) = msg {
-                let events = self.fisb.ingest_uplink(uplink);
-                self.seed_fisb_station_positions(&events);
-                self.barometer
-                    .reports
-                    .fisb(&events, &self.navdata, now_utc_s, now_ms);
-                let _ = self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
+                self.receive_fisb(uplink, now_utc_s, now_ms);
             }
             if let Gdl90Message::Ownship(rep) = msg {
                 self.gdl90_ownship = Some(OwnshipIdentity {
@@ -93,15 +88,10 @@ impl FlightDeckSession {
         if !self.planet.is_earth_wgs84() {
             return;
         }
-        let events = self.fisb.ingest_uplink(uplink);
-        self.seed_fisb_station_positions(&events);
         let now_utc_s = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        self.barometer
-            .reports
-            .fisb(&events, &self.navdata, now_utc_s, now_ms);
-        self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
+        self.receive_fisb(uplink, now_utc_s, now_ms);
     }
 
     pub(super) fn apply_connext_session_event(
@@ -126,7 +116,7 @@ impl FlightDeckSession {
         }
     }
 
-    fn seed_fisb_station_positions(&mut self, events: &[FisBDecodedEvent]) {
+    pub(super) fn seed_fisb_station_positions(&mut self, events: &[FisBDecodedEvent]) {
         for ev in events {
             if let FisBDecodedEvent::TextReports { reports, .. } = ev {
                 for rep in reports {

@@ -59,6 +59,7 @@ impl FlightDeckSession {
     /// configured authorization credentials intact (must be called on `EASession`/TCP close or reopen).
     pub fn reset_connext(&mut self) {
         self.connext.reset();
+        self.fisb.reset_segments();
         self.reset_panel_samples();
         self.barometer.panel = None;
         self.panel_sync.reset_connection();

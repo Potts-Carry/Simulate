@@ -6,7 +6,7 @@ mod advisories;
 mod fisb;
 mod ingress;
 mod map_geojson;
-mod product_time;
+pub(crate) mod product_time;
 
 #[cfg(test)]
 mod tests;

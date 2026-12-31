@@ -1,3 +1,4 @@
+use super::super::fisb::{circle, notice};
 use super::{Flight, Path, Recorder, Test, encode_data_record, encode_traffic_record, fs, json};
 use flightdeck_link::fisb::dlac::encode_dlac_text;
 
@@ -33,25 +34,13 @@ pub(crate) fn packet(id: u16, segment: u8, bytes: &[u8], future: bool) -> Vec<u8
     frame
 }
 pub(crate) fn twgo(text: &str) -> Vec<u8> {
-    let bytes = encode_dlac_text(text);
-    let mut block = vec![
-        0,
-        26,
-        0,
-        0,
-        0,
-        1,
-        0,
-        (bytes.len() + 5) as u8,
-        32,
-        0,
-        1,
-        0,
-        0,
-        0,
-    ];
-    block.extend(bytes);
-    block
+    let mut file = notice(1, "   ", text);
+    if !text.starts_with("NOTAM-")
+        && let Some(year) = file.get_mut(10)
+    {
+        *year = 26 << 3 | 4;
+    }
+    file
 }
 fn station(frame: &mut [u8], bad: bool) {
     let lat = if bad {
@@ -72,6 +61,23 @@ fn station(frame: &mut [u8], bad: bool) {
         *a = b;
     }
 }
+fn notices(bad: bool) -> [Vec<u8>; 3] {
+    [
+        packet(
+            8,
+            0,
+            &twgo(if bad {
+                "NOTAM-TFR AMENDMENT"
+            } else {
+                "NOTAM-TFR ACTIVE"
+            }),
+            bad,
+        ),
+        packet(8, 0, &notice(1, "ABC", "NOTAM-D LOCAL"), bad),
+        packet(8, 0, &notice(1, "   ", ""), bad),
+    ]
+}
+
 pub(super) fn weather(r: &mut Recorder<'_>, bad: bool) {
     let text = encode_dlac_text(if bad {
         "METAR KJFK 011200Z BKN010\x1e"
@@ -92,7 +98,6 @@ pub(super) fn weather(r: &mut Recorder<'_>, bad: bool) {
             &twgo(if bad { "AIRMET ICE" } else { "AIRMET TURB" }),
             bad,
         ),
-        packet(8, 0, &twgo(if bad { "TFR CNL" } else { "TFR ACTIVE" }), bad),
         packet(12, 0, &twgo("SIGMET CNL"), bad),
         packet(
             63,
@@ -105,6 +110,7 @@ pub(super) fn weather(r: &mut Recorder<'_>, bad: bool) {
             bad,
         ),
     ]);
+    frames.extend(notices(bad));
     if r.case == Flight::Unidentified {
         frames = (2000..2004)
             .map(|id| packet(id, 0, b"unknown", false))
@@ -126,7 +132,7 @@ pub(super) fn weather(r: &mut Recorder<'_>, bad: bool) {
             *b = ((n % 2) * 128) as u8;
         }
         frames.push(dated);
-        frames.push(packet(8, 0, &twgo("TFR ACTIVE"), true)); // 13 UTC, no date
+        frames.push(packet(8, 0, &twgo("NOTAM-TFR ACTIVE"), true)); // 13 UTC, no date
     }
     let mut empty = vec![0; 432];
     if let Some(header) = empty.get_mut(6..10) {
@@ -176,7 +182,7 @@ pub(super) fn references(dir: &Path, case: Flight) -> Test {
             "metar",
             json!({"station":"KJFK","issue":"011200Z","text":"CLR","lat":40.+350./600.+0.117,"lon":-74.-442./600.+0.123,"qnh_hpa":1013.25,"elevation_ft":0}),
         ),
-        ("tfr", json!({"id":"fisb-8-26-1","text":"TFR ACTIVE"})),
+        ("tfr", json!({"id":"fisb-8-06-1","text":"NOTAM-TFR ACTIVE"})),
         (
             "advisories",
             json!({"id":"fisb-11-26-1","text":"AIRMET TURB"}),
@@ -239,10 +245,16 @@ fn archive(file: &str, row: serde_json::Value) -> Vec<serde_json::Value> {
                 );
             }
         }
-        "tfr" | "advisories" => {
+        "tfr" => {
+            rows.push(extra(
+                json!({"id":"fisb-8-06-2","cancelled":false,"base_ft":1000,"top_ft":4000,
+            "radius_nm":30.0,"start_utc_s":1767225600_i64,"end_utc_s":1803902400_i64}),
+            ));
+            rows.push(extra(json!({"id":"fisb-8-06-3","cancelled":true})));
+        }
+        "advisories" => {
             for n in [2, 3] {
-                let id = if file == "tfr" { 8 } else { 11 };
-                rows.push(extra(json!({"id":format!("fisb-{id}-26-{n}"),"cancelled":n==3,"base_ft":1000,"top_ft":4000,
+                rows.push(extra(json!({"id":format!("fisb-11-26-{n}"),"cancelled":n==3,"base_ft":1000,"top_ft":4000,
                 "points":[[0.022,0.001],[0,0],[0,0.022],[0.022,0.001]]})));
             }
         }
@@ -275,26 +287,92 @@ pub(super) fn more(r: &mut Recorder<'_>, t: u64, bad: bool) {
         send(packet(413, 0, &data, false));
     }
     if t == 418 || t == 419 {
-        let mut graphic = graphic();
-        if let Some(id) = graphic.get_mut(10) {
-            *id = (t - 416) as u8;
-        }
-        if let Some(status) = graphic.get_mut(17) {
-            *status = if (t == 419) ^ bad { 13 } else { 0 };
-        }
-        for id in [8, 11] {
-            send(packet(id, 0, &graphic, false));
-        }
+        let number = (t - 416) as u8;
+        let cancel = |year: u8| {
+            vec![
+                0x81,
+                16,
+                0,
+                0,
+                0,
+                0,
+                2,
+                64,
+                number,
+                year << 1,
+                0,
+                0,
+                0,
+                0,
+                13,
+            ]
+        };
+        let (a, b) = if (t == 419) ^ bad {
+            (cancel(6), cancel(26))
+        } else {
+            (
+                circle(number, if bad { 75 } else { 150 }, 1),
+                advisory(number),
+            )
+        };
+        send(packet(8, 0, &a, false));
+        send(packet(11, 0, &b, false));
     }
 }
 
 pub(crate) fn graphic() -> Vec<u8> {
-    let mut shape = vec![
-        0, 26, 0, 0, 0, 1, 0, 37, 128, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 2, 1, 1, 0, 0, 1, 1, 5, 0,
-    ];
-    for (x, y, z) in [(0_u64, 0_u64, 10), (32, 0, 20), (0, 32, 40)] {
-        let bits = (x << 29) | (y << 10) | z;
-        shape.extend(bits.to_be_bytes().into_iter().skip(2));
+    polygon(1, 6, false)
+}
+pub(crate) fn advisory(number: u8) -> Vec<u8> {
+    polygon(number, 26, false)
+}
+pub(crate) fn polygon(number: u8, year: u8, small: bool) -> Vec<u8> {
+    let mut points = vec![(0_u64, 0_u64), (32, 0), (0, 32)];
+    if small {
+        points.push((0, 1));
     }
-    shape
+    points.push((0, 0));
+    let mut data = vec![];
+    let heights: &[u64] = if year == 6 { &[40, 10] } else { &[40] };
+    for &z in heights {
+        for &(x, y) in &points {
+            let h = if year == 26 && x == 0 && y == 0 {
+                10
+            } else {
+                z
+            };
+            let bits = (x << 29) | (y << 10) | h;
+            data.extend(bits.to_be_bytes().into_iter().skip(2));
+        }
+    }
+    let size = 19 + data.len();
+    let mut file = vec![
+        0x81,
+        16,
+        0,
+        0,
+        0,
+        0,
+        (size >> 2) as u8,
+        (size << 6) as u8,
+        number,
+        year << 1,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0xd3,
+        (data.len() / 6 - 1) as u8,
+        1,
+        1,
+        0,
+        0,
+        1,
+        1,
+        5,
+        0,
+    ];
+    file.extend(data);
+    file
 }

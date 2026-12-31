@@ -26,6 +26,9 @@ fn product(
             second: None,
         },
         items: vec![TwgoDecodedItem::Graphical(FisBGraphicalAdvisory {
+            key: Default::default(),
+            year_offsets: (0, 0),
+            radius_nm: None,
             advisory_id: "test".into(),
             product_id: 12,
             cancelled: false,

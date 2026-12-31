@@ -6,6 +6,7 @@ mod altimetry;
 mod cockpit_feed;
 mod doc_sync;
 mod external_sim;
+mod fisb;
 mod layers_airmass;
 mod map_advisories;
 mod navdata;
@@ -160,6 +161,7 @@ pub struct FlightDeckSession {
     kml_raw_bytes: Option<Vec<u8>>,
     gdl90: Gdl90Decoder,
     fisb: FisBUplinkDecoder,
+    restrictions: fisb::Restrictions,
     external_sim_name: Option<String>,
     external_sim_packets: u64,
     traffic: TrafficCoordinator,
@@ -228,6 +230,7 @@ impl FlightDeckSession {
             kml_raw_bytes: None,
             gdl90: Gdl90Decoder::new(),
             fisb: FisBUplinkDecoder::new(),
+            restrictions: Default::default(),
             external_sim_name: None,
             external_sim_packets: 0,
             traffic: TrafficCoordinator::new()?,

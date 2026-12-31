@@ -1,6 +1,6 @@
 //! Compare only fields that an archive and this particular TWGO item share.
 use super::{Book, TwgoDecodedItem, Value, distance, text, valid};
-use flightdeck_link::fisb::twgo::FisBGraphicalAdvisory;
+use flightdeck_link::fisb::twgo::{FisBGraphicalAdvisory, NoticeKind};
 
 type Point = (f64, f64);
 
@@ -90,12 +90,32 @@ fn matching(a: &[Point], b: &[Point]) -> bool {
     let mut owner = vec![None; b.len()];
     (0..a.len()).all(|i| assign(i, &options, &mut vec![false; b.len()], &mut owner))
 }
-fn graphic(g: &FisBGraphicalAdvisory, row: &Value) -> Option<Result<(), String>> {
+fn graphic(g: &FisBGraphicalAdvisory, row: &Value, utc: Option<i64>) -> Option<Result<(), String>> {
     let mut difference = None;
     if let Some(v) = row.get("cancelled")
         && g.cancelled != v.as_bool()?
     {
         difference = Some("cancellation status differs".into());
+    }
+    if g.cancelled {
+        row.get("cancelled")?;
+        return Some(difference.map_or(Ok(()), Err));
+    }
+    if let Some(value) = row.get("radius_nm") {
+        let expected = value.as_f64()?;
+        if g.radius_nm.is_none_or(|r| (r - expected).abs() > 0.1) {
+            difference.get_or_insert_with(|| format!("radius differs from {expected} NM"));
+        }
+    }
+    if g.product_id == 8 && (row.get("start_utc_s").is_some() || row.get("end_utc_s").is_some()) {
+        let (start, end) = g.tfr_window(utc?);
+        for (key, bound) in [("start_utc_s", start), ("end_utc_s", end)] {
+            if let Some(value) = row.get(key)
+                && bound? != value.as_i64()?
+            {
+                difference.get_or_insert_with(|| format!("{key} differs"));
+            }
+        }
     }
     for (key, label, ft) in [("base_ft", "base", g.base_ft), ("top_ft", "top", g.top_ft)] {
         if let Some(v) = row.get(key) {
@@ -110,7 +130,7 @@ fn graphic(g: &FisBGraphicalAdvisory, row: &Value) -> Option<Result<(), String>>
         if points.is_empty() {
             return None;
         }
-        if points.len() > 65
+        if points.len() > 1024
             || !same_vertices(
                 &g.positions,
                 &points.iter().map(point).collect::<Option<Vec<_>>>()?,
@@ -137,8 +157,12 @@ pub(super) fn compare(
         TwgoDecodedItem::Text {
             report_id,
             text: content,
+            key,
             ..
         } => {
+            if id == 8 && key.classify(content) != NoticeKind::Tfr {
+                return None;
+            }
             let row = book.reference(file, utc, |r| {
                 text(r, "id") == Some(report_id) && text(r, "text").is_some()
             })?;
@@ -153,11 +177,19 @@ pub(super) fn compare(
         TwgoDecodedItem::Graphical(g) => {
             let row = book.reference(file, utc, |r| {
                 text(r, "id") == Some(&g.advisory_id)
-                    && ["cancelled", "base_ft", "top_ft", "points"]
-                        .iter()
-                        .any(|k| r.get(k).is_some())
+                    && [
+                        "cancelled",
+                        "base_ft",
+                        "top_ft",
+                        "points",
+                        "radius_nm",
+                        "start_utc_s",
+                        "end_utc_s",
+                    ]
+                    .iter()
+                    .any(|k| r.get(k).is_some())
             })?;
-            (&g.advisory_id, "graphic", graphic(g, row)?)
+            (&g.advisory_id, "graphic", graphic(g, row, utc)?)
         }
     };
     book.identify(test, key);

@@ -154,6 +154,7 @@ final class FfiSessionHandle: @unchecked Sendable {
         telemetrySeq &+= 1
         let rxMonoUs = cockpitFeedNowMonoUs()
         let revision = flightdeck_session_guidance_revision(ptr)
+        let fisB = flightdeck_session_fisb_revision(ptr)
         flightdeck_session_cockpit_feed_note_panel_rx(ptr, rxMonoUs)
         let writes: [[UInt8]] = data.withUnsafeBytes { rawBuf in
             let base = rawBuf.bindMemory(to: UInt8.self).baseAddress
@@ -174,6 +175,7 @@ final class FfiSessionHandle: @unchecked Sendable {
             }
         }
         let shouldRefresh = revision != flightdeck_session_guidance_revision(ptr)
+            || fisB != flightdeck_session_fisb_revision(ptr)
             || !writes.isEmpty || (nowMedia - lastBgStatusDispatchMediaTime) >= 0.50
         if shouldRefresh {
             lastBgStatusDispatchMediaTime = nowMedia
@@ -189,6 +191,7 @@ final class FfiSessionHandle: @unchecked Sendable {
         defer { lock.unlock() }
         guard let ptr else { return false }
         telemetrySeq &+= 1
+        let fisB = flightdeck_session_fisb_revision(ptr)
         let nowUtcS = Int64(Date().timeIntervalSince1970)
         let rxMonoUs = cockpitFeedNowMonoUs()
         flightdeck_session_cockpit_feed_note_panel_rx(ptr, rxMonoUs)
@@ -208,7 +211,7 @@ final class FfiSessionHandle: @unchecked Sendable {
         }
         guard data.count >= 6 && data.contains(0x7E) else { return false }
         lastLiveUdpPacketMediaTime = nowMedia
-        if (nowMedia - lastGdl90ModeNotifyMediaTime) >= 0.50 {
+        if fisB != flightdeck_session_fisb_revision(ptr) || (nowMedia - lastGdl90ModeNotifyMediaTime) >= 0.50 {
             lastGdl90ModeNotifyMediaTime = nowMedia
             return true
         }
@@ -764,6 +767,7 @@ public final class FlightDeckController {
     /// `UserDefaults` key storing the `CockpitFeed` emitter toggle.
     public static let cockpitFeedEnabledDefaultsKey = "sokoly.efb.cockpitFeed.enabled.v1"
     var cachedNoticeOverlay: NoticeTfrOverlay?
+    @ObservationIgnored var lastFisBRevision: UInt64 = 0
     var cachedNoticeStatus: NoticeStatusSummary?
     /// Counts every answer about notices, also one that only confirms what is here.
     public internal(set) var noticeAnswerRevision: UInt64 = 0
@@ -1659,6 +1663,7 @@ public final class FlightDeckController {
         } ?? []
         sessionHandle.emitCockpitFeedStateIfActive(nowMonoUs: cockpitFeedNowMonoUs())
         dispatchConnextWrites(writes)
+        refreshFisBNotices()
         checkRunningSweep()
         let nowMedia = CACurrentMediaTime()
         if guidanceChanged || !writes.isEmpty
@@ -1681,6 +1686,7 @@ public final class FlightDeckController {
         if data.count >= 6 && data.contains(0x7E) {
             sessionHandle.noteLiveUdpPacket()
         }
+        refreshFisBNotices()
     }
 
     /// Ingests raw X-Plane / MSFS bridge ForeFlight-protocol UDP (`:49002`) datagram bytes (`XGPS`,
@@ -2124,6 +2130,7 @@ public final class FlightDeckController {
                 }
                 if res.shouldRefreshStatus {
                     Task { @MainActor [weak self] in
+                        self?.refreshFisBNotices()
                         self?.refreshPanelAndSurveillanceStatus(includeDiscovery: false)
                     }
                 }
@@ -2145,6 +2152,7 @@ public final class FlightDeckController {
                 if self.sessionHandle.ingestGdl90Background(data, nowMs: nowMs, nowMedia: nowMedia) {
                     Task { @MainActor [weak self] in
                         guard let self else { return }
+                        self.refreshFisBNotices()
                         if !self.isConnextConnected,
                            !self.isConnextConnecting,
                            !self.isGarminAccessoryConnected,
