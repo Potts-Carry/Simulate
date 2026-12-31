@@ -98,9 +98,13 @@ pub(super) fn bake(scene: &Scene, light: &[Traced]) -> Vec<u8> {
                 .map(|v| (v.clamp(0., 1.).sqrt() * 255.).round() as u8)
         });
         let open = hits.iter().filter(|c| c.w > 0.5).count();
-        eprintln!("reflection probe {i} at {pos:?}, {open} outgoing texels");
-        for (line, values) in out.chunks_exact_mut(4 * WIDTH).zip(rows.chunks_exact(TILE)) {
-            let dest = line.chunks_exact_mut(4 * TILE).nth(i);
+        assert!(
+            open > 0 && open < hits.len(),
+            "probe {i} at {pos:?} must see sky and cabin"
+        );
+        let lines = out.as_chunks_mut::<{ 4 * WIDTH }>().0;
+        for (line, values) in lines.iter_mut().zip(rows.as_chunks::<TILE>().0) {
+            let dest = line.as_chunks_mut::<{ 4 * TILE }>().0.get_mut(i);
             if let Some(tile) = dest {
                 tile.copy_from_slice(values.as_flattened());
             }
