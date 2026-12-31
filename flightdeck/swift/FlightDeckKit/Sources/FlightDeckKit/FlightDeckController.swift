@@ -153,6 +153,7 @@ final class FfiSessionHandle: @unchecked Sendable {
         guard let ptr else { return ([], false) }
         telemetrySeq &+= 1
         let rxMonoUs = cockpitFeedNowMonoUs()
+        let revision = flightdeck_session_guidance_revision(ptr)
         flightdeck_session_cockpit_feed_note_panel_rx(ptr, rxMonoUs)
         let writes: [[UInt8]] = data.withUnsafeBytes { rawBuf in
             let base = rawBuf.bindMemory(to: UInt8.self).baseAddress
@@ -172,7 +173,8 @@ final class FfiSessionHandle: @unchecked Sendable {
                 feedPayload = (Data(buf.prefix(written)), emitter)
             }
         }
-        let shouldRefresh = !writes.isEmpty || (nowMedia - lastBgStatusDispatchMediaTime) >= 0.50
+        let shouldRefresh = revision != flightdeck_session_guidance_revision(ptr)
+            || !writes.isEmpty || (nowMedia - lastBgStatusDispatchMediaTime) >= 0.50
         if shouldRefresh {
             lastBgStatusDispatchMediaTime = nowMedia
         }
@@ -1636,7 +1638,10 @@ public final class FlightDeckController {
     public func ingestConnextBytes(_ data: Data, nowMs: UInt64) -> [[UInt8]] {
         let rxMonoUs = cockpitFeedNowMonoUs()
         connextDevLogger.recordInbound(data)
+        var guidanceChanged = false
         let writes: [[UInt8]] = sessionHandle.withSession { session in
+            let revision = flightdeck_session_guidance_revision(session)
+            defer { guidanceChanged = revision != flightdeck_session_guidance_revision(session) }
             flightdeck_session_cockpit_feed_note_panel_rx(session, rxMonoUs)
             return data.withUnsafeBytes { rawBuf in
                 let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
@@ -1650,7 +1655,7 @@ public final class FlightDeckController {
         dispatchConnextWrites(writes)
         checkRunningSweep()
         let nowMedia = CACurrentMediaTime()
-        if !writes.isEmpty
+        if guidanceChanged || !writes.isEmpty
             || pendingPanelImportBaselineRx != nil
             || (nowMedia - lastConnextStatusRefreshMediaTime) >= 0.50 {
             refreshPanelAndSurveillanceStatus(includeDiscovery: false)
@@ -1881,7 +1886,7 @@ public final class FlightDeckController {
         let timestampMs = nowMs ?? UInt64(max(nowMedia * 1000.0, 0))
 
         if (isConnextConnected || isGarminAccessoryConnected),
-           (lastConnextTickMs == 0 || timestampMs >= lastConnextTickMs + 250) {
+           (lastConnextTickMs == 0 || timestampMs >= lastConnextTickMs + 50) {
             lastConnextTickMs = max(timestampMs, 1)
             let writes: [[UInt8]] = sessionHandle.withSession { session in
                 let tickBuf = flightdeck_session_tick_connext(session, timestampMs)

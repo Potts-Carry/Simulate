@@ -820,7 +820,8 @@ struct PadCockpitView: View {
             }
             if let guidance = controller.panelStatus.panelGuidance.text {
                 PadMapNotice {
-                    Text(guidance).font(.padDetail).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(guidance).font(.padDetail).minimumScaleFactor(0.8)
+                        .foregroundStyle(controller.panelStatus.panelGuidance.stale ? PadTheme.disabled : PadTheme.plan)
                 } actions: {
                     EmptyView()
                 }

@@ -797,6 +797,7 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var panelArrivalTag: String?
     public var panelApproachTag: String?
     public var panelGuidance = PanelGuidanceSummary()
+    public var panelMap = PanelMapDrawing()
     public var panelWaypoints: [PanelWaypointSummary] = []
     public var panelActiveLegFrom: String?
     public var panelActiveLegFromLat: Double?

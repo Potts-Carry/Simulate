@@ -889,6 +889,7 @@ extension FlightDeckController {
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             if let guidance = try? decoder.decode(PanelGuidanceSummary.self, from: bytes) {
                 next.panelGuidance = guidance
+                next.panelMap = PanelMapDrawing(guidance)
             }
         }
         if let legObj = obj["panel_active_leg"] as? [String: Any] {

@@ -3,11 +3,10 @@
 //! flight-plan sync on [`super::FlightDeckSession`].
 
 mod overlay;
+pub(super) use overlay::Cache;
 mod sync;
 mod telemetry;
 use super::FlightDeckSession;
-use crate::fusion::OwnshipSensorFusion;
-use flightdeck_link::connext::ConnextEvent;
 use flightdeck_link::connext::auth::ConnextAuthConfig;
 use flightdeck_link::connext::plan::{json_escape, parse_raw_fpn_body_json, parse_waypoints_json};
 use flightdeck_link::internet_adsb::parse_internet_adsb_observations;
@@ -23,30 +22,6 @@ fn fresh_position(own: &OwnshipState, now_ms: u64) -> bool {
             .is_some_and(|ms| ms <= 5000.)
 }
 
-// Classify against the same aircraft position as the live display, even if
-// the panel is sending only flight-plan messages.
-pub(super) fn apply_fallback_pair(
-    own: &mut OwnshipState,
-    event: &ConnextEvent,
-    fusion: &OwnshipSensorFusion,
-    now_ms: u64,
-) -> bool {
-    let ConnextEvent::GuidancePair { endpoints, bare_on } = event else {
-        return false;
-    };
-    if fresh_position(own, now_ms) {
-        return false;
-    }
-    let mut pos = fusion
-        .device_gnss_snapshot(now_ms)
-        .cloned()
-        .unwrap_or_default();
-    pos.route = core::mem::take(&mut own.route);
-    pos.panel_variation_deg_east = own.panel_variation_deg_east;
-    pos.apply_panel_pair(&endpoints.0, &endpoints.1, *bare_on);
-    own.route = pos.route;
-    true
-}
 pub(super) use sync::PanelSyncGate;
 
 impl FlightDeckSession {
@@ -277,7 +252,7 @@ impl FlightDeckSession {
             json_escape(fields.get(2).map_or("", String::as_str)),
             json_escape(fields.get(1).map_or("", String::as_str)),
             json_escape(fields.first().map_or("", String::as_str)),
-            overlay::guidance(&self.panel_state),
+            self.panel_display(now),
             overlay::inventory(self.connext.inventory()),
             self.connext.inventory_revision(),
             json_escape(fields.get(3).map_or("", String::as_str)),

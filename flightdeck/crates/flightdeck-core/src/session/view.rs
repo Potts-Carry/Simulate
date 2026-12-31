@@ -46,6 +46,9 @@ impl FlightDeckSession {
     }
 
     pub(super) fn effective_active_approach(&self) -> Option<(&str, &str)> {
+        if self.obs_selected() {
+            return None;
+        }
         self.active_approach_runway()
     }
 
@@ -58,6 +61,9 @@ impl FlightDeckSession {
     }
 
     pub(super) fn has_active_approach(&self, own: &OwnshipState) -> bool {
+        if self.obs_selected() {
+            return false;
+        }
         self.active_approach_runway.is_some()
             || own
                 .route
@@ -164,11 +170,12 @@ impl FlightDeckSession {
             now_ms,
         );
         let ownship_phase = self.traffic.last_counts().ownship_phase;
+        let hud_approach = approach_sel.as_ref().filter(|_| !self.obs_selected());
         self.instruments.prepare_hud_state(
             &fused_own,
             &self.planet,
             self.camera_view,
-            approach_sel.as_ref(),
+            hud_approach,
             ground_elevation_msl_m,
             now_ms,
         );

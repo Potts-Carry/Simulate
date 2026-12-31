@@ -15,6 +15,11 @@ public struct PanelGuidanceSummary: Equatable, Sendable, Decodable {
         public let hasCoords: Bool
     }
 
+    public var paused = false
+    public var stale = false
+    public var label: String?
+    public var obs: Course?
+    public var hold: Hold?
     public var kind: Kind = .none
     public var from: Point?
     public var origin: Point?
@@ -37,6 +42,7 @@ struct PanelSyncDecision: Decodable {
     }
 
     let action: Action
+    let paused: Bool?
     let index: Int?
     let matches: [Int?]?
     let history: [Int]?
@@ -48,7 +54,9 @@ extension FlightDeckController {
         history: [FlightPlanWaypoint],
         manual: Bool,
         automatic: Bool,
-        lookup: FlightPlanWaypoint? = nil
+        lookup: FlightPlanWaypoint? = nil,
+        holdRow: PanelGuidanceSummary.Point? = nil,
+        sequenceAt: FlightPlanWaypoint? = nil
     ) -> PanelSyncDecision? {
         func point(_ wp: FlightPlanWaypoint) -> [String: Any] {
             ["ident": wp.ident, "lat": wp.latitudeDeg, "lon": wp.longitudeDeg, "coordinate": wp.kind == .coordinate]
@@ -57,6 +65,10 @@ extension FlightDeckController {
             "local": local.map(point), "history": history.map(point),
             "now_ms": RecordingInstant.sessionNowMs, "manual": manual, "automatic": automatic,
         ]
+        if let fix = holdRow {
+            request["hold_row"] = ["ident": fix.ident, "lat": fix.lat, "lon": fix.lon] as [String: Any]
+        }
+        if let sequenceAt { request["sequence_at"] = point(sequenceAt) }
         if let lookup { request["lookup"] = point(lookup) }
         guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
         let result = sessionHandle.withSession { session in

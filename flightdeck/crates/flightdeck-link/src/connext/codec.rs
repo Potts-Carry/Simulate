@@ -5,6 +5,7 @@ use super::ReplayRow;
 use super::auth::encode_fpl_filetype_negotiation;
 use super::plan::decode_fpn_route;
 use super::{CONTROL_HEADER, CONTROL_KIND, ConnextEvent, DATA_HEADER, DATA_KIND, MARKER};
+use super::{ConnextBatch, ConnextIngestor};
 use crate::connext::nmea::ConnextTrafficTarget;
 use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
@@ -125,13 +126,20 @@ pub fn apply_connext_event(
             ownship.route.arrival_tag.clone_from(arrival_tag);
             ownship.route.approach_tag.clone_from(approach_tag);
         }
-        ConnextEvent::GuidancePair { endpoints, bare_on } => {
-            ownship.apply_panel_pair(&endpoints.0, &endpoints.1, *bare_on)
+        ConnextEvent::Guidance(command) => ownship.route.set_guidance(command.as_ref().clone()),
+        ConnextEvent::Restart => {
+            ownship.route = Default::default();
+            ownship.panel_variation_deg_east = None;
         }
         ConnextEvent::ActiveLeg(wps) => ownship.route.apply_active_leg_waypoints(wps),
         ConnextEvent::DeviceInfo(_) | ConnextEvent::FisBUplink(_) | ConnextEvent::Control(_) => {}
     }
     ownship.refresh_panel_guidance();
+    expire_sensors(ownship, now_ms);
+    Vec::new()
+}
+
+fn expire_sensors(ownship: &mut OwnshipState, now_ms: u64) {
     if ownship
         .clock
         .age_ms(TelemetryGroup::Airspeed, now_ms)
@@ -146,7 +154,6 @@ pub fn apply_connext_event(
     {
         ownship.vertical_speed_fpm = None;
     }
-    Vec::new()
 }
 
 fn apply_velocity3d(
@@ -207,62 +214,74 @@ fn apply_position_fix(
     }
 }
 
-pub(super) fn handle_fpl_service_payload(
-    stats: &mut ConnextDiagnostics,
-    authenticated: bool,
-    fpl_negotiation_sent: &mut bool,
-    source: u8,
-    body: &[u8],
-    events: &mut Vec<ConnextEvent>,
-    writes: &mut Vec<Vec<u8>>,
-) {
-    if source == 0x00 {
-        if authenticated && !*fpl_negotiation_sent {
-            writes.push(encode_fpl_filetype_negotiation());
-            *fpl_negotiation_sent = true;
+impl ConnextIngestor {
+    pub(super) fn handle_fpl_service_payload(
+        &mut self,
+        source: u8,
+        body: &[u8],
+        now: u64,
+        batch: &mut ConnextBatch,
+    ) {
+        if source == 0 {
+            if self.authenticated() && !self.fpl_negotiation_sent {
+                batch.writes.push(encode_fpl_filetype_negotiation());
+                self.fpl_negotiation_sent = true;
+            }
+            return;
         }
-        return;
-    }
-    if let Ok(ascii) = core::str::from_utf8(body) {
-        let trimmed = ascii.trim_matches(|c: char| c.is_whitespace() || c == '\0');
-        // A first OF-only reply remains useful diagnostic text. Double-dot
-        // commands can contain a synthetic point and must never cross the bridge.
-        let standalone = source == 0x10
-            && stats.last_fpn_raw.is_empty()
-            && trimmed.starts_with("FPN/RP:OF:")
-            && !trimmed.contains("..");
-        if (source == 0x02 || standalone) && !trimmed.is_empty() {
-            stats.last_fpn_raw = trimmed.chars().take(160).collect();
-        }
-        if trimmed.starts_with("FPN/RP") || trimmed.starts_with("FPN/RI") {
-            let parsed = decode_fpn_route(trimmed.as_bytes());
-            match source {
-                0x02 => {
-                    stats.route_rx_count = stats.route_rx_count.wrapping_add(1);
-                    events.push(ConnextEvent::Route(parsed.waypoints));
-                    events.push(ConnextEvent::RouteProcedures {
-                        departure_tag: parsed.departure_tag,
-                        arrival_tag: parsed.arrival_tag,
-                        approach_tag: parsed.approach_tag,
-                    });
-                }
-                0x10 => {
-                    stats.active_leg_rx_count = stats.active_leg_rx_count.wrapping_add(1);
-                    let pair = trimmed
-                        .strip_prefix("FPN/RP:ON:")
-                        .or_else(|| trimmed.strip_prefix("FPN/RP:OF:"))
-                        .and_then(|val| val.split_once(".."));
-                    if let (Some((lhs, _)), [from, to]) = (pair, parsed.waypoints.as_slice()) {
-                        events.push(ConnextEvent::GuidancePair {
-                            endpoints: Box::new((from.clone(), to.clone())),
-                            bare_on: trimmed.starts_with("FPN/RP:ON:")
-                                && super::plan::parse_fpn_coord(lhs).is_some(),
+        let stats = &mut self.stats;
+        let events = &mut batch.events;
+        if let Ok(ascii) = core::str::from_utf8(body) {
+            let trimmed = ascii.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+            // A first OF-only reply remains useful diagnostic text. Double-dot
+            // commands can contain a synthetic point and must never cross the bridge.
+            let standalone = source == 0x10
+                && stats.last_fpn_raw.is_empty()
+                && trimmed.starts_with("FPN/RP:OF:")
+                && !trimmed.contains("..");
+            if source == 2 && trimmed.contains(":ON:") && trimmed.contains("..") {
+                return;
+            }
+            if (source == 0x02 || standalone) && !trimmed.is_empty() {
+                stats.last_fpn_raw = trimmed.chars().take(160).collect();
+            }
+            if trimmed.starts_with("FPN/RP") || trimmed.starts_with("FPN/RI") {
+                match source {
+                    0x02 => {
+                        let parsed = decode_fpn_route(trimmed.as_bytes());
+                        if trimmed.starts_with("FPN/RP") {
+                            self.poll.route(now, parsed.hold, trimmed);
+                        }
+                        stats.route_rx_count = stats.route_rx_count.wrapping_add(1);
+                        events.push(ConnextEvent::Route(parsed.waypoints));
+                        events.push(ConnextEvent::RouteProcedures {
+                            departure_tag: parsed.departure_tag,
+                            arrival_tag: parsed.arrival_tag,
+                            approach_tag: parsed.approach_tag,
                         });
-                    } else {
-                        events.push(ConnextEvent::ActiveLeg(parsed.waypoints));
                     }
+                    0x10 => {
+                        let command = if trimmed.contains("..") {
+                            let pos = self.poll.aircraft(now, events);
+                            let Some(guidance) = super::plan::decode_panel_pair(body, &pos) else {
+                                return;
+                            };
+                            ConnextEvent::Guidance(Box::new(guidance))
+                        } else {
+                            let parsed = decode_fpn_route(body);
+                            if trimmed != "FPN/RP"
+                                && (parsed.waypoints.is_empty() || trimmed.ends_with(':'))
+                            {
+                                return;
+                            }
+                            ConnextEvent::ActiveLeg(parsed.waypoints)
+                        };
+                        stats.active_leg_rx_count = stats.active_leg_rx_count.wrapping_add(1);
+                        self.poll.active(now, &command);
+                        events.push(command);
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }

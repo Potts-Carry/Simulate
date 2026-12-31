@@ -13,7 +13,7 @@ struct PanelOverlayTests {
         let payload = Array(body.utf8)
         let length = 8 + payload.count
         let bytes = Data([1, UInt8(length & 255), UInt8(length >> 8), 12, source, 80, 0, 16] + payload)
-        _ = controller.ingestConnextBytes(bytes, nowMs: 120_000)
+        _ = controller.ingestConnextBytes(bytes, nowMs: RecordingInstant.sessionNowMs)
         controller.refreshPanelAndSurveillanceStatus()
     }
 
@@ -80,7 +80,7 @@ struct PanelOverlayTests {
         let local = ctrl.flightPlanWaypoints
         ctrl.ingestDeviceGnss(
             latitudeDeg: 0, longitudeDeg: 0, gnssAltitudeM: 100,
-            groundSpeedKt: 80, groundTrackTrueDeg: 1, nowMs: 120_000
+            groundSpeedKt: 80, groundTrackTrueDeg: 1, nowMs: RecordingInstant.sessionNowMs
         )
         panel("FPN/RP", source: 2, into: ctrl)
         #expect(!ctrl.getPlanFromPanel())

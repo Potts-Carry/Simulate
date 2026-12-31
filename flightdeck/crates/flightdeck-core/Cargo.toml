@@ -22,6 +22,9 @@ flightdeck-planning = { workspace = true }
 flightdeck-store = { workspace = true }
 icao-fpl = { workspace = true }
 glam = { workspace = true }
+geographiclib-rs = { version = "0.2.7", default-features = false }
+navigate-contract.workspace = true
+navigate-route.workspace = true
 great-circle = { workspace = true }
 indicate-instrument-descriptor = { workspace = true }
 indicate-instrument-glyphs = { workspace = true }

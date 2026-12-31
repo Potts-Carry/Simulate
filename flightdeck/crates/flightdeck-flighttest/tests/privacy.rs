@@ -153,6 +153,7 @@ fn inspect(out: &Path, ground: &[f64]) -> Result<(usize, usize), Box<dyn std::er
         let text = fs::read_to_string(file?.path())?;
         assert!(!text.contains("$GP"));
         altimetry::check(&text);
+        assert!(!text.contains("N51") && !text.contains("243.987") && !text.contains("051°"));
         for line in text.lines() {
             let mut fields = line.split('\t');
             let stream = fields.nth(1);
@@ -177,6 +178,7 @@ fn inspect(out: &Path, ground: &[f64]) -> Result<(usize, usize), Box<dyn std::er
                 Some("device_to_controller" | "controller_to_device")
             ) {
                 let bytes = decode_hex(value)?;
+                assert!(!bytes.windows(4).any(|w| w == b"FPN/"));
                 // Search all bytes, including embedded sentences in unexpected records.
                 for (i, _) in bytes.iter().enumerate().filter(|(_, b)| **b == b'$') {
                     let raw = bytes.get(i..).ok_or("payload")?;
@@ -491,3 +493,6 @@ fn stop_sentence_split_across_complete_panel_records() -> Test {
     r.land();
     r.run(&[0., 30., 60.], None)
 }
+
+#[path = "privacy/guidance.rs"]
+mod guidance;

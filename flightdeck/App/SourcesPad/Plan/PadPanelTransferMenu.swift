@@ -62,9 +62,12 @@ struct PadPanelTransferMenu: View {
                 if let arrival = status.panelArrivalTag { Text("Arrival: \(arrival)") }
                 if let approach = status.panelApproachTag { Text("Approach: \(approach)") }
                 if let line = status.panelGuidance.text {
-                    Text(line)
+                    Text(line).foregroundStyle(status.panelGuidance.stale ? PadTheme.disabled : PadTheme.plan)
                 } else if let from = status.panelActiveLegFrom, let to = status.panelActiveLegTo {
                     Text("Flying from \(from) to \(to)")
+                }
+                if let hold = status.panelGuidance.hold {
+                    Text(hold.text).foregroundStyle(hold.stale ? PadTheme.disabled : PadTheme.plan)
                 }
                 Text("Routes received: \(status.panelRouteRxCount), sent: \(status.panelRouteTxCount)")
                 Text(
