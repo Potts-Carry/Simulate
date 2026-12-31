@@ -10,6 +10,7 @@ struct PadPanelSection: View {
     var body: some View {
         let status = controller.panelStatus
         PadSection("Panel", note: "Altitudes and turns are not sent to the panel.") {
+            PadPanelRouteNotice(controller: controller)
             connection(status).padRow()
             PadDivider()
             PadSwitchRow(
@@ -38,7 +39,8 @@ struct PadPanelSection: View {
                 title: "Send the route to the panel",
                 detail: controller.flightPlanWaypoints.isEmpty ? "There is no active route" : nil
             ) {
-                notice = controller.sendRouteToPanel(controller.panelTransferMode)
+                let result = controller.sendRouteToPanel(controller.panelTransferMode)
+                notice = controller.panelSendWarning == nil && !controller.waitingForPanel ? result : nil
             }
             .disabled(controller.flightPlanWaypoints.isEmpty)
             PadDivider()
@@ -48,7 +50,8 @@ struct PadPanelSection: View {
                 PadStatusLabel(status: notice.status, text: notice.text).padRow()
             }
         }
-        .onChange(of: controller.panelSyncNote) { _, report in
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if notice == PadRouteNotice.panelAnswer(previous) { notice = nil }
             if let answer = PadRouteNotice.panelAnswer(report) { notice = answer }
         }
     }

@@ -56,6 +56,14 @@ struct PadRouteFlowEditor: View {
                 controller.applyFlightPlanAction(.removeUnreadPart(part), to: editingSlot)
                 notice = nil
             }
+            if editingSlot == .active, controller.primaryBody == .earth, let line = controller.panelRouteDifference {
+                Text(line)
+                    .font(.padNote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, PadStyle.Space.large)
+                    .padding(.bottom, PadStyle.Space.medium)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let notice {
                 message(notice)
             } else if waypoints.isEmpty, draft.isEmpty, controller.primaryBody == .earth {
@@ -81,8 +89,12 @@ struct PadRouteFlowEditor: View {
             insertionIndex = Int.max
             if slot != noticeSlot { notice = nil }
         }
-        .onChange(of: controller.panelSyncNote) { _, report in
-            if let answer = PadRouteNotice.panelAnswer(report) { show(answer) }
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if let answer = PadRouteNotice.panelAnswer(report) {
+                show(answer)
+            } else if notice == PadRouteNotice.panelAnswer(previous) {
+                notice = nil
+            }
         }
         .onChange(of: panelNotice.wrappedValue) { _, incoming in
             guard let incoming else { return }

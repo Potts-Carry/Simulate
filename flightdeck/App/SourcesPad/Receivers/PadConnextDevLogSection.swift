@@ -162,6 +162,11 @@ private struct PadConnextDevLogPage: View {
             .padding(.horizontal, PadStyle.Space.large)
             .padding(.top, PadStyle.Space.small)
 
+            if let reason = controller.panelStatus.panelRouteError {
+                Text("Unreadable routes: \(controller.panelStatus.panelUnreadableCount) · Last reason: \(reason)")
+                    .font(.padNote)
+                    .padding(.horizontal, PadStyle.Space.large)
+            }
             Picker("Filter", selection: $filter) {
                 ForEach(PadDevLogFilter.allCases) { item in
                     Text(item.rawValue).tag(item)

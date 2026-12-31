@@ -642,7 +642,11 @@ public final class FlightDeckController {
     }
     @ObservationIgnored var recordingRouteCause = "local"
     /// Active EFB / GCS flight plan waypoints (`FPL`), kept in lock-step with `flightPlanState`.
-    public var flightPlanWaypoints: [FlightPlanWaypoint] = []
+    public var flightPlanWaypoints: [FlightPlanWaypoint] = [] {
+        didSet {
+            if recordingRouteCause == "local", oldValue != flightPlanWaypoints { panelPlanEdited() }
+        }
+    }
     /// Index of the active Direct-To / next waypoint in `flightPlanWaypoints`.
     public var activeWaypointIndex: Int = 0
     /// Counts the pilot's route edits that the map has something to show for.
@@ -987,9 +991,11 @@ public final class FlightDeckController {
     @ObservationIgnored var pendingPanelImportBaselineRx: UInt64?
     @ObservationIgnored var pendingPanelImportDeadlineMediaTime: CFTimeInterval = 0
     @ObservationIgnored var pendingPanelImportRetriedPoll: Bool = false
-    @ObservationIgnored var panelPlanHistory: [FlightPlanWaypoint] = []
+    var panelTransfer = PanelTransferState()
+    var panelComparison: PanelRouteComparison?
+    @ObservationIgnored var panelWaitTask: Task<Void, Never>?
+    @ObservationIgnored var panelFlightEnd: UInt64 = 0
     @ObservationIgnored var lastPanelSyncRx: UInt64?
-    @ObservationIgnored var waitingForPanel = false
     @ObservationIgnored nonisolated(unsafe) var pendingPanelSendFollowUpPollTask: Task<Void, Never>?
     @ObservationIgnored private var lastTrafficSignature: Int = -1
     @ObservationIgnored private var lastPanelStatusPollMs: UInt64 = 0
@@ -2061,6 +2067,7 @@ public final class FlightDeckController {
     }
 
     private func panelConnectionChanged() {
+        comparePanelRoute()
         if isConnextConnected || isGarminAccessoryConnected {
             connextDevLogger.panelConnected()
         } else {

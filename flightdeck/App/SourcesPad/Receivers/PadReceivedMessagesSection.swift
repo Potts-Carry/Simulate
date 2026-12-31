@@ -36,6 +36,10 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Routes received", value: "\(status.panelRouteRxCount)")
             PadDivider()
             PadValueRow(label: "Routes sent", value: "\(status.panelRouteTxCount)")
+            if let reason = status.panelRouteError {
+                PadDivider()
+                PadValueRow(label: "Unreadable routes", value: "\(status.panelUnreadableCount)", detail: reason)
+            }
             if !status.panelLastFpnRaw.isEmpty {
                 PadDivider()
                 PadCodeRow(label: "Last route received", code: status.panelLastFpnRaw)

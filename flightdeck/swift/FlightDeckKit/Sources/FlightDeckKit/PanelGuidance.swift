@@ -36,7 +36,7 @@ public struct PanelGuidanceSummary: Equatable, Sendable, Decodable {
 /// A route change and the indices of the local values to retain, in wire order.
 struct PanelSyncDecision: Decodable {
     enum Action: String, Decodable {
-        case waiting, confirmed, clear, empty, keep, activate, seed
+        case waiting, choice, kept, retry, confirmed, clear, empty, keep, activate, seed
         case load = "import"
         case emptyAirborne = "empty_airborne"
     }
@@ -45,7 +45,23 @@ struct PanelSyncDecision: Decodable {
     let paused: Bool?
     let index: Int?
     let matches: [Int?]?
-    let history: [Int]?
+    struct Label: Decodable {
+        let ident: String
+        let name: String
+    }
+
+    let panels: [Int?]?
+    let sources: [Int?]?
+    let localAltitude: [Bool]?
+    let aside: [Int]?
+    let gaps: [Int]?
+    let labels: [Label?]?
+    let available: Bool?
+    let warning: String?
+    let same: Bool?
+    let difference: String?
+    enum Failure: String, Decodable { case disconnected, unaccepted, invalid }
+    let failure: Failure?
 }
 
 extension FlightDeckController {
@@ -56,15 +72,20 @@ extension FlightDeckController {
         automatic: Bool,
         lookup: FlightPlanWaypoint? = nil,
         holdRow: PanelGuidanceSummary.Point? = nil,
-        sequenceAt: FlightPlanWaypoint? = nil
+        sequenceAt: FlightPlanWaypoint? = nil,
+        resolved: [FlightPlanWaypoint] = [],
+        options: [String: Any] = [:]
     ) -> PanelSyncDecision? {
         func point(_ wp: FlightPlanWaypoint) -> [String: Any] {
-            ["ident": wp.ident, "lat": wp.latitudeDeg, "lon": wp.longitudeDeg, "coordinate": wp.kind == .coordinate]
+            ["ident": wp.ident, "lat": wp.latitudeDeg, "lon": wp.longitudeDeg, "coordinate": wp.kind == .coordinate,
+             "assigned": wp.altitudeConstraint.isAssigned || !wp.altitudeConstraintTag.isEmpty]
         }
         var request: [String: Any] = [
             "local": local.map(point), "history": history.map(point),
             "now_ms": RecordingInstant.sessionNowMs, "manual": manual, "automatic": automatic,
         ]
+        request.merge(options) { _, value in value }
+        if !resolved.isEmpty { request["resolved"] = resolved.map(point) }
         if let fix = holdRow {
             request["hold_row"] = ["ident": fix.ident, "lat": fix.lat, "lon": fix.lon] as [String: Any]
         }
@@ -79,30 +100,5 @@ extension FlightDeckController {
         }
         guard let result else { return nil }
         return try? JSONDecoder().decode(PanelSyncDecision.self, from: result)
-    }
-
-    func restoreLocalIdentity(of waypoint: inout FlightPlanWaypoint, from previous: [FlightPlanWaypoint]) {
-        let decision = panelDecision(local: previous, history: [], manual: false, automatic: false, lookup: waypoint)
-        guard let index = decision?.matches?.first ?? nil, previous.indices.contains(index) else { return }
-        restorePanelMetadata(of: &waypoint, from: previous[index])
-    }
-
-    func restorePanelMetadata(of waypoint: inout FlightPlanWaypoint, from previous: FlightPlanWaypoint) {
-        if previous.kind == .coordinate {
-            waypoint.kind = previous.kind
-            waypoint.ident = previous.ident
-            waypoint.name = previous.name
-            waypoint.icaoDefinition = previous.icaoDefinition
-        }
-        waypoint.totUtcS = previous.totUtcS
-        waypoint.joinsProcedure = previous.joinsProcedure
-        waypoint.turnType = previous.turnType
-        waypoint.turnDirection = previous.turnDirection
-        waypoint.procedureRoleTag = previous.procedureRoleTag
-        waypoint.airwayOrProcedureTag = previous.airwayOrProcedureTag
-        if !waypoint.altitudeConstraint.isAssigned {
-            waypoint.altitudeConstraint = previous.altitudeConstraint
-            waypoint.altitudeConstraintTag = previous.altitudeConstraintTag
-        }
     }
 }

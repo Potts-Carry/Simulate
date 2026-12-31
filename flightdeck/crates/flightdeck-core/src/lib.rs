@@ -8,6 +8,7 @@ pub mod hwd_config;
 pub mod instruments;
 pub mod kml;
 pub mod layers;
+mod panel_merge;
 pub mod plan_overrides;
 pub mod session;
 pub mod ssi;

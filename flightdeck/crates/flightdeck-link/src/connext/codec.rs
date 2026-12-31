@@ -248,9 +248,13 @@ impl ConnextIngestor {
             if trimmed.starts_with("FPN/RP") || trimmed.starts_with("FPN/RI") {
                 match source {
                     0x02 => {
+                        let kind = super::reports::validate(trimmed);
                         let parsed = decode_fpn_route(trimmed.as_bytes());
                         if trimmed.starts_with("FPN/RP") {
-                            self.poll.route(now, parsed.hold, trimmed);
+                            self.poll.route(now, parsed.hold.clone(), kind.is_ok());
+                        }
+                        if !self.poll.reports.accept(trimmed, now, &parsed, kind) {
+                            return;
                         }
                         stats.route_rx_count = stats.route_rx_count.wrapping_add(1);
                         events.push(ConnextEvent::Route(parsed.waypoints));
@@ -283,6 +287,8 @@ impl ConnextIngestor {
                     _ => {}
                 }
             }
+        } else if source == 2 {
+            self.poll.reports.invalid_text(body, now);
         }
     }
 }

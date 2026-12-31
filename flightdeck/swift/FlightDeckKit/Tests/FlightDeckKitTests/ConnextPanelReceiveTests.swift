@@ -55,7 +55,7 @@ struct ConnextPanelReceiveTests {
         _ = controller.ingestConnextBytes(emptyReply, nowMs: 2_000)
         controller.refreshPanelAndSurveillanceStatus()
 
-        #expect(controller.panelSyncNote == "Panel has no active flight plan.")
+        #expect(controller.panelSyncNote == "Panel has no flight plan")
     }
 
     @Test("Direct-To-only src=0x10 FPN/RP imports target and reports it")

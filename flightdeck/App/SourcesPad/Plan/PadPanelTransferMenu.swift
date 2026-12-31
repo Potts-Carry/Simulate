@@ -22,12 +22,12 @@ struct PadPanelTransferMenu: View {
         Menu {
             Section(status.panelModel.isEmpty ? "Panel" : status.panelModel) {
                 Button("Send to panel", systemImage: "square.and.arrow.up") {
-                    onNotice(controller.sendRouteToPanel(.enrouteFixesOnly))
+                    send(.enrouteFixesOnly)
                 }
                 .disabled(isActiveRouteEmpty)
                 if hasProcedures {
                     Button("Send with procedures", systemImage: "square.and.arrow.up.on.square") {
-                        onNotice(controller.sendRouteToPanel(.garminGfpProcedures))
+                        send(.garminGfpProcedures)
                     }
                     .disabled(isActiveRouteEmpty)
                 }
@@ -52,6 +52,13 @@ struct PadPanelTransferMenu: View {
                     Button("Paste route and send to panel", systemImage: "doc.on.clipboard.fill", action: pasteAndSend)
                     Button("Get from panel and open in ForeFlight", systemImage: "arrow.triangle.swap") {
                         if getFromPanel(), let link = foreFlightLink { openURL(link) }
+                    }
+                }
+            }
+            if !controller.panelSetAside.isEmpty {
+                Menu("Set aside") {
+                    ForEach(controller.panelSetAside) { point in
+                        Text("\(point.ident) · \(PadPanelSetAside.detail(point))")
                     }
                 }
             }
@@ -110,6 +117,11 @@ struct PadPanelTransferMenu: View {
         return answer.isReceived
     }
 
+    private func send(_ mode: PanelFlightPlanTransferMode) {
+        let notice = controller.sendRouteToPanel(mode)
+        if controller.panelSendWarning == nil, !controller.waitingForPanel { onNotice(notice) }
+    }
+
     private func pasteAndSend() {
         let text = UIPasteboard.general.string ?? ""
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -128,6 +140,7 @@ struct PadPanelTransferMenu: View {
             return
         }
         let sent = controller.sendRouteToPanel(.enrouteFixesOnly)
+        guard controller.panelSendWarning == nil, !controller.waitingForPanel else { return }
         onNotice(PadRouteNotice(status: sent.status, text: "\(read.text) \(sent.text)"))
     }
 }

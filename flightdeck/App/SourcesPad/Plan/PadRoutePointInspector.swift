@@ -221,7 +221,7 @@ struct PadRoutePointInspector: View {
             withAnimation(.easeInOut(duration: 0.16)) { isAltitudeOpen.toggle() }
         } label: {
             PadRouteOpenerRow(
-                label: "Altitude and turn",
+                label: waypoint.altitudeConstraint.isAssigned ? "Altitude and turn · EFB only" : "Altitude and turn",
                 value: PadRouteWords.altitudeAndTurn(waypoint),
                 isOpen: isAltitudeOpen
             )

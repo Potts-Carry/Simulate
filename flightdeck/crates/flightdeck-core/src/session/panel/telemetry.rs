@@ -44,7 +44,11 @@ impl FlightDeckSession {
                 .unwrap_or(&self.panel_state)
         };
         self.connext.set_panel_position(pos);
+        let previous = self.connext.route_problem();
         let batch = self.connext.ingest(bytes, now_ms);
+        if previous != self.connext.route_problem() {
+            self.guidance_revision = self.guidance_revision.wrapping_add(1);
+        }
         self.apply_batch(batch, now_ms)
     }
 
@@ -189,7 +193,11 @@ impl FlightDeckSession {
                 .is_some_and(|age| age <= flightdeck_ownship::altimetry::FRESH_MS)
         });
         let altimetry = self.status_altimetry(now);
-        let fields = json!({"flight_phase":self.flight.phase().label(),"flight_events":events,
+        let fields = json!({"panel_revision":self.guidance_revision(),"panel_flight_end":self.panel_sync.flight_end,"flight_phase":self.flight.phase().label(),"flight_events":events,
+            "panel_route_version":self.connext.route_version(),
+            "panel_route_problem":self.connext.route_problem(),
+            "panel_route_error":self.connext.last_route_error(),
+            "panel_unreadable_count":self.connext.unreadable_route_count(),
             "speed_fresh":self.flight.speed_fresh(now),"probes_allowed":self.probes_allowed(now),"altitude_class":self.altitude_class(altimetry.as_ref()),
             "panel_gps":self.connext.gps_status(now), "altimetry":altimetry,
             "cabin":cabin, "cabin_pressure_altitude_ft":height,"cabin_pressure_ms":time});
