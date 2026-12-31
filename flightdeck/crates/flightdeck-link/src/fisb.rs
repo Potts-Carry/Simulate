@@ -1,7 +1,10 @@
 //! FAA DO-282B / GDL-90 `0x07` UAT Ground Uplink and FIS-B APDU/product decoder.
 
 pub mod dlac;
+mod observations;
 mod reception;
+pub use observations::Observation;
+use observations::Trace;
 pub mod twgo;
 pub use reception::{Reception, assembled_payload};
 
@@ -79,6 +82,7 @@ struct IncompleteFile {
 /// Stateful UAT ground uplink & FIS-B segment assembler for GDL-90 `0x07` frames.
 #[derive(Clone, Debug, Default)]
 pub struct FisBUplinkDecoder {
+    trace: Trace,
     incomplete: BTreeMap<(u16, u16, u64), IncompleteFile>,
     seen: BTreeMap<u16, Reception>,
     errors: BTreeMap<&'static str, u64>,
@@ -94,6 +98,7 @@ impl FisBUplinkDecoder {
     #[must_use]
     pub const fn new() -> Self {
         Self {
+            trace: Trace(None),
             incomplete: BTreeMap::new(),
             seen: BTreeMap::new(),
             errors: BTreeMap::new(),
@@ -171,6 +176,7 @@ impl FisBUplinkDecoder {
             match frame_type {
                 0 => (),
                 14 | 15 => {
+                    self.trace.push(Observation::Information(frame_type));
                     let label = if frame_type == 14 {
                         "Current reports"
                     } else {
@@ -195,10 +201,20 @@ impl FisBUplinkDecoder {
         apdu: &[u8],
         station_pos: Option<(f64, f64)>,
     ) -> Option<FisBDecodedEvent> {
+        let prefix = apdu_prefix(apdu);
+        if let Some((_, fmt)) = prefix {
+            self.trace.push(Observation::TimeFormat(fmt));
+        }
         let Some(parsed) = parse_apdu_header(apdu) else {
+            self.trace.push(Observation::Rejected(
+                prefix.map(|(id, _)| id),
+                "Invalid header",
+            ));
             self.malformed("Invalid header");
             return None;
         };
+        self.trace
+            .push(Observation::Header(parsed.product_id, parsed.time));
         self.observe(parsed.product_id, parsed.time);
         let seg_payload = apdu.get(parsed.payload_offset..)?;
         if let Some((file_id, file_len, apdu_num)) = parsed.segmentation {
@@ -211,7 +227,14 @@ impl FisBUplinkDecoder {
                 seg_payload,
             )?;
             self.completed_products = self.completed_products.wrapping_add(1);
-            return self.interpret_product(parsed.product_id, parsed.time, station_pos, &complete);
+            let result =
+                self.interpret_product(parsed.product_id, parsed.time, station_pos, &complete);
+            self.trace.push(Observation::Assembled(
+                parsed.product_id,
+                file_len,
+                result.is_some(),
+            ));
+            return result;
         }
         self.completed_products = self.completed_products.wrapping_add(1);
         self.interpret_product(parsed.product_id, parsed.time, station_pos, seg_payload)
@@ -278,7 +301,11 @@ impl FisBUplinkDecoder {
         }
         if entry.segments.len() == usize::from(file_len) {
             let done = self.incomplete.remove(&key)?;
-            return Some(assembled_payload(product_id, &done.segments));
+            return Some(reception::assemble(
+                product_id,
+                &done.segments,
+                &mut self.trace,
+            ));
         }
         None
     }
@@ -304,7 +331,7 @@ impl FisBUplinkDecoder {
                 })
             }
             8 | 11 | 12 | 14 | 15 => {
-                let items = twgo::decode(product_id, payload)
+                let items = twgo::decode(product_id, payload, &mut self.trace)
                     .map_err(|why| self.reject(product_id, why))
                     .ok()?;
                 (!items.is_empty()).then_some(FisBDecodedEvent::Twgo {
@@ -319,6 +346,7 @@ impl FisBUplinkDecoder {
                     self.reject(product_id, "Short radar block");
                     return None;
                 }
+                self.trace.radar(product_id, payload);
                 self.ignored_radar_blocks = self.ignored_radar_blocks.wrapping_add(1);
                 Some(FisBDecodedEvent::RadarBlock {
                     product_id,
@@ -352,12 +380,8 @@ pub fn parse_apdu_header(data: &[u8]) -> Option<ParsedApduHeader> {
     if data.len() < 4 {
         return None;
     }
-    let b0 = data.first().copied()?;
-    let b1 = data.get(1).copied()?;
-    let b2 = data.get(2).copied()?;
-    let product_id = (u16::from(b0 & 0x1f) << 6) | (u16::from(b1) >> 2);
-    let segmented = (b1 & 0x02) != 0;
-    let time_fmt = ((b1 & 1) << 1) | (b2 >> 7);
+    let (product_id, time_fmt) = apdu_prefix(data)?;
+    let segmented = data.get(1)? & 2 != 0;
     let (time, time_end_bit) = decode_time(data, time_fmt)?;
     let (segmentation, header_end_bit) = if segmented {
         let end = time_end_bit.saturating_add(28);
@@ -377,6 +401,14 @@ pub fn parse_apdu_header(data: &[u8]) -> Option<ParsedApduHeader> {
         segmentation,
         payload_offset: header_end_bit.div_ceil(8),
     })
+}
+
+fn apdu_prefix(data: &[u8]) -> Option<(u16, u8)> {
+    let [a, b, c, ..] = data else { return None };
+    Some((
+        (u16::from(a & 31) << 6) | u16::from(b >> 2),
+        ((b & 1) << 1) | (c >> 7),
+    ))
 }
 
 fn decode_time(data: &[u8], fmt: u8) -> Option<(FisBProductTime, usize)> {

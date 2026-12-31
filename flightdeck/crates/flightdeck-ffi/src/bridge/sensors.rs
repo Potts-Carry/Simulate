@@ -165,5 +165,6 @@ pub unsafe extern "C" fn flightdeck_session_probes_allowed(
     now_ms: u64,
 ) -> bool {
     // SAFETY: Caller holds the session lock.
-    unsafe { session.as_ref() }.is_some_and(|s| s.probes_allowed(now_ms))
+    cfg!(feature = "staging-env")
+        && unsafe { session.as_ref() }.is_some_and(|s| s.probes_allowed(now_ms))
 }

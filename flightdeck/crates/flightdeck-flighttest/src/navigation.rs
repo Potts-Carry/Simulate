@@ -1,3 +1,4 @@
+mod holds;
 use crate::{
     catalog::Book,
     position::{Fix, distance},
@@ -13,9 +14,9 @@ pub(crate) struct Navigation {
     own: OwnshipState,
     variation: Option<(u64, f64)>,
     last_obs: Option<u64>,
+    checking_obs: bool,
     pass: Pass,
-    hold: Option<String>,
-    holds: BTreeMap<&'static str, (bool, String)>,
+    holds: holds::Holds,
     pub routes: Routes,
     active: Option<RouteWaypoint>,
     latest: Option<Fix>,
@@ -118,13 +119,11 @@ impl Navigation {
     ) {
         if label == "STEP_START" {
             self.routes.start(detail, ms, book);
-            match detail {
-                "hold-left" | "hold-nm" | "hold-altitude" => {
-                    self.hold = None;
-                    self.holds.remove(detail);
-                }
-                "obs-vor" | "obs-fix" => self.last_obs = None,
-                _ => {}
+            self.holds.start(detail, book);
+            if matches!(detail, "obs-vor" | "obs-fix") {
+                self.last_obs = None;
+                self.checking_obs = true;
+                book.answer("obs-variation", "Waiting for an OBS course.".into());
             }
         }
         if label != "STEP_END" {
@@ -134,18 +133,17 @@ impl Navigation {
             return;
         };
         self.routes.end(key, value, ms, book);
-        match key {
-            "obs-vor" | "obs-fix" => {
-                self.obs(ms, utc, value, book);
+        if matches!(key, "obs-vor" | "obs-fix") {
+            self.checking_obs = false;
+            if self.last_obs.is_none_or(|t| ms.saturating_sub(t) >= 180000) {
+                book.retry(
+                    "obs-variation",
+                    "No current OBS course. Select OBS and try again.".into(),
+                );
             }
-            "hold-left" | "hold-nm" | "hold-altitude" => {
-                if let Ok(x) = value.trim().parse::<f64>()
-                    && x.is_finite()
-                {
-                    self.compare_hold(ms, key, x, book);
-                }
-            }
-            _ => {}
+            self.obs(ms, utc, value, book);
+        } else {
+            self.compare_hold(ms, key, value, book);
         }
     }
     fn obs(&self, ms: u64, utc: Option<i64>, value: &str, book: &mut Book) -> Option<()> {
@@ -191,67 +189,6 @@ impl Navigation {
         }
         Some(())
     }
-    fn compare_hold(&mut self, ms: u64, key: &str, value: f64, book: &mut Book) -> Option<()> {
-        let id = "hold-fields";
-        book.stat(id);
-        let fields = self.hold.as_ref()?.split(',').collect::<Vec<_>>();
-        let [_, a, height, b, side, c, angle, len, units] = fields.as_slice() else {
-            return None;
-        };
-        if ![a, b, c].iter().all(|v| **v == "000") {
-            return None;
-        }
-        let (name, ok, detail) = match key {
-            "hold-left" if (0.0..=360.).contains(&value) && matches!(*side, "L" | "R") => {
-                let (_, var) = self
-                    .variation
-                    .filter(|(t, v)| ms.abs_diff(*t) < 5000 && v.abs() >= 0.7)?;
-                let course = angle.parse::<f64>().ok()?;
-                let mag = difference(value, course) < 0.5;
-                if mag == (difference(value + var, course) < 0.5) {
-                    return None;
-                }
-                (
-                    "turn",
-                    *side == "L" && mag,
-                    format!("left {}, magnetic {mag}, course {course}°", *side == "L"),
-                )
-            }
-            "hold-nm" if value > 0. && matches!(*units, "0" | "1") => {
-                let n = len.parse::<u32>().ok()?;
-                (
-                    "distance",
-                    *units == "1" && (f64::from(n) - 10. * value).abs() < 0.1,
-                    format!("{value} NM requested, length {n}, unit {units}"),
-                )
-            }
-            "hold-altitude" if value > 0. => {
-                let ft = height.strip_prefix("AA")?.parse::<u32>().ok()?;
-                (
-                    "height",
-                    f64::from(ft) == value,
-                    format!("{ft} ft, {value} requested"),
-                )
-            }
-            _ => return None,
-        };
-        self.holds.insert(name, (ok, detail));
-        if self.holds.len() == 3 {
-            book.add(
-                id,
-                1,
-                self.holds.values().all(|v| v.0),
-                self.holds
-                    .values()
-                    .map(|v| v.1.clone())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                "0.5°, 0.1 NM",
-            );
-            self.holds.clear();
-        }
-        Some(())
-    }
     pub fn change_source(&mut self, book: &mut Book) {
         self.end_pass(book);
         self.latest = None;
@@ -269,6 +206,9 @@ impl Navigation {
                 self.end_pass(book);
             }
             self.active = None;
+            if self.checking_obs {
+                book.answer("obs-variation", "OBS course received.".into());
+            }
             self.last_obs = Some(ms);
             self.own.route.set_guidance(obs);
             return;
@@ -326,6 +266,9 @@ impl Navigation {
             }
             return;
         }
+        if msg.starts_with("FPN/RP") && (src == 2 || msg.contains(":H:")) {
+            self.holds.observe(ms, msg, src == 2, book);
+        }
         if !matches!(src, 2 | 16) || !msg.starts_with("FPN/RP") {
             return;
         }
@@ -356,10 +299,6 @@ impl Navigation {
             .filter(|(airport, tag)| !airport.is_empty() && !tag.is_empty())
             .map(|(airport, _)| airport.to_owned());
         self.routes.reply(ms, msg, book);
-        self.hold = msg
-            .split_once(":H:")
-            .and_then(|(_, s)| s.split(':').next())
-            .map(str::to_owned);
         self.destination = decode_fpn_waypoints(body).last().map(|w| w.ident.clone());
     }
     pub fn finish(mut self, book: &mut Book) {

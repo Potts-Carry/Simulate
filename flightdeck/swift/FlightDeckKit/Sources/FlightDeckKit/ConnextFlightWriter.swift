@@ -46,6 +46,20 @@ struct ConnextRecordingState: Encodable, Equatable, Sendable {
     }
 }
 
+/// Only a verified build can open the recording pipeline. A caller's logging
+/// preference can turn recording off, never grant access.
+struct ConnextRecordingAccess: Sendable {
+    private init() {}
+    static var live: Self? {
+        FlightDeckBuildGate.resolveEnvironment() == .staging ? Self() : nil
+    }
+
+    #if DEBUG && SWIFT_PACKAGE
+    // Internal to the testable debug module. Never used by a public initializer.
+    static let fixture = Self()
+    #endif
+}
+
 /// All mutable state and file handles belong to the recorder's serial queue.
 final class ConnextFlightWriter {
     struct Part: Codable {
@@ -70,6 +84,7 @@ final class ConnextFlightWriter {
         let dropped: Int
     }
 
+    private let permitted: Bool
     private let root: URL
     private let partLimit: Int
     private let totalLimit: Int
@@ -142,18 +157,22 @@ final class ConnextFlightWriter {
     private(set) var bytes = 0
     private(set) var records: UInt64 = 0
     var bufferedBytes: Int { pending.count }
+    var writing: Bool { handle != nil && started != nil && gap == nil && !full }
+    var hasSpace: Bool { permitted && !full && available() >= 500_000_000 }
 
     init(
-        root: URL, partLimit: Int = 16 * 1024 * 1024, totalLimit: Int = 256 * 1024 * 1024,
+        access: ConnextRecordingAccess? = .live, root: URL, partLimit: Int = 16 * 1024 * 1024, totalLimit: Int = 256 * 1024 * 1024,
         available: (() -> Int64)? = nil,
         write: @escaping (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) }
     ) {
+        permitted = access != nil
         self.root = root
         self.write = write
         self.partLimit = partLimit
         self.totalLimit = totalLimit
         self.available = available ?? {
-            let attrs = try? FileManager.default.attributesOfFileSystem(forPath: root.path)
+            let path = FileManager.default.fileExists(atPath: root.path) ? root : root.deletingLastPathComponent()
+            let attrs = try? FileManager.default.attributesOfFileSystem(forPath: path.path)
             return (attrs?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
         }
         utc.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -169,6 +188,7 @@ final class ConnextFlightWriter {
     }
 
     func connect(at now: RecordingInstant) {
+        guard permitted else { return }
         expire(now)
         disconnected = nil
         guard started == nil else { return }
@@ -400,6 +420,7 @@ final class ConnextFlightWriter {
     }
 
     func refreshCatalogue() -> [URL] {
+        guard permitted else { return [] }
         catalogueChanged = false
         return saved()
     }

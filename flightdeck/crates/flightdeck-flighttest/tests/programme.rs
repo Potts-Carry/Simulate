@@ -79,6 +79,19 @@ fn walk(mode: scenario::Variant) -> Test {
             b.verdict,
             c.verdict
         )?;
+        if matches!(
+            a.test.id.as_str(),
+            "hold-unknown" | "fisb-fields" | "unknown-data"
+        ) {
+            if !matches!(a.verdict, Verdict::Seen)
+                || a.have == 0
+                || a.evidence.is_empty()
+                || !matches!(c.verdict, Verdict::NotSeen)
+            {
+                failed.push(a.test.id.clone());
+            }
+            continue;
+        }
         if !matches!(a.verdict, Verdict::Settled { .. })
             || !matches!(b.verdict, Verdict::Contradicted { .. })
             || !matches!(c.verdict, Verdict::NotEnoughData { .. } | Verdict::NotSeen)
@@ -474,3 +487,8 @@ fn redacted_wire_stays_replayable() -> Test {
     );
     Ok(())
 }
+
+#[path = "scenario/replay.rs"]
+mod replay;
+#[path = "scenario/session.rs"]
+mod session;

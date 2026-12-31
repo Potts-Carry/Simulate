@@ -64,6 +64,19 @@ public enum ConnextDevProbeWire {
         return true
     }
 
+    static func ready(environment: FlightDeckEnvironment, phase: String, speedFresh: Bool, interlock: Bool) -> Bool {
+        environment == .staging && phase == "on_ground" && speedFresh && interlock
+    }
+
+    static func dispatch(_ packets: [[UInt8]], permitted: () -> Bool, send: ([UInt8]) -> Void) -> Bool {
+        guard !packets.isEmpty else { return false }
+        for packet in packets {
+            guard canSend(packet, allowed: permitted()) else { return false }
+            send(packet)
+        }
+        return true
+    }
+
     // Only the poll operation has no persistent side effects. Reject subscriptions,
     // baseline channels, extra trailing records and unrecognised control formats.
     static func canSend(_ packet: [UInt8], allowed: Bool) -> Bool {
@@ -242,30 +255,11 @@ public enum ConnextDevProbeWire {
 @MainActor
 @Observable
 public final class ConnextDevGroundProbeRunner {
-    /// Lifecycle status of a single guided cockpit step.
-    public enum StepStatus: Equatable, Sendable {
-        /// Not yet started.
-        case pending
-        /// Active — waiting for cockpit action and user confirmation.
-        case inProgress
-        /// Completed.
-        case completed
-    }
-
-    /// Guided ground-test step displayed in the staging UI.
-    public struct GuidedStep: Identifiable, Equatable, Sendable {
-        /// Stable identifier used in `# MARKER` annotations.
-        public let id: String
-        /// 1-based step number.
-        public let number: Int
-        /// Short title.
-        public let title: String
-        /// Plain-language cockpit instruction.
-        public let cockpitInstruction: String
-        /// Current step status.
-        public var status: StepStatus = .pending
-        /// Human-readable summary recorded when the step finishes.
-        public var resultSummary: String = ""
+    private weak var logger: ConnextDevWireLogger?
+    /// Steps only exist in the last verified Rust assessment.
+    public var steps: [ConnextFlightReport.Entry.Step] {
+        guard let logger, logger.isEnabled else { return [] }
+        return logger.flightReport?.entries.compactMap(\.step) ?? []
     }
 
     /// Per-group result from the automated capability sweep.
@@ -303,21 +297,27 @@ public final class ConnextDevGroundProbeRunner {
     public private(set) var sweepProgressText: String = ""
     /// Completed per-group sweep results.
     public private(set) var groupSummaries: [GroupSweepResult] = []
-    /// Guided cockpit test checklist (persists while navigating between tabs).
-    public private(set) var steps: [GuidedStep] = ConnextDevGroundProbeRunner.makeDefaultSteps()
-    /// Brief confirmation text for the most recent quick marker tap.
-    public private(set) var lastQuickMarkerText: String = ""
-
     @ObservationIgnored private var sweepTask: Task<Void, Never>?
-    @ObservationIgnored private var stepSnapshots: [String: ConnextDevWireLogger.ProbeWindowSnapshot] = [:]
+    private var completedFolder: URL?
 
-    /// Creates a new idle probe runner.
-    public init() {}
+    public init(logger: ConnextDevWireLogger? = nil) {
+        self.logger = logger
+    }
+
+    /// Require the open recording's own checkpoint, even after reconnecting.
+    public func canReadEverything(controller: FlightDeckController) -> Bool {
+        let logger = controller.connextDevLogger
+        guard let folder = logger.rawCaptureFileURL?.deletingLastPathComponent(),
+              logger.evaluatedFolder == folder, logger.flightReport?.swept == false,
+              completedFolder != folder, !logger.reportFailed else { return false }
+        return !isRunningAutoSweep && controller.canProbePanel && logger.recordingReady
+    }
 
     /// Runs a paced, cancellable read-only sweep over all unsubscribed capabilities.
     public func runAutoCapsSweep(controller: FlightDeckController) {
         let logger = controller.connextDevLogger
-        guard controller.canProbePanel, !isRunningAutoSweep else { return }
+        guard canReadEverything(controller: controller) else { return }
+        let folder = logger.evaluatedFolder
         isRunningAutoSweep = true
         groupSummaries = []
         let groups = ConnextDevProbeWire.probeGroups(advertisedCaps: logger.advertisedCaps)
@@ -326,6 +326,10 @@ public final class ConnextDevGroundProbeRunner {
         sweepTask = Task { @MainActor [weak self, weak controller] in
             guard let self, let controller else { return }
             let logger = controller.connextDevLogger
+            guard !Task.isCancelled, controller.canProbePanel else {
+                if !Task.isCancelled { stopAutoSweep(controller: controller) }
+                return
+            }
             logger.recordMarker("PROBE_SWEEP_START", detail: "groups=\(groups.count)")
             var totalDiscovered = 0
             for (index, group) in groups.enumerated() {
@@ -336,7 +340,11 @@ public final class ConnextDevGroundProbeRunner {
                 let packets = ConnextDevProbeWire.encodePackets(for: group)
                 for pkt in packets {
                     if Task.isCancelled { break }
-                    guard controller.sendDevProbePackets([pkt]) else { return }
+                    guard logger.rawCaptureFileURL?.deletingLastPathComponent() == folder,
+                          controller.sendDevProbePackets([pkt]) else {
+                        stopAutoSweep(controller: controller)
+                        return
+                    }
                     try? await Task.sleep(nanoseconds: Self.packetPaceNs)
                 }
                 if Task.isCancelled { break }
@@ -363,6 +371,11 @@ public final class ConnextDevGroundProbeRunner {
             }
 
             guard !Task.isCancelled else { return }
+            guard controller.canProbePanel, logger.recordingReady else {
+                stopAutoSweep(controller: controller)
+                return
+            }
+            completedFolder = folder
             self.isRunningAutoSweep = false
             self.sweepTask = nil
             let summary = totalDiscovered > 0
@@ -370,7 +383,7 @@ public final class ConnextDevGroundProbeRunner {
                 : "No new channels answered"
             self.sweepProgressText = "Sweep complete — \(summary)."
             logger.recordMarker("PROBE_SWEEP_END", detail: "new_total=\(totalDiscovered)")
-            logger.flushRawCapture()
+            logger.refreshReport(all: true)
         }
     }
 
@@ -391,10 +404,12 @@ public final class ConnextDevGroundProbeRunner {
     }
 
     func begin(id: String, logger: ConnextDevWireLogger) {
-        guard logger.isEnabled, steps.contains(where: { $0.id == id && $0.status != .inProgress }) else { return }
-        stepSnapshots[id] = logger.captureProbeWindowSnapshot()
-        setStepStatus(id: id, status: .inProgress, summary: "Recording...")
+        guard logger.recordingReady, !logger.stepPending, !logger.reportFailed,
+              steps.contains(where: { $0.id == id && !$0.active }),
+              !steps.contains(where: { $0.active }) else { return }
+        logger.stepPending = true
         logger.recordMarker("STEP_START", detail: id)
+        logger.refreshReport(all: true)
     }
 
     /// Encode a complete before-and-after reading in a single marker.
@@ -413,57 +428,11 @@ public final class ConnextDevGroundProbeRunner {
 
     func complete(id: String, value: String, logger: ConnextDevWireLogger) {
         let entered = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard logger.isEnabled, !entered.isEmpty, let snap = stepSnapshots.removeValue(forKey: id) else { return }
-        let diff = logger.diffSince(snap)
-        var parts: [String] = []
-        if !diff.newChannels.isEmpty {
-            parts.append("New: \(diff.newChannels.map { "\($0.tuple.key) (\($0.lastLen) B)" }.joined(separator: ", "))")
-        }
-        if !diff.changedChannels.isEmpty {
-            parts.append("Changed: \(diff.changedChannels.map { $0.tuple.key }.joined(separator: ", "))")
-        }
-        let summary = parts.isEmpty ? "No new channels" : parts.joined(separator: " · ")
-        setStepStatus(id: id, status: .completed, summary: summary)
+        guard logger.recordingReady, !logger.stepPending, !logger.reportFailed,
+              let step = steps.first(where: { $0.id == id && $0.active }),
+              !entered.isEmpty || step.optional == true else { return }
+        logger.stepPending = true
         logger.recordMarker("STEP_END", detail: "\(id) value=\(entered)")
-        logger.refreshObservedChannels()
-        logger.flushRawCapture()
-    }
-
-    /// Drops a one-tap timestamped note marker into both the log and raw TSV capture.
-    public func addQuickNote(_ text: String, controller: FlightDeckController) {
-        let logger = controller.connextDevLogger
-        guard controller.canProbePanel else { return }
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
-        logger.recordMarker("NOTE", detail: cleaned)
-        lastQuickMarkerText = "Marked: \(cleaned)"
-    }
-
-    /// Resets guided step statuses without deleting saved captures.
-    public func resetSteps() {
-        stepSnapshots.removeAll()
-        steps = Self.makeDefaultSteps()
-    }
-
-    private func setStepStatus(id: String, status: StepStatus, summary: String) {
-        guard let idx = steps.firstIndex(where: { $0.id == id }) else { return }
-        steps[idx].status = status
-        steps[idx].resultSummary = summary
-    }
-
-    private static func makeDefaultSteps() -> [GuidedStep] {
-        let checks = [
-            ("obs-vor", "OBS to a VOR", "Select a VOR, turn OBS and enter the dialed course in degrees."),
-            ("obs-fix", "OBS to a distant fix", "Select a fix over 100 NM away, turn OBS and enter the dialed course in degrees."),
-            ("hold-left", "Left turns", "Load a left-turn hold. Enter the inbound course."),
-            ("hold-nm", "Distance legs", "Load a hold with distance legs. Enter the length in NM."),
-            ("hold-altitude", "Hold altitude", "Load a hold with an altitude. Enter the altitude in feet."),
-            ("constraint", "Resend after a constraint", "Enter the constraint before sending. Resend the route and enter the new reading, or none if it disappeared."),
-            ("send-wait", "Wait after sending", "Send the route. Wait 60 seconds before accepting it. Enter what changed."),
-            ("restart", "Restart the GTN", "Restart the GTN. When it reconnects, enter what changed.")
-        ]
-        return checks.enumerated().map { index, item in
-            GuidedStep(id: item.0, number: index + 1, title: item.1, cockpitInstruction: item.2)
-        }
+        logger.refreshReport(all: true)
     }
 }

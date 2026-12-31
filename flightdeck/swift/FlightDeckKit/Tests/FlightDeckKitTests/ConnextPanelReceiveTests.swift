@@ -121,7 +121,7 @@ struct ConnextPanelReceiveTests {
         let logURL = tempDir.appendingPathComponent("connext-dev.log")
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let logger = ConnextDevWireLogger(isEnabled: true, logFileURL: logURL)
+        let logger = ConnextDevWireLogger(access: .fixture, isEnabled: true, logFileURL: logURL)
         func frame(src: UInt8, svc: UInt8, sub: UInt16 = 0x0000, body: [UInt8]) -> Data {
             let total = UInt16(8 + body.count)
             return Data([
@@ -191,7 +191,7 @@ struct ConnextPanelReceiveTests {
 
     @Test("FIS-B dev wire log deduplicates alternating frames=1/2 empty uplinks per station and logs non-zero data")
     func fisbDevLogDeduplicatesEmptyAlternation() {
-        let logger = ConnextDevWireLogger(isEnabled: true)
+        let logger = ConnextDevWireLogger(access: .fixture, isEnabled: true)
         func makeFisbRecord(count: UInt8, nonZeroByte: UInt8 = 0) -> Data {
             var body = [UInt8](repeating: 0, count: 1 + Int(count) * 432)
             body[0] = count
@@ -227,7 +227,7 @@ struct ConnextPanelReceiveTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let logger = ConnextDevWireLogger(
-            isEnabled: true,
+            access: .fixture, isEnabled: true,
             logFileURL: logURL,
             rawCaptureDirectoryURL: tempDir,
             rawCaptureEnabled: true
@@ -315,7 +315,7 @@ struct ConnextPanelReceiveTests {
         #expect(!FileManager.default.fileExists(atPath: tempDir.path))
 
         let offToggleLogger = ConnextDevWireLogger(
-            isEnabled: true,
+            access: .fixture, isEnabled: true,
             logFileURL: tempDir.appendingPathComponent("b.log"),
             rawCaptureDirectoryURL: tempDir,
             rawCaptureEnabled: false
@@ -467,7 +467,7 @@ struct ConnextPanelReceiveTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
         let logURL = tempDir.appendingPathComponent("connext-dev.log")
         let logger = ConnextDevWireLogger(
-            isEnabled: true,
+            access: .fixture, isEnabled: true,
             logFileURL: logURL,
             rawCaptureDirectoryURL: tempDir,
             rawCaptureEnabled: true

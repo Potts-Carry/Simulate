@@ -28,7 +28,7 @@ fn stale_or_interrupted_obs_cannot_prove_a_passage() {
     }
 }
 #[test]
-fn unexpected_placeholders_do_not_confirm_hold_fields() {
+fn unexpected_placeholders_are_retained_beside_independent_fields() {
     let mut n = Navigation::default();
     let mut b = Book::default();
     n.variation(0, -12.);
@@ -37,6 +37,7 @@ fn unexpected_placeholders_do_not_confirm_hold_fields() {
         ("hold-nm", 2.),
         ("hold-altitude", 2000.),
     ] {
+        n.marker(0, None, "STEP_START", key, &mut b);
         n.wire(
             1,
             2,
@@ -45,7 +46,10 @@ fn unexpected_placeholders_do_not_confirm_hold_fields() {
             false,
             &mut b,
         );
-        n.compare_hold(2, key, val, &mut b);
+        n.compare_hold(2, key, &val.to_string(), &mut b);
     }
-    assert!(b.stat("hold-fields").values.is_empty());
+    assert_eq!(b.stat("hold-unknown").have, 1);
+    for id in ["hold-turn", "hold-distance", "hold-altitude"] {
+        assert!(!b.stat(id).values.is_empty());
+    }
 }

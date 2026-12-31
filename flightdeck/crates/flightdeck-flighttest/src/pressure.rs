@@ -34,6 +34,8 @@ impl Pressure {
         }) else {
             return;
         };
+        let Some(dial) = self.selection else { return };
+        book.session.received(id);
         let Some(row) = book.reference("metar.json", fix.utc, |v| {
             fix.near(v, 3.) && v.get("qnh_hpa").is_some()
         }) else {
@@ -47,7 +49,6 @@ impl Pressure {
         };
         // Archive QNH may be rounded to a whole hPa. Require agreement
         // to that resolution but measure with the pilot's actual selection.
-        let Some(dial) = self.selection else { return };
         if !(850.0..=1100.).contains(&qnh) || (qnh - dial).abs() > 0.5 {
             return;
         }

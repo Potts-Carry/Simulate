@@ -358,7 +358,7 @@ unlocked to `0x0C–0x0F` locked.
 
 ## 6. Dev diagnostics
 
-Staging builds provide **Receivers → Connection details → Panel wire log (dev)**,
+Staging builds provide **Receivers → Next session** and **Receivers → Panel wire log**,
 a rolling `connext-dev.log` and [version 2 flight folders](connext-recording-format.md).
 Ground sweeps use one-shot polls. They exclude paired devices, throughput tests,
 0x2101 and the three production GPS twins. No sweep owns a subscription.
@@ -438,31 +438,30 @@ checksum discards the sentence. A missing checksum is counted and accepted.
 
 ## Open questions
 
-Use this list for the flight test catalogue. Keep unsupported fields unknown.
+The [catalogue](../flight-tests/catalog.toml) defines the thresholds. Open
+[Next session](../flight-tests/README.md) for the ramp sequence. Observations
+alone establish presence. They do not establish field meanings or change a live setting.
 
-- **Inventory and status.** The `0x1009` byte layout was not recorded. Determine
-  the compact field boundaries, the `0x1006` type and flag values and padding,
-  the role of the extra byte in `0x1007` and the meaning of `0x100A`.
-- **Silent channels.** Under what conditions, if any, do the 14 `sub=0x2000`
-  entries respond or the empty air-data channels carry values?
-- **Acceleration.** Confirm `w3` and `w4` axes, signs, biases and mg/count in
-  flight. A coordinated turn has zero slip and measures only `w3` bias.
-  Compare with a known lateral acceleration and vary longitudinal acceleration
-  independently of normal load.
-- **Yaw.** Determine whether `w5` follows body yaw rate or heading rate
-  (3–5% apart in a standard-rate turn) and whether the scale is 32 or 32.768
-  counts per degree per second.
-- **Hold.** Capture left turns, NM legs and a set altitude. Check whether
-  `0244` is magnetic and identify each `000` field at positions 2, 4 and 6.
-- **OBS.** Does the GTN use local or station magnetic variation? Compare
-  dialed courses where those values differ.
-- **FIS-B.** The TWGO fields in §4 are from public decoders, not yet seen on our receiver.
-  Verify populated airborne products against independent NOTAMs. Check
-  location padding, labels, qualifiers, segment headers, multi-record
-  rings, altitude pairs, radius and alpha, multi-year offsets and APDU
-  clocks. Observe empty renewals, amendment and withdrawal order across
-  stations, reactivation, outage texts and frame 14/15 cadence. No ramp
-  evidence establishes any of these or the duration of a reception gap.
-- **Routes.** Do altitude constraints set on the GTN survive a route sent with
-  `FPN/RI`? What does the panel send after a GTN restart, at waypoint passage,
-  at approach activation and in a missed approach?
+| Question | Catalogue coverage and limits |
+| --- | --- |
+| Does the equipment inventory change? | `boxes` compares layout and status. `unknown-data` records channel counts, lengths, distinct bodies, bounded previews and the first example, including `0x1006` flags, the last byte of `0x1007`, `0x1009` and `0x100A`. **Uncovered** are compact field boundaries, type, flag and padding semantics and the purpose of the extra byte and `0x100A`. |
+| Do the 14 subtype `0x2000` or empty air-data channels respond? | `silent-channels` checks empty replies. `unknown-data` locates examples. **Uncovered** are the conditions that cause a value to appear. |
+| What are the acceleration axes, signs, zeros and scale? | `ahrs-w3-bias` compares straight and coordinated flight. A coordinated turn alone cannot measure slip scale. `ahrs-w3-scale` checks lateral sign and counts per mg. `ahrs-w4-axis` compares longitudinal acceleration with normal load. **Uncovered** are independent fourth-axis bias and scale calibration. |
+| Does yaw follow body or heading rate, at 32 or 32.768 counts per degree per second? | `ahrs-w5-rate` tests all four hypotheses across bank angles. |
+| Is the inbound hold course magnetic or true? | `hold-course` compares the typed course and raw value using a fresh position and at least 0.7° absolute local variation. A left-turn entry also supplies a course. `hold-turn`, `hold-distance` and `hold-altitude` check the respective fields independently. `hold-unknown` keeps each unfamiliar text with its first time. **Uncovered** are the meanings of fields 2, 4 and 6, unknown letters and extra fields. |
+| Which variation does OBS use? When does it switch? | `obs-variation` compares local and independently supplied station variation. `obs-to-from` checks the switch near the fix. |
+| What survives a route send or panel restart? | `fpl-constraints-survive` checks the two panel readings. `fpl-send-latency` measures the matching reply. `fpl-gtn-restart` checks the restored route. `fpl-sequencing` retains messages around passage, approach and possible missed approach for manual review. |
+| Which FIS-B wire forms actually arrive? | `fisb-fields` counts blank and populated locations, labels, qualifiers, repeated headers, rings across records, altitude pairs, radius, alpha, year offsets, all four APDU clocks, empty renewals, amendments, withdrawals, later reactivations, outage text and frame 14 and 15 intervals by station. **Uncovered** are the meaning of unseen or rejected layouts, exact padding conventions and authoritative ordering across stations. |
+| Are products, ages, segments and archive comparisons sound? | `fisb-products`, `fisb-age`, `fisb-segments` and `fisb-reception` check airborne product types, clocks, assembly and station range. `fisb-text`, `fisb-advisories`, `fisb-tfr` and `fisb-radar` require independent references. **Uncovered** is the duration of a weather reception gap. A ramp sample cannot establish airborne coverage. |
+| How often are fast fixes missing? Is the link responsive? | `gps-5hz` reports received intervals per elapsed second, missing epochs as a share of expected epochs, longest UTC gap, fallback count and sweep overlap. Only intervals outside sweeps vote. `link-health` measures contact gaps and losses. **Uncovered** is the cause of any loss. |
+| Do ownship, traffic and alerts agree with an independent source? | `traffic-slots` compares traffic and ownship with an archive. |
+| How do the altitude sources behave? | `alt-baro-field` needs the recorded setting and a field reference. `alt-cabin-suction`, `alt-cabin-behaviour` and `alt-check-false-alarms` check speed offsets, cabin response and candidate alerts. |
+| What requires another installation? | `gps-only-navigator` checks for attitude on a navigator-only sample. `pressurized-cabin` requires a declared pressurized aircraft. |
+
+The three inventories use `seen` and `not seen`. Each rejected weather payload
+is grouped by product (unknown if unreadable) and reason, with count and first
+example. Times are elapsed milliseconds within the indicated recording. Record
+numbers start at one in each part, include comment lines and point to the first
+wire fragment of the recorded message. For segmented files, inspect the completing
+message and preceding segments. Equipment and traffic identity data and text-like
+previews are withheld. Consult the private original for manual decoding.

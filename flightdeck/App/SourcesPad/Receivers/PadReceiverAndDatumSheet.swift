@@ -20,6 +20,9 @@ struct PadReceiverAndDatumSheet: View {
                     PadPanelReception(receiver: controller.panelStatus.receiver)
                     PadFisBReception(controller: controller)
                     PadHeightReferenceSection(controller: controller)
+                    #if FLIGHTDECK_STAGING
+                    PadReceiverDiagnostics(controller: controller)
+                    #endif
                     PadSection {
                         NavigationLink {
                             PadConnectionDetails(controller: controller)

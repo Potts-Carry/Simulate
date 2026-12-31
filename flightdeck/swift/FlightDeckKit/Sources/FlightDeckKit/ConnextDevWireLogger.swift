@@ -110,7 +110,7 @@ public final class ConnextDevWireLogger {
         var fragments: [StreamKey: [UInt8]] = [:]
     }
 
-    /// Whether logging is active (`true` only in verified staging/dev builds or injected tests).
+    /// Whether the staging gate and the logging preference both permit recording.
     public let isEnabled: Bool
     /// Optional path to the rolling log file (`<Documents>/connext-dev.log` when active).
     public let logFileURL: URL?
@@ -119,7 +119,10 @@ public final class ConnextDevWireLogger {
     /// Staging-only switch. Turning it off also pauses periodic clock rows.
     public var isRawCaptureEnabled: Bool {
         didSet {
-            guard isEnabled else { isRawCaptureEnabled = false; return }
+            guard isEnabled else {
+                if isRawCaptureEnabled { isRawCaptureEnabled = false }
+                return
+            }
             if persistRawCaptureSetting {
                 UserDefaults.standard.set(isRawCaptureEnabled, forKey: Self.rawCaptureEnabledDefaultsKey)
             }
@@ -130,6 +133,12 @@ public final class ConnextDevWireLogger {
                 panelConnected()
             }
         }
+    }
+    /// Storage and recording status sampled on the writer queue.
+    public private(set) var hasRecordingSpace: Bool?
+    public private(set) var writingRecording = false
+    public var recordingReady: Bool {
+        isEnabled && isRawCaptureEnabled && writingRecording && hasRecordingSpace == true && rawCaptureFileURL != nil
     }
     /// Shown only in Receivers, once per stopped recording.
     public private(set) var recordingWarning: String?
@@ -144,6 +153,10 @@ public final class ConnextDevWireLogger {
     public internal(set) var reportIncludesSaved = false
     /// Latest completed ground evaluation.
     public internal(set) var flightReport: ConnextFlightReport?
+    public internal(set) var reportUpdated: Date?
+    public internal(set) var reportFailed = false
+    public internal(set) var stepPending = false
+    public internal(set) var evaluatedFolder: URL?
     @ObservationIgnored var reportGeneration: UInt64?
     @ObservationIgnored var reportTask: Task<Void, Never>?
     @ObservationIgnored private var recording: ConnextRecordingQueue?
@@ -190,13 +203,21 @@ public final class ConnextDevWireLogger {
     }()
 
     /// Creates a logger gated by `FlightDeckBuildGate.resolveEnvironment() == .staging` by default.
-    public init(
+    public convenience init(
         isEnabled: Bool? = nil,
         logFileURL: URL? = nil,
         rawCaptureDirectoryURL: URL? = nil,
         rawCaptureEnabled: Bool? = nil
     ) {
-        let active = isEnabled ?? (FlightDeckBuildGate.resolveEnvironment() == .staging)
+        self.init(access: .live, isEnabled: isEnabled, logFileURL: logFileURL,
+                  rawCaptureDirectoryURL: rawCaptureDirectoryURL, rawCaptureEnabled: rawCaptureEnabled)
+    }
+
+    init(
+        access: ConnextRecordingAccess?, isEnabled: Bool? = nil,
+        logFileURL: URL? = nil, rawCaptureDirectoryURL: URL? = nil, rawCaptureEnabled: Bool? = nil
+    ) {
+        let active = access != nil && (isEnabled ?? true)
         self.isEnabled = active
         self.persistRawCaptureSetting = (rawCaptureEnabled == nil)
         if active {
@@ -217,7 +238,7 @@ public final class ConnextDevWireLogger {
             self.isRawCaptureEnabled = false
         }
         if let directory = self.rawCaptureDirectoryURL {
-            recording = ConnextRecordingQueue(root: directory) { [weak self] in self?.publish($0) }
+            recording = ConnextRecordingQueue(access: access, root: directory) { [weak self] in self?.publish($0) }
             observeLifecycle()
         }
     }
@@ -358,6 +379,8 @@ public final class ConnextDevWireLogger {
     }
 
     private func publish(_ snapshot: ConnextRecordingQueue.Snapshot) {
+        if hasRecordingSpace != snapshot.hasSpace { hasRecordingSpace = snapshot.hasSpace }
+        if writingRecording != snapshot.writing { writingRecording = snapshot.writing }
         if snapshot.file != rawCaptureFileURL { rawCaptureFileURL = snapshot.file }
         if savedFlights != snapshot.folders { savedFlights = snapshot.folders }
         if rawCaptureRecords != snapshot.records { rawCaptureRecords = snapshot.records }
