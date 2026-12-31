@@ -1,8 +1,10 @@
+mod epochs;
 use crate::{
     catalog::Book,
     position::{Fix, distance, sentence, valid},
     weather::text,
 };
+pub(crate) use epochs::GpsTotals;
 use flightdeck_link::connext::{
     codec::parse_device_fields,
     nmea::{self, EpochMonitor},
@@ -12,16 +14,9 @@ use std::collections::BTreeSet;
 #[derive(Default)]
 pub(crate) struct Panel {
     epoch: EpochMonitor,
-    first: Option<u64>,
-    fast: Option<(i64, u64)>,
-    missing: u64,
-    delay: u64,
-    active: bool,
-    gaps: u64,
-    fallback: u64,
+    measurements: epochs::Epochs,
     slow: Option<String>,
     rapid: Option<String>,
-    twins: u64,
     fixes: u64,
     navigator: bool,
     pub attitude: bool,
@@ -113,26 +108,23 @@ impl Panel {
             _ => {}
         }
     }
+    pub fn probing(&self) -> bool {
+        self.measurements.probing
+    }
+    pub fn probe(&mut self, label: &str) {
+        self.measurements.marker(label);
+        if matches!(
+            label,
+            "PROBE_SWEEP_START" | "PROBE_SWEEP_END" | "PROBE_STOPPED"
+        ) {
+            self.slow = None;
+            self.rapid = None;
+        }
+    }
     pub fn gps(&mut self, ms: u64, src: u8, b: &[u8]) -> Option<f64> {
         let now = self.epoch.observe(ms, src, b);
-        for &time in self.epoch.fast_times() {
-            self.first.get_or_insert(ms);
-            if let Some((last, received)) = self.fast.replace((time, ms)) {
-                let delta = time.abs_diff(last);
-                let receipt = ms.saturating_sub(received);
-                // A recovered panel clock begins a new UTC baseline.
-                if time > last && delta.abs_diff(receipt) <= 3000 {
-                    let skipped = ((delta + 100) / 200).saturating_sub(1);
-                    self.gaps = self.gaps.saturating_add(u64::from(skipped > 0));
-                    self.missing = self.missing.saturating_add(skipped);
-                    self.delay = self.delay.max(receipt.saturating_sub(delta));
-                }
-            }
-        }
-        if now.is_none() && self.active {
-            self.fallback = self.fallback.wrapping_add(1);
-        }
-        self.active = now.is_some();
+        self.measurements
+            .update(ms, self.epoch.fast_times(), now.is_some());
         let s = sentence(b)?;
         if matches!(src, 0 | 1)
             && let Some(p) = nmea::decode_nmea_position(b)
@@ -147,7 +139,7 @@ impl Panel {
                 self.rapid = Some(time);
             }
             if self.slow == self.rapid {
-                self.twins = self.twins.wrapping_add(1);
+                self.measurements.twin();
                 self.slow = None;
                 self.rapid = None;
             }
@@ -168,22 +160,7 @@ impl Panel {
         })
     }
     pub fn finish(self, book: &mut Book) {
-        if let (Some(a), Some((_, b))) = (self.first, self.fast)
-            && self.twins > 0
-        {
-            book.stat("gps-5hz");
-            let sample = GpsCounts {
-                ms: b.saturating_sub(a),
-                gaps: self.gaps,
-                missing: self.missing,
-                twins: self.twins,
-                fallback: self.fallback,
-                delay: self.delay,
-            };
-            if sample.ms > book.gps.longest.ms {
-                book.gps.longest = sample;
-            }
-        }
+        self.measurements.finish(book);
         if self.navigator {
             book.add(
                 "gps-only-navigator",
@@ -236,6 +213,7 @@ pub(crate) fn traffic(data: &[u8], utc: Option<i64>, book: &mut Book) -> Option<
     let pa = i32::from(raw) * 25 - 1000;
     for target in targets {
         let addr = format!("{:06X}", target.address);
+        book.session.received("traffic-slots");
         let Some(row) = book.reference("adsb.json", utc, |v| text(v, "address") == Some(&addr))
         else {
             continue;
@@ -276,43 +254,4 @@ pub(crate) fn traffic(data: &[u8], utc: Option<i64>, book: &mut Book) -> Option<
         );
     }
     Some(())
-}
-
-#[derive(Clone, Default)]
-struct GpsCounts {
-    ms: u64,
-    gaps: u64,
-    missing: u64,
-    twins: u64,
-    fallback: u64,
-    delay: u64,
-}
-#[derive(Clone, Default)]
-pub(crate) struct GpsTotals {
-    longest: GpsCounts,
-    combined: GpsCounts,
-}
-impl GpsTotals {
-    pub fn end_flight(&mut self) {
-        let s = std::mem::take(&mut self.longest);
-        let t = &mut self.combined;
-        t.ms = t.ms.saturating_add(s.ms);
-        t.gaps = t.gaps.saturating_add(s.gaps);
-        t.missing = t.missing.saturating_add(s.missing);
-        t.twins = t.twins.saturating_add(s.twins);
-        t.fallback = t.fallback.saturating_add(s.fallback);
-        t.delay = t.delay.max(s.delay);
-    }
-    pub fn complete(&self, stat: &mut crate::catalog::Stat) {
-        let t = &self.combined;
-        if t.ms == 0 {
-            return;
-        }
-        let rate = t.gaps as f64 * 3600000. / t.ms as f64;
-        stat.have = t.ms / 1000;
-        stat.record(0,rate<=5. && t.fallback==0,format!(
-            "{rate:.2} gaps/h, {} missing epochs, {} twins, {} fallbacks, max excess receive delay {} ms",
-            t.missing,t.twins,t.fallback,t.delay
-        ),"200 ms UTC epochs");
-    }
 }

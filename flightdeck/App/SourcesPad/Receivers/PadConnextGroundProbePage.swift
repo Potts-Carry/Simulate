@@ -2,340 +2,240 @@
 import FlightDeckKit
 import SwiftUI
 
-/// Dev/staging-only guided cockpit runner and read-only capability sweep UI.
+/// The catalogue, step state and answers all come from the same recording replay.
 struct PadConnextGroundProbePage: View {
+    typealias Entry = ConnextFlightReport.Entry
     let controller: FlightDeckController
-    @State private var values: [String: String] = [:]
-    @State private var showBaselineChannels = false
-
-    private let quickMarkers = ["Baro +0.30", "Baro back", "Hold loaded", "OBS/CRS", "Bump"]
+    @State private var showSettled = false
+    @State private var showOther = false
+    @State private var finished: String?
+    private var logger: ConnextDevWireLogger { controller.connextDevLogger }
+    private var runner: ConnextDevGroundProbeRunner { controller.connextGroundProbe }
 
     var body: some View {
+        PadPage {
+            readiness
+            if !logger.reportOnGround {
+                PadSection {
+                    PadStatusLabel(status: .note, text: "Checks resume on the ground.").padRow()
+                }
+            } else if let report = logger.flightReport {
+                ramp(report)
+                PadSection("In flight, automatically") {
+                    rows(report.entries.filter { $0.group == .flight })
+                }
+                PadSection {
+                    DisclosureGroup(isExpanded: $showOther) {
+                        rows(report.entries.filter { $0.group == .other })
+                    } label: {
+                        Text("For another aircraft").font(.padBody).frame(minHeight: PadStyle.target)
+                    }
+                    .padRow()
+                }
+                sharing(report)
+            } else if !logger.reportFailed {
+                ProgressView("Reading recordings").padRow()
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !logger.stepPending, !logger.reportFailed, let finished,
+               let last = logger.flightReport?.entries.first(where: { $0.id == finished }),
+               last.step?.active == false {
+                PadStatusLabel(status: last.status, text: last.answer)
+                    .padRow().padCard(padding: PadStyle.Space.small)
+                    .padding(.horizontal, PadStyle.Space.large)
+            }
+        }
+        .navigationTitle("Next session")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: logger.reportOnGround) {
+            guard logger.reportOnGround else { return }
+            if !logger.reportBusy { logger.refreshReport(all: true) }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                guard logger.reportOnGround else { return }
+                if !logger.reportBusy && (logger.writingRecording || logger.reportFailed) {
+                    logger.refreshReport(all: true)
+                }
+            }
+        }
+    }
+
+    private var readiness: some View {
+        let ready = controller.canProbePanel
+        let space = logger.hasRecordingSpace
+        let recording = logger.recordingReady
+        return PadSection {
+            PadStatusLabel(
+                status: recording ? .good : .caution,
+                text: recording ? "Recording on" : logger.isRawCaptureEnabled ? "Recording waiting" : "Recording off"
+            ).padRow()
+            PadDivider()
+            PadStatusLabel(
+                status: ready ? .good : .note,
+                text: ready ? "Panel ready" : "Waiting for the panel and a current ground speed."
+            ).padRow()
+            PadDivider()
+            PadStatusLabel(
+                status: space == true ? .good : space == nil ? .note : .caution,
+                text: space == true ? "Space available" : space == nil ? "Checking space" : "Recording space low"
+            ).padRow()
+            if let warning = logger.recordingWarning {
+                PadStatusLabel(status: .caution, text: warning).padRow()
+            }
+            PadDivider()
+            Button {
+                runner.runAutoCapsSweep(controller: controller)
+            } label: {
+                Label("Read everything", systemImage: "arrow.down.circle").font(.padBody).padRow()
+            }
+            .disabled(!runner.canReadEverything(controller: controller))
+            if runner.isRunningAutoSweep {
+                ProgressView("Reading the panel").padRow()
+            } else if logger.flightReport?.swept == true {
+                Text("Panel read finished.").font(.padNote).padRow()
+            }
+            if logger.reportFailed {
+                PadStatusLabel(status: .caution, text: "Could not update the answers. Retrying.").padRow()
+            }
+            if let date = logger.reportUpdated {
+                HStack {
+                    Text("Recordings checked \(date, style: .relative) ago").font(.padNote)
+                    if logger.reportBusy { ProgressView() }
+                }.padRow()
+            }
+        }
+    }
+
+    private func ramp(_ report: ConnextFlightReport) -> some View {
+        let settled = report.entries.filter { $0.group == .settled }
+        return PadSection("On the ramp") {
+            if report.cut {
+                PadStatusLabel(status: .caution, text: "Recording cut. Only verified data was used.").padRow()
+            }
+            ForEach(report.exclusions, id: \.self) { reason in
+                PadStatusLabel(status: .caution, text: reason).padRow()
+            }
+            rows(report.entries.filter { $0.group == .ramp })
+            if !settled.isEmpty {
+                DisclosureGroup(isExpanded: $showSettled) {
+                    rows(settled)
+                } label: {
+                    Text("\(settled.count) settled").font(.padBody).frame(minHeight: PadStyle.target)
+                }
+                .padRow()
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ entries: [Entry]) -> some View {
+        ForEach(entries) { entry in
+            if entry.id != entries.first?.id { PadDivider() }
+            SessionQuestion(controller: controller, entry: entry, finished: $finished)
+        }
+    }
+
+    private func sharing(_ report: ConnextFlightReport) -> some View {
+        PadSection(note: "Flights contain positions and identities. Reports may contain routes.") {
+            if let folder = logger.rawCaptureFileURL?.deletingLastPathComponent() ?? logger.savedFlights.first {
+                ShareLink(item: folder) {
+                    Label("Share flight", systemImage: "square.and.arrow.up").padRow()
+                }
+            } else {
+                Text("No flight recorded yet.").font(.padNote).padRow()
+            }
+            PadDivider()
+            ShareLink(item: report.share) {
+                Label("Share report", systemImage: "square.and.arrow.up").padRow()
+            }
+            .disabled(logger.stepPending || logger.reportFailed)
+        }
+    }
+}
+
+private extension ConnextFlightReport.Entry {
+    var status: PadStatus {
+        if step?.active == true || step?.needsRetry == true { return .note }
+        switch verdict?.state {
+        case .settled: return .good
+        case .contradicted: return .caution
+        default: return .note
+        }
+    }
+
+    var answer: String {
+        if step?.needsRetry == true || step?.active == true,
+           let progress, !progress.isEmpty { return progress }
+        return summary
+    }
+}
+
+private struct SessionQuestion: View {
+    let controller: FlightDeckController
+    let entry: ConnextFlightReport.Entry
+    @Binding var finished: String?
+    @State private var input = ""
+    @State private var after = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
+            VStack(alignment: .leading, spacing: PadStyle.Space.tight) {
+                Text(entry.test.question).font(.padBody.weight(.semibold))
+                if let how = entry.test.how {
+                    Text(how).font(.padDetail).foregroundStyle(.secondary)
+                }
+                if let progress = entry.progress, !progress.isEmpty, !entry.answer.contains(progress) {
+                    Text(progress).font(.padDetail)
+                }
+                PadStatusLabel(status: entry.status, text: entry.answer)
+                if let step = entry.step, !step.value.isEmpty {
+                    Text("Entered \(step.value)").font(.padNote)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let step = entry.step { controls(step) }
+        }
+        .padRow()
+    }
+
+    @ViewBuilder private func controls(_ step: ConnextFlightReport.Entry.Step) -> some View {
         let logger = controller.connextDevLogger
         let runner = controller.connextGroundProbe
-        let activeRawURL = logger.rawCaptureFileURL?.deletingLastPathComponent() ?? logger.savedFlights.first
-        let isLinkReady = (controller.isGarminAccessoryConnected || controller.isConnextConnected)
-            && controller.panelStatus.panelAuthenticated && controller.panelStatus.probesAllowed
-
-        ScrollView {
-            VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
-                statusCard(logger: logger, runner: runner, activeRawURL: activeRawURL, isLinkReady: isLinkReady)
-                if !runner.groupSummaries.isEmpty || runner.isRunningAutoSweep {
-                    sweepResultsCard(runner: runner)
-                }
-                if isLinkReady {
-                    checklistCard(runner: runner)
-                    quickMarkersCard(runner: runner)
-                }
-                discoveredChannelsCard(logger: logger)
+        let ready = controller.canProbePanel && logger.recordingReady && !logger.stepPending && !logger.reportFailed
+            && logger.evaluatedFolder == logger.rawCaptureFileURL?.deletingLastPathComponent()
+        if step.active {
+            let value = step.comparison == true
+                ? ConnextDevGroundProbeRunner.constraintValue(before: input, after: after)
+                : input.trimmingCharacters(in: .whitespacesAndNewlines)
+            field(step.input, value: $input)
+            if step.comparison == true { field("After", value: $after) }
+            Button {
+                finished = entry.id
+                runner.finishStep(id: step.id, value: value ?? "", controller: controller)
+            } label: {
+                Text("Finish").font(.padBody).frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
             }
-            .padding(.horizontal, PadStyle.Space.large)
-            .padding(.vertical, PadStyle.Space.medium)
-        }
-        .padReadableGrey()
-        .navigationTitle("Ground test probe")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            logger.flushRawCapture()
-            logger.refreshObservedChannels()
-        }
-        .onDisappear {
-            logger.flushRawCapture()
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if let logURL = logger.logFileURL {
-                    ShareLink(item: logURL) {
-                        Label("Share log", systemImage: "doc.text")
-                    }
-                }
+            .disabled(!ready || (step.optional != true && value?.isEmpty != false))
+        } else {
+            Button {
+                finished = nil
+                input = ""
+                after = ""
+                runner.startStep(id: step.id, controller: controller)
+            } label: {
+                Text("Start").font(.padBody).frame(minWidth: PadStyle.target, minHeight: PadStyle.target)
             }
+            .disabled(!ready || runner.steps.contains { $0.active })
         }
     }
 
-    private func statusCard(
-        logger: ConnextDevWireLogger,
-        runner: ConnextDevGroundProbeRunner,
-        activeRawURL: URL?,
-        isLinkReady: Bool
-    ) -> some View {
-        let capsCount = logger.advertisedCaps.count
-        let phase = controller.panelStatus.flightPhase
-        let rawSizeText = ByteCountFormatter.string(fromByteCount: Int64(logger.rawCaptureBytes), countStyle: .file)
-
-        return VStack(alignment: .leading, spacing: PadStyle.Space.small) {
-            HStack(spacing: PadStyle.Space.small) {
-                Image(systemName: isLinkReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(isLinkReady ? PadTheme.active : PadTheme.caution)
-                Text(isLinkReady ? "Panel link authenticated" : "Ground checks unavailable")
-                    .font(.padBody.weight(.semibold))
-                    .foregroundStyle(PadTheme.value)
-                Spacer(minLength: PadStyle.Space.small)
-                Text("\(capsCount) CAPS")
-                    .font(.padCode)
-                    .foregroundStyle(PadTheme.label)
-            }
-
-            Text("Phase: \(phase) · Raw: \(activeRawURL?.lastPathComponent ?? "pending next packet") (\(logger.rawCaptureRecords) recs, \(rawSizeText))")
-                .font(.padNote)
-                .foregroundStyle(PadTheme.label)
-
-            if !isLinkReady {
-                Text(controller.panelStatus.speedFresh ? "Connect the panel on the ground to run checks." : "Needs GPS speed")
-                    .font(.padNote)
-                    .foregroundStyle(PadTheme.caution)
-            }
-
-            if !runner.sweepProgressText.isEmpty {
-                Text(runner.sweepProgressText)
-                    .font(.padDetail)
-                    .foregroundStyle(runner.isRunningAutoSweep ? PadTheme.accent : PadTheme.active)
-            }
-
-            HStack(spacing: PadStyle.Space.small) {
-                if runner.isRunningAutoSweep {
-                    Button("Stop sweep", role: .destructive) {
-                        runner.stopAutoSweep(controller: controller)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                } else {
-                    Button("Run auto-probe") {
-                        runner.runAutoCapsSweep(controller: controller)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                }
-
-            }
-            .disabled(!isLinkReady)
-            if let activeRawURL {
-                FlightRecordingShare(url: activeRawURL)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padCard(padding: PadStyle.Space.medium)
-    }
-
-    private func sweepResultsCard(runner: ConnextDevGroundProbeRunner) -> some View {
-        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
-            HStack(spacing: PadStyle.Space.small) {
-                Text("Auto-probe group results")
-                    .font(.padBody.weight(.semibold))
-                    .foregroundStyle(PadTheme.value)
-                Spacer(minLength: PadStyle.Space.small)
-                if runner.isRunningAutoSweep {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-            ForEach(runner.groupSummaries) { item in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(item.title) · \(item.packetsSent) pkts")
-                        .font(.padDetail.weight(.medium))
-                        .foregroundStyle(PadTheme.value)
-                    Text(item.summary)
-                        .font(.padCode)
-                        .foregroundStyle(item.newChannels.isEmpty && item.changedChannels.isEmpty ? PadTheme.label : PadTheme.active)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padCard(padding: PadStyle.Space.medium)
-    }
-
-    private func checklistCard(runner: ConnextDevGroundProbeRunner) -> some View {
-        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
-            HStack {
-                Text("Guided cockpit checklist")
-                    .font(.padBody.weight(.semibold))
-                    .foregroundStyle(PadTheme.value)
-                Spacer(minLength: PadStyle.Space.small)
-                Button("Reset steps") {
-                    runner.resetSteps()
-                    values.removeAll()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-
-            ForEach(runner.steps) { step in
-                stepRow(step: step, runner: runner)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padCard(padding: PadStyle.Space.medium)
-    }
-
-    private func reading(_ key: String) -> Binding<String> {
-        Binding(get: { values[key] ?? "" }, set: { values[key] = $0 })
-    }
-
-    private func stepRow(
-        step: ConnextDevGroundProbeRunner.GuidedStep,
-        runner: ConnextDevGroundProbeRunner
-    ) -> some View {
-        let constraint = step.id == "constraint"
-        let entered = constraint ? ConnextDevGroundProbeRunner.constraintValue(
-            before: values["before"] ?? "", after: values["after"] ?? ""
-        ) : values[step.id]
-        let iconName: String
-        let iconColor: Color
-        switch step.status {
-        case .pending:
-            iconName = "circle"
-            iconColor = PadTheme.label
-        case .inProgress:
-            iconName = "record.circle"
-            iconColor = PadTheme.caution
-        case .completed:
-            iconName = "checkmark.circle.fill"
-            iconColor = PadTheme.active
-        }
-
-        return VStack(alignment: .leading, spacing: PadStyle.Space.small) {
-            Divider()
-            HStack(alignment: .top, spacing: PadStyle.Space.small) {
-                Image(systemName: iconName)
-                    .foregroundStyle(iconColor)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: PadStyle.Space.small) {
-                        Text("\(step.number). \(step.title)")
-                            .font(.padDetail.weight(.semibold))
-                            .foregroundStyle(PadTheme.value)
-                    }
-                    Text(step.cockpitInstruction)
-                        .font(.padNote)
-                        .foregroundStyle(PadTheme.label)
-                    if !step.resultSummary.isEmpty {
-                        Text(step.resultSummary)
-                            .font(.padCode)
-                            .foregroundStyle(step.status == .completed ? PadTheme.active : PadTheme.caution)
-                    }
-                    HStack(spacing: PadStyle.Space.small) {
-                        if step.status == .inProgress {
-                            if constraint {
-                                TextField("Before", text: reading("before"))
-                                    .textFieldStyle(.roundedBorder)
-                                TextField("After or none", text: reading("after"))
-                                    .textFieldStyle(.roundedBorder)
-                            } else {
-                                TextField(step.id.hasPrefix("obs-") ? "Dialed course (°)" : "Value or result",
-                                          text: reading(step.id))
-                                    .textFieldStyle(.roundedBorder)
-                            }
-                            Button("Finish step") {
-                                runner.finishStep(id: step.id, value: entered ?? "", controller: controller)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled((entered ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        } else {
-                            Button(step.status == .completed ? "Run again" : "Start") {
-                                values[step.id] = ""
-                                if constraint {
-                                    values["before"] = ""
-                                    values["after"] = ""
-                                }
-                                runner.startStep(id: step.id, controller: controller)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func quickMarkersCard(runner: ConnextDevGroundProbeRunner) -> some View {
-        VStack(alignment: .leading, spacing: PadStyle.Space.small) {
-            Text("Quick timestamp markers")
-                .font(.padBody.weight(.semibold))
-                .foregroundStyle(PadTheme.value)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: PadStyle.Space.small) {
-                    ForEach(quickMarkers, id: \.self) { marker in
-                        Button(marker) {
-                            runner.addQuickNote(marker, controller: controller)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                }
-            }
-            if !runner.lastQuickMarkerText.isEmpty {
-                Text(runner.lastQuickMarkerText)
-                    .font(.padNote)
-                    .foregroundStyle(PadTheme.active)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padCard(padding: PadStyle.Space.medium)
-    }
-
-    private func discoveredChannelsCard(logger: ConnextDevWireLogger) -> some View {
-        let nonBaseline = logger.observedChannels.filter { !$0.isBaselineSubscribed }
-        let baseline = logger.observedChannels.filter(\.isBaselineSubscribed)
-
-        return VStack(alignment: .leading, spacing: PadStyle.Space.small) {
-            HStack {
-                Text("Observed channels")
-                    .font(.padBody.weight(.semibold))
-                    .foregroundStyle(PadTheme.value)
-                Spacer(minLength: PadStyle.Space.small)
-                Button("Refresh") {
-                    logger.refreshObservedChannels()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-
-            if nonBaseline.isEmpty {
-                Text("No newly discovered non-baseline channels yet.")
-                    .font(.padNote)
-                    .foregroundStyle(PadTheme.label)
-            } else {
-                ForEach(nonBaseline) { item in
-                    channelRow(item, highlight: true)
-                }
-            }
-
-            Toggle("Show baseline channels (\(baseline.count))", isOn: $showBaselineChannels)
-                .font(.padDetail)
-                .foregroundStyle(PadTheme.label)
-
-            if showBaselineChannels {
-                ForEach(baseline) { item in
-                    channelRow(item, highlight: false)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padCard(padding: PadStyle.Space.medium)
-    }
-
-    private func channelRow(
-        _ item: ConnextDevWireLogger.ObservedChannel,
-        highlight: Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: PadStyle.Space.small) {
-                Text(item.tuple.key)
-                    .font(.padCode)
-                    .foregroundStyle(highlight ? PadTheme.active : PadTheme.value)
-                Text("rx=\(item.rxCount) · \(item.lastLen) B · Δ\(item.payloadChanges)")
-                    .font(.padNote)
-                    .foregroundStyle(PadTheme.label)
-            }
-            Text(item.lastPreview)
-                .font(.padCode)
-                .foregroundStyle(PadTheme.label)
-                .lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private func field(_ name: String, value: Binding<String>) -> some View {
+        TextField(name, text: value)
+            .font(.padValue)
+            .padding(.horizontal, PadStyle.Space.medium)
+            .frame(minHeight: PadStyle.target)
+            .padField()
+            .accessibilityLabel(name)
     }
 }
 #endif

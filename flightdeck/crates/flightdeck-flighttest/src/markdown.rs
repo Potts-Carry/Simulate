@@ -45,16 +45,22 @@ impl Report {
                 "\n## {} · {}\n\n{}\n\n{} · {} {}. {}\n\nFor review · {}\n\n",
                 t.id, t.question, e.summary, t.location, t.needs, t.unit, t.rule, t.unlocks
             ));
+            out.push_str(&format!("{}\n\n", t.how));
+            if !e.progress.is_empty() && e.summary != e.progress {
+                out.push_str(&format!("{}\n\n", e.progress));
+            }
             match &e.verdict {
-                Verdict::Settled { value, uncertainty } => {
-                    out.push_str(&format!("{value} (uncertainty {uncertainty})\n\n"))
+                Verdict::Settled { uncertainty, .. } => {
+                    out.push_str(&format!("Settled (uncertainty {uncertainty})\n\n"));
                 }
                 Verdict::Contradicted { why } => out.push_str(&format!("{why}\n\n")),
-                Verdict::NotEnoughData { have, need } => out.push_str(&format!(
-                    "Have {have}, need {need}\n\n{}\n\n",
-                    e.observations.join(" / ")
-                )),
-                Verdict::NotSeen => {}
+                Verdict::NotEnoughData { have, need } => {
+                    out.push_str(&format!("Have {have}, need {need}\n\n"));
+                }
+                Verdict::Seen | Verdict::NotSeen => {}
+            }
+            for fact in &e.observations {
+                out.push_str(&format!("- {fact}\n"));
             }
             for r in &e.evidence {
                 out.push_str(&format!(

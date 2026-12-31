@@ -26,7 +26,7 @@ struct ConnextRecoveryTests {
         let initial = ConnextRecordingState().json()
         let updated = ConnextRecordingState(flight_phase: "airborne").json()
         var failing = false
-        let writer = ConnextFlightWriter(root: root, available: {
+        let writer = ConnextFlightWriter(access: .fixture, root: root, available: {
             failing && reason == "low_disk" ? 1 : 900_000_000
         }, write: { file, bytes in
             if failing && reason == "write_error" {
@@ -102,7 +102,7 @@ struct ConnextRecoveryTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         var failing = false
-        let writer = ConnextFlightWriter(root: root, partLimit: 1024, available: {
+        let writer = ConnextFlightWriter(access: .fixture, root: root, partLimit: 1024, available: {
             failing && reason == "low_disk" ? 1 : 900_000_000
         }, write: { file, bytes in
             if failing && reason == "write_error" { throw CocoaError(.fileWriteUnknown) }
@@ -135,7 +135,7 @@ struct ConnextRecoveryTests {
     @MainActor @Test func saturatedQueueAcceptsTheNextRow() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let queue = ConnextRecordingQueue(root: root, capacity: 1) { _ in }
+        let queue = ConnextRecordingQueue(access: .fixture, root: root, capacity: 1) { _ in }
         queue.connect(at: RecordingInstant())
         let release = DispatchSemaphore(value: 0)
         let admitted = queue.submit { _ in _ = release.wait(timeout: .now() + 5) }

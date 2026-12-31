@@ -12,7 +12,7 @@ struct ConnextRecordingTests {
     @Test func threeHoursRotateWithoutRetainingRows() throws {
         let dir = root()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let writer = ConnextFlightWriter(root: dir)
+        let writer = ConnextFlightWriter(access: .fixture, root: dir)
         writer.connect(at: .init(ms: 0))
         let payload = String(repeating: "00", count: 2048)
         for second in 0..<10800 {
@@ -44,7 +44,7 @@ struct ConnextRecordingTests {
     @Test func reconnectClockJumpAndExpiry() throws {
         let dir = root()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let writer = ConnextFlightWriter(root: dir)
+        let writer = ConnextFlightWriter(access: .fixture, root: dir)
         writer.connect(at: .init(ms: 123))
         let folder = try #require(writer.folder)
         writer.disconnect(at: .init(ms: 124))
@@ -66,7 +66,7 @@ struct ConnextRecordingTests {
     @Test func limitsPreserveActiveFlightAndRecover() throws {
         let dir = root()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let writer = ConnextFlightWriter(root: dir, partLimit: 1024, totalLimit: 24576)
+        let writer = ConnextFlightWriter(access: .fixture, root: dir, partLimit: 1024, totalLimit: 24576)
         writer.connect(at: .init(ms: 0))
         let first = try #require(writer.folder)
         writer.disconnect(at: .init(ms: 1))
@@ -81,7 +81,7 @@ struct ConnextRecordingTests {
         writer.disconnect(at: .init(ms: 1900000))
         writer.connect(at: .init(ms: 3800000))
         #expect(writer.warning == nil)
-        let low = ConnextFlightWriter(root: dir, available: { 1 })
+        let low = ConnextFlightWriter(access: .fixture, root: dir, available: { 1 })
         low.connect(at: .init(ms: 0))
         #expect(low.warning != nil)
     }
@@ -89,7 +89,7 @@ struct ConnextRecordingTests {
     @MainActor @Test func pairedDevicesNeverReachLogs() async throws {
         let dir = root()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let logger = ConnextDevWireLogger(isEnabled: true, logFileURL: dir.appendingPathComponent("test.log"), rawCaptureEnabled: true)
+        let logger = ConnextDevWireLogger(access: .fixture, isEnabled: true, logFileURL: dir.appendingPathComponent("test.log"), rawCaptureEnabled: true)
         logger.panelConnected()
         logger.recordInbound(Data([1, 12, 0, 12, 8, 16, 0, 0, 65, 66, 67, 68]))
         logger.recordPressure(1013.25)
@@ -113,33 +113,45 @@ struct ConnextRecordingTests {
         #expect(ConnextDevProbeWire.canSend(poll, allowed: true))
         #expect(!ConnextDevProbeWire.canSend(poll, allowed: false))
         #expect(!ConnextDevProbeWire.canSend(poll + poll, allowed: true))
-        #expect(ConnextDevGroundProbeRunner().steps.map(\.id) == [
-            "obs-vor", "obs-fix", "hold-left", "hold-nm", "hold-altitude", "constraint", "send-wait", "restart"
-        ])
+        #expect(ConnextDevGroundProbeRunner().steps.isEmpty)
     }
 
     @MainActor @Test func guidedChecksWriteExactlyOnePairAndValue() async throws {
         let dir = root()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let logger = ConnextDevWireLogger(isEnabled: true, logFileURL: dir.appendingPathComponent("test.log"), rawCaptureEnabled: true)
+        let logger = ConnextDevWireLogger(access: .fixture, isEnabled: true, logFileURL: dir.appendingPathComponent("test.log"), rawCaptureEnabled: true)
         logger.panelConnected()
-        let runner = ConnextDevGroundProbeRunner()
-        for step in runner.steps {
-            runner.begin(id: step.id, logger: logger)
-            runner.begin(id: step.id, logger: logger)
-            runner.complete(id: step.id, value: "  ", logger: logger)
-            runner.complete(id: step.id, value: "090", logger: logger)
-            runner.complete(id: step.id, value: "180", logger: logger)
+        await logger.drainRecording()
+        let runner = ConnextDevGroundProbeRunner(logger: logger)
+        let ids = ["obs-vor", "obs-fix", "hold-left", "hold-nm", "hold-altitude", "constraint", "send-wait", "restart", "hold-course"]
+        // Simulate each completed checkpoint without requiring the staging Rust library.
+        func checkpoint(_ id: String, active: Bool) throws {
+            let json = """
+            {"settled":0,"entries":[{"test":{"id":"\(id)","question":"Check?"},
+            "summary":"Not seen","step":{"id":"\(id)","input":"Value","value":"","active":\(active)}}],"flights":[]}
+            """
+            logger.flightReport = try #require(ConnextFlightReport.decode(Data(json.utf8)))
+            logger.stepPending = false
+        }
+        for id in ids {
+            try checkpoint(id, active: false)
+            runner.begin(id: id, logger: logger)
+            runner.begin(id: id, logger: logger)
+            try checkpoint(id, active: true)
+            runner.complete(id: id, value: "  ", logger: logger)
+            runner.complete(id: id, value: "090", logger: logger)
+            runner.complete(id: id, value: "180", logger: logger)
+            try checkpoint(id, active: false)
+            #expect(runner.steps.first?.active == false)
         }
         await logger.drainRecording()
         let part = try #require(logger.rawCaptureFileURL)
         let text = try String(contentsOf: part, encoding: .utf8)
         let markers = text.split(separator: "\n").filter { $0.hasPrefix("# MARKER\t") }
-        #expect(markers.count == 16)
-        for step in runner.steps {
-            #expect(step.status == .completed)
-            #expect(markers.filter { $0.hasSuffix("\tSTEP_START\t\(step.id)") }.count == 1)
-            #expect(markers.filter { $0.hasSuffix("\tSTEP_END\t\(step.id) value=090") }.count == 1)
+        #expect(markers.count == 2 * ids.count)
+        for id in ids {
+            #expect(markers.filter { $0.hasSuffix("\tSTEP_START\t\(id)") }.count == 1)
+            #expect(markers.filter { $0.hasSuffix("\tSTEP_END\t\(id) value=090") }.count == 1)
         }
     }
 
@@ -160,7 +172,7 @@ struct ConnextRecordingTests {
     @MainActor @Test func stateChangesAndGpsRemainSeparateFromManifest() async throws {
         let dir = root()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let logger = ConnextDevWireLogger(isEnabled: true, logFileURL: dir.appendingPathComponent("test.log"), rawCaptureEnabled: true)
+        let logger = ConnextDevWireLogger(access: .fixture, isEnabled: true, logFileURL: dir.appendingPathComponent("test.log"), rawCaptureEnabled: true)
         logger.panelConnected()
         logger.state.flight_phase = "airborne"
         logger.recordState()

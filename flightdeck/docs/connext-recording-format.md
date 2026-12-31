@@ -1,7 +1,7 @@
 # Connext flight recording version 2
 
 Staging builds record locally when a panel connects and raw capture is enabled
-(default on). Use **Receivers → Connection details → Panel wire log → Share flight**
+(default on). Use **Receivers → Next session → Share flight**
 to share one directory. Raw wire records include positions and identities.
 The app excludes recordings from backups and does not upload them.
 
@@ -159,9 +159,15 @@ A marker has five TAB-separated columns. The literal `# MARKER` precedes
 elapsed milliseconds, UTC, label and detail. Preserve an empty final field.
 Tabs, CR and LF in user text become spaces. Guided steps use `STEP_START`
 with the step ID and `STEP_END` with the ID followed by ` value=` and the
-entered text. Split at the first delimiter only. IDs are `obs-vor`, `obs-fix`,
-`hold-left`, `hold-nm`, `hold-altitude`, `constraint`, `send-wait` and `restart`.
-Notes use `NOTE`. Sweep markers use the `PROBE_` prefix.
+entered text. Split at the first delimiter only. The [catalogue](../flight-tests/catalog.toml)
+supplies the marker ID and input for each ramp row. The two OBS markers
+`obs-vor` and legacy `obs-fix` feed one question. Both `hold-course` and
+`hold-left` take an inbound course. The latter also records a left turn.
+`hold-nm` takes the leg length and `hold-altitude` takes feet. A constraint
+stores both readings separated by `->`. Notes use `NOTE`. A sweep starts
+with `PROBE_SWEEP_START` and ends with `PROBE_SWEEP_END` or `PROBE_STOPPED`.
+Only a completed sweep counts as read. A gap breaks a guided comparison,
+but cannot establish that polling stopped.
 
 Flight labels are `takeoff`, `landing`, `turn_start`, `turn_end`, `climb`,
 `descent` and `level_off`. For these markers subtract the integer in
@@ -187,5 +193,5 @@ saved prefix, indistinguishable from a normal stop. A live report checks the
 synchronized row counts and hashes in one manifest snapshot. Offline analysis
 checks the entire directory, including any bytes beyond that prefix.
 
-See [the flight programme](../flight-tests/README.md) for analysis, redaction
+See [Mac replay](../flight-tests/replay.md) for analysis, redaction
 and the optional offline reference files.

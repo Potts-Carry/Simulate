@@ -54,6 +54,8 @@ pub struct Flight {
     pub gaps: Vec<Gap>,
 }
 pub(crate) struct Row<'a> {
+    pub part: usize,
+    pub record: u64,
     pub ms: u64,
     pub stream: &'a str,
     pub payload: &'a str,
@@ -110,6 +112,8 @@ fn parse(line: &[u8], legacy: bool) -> io::Result<Option<Row<'_>>> {
         Vec::new()
     };
     Ok(Some(Row {
+        part: 0,
+        record: 0,
         ms,
         stream,
         payload,
@@ -193,6 +197,7 @@ impl State {
         let mut hash = Sha256::new();
         let mut line = Vec::new();
         let mut rows = 0u64;
+        let mut record = 0u64;
         loop {
             if Some(rows) == limit {
                 self.extra = !reader.fill_buf()?.is_empty();
@@ -211,12 +216,15 @@ impl State {
             }
             hash.update(&line);
             rows = rows.wrapping_add(u64::from(line.last() == Some(&b'\n')));
-            let row = match parse(&line, legacy) {
+            record = record.wrapping_add(1);
+            let mut row = match parse(&line, legacy) {
                 Ok(Some(row)) => row,
                 Ok(None) => continue,
                 Err(e) => {
                     self.issue(e.to_string());
                     visit(Row {
+                        part: 0,
+                        record,
                         ms: self.last,
                         stream: "gap",
                         payload: "",
@@ -225,6 +233,12 @@ impl State {
                     continue;
                 }
             };
+            row.part = if legacy {
+                0
+            } else {
+                self.flight.verified.len() + 1
+            };
+            row.record = record;
             if row.ms < self.last {
                 self.issue("elapsed clock reversed".into());
             }

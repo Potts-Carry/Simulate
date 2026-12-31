@@ -163,6 +163,9 @@ pub(super) fn compare(
             if id == 8 && key.classify(content) != NoticeKind::Tfr {
                 return None;
             }
+            if !content.trim().is_empty() {
+                book.session.receipt_id(test, report_id);
+            }
             let row = book.reference(file, utc, |r| {
                 text(r, "id") == Some(report_id) && text(r, "text").is_some()
             })?;
@@ -175,6 +178,9 @@ pub(super) fn compare(
             )
         }
         TwgoDecodedItem::Graphical(g) => {
+            if id != 8 {
+                book.session.receipt_id(test, &g.advisory_id);
+            }
             let row = book.reference(file, utc, |r| {
                 text(r, "id") == Some(&g.advisory_id)
                     && [

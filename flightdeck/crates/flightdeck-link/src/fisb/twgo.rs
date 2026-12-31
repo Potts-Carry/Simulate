@@ -67,7 +67,7 @@ pub enum TwgoDecodedItem {
 /// Decodes a complete TWGO payload (`product_id` in `8, 11, 12, 14, 15`).
 #[must_use]
 pub fn decode_twgo_product(product_id: u16, payload: &[u8]) -> Vec<TwgoDecodedItem> {
-    records::decode(product_id, payload).unwrap_or_default()
+    records::decode(product_id, payload, &mut super::Trace::default()).unwrap_or_default()
 }
 
 pub(super) use records::decode;

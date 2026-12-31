@@ -1,13 +1,13 @@
 //! Inspect APDUs, including raw products the live weather decoder does not display.
 mod archive;
+pub(crate) mod fields;
 use crate::{
     catalog::Book,
     position::{Fix, distance, valid},
 };
 use flightdeck_link::fisb::{
-    self, FisBProductTime,
-    dlac::decode_product_413_reports,
-    twgo::{TwgoDecodedItem, decode_twgo_product},
+    self, FisBDecodedEvent as Event, FisBProductTime, FisBUplinkDecoder, Observation,
+    twgo::TwgoDecodedItem,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -37,12 +37,8 @@ fn product(id: u16) -> &'static str {
 pub(crate) struct Weather {
     counts: BTreeMap<u16, (u64, String)>,
     bad: bool,
-    files: BTreeMap<(u16, u16, u64), File>,
-}
-struct File {
-    length: u16,
-    time: FisBProductTime,
-    parts: BTreeMap<u16, Vec<u8>>,
+    decoder: FisBUplinkDecoder,
+    history: fields::History,
 }
 // Calendar stamps omit the year. Resolve the closest year at rollover.
 // A time without a calendar day only establishes a lower bound on age.
@@ -110,25 +106,34 @@ impl Ages {
 }
 
 impl Weather {
-    pub fn uplink(&mut self, data: &[u8], fix: Option<Fix>, utc: Option<i64>, book: &mut Book) {
-        let Some((&count, frames)) = data.split_first() else {
-            return;
-        };
-        if frames.len() != usize::from(count) * 432 {
-            self.bad = true;
-            return;
+    pub fn uplink(
+        &mut self,
+        air: bool,
+        data: &[u8],
+        fix: Option<Fix>,
+        utc: Option<i64>,
+        book: &mut Book,
+    ) {
+        let frames = flightdeck_link::connext::framing::decode_fisb_uplinks(data);
+        if frames.is_empty()
+            || data.len() != 1 + 432 * frames.len()
+            || !data
+                .first()
+                .is_some_and(|v| usize::from(*v) == frames.len())
+        {
+            book.reject(None, "Incomplete weather uplink");
+            self.bad |= air;
         }
-        for frame in frames.as_chunks::<432>().0 {
-            if frame.get(6).is_none_or(|x| x & 32 == 0) {
-                continue;
-            }
+        for frame in frames {
             let Some(header) = frame.get(..8) else {
                 continue;
             };
             let station = fisb::decode_station_position(header);
-            let located = fix.filter(|_| {
-                header.get(5).is_some_and(|x| x & 1 != 0) && valid(station.0, station.1)
-            });
+            let located = fix
+                .filter(|_| air && header.get(6).is_some_and(|v| v & 32 != 0))
+                .filter(|_| {
+                    header.get(5).is_some_and(|x| x & 1 != 0) && valid(station.0, station.1)
+                });
             let distance_info = located.map(|f| {
                 let nm = distance(f.lat, f.lon, station.0, station.1);
                 let Some(ft) = f.ft else {
@@ -145,43 +150,76 @@ impl Weather {
                 info
             });
             let key = u64::from_be_bytes(header.try_into().unwrap_or_default()) >> 17;
-            let mut bytes = frame.get(8..).unwrap_or_default();
-            while let [a, b, rest @ ..] = bytes {
-                let n = usize::from(*a) * 2 + usize::from(*b >> 7);
-                if n == 0 && b & 15 == 0 {
-                    break;
+
+            let (events, observations) = self
+                .decoder
+                .inspect_uplink_at(&frame, utc.unwrap_or_default());
+            for o in observations {
+                self.observe(o, key, air, distance_info.as_deref(), utc, book);
+            }
+            for event in events {
+                if let Event::Twgo { items, time, .. } = &event {
+                    self.history.items(items, *time, utc, book);
                 }
-                let Some((body, tail)) = rest.split_at_checked(n) else {
-                    self.bad = true;
-                    break;
-                };
-                bytes = tail;
-                if b & 15 == 0 {
-                    self.apdu(body, key, distance_info.as_deref(), utc, book);
+                if air {
+                    compare(event, utc, book);
                 }
             }
         }
     }
-    fn apdu(
+    fn observe(
         &mut self,
-        data: &[u8],
+        o: Observation,
         station: u64,
+        air: bool,
         info: Option<&str>,
         utc: Option<i64>,
         book: &mut Book,
     ) {
-        let Some(h) = fisb::parse_apdu_header(data) else {
-            self.bad = true;
-            return;
-        };
-        let id = h.product_id;
+        match o {
+            Observation::Header(id, time) if air => self.header(id, time, info, utc, book),
+            Observation::Rejected(id, why) => {
+                book.reject(id, why);
+                if air && matches!(why, "Truncated information frame" | "Invalid header") {
+                    self.bad = true;
+                }
+                if air && matches!(why, "Invalid segment" | "Conflicting segment") {
+                    book.add("fisb-segments", 1, false, why.into(), "segment comparison");
+                }
+            }
+            Observation::Assembled(id, len, ok) if air && !product(id).ends_with('?') => {
+                book.add(
+                    "fisb-segments",
+                    1,
+                    ok,
+                    format!("product {id}, {len} parts, decoded {ok}"),
+                    "all segment numbers",
+                );
+            }
+            Observation::Radar(id, body) => {
+                let valid = radar(id, &body, utc, air, book);
+                if valid == Some(false) {
+                    book.reject(Some(id), "Invalid radar bin count");
+                }
+            }
+            other => self.history.field(other, station, book),
+        }
+    }
+    fn header(
+        &mut self,
+        id: u16,
+        time: FisBProductTime,
+        info: Option<&str>,
+        utc: Option<i64>,
+        book: &mut Book,
+    ) {
         book.stat("fisb-products");
         let c = self
             .counts
             .entry(id)
             .or_insert_with(|| (0, info.unwrap_or("height or range unknown").to_owned()));
         c.0 = c.0.wrapping_add(1);
-        if let Some((dt, ambiguous)) = utc.and_then(|t| age(t, h.time)) {
+        if let Some((dt, ambiguous)) = utc.and_then(|t| age(t, time)) {
             let s = book.stat("fisb-age");
             s.observe(1);
             s.uncertainty =
@@ -193,74 +231,6 @@ impl Weather {
                 });
             } else {
                 book.ages.entry(id).or_default().add(dt, ambiguous);
-            }
-        }
-        let payload = data.get(h.payload_offset..).unwrap_or_default();
-        self.segment(h, station, payload, utc, book);
-    }
-
-    fn segment(
-        &mut self,
-        h: fisb::ParsedApduHeader,
-        station: u64,
-        payload: &[u8],
-        utc: Option<i64>,
-        book: &mut Book,
-    ) {
-        let id = h.product_id;
-        let Some((file, len, index)) = h.segmentation else {
-            decode(id, payload, utc, book);
-            return;
-        };
-        let key = (id, file, station);
-        if len < 2 || index == 0 || index > len || payload.is_empty() {
-            book.add(
-                "fisb-segments",
-                1,
-                false,
-                "invalid segment header".into(),
-                "exact",
-            );
-            return;
-        }
-        if self.files.len() >= 64 && !self.files.contains_key(&key) {
-            book.overflow = true;
-            return;
-        }
-        let entry = self.files.entry(key).or_insert_with(|| File {
-            length: len,
-            time: h.time,
-            parts: BTreeMap::new(),
-        });
-        if entry.length != len || entry.time != h.time {
-            self.files.remove(&key);
-            return;
-        }
-        if let Some(old) = entry.parts.insert(index, payload.to_vec())
-            && old != payload
-        {
-            book.add(
-                "fisb-segments",
-                1,
-                false,
-                "conflicting duplicate".into(),
-                "byte comparison",
-            );
-            self.files.remove(&key);
-            return;
-        }
-        if entry.parts.len() == usize::from(len)
-            && let Some(done) = self.files.remove(&key)
-        {
-            let buf = fisb::assembled_payload(id, &done.parts);
-            if let Some(ok) = decode(id, &buf, utc, book) {
-                book.add(
-                    "fisb-segments",
-                    1,
-                    ok,
-                    format!("product {id}, {len} parts, decoded {ok}"),
-                    "all segment numbers",
-                );
             }
         }
     }
@@ -290,17 +260,18 @@ impl Weather {
                 "APDUs, ? unverified",
             );
         }
-        if !self.files.is_empty() && book.stat("fisb-segments").why.is_none() {
+        if self.counts.keys().any(|&id| self.decoder.pending(id) > 0)
+            && book.stat("fisb-segments").why.is_none()
+        {
             book.stat("fisb-segments").pending = Some("complete segmented files".into());
         }
     }
 }
 
-fn decode(id: u16, payload: &[u8], utc: Option<i64>, book: &mut Book) -> Option<bool> {
-    match id {
-        413 => {
-            let mut decoded = false;
-            for report in decode_product_413_reports(payload) {
+fn compare(event: Event, utc: Option<i64>, book: &mut Book) {
+    match event {
+        Event::TextReports { reports, .. } => {
+            for report in reports {
                 let (Some(station), Some(issue)) = (report.location, report.issue_time) else {
                     continue;
                 };
@@ -311,10 +282,10 @@ fn decode(id: u16, payload: &[u8], utc: Option<i64>, book: &mut Book) -> Option<
                 {
                     continue;
                 }
-                decoded = true;
                 if !matches!(report.report_type.as_deref(), Some("METAR" | "SPECI")) {
                     continue;
                 }
+                book.session.received("fisb-text");
                 book.request(&station, utc);
                 if let Some(v) = book.reference("metar.json", utc, |r| {
                     text(r, "station") == Some(&station) && text(r, "issue") == Some(&issue)
@@ -330,24 +301,24 @@ fn decode(id: u16, payload: &[u8], utc: Option<i64>, book: &mut Book) -> Option<
                     );
                 }
             }
-            Some(decoded)
         }
-        8 | 11 | 12 | 14 | 15 => {
-            let items = decode_twgo_product(id, payload);
+        Event::Twgo {
+            product_id: id,
+            items,
+            ..
+        } => {
             for item in &items {
                 archive::compare(id, item, utc, book);
             }
-            Some(!items.is_empty())
         }
-        63 | 64 => radar(id, payload, utc, book),
-        _ => None,
+        Event::RadarBlock { .. } => {}
     }
 }
 pub(crate) fn text<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
     row.get(key)?.as_str()
 }
 
-fn radar(id: u16, payload: &[u8], utc: Option<i64>, book: &mut Book) -> Option<bool> {
+fn radar(id: u16, payload: &[u8], utc: Option<i64>, air: bool, book: &mut Book) -> Option<bool> {
     let [a, b, c, runs @ ..] = payload else {
         return Some(false);
     };
@@ -362,6 +333,10 @@ fn radar(id: u16, payload: &[u8], utc: Option<i64>, book: &mut Book) -> Option<b
             break;
         }
     }
+    if !air {
+        return Some(bins.len() == 128);
+    }
+    book.session.received("fisb-radar");
     if let Some(reference) = book
         .reference("radar.json", utc, |v| {
             v.get("product").and_then(Value::as_u64) == Some(id.into())

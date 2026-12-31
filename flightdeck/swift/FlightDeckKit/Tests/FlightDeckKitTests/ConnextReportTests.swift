@@ -17,7 +17,7 @@ struct ConnextReportTests {
     @Test func manifestMarksOpenGapUntilRecovery() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let writer = ConnextFlightWriter(root: dir)
+        let writer = ConnextFlightWriter(access: .fixture, root: dir)
         writer.connect(at: .init(ms: 100))
         let folder = try #require(writer.folder)
         let url = folder.appendingPathComponent("manifest.json")
@@ -72,7 +72,7 @@ extension ConnextReportTests {
 
 extension ConnextReportTests {
     @MainActor @Test func offlineReportsAndImmediateTakeoffCancellation() {
-        let logger = ConnextDevWireLogger(isEnabled: true, rawCaptureEnabled: false)
+        let logger = ConnextDevWireLogger(access: .fixture, isEnabled: true, rawCaptureEnabled: false)
         #expect(logger.reportOnGround)
         logger.panelConnected()
         #expect(!logger.reportOnGround)

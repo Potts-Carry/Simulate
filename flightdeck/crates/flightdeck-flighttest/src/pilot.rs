@@ -4,6 +4,14 @@ use crate::{Test, Verdict};
 pub(crate) fn summary(test: &Test, verdict: &Verdict, count: u64) -> String {
     let id = test.id.as_str();
     let (label, detail, ok) = match verdict {
+        Verdict::Seen => {
+            return match id {
+                "fisb-fields" if count == 0 => "Rejected weather data saved for review".into(),
+                "hold-unknown" => format!("{count} unfamiliar holds saved for review"),
+                "unknown-data" => format!("{count} channels saved for review"),
+                _ => format!("{count} formats seen. Details in the report."),
+            };
+        }
         Verdict::NotSeen => return "Not seen".into(),
         Verdict::NotEnoughData { have, need } => {
             let what = match need.as_str() {
@@ -21,7 +29,6 @@ pub(crate) fn summary(test: &Test, verdict: &Verdict, count: u64) -> String {
                 _ => match id {
                     "ahrs-w5-rate" if *have == 1 => "a second bank angle",
                     "ahrs-w5-rate" => "more turns to distinguish the rates",
-                    "hold-fields" => "all three hold checks",
                     "fpl-sequencing" => "passage, approach and missed approach",
                     "fpl-gtn-restart" => "a restart and a route reply",
                     "fpl-send-latency" => "the completed send check",
@@ -36,9 +43,14 @@ pub(crate) fn summary(test: &Test, verdict: &Verdict, count: u64) -> String {
     let text = measurement(id, count, detail, ok);
     format!("{label}: {text}")
 }
+pub(crate) fn latest_hold(test: &Test, count: u64, answer: &str) -> String {
+    format!("Settled: {}", measurement(&test.id, count, answer, true))
+}
 fn measurement(id: &str, count: u64, detail: &str, ok: bool) -> String {
     let first = detail.split(" / ").next().unwrap_or_default();
     match id {
+        "hold-turn" => format!("{first} ({count} checked)"),
+        "hold-course" => first.split(" Raw ").next().unwrap_or_default().into(),
         "ahrs-w5-rate" => first.split(" (").next().unwrap_or_default().into(),
         "fpl-constraints-survive" | "fpl-gtn-restart" => {
             let checks = if count == 1 { "check" } else { "checks" };
@@ -49,15 +61,6 @@ fn measurement(id: &str, count: u64, detail: &str, ok: bool) -> String {
             .replace("1 switches", "1 switch")
             .replace("near fix true", "near the fix")
             .replace("near fix false", "away from the fix"),
-        "hold-fields" => format!(
-            "{} hold checks, {}",
-            count.saturating_mul(3),
-            if ok {
-                "all fields match"
-            } else {
-                "fields differ"
-            }
-        ),
         "fpl-sequencing" => format!(
             "{count} events, {}",
             if ok {

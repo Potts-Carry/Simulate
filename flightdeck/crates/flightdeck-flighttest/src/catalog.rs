@@ -17,6 +17,10 @@ pub struct Test {
     pub area: String,
     /// Plain-language question.
     pub question: String,
+    /// One plain instruction, shared by the app and offline reports.
+    pub how: String,
+    #[serde(skip)]
+    pub(crate) control: Option<(String, String)>,
     /// Observation environment.
     #[serde(rename = "where")]
     pub location: String,
@@ -46,7 +50,7 @@ pub(crate) fn catalogue() -> io::Result<Vec<Test>> {
             let field = |k: &str| {
                 t.get(k)
                     .and_then(|x| x.as_str())
-                    .filter(|x| k == "reference" || !x.is_empty())
+                    .filter(|x| k == "reference" || !x.trim().is_empty())
                     .map(String::from)
                     .ok_or_else(|| invalid(k))
             };
@@ -67,6 +71,12 @@ pub(crate) fn catalogue() -> io::Result<Vec<Test>> {
                 id,
                 area: field("area")?,
                 question: field("question")?,
+                how: field("how")?,
+                control: if location == "ramp" {
+                    Some((field("marker")?, field("input")?))
+                } else {
+                    None
+                },
                 location,
                 needs,
                 unit: field("unit")?,
@@ -114,12 +124,20 @@ pub enum Verdict {
         /// Remaining requirement.
         need: String,
     },
+    /// An inventory contains evidence without settling a hypothesis.
+    Seen,
     /// No observations. Absence is not established.
     NotSeen,
 }
 /// One row of the report.
 #[derive(Debug, Serialize)]
 pub struct Entry {
+    /// Section on the session page.
+    pub group: String,
+    /// Progress or latest reply, ready for display.
+    pub progress: String,
+    /// Recorded step and input format for ramp questions only.
+    pub step: Option<crate::Step>,
     /// Catalogue definition.
     pub test: Test,
     /// Evidence-dependent status.
@@ -139,6 +157,8 @@ pub struct Entry {
 /// Combined offline assessment.
 #[derive(Serialize)]
 pub struct Report {
+    /// The first recording contains a completed sweep.
+    pub swept: bool,
     /// Integrity and interruptions in input order.
     pub flights: Vec<crate::reader::Flight>,
     /// One row per question in catalogue order.
@@ -168,6 +188,7 @@ pub(crate) struct Stat {
     pub pending: Option<String>,
     pub inconclusive: Option<String>,
     pub values: Vec<String>,
+    pub notes: Vec<String>,
     pub uncertainty: String,
     pub ranges: Vec<Range>,
 }
@@ -204,6 +225,12 @@ pub(crate) struct Book {
     pub files: std::sync::Arc<BTreeMap<String, Vec<Value>>>,
     pub exposure: crate::pressure::Exposure,
     pub gps: crate::panel::GpsTotals,
+    pub fields: crate::weather::fields::Fields,
+    pub place: crate::inventory::Place,
+    pub channels: crate::inventory::Channels,
+    pub unknown_holds: BTreeSet<String>,
+    pub course_reference: Option<&'static str>,
+    pub session: crate::session::Session,
     pub range: Option<Range>,
     pub position: Option<Range>,
     pub overflow: bool,
@@ -347,8 +374,7 @@ impl Book {
             }
         }
     }
-    pub fn result(&mut self, test: Test) -> Entry {
-        let mut s = self.stats.remove(test.id.as_str()).unwrap_or_default();
+    fn finalize(&self, test: &Test, s: &mut Stat) {
         match test.id.as_str() {
             "fisb-tfr" | "fisb-advisories" => s.have = s.ids.len() as u64,
             "traffic-slots" if s.ids.len() < 3 => {
@@ -360,8 +386,10 @@ impl Book {
                 s.inconclusive = Some(need.clone());
                 s.pending = Some(need);
             }
-            "alt-check-false-alarms" => self.exposure.complete(&mut s),
-            "gps-5hz" => self.gps.complete(&mut s),
+            "alt-check-false-alarms" => self.exposure.complete(s),
+            "gps-5hz" => self.gps.complete(s),
+            "unknown-data" => self.channels.complete(s),
+            "fisb-fields" => self.fields.complete(s),
             _ => {}
         }
         if test.id == "fisb-age" {
@@ -375,9 +403,29 @@ impl Book {
                 .max()
                 .unwrap_or_default();
         }
+    }
+    pub fn result(&mut self, test: Test) -> Entry {
+        let mut s = self.stats.remove(test.id.as_str()).unwrap_or_default();
+        self.finalize(&test, &mut s);
+        let step = self.session.step(&test);
+        let mut progress = self.session.progress(&test, &s);
+        if test.id == "gps-5hz"
+            && let Some(measurement) = self.gps.measurement()
+        {
+            progress.push_str(&format!(". {measurement}"));
+        }
         let missing = !test.reference.is_empty() && !self.files.contains_key(&test.reference);
         let counterexample = s.why.clone();
-        let verdict = if missing
+        let verdict = if matches!(
+            test.id.as_str(),
+            "fisb-fields" | "hold-unknown" | "unknown-data"
+        ) {
+            if s.have > 0 || (test.id == "fisb-fields" && !self.fields.rejected_is_empty()) {
+                Verdict::Seen
+            } else {
+                Verdict::NotSeen
+            }
+        } else if missing
             || s.have < test.needs
                 && (s.pending.is_some() || !s.ranges.is_empty() || !test.reference.is_empty())
         {
@@ -406,7 +454,22 @@ impl Book {
         {
             summary = crate::pilot::partial(&test, s.have, s.conflicts, &why);
         }
+        if test.area == "hold" && !progress.is_empty() {
+            if s.have == 0
+                && (test.id != "hold-unknown" || step.as_ref().is_some_and(|v| v.needs_retry))
+            {
+                summary = progress.clone();
+            } else if matches!(verdict, Verdict::Settled { .. })
+                && !step.as_ref().is_some_and(|v| v.active || v.needs_retry)
+            {
+                summary = crate::pilot::latest_hold(&test, s.have, &progress);
+            }
+        }
+        s.values.append(&mut s.notes);
         Entry {
+            group: crate::session::group(&test, &verdict, step.as_ref()),
+            step,
+            progress,
             test,
             verdict,
             conflicts: s.conflicts,

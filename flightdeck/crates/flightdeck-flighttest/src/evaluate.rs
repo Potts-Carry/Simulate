@@ -23,6 +23,7 @@ pub(crate) struct Segment {
     outbound: FragmentAssembler,
     partial: BTreeSet<(bool, u16, u16)>,
     panel: Panel,
+    starts: std::collections::BTreeMap<(bool, u16, u16), crate::inventory::Place>,
     pressure: Pressure,
     nav: Navigation,
     attitude: Attitude,
@@ -56,9 +57,16 @@ impl Segment {
         {
             range.to_ms = range.to_ms.min(from).max(range.from_ms);
         }
+        if let Some(r) = book.range {
+            book.session.interrupt(r.flight);
+        }
         let old = std::mem::take(self);
         self.clock = old.clock.filter(|(t, _)| *t == row.ms);
         self.stepped = old.stepped;
+        // A lost sweep end must never turn probing time into quiet evidence.
+        if old.panel.probing() {
+            self.panel.probe("PROBE_SWEEP_START");
+        }
         old.finish(book);
         book.range = None;
         book.position = None;
@@ -87,6 +95,8 @@ impl Segment {
                 if let Some((_, s)) = row.payload.split_once('\t')
                     && let Some((label, detail)) = s.split_once('\t')
                 {
+                    self.panel.probe(label);
+                    book.session.marker(flight, label, detail);
                     self.nav.marker(ms, now, label, detail, book);
                 }
             }
@@ -109,6 +119,11 @@ impl Segment {
             }
             _ => {
                 for frame in frames(&row.bytes) {
+                    book.place = crate::inventory::Place {
+                        flight,
+                        part: row.part,
+                        record: row.record,
+                    };
                     self.frame(ms, row.stream == "device_to_controller", frame, book);
                 }
             }
@@ -178,6 +193,25 @@ impl Segment {
         self.panel.lock |= state.get("screen_locked").and_then(Value::as_bool) == Some(true);
         self.panel.background |= state.get("app").and_then(Value::as_str) == Some("background");
     }
+    fn fragment(&mut self, key: (bool, u16, u16), kind: u8, book: &mut Book) {
+        let lost = match kind {
+            4 => self.partial.len() >= 16 || !self.partial.insert(key),
+            0 => !self.partial.contains(&key),
+            8 => !self.partial.remove(&key),
+            _ => self.partial.remove(&key),
+        };
+        if lost {
+            self.panel.lost = self.panel.lost.wrapping_add(1);
+        }
+        if kind == 4 && self.starts.len() < 16 {
+            self.starts.insert(key, book.place);
+        } else if matches!(kind, 8 | 12)
+            && let Some(start) = self.starts.remove(&key)
+            && kind == 8
+        {
+            book.place = start;
+        }
+    }
     fn frame(&mut self, ms: u64, input: bool, frame: &[u8], book: &mut Book) {
         let [_, _, _, kind, src, svc, lo, hi, raw @ ..] = frame else {
             return;
@@ -189,16 +223,7 @@ impl Segment {
             u16::from_le_bytes([*src, *svc]),
             u16::from_le_bytes([*lo, *hi]),
         );
-        let key = (input, id, sub);
-        let lost = match *kind {
-            4 => self.partial.len() >= 16 || !self.partial.insert(key),
-            0 => !self.partial.contains(&key),
-            8 => !self.partial.remove(&key),
-            _ => self.partial.remove(&key),
-        };
-        if lost {
-            self.panel.lost = self.panel.lost.wrapping_add(1);
-        }
+        self.fragment((input, id, sub), *kind, book);
         let decoder = if input {
             &mut self.inbound
         } else {
@@ -208,6 +233,7 @@ impl Segment {
             return;
         };
         if input {
+            book.channel(id, sub, &body);
             self.panel.record(ms, id, sub, &body, book);
         }
         if *svc == 0x50 && sub == 0x1000 {
@@ -245,7 +271,8 @@ impl Segment {
             0x3002 => {
                 panel::traffic(&body, utc, book);
             }
-            0x3010 if self.air => self.weather.uplink(
+            0x3010 => self.weather.uplink(
+                self.air,
                 &body,
                 self.fix.filter(|f| ms.saturating_sub(f.ms) <= 2000),
                 utc,
@@ -283,6 +310,7 @@ pub(crate) fn analyse(
     let tests = catalog::catalogue()?;
     let mut book = catalog::Book::default();
     book.load(&tests, reference)?;
+    book.session.configure(&tests);
     let mut flights = Vec::new();
     for (index, path) in paths.iter().enumerate() {
         guard()?;
@@ -323,6 +351,7 @@ pub(crate) fn analyse(
         .filter(|e| matches!(e.verdict, Verdict::Settled { .. }))
         .count();
     Ok(Report {
+        swept: book.session.swept,
         flights,
         entries,
         references: book.requests.into_iter().collect(),

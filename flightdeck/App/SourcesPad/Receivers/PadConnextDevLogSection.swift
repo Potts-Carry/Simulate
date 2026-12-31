@@ -3,89 +3,25 @@ import FlightDeckKit
 import SwiftUI
 import UIKit
 
-/// Dev/staging-only link opening a clean full-screen viewer for the rolling panel wire log.
-struct PadConnextDevLogSection: View {
+/// Both entry points live inside the staging build.
+struct PadReceiverDiagnostics: View {
     let controller: FlightDeckController
 
     var body: some View {
-        let logger = controller.connextDevLogger
-        PadSection(
-            "Panel wire log (dev)",
-            note: "Captures full flight-plan messages, capability lists, altitude records, weather uplinks, and unknown services. Auth secrets are redacted."
-        ) {
-            if logger.reportOnGround {
-                NavigationLink {
-                    PadFlightReportPage(logger: logger)
-                } label: {
-                    Text(logger.flightReport?.title ?? "Flight report")
-                }
-            }
-            if let warning = logger.recordingWarning {
-                Text(warning).font(.padNote).foregroundStyle(PadTheme.caution)
-            }
-            NavigationLink {
-                PadConnextDevLogPage(controller: controller)
-            } label: {
-                PadLinkLabel(
-                    label: "Open wire log",
-                    detail: "\(logger.recentEntries.count) events · raw \(logger.rawCaptureRecords) recs"
-                )
-            }
-            .buttonStyle(.plain)
+        PadSection {
             NavigationLink {
                 PadConnextGroundProbePage(controller: controller)
             } label: {
-                PadLinkLabel(
-                    label: "Ground test probe",
-                    detail: "Read-only polls and ramp checks"
-                )
+                PadLinkLabel(label: "Next session", detail: "Ramp checks and saved flight results")
             }
             .buttonStyle(.plain)
-        }
-    }
-}
-
-private struct PadFlightReportPage: View {
-    let logger: ConnextDevWireLogger
-
-    var body: some View {
-        List {
-            if logger.reportOnGround {
-                Button("Current recording") { logger.refreshReport(all: false) }
-                    .disabled(logger.rawCaptureFileURL == nil)
-                Button("All saved flights") { logger.refreshReport(all: true) }
-                    .disabled(logger.savedFlights.isEmpty)
-                if logger.reportBusy {
-                    ProgressView("Reading recordings")
-                } else if let report = logger.flightReport {
-                    Section(logger.reportIncludesSaved ? "All saved flights" : "Current recording") {
-                        Text(report.title)
-                        if report.cut {
-                            Text("Recording cut. Only verified data was used.")
-                        }
-                        ForEach(report.exclusions, id: \.self) { reason in
-                            Text(reason).font(.padNote)
-                        }
-                        ShareLink(item: report.share) {
-                            Label("Share report", systemImage: "square.and.arrow.up")
-                        }
-                    }
-                    ForEach(report.entries) { entry in
-                        VStack(alignment: .leading) {
-                            Text(entry.test.question)
-                            Text(entry.summary).font(.padNote)
-                        }
-                    }
-                } else {
-                    Text(logger.savedFlights.isEmpty ? "No recordings yet." : "Could not read the recordings.")
-                }
-            } else {
-                Text("Reports are available on the ground.")
+            PadDivider()
+            NavigationLink {
+                PadConnextDevLogPage(controller: controller)
+            } label: {
+                PadLinkLabel(label: "Panel wire log", detail: "Recording settings and raw messages")
             }
-        }
-        .navigationTitle("Flight report")
-        .onAppear {
-            if !logger.reportBusy { logger.refreshReport(all: logger.rawCaptureFileURL == nil) }
+            .buttonStyle(.plain)
         }
     }
 }
@@ -136,6 +72,7 @@ private struct PadConnextDevLogPage: View {
             VStack(alignment: .leading, spacing: PadStyle.Space.small) {
                 Toggle("Record raw flight capture", isOn: $bindableLogger.isRawCaptureEnabled)
                     .font(.padBody)
+                    .frame(minHeight: PadStyle.target)
                 HStack(alignment: .center, spacing: PadStyle.Space.small) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(activeRawURL?.lastPathComponent ?? "Starts on next packet")
@@ -176,6 +113,25 @@ private struct PadConnextDevLogPage: View {
             .padding(.horizontal, PadStyle.Space.large)
             .padding(.vertical, PadStyle.Space.small)
 
+            DisclosureGroup {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: PadStyle.Space.small) {
+                        let runner = controller.connextGroundProbe
+                        Text(runner.sweepProgressText).font(.padDetail)
+                        ForEach(runner.groupSummaries) { group in
+                            Text("\(group.title) · \(group.packetsSent) polls · \(group.summary)")
+                                .font(.padDetail).padRow()
+                        }
+                        ForEach(logger.observedChannels) { channel in
+                            Text("\(channel.id) · \(channel.rxCount) records · \(channel.lastLen) bytes · \(channel.lastPreview)")
+                                .font(.padCode).textSelection(.enabled).padRow()
+                        }
+                    }
+                }
+            } label: {
+                Text("Channels and group results").font(.padBody).frame(minHeight: PadStyle.target)
+            }
+            .padding(.horizontal, PadStyle.Space.large)
             if filtered.isEmpty {
                 ContentUnavailableView(
                     "No matching events",
@@ -202,6 +158,7 @@ private struct PadConnextDevLogPage: View {
         .navigationTitle("Panel wire log")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            logger.refreshObservedChannels()
             logger.flushRawCapture()
         }
         .onDisappear {
@@ -212,7 +169,7 @@ private struct PadConnextDevLogPage: View {
                 NavigationLink {
                     PadConnextGroundProbePage(controller: controller)
                 } label: {
-                    Label("Probe", systemImage: "checklist")
+                    Label("Next session", systemImage: "checklist").frame(minHeight: PadStyle.target)
                 }
                 Button("Copy", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = filtered.joined(separator: "\n")
@@ -239,7 +196,7 @@ struct FlightRecordingShare: View {
         VStack(alignment: .leading, spacing: PadStyle.Space.small) {
             ShareLink(item: url) { Label("Share flight", systemImage: "square.and.arrow.up") }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .frame(minHeight: PadStyle.target)
             Text("Contains positions and identities. Stays here until you share.")
                 .font(.padNote)
         }

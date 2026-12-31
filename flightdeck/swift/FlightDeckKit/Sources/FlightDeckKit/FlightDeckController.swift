@@ -500,9 +500,9 @@ public final class FlightDeckController {
         }
     }
     /// Dev/staging-gated Connext wire logger (no-op in production builds).
-    public let connextDevLogger = ConnextDevWireLogger()
+    public let connextDevLogger: ConnextDevWireLogger
     /// Dev/staging-gated ground-test probe runner (persists across view navigation; no-op in production builds).
-    public let connextGroundProbe = ConnextDevGroundProbeRunner()
+    public let connextGroundProbe: ConnextDevGroundProbeRunner
     /// Status banner note for `Get Plan from Panel` / `Send Plan to Panel` actions.
     public var panelSyncNote: String = ""
     /// Latest auto-synced panel Direct-To / route notification message for cockpit banner toasts.
@@ -1044,6 +1044,9 @@ public final class FlightDeckController {
         startingPlan: StartingPlan = .example
     ) {
         UserDefaults.standard.removeObject(forKey: "com.sokolysystems.flightdeck.panelWaypointMetadataCache.v1")
+        let logger = ConnextDevWireLogger()
+        connextDevLogger = logger
+        connextGroundProbe = ConnextDevGroundProbeRunner(logger: logger)
         let sessionPtr = flightdeck_session_new_on(body.rawValue)
         let handle = FfiSessionHandle(ptr: sessionPtr)
         self.sessionHandle = handle

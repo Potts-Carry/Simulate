@@ -995,24 +995,29 @@ extension FlightDeckController {
         lastAutoSyncedBannerGeneration &+= 1
     }
 
-    var canProbePanel: Bool {
+    /// Live permission. Check again immediately before each individual write.
+    public var canProbePanel: Bool {
         guard connextDevLogger.isEnabled, panelStatus.panelAuthenticated,
               isConnextConnected || isGarminAccessoryConnected else { return false }
-        return sessionHandle.withSession { flightdeck_session_probes_allowed($0, RecordingInstant.sessionNowMs) } ?? false
+        return ConnextDevProbeWire.ready(
+            environment: FlightDeckBuildGate.resolveEnvironment(),
+            phase: panelStatus.flightPhase, speedFresh: panelStatus.speedFresh,
+            interlock: sessionHandle.withSession {
+                flightdeck_session_probes_allowed($0, RecordingInstant.sessionNowMs)
+            } ?? false
+        )
     }
 
     /// Validate wire and query the live Rust interlock immediately before each poll.
     @discardableResult
     public func sendDevProbePackets(_ packets: [[UInt8]]) -> Bool {
-        guard !packets.isEmpty else { return false }
-        for packet in packets {
-            guard ConnextDevProbeWire.canSend(packet, allowed: canProbePanel) else {
-                connextGroundProbe.stopAutoSweep(controller: self)
-                return false
-            }
+        let sent = ConnextDevProbeWire.dispatch(packets, permitted: {
+            canProbePanel && connextDevLogger.recordingReady
+        }) { packet in
             dispatchConnextWrites([packet])
         }
-        return true
+        if !sent { connextGroundProbe.stopAutoSweep(controller: self) }
+        return sent
     }
 
     func dispatchConnextWrites(_ writes: [[UInt8]]) {

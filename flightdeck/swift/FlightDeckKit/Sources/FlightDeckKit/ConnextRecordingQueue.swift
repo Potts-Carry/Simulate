@@ -8,6 +8,8 @@ final class ConnextRecordingQueue: @unchecked Sendable {
         let warning: String?
         let records: UInt64
         let bytes: Int
+        let writing: Bool
+        let hasSpace: Bool
     }
 
     private let queue = DispatchQueue(label: "flightdeck.connext.recording", qos: .utility)
@@ -42,9 +44,9 @@ final class ConnextRecordingQueue: @unchecked Sendable {
     private var folders: [URL] = []
     private var enabled = true
 
-    init(root: URL, capacity: Int = 1024, publish: @escaping @MainActor @Sendable (Snapshot) -> Void) {
+    init(access: ConnextRecordingAccess? = .live, root: URL, capacity: Int = 1024, publish: @escaping @MainActor @Sendable (Snapshot) -> Void) {
         slots = DispatchSemaphore(value: capacity)
-        writer = ConnextFlightWriter(root: root)
+        writer = ConnextFlightWriter(access: access, root: root)
         timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(50))
         timer.setEventHandler { [weak self] in
@@ -61,7 +63,8 @@ final class ConnextRecordingQueue: @unchecked Sendable {
 
     private func snapshot() -> Snapshot {
         if writer.catalogueChanged { folders = writer.refreshCatalogue() }
-        return Snapshot(file: writer.file, folders: folders, warning: writer.warning, records: writer.records, bytes: writer.bytes)
+        return Snapshot(file: writer.file, folders: folders, warning: writer.warning, records: writer.records, bytes: writer.bytes,
+                        writing: enabled && writer.writing, hasSpace: writer.hasSpace)
     }
 
     func connect(at now: RecordingInstant) {

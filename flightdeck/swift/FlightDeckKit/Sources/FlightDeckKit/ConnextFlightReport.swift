@@ -7,16 +7,38 @@ public struct ConnextFlightReport: Sendable {
         public struct Question: Decodable, Sendable {
             public let id: String
             public let question: String
+            public let how: String?
         }
-        struct Verdict: Decodable, Sendable {
-            enum State: String, Decodable, Sendable {
-                case contradicted, settled
+        public enum Group: String, Decodable, Sendable {
+            case ramp, settled, flight
+            case other = "other-aircraft"
+        }
+        public struct Step: Decodable, Sendable, Identifiable {
+            public let id: String
+            public let input: String
+            public let active: Bool
+            public let value: String
+            public let optional: Bool?
+            public let comparison: Bool?
+            public let needsRetry: Bool?
+
+            private enum CodingKeys: String, CodingKey {
+                case id, input, active, value, optional, comparison
+                case needsRetry = "needs_retry"
+            }
+        }
+        public let group: Group?
+        public let progress: String?
+        public let step: Step?
+        public struct Verdict: Decodable, Sendable {
+            public enum State: String, Decodable, Sendable {
+                case contradicted, settled, seen
                 case insufficient = "not_enough_data"
                 case unseen = "not_seen"
             }
-            let state: State
+            public let state: State
         }
-        let verdict: Verdict?
+        public let verdict: Verdict?
         let conflicts: Int?
         var priority: Int {
             if verdict?.state == .contradicted { return 0 }
@@ -36,6 +58,7 @@ public struct ConnextFlightReport: Sendable {
         }
         let flights: [Flight]
         let settled: Int
+        let swept: Bool?
         let entries: [Entry]
     }
 
@@ -43,6 +66,7 @@ public struct ConnextFlightReport: Sendable {
     public let title: String
     public let share: String
     public let cut: Bool
+    public let swept: Bool
     /// Unreadable flights in input order, with the reason each was skipped.
     public let exclusions: [String]
 
@@ -54,6 +78,7 @@ public struct ConnextFlightReport: Sendable {
             title: "Flight report · \(result.settled) of \(result.entries.count) settled",
             share: share,
             cut: result.flights.contains { $0.cut && $0.excluded != true },
+            swept: result.swept == true,
             exclusions: result.flights.enumerated().compactMap { index, flight in
                 guard flight.excluded == true else { return nil }
                 let reason = flight.issues?.first ?? "Could not read recording"
@@ -69,7 +94,7 @@ public struct ConnextFlightReport: Sendable {
 
     static func load(folders: [URL], active: Bool, token: UInt64) async -> Self? {
         await Task.detached(priority: .utility) { () -> Self? in
-            guard !folders.isEmpty,
+            guard FlightDeckBuildGate.resolveEnvironment() == .staging,
                   let bytes = try? JSONEncoder().encode(folders.map(\.path)),
                   let request = String(data: bytes, encoding: .utf8) else { return nil }
             let data = request.withCString {
@@ -89,27 +114,33 @@ extension ConnextDevWireLogger {
         if !allowed { cancelReport() }
     }
 
-    private func cancelReport() {
+    private func cancelReport(clear: Bool = true) {
         reportTask?.cancel()
         if let reportGeneration { flightdeck_flight_report_cancel(reportGeneration) }
         reportTask = nil
         reportGeneration = nil
         reportBusy = false
-        flightReport = nil
+        if clear {
+            flightReport = nil
+            reportUpdated = nil
+            evaluatedFolder = nil
+            stepPending = false
+            reportFailed = false
+        }
     }
 
     func reportEvent(_ event: String) {
         if event == "takeoff" {
             reportPhase("airborne")
         } else if event == "landing", recordingStarted {
-            refreshReport(all: false)
+            refreshReport(all: true)
         }
     }
 
     /// Refresh a synchronized current recording or combine all recordings on the ground.
     public func refreshReport(all: Bool) {
         guard isEnabled, reportOnGround, FlightDeckBuildGate.resolveEnvironment() == .staging else { return }
-        cancelReport()
+        cancelReport(clear: false)
         let token = flightdeck_flight_report_begin()
         reportGeneration = token
         reportBusy = true
@@ -122,7 +153,13 @@ extension ConnextDevWireLogger {
             let folders = ConnextFlightReport.folders(current: current, saved: savedFlights, all: all)
             let result = await ConnextFlightReport.load(folders: folders, active: current != nil, token: token)
             guard !Task.isCancelled, reportOnGround, reportGeneration == token else { return }
-            flightReport = result
+            if let result {
+                flightReport = result
+                evaluatedFolder = current
+                reportUpdated = Date()
+            }
+            reportFailed = result == nil
+            stepPending = false
             reportBusy = false
             reportTask = nil
             reportGeneration = nil

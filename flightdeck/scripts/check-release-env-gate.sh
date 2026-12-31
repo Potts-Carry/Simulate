@@ -105,7 +105,7 @@ is_staging_only_file() {
         /^[[:space:]]*#else/ { if (depth == 1) bad = 1 }
         /^[[:space:]]*#endif/ { depth--; if (depth == 0) closed = 1; next }
         depth == 0 { bad = 1 }
-        END { exit (bad || !closed) }
+        END { exit (bad || !closed || depth != 0) }
     ' "$1"
 }
 
@@ -139,5 +139,14 @@ done < <(find "${app_dir}" -name 'PadTransmission*.swift' -o -name 'PadClearance
 if grep -rnE --include='*.swift' '(struct|class|actor|enum) Simulated[A-Za-z]*Clearance' "${kit_sources}"; then
     fail "FlightDeckKit/Sources must not define a simulated clearance provider"
 fi
+
+# Staging views can be renamed. Check both the filename and use sites.
+session_symbols='ConnextDevGroundProbeRunner|connextGroundProbe|ConnextDevProbeWire|PadConnextGroundProbePage|PadConnextDevLogPage|ConnextDevWireLogger|connextDevLogger|PadFlightReportPage|ConnextFlightReport|flightReport|flightdeck_flight_reports?_json|flightdeck_flight_report_(begin|cancel)|sendDevProbePackets|runAutoCapsSweep|PadConnextDevLogSection|FlightRecordingShare|refreshReport'
+while IFS= read -r source_file; do
+    is_staging_only_file "$source_file" \
+        || fail "$source_file exposes panel diagnostics outside a whole-file #if FLIGHTDECK_STAGING"
+done < <(find "$app_dir" -name 'PadConnext*.swift'
+         grep -rlwE --include='*.swift' --include='*.m' --include='*.mm' --include='*.h' \
+             "$session_symbols" "$app_dir" || true)
 
 echo "check-release-env-gate: ok"
