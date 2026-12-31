@@ -51,7 +51,7 @@ impl super::AirmassCoordinator {
     }
 }
 
-fn resolve(header: FisBProductTime, now: i64) -> Option<i64> {
+pub(crate) fn resolve(header: FisBProductTime, now: i64) -> Option<i64> {
     if now <= 0 || (header.month.is_some() && header.day.is_none()) {
         return None;
     }
@@ -78,7 +78,7 @@ fn resolve(header: FisBProductTime, now: i64) -> Option<i64> {
     None
 }
 
-fn closest((month, day, hour, minute): Stamp, anchor: i64) -> Option<i64> {
+pub(crate) fn closest((month, day, hour, minute): Stamp, anchor: i64) -> Option<i64> {
     let anchor_year = OffsetDateTime::from_unix_timestamp(anchor).ok()?.year();
     let month = Month::try_from(month).ok()?;
     let clock = Time::from_hms(hour, minute, 0).ok()?;

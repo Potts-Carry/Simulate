@@ -69,14 +69,20 @@ decimal degrees, east positive. Supply pressure in hPa, altitude in feet.
 | --- | --- |
 | variation.json | `station` (OBS fix identifier), `east` (signed degrees) |
 | metar.json | `station`, `issue` (DDHHMMZ), `text` after the issue group. For landings also `lat`, `lon`, `elevation_ft`, `qnh_hpa` |
-| advisories.json, tfr.json | `id` as `fisb-product-YY-number`, optional `text`, `cancelled` (boolean), `base_ft`, `top_ft`, `points`. Use only identified TFRs in tfr.json |
+| advisories.json, tfr.json | `id` as `fisb-product-YY-number` with `-LOC` for nonblank locations, optional `text`, `cancelled` (boolean), `base_ft`, `top_ft`, `points`. Use only identified TFRs in tfr.json |
 | radar.json | `product` (63 or 64), `block` (number), `bins` (128 integer levels in wire order) |
 | adsb.json | `own` and `address` as six uppercase hex digits, `own_ft`, target `lat`, `lon`, `relative_ft` above ownship, `alert` boolean |
 | aircraft.json | `pressurized` boolean for a known pressurized aircraft |
 
 METAR and TWGO text use only `text`. Whitespace and line breaks collapse to single spaces,
 one trailing `=` is removed and all other characters must match exactly. Graphics compare
-only supplied shape fields. For `points` use a list of `[lat, lon]` pairs or objects with
+only supplied shape fields. For TFRs encode the report year digit with a leading zero.
+Use `radius_nm` for a cylinder (0.1 NM tolerance) and `start_utc_s` and `end_utc_s` for
+exact UTC seconds. Supply `cancelled` for withdrawals. Local notices, non-TFR FDC
+text and empty renewals supply no TFR text evidence. The virtual flight includes
+a local NOTAM with the same year and number, a 30 NM cylinder and a window
+lasting fourteen months. These layouts are from public decoders, not yet seen on our receiver.
+For `points` use a list of `[lat, lon]` pairs or objects with
 `lat` and `lon`. Vertices match one to one within 0.1 NM in any order or direction, ignoring
 a repeated closing point. A row with no fields for the received kind contributes no evidence.
 Each advisory and TFR check requires three different report IDs. The other archive checks

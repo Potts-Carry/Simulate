@@ -237,10 +237,63 @@ The ramp capture had 695 blocks in 377 s from a station at 40.8226° N,
 74.5558° W, spanning all 32 time slots. Despite `app_data_valid=1`
 (`b7=0x80`), all 424 application bytes per frame were zero.
 
-**Decoder path.** `ConnextIngestor` emits `ConnextEvent::FisBUplink` separately
-from traffic. `FlightDeckSession` passes each frame to `FisBUplinkDecoder` and
-`airmass`. The staging logger can read 11-bit product IDs. The ramp verified
-framing only.
+**Decoder path.** The panel and direct GDL-90 links feed the same session
+receiver. Information frame 0 carries product data. Frames 14 and 15 count
+as lists of current reports and service status. Assemble a segmented file
+by station, product, file ID and segment index before decoding. A repeated
+six-byte header on a continuation is stripped. Radar blocks count as
+received and are not drawn. Silence gives no assurance about restrictions.
+
+**TWGO layout** (from public decoders, not yet seen on our receiver).
+Byte offsets below start at zero. Virtual flights exercise these fields.
+The ramp recording supports only the outer envelope described above.
+
+- For products 8, 11, 12, 14 and 15 the six-byte file header gives the
+  record format (high nibble of byte 0, 2 for text or 8 for graphics),
+  count (high nibble of byte 1) and three DLAC location characters in
+  bytes 2–4. Blank and empty locations are equivalent. Within a product,
+  location, report year and 14-bit number identify both halves and any
+  withdrawal. There is no per-record format byte.
+- A text record starts with a 16-bit byte count, report number, seven-bit
+  year and active bit (byte 4 mask `0x04`). DLAC text starts at byte 5.
+  An inactive report withdraws both halves. Active empty text renews them.
+- A graphic starts with a ten-bit byte count and report number. Bytes 3–4
+  carry, most significant bit first, year (7), start year offset (2), end
+  year offset (2), overlay record ID minus one (4) and label flag (1).
+  Mask `0x01` selects a nine-byte label in place of two bytes. After the
+  label come flags and status (low nibble 15 active, 13 withdrawn).
+  Only product 14 with flag `0x40` has three qualifier bytes.
+- The next two bytes carry applicability, date format, geometry, operator
+  and vertex count minus one (six bits). For TFRs the report year is its
+  last digit. Resolve it to the latest matching year by reception, then
+  add each offset separately to interpret month/day/hour/minute UTC.
+  Invalid or contradictory bounds leave validity unknown. The APDU clock
+  does not establish the issue time or the year of either bound.
+- Polygon types 3/4 carry six-byte longitude, latitude and height triples
+  (19, 19 and 10 bits, height in hundreds of feet, MSL/AGL). A ring may
+  span consecutive records of the same report and geometry, with up to
+  64 vertices per record and an optional repeated join vertex. The sender
+  must close the ring. A paired footprint sends the upper ring first.
+- Types 7/8 carry one cylinder per 14 bytes, MSL/AGL. The two centres use
+  18-bit coordinates, heights use seven bits in 500 ft steps and both
+  nine-bit radii use **0.2 NM** steps. Raw 150 means 30 NM. Only matching
+  centres and radii, increasing heights and a zero final alpha byte give
+  a supported cylinder. Incomplete or unsupported geometry is withheld.
+
+**Product 8 reception.** Text controls classification. Only `NOTAM-TFR`
+is a confirmed restriction. A graphic awaiting text can be shown with
+“Text not seen” for blank locations and numbers 1–9999. Count `NOTAM-D`
+and `NOTAM-FDC` separately. Show `FIS-B` unavailability text numbered
+10000–11999 for 20 minutes after the last reception.
+
+A replacement follows reception order. A superseded version needs a new
+header to return. An active copy after withdrawal needs a later header.
+A text change leaves the last shape marked until graphic confirmation.
+The Receivers page distinguishes time since receipt from product age.
+An unknown end keeps the outline visible with a warning after an hour
+of silence. Internet and receiver outlines remain independent. Matching
+FDC numbers allow comparison of vertical limits and times. Consult the
+full NOTAM when they differ.
 
 ## 5. Device, GPS, attitude and traffic
 
@@ -403,8 +456,13 @@ Use this list for the flight test catalogue. Keep unsupported fields unknown.
   `0244` is magnetic and identify each `000` field at positions 2, 4 and 6.
 - **OBS.** Does the GTN use local or station magnetic variation? Compare
   dialed courses where those values differ.
-- **FIS-B.** Product decoding has never been tested on real, populated
-  uplinks from this panel. Verify it against nonempty airborne products.
+- **FIS-B.** The TWGO fields in §4 are from public decoders, not yet seen on our receiver.
+  Verify populated airborne products against independent NOTAMs. Check
+  location padding, labels, qualifiers, segment headers, multi-record
+  rings, altitude pairs, radius and alpha, multi-year offsets and APDU
+  clocks. Observe empty renewals, amendment and withdrawal order across
+  stations, reactivation, outage texts and frame 14/15 cadence. No ramp
+  evidence establishes any of these or the duration of a reception gap.
 - **Routes.** Do altitude constraints set on the GTN survive a route sent with
   `FPN/RI`? What does the panel send after a GTN restart, at waypoint passage,
   at approach activation and in a missed approach?

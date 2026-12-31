@@ -264,7 +264,7 @@ impl FlightDeckSession {
     /// Unified 2D Graphic + non-graphic TFR GeoJSON overlay snapshot.
     #[must_use]
     pub fn tfr_overlay(&self, now_utc_s: i64) -> TfrOverlay {
-        self.notam.tfr_overlay(now_utc_s)
+        self.fisb_overlay(self.notam.tfr_overlay(now_utc_s), now_utc_s)
     }
 
     /// Unified 2D hazards GeoJSON (SUAs, runway closures, airport & non-duplicate briefing NOTAMs).
@@ -281,7 +281,9 @@ impl FlightDeckSession {
         lat_deg: f64,
         lon_deg: f64,
     ) -> Vec<InspectedAirspaceHit> {
-        self.notam.hits_at(now_utc_s, lat_deg, lon_deg)
+        let mut hits = self.notam.hits_at(now_utc_s, lat_deg, lon_deg);
+        self.fisb_hits(&mut hits, now_utc_s, lat_deg, lon_deg);
+        hits
     }
 
     /// Live airport-scoped NOTAM summary with DOM <-> ICAO twin suppression.

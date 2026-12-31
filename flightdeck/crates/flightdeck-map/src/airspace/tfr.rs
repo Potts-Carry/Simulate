@@ -1,6 +1,7 @@
 //! FAA Graphic TFR index, XNOTAM area schedules and chart geometry for both EFB hosts.
 
 mod presentation;
+pub use presentation::broadcast::BroadcastArea;
 mod schedule;
 #[cfg(test)]
 mod tests;

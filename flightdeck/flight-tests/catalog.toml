@@ -214,7 +214,7 @@ question = "Do restrictions match the archive?"
 where = "flight"
 needs = 3
 unit = "distinct restrictions"
-rule = "Match TFR ID and normalized text or supplied graphic fields, vertices within 0.1 NM"
+rule = "Match TFR year, number and location with normalized text or supplied graphic fields including UTC bounds, radius and vertices within 0.1 NM"
 unlocks = "Review restriction display"
 reference = "tfr.json"
 

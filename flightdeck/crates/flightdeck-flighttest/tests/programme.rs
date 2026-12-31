@@ -1,4 +1,6 @@
 //! Acceptance flights use only recorded bytes and independent ground references.
+#[path = "scenario/fisb.rs"]
+mod fisb;
 #[path = "scenario/review.rs"]
 mod review;
 #[path = "scenario/round3.rs"]

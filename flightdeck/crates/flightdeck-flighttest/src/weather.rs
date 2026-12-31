@@ -252,7 +252,7 @@ impl Weather {
         if entry.parts.len() == usize::from(len)
             && let Some(done) = self.files.remove(&key)
         {
-            let buf = done.parts.into_values().flatten().collect::<Vec<_>>();
+            let buf = fisb::assembled_payload(id, &done.parts);
             if let Some(ok) = decode(id, &buf, utc, book) {
                 book.add(
                     "fisb-segments",

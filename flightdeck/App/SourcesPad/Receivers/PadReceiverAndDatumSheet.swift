@@ -18,6 +18,7 @@ struct PadReceiverAndDatumSheet: View {
                     PadOwnTrafficSection(controller: controller)
                     PadPanelSection(controller: controller)
                     PadPanelReception(receiver: controller.panelStatus.receiver)
+                    PadFisBReception(controller: controller)
                     PadHeightReferenceSection(controller: controller)
                     PadSection {
                         NavigationLink {
