@@ -36,6 +36,10 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Routes received", value: "\(status.panelRouteRxCount)")
             PadDivider()
             PadValueRow(label: "Routes sent", value: "\(status.panelRouteTxCount)")
+            ForEach(status.receiver.issues) { issue in
+                PadDivider()
+                PadValueRow(label: issue.id, value: String(issue.count))
+            }
             if let reason = status.panelRouteError {
                 PadDivider()
                 PadValueRow(label: "Unreadable routes", value: "\(status.panelUnreadableCount)", detail: reason)

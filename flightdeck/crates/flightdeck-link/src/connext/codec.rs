@@ -92,6 +92,7 @@ pub fn apply_connext_event(
             }
         }
         ConnextEvent::Velocity3d(vel) => apply_velocity3d(ownship, vel, now_ms),
+        ConnextEvent::AttitudeUnavailable => {}
         ConnextEvent::Attitude(att) => {
             ownship.raw_ahrs_axes_456 = Some(att.raw_axes_456);
             if let (Some(hdg), Some(pitch), Some(roll)) =
@@ -302,11 +303,13 @@ pub fn parse_device_fields(body: &[u8]) -> Vec<String> {
         let Some(nul_pos) = rem.iter().position(|&b| b == 0) else {
             break;
         };
-        if let Some(slice) = rem.get(..nul_pos)
-            && let Ok(s) = core::str::from_utf8(slice)
-        {
-            fields.push(s.to_owned());
-        }
+        let Some(field) = rem
+            .get(..nul_pos)
+            .and_then(|v| core::str::from_utf8(v).ok())
+        else {
+            return Vec::new();
+        };
+        fields.push(field.to_owned());
         rem = rem.get(nul_pos.saturating_add(1)..).unwrap_or(&[]);
     }
     fields

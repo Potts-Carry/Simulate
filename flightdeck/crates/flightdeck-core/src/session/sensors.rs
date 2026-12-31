@@ -14,6 +14,9 @@ impl FlightDeckSession {
 
     /// Sets the active [`AttitudeFusionMode`] (`AutoPanelThenImu`, `PanelPlusImuGyro`, `OwnImuPrimary`).
     pub fn set_attitude_fusion_mode(&mut self, mode: AttitudeFusionMode) {
+        if self.fusion.summary(self.last_render_ms).mode != mode {
+            self.motion.interrupt();
+        }
         self.fusion.set_mode(mode);
     }
 
@@ -26,6 +29,9 @@ impl FlightDeckSession {
     /// Ingests a `60–100 Hz` screen-aligned host device IMU sample (`CoreMotion` / `ARKit`).
     pub fn ingest_device_imu(&mut self, sample: DeviceImuSample, now_ms: u64) {
         self.fusion.ingest_device_imu(sample, &self.ownship, now_ms);
+        if self.fusion.imu_overrides_panel(now_ms) {
+            self.motion.interrupt();
+        }
     }
 
     /// Ingests a fallback internal device GPS/baro sample (`CoreLocation` + `CMAltimeter`).

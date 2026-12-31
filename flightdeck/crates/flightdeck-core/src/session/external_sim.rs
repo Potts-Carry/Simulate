@@ -35,6 +35,9 @@ impl FlightDeckSession {
         let drive_ownship = self.external_udp_drives_ownship(now_ms);
         let mut scratch = OwnshipState::default();
         for msg in &msgs {
+            if drive_ownship && matches!(msg, Gdl90Message::Ahrs(_)) {
+                self.motion.interrupt();
+            }
             if let Gdl90Message::UatUplink(uplink) = msg {
                 let events = self.fisb.ingest_uplink(uplink);
                 self.seed_fisb_station_positions(&events);
@@ -108,6 +111,8 @@ impl FlightDeckSession {
     ) {
         use flightdeck_link::connext::ConnextEvent;
         match ev {
+            ConnextEvent::Attitude(att) => self.panel_attitude(att, now_ms),
+            ConnextEvent::AttitudeUnavailable => self.motion.interrupt(),
             ConnextEvent::PressureAltitudeFeet(ft)
                 if ft.is_finite() && self.barometer.panel.is_none_or(|(t, _)| now_ms >= t) =>
             {
@@ -146,6 +151,9 @@ impl FlightDeckSession {
         let mut scratch = OwnshipState::default();
         let mut accepted = 0u32;
         for msg in &msgs {
+            if drive_ownship && matches!(msg, XPlaneUdpMessage::Attitude(_)) {
+                self.motion.interrupt();
+            }
             let sim_name = match msg {
                 XPlaneUdpMessage::Gps(gps) => &gps.sim_name,
                 XPlaneUdpMessage::Attitude(att) => &att.sim_name,

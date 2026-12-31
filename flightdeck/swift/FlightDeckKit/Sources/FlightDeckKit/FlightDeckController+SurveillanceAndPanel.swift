@@ -857,6 +857,7 @@ extension FlightDeckController {
         next.speedFresh = obj["speed_fresh"] as? Bool ?? false
         next.probesAllowed = obj["probes_allowed"] as? Bool ?? false
         next.readAltimetry(obj)
+        next.receiver = PanelReceiver(obj)
         next.cabinPressureAltitudeFt = (obj["cabin_pressure_altitude_ft"] as? NSNumber)?.doubleValue
         if !next.probesAllowed { connextGroundProbe.stopAutoSweep(controller: self) }
         next.panelPhase = (obj["panel_phase"] as? String) ?? "disconnected"

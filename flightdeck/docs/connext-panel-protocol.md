@@ -275,8 +275,8 @@ GGA reported 55.8 m MSL and a 33.7 m geoid separation. RMC reported
 
 ### AHRS (`svc=0x21`)
 
-**Measured.** `0x2100` sends 16 B at 5 Hz, with header `0x103F6403` and six
-`i16-LE` words. `w0..w2` give magnetic heading, pitch and roll in units of
+**Measured.** On this installation `0x2100` sent 16 B at 5 Hz, with header
+`0x103F6403` and six `i16-LE` words. `w0..w2` give magnetic heading, pitch and roll in units of
 `180/32768` degrees. `0x2101` uses the same structure at 10 Hz, but 50.8% of
 adjacent samples were identical. Stay on `0x2100`. `0x2110` sent one byte
 `0x01` at 10 Hz.
@@ -313,11 +313,68 @@ Ground sweeps use one-shot polls. They exclude paired devices, throughput tests,
 The 1 Hz registration stays in place. The controller requests the three 5 Hz
 channels once after registration only if CAPS offers all three with subtype
 zero. CAPS contains 8–256 unique little-endian (u16 ID, u16 subtype) pairs.
+
+### Receiver status and equipment
+
 In status JSON, `panel_gps.features` uses lowercase four-digit hex IDs, adding
-`/ssss` for a nonzero subtype. States are `not_offered`, `silent` (no packet in
-the last 10 seconds) and `live` with `age_ms` and `rate_hz` over up to 128 recent
-observations. Rate is zero until two distinct timestamps are available.
+`/ssss` for a nonzero subtype. Only valid CAPS enables labelled feature rows.
+
+| State | Meaning |
+|---|---|
+| `not_offered` | The tuple is absent from valid CAPS. |
+| `silent` | The panel offers the tuple but no usable report arrived in the last 10 s. |
+| `live` | A usable report arrived less than 10 s ago. `age_ms` measures time since the latest one. |
+
+For a live feature, `rate_hz` is **null** until two distinct arrival times
+exist. It uses the number of intervals divided by elapsed seconds for up
+to 128 receipts in the last 10 s. A rejected report increments `rejected`
+and records a `reason` without refreshing the feature. `panel_gps.issues`
+counts reasons, including anomalies in partially usable reports.
+
+`panel_gps.route_controls` is false only when valid CAPS omits
+`0x5002/0x1000`. Missing or damaged CAPS and a disconnected receiver leave
+the controls visible. The send checks still apply.
+
+After authentication, poll `0x1006/0` once if advertised. The control body is
+`00 00 00 00 01 06 10 00 00`. The first valid `0x1009` body (1–1024 opaque
+bytes) sets the baseline. Each change starts a new poll budget. A damaged
+list allows one retry, for at most two polls per connection or change.
+A valid list contains one or more complete 24-byte entries with printable
+model and software fields. `panel_gps.equipment` combines panel identity
+and the last good list. An omitted box gives no evidence of power state.
+
+While a replacement is pending, `panel_gps.equipment_status` marks the
+retained list `Updating`, then `Last reported` after 10 s without a good
+reply. A valid replacement clears the label. With no pending retained list
+the field is null. A connection reset clears the list and mirror.
+
+### Link and motion
+
+After 5 s without panel contact, `panel_link_silent` becomes true. The first
+status poll then starts one 5 s `panel_link_notice` reading `Panel link lost`.
+Outside that interval the notice is null. The route stays. A new contact
+clears the notice and rearms it. Landing or starting a plan does neither.
+
+For turn rate and staging slip, verify the `0x2100` cadence on each connection.
+Use at least 2 s of arrivals, with a 2.25 s rolling lookback. Count batched samples
+individually. A mean outside 160–250 ms suppresses both cues and increments
+`Heading rate not 5 Hz` in `panel_motion_issues`. A brief heading interruption
+breaks the slope window but keeps cadence history. A connection reset or
+2 s without AHRS arrivals requires fresh cadence evidence. The cues also
+require fresh, selected panel attitude and at least 600 ms of continuous
+heading. A gap over 500 ms breaks continuity.
+
+### Traffic and GPS
+
+On `0x3002`, only header zero permits ownship identification. A zero header
+alone is a live empty report. Keep complete 31-byte slots even with an
+unknown header or an incomplete tail. Count `Unknown traffic header` and
+`Incomplete traffic slot` independently. An empty body, a partial slot
+alone or an unknown header without any complete slot cannot refresh traffic.
+
 `panel_gps` also has `fast`, `bad_checksum` and `missing_checksum`.
+The two-byte `0x2010` fix status is distinct from NMEA text on that channel.
+A velocity sentence can supply velocity without refreshing fix status.
 
 GGA and RMC join by UTC millisecond across midnight. GSA has no UTC field.
 Associate it with an adjacent fix in the same rate group within the 150 ms

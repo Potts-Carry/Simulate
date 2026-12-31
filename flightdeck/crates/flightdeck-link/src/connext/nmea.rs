@@ -7,7 +7,7 @@ use world::surveillance::{AddressNamespace, EmitterCategory};
 
 const AHRS_CONFIRMED_FORMAT: u32 = 0x103f_6403;
 const AHRS_DEG_PER_COUNT: f64 = 180.0 / 32_768.0;
-const TRAFFIC_ENTRY_LEN: usize = 31;
+pub(super) const TRAFFIC_ENTRY_LEN: usize = 31;
 
 /// Position fix parsed from a `$GPGGA`, `$GNGGA`, `$GPRMC`, or `$GNRMC` sentence.
 #[derive(Clone, Copy, Debug, PartialEq)]

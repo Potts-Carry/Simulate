@@ -3,6 +3,7 @@
 
 mod screen;
 mod state;
+mod state_dynamics;
 use indicate_instrument_hmd::ScreenView;
 
 pub use self::state::{build_aircraft_state, build_aircraft_state_with_approach};

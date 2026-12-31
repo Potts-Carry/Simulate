@@ -1,7 +1,8 @@
 //! Connection-scoped CAPS tuples, subscription and recent receive rates.
+use super::reception::{Activity, Report};
 use super::{ConnextIngestor, encode_control_record};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 const FAST: [u16; 3] = [0x2001, 0x2003, 0x2005];
 const FEATURES: [u16; 19] = [
@@ -14,7 +15,7 @@ struct Channel(u16, u16);
 
 /// Unique little-endian (service/source, subtype) tuples. Reject malformed lists as a unit.
 #[derive(Clone, Debug, Default)]
-pub struct Capabilities(BTreeMap<Channel, VecDeque<u64>>);
+pub struct Capabilities(BTreeMap<Channel, Activity>);
 
 impl Capabilities {
     /// Decode the count-free CAPS record, bounded to 256 channels.
@@ -26,7 +27,7 @@ impl Capabilities {
         let mut caps = Self::default();
         for &[a, b, c, d] in items {
             let key = Channel(u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]));
-            if caps.0.insert(key, VecDeque::new()).is_some() {
+            if caps.0.insert(key, Activity::default()).is_some() {
                 return None;
             }
         }
@@ -47,32 +48,25 @@ impl Capabilities {
         FAST.iter().all(|id| self.offers(*id, 0))
     }
 
-    pub(super) fn retain_rates(&mut self, old: &Self) {
-        for (key, times) in &mut self.0 {
+    pub(super) fn retain_rates(&mut self, old: &Self, now: u64) {
+        for (key, activity) in &mut self.0 {
+            activity.since = now;
             if let Some(previous) = old.0.get(key) {
-                times.clone_from(previous);
+                activity.clone_from(previous);
             }
         }
     }
 
-    pub(super) fn note(&mut self, source: u8, service: u8, sub: u16, ms: u64) {
-        if let Some(times) = self
-            .0
-            .get_mut(&Channel(u16::from_le_bytes([source, service]), sub))
-        {
-            while times.len() >= 128
-                || times
-                    .front()
-                    .is_some_and(|t| ms.saturating_sub(*t) >= 10000)
-            {
-                times.pop_front();
-            }
-            times.push_back(ms);
+    pub(super) fn note(&mut self, id: u16, sub: u16, ms: u64, report: Report) -> Report {
+        if let Some(a) = self.0.get_mut(&Channel(id, sub)) {
+            a.note(ms, report)
+        } else {
+            report
         }
     }
 
     fn status(&self, now: u64) -> Value {
-        let mut features = json!({});
+        let mut features = serde_json::Map::new();
         let known = FEATURES
             .map(|id| Channel(id, 0))
             .into_iter()
@@ -83,39 +77,50 @@ impl Capabilities {
             } else {
                 format!("{:04x}/{:04x}", key.0, key.1)
             };
-            let Some(map) = features.as_object_mut() else {
-                break;
-            };
-            let state = match self.0.get(&key) {
-                None => json!({"state":"not_offered"}),
-                Some(times) => rate(times, now),
-            };
-            map.insert(name, state);
+            features.entry(name).or_insert_with(|| {
+                let mut row = self.0.get(&key).map_or_else(
+                    || json!({"state":"not_offered","detail":"Not offered"}),
+                    |a| a.status(now),
+                );
+                if self.valid()
+                    && let Some(label) = label(key)
+                    && let Some(map) = row.as_object_mut()
+                {
+                    map.insert("label".into(), json!(label));
+                }
+                row
+            });
         }
-        features
+        Value::Object(features)
     }
 }
 
-fn rate(times: &VecDeque<u64>, now: u64) -> Value {
-    let mut recent = times
-        .iter()
-        .rev()
-        .take_while(|t| now.saturating_sub(**t) < 10000);
-    let Some(&last) = recent.next() else {
-        return json!({"state":"silent"});
-    };
-    let mut first = last;
-    let mut intervals = 0.;
-    for &t in recent {
-        first = t;
-        intervals += 1.;
-    }
-    let hz = if last > first {
-        intervals * 1000. / (last - first) as f64
-    } else {
-        0.
-    };
-    json!({"state":"live","age_ms":now.saturating_sub(last),"rate_hz":hz})
+// Names describe the report, never an inferred capability of a particular model.
+fn label(key: Channel) -> Option<&'static str> {
+    Some(match key {
+        Channel(0x1000, 0) => "Panel information",
+        Channel(0x1003, 0) => "Panel status",
+        Channel(0x1006, 0) => "Equipment list",
+        Channel(0x1009, 0) => "Equipment updates",
+        Channel(0x2000, 0) => "GPS position",
+        Channel(0x2001, 0) => "GPS position · 5 Hz",
+        Channel(0x2002, 0) => "GPS motion",
+        Channel(0x2003, 0) => "GPS motion · 5 Hz",
+        Channel(0x2004, 0) => "GPS satellites",
+        Channel(0x2005, 0) => "GPS satellites · 5 Hz",
+        Channel(0x2010, 0) => "GPS status",
+        Channel(0x2100, 0) => "Attitude",
+        Channel(0x2110, 0) => "Attitude status",
+        Channel(0x2200, 0) => "Pressure altitude",
+        Channel(0x2201, 0) => "Air data 2201",
+        Channel(0x2202, 0) => "Air data 2202",
+        Channel(0x2203, 0) => "Air data 2203",
+        Channel(0x3002, 0) => "Traffic",
+        Channel(0x3010, 0) => "Weather uplinks",
+        Channel(0x5002, 4096) => "Panel route",
+        Channel(0x5010, 4096) => "Active leg",
+        _ => return None,
+    })
 }
 
 impl ConnextIngestor {
@@ -131,8 +136,16 @@ impl ConnextIngestor {
 
     /// Recent feature activity and NMEA integrity counters.
     pub fn gps_status(&self, now: u64) -> Value {
-        json!({"features":self.caps.status(now.max(self.gps.now)),"fast":self.gps.active,
-        "bad_checksum":self.gps.bad,"missing_checksum":self.gps.missing})
+        json!({
+            "route_controls": !self.caps.valid() || self.caps.offers(0x5002, 0x1000),
+            "equipment": self.equipment(),
+            "equipment_status": self.equipment_status(now),
+            "issues": self.issues.0,
+            "features": self.caps.status(now.max(self.gps.now)),
+            "fast": self.gps.active,
+            "bad_checksum": self.gps.bad,
+            "missing_checksum": self.gps.missing
+        })
     }
 
     pub(super) fn subscribe_fast(&mut self, writes: &mut Vec<Vec<u8>>) {

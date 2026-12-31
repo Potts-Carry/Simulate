@@ -15,6 +15,7 @@ pub mod plan;
 mod poll;
 #[cfg(test)]
 mod ramp_fixtures;
+mod reception;
 mod reports;
 pub mod telemetry_encode;
 
@@ -66,6 +67,8 @@ pub enum ConnextEvent {
     Velocity3d(ConnextVelocity3d),
     /// AHRS attitude sample (`service 0x21`, `source 0`).
     Attitude(ConnextAttitude),
+    /// An unreadable panel attitude interrupts heading continuity.
+    AttitudeUnavailable,
     /// Barometric pressure altitude in feet (`service 0x22`, `subtype 0`).
     PressureAltitudeFeet(f64),
     /// ADS-B ownship identity and position-valid traffic targets (`service 0x30`, `source 0x02`).
@@ -111,6 +114,7 @@ pub struct ConnextBatch {
 #[derive(Clone, Debug, Default)]
 pub struct ConnextIngestor {
     caps: capabilities::Capabilities,
+    issues: reception::Issues,
     gps: gnss_epoch::Receiver,
     fast_sent: bool,
     buffer: Vec<u8>,
@@ -250,6 +254,7 @@ impl ConnextIngestor {
         self.buffer.extend_from_slice(bytes);
         let mut batch = ConnextBatch::default();
         self.gps.drain(now_ms, &mut batch.events);
+        self.gps_reception();
         while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.stats.decoded_records = self.stats.decoded_records.wrapping_add(1);
             self.poll
@@ -300,36 +305,34 @@ impl ConnextIngestor {
         };
         if (source, service, subtype) == (0, 0, 0) && body != DEVICE_START_BODY {
             let mut caps = capabilities::Capabilities::parse(&body).unwrap_or_default();
-            caps.retain_rates(&self.caps);
+            if !caps.valid() {
+                self.issue("Invalid capability list");
+            }
+            caps.retain_rates(&self.caps, now_ms);
             self.caps = caps;
             if !self.caps.fast_gps() {
                 self.gps.disable_fast();
             }
             self.subscribe_fast(&mut batch.writes);
         }
-        self.caps.note(source, service, subtype, now_ms);
-        if service == 0x20 {
+        let id = u16::from_le_bytes([source, service]);
+        if service == 0x20 && subtype == 0 && self.gps.is_nmea(source, &body) {
             self.stats.nmea_rx_count = self.stats.nmea_rx_count.wrapping_add(1);
-            if subtype == 0 && (source % 2 == 0 || self.caps.fast_gps()) {
+            if body.is_empty() {
+                self.reception(id, 0, now_ms, Err("Empty report"));
+            } else if source % 2 == 0 || self.caps.fast_gps() {
                 self.gps.push(source, &body, now_ms, &mut batch.events);
+                self.gps_reception();
+            } else {
+                self.reception(id, 0, now_ms, Err("Fast GPS set incomplete"));
             }
             return;
         }
         if self.handle_auth_and_session(source, service, subtype, &body, now_ms, batch) {
+            self.poll_inventory(false, &mut batch.writes);
             return;
         }
-        if (service, subtype) == (0x50, 0x1000) {
-            self.handle_fpl_service_payload(source, &body, now_ms, batch);
-        } else {
-            self.decode_service_payload(
-                source,
-                service,
-                subtype,
-                &body,
-                &mut batch.events,
-                &mut batch.writes,
-            );
-        }
+        self.receive_service(id, subtype, &body, now_ms, batch);
     }
 
     fn handle_auth_and_session(
@@ -417,55 +420,5 @@ impl ConnextIngestor {
             hi.copy_from_slice(&self.nonce_counter.to_le_bytes());
         }
         auth::md5(&seed)
-    }
-
-    fn decode_service_payload(
-        &mut self,
-        source: u8,
-        service: u8,
-        subtype: u16,
-        body: &[u8],
-        events: &mut Vec<ConnextEvent>,
-        writes: &mut Vec<Vec<u8>>,
-    ) {
-        match (service, subtype) {
-            (0x10, _) => {
-                if self.authenticated() && !self.registration_sent {
-                    writes.extend(encode_service_registration());
-                    self.registration_sent = true;
-                    self.subscribe_fast(writes);
-                }
-                if subtype == 0 {
-                    self.device_record(source, body, events);
-                }
-            }
-            (0x21, _) => {
-                self.stats.ahrs_rx_count = self.stats.ahrs_rx_count.wrapping_add(1);
-                if let Some(att) = decode_ahrs(source, body) {
-                    self.stats.last_ahrs_format = att.format;
-                    events.push(ConnextEvent::Attitude(att));
-                }
-            }
-            (0x22, 0) => {
-                if let Some(bytes) = body.get(0..4)
-                    && let Ok(arr) = <[u8; 4]>::try_from(bytes)
-                {
-                    events.push(ConnextEvent::PressureAltitudeFeet(f64::from(
-                        f32::from_le_bytes(arr),
-                    )));
-                }
-            }
-            (0x30, _) if source == 0x10 => {
-                for frame in framing::decode_fisb_uplinks(body) {
-                    events.push(ConnextEvent::FisBUplink(frame));
-                }
-            }
-            (0x30, _) => {
-                self.stats.traffic_rx_count = self.stats.traffic_rx_count.wrapping_add(1);
-                let (ownship, targets) = decode_traffic_payload(source, body);
-                events.push(ConnextEvent::Traffic { ownship, targets });
-            }
-            _ => {}
-        }
     }
 }

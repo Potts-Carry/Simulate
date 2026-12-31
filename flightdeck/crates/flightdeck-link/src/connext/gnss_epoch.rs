@@ -114,6 +114,7 @@ struct Lane {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Receiver {
+    pub(super) reports: Vec<(u8, u64, super::reception::Report)>,
     slow: Lane,
     fast: Lane,
     fragments: BTreeMap<u8, (Vec<u8>, u64)>,
@@ -230,12 +231,25 @@ impl Receiver {
         self.fragments.retain(|id, _| id % 2 == 0);
     }
 
+    // Source 16 also carries binary fix status. Only route a sentence or
+    // continuation to its existing NMEA assembler, including short fragments.
+    pub(super) fn is_nmea(&self, src: u8, body: &[u8]) -> bool {
+        src <= 5
+            || (src == 16
+                && (body.starts_with(b"$")
+                    || (self.fragments.contains_key(&src)
+                        && body
+                            .iter()
+                            .all(|b| b.is_ascii_graphic() || b.is_ascii_whitespace()))))
+    }
+
     pub(super) fn push(&mut self, src: u8, body: &[u8], now: u64, out: &mut Vec<ConnextEvent>) {
         if !matches!(src, 0..=5 | 16) {
             return;
         }
         let (mut buf, previous) = self.fragments.remove(&src).unwrap_or_default();
         let mut stamp = previous;
+        let mut invalid = false;
         for &b in body {
             if b == b'$' || matches!(b, b'\r' | b'\n' | 0) {
                 if !buf.is_empty() {
@@ -250,8 +264,12 @@ impl Receiver {
                 buf.push(b);
                 stamp = now;
             } else {
+                invalid = true;
                 buf.clear();
             }
+        }
+        if invalid && self.observed.is_none() {
+            self.reports.push((src, now, Err("Invalid GPS text")));
         }
         if buf.is_empty() {
             return;
@@ -303,78 +321,6 @@ impl Receiver {
                 self.sentence(src, &buf, stamp, out);
             }
         }
-    }
-
-    fn sentence(&mut self, src: u8, buf: &[u8], now: u64, out: &mut Vec<ConnextEvent>) {
-        let Ok(text) = std::str::from_utf8(buf) else {
-            return;
-        };
-        if text.is_empty() {
-            return;
-        }
-        let Some(body) = verified(text) else {
-            self.bad = self.bad.wrapping_add(1);
-            return;
-        };
-        if text == body {
-            self.missing = self.missing.wrapping_add(1);
-        }
-        if let Some(vel) = nmea::decode_nmea_velocity3d(buf) {
-            out.push(ConnextEvent::Velocity3d(vel));
-            return;
-        }
-        let fast = src % 2 == 1;
-        let mut fields = body.split(',');
-        let tag = fields.next();
-        if matches!(tag, Some("$GPGSA" | "$GNGSA")) {
-            if !matches!(fields.next(), Some("A" | "M"))
-                || !matches!(fields.next(), Some("2" | "3"))
-                || fields.count() < 15
-            {
-                return;
-            }
-            let lane = if fast { &mut self.fast } else { &mut self.slow };
-            if let Some(ep) = lane.latest.and_then(|t| lane.pending.get_mut(&t)) {
-                ep.gsa = true;
-            } else {
-                lane.preceding_gsa = Some(now);
-            }
-        } else {
-            let Some(pos) = nmea::decode_nmea_position(buf) else {
-                return;
-            };
-            let Some(raw) = fields.next().and_then(utc_ms) else {
-                return;
-            };
-            let anchor = self.reference.map_or(raw, |stamp| stamp.utc);
-            let time = anchor + (raw - anchor + DAY / 2).rem_euclid(DAY) - DAY / 2;
-            let accepted = !pos.fix_valid || self.accept_time(time, now);
-            if !accepted
-                && let Some(c) = &mut self.candidate
-                && c.stamp.utc == time
-            {
-                c.fix.record(pos, buf, now);
-            }
-            let lane = if fast { &mut self.fast } else { &mut self.slow };
-            if !accepted || lane.finished.is_some_and(|last| time <= last) {
-                lane.latest = None;
-                return;
-            }
-            if lane.pending.len() >= 32 && !lane.pending.contains_key(&time) {
-                return;
-            }
-            lane.latest = Some(time);
-            let ep = lane.pending.entry(time).or_insert_with(|| Epoch {
-                first: now,
-                ..Default::default()
-            });
-            ep.gsa |= lane
-                .preceding_gsa
-                .take()
-                .is_some_and(|t| now.saturating_sub(t) < WAIT);
-            ep.record(pos, buf, now);
-        }
-        self.emit_ready(now, out);
     }
 
     pub(super) fn drain(&mut self, now: u64, out: &mut Vec<ConnextEvent>) {
@@ -461,6 +407,9 @@ impl super::ConnextIngestor {
     pub fn due_gps(&mut self, now_ms: u64) -> super::ConnextBatch {
         let mut batch = super::ConnextBatch::default();
         self.gps.drain(now_ms, &mut batch.events);
+        if !self.gps.reports.is_empty() {
+            self.gps_reception();
+        }
         self.gps.recover(now_ms, &mut batch.events);
         self.poll.observe(&batch.events, now_ms);
         batch
@@ -486,3 +435,5 @@ impl super::ConnextIngestor {
 
 mod monitor;
 pub use monitor::EpochMonitor;
+
+mod sentence;

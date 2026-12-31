@@ -106,6 +106,7 @@ impl FlightDeckSession {
         );
 
         self.prepare_altimetry(&mut fused_own, now_ms);
+        self.select_motion(&mut fused_own, now_ms);
         fused_own
     }
 

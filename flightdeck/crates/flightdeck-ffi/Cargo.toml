@@ -16,7 +16,7 @@ crate-type = ["staticlib", "lib"]
 
 [features]
 default = []
-staging-env = ["dep:flightdeck-flighttest", "flightdeck-notam/staging-env", "icao-fpl/staging-env"]
+staging-env = ["flightdeck-core/staging-env", "dep:flightdeck-flighttest", "flightdeck-notam/staging-env", "icao-fpl/staging-env"]
 
 [dependencies]
 aircraft-registry = { path = "../aircraft-registry" }
