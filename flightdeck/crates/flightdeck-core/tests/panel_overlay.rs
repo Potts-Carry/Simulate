@@ -126,7 +126,7 @@ fn obs_north_displays_360_for_zero_and_rounded_magnetic_course() -> Test {
             .and_then(|text| text.split_once(" → "))
             .map(|(label, _)| label)
     });
-    assert_eq!(labels, [Some("OBS 360°T"), Some("OBS 360°")]);
+    assert_eq!(labels, [Some("OBS 360°T"), Some("OBS 360°M")]);
     Ok(())
 }
 

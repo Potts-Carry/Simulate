@@ -54,11 +54,16 @@ struct PadPlanNavLogSection: View {
     var body: some View {
         let points = controller.waypoints(for: slot)
         let isActive = slot == .active
+        let hold = isActive ? controller.panelStatus.panelGuidance.hold : nil
+        let heldPoint = hold.flatMap { controller.holdingPoint($0, in: points) }
         let lines = PadNavLogLine.lines(
             points: points, log: controller.planEvaluation(for: slot)?.log,
             activeIndex: isActive ? controller.activeWaypointIndex : nil
         )
         PadSection("Nav log", note: "Courses and headings are magnetic.") {
+            if let hold, heldPoint == nil {
+                PadPanelRow(text: hold.text, stale: hold.stale)
+            }
             if layout != .stacked {
                 PadNavLogRow.header(layout, canGoDirect: isActive)
             }
@@ -75,6 +80,9 @@ struct PadPlanNavLogSection: View {
                         onDirect: isActive && waypoint.id != points.first?.id
                             ? { controller.activateDirectTo(waypointId: waypoint.id) } : nil
                     )
+                    if let hold, heldPoint == waypoint.id {
+                        PadPanelRow(text: hold.text, stale: hold.stale)
+                    }
                 }
             }
         } accessory: {

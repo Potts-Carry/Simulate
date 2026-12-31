@@ -71,19 +71,19 @@ question = "Does OBS switch once at the fix?"
 where = "flight"
 needs = 1
 unit = "passage"
-rule = "One TO to FROM change within 0.3 NM"
+rule = "One TO to FROM change within 0.3 NM on the same OBS course, with fixes at most 2 s apart and a reply less than 15 s old"
 unlocks = "Review passage hysteresis"
 reference = ""
 
 [[test]]
 id = "hold-fields"
 area = "hold"
-question = "Are left, NM, altitude and magnetic course encoded as expected?"
+question = "Is the hold course magnetic or true, and how are left turns, NM and altitude encoded?"
 where = "ramp"
 needs = 1
 unit = "set of three hold checks"
-rule = "Compare left turns and magnetic course, tenths of NM and altitude at their respective step ends"
-unlocks = "Decode hold fields"
+rule = "Test the magnetic hypothesis against true using local variation. Check left turns, tenths of NM and altitude with fields 2, 4 and 6 at 000"
+unlocks = "Review the hold course reference and fields"
 reference = ""
 
 [[test]]

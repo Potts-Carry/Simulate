@@ -142,6 +142,8 @@ pub struct FlightDeckSession {
     fusion: OwnshipSensorFusion,
     panel_ownship: Option<OwnshipIdentity>,
     panel_state: OwnshipState,
+    guidance_revision: u64,
+    guidance_cache: std::cell::RefCell<panel::Cache>,
     barometer: altimetry::Barometer,
     flight: flightdeck_ownship::flight_phase::Detector,
     panel_sync: panel::PanelSyncGate,
@@ -206,6 +208,8 @@ impl FlightDeckSession {
             fusion: OwnshipSensorFusion::new(),
             panel_ownship: None,
             panel_state: OwnshipState::default(),
+            guidance_revision: 0,
+            guidance_cache: Default::default(),
             barometer: Default::default(),
             flight: Default::default(),
             panel_sync: panel::PanelSyncGate::default(),
@@ -396,8 +400,9 @@ impl FlightDeckSession {
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
         let eye_override = self.active_eye_override_for(&fused_own);
+        let aircraft = self.terrain_ownship(&fused_own);
         let (terrain_mesh, approach_sel) = build_mesh_with_eye_and_approach(
-            &fused_own,
+            &aircraft,
             &self.planet,
             eye_override,
             route_label.as_deref(),

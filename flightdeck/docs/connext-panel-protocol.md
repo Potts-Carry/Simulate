@@ -27,6 +27,15 @@ records from decoded bodies. Their comments identify synthetic timing and bytes.
   traffic (`src=0x02`) and FIS-B uplinks (`src=0x10`), with complete slots/frames straddling
   fragment boundaries.
 
+### Repeated greeting
+
+**Unproven restart heuristic.** We do not know whether a healthy panel
+repeats its greeting. On an authenticated link, ignore a greeting unless
+at least 3 s elapsed between the preceding inbound record and the first
+byte of this greeting. After that silence, start a new handshake and
+discard pending polls and previous omission counts. Confirm this rule
+against a panel restart and an uninterrupted session.
+
 ### Capability list
 
 **Measured.** The FS 210 advertised 56 entries. At the time of measurement the app handled 20
@@ -108,11 +117,10 @@ The calculation uses the east-positive RMC variation, 12.1° W = −12.1°.
 Do not use the initial bearing at the origin. It misses by about 3.8° in
 the 051° example.
 
-**Current decoder limitation.** `connext/plan/gfp.rs` splits `ON` and `OF`
-on `..` and labels a bare coordinate origin `P.POS`, even for OBS.
-`FlightDeckController` matches the destination by identifier (within 18.52 km
-when coordinates are available) or by proximity for coordinate waypoints
-(within 1 km). A destination match cannot establish the origin type.
+**Decoder.** A bare ON origin 500.0 ± 0.3 NM from the fix is an OBS
+encoding unless a current aircraft position is within 5 NM of that origin.
+The synthetic point is discarded during classification. The course and
+CDI use the fix as their reference. OBS alone inhibits approach overlays.
 
 ### Committed hold (`src=0x02`)
 
@@ -137,6 +145,36 @@ FPN/RP:F:N51,N40350W074442:H:N51,000,AA0000,000,R,000,0244,10,0:F:SBJ,N40350W074
 
 **Measured.** While the hold was active, `src=0x10` briefly sent bare `FPN/RP`,
 then `:ON:<pos>..N51`. Neither update alone establishes that the hold was deleted.
+
+**Read-only display policy.** No capture demonstrates acceptance of
+`:H:` in an `FPN/RI` write. Never add a received hold to a send. A route
+send may replace the hold. The display keeps it through sends and local
+merges until two separate route polls receive complete replies without it.
+A fresh positive report restarts that count. Bare `FPN/RP` on source 02
+is a complete empty reply. Recognized GFP extensions do not invalidate a
+route. Fragments, damaged routes, unsolicited duplicates and disconnects
+do not supply additional answers. The regular poll pair runs every 5 s.
+Each active change replaces the pending 0x5002 requests with one series
+at 0.3, 1 and 3 s.
+
+For a matching fix, interpret only right turns with `AA0000`, fields
+2, 4 and 6 all `000`, and unit `0`. Field 7 must be four digits from
+`0000` through `0360`. Field 8 is 1–99 tenths of a minute, so `15`
+means 1.5 min. Other patterns show `Hold at <fix>, see panel`.
+
+**Unknown reference.** Show the panel number, e.g. `244° inbound`.
+For entry, test both the wire value as true and the wire value plus
+east-positive variation as true. Include both suggestions if they differ,
+including the 5° sector margins. Without variation withhold entry. Draw an
+approximate track at the wire angle only when the two readings are within
+3° and speed and position are current. For greater or unknown separation
+show `HOLD <fix> · see panel for course` without a track.
+
+A hold never overrides approach selection. Pause only at the holding fix,
+using the current panel leg or Direct-To target first, then the active
+EFB waypoint if there is no current target. Disconnect releases the pause.
+At 15 s without confirmation the corresponding OBS or hold remains visible
+in grey with its age and no longer pauses sequencing.
 
 ### Other measured flight-plan exchanges
 

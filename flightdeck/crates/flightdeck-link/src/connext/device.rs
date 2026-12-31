@@ -7,7 +7,7 @@ use super::auth::{
 use super::framing;
 use super::plan::decode_fpn_waypoints;
 pub mod flight;
-use super::plan::{encode_fpn_rp_route_record, poll_tuples};
+use super::plan::poll_tuples;
 use super::telemetry_encode::encode_device_info_record;
 use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND};
 use super::{encode_control_record, encode_data_record};
@@ -69,6 +69,8 @@ pub struct ConnextDeviceSession {
     active_leg_index: usize,
     device_info_sent: bool,
     takes_routes: bool,
+    route_reply: Option<Vec<u8>>,
+    leg_reply: Option<Vec<u8>>,
 }
 
 impl ConnextDeviceSession {
@@ -83,6 +85,8 @@ impl ConnextDeviceSession {
             active_leg_index: 0,
             device_info_sent: false,
             takes_routes: true,
+            route_reply: None,
+            leg_reply: None,
         }
     }
 
@@ -126,6 +130,8 @@ impl ConnextDeviceSession {
         if self.route == waypoints && self.active_leg_index == clamped_leg {
             return Vec::new();
         }
+        self.route_reply = None;
+        self.leg_reply = None;
         self.route = waypoints;
         self.active_leg_index = clamped_leg;
         if self.is_active() {
@@ -195,7 +201,7 @@ impl ConnextDeviceSession {
             for (identifier, subtype) in poll_tuples(body) {
                 match (identifier, subtype) {
                     (0x5002, 0x1000) => {
-                        if let Ok(rec) = encode_fpn_rp_route_record(&self.route) {
+                        if let Some(rec) = self.full_reply() {
                             batch.writes.push(rec);
                         }
                     }
@@ -241,6 +247,8 @@ impl ConnextDeviceSession {
             let wps = decode_fpn_waypoints(body);
             if !wps.is_empty() {
                 if self.takes_routes {
+                    self.route_reply = None;
+                    self.leg_reply = None;
                     self.route = wps.clone();
                     self.active_leg_index = 0;
                     batch.adopted_route = Some(wps);

@@ -462,6 +462,7 @@ impl super::ConnextIngestor {
         let mut batch = super::ConnextBatch::default();
         self.gps.drain(now_ms, &mut batch.events);
         self.gps.recover(now_ms, &mut batch.events);
+        self.poll.observe(&batch.events, now_ms);
         batch
     }
 

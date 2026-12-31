@@ -1,6 +1,6 @@
 //! Apply timed and incoming panel events through the same reducer.
 use crate::{FlightDeckSession, TelemetrySourceMode};
-use flightdeck_link::connext::{ConnextBatch, apply_connext_event};
+use flightdeck_link::connext::{ConnextBatch, ConnextEvent, apply_connext_event};
 use flightdeck_ownship::{
     FEET_TO_METRES, OwnshipState, TelemetryGroup, flight_phase::Sample, planet::VerticalDatumKind,
 };
@@ -27,9 +27,23 @@ fn sample(own: &OwnshipState, now: u64) -> Sample {
 }
 
 impl FlightDeckSession {
+    /// Last accepted panel navigation message, independent of GPS and traffic.
+    #[must_use]
+    pub const fn guidance_revision(&self) -> u64 {
+        self.guidance_revision
+    }
+
     /// Ingests raw Connext bytes from an `ExternalAccessory` or TCP panel link at `now_ms`,
     /// always updating panel ownship identity, `FPN/RP` route state, and `world-surveillance` traffic.
     pub fn ingest_connext_bytes(&mut self, bytes: &[u8], now_ms: u64) -> Vec<Vec<u8>> {
+        let pos = if super::fresh_position(&self.panel_state, now_ms) {
+            &self.panel_state
+        } else {
+            self.fusion
+                .device_gnss_snapshot(now_ms)
+                .unwrap_or(&self.panel_state)
+        };
+        self.connext.set_panel_position(pos);
         let batch = self.connext.ingest(bytes, now_ms);
         self.apply_batch(batch, now_ms)
     }
@@ -40,15 +54,26 @@ impl FlightDeckSession {
             TelemetrySourceMode::ConnextLive | TelemetrySourceMode::Gdl90Live
         );
         for ev in &batch.events {
+            if matches!(
+                ev,
+                ConnextEvent::Restart
+                    | ConnextEvent::Guidance(_)
+                    | ConnextEvent::ActiveLeg(_)
+                    | ConnextEvent::Route(_)
+            ) {
+                self.guidance_revision = self.guidance_revision.wrapping_add(1);
+            }
+            if matches!(ev, ConnextEvent::Restart) {
+                self.panel_sync.reset_connection();
+                self.panel_ownship = None;
+                self.barometer.panel = None;
+            }
             self.apply_connext_session_event(ev, now_ms);
             let target_own = if drive_ownship {
                 &mut self.ownship
             } else {
                 &mut self.panel_state
             };
-            if super::apply_fallback_pair(target_own, ev, &self.fusion, now_ms) {
-                continue;
-            }
             let targets = apply_connext_event(target_own, ev, now_ms);
             if self.planet.is_earth_wgs84() {
                 for t in &targets {

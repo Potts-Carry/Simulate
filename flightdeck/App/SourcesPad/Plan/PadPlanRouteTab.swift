@@ -58,6 +58,15 @@ struct PadPlanRouteTab: View {
                 .padding(.horizontal, PadStyle.Space.large)
                 .padding(.vertical, PadStyle.Space.medium)
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let guidance = controller.panelStatus.panelGuidance
+                if slot == .active, isEarth, guidance.obs != nil, let text = guidance.text {
+                    PadPanelRow(text: text, stale: guidance.stale)
+                }
+                if slot == .active, isEarth, controller.flightPlanWaypoints.isEmpty, let hold = guidance.hold {
+                    PadPanelRow(text: hold.text, stale: hold.stale)
+                }
+            }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { pageHeight = $0 }
         }

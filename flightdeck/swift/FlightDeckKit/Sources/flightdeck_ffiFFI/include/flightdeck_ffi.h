@@ -146,6 +146,7 @@ void flightdeck_session_ingest_gdl90(
     size_t len,
     uint64_t now_ms
 );
+uint64_t flightdeck_session_guidance_revision(const FlightDeckSession *session);
 void flightdeck_session_reset_connext(FlightDeckSession *session);
 void flightdeck_session_configure_connext_auth(
     FlightDeckSession *session,

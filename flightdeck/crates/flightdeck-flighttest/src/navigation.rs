@@ -43,6 +43,14 @@ impl Navigation {
         self.variation = Some((ms, var));
     }
     pub fn position(&mut self, fix: Fix, vertical: Option<f64>, book: &mut Book) {
+        if self.latest.is_some_and(|f| fix.ms.abs_diff(f.ms) > 2000)
+            || self
+                .last_obs
+                .is_some_and(|t| fix.ms.saturating_sub(t) >= 15000)
+        {
+            self.end_pass(book);
+            self.own.route.obs_from = false;
+        }
         // Multiple sentences and twins can describe a single GPS epoch.
         if let Some(last) = self.latest
             && fix.ms > last.ms
@@ -66,7 +74,11 @@ impl Navigation {
                     .or_insert(fix.ms);
             }
         }
-        if let Some(d) = self.own.obs_deviation() {
+        if self
+            .last_obs
+            .is_some_and(|t| fix.ms.saturating_sub(t) < 15000)
+            && let Some(d) = self.own.obs_deviation()
+        {
             if d.along_nm < -0.05 && d.cross_nm.abs() < 0.3 {
                 self.pass.before = true;
             }
@@ -186,10 +198,7 @@ impl Navigation {
         let [_, a, height, b, side, c, angle, len, units] = fields.as_slice() else {
             return None;
         };
-        if ![a, b, c]
-            .iter()
-            .all(|v| v.len() == 3 && v.bytes().all(|x| x.is_ascii_digit()))
-        {
+        if ![a, b, c].iter().all(|v| **v == "000") {
             return None;
         }
         let (name, ok, detail) = match key {
@@ -251,9 +260,23 @@ impl Navigation {
         self.own.route.obs_from = false;
     }
     fn leg(&mut self, ms: u64, body: &[u8], air: bool, book: &mut Book) {
+        if let Some(obs @ PanelGuidance::Obs { .. }) =
+            flightdeck_link::connext::plan::decode_panel_pair(body, &self.own)
+        {
+            if self.own.route.panel_guidance != obs
+                || self.last_obs.is_none_or(|t| ms.saturating_sub(t) >= 15000)
+            {
+                self.end_pass(book);
+            }
+            self.active = None;
+            self.last_obs = Some(ms);
+            self.own.route.set_guidance(obs);
+            return;
+        }
+        self.end_pass(book);
+        self.last_obs = None;
         let points = decode_fpn_waypoints(body);
         let [origin, to] = points.as_slice() else {
-            self.end_pass(book);
             self.active = None;
             self.own.route.set_guidance(PanelGuidance::None);
             return;
@@ -282,12 +305,7 @@ impl Navigation {
             self.prior = None;
         }
         self.active = (!bare).then(|| to.clone());
-        let prior = self.own.route.panel_guidance.clone();
-        self.own.apply_panel_pair(origin, to, bare);
-        if prior != self.own.route.panel_guidance {
-            self.end_pass(book);
-        }
-        self.last_obs = Some(ms);
+        self.own.route.set_guidance(PanelGuidance::None);
     }
     pub fn wire(
         &mut self,
@@ -315,7 +333,15 @@ impl Navigation {
             book.stat("fpl-sequencing");
         }
         if air && self.messages.len() < 64 {
-            let line = format!("{src:02x} {}", msg.chars().take(256).collect::<String>());
+            let display = if src == 16 {
+                msg.split_once("..").map_or(msg, |(_, target)| target)
+            } else {
+                msg
+            };
+            let line = format!(
+                "{src:02x} {}",
+                display.chars().take(256).collect::<String>()
+            );
             if !self.messages.iter().any(|(_, prior)| *prior == line) {
                 self.messages.push((ms, line));
             }
@@ -373,3 +399,6 @@ impl Navigation {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

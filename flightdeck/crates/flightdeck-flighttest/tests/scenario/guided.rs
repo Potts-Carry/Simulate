@@ -86,6 +86,11 @@ impl Recorder<'_> {
             475..=550 if self.case == Flight::Passage => {}
             27 => self.mark("STEP_START", "obs-vor"),
             28 if matches!(self.case, Flight::Passage | Flight::Arrival) => {}
+            330 | 335 | 340 | 345 | 350 | 355
+                if !matches!(self.case, Flight::Passage | Flight::Arrival) =>
+            {
+                self.data(0x5010, b"FPN/RP:ON:N33549W081012..N51,N40350W074442")
+            }
             28 | 325 => self.data(0x5010, b"FPN/RP:ON:N33549W081012..N51,N40350W074442"),
             29 => self.mark(
                 "STEP_END",

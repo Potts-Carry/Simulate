@@ -344,3 +344,15 @@ pub unsafe extern "C" fn flightdeck_session_panel_surveillance_json_at(
             .into_bytes(),
     )
 }
+
+/// Changes when a panel command or route is received, including explicit clears.
+///
+/// # Safety
+/// The pointer must be null or a valid session for this read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_guidance_revision(
+    session: *const FlightDeckSession,
+) -> u64 {
+    // SAFETY: The caller provides a live session or null.
+    unsafe { session.as_ref() }.map_or(0, FlightDeckSession::guidance_revision)
+}

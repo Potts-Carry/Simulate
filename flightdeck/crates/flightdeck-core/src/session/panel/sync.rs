@@ -31,7 +31,10 @@ impl PanelSyncGate {
     }
 
     pub(super) fn sent(&mut self, before: Option<ParsedFpnRoute>, body: &[u8]) {
-        self.pending = Some((before, decode_fpn_route(body)));
+        let mut sent = decode_fpn_route(body);
+        // A hold-only change never replaces the waypoint list.
+        sent.hold = None;
+        self.pending = Some((before, sent));
     }
 
     fn decide(
@@ -99,6 +102,8 @@ struct Input {
     manual: bool,
     automatic: bool,
     lookup: Option<Point>,
+    hold_row: Option<Point>,
+    sequence_at: Option<Point>,
     now_ms: Option<u64>,
 }
 
@@ -186,6 +191,7 @@ impl FlightDeckSession {
             return None;
         }
         Some(ParsedFpnRoute {
+            hold: None,
             waypoints: route.waypoints.clone(),
             departure_tag: route.departure_tag.clone(),
             arrival_tag: route.arrival_tag.clone(),
@@ -199,6 +205,28 @@ impl FlightDeckSession {
         let Ok(input) = serde_json::from_str::<Input>(request) else {
             return String::new();
         };
+        if let Some(wp) = &input.sequence_at {
+            let paused = self.pause_at(
+                input.now_ms.unwrap_or(self.last_render_ms),
+                &wp.as_waypoint(),
+            );
+            return json!({"action":"keep","paused":paused}).to_string();
+        }
+        if let Some(fix) = &input.hold_row {
+            // Match the displayed snapshot, even if another panel message
+            // arrived between drawing this row and requesting its index.
+            let wp = fix.as_waypoint();
+            let mut rows = input
+                .local
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.ident.eq_ignore_ascii_case(&wp.ident) && p.matches(&wp));
+            let index = rows
+                .next()
+                .map(|(i, _)| i)
+                .filter(|_| rows.next().is_none());
+            return json!({"action":"keep","index":index}).to_string();
+        }
         if let Some(wp) = &input.lookup {
             let (_, matches) = metadata(&input, &[wp.as_waypoint()]);
             return json!({"action":"keep","matches":matches}).to_string();
@@ -212,10 +240,11 @@ impl FlightDeckSession {
             PanelGuidance::Leg { to, .. } | PanelGuidance::DirectTo { to, .. } => Some(to),
             _ => None,
         };
-        let overlay = matches!(
-            active,
-            PanelGuidance::Obs { .. } | PanelGuidance::DirectTo { .. }
-        );
+        let overlay = self.connext.panel_hold().is_some()
+            || matches!(
+                active,
+                PanelGuidance::Obs { .. } | PanelGuidance::DirectTo { .. }
+            );
         let pending_motion = self.connext.pending_high_speed();
         let airborne = if input.manual {
             self.flight.airborne_or_fast() || pending_motion

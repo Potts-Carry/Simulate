@@ -21,38 +21,83 @@ fn distance(nm: f64) -> String {
     }
 }
 
-pub(super) fn guidance(own: &OwnshipState) -> Value {
-    match &own.route.panel_guidance {
-        PanelGuidance::None => json!({"kind":"none"}),
-        PanelGuidance::Leg { from, to } => json!({"kind":"leg","from":point(from),"to":point(to)}),
-        PanelGuidance::DirectTo { origin, to } => {
-            let mut text = format!("Direct-To {}", to.ident);
-            if own.gnss_valid
-                && let (Some(lat), Some(lon)) = (own.latitude_deg, own.longitude_deg)
-                && let Some(nm) = to.distance_nm(lat, lon)
-            {
-                text.push_str(" · ");
-                text.push_str(&distance(nm));
-            }
-            json!({"kind":"direct_to","origin":origin.as_ref().map(point),"to":point(to),"text":text})
+mod display;
+mod geometry;
+mod reference;
+mod sequencing;
+#[cfg(test)]
+mod tests;
+use crate::{FlightDeckSession, TelemetrySourceMode};
+use geometry::{Course, Entry, Point};
+
+type TrackKey = (Point, f64, u8, f64);
+
+#[derive(Clone, Copy)]
+struct Sight {
+    key: (Point, f64, f64, f64, bool),
+    from: bool,
+    nm: f64,
+    extent: f64,
+}
+
+#[derive(Default)]
+pub(in crate::session) struct Cache {
+    now: u64,
+    sight: Option<Sight>,
+    target_match: Option<((Point, Point), bool)>,
+    #[cfg(test)]
+    projections: u32,
+    obs: Option<((Point, f64, f64), Course)>,
+    hold: Option<(TrackKey, Vec<Point>)>,
+    entry: Entry,
+    #[cfg(test)]
+    builds: (u32, u32),
+}
+
+impl FlightDeckSession {
+    pub(in crate::session) fn terrain_ownship<'a>(
+        &self,
+        own: &'a OwnshipState,
+    ) -> std::borrow::Cow<'a, OwnshipState> {
+        let mut surface = std::borrow::Cow::Borrowed(own);
+        if self.obs_selected() && own.route.approach_tag.is_some() {
+            surface.to_mut().route.approach_tag = None;
         }
-        PanelGuidance::Obs {
-            fix,
-            course_true_deg,
-            course_mag_deg,
-        } => {
-            let label = if course_mag_deg.is_some() { "" } else { "T" };
-            let rounded = course_mag_deg.unwrap_or(*course_true_deg).round() as u16;
-            let course = if rounded == 0 { 360 } else { rounded };
-            let mut text = format!("OBS {course:03}°{label} → {}", fix.ident);
-            let deviation = own.obs_deviation();
-            if let Some(dev) = &deviation {
-                text.push_str(" · ");
-                text.push_str(&distance(libm::hypot(dev.along_nm, dev.cross_nm)));
-                text.push_str(if dev.from { " FROM" } else { " TO" });
-            }
-            json!({"kind":"obs","fix":point(fix),"course_true_deg":course_true_deg,
-                "course_mag_deg":course_mag_deg,"is_from":deviation.map(|dev| dev.from),"text":text})
+        surface
+    }
+
+    pub(super) fn panel_display(&self, now: u64) -> Value {
+        if self.source_mode == TelemetrySourceMode::KmlReplay || !self.planet.is_earth_wgs84() {
+            return json!({"kind":"none","paused":false,"stale":false});
         }
+        let mut cache = self.guidance_cache.borrow_mut();
+        cache.now = cache.now.max(now);
+        let own = &self.panel_state;
+        let (active, held) = self.connext.guidance_times();
+        let age = age_label(cache.now, active);
+        let mut value = cache.command(own, &age);
+        let hold = self.connext.panel_hold().map(|h| {
+            let age = age_label(cache.now, held);
+            cache.pattern(own, h, &age)
+        });
+        if hold.is_none() {
+            cache.hold = None;
+            cache.entry = Entry::default();
+        }
+        if let Value::Object(ref mut map) = value {
+            map.insert("paused".into(), json!(cache.pause(self, now, None)));
+            map.insert("stale".into(), json!(!age.is_empty()));
+            map.insert("hold".into(), json!(hold));
+        }
+        value
+    }
+}
+
+fn age_label(now: u64, last: Option<u64>) -> String {
+    let secs = last.map_or(0, |t| now.saturating_sub(t) / 1000);
+    if secs >= 15 {
+        format!(" · {secs} s ago")
+    } else {
+        String::new()
     }
 }
