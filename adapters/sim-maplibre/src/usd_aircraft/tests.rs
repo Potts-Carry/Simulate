@@ -14,8 +14,17 @@ mod propeller;
 fn aircraft_beacon_and_landing_light_switch_off_independently()
 -> Result<(), Box<dyn std::error::Error>> {
     let asset = UsdAircraftAsset::embedded_n642sp()?;
-    for (beacon, landing) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (0.5, 0.25)] {
-        let art = AirframeArticulation {
+    // The shared USD roles classify the lenses. Each lamp has its own power feed.
+    for [beacon, landing, taxi, left, right] in [
+        [0.; 5],
+        [1., 0., 0., 0., 0.],
+        [0., 1., 0., 0., 0.],
+        [0., 0., 1., 0., 0.],
+        [0., 0., 0., 1., 0.],
+        [0., 0., 0., 0., 1.],
+        [0.5, 0.25, 0.125, 0.75, 0.375],
+    ] {
+        let mut art = AirframeArticulation {
             gear_pos_norm: 1.0,
             lights: sim_core::AirframeLights {
                 beacon_flash_norm: beacon,
@@ -24,21 +33,32 @@ fn aircraft_beacon_and_landing_light_switch_off_independently()
             },
             ..Default::default()
         };
+        art.electrical.taxi_norm = taxi;
+        art.electrical.strobe_norm = [left, right];
         let draws = asset.evaluate_draws(&art, SlotCameraRole::External);
-        for (role, expected) in [
-            (PartRole::BeaconLight, 2.70 * beacon as f32),
-            (PartRole::LandingLight, 3.28 * landing as f32),
+        for (lens, role, expected) in [
+            ("BeaconCore", PartRole::BeaconLight, 2.70 * beacon as f32),
+            ("StrobeLeft", PartRole::BeaconLight, 2.70 * left as f32),
+            ("StrobeRight", PartRole::BeaconLight, 2.70 * right as f32),
+            (
+                "LandingLight",
+                PartRole::LandingLight,
+                3.28 * landing as f32,
+            ),
+            ("TaxiLight", PartRole::LandingLight, 3.28 * taxi as f32),
         ] {
+            let path = format!("/C172/Airframe/{lens}");
             let mut seen = false;
             for draw in &draws {
                 let part = asset.parts().get(draw.part_index).ok_or("missing part")?;
-                if part.role == role {
-                    assert_eq!(draw.emissive_scale, expected);
-                    assert_eq!(draw.opacity, part.material.opacity);
+                if part.prim_path == path {
+                    assert_eq!(part.role, role, "{lens}");
+                    assert_eq!(draw.emissive_scale, expected, "{lens}");
+                    assert_eq!(draw.opacity, part.material.opacity, "{lens}");
                     seen = true;
                 }
             }
-            assert!(seen, "missing {role:?} lens");
+            assert!(seen, "missing {lens}");
         }
     }
     Ok(())
