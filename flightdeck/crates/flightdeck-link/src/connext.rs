@@ -6,6 +6,7 @@ pub mod auth;
 pub mod codec;
 pub mod device;
 pub(crate) mod framing;
+pub mod inventory;
 pub mod nmea;
 pub mod plan;
 #[cfg(test)]
@@ -86,6 +87,13 @@ pub enum ConnextEvent {
     },
     /// Active flight-plan leg (`service 0x50`, `source 0x10`).
     ActiveLeg(Vec<RouteWaypoint>),
+    /// Double-dot guidance awaiting classification against ownship position.
+    GuidancePair {
+        /// Decoded endpoints in wire order.
+        endpoints: Box<(RouteWaypoint, RouteWaypoint)>,
+        /// Explicit ON tag with a bare coordinate origin.
+        bare_on: bool,
+    },
     /// Session control record (`kind 0x02`).
     Control(Vec<u8>),
 }
@@ -114,6 +122,7 @@ pub struct ConnextIngestor {
     last_keepalive_ms: Option<u64>,
     next_poll_ms: Option<u64>,
     device_fields: Vec<String>,
+    inventory: inventory::Inventory,
     stats: ConnextDiagnostics,
 }
 
@@ -134,6 +143,7 @@ impl ConnextIngestor {
             last_keepalive_ms: None,
             next_poll_ms: None,
             device_fields: Vec::new(),
+            inventory: inventory::Inventory::new(),
             stats: ConnextDiagnostics::new(),
         }
     }
@@ -203,6 +213,7 @@ impl ConnextIngestor {
         self.last_keepalive_ms = None;
         self.next_poll_ms = None;
         self.device_fields.clear();
+        self.inventory = inventory::Inventory::new();
         self.stats.reset();
     }
 
@@ -426,16 +437,12 @@ impl ConnextIngestor {
         match (service, subtype) {
             (0x10, _) => {
                 if self.authenticated() && !self.registration_sent {
-                    for reg_pkt in encode_service_registration() {
-                        writes.push(reg_pkt);
-                    }
+                    writes.extend(encode_service_registration());
                     self.registration_sent = true;
                 }
-                let fields = parse_device_fields(body);
-                if fields.len() >= 3 {
-                    self.device_fields.clone_from(&fields);
+                if subtype == 0 {
+                    self.device_record(source, body, events);
                 }
-                events.push(ConnextEvent::DeviceInfo(fields));
             }
             (0x20, _) => {
                 self.stats.nmea_rx_count = self.stats.nmea_rx_count.wrapping_add(1);

@@ -114,23 +114,7 @@ extension FlightDeckController {
             note: read.note,
             missingPointsNote: read.missingPointsNote
         )
-        rememberAltitudes(in: reading, readFrom: text)
         return reading
-    }
-
-    /// Keeps the altitudes that a pilot wrote after `@`. A panel that sends the route back leaves them out.
-    private func rememberAltitudes(in reading: RouteReading, readFrom text: RouteText) {
-        let (words, route): ([String], [FlightPlanWaypoint]) = switch text {
-        case let .typed(words, route, _, _): (words, route)
-        case let .picked(_, words, route, _): (words, route)
-        case let .pasted(words), let .whole(words): (words, [])
-        case .flightPlan, .listed: ([], [])
-        }
-        guard words.contains(where: { $0.contains("@") }) else { return }
-        let known = Set(route.map(\.id))
-        for point in reading.waypoints where point.altitudeConstraint.isAssigned && !known.contains(point.id) {
-            recordPanelWaypointMetadata(point)
-        }
     }
 }
 

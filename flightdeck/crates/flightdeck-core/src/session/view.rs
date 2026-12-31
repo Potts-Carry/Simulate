@@ -65,7 +65,8 @@ impl FlightDeckSession {
                 .as_deref()
                 .is_some_and(|t| !t.trim().is_empty())
             || self
-                .panel_route
+                .panel_state
+                .route
                 .approach_tag
                 .as_deref()
                 .is_some_and(|t| !t.trim().is_empty())

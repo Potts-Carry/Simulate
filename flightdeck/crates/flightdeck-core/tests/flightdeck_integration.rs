@@ -297,6 +297,11 @@ fn gdl90_live_airspace_cpa_threats_and_hwd_compact_mode() -> Result<(), Box<dyn 
         ..own
     };
     session.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &kewr_own), 9_950);
+    // The airspace check needs geometric height as well as aircraft pressure altitude.
+    session.ingest_gdl90_bytes(
+        &flightdeck_core::gdl90::encode_geo_altitude_frame(450.),
+        9_950,
+    );
     let kewr_snap = session.render_frame(10_000)?;
     assert!(kewr_snap.airspace_alert.level >= AirspaceAlertLevel::InsideControlled);
 
@@ -422,7 +427,7 @@ fn horizontal_reports_cannot_keep_an_old_msl_height_alive() -> Result<(), Box<dy
     let stale = session.render_pad_frame(6_001)?.ownship;
     assert!(stale.gnss_valid);
     assert_eq!(stale.navigation_height_m(), None);
-    assert_eq!(stale.camera_height_m(), Some(2400.0 * 0.3048));
+    assert_eq!(stale.camera_height_m(), None);
     session.ingest_gdl90_bytes(&height, 6_010);
     assert_eq!(
         session
@@ -445,7 +450,7 @@ fn unavailable_pressure_withdraws_the_camera_fallback() -> Result<(), Box<dyn Er
     let (mut own, _) = sample_gdl90_stream();
     session.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &own), 1_000);
     let before = session.render_pad_frame(1_001)?.ownship;
-    assert_eq!(before.camera_height_m(), Some(2400.0 * 0.3048));
+    assert_eq!(before.camera_height_m(), None);
     own.pressure_altitude_ft = None;
     session.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &own), 2_000);
     let after = session.render_pad_frame(2_001)?.ownship;

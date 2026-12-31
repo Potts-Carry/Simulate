@@ -44,6 +44,7 @@ impl OwnshipSensorFusion {
         self.last_att_source = att_label;
         let mut out = predicted.clone();
         out.refresh_geomag_on(epoch, planet);
+        self.select_tape(&mut out);
         out
     }
 
@@ -62,7 +63,7 @@ impl OwnshipSensorFusion {
                 .last_imu_ms
                 .is_some_and(|t| now_ms.saturating_sub(t) <= 650);
 
-        match source_mode {
+        let mut own = match source_mode {
             TelemetrySourceMode::KmlReplay => {
                 self.last_nav_source = "KML";
                 self.last_att_source = "KML";
@@ -71,7 +72,10 @@ impl OwnshipSensorFusion {
             TelemetrySourceMode::ConnextLive | TelemetrySourceMode::Gdl90Live => {
                 self.resolve_live_ownship(primary, source_mode, imu_fresh, epoch, planet, now_ms)
             }
-        }
+        };
+        self.select_tape(&mut own);
+        own.refresh_panel_guidance();
+        own
     }
 
     fn resolve_live_ownship(
@@ -101,7 +105,9 @@ impl OwnshipSensorFusion {
         if self.last_att_source == "PANEL AHRS" || self.last_att_source == "GDL-90 AHRS" {
             self.smoother.smooth_attitude(&mut out, now_ms);
         }
-        self.smoother.smooth_velocity(&mut out, now_ms);
+        if using_external_gnss {
+            self.smoother.smooth_velocity(&mut out, now_ms);
+        }
         out
     }
 
@@ -134,10 +140,12 @@ impl OwnshipSensorFusion {
             self.supplement_missing_vertical_sensors(&mut merged, now_ms);
             (merged, true)
         } else if dev_pos_fresh {
-            self.last_nav_source = "OWN GPS+BARO";
+            self.last_nav_source = "OWN GPS";
             let mut merged = self.device_gnss.clone();
+            merged.vertical_speed_fpm = self.device_climb.rate(now_ms);
             merged.identity = primary.identity.clone();
             merged.route = primary.route.clone();
+            merged.panel_variation_deg_east = primary.panel_variation_deg_east;
             if primary
                 .clock
                 .age_ms(TelemetryGroup::PressureAltitude, now_ms)
@@ -184,27 +192,15 @@ impl OwnshipSensorFusion {
         }
     }
 
-    /// Supplements a GNSS-only panel (`GPS 175`) with onboard baro pressure altitude / VSI or GNSS `dh/dt`
-    /// so `Indicate`'s conformal HUD Flight Path Marker (`FPM`) and VSI tape operate seamlessly in live flight.
+    /// Derive a missing climb rate from this receiver's GPS altitude clock.
     fn supplement_missing_vertical_sensors(&self, out: &mut OwnshipState, now_ms: u64) {
-        let baro_fresh = self
-            .last_device_gnss_ms
-            .is_some_and(|t| now_ms.saturating_sub(t) <= 6_000);
-        if out.pressure_altitude_ft.is_none()
-            && baro_fresh
-            && let Some(pa) = self.device_gnss.pressure_altitude_ft
-        {
-            out.pressure_altitude_ft = Some(pa);
-            out.clock.mark(TelemetryGroup::PressureAltitude, now_ms);
-        }
         if out.vertical_speed_fpm.is_none()
-            && let Some(vsi) = baro_fresh
-                .then_some(self.device_gnss.vertical_speed_fpm)
-                .flatten()
-                .or(self.derived_vsi_fpm)
+            && out.navigation_height_m().is_some()
+            && let Some(vsi) = self.external_climb.rate(now_ms)
+            && let Some(time) = out.clock.timestamp_ms(TelemetryGroup::GeometricAltitude)
         {
             out.vertical_speed_fpm = Some(vsi);
-            out.clock.mark(TelemetryGroup::VerticalSpeed, now_ms);
+            out.clock.mark(TelemetryGroup::VerticalSpeed, time);
         }
     }
 
@@ -310,10 +306,7 @@ impl OwnshipSensorFusion {
         own.latitude_deg = Some(ahead.lat_deg);
         own.longitude_deg = Some(ahead.lon_deg);
 
-        let vsi_fpm = own
-            .vertical_speed_fpm
-            .or(self.derived_vsi_fpm)
-            .unwrap_or(0.0);
+        let vsi_fpm = own.vertical_speed_fpm.unwrap_or(0.0);
         let vz_mps = vsi_fpm * FPM_TO_MPS;
         if let Some(alt_m) = own.gnss_altitude_m {
             own.gnss_altitude_m = Some(alt_m + vz_mps * dt_s);
@@ -367,11 +360,7 @@ impl OwnshipSensorFusion {
             .to_degrees()
             .clamp(-60.0, 60.0);
 
-        let vz_mps = own
-            .vertical_speed_fpm
-            .or(self.derived_vsi_fpm)
-            .unwrap_or(0.0)
-            * FPM_TO_MPS;
+        let vz_mps = own.vertical_speed_fpm.unwrap_or(0.0) * FPM_TO_MPS;
         let pitch_deg = (vz_mps / spd_mps.max(8.0))
             .clamp(-0.6, 0.6)
             .asin()

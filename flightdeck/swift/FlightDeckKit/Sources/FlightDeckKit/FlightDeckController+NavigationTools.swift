@@ -210,7 +210,8 @@ extension FlightDeckController {
         ownship: OwnshipSnapshot,
         nowUtcS: Double = Date().timeIntervalSince1970
     ) {
-        guard flightPlanWaypoints.indices.contains(activeWaypointIndex) else { return }
+        guard panelStatus.panelGuidance.kind != .obs,
+              flightPlanWaypoints.indices.contains(activeWaypointIndex) else { return }
         let active = flightPlanWaypoints[activeWaypointIndex]
         let nextIndex = activeWaypointIndex + 1
         let previousIndex = activeWaypointIndex - 1

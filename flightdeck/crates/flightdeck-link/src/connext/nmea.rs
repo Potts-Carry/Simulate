@@ -327,6 +327,9 @@ fn parse_nmea_coord(raw: &str, hemi: &str) -> Option<f64> {
 
 fn decode_variation(fields: &[&str]) -> Option<f64> {
     let mag: f64 = fields.get(10)?.parse().ok()?;
+    if !(0.0..=180.0).contains(&mag) {
+        return None;
+    }
     match *fields.get(11)? {
         "E" => Some(mag),
         "W" => Some(-mag),

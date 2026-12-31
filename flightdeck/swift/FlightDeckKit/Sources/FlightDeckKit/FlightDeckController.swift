@@ -970,10 +970,9 @@ public final class FlightDeckController {
     @ObservationIgnored var pendingPanelImportBaselineRx: UInt64?
     @ObservationIgnored var pendingPanelImportDeadlineMediaTime: CFTimeInterval = 0
     @ObservationIgnored var pendingPanelImportRetriedPoll: Bool = false
-    @ObservationIgnored var lastAutoSyncedPanelSignature: String = ""
-    @ObservationIgnored var pendingPanelSendEchoUntilMediaTime: CFTimeInterval = 0
-    @ObservationIgnored var pendingPanelSendSentCoords: [(lat: Double, lon: Double)] = []
-    @ObservationIgnored var panelWaypointMetadataCache: [String: CachedWaypointRouteMetadata] = FlightDeckController.loadPanelMetadataCache()
+    @ObservationIgnored var panelPlanHistory: [FlightPlanWaypoint] = []
+    @ObservationIgnored var lastPanelSyncRx: UInt64?
+    @ObservationIgnored var waitingForPanel = false
     @ObservationIgnored nonisolated(unsafe) var pendingPanelSendFollowUpPollTask: Task<Void, Never>?
     @ObservationIgnored private var lastTrafficSignature: Int = -1
     @ObservationIgnored private var lastPanelStatusPollMs: UInt64 = 0
@@ -1017,6 +1016,7 @@ public final class FlightDeckController {
         fplStoreBaseDir: String? = nil,
         startingPlan: StartingPlan = .example
     ) {
+        UserDefaults.standard.removeObject(forKey: "com.sokolysystems.flightdeck.panelWaypointMetadataCache.v1")
         let sessionPtr = flightdeck_session_new_on(body.rawValue)
         let handle = FfiSessionHandle(ptr: sessionPtr)
         self.sessionHandle = handle
@@ -1636,7 +1636,6 @@ public final class FlightDeckController {
         let nowMedia = CACurrentMediaTime()
         if !writes.isEmpty
             || pendingPanelImportBaselineRx != nil
-            || nowMedia < pendingPanelSendEchoUntilMediaTime
             || (nowMedia - lastConnextStatusRefreshMediaTime) >= 0.50 {
             refreshPanelAndSurveillanceStatus(includeDiscovery: false)
         }

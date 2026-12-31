@@ -387,8 +387,11 @@ impl LiveKinematicSmoother {
         let (trk_pred, fpa_pred_deg) = self.predict_velocity(&vel, &cur, age_s);
         let gs_mps = cur.gs_kt * KNOTS_TO_MPS;
         own.ground_track_true_deg = Some(trk_pred);
-        own.vertical_speed_fpm = Some((gs_mps * libm::tan(fpa_pred_deg.to_radians())) / FPM_TO_MPS);
-        own.clock.mark(TelemetryGroup::VerticalSpeed, now_ms);
+        if own.vertical_speed_fpm.is_some() {
+            own.vertical_speed_fpm =
+                Some((gs_mps * libm::tan(fpa_pred_deg.to_radians())) / FPM_TO_MPS);
+            own.clock.mark(TelemetryGroup::VerticalSpeed, now_ms);
+        }
     }
 }
 

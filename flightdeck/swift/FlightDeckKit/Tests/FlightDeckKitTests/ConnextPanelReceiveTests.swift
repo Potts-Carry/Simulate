@@ -61,6 +61,7 @@ struct ConnextPanelReceiveTests {
     @Test("Direct-To-only src=0x10 FPN/RP imports target and reports it")
     func importsDirectToOnlyActiveLeg() {
         let controller = FlightDeckController(body: .earthWgs84Egm96)
+        controller.clearFlightPlan()
         #expect(!controller.getPlanFromPanel())
 
         let dtoReply = Self.makeFpnRecord(src: 0x10, body: "FPN/RP:OF:SBJ,N40350W074445")
@@ -326,6 +327,7 @@ struct ConnextPanelReceiveTests {
     @Test("Direct-To double-dot syntax imports target cleanly and selects existing coordinate waypoint without duplication")
     func handlesDirectToDoubleDotSyntax() {
         let controller = FlightDeckController(body: .earthWgs84Egm96)
+        controller.clearFlightPlan()
         controller.sourceMode = .connextLiveTcp
         controller.isGarminAccessoryConnected = true
         let prevAutoSync = controller.autoSyncPanelRoute

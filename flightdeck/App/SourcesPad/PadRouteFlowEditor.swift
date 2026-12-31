@@ -40,6 +40,9 @@ struct PadRouteFlowEditor: View {
     var body: some View {
         let waypoints = slotWaypoints
         PadSection(title, note: length) {
+            if editingSlot == .active, let guidance = controller.panelStatus.panelGuidance.text {
+                Text(guidance).lineLimit(1).minimumScaleFactor(0.8)
+            }
             conditions
             let matches = searchMatches
             inputField(waypoints)

@@ -1,12 +1,13 @@
 //! Geodesy on a reference ellipsoid: the Earth, the Moon and Mars with their gravity,
 //! geodetic and body-fixed coordinates, local tangent frames, and where a ray meets the ground.
 //!
-//! All positions are `f64` body-fixed metres. Distances and courses along the surface belong
-//! to `great-circle`, which takes a body as a sphere.
+//! All positions are `f64` body-fixed metres. Use [`wgs84_inverse`] for Earth surface
+//! courses and distances or `great-circle` for a spherical body.
 
 mod body;
 mod ellipsoid;
 mod frame;
+mod inverse;
 mod ray;
 
 pub use body::BodyEllipsoid;
@@ -15,3 +16,4 @@ pub use ellipsoid::{
     geodetic_to_ecef, vec3_to_ecef,
 };
 pub use frame::LocalFrame;
+pub use inverse::{InverseGeodesic, wgs84_inverse};

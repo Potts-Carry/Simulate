@@ -129,18 +129,21 @@ impl AirmassCoordinator {
         let Some(geometry) = build_advisory_geometry(coords, is_polygon) else {
             return false;
         };
-        let (validity_field, issue_field, valid_interval_field) = match valid_ms {
+        let issue_field = match tev.source {
+            SourceTime::Known { value, .. } => present_field(value, tev, &prov),
+            _ => absent_unknown(),
+        };
+        let (validity_field, valid_interval_field) = match valid_ms {
             Some((start_ms, end_ms)) => {
                 let start = UtcTime::from_unix_millis(start_ms);
                 let end = UtcTime::from_unix_millis(end_ms.max(start_ms.saturating_add(1_000)));
                 let interval = UtcInterval::new(start, end);
                 (
                     present_field(AdvisoryValidity::Period(interval), tev, &prov),
-                    present_field(start, tev, &prov),
                     present_field(interval, tev, &prov),
                 )
             }
-            None => (absent_unknown(), absent_unknown(), absent_unknown()),
+            None => (absent_unknown(), absent_unknown()),
         };
         let band_field = band
             .and_then(|(b, t, r)| {
