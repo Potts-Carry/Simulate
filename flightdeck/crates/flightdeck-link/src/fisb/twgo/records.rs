@@ -4,6 +4,7 @@ use super::{
     FisBAltitudeDatum, FisBGraphicalAdvisory as Graphic, ReportKey, TwgoDecodedItem as Item,
     decode_dlac_text, parse_vertices,
 };
+use crate::fisb::{Observation, Trace};
 use great_circle::{LatLon, Sphere};
 
 type Stamp = (u8, u8, u8, u8);
@@ -11,7 +12,11 @@ const ABSENT: Stamp = (0, 0, 0, 0);
 const INVALID: &str = "Invalid TWGO";
 const SHAPE: &str = "Shape incomplete";
 
-pub(in crate::fisb) fn decode(id: u16, bytes: &[u8]) -> Result<Vec<Item>, &'static str> {
+pub(in crate::fisb) fn decode(
+    id: u16,
+    bytes: &[u8],
+    trace: &mut Trace,
+) -> Result<Vec<Item>, &'static str> {
     let [format, count, a, b, c, _, mut_tail @ ..] = bytes else {
         return Err(INVALID);
     };
@@ -23,6 +28,7 @@ pub(in crate::fisb) fn decode(id: u16, bytes: &[u8]) -> Result<Vec<Item>, &'stat
     if !location.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err("Invalid report location");
     }
+    trace.push(Observation::Location(location.is_empty()));
     let mut pending = None;
     let mut rest = mut_tail;
     let mut result = Vec::new();
@@ -38,7 +44,7 @@ pub(in crate::fisb) fn decode(id: u16, bytes: &[u8]) -> Result<Vec<Item>, &'stat
         if format >> 4 == 2 {
             result.push(text(id, location, record).ok_or(INVALID)?);
         } else {
-            graphics(id, location, record, &mut pending, &mut result)?;
+            graphics(id, location, record, &mut pending, &mut result, trace)?;
         }
     }
     if pending.is_some() {
@@ -132,6 +138,7 @@ fn graphics(
     rec: &[u8],
     pending: &mut Option<OpenRing>,
     out: &mut Vec<Item>,
+    trace: &mut Trace,
 ) -> Result<(), &'static str> {
     let [_, a, b, y, label, rest @ ..] = rec else {
         return Err(SHAPE);
@@ -148,6 +155,10 @@ fn graphics(
     let [flags, status, body @ ..] = rest.get(off..).ok_or(SHAPE)? else {
         return Err(SHAPE);
     };
+    if off == 9 {
+        trace.push(Observation::Label);
+    }
+    trace.push(Observation::Years(year_offsets.0, year_offsets.1));
     match status & 15 {
         13 if pending.is_none() => {
             out.push(cancel(id, key));
@@ -164,6 +175,9 @@ fn graphics(
     let [timing, vertices, mut_body @ ..] = body.get(skip..).ok_or(SHAPE)? else {
         return Err(SHAPE);
     };
+    if skip == 3 {
+        trace.push(Observation::Qualifier);
+    }
     if vertices >> 6 != 0 {
         return Err("Unsupported overlay operator");
     }
@@ -192,7 +206,7 @@ fn graphics(
         start_mdhm: start,
         end_mdhm: end,
     };
-    vertices_for(g, kind, data, count, pending, out)
+    vertices_for(g, kind, data, count, pending, out, trace)
 }
 
 fn vertices_for(
@@ -202,12 +216,14 @@ fn vertices_for(
     count: usize,
     pending: &mut Option<OpenRing>,
     out: &mut Vec<Item>,
+    trace: &mut Trace,
 ) -> Result<(), &'static str> {
     if pending.is_some() && !matches!(kind, 3 | 4) {
         return Err(SHAPE);
     }
     match kind {
         3 | 4 if data.len() == 6 * count => {
+            let continued = pending.is_some();
             let mut ring = pending.take().unwrap_or_else(|| OpenRing {
                 graphic: g.clone(),
                 bytes: Vec::new(),
@@ -229,16 +245,23 @@ fn vertices_for(
                 *pending = Some(ring);
                 return Ok(());
             }
+            if continued {
+                trace.push(Observation::ContinuedRing);
+            }
             g = ring.graphic;
             if g.product_id == 8 {
                 if lo == hi
                     && let Some(Item::Graphical(previous)) = out.last_mut()
                     && paired(previous, &g, &points, hi)
                 {
+                    trace.push(Observation::AltitudePair);
                     previous.base_ft = hi;
                     return Ok(());
                 }
                 g.positions = boundary(points, bytes, lo, hi)?;
+                if lo != hi {
+                    trace.push(Observation::AltitudePair);
+                }
                 g.base_ft = if lo == hi { 0 } else { lo };
             } else {
                 g.positions = points;
@@ -253,7 +276,7 @@ fn vertices_for(
         }
         7 | 8 if data.len() == 14 * count => {
             for chunk in data.as_chunks::<14>().0 {
-                out.push(circle(g.clone(), chunk)?);
+                out.push(circle(g.clone(), chunk, trace)?);
             }
         }
         3 | 4 | 7 | 8 | 11 | 12 => return Err(SHAPE),
@@ -313,13 +336,18 @@ fn stamp(timing: u8, mask: u8, data: &mut &[u8]) -> Result<Stamp, &'static str> 
     })
 }
 
-fn circle(mut g: Graphic, bytes: &[u8]) -> Result<Item, &'static str> {
+fn circle(mut g: Graphic, bytes: &[u8], trace: &mut Trace) -> Result<Item, &'static str> {
     let bits = bytes
         .iter()
         .fold(0_u128, |acc, b| (acc << 8) | u128::from(*b));
     let field = |shift: u32, mask: u128| ((bits >> shift) & mask) as u32;
     let angle = |shift| super::angular_deg(field(shift, 0x3ffff) << 1);
     let (lon, lat) = (angle(94), angle(76));
+    trace.push(Observation::Prism(
+        field(17, 511),
+        field(8, 511),
+        field(0, 255),
+    ));
     if field(0, 255) != 0 {
         return Err("Unsupported prism alpha");
     }

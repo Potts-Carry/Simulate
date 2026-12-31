@@ -13,6 +13,7 @@ impl Recorder<'_> {
                 };
                 self.wire(&encode_device_info_record("1.00", "TEST0001", model, ""));
             }
+            1 if self.case == Flight::Short => {}
             1 => {
                 self.mark("NOTE", "N000XX TEST0001 PRIVATE ABCDEF");
                 self.data(0x1008, b"PRIVATE");
@@ -159,13 +160,17 @@ impl Recorder<'_> {
         if t.is_multiple_of(2) {
             self.mark("STEP_START", key);
             let fields = if bad {
-                fields.replace(",L,", ",R,")
+                fields
+                    .replace(",L,", ",R,")
+                    .replace("0244", "0200")
+                    .replace(",20,1", ",30,1")
+                    .replace("AA2000", "AA3000")
             } else {
                 fields.to_owned()
             };
             self.data(
                 0x5002,
-                format!("FPN/RP:F:N51,N40350W074442:H:N51,000,{fields}").as_bytes(),
+                format!("FPN/RP:F:N51,N40350W074442:H:N51,123,{fields}").as_bytes(),
             );
         } else {
             self.mark("STEP_END", &format!("{key} value={typed}"));

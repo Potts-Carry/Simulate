@@ -1,5 +1,5 @@
 //! Session reception counters. No clock is inferred from a receive timestamp alone.
-use super::{FisBProductTime, FisBUplinkDecoder};
+use super::{FisBProductTime, FisBUplinkDecoder, Observation, Trace};
 use crate::airmass::product_time::{closest, resolve};
 use std::collections::BTreeMap;
 
@@ -85,6 +85,7 @@ impl FisBUplinkDecoder {
 
     /// Account for a discarded record in a downstream product consumer.
     pub fn reject(&mut self, id: u16, why: &'static str) {
+        self.trace.push(Observation::Rejected(Some(id), why));
         let n = self
             .seen
             .entry(id)
@@ -96,6 +97,9 @@ impl FisBUplinkDecoder {
     }
 
     pub(super) fn malformed(&mut self, why: &'static str) {
+        if why != "Invalid header" {
+            self.trace.push(Observation::Rejected(None, why));
+        }
         let n = self.errors.entry(why).or_default();
         *n = n.wrapping_add(1);
     }
@@ -130,12 +134,20 @@ impl FisBUplinkDecoder {
 /// repeat the same six-byte product header at the start of each segment.
 #[must_use]
 pub fn assembled_payload(product_id: u16, segments: &BTreeMap<u16, Vec<u8>>) -> Vec<u8> {
+    assemble(product_id, segments, &mut Trace::default())
+}
+pub(super) fn assemble(
+    product_id: u16,
+    segments: &BTreeMap<u16, Vec<u8>>,
+    trace: &mut Trace,
+) -> Vec<u8> {
     let mut bytes = Vec::new();
     for part in segments.values() {
         if matches!(product_id, 8 | 11 | 12 | 14 | 15)
             && let Some((header, tail)) = part.split_at_checked(6)
             && bytes.get(..6) == Some(header)
         {
+            trace.push(Observation::RepeatedHeader);
             bytes.extend_from_slice(tail);
         } else {
             bytes.extend_from_slice(part);

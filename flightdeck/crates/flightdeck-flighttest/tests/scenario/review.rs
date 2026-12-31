@@ -111,7 +111,11 @@ fn burst_turns_and_noisy_straights() -> Test {
 }
 #[test]
 fn separate_holds_use_their_own_markers() -> Test {
-    settled(&fly(Flight::SplitHolds)?, "hold-fields", "")
+    let r = fly(Flight::SplitHolds)?;
+    for id in ["hold-course", "hold-turn", "hold-distance", "hold-altitude"] {
+        settled(&r, id, "")?;
+    }
+    Ok(())
 }
 #[test]
 fn ordinary_passage_adds_to_arrival() -> Test {

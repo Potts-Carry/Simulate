@@ -35,12 +35,18 @@ static REPORT: AtomicU64 = AtomicU64::new(0);
 /// Reserve a new report generation, superseding any previous report.
 #[unsafe(no_mangle)]
 pub extern "C" fn flightdeck_flight_report_begin() -> u64 {
+    if !cfg!(feature = "staging-env") {
+        return 0;
+    }
     REPORT.fetch_add(1, Ordering::AcqRel).wrapping_add(1)
 }
 
 /// Invalidate a queued or running generation without affecting a later report.
 #[unsafe(no_mangle)]
 pub extern "C" fn flightdeck_flight_report_cancel(token: u64) {
+    if !cfg!(feature = "staging-env") {
+        return;
+    }
     let _ = REPORT.compare_exchange(
         token,
         token.wrapping_add(1),
@@ -67,7 +73,7 @@ pub unsafe extern "C" fn flightdeck_flight_reports_json(
         // SAFETY: The caller guarantees the request lives through this call.
         let json = unsafe { super::fpl::read_str(request) };
         json.and_then(|s| serde_json::from_str::<Vec<std::path::PathBuf>>(s).ok())
-            .filter(|v| !v.is_empty() && !cancelled())
+            .filter(|v| (!active || !v.is_empty()) && !cancelled())
             .and_then(|paths| {
                 let paths = paths.iter().map(|p| p.as_path()).collect::<Vec<_>>();
                 flightdeck_flighttest::recordings(&paths, active, cancelled).ok()

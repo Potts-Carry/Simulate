@@ -749,6 +749,7 @@ struct PadCockpitView: View {
             && ((primaryMode == .map && controller.pinnedMapPlate != nil) || primaryMode == .svs)
         return hasNonRegularChip
             || visiblePlanPrompt != nil
+            || controller.panelStatus.receiver.linkNotice != nil
             || controller.panelRouteProblem != nil
             || controller.panelSendWarning != nil
             || controller.waitingForPanel

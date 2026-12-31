@@ -40,11 +40,22 @@ pub(crate) struct Routes {
     sent: Option<Send>,
     echo: bool,
     guided: bool,
+    constraint: bool,
 }
 impl Routes {
     pub fn start(&mut self, key: &str, ms: u64, book: &mut Book) {
         match key {
-            "restart" if !self.current.is_empty() => {
+            "restart" if self.current.is_empty() => {
+                book.retry(
+                    "fpl-gtn-restart",
+                    "Load a route before starting the check.".into(),
+                );
+            }
+            "restart" => {
+                book.answer(
+                    "fpl-gtn-restart",
+                    "Waiting for the route after restart.".into(),
+                );
                 self.restart = Some(Restart {
                     baseline: self.current.clone(),
                     poll: ms,
@@ -56,6 +67,16 @@ impl Routes {
             }
             "send-wait" | "constraint" => {
                 self.guided = true;
+                self.constraint = key == "constraint";
+                if self.constraint {
+                    book.answer(
+                        "fpl-constraints-survive",
+                        "Waiting for a matching route.".into(),
+                    );
+                }
+                if !self.constraint {
+                    book.answer("fpl-send-latency", "Waiting for the route send.".into());
+                }
                 self.echo = false;
                 self.sent = None;
             }
@@ -76,6 +97,12 @@ impl Routes {
             last_difference: None,
         });
         if self.sent.is_some() {
+            if self.guided && !self.constraint {
+                book.answer(
+                    "fpl-send-latency",
+                    "Route sent. Waiting for the reply.".into(),
+                );
+            }
             book.stat("fpl-send-latency");
         }
     }
@@ -108,6 +135,7 @@ impl Routes {
                     detail,
                     "first nonempty reply after restart",
                 );
+                book.answer("fpl-gtn-restart", "Route received after restart.".into());
                 self.restart = None;
             }
         }
@@ -121,6 +149,15 @@ impl Routes {
                     format!("matched in {dt} ms"),
                     "first matching reply",
                 );
+                if self.guided && self.constraint {
+                    book.answer("fpl-constraints-survive", "Matching route received.".into());
+                }
+                if self.guided && !self.constraint {
+                    book.answer(
+                        "fpl-send-latency",
+                        format!("Matching route received in {dt} ms."),
+                    );
+                }
                 self.echo = true;
                 self.sent = None;
             } else if !empty && !same(&route, &self.current) {
@@ -139,6 +176,9 @@ impl Routes {
                 || "route did not return during check".into(),
                 |t| format!("different route after {t} ms"),
             );
+            if self.guided && !self.constraint {
+                book.answer("fpl-send-latency", "No matching route received.".into());
+            }
             book.add("fpl-send-latency", 1, false, detail, "completed send check");
         }
         self.guided = false;
@@ -146,8 +186,15 @@ impl Routes {
     pub fn end(&mut self, key: &str, value: &str, ms: u64, book: &mut Book) {
         if key == "restart"
             && let Some(r) = self.restart.take()
-            && let Some(t) = r.empty
         {
+            let Some(t) = r.empty else {
+                book.retry(
+                    "fpl-gtn-restart",
+                    "Need a confirmed restart and a route reply. Try again.".into(),
+                );
+                return;
+            };
+            book.answer("fpl-gtn-restart", "The route is still empty.".into());
             book.add(
                 "fpl-gtn-restart",
                 1,
@@ -157,7 +204,19 @@ impl Routes {
             );
         }
         if matches!(key, "send-wait" | "constraint") && self.guided {
+            if key == "send-wait" && !self.echo && self.sent.is_none() {
+                book.retry(
+                    "fpl-send-latency",
+                    "No route send recorded. Try again.".into(),
+                );
+            }
             self.close_send(book);
+            if key == "constraint" && !self.echo {
+                book.retry(
+                    "fpl-constraints-survive",
+                    "No matching route received. Try again.".into(),
+                );
+            }
             if key == "constraint"
                 && self.echo
                 && let Some((a, b)) = value.split_once("->")
