@@ -64,6 +64,7 @@ impl FlightDeckSession {
 
     pub(super) fn barometer_phase(&mut self) {
         if self.barometer.dial.observe_phase(self.flight.phase()) {
+            self.panel_sync.landed();
             self.barometer.landed_since_frame = true;
             self.barometer.cabin = Default::default();
         }

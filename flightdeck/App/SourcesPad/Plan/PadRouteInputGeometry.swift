@@ -41,6 +41,7 @@ struct PadRouteChipMetrics {
             string: waypoint.ident, attributes: [.font: identFont, .foregroundColor: ink]
         )
         var extras = [PadRouteWords.shortLimit(waypoint.altitudeConstraint)]
+        if waypoint.altitudeConstraint.isAssigned { extras.append("EFB only") }
         if waypoint.turnType == .flyOver { extras.append("fly over") }
         let extra = extras.filter { !$0.isEmpty }.joined(separator: ", ")
         if !extra.isEmpty {

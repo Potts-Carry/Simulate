@@ -36,6 +36,7 @@ struct PadPlanRouteTab: View {
                     slotSection
                     // First, so that the field and what it finds are seen above the keyboard.
                     routeEditor(scroller)
+                    if isEarth, slot == .active { PadPanelSetAside(points: controller.panelSetAside) }
                     if isEarth, hasRoute { PadPlanSummary(controller: controller, slot: slot) }
                     if isEarth, hasRoute { planSections(scroller) }
                     if !controller.waypoints(for: slot).isEmpty {

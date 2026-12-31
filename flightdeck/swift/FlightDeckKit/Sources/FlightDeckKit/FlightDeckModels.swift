@@ -783,6 +783,14 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var panelFirmware: String = ""
     public var panelPart: String = ""
     public var panelRouteRxCount: UInt64 = 0
+    var panelRouteVersion: UInt64?
+    var panelRouteProblem: String?
+    /// Number of rejected route reports on this connection.
+    public var panelUnreadableCount: UInt64 = 0
+    /// Last route rejection reason, retained for diagnostics on this connection.
+    public var panelRouteError: String?
+    /// Session-wide panel revision, independent of resettable transport counters.
+    var panelRevision: UInt64 = 0
     public var panelActiveLegRxCount: UInt64 = 0
     public var panelRouteTxCount: UInt64 = 0
     public var panelConnextRecords: UInt64 = 0

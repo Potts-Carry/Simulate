@@ -285,7 +285,8 @@ private struct PadNavLogRow: View {
     /// Airway or procedure, altitude and turn instructions, and speed or level changes.
     private var notes: String {
         [
-            waypoint.airwayOrProcedureTag, waypoint.effectiveAltitudeDisplayTag, waypoint.turnBadgeText,
+            waypoint.airwayOrProcedureTag, waypoint.effectiveAltitudeDisplayTag,
+            waypoint.altitudeConstraint.isAssigned ? "EFB only" : "", waypoint.turnBadgeText,
             waypoint.routeModifier ?? "", waypoint.speedLevelChange ?? "",
             waypoint.isMissedApproach ? "Missed approach" : "",
         ].filter { !$0.isEmpty }.joined(separator: ", ")

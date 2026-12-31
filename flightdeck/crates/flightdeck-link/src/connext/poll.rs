@@ -9,6 +9,7 @@ use flightdeck_ownship::{OwnshipState, TelemetryGroup};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Poll {
+    pub(super) reports: super::reports::Reports,
     due: Option<u64>,
     changed: Option<(u64, usize)>,
     last: Option<ConnextEvent>,
@@ -27,6 +28,7 @@ impl Poll {
     pub(super) fn disconnected(&mut self) -> Self {
         Self {
             hold: self.hold.take(),
+            reports: self.reports.disconnected(),
             hold_ms: self.hold_ms,
             ..Self::default()
         }
@@ -49,7 +51,7 @@ impl Poll {
         self.partial.get_or_insert(self.waiting.get());
     }
 
-    pub(super) fn record(&mut self, frame: &[u8]) {
+    pub(super) fn record(&mut self, frame: &[u8], start: u64) {
         let pending = self.partial.take().unwrap_or_else(|| self.waiting.get());
         if matches!(
             frame,
@@ -66,17 +68,21 @@ impl Poll {
             ]
         ) {
             self.solicited = pending;
+            self.reports.start = Some(start);
         }
     }
 
-    pub(super) fn route(&mut self, now: u64, hold: Option<PanelHold>, text: &str) {
+    pub(super) fn route(&mut self, now: u64, hold: Option<PanelHold>, complete: bool) {
         let asked = self.waiting.replace(false) && self.solicited;
+        if !complete {
+            return;
+        }
         if let Some(h) = hold {
             self.hold = Some(h);
             self.confirmed_here = true;
             self.hold_ms = Some(now);
             self.missing = false;
-        } else if asked && self.hold.is_some() && omission(text) {
+        } else if asked && self.hold.is_some() {
             if self.missing {
                 self.hold = None;
                 self.hold_ms = None;
@@ -143,6 +149,12 @@ impl Poll {
 }
 
 impl ConnextIngestor {
+    /// Last complete panel route and first byte time, retained across a disconnect
+    /// for send warnings. Guidance and holds are deliberately separate.
+    pub fn last_panel_route(&self) -> Option<(u64, &super::plan::ParsedFpnRoute)> {
+        self.poll.reports.last.as_ref().map(|(t, r)| (*t, r))
+    }
+
     /// Set the current live (including fallback) position for OBS discrimination.
     pub fn set_panel_position(&mut self, own: &OwnshipState) {
         self.poll.position = own
@@ -170,37 +182,4 @@ impl ConnextIngestor {
     pub const fn guidance_times(&self) -> (Option<u64>, Option<u64>) {
         (self.poll.active_ms, self.poll.hold_ms)
     }
-}
-
-// The GFP parser intentionally recovers partial waypoints. Recovery is not
-// evidence that the panel returned a complete route with no hold.
-fn omission(text: &str) -> bool {
-    if text == "FPN/RP" {
-        return true;
-    }
-    let Some(rest) = text.strip_prefix("FPN/RP:") else {
-        return false;
-    };
-    let mut segments = rest.split(':');
-    let mut point = false;
-    let (mut on, mut of) = (false, false);
-    while let Some(tag) = segments.next() {
-        let Some(value) = segments.next().filter(|s| !s.is_empty()) else {
-            return false;
-        };
-        if !super::plan::gfp::is_known_tag(tag) || tag == "H" {
-            return false;
-        }
-        if matches!(tag, "F" | "DA" | "AA" | "ON" | "OF") {
-            if !super::plan::gfp::complete_point(tag, value) {
-                return false;
-            }
-            match tag {
-                "ON" => on = true,
-                "OF" => of = true,
-                _ => point = true,
-            }
-        }
-    }
-    point || (on && of)
 }

@@ -350,7 +350,7 @@ pub fn validate_fpn_ri_body(fpn_body: &str) -> Result<Vec<u8>, FlightDeckError> 
             || b.is_ascii_digit()
             || matches!(b, b':' | b'.' | b',' | b'(' | b')' | b'/' | b'-')
     });
-    if !valid_chars {
+    if !valid_chars || trimmed.contains(":H:") {
         return Err(FlightDeckError::ConnextRecord {
             reason: "FPN/RI contains disallowed characters (expected uppercase GFP ASCII)"
                 .to_owned(),

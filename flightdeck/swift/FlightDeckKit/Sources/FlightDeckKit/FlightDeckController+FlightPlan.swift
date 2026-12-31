@@ -261,7 +261,6 @@ extension FlightDeckController {
         }
         let result = FlightPlanReducer.reduce(flightPlanState, action: action)
         guard result.mutated else { return false }
-        if result.state.waypoints.isEmpty { panelPlanHistory = [] }
 
         if primaryBody == .earth,
            !isApplyingAuthoritativeCommit,
@@ -332,7 +331,11 @@ extension FlightDeckController {
             }
             isApplyingFlightPlanUndoRedo = true
             defer { isApplyingFlightPlanUndoRedo = false }
-            commitAuthoritativePlan(previous, recordUndo: false, preserveRuntimeActiveId: true)
+            let restore = panelTransfer.clear
+            var exact = restore?.state
+            exact?.routeRevision = routeRevision &+ 1
+            commitAuthoritativePlan(previous, recordUndo: false, preserveRuntimeActiveId: true, precompiledActiveState: exact)
+            if let restore { saveSetAside(restore.aside, gaps: restore.gaps) }
             return true
         }
         guard let previous = flightPlanUndoStack.popLast() else { return false }
@@ -370,7 +373,7 @@ extension FlightDeckController {
     ) {
         let existing = Set(flightPlanWaypoints.map(\.id))
         if unread != nil || updated.allSatisfy({ !existing.contains($0.id) }) {
-            panelPlanHistory = []
+            endPanelPlan()
         }
         let previousActiveId: UUID? = (activeWaypointIndex >= 0 && activeWaypointIndex < flightPlanWaypoints.count)
             ? flightPlanWaypoints[activeWaypointIndex].id
@@ -394,7 +397,7 @@ extension FlightDeckController {
     public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) -> RouteReading {
         let reading = readRoute(.whole(codes))
         guard !reading.waypoints.isEmpty else { return reading }
-        panelPlanHistory = []
+        endPanelPlan()
         _ = applyFlightPlanAction(
             .setWaypoints(
                 reading.waypoints,
@@ -664,7 +667,7 @@ extension FlightDeckController {
 
     /// Clears all flight plan waypoints and session route prioritization.
     public func clearFlightPlan() {
-        panelPlanHistory = []
+        endPanelPlan()
         procedurePreview = nil
         verticalProfileTerrainSamples = []
         _ = applyFlightPlanAction(.clearAll)

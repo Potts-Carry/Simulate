@@ -738,11 +738,21 @@ struct PadCockpitView: View {
         primaryMode != .svs && controller.primaryBody == .earth && layers.weather && layers.weatherRadar
     }
 
+    private var visiblePlanPrompt: CockpitFplPhasePrompt? {
+        guard let prompt = controller.activeCockpitFplPrompt else { return nil }
+        if case .sendRouteToPanel = prompt, controller.panelSendWarning != nil { return nil }
+        return prompt
+    }
+
     private var hasTopSecondaryChrome: Bool {
         let hasNonRegularChip = layoutContext.tier != .regular
             && ((primaryMode == .map && controller.pinnedMapPlate != nil) || primaryMode == .svs)
         return hasNonRegularChip
-            || controller.activeCockpitFplPrompt != nil
+            || visiblePlanPrompt != nil
+            || controller.panelRouteProblem != nil
+            || controller.panelSendWarning != nil
+            || controller.waitingForPanel
+            || controller.canUndoPanelClear
             || showsRadarTimeline
             || shouldShowBriefingResultBar
             || shownChartDataGaps != nil
@@ -769,7 +779,7 @@ struct PadCockpitView: View {
                     PadSvsSourceChip(controller: controller) { isReceiverSheetPresented = true }
                 }
             }
-            if let prompt = controller.activeCockpitFplPrompt {
+            if let prompt = visiblePlanPrompt {
                 PadPlanPrompt(prompt: prompt) {
                     handleCockpitPromptAction(prompt)
                 } onDismiss: {
@@ -818,6 +828,7 @@ struct PadCockpitView: View {
                     withAnimation(.snappy) { dismissedGaps = gaps }
                 }
             }
+            PadPanelRouteNotice(controller: controller)
             if let guidance = controller.panelStatus.panelGuidance.text {
                 PadMapNotice {
                     Text(guidance).font(.padDetail).minimumScaleFactor(0.8)
@@ -929,6 +940,9 @@ struct PadCockpitView: View {
             if let message, !message.isEmpty {
                 showQuickBanner("No briefing. \(message)")
             }
+        }
+        .onChange(of: controller.lastAutoSyncedBanner) { previous, current in
+            if current == nil, bannerText == previous { bannerText = nil }
         }
         .onChange(of: controller.lastAutoSyncedBannerGeneration) { _, _ in
             if let msg = controller.lastAutoSyncedBanner, !msg.isEmpty {
@@ -1815,10 +1829,11 @@ struct PadCockpitView: View {
             openStandbyReview(planId: planId)
         case let .unfiledLocalChanges(planId, _, _):
             openIcaoForm(planId: planId)
-        case let .sendRouteToPanel(routeSummary):
-            _ = controller.sendPlanToPanel()
-            showQuickBanner("Sent \(routeSummary) to the panel")
-            controller.dismissCockpitFplPrompt(prompt)
+        case .sendRouteToPanel:
+            let result = controller.sendRouteToPanel(controller.panelTransferMode)
+            if result.status == .caution, controller.panelSendWarning == nil {
+                showQuickBanner(result.text)
+            }
         }
     }
 

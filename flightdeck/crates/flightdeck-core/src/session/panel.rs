@@ -105,6 +105,7 @@ impl FlightDeckSession {
         &mut self,
         waypoints_json: &str,
     ) -> Result<Vec<Vec<u8>>, FlightDeckError> {
+        let start = self.authorize_write()?;
         let record = if let Some(fpn_body) = parse_raw_fpn_body_json(waypoints_json) {
             self.connext.write_raw_fpn_body(&fpn_body)?
         } else {
@@ -112,7 +113,11 @@ impl FlightDeckSession {
                 .write_flight_plan(&parse_waypoints_json(waypoints_json)?)?
         };
         if let Some(body) = record.get(8..) {
-            self.panel_sync.sent(self.received_route(), body);
+            self.panel_sync.sent(
+                self.connext.last_panel_route().map(|(_, r)| r.clone()),
+                body,
+                start,
+            );
         }
         Ok(vec![record])
     }

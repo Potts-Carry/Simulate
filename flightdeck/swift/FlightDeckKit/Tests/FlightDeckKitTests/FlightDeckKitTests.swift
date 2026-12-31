@@ -839,7 +839,7 @@ struct FlightDeckKitTests {
             }
             return Data(rec(0x02, body) + rec(0x10, leg))
         }()
-        _ = controller.ingestConnextBytes(panelCustomPacket, nowMs: 9_000)
+        _ = controller.ingestConnextBytes(panelCustomPacket, nowMs: RecordingInstant.sessionNowMs)
         #expect(controller.getPlanFromPanel())
         #expect(controller.flightPlanWaypoints.first?.kind == .coordinate)
         #expect(controller.activeWaypointIndex == 1)

@@ -15,6 +15,7 @@ pub mod plan;
 mod poll;
 #[cfg(test)]
 mod ramp_fixtures;
+mod reports;
 pub mod telemetry_encode;
 
 #[cfg(test)]
@@ -251,7 +252,8 @@ impl ConnextIngestor {
         self.gps.drain(now_ms, &mut batch.events);
         while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.stats.decoded_records = self.stats.decoded_records.wrapping_add(1);
-            self.poll.record(&frame);
+            self.poll
+                .record(&frame, self.record_start_ms.unwrap_or(now_ms));
             self.decode_frame(&frame, now_ms, &mut batch);
             self.last_record_ms = Some(now_ms);
             self.record_start_ms = None;

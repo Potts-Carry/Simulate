@@ -156,6 +156,7 @@ extension FlightDeckController {
         precompiledActiveState: FlightPlanState? = nil
     ) {
         if recordUndo, !isApplyingFlightPlanUndoRedo, let prev = authoritativePlanRecord, prev != updated {
+            panelTransfer.clear = nil
             authoritativeUndoStack.append(prev)
             if authoritativeUndoStack.count > 50 {
                 authoritativeUndoStack.removeFirst(authoritativeUndoStack.count - 50)
@@ -167,11 +168,13 @@ extension FlightDeckController {
         let routesBefore = recordUndo || isApplyingFlightPlanUndoRedo ? editableRoutes : nil
         let previousRecord = authoritativePlanRecord
         let isSameRecord = previousRecord?.id == updated.id
-        if !isSameRecord { panelPlanHistory = [] }
+        if !isSameRecord, previousRecord != nil { endPanelPlan() }
         let previousRouteSummary = flightPlanRouteSummary
 
         authoritativePlanRecord = updated
         activeFlightPlanRecordId = updated.id
+        if previousRecord == nil, !updated.isFlightOver { restoreSetAside(for: updated.id) }
+        if updated.isFlightOver, previousRecord?.isFlightOver != true { endPanelPlan() }
         try? saveFlightPlanRecord(updated)
         if !isSameRecord { rememberOpenPlan(id: updated.id) }
         if previousRecord?.aircraftId != updated.aircraftId { selectAircraft(of: updated) }
@@ -256,7 +259,6 @@ extension FlightDeckController {
             )
         }
 
-        if nextState.waypoints.isEmpty { panelPlanHistory = [] }
         compiledFlightPlan = CompiledFlightPlan(
             recordId: updated.id,
             active: activeRoute,
@@ -281,7 +283,7 @@ extension FlightDeckController {
         standbyPreviewWaypoints = compiledRaw.standby?.waypoints ?? []
         applyCruiseFromIcaoPlan(updated.plan)
         syncFlightPlanToSession()
-        if flightPlanRouteSummary != previousRouteSummary {
+        if recordingRouteCause == "local", flightPlanRouteSummary != previousRouteSummary {
             evaluatePanelRouteChangePrompt()
         }
         if activePlanHasUnfiledLocalChanges || activeCockpitFplPrompt != nil {

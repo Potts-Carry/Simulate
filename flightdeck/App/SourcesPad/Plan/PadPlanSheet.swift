@@ -77,7 +77,10 @@ struct PadPlanSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if isEarth { header }
+                if isEarth {
+                    header
+                    PadPanelRouteNotice(controller: controller)
+                }
                 content
             }
             .padReadableGrey()
@@ -87,9 +90,9 @@ struct PadPlanSheet: View {
             .navigationDestination(item: $inspection, destination: details)
         }
         .onChange(of: tab) { _, _ in startsTyping = false }
-        .onChange(of: controller.panelSyncNote) { _, report in
-            guard tab != .route, let answer = PadRouteNotice.panelAnswer(report) else { return }
-            panelNotice = answer
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if panelNotice == PadRouteNotice.panelAnswer(previous) { panelNotice = nil }
+            if tab != .route, let answer = PadRouteNotice.panelAnswer(report) { panelNotice = answer }
         }
         .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
             controller.reloadUserFilingStore()
