@@ -142,14 +142,7 @@ impl FlightDeckSession {
         if self.ownship.identity.is_none() {
             self.ownship.identity = self.resolved_ownship_identity().0;
         }
-        let fused_own = self.fusion.resolve_ownship(
-            &self.ownship,
-            self.source_mode,
-            self.epoch,
-            &self.planet,
-            now_ms,
-        );
-
+        let fused_own = self.local_ownship(now_ms);
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
         let eye_override = self.active_eye_override_for(&fused_own);
@@ -179,8 +172,7 @@ impl FlightDeckSession {
             ground_elevation_msl_m,
             now_ms,
         );
-        self.observe_flight(&fused_own, now_ms);
-        self.last_fused_ownship = Some(fused_own.clone());
+        self.publish_ownship(&fused_own);
 
         Ok(FlightDeckFrameSnapshot {
             planet: self.planet,

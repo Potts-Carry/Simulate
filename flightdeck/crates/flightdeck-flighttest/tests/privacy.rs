@@ -1,4 +1,6 @@
 //! Synthetic meridian tracks. Check every exported position independently of the redactor.
+#[path = "privacy/altimetry.rs"]
+mod altimetry;
 #[path = "privacy/motion.rs"]
 mod motion;
 use flightdeck_flighttest::redact;
@@ -150,6 +152,7 @@ fn inspect(out: &Path, ground: &[f64]) -> Result<(usize, usize), Box<dyn std::er
     for file in fs::read_dir(out)? {
         let text = fs::read_to_string(file?.path())?;
         assert!(!text.contains("$GP"));
+        altimetry::check(&text);
         for line in text.lines() {
             let mut fields = line.split('\t');
             let stream = fields.nth(1);

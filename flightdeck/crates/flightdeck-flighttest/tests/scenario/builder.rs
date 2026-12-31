@@ -134,8 +134,14 @@ impl Recorder<'_> {
         ));
     }
     fn state(&mut self, air: bool, lock: bool) {
+        let selected = match self.case {
+            Flight::Falling => self.ms >= 255000,
+            Flight::GroundSetting => self.ms >= 49000,
+            _ => self.ms >= 60000,
+        } && (air || self.ms < 60000);
         self.row("app_state",&json!({"flight_phase":if air{"airborne"}else{"on_ground"},"screen_locked":lock,
- "app":if lock{"background"}else{"foreground"},"altitude_class":"pressure","attitude_source":"panel","position_source":"panel",
+ "app":if lock{"background"}else{"foreground"},"altitude_class":if selected {"baro_indicated"}else{"geometric_msl"},
+ "baro_setting_hpa":selected.then_some(1013.2075888),"baro_standard":selected.then_some(false),"attitude_source":"panel","position_source":"panel",
  "guidance":"none","route_revision":1,"route_cause":"local"}).to_string());
     }
     fn noise(&mut self) -> f64 {
@@ -439,7 +445,7 @@ fn events(r: &mut Recorder<'_>, t: u64) {
         r.state(false, false);
     }
     if case == Flight::Falling && t == 255 {
-        r.mark("NOTE", "qnh=1013.25");
+        r.state(true, false);
     }
     if case == Flight::BetweenTurns && t == 275 {
         r.row(
@@ -449,7 +455,7 @@ fn events(r: &mut Recorder<'_>, t: u64) {
         r.state(true, false);
     }
     if case == Flight::GroundSetting && t == 49 {
-        r.mark("NOTE", "qnh=1013.25");
+        r.state(false, false);
     }
     if case == Flight::Recovered && t == 380 {
         r.row("clock", &clock(r.ms + r.shift));

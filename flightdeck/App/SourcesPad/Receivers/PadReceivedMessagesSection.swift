@@ -19,16 +19,11 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Position", value: "\(status.panelNmeaRxCount)")
             if let cabin = status.cabinPressureAltitudeFt {
                 PadDivider()
-                PadValueRow(label: "Cabin pressure altitude", value: String(format: "%.0f ft", cabin), detail: "Device sensor only")
+                PadCabinRow(height: cabin, details: status.cabin)
             }
-            if let own = controller.latestFrame?.ownship,
-               own.altitudeMslM != nil || own.pressureAltitudeFt != nil {
+            if let tape = status.altimetry {
                 PadDivider()
-                PadValueRow(
-                    label: "Altitude",
-                    value: Self.altitudeSummary(own),
-                    detail: own.pressureAltitudeFt != nil ? "Baro is uncorrected 29.92 pressure altitude" : nil
-                )
+                PadValueRow(label: "Altitude · \(tape.reference.rawValue)", value: tape.feet.map(PadFormat.feet) ?? "–")
             }
             PadDivider()
             PadValueRow(
@@ -66,17 +61,6 @@ struct PadReceivedMessagesSection: View {
     private func identity(_ status: PanelAndSurveillanceStatus) -> String {
         guard !status.panelModel.isEmpty else { return "Not identified" }
         return status.panelFirmware.isEmpty ? status.panelModel : "\(status.panelModel), version \(status.panelFirmware)"
-    }
-
-    private static func altitudeSummary(_ ownship: OwnshipSnapshot) -> String {
-        var parts: [String] = []
-        if let mslM = ownship.altitudeMslM, mslM.isFinite {
-            parts.append(String(format: "%.0f ft MSL", mslM / 0.3048))
-        }
-        if let paFt = ownship.pressureAltitudeFt, paFt.isFinite {
-            parts.append(String(format: "%.0f ft PA", paFt))
-        }
-        return parts.joined(separator: " · ")
     }
 
     /// Steps in which a panel accepts a device. A connection that does not come about stops at one.

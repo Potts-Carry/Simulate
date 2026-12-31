@@ -1,6 +1,7 @@
 //! What every flight deck crate shares: the planet under the aircraft, the state of the own
 //! ship over it, and one error type. It knows no radio link, chart or screen.
 
+pub mod altimetry;
 pub mod error;
 pub mod flight_phase;
 pub mod guidance;

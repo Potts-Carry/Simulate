@@ -478,6 +478,9 @@ public final class FlightDeckController {
     public var omitOwnshipAdsb: Bool = true
     /// Optional manual 6-hex ICAO24 (`"AD99B0"`) or US N-number (`"N9758H"`) ownship filter override.
     public var manualOwnshipFilter: String = ""
+    /// Published as a unit with the rendered tape, independently of the 2 Hz receiver poll.
+    public private(set) var hudAltimetry: HudAltimetry?
+    @ObservationIgnored private var altimetryRevision: UInt64?
     /// Multi-source `world-surveillance` statistics, detected ownship identity, and Garmin panel status.
     public var panelStatus: PanelAndSurveillanceStatus = PanelAndSurveillanceStatus()
     /// UserDefaults key persisting the one-way panel-to-device auto-sync toggle.
@@ -1818,11 +1821,13 @@ public final class FlightDeckController {
         frameGeneration &+= 1
         let gen = max(frameGeneration, 1)
         let renderMonoUs = cockpitFeedNowMonoUs()
+        var altimeter: AltimetryUpdate?
         guard let decoded: FlightDeckFrame = sessionHandle.withSession({ session -> FlightDeckFrame? in
             flightdeck_session_cockpit_feed_set_render_mono_us(session, renderMonoUs)
             let buf = flightdeck_session_render_frame(session, timestampMs)
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 0 else { return nil }
+            altimeter = AltimetryUpdate(session, previous: altimetryRevision)
             return try? decodeFlightDeckFrame(
                 UnsafeBufferPointer(start: ptr, count: buf.len),
                 generation: gen
@@ -1831,6 +1836,10 @@ public final class FlightDeckController {
             return nil
         }
 
+        if let altimeter {
+            altimetryRevision = altimeter.revision
+            hudAltimetry = altimeter.tape
+        }
         sessionHandle.setGeneration(gen)
         mailbox.publish(scenes: decoded.instruments, generation: gen)
         liveRenderFrame = decoded
@@ -1886,11 +1895,13 @@ public final class FlightDeckController {
         frameGeneration &+= 1
         let gen = max(frameGeneration, 1)
         let renderMonoUs = cockpitFeedNowMonoUs()
+        var altimeter: AltimetryUpdate?
         guard let decoded: FlightDeckFrame = sessionHandle.withSession({ session -> FlightDeckFrame? in
             flightdeck_session_cockpit_feed_set_render_mono_us(session, renderMonoUs)
             let buf = flightdeck_session_render_pad_frame(session, timestampMs)
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 0 else { return nil }
+            altimeter = AltimetryUpdate(session, previous: altimetryRevision)
             return try? decodeFlightDeckFrame(
                 UnsafeBufferPointer(start: ptr, count: buf.len),
                 generation: gen
@@ -1899,6 +1910,10 @@ public final class FlightDeckController {
             return nil
         }
 
+        if let altimeter {
+            altimetryRevision = altimeter.revision
+            hudAltimetry = altimeter.tape
+        }
         sessionHandle.setGeneration(gen)
         liveRenderFrame = decoded
         checkRunningSweep()

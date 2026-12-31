@@ -173,27 +173,37 @@ fn apply_position_fix(
     fix: &crate::connext::nmea::ConnextPositionFix,
     now_ms: u64,
 ) {
+    let received = fix.received_ms.unwrap_or(now_ms);
+    // A delayed join must not put an older observation under a newer stamp.
+    let recent = |group| {
+        ownship
+            .clock
+            .timestamp_ms(group)
+            .is_none_or(|t| received >= t)
+    };
+    let accept_position = recent(TelemetryGroup::Position);
+    let accept_height = recent(TelemetryGroup::GeometricAltitude);
     let keep_valid = !fix.fix_valid
         && ownship.gnss_valid
         && ownship
             .clock
             .age_ms(TelemetryGroup::Position, now_ms)
             .is_some_and(|a| a <= 2_500.0);
-    if !keep_valid {
+    if accept_position && !keep_valid {
         ownship.latitude_deg = Some(fix.latitude_deg);
         ownship.longitude_deg = Some(fix.longitude_deg);
         ownship.gnss_valid = fix.fix_valid;
     }
-    if fix.reports_altitude {
-        ownship.set_geometric_altitude(fix.altitude_m.filter(|_| fix.fix_valid), now_ms);
-    } else if !ownship.gnss_valid {
+    if accept_height && fix.reports_altitude {
+        ownship.set_geometric_altitude(fix.altitude_m.filter(|_| fix.fix_valid), received);
+    } else if accept_height && !ownship.gnss_valid {
         ownship.set_geometric_altitude(None, now_ms);
     }
-    if fix.satellites.is_some() {
+    if accept_position && fix.satellites.is_some() {
         ownship.satellites = fix.satellites;
     }
-    if fix.fix_valid {
-        ownship.clock.mark(TelemetryGroup::Position, now_ms);
+    if accept_position && fix.fix_valid {
+        ownship.clock.set(TelemetryGroup::Position, Some(received));
     }
 }
 

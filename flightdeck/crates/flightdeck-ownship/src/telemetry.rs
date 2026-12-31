@@ -176,6 +176,8 @@ impl ActiveRoute {
 /// Complete ownship navigation and attitude snapshot with explicit validity flags.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OwnshipState {
+    /// Resolved display only. Never used as a navigation or traffic height.
+    pub altimetry: Option<std::sync::Arc<crate::altimetry::Indication>>,
     /// Latest GNSS latitude in degrees (retained even if `gnss_valid == false` for diagnosis).
     pub latitude_deg: Option<f64>,
     /// Latest GNSS longitude in degrees.

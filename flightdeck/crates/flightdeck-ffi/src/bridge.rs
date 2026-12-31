@@ -1,6 +1,7 @@
 //! C-ABI entry points wrapping [`flightdeck_core::FlightDeckSession`] and `FDKF`/`FDKG` wire buffers.
 
 pub mod airspace;
+pub mod altimetry;
 /// Leidos NGB briefing parsing, anchoring, guided tour planning/validation, tool execution, and GeoJSON.
 pub mod briefing;
 /// `FBCIFP01` airway/procedure lookup, assembly, GeoJSON, and route splicing C-ABI entry points.

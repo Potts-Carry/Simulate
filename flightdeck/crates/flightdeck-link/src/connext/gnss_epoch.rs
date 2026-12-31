@@ -67,6 +67,10 @@ struct Epoch {
 
 impl Epoch {
     fn record(&mut self, pos: ConnextPositionFix, buf: &[u8], now: u64) {
+        let pos = ConnextPositionFix {
+            received_ms: Some(now),
+            ..pos
+        };
         if pos.reports_altitude {
             self.gga = Some(pos);
         } else {

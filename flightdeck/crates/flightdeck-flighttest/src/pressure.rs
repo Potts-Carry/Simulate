@@ -1,28 +1,12 @@
 use crate::{catalog::Book, position::Fix};
-use flightdeck_core::fusion::cabin_pressure::{
-    Behaviour, Changes, Finding, LEAK_OBSERVATION_SECONDS, LEARNING_CLIMB_FT, check, learn, level,
-};
-use std::collections::VecDeque;
-
-pub(crate) fn altitude(hpa: f64) -> f64 {
-    145366.45 * (1. - (hpa / 1013.25).powf(0.190284))
-}
-#[derive(Clone, Copy)]
-struct Sample {
-    ms: u64,
-    gps: f64,
-    panel: f64,
-    cabin: f64,
-}
+use flightdeck_core::fusion::cabin_pressure::{Behaviour, Finding, Monitor};
+pub(crate) use flightdeck_ownship::altimetry::pressure_altitude_ft as altitude;
 #[derive(Default)]
 pub(crate) struct Pressure {
     pub panel: Option<(u64, f64)>,
     pub cabin: Option<(u64, f64)>,
-    window: VecDeque<Sample>,
-    mode: Behaviour,
-    base: Option<Sample>,
-    dial: Option<f64>,
-    latest: Option<Sample>,
+    monitor: Monitor,
+    pub selection: Option<f64>,
     ground: (u64, f64),
     fast: (u64, f64),
     elapsed_ms: u64,
@@ -33,16 +17,21 @@ pub(crate) struct Pressure {
     findings: Vec<Finding>,
 }
 impl Pressure {
-    pub fn setting(&mut self, ms: u64) {
-        self.dial = self
-            .latest
-            .filter(|s| ms.saturating_sub(s.ms) <= 1500)
-            .map(|s| s.panel - s.gps);
+    pub fn setting(&mut self, ms: u64, hpa: Option<f64>) {
+        self.selection = hpa.filter(|p| (850.0..=1100.).contains(p));
+        self.monitor.setting(ms, self.selection);
     }
-    pub fn landing(&self, fix: Fix, book: &mut Book) {
+    pub fn landed(&mut self) {
+        self.monitor = Monitor::default();
+        self.last = None;
+        self.selection = None;
+    }
+    pub fn landing(&self, now: u64, fix: Fix, book: &mut Book) {
         let id = "alt-baro-field";
         book.stat(id);
-        let Some((_, pa)) = self.panel.filter(|(ms, _)| fix.ms.abs_diff(*ms) < 2000) else {
+        let Some((_, pa)) = self.panel.filter(|(ms, _)| {
+            fix.ms.abs_diff(*ms) < 2000 && now.checked_sub(*ms).is_some_and(|age| age < 2000)
+        }) else {
             return;
         };
         let Some(row) = book.reference("metar.json", fix.utc, |v| {
@@ -56,10 +45,13 @@ impl Pressure {
         ) else {
             return;
         };
-        if !(850.0..=1100.).contains(&qnh) {
+        // Archive QNH may be rounded to a whole hPa. Require agreement
+        // to that resolution but measure with the pilot's actual selection.
+        let Some(dial) = self.selection else { return };
+        if !(850.0..=1100.).contains(&qnh) || (qnh - dial).abs() > 0.5 {
             return;
         }
-        let error = pa - altitude(qnh) - field;
+        let error = pa - altitude(dial) - field;
         book.add(
             id,
             1,
@@ -70,122 +62,69 @@ impl Pressure {
     }
     pub fn sample(&mut self, fix: Fix, air: bool, book: &mut Book) -> Option<()> {
         let ms = fix.ms;
-        let (_, panel) = self.panel.filter(|(t, _)| ms.abs_diff(*t) <= 500)?;
-        let (_, cabin) = self.cabin.filter(|(t, _)| ms.abs_diff(*t) <= 500)?;
-        let gps = fix.ft?;
-        let now = Sample {
-            ms,
-            panel,
-            gps,
-            cabin,
-        };
-        self.latest = Some(now);
+        let (t, cabin) = self.cabin.filter(|(t, _)| ms.abs_diff(*t) <= 500)?;
+        let panel = self
+            .panel
+            .filter(|(u, _)| ms.abs_diff(*u) <= 500 && t.abs_diff(*u) <= 500)
+            .map(|v| v.1);
+        let evidence = self.monitor.observe(ms, fix.ft?, cabin, panel, air);
         if !air {
-            if fix.speed.is_some_and(|s| s <= 15.)
+            if let Some(panel) = panel
+                && fix.speed.is_some_and(|s| s <= 15.)
                 && self.ground_at.is_none_or(|t| ms.saturating_sub(t) >= 1000)
             {
                 self.ground_at = Some(ms);
                 self.ground.0 = self.ground.0.wrapping_add(1);
                 self.ground.1 += cabin - panel;
             }
-            self.window.clear();
-            self.base = None;
             return None;
         }
-        if let Some(s) = self.window.back() {
-            let delta = ms.saturating_sub(s.ms);
-            if delta < 1000 {
-                return None;
-            }
-            if delta > 2200 {
-                self.window.clear();
-                self.base = None;
-                self.dial = None;
-            } else {
-                self.elapsed_ms = self.elapsed_ms.saturating_add(delta);
-            }
+        let evidence = evidence?;
+        if let Some((mode, ratio)) = evidence.learned {
+            Self::classify(mode, ratio, fix, book);
         }
+        let panel = panel?;
         if fix.speed.is_some_and(|s| s >= 80.) {
             self.fast.0 = self.fast.0.wrapping_add(1);
             self.fast.1 += cabin - panel;
         }
-        self.window.push_back(now);
-        while self
-            .window
-            .front()
-            .is_some_and(|s| ms - s.ms > (LEAK_OBSERVATION_SECONDS * 1000.) as u64 + 2200)
-        {
-            self.window.pop_front();
+        self.elapsed_ms = self.elapsed_ms.saturating_add(evidence.elapsed_ms);
+        if let Some(f) = evidence.finding {
+            self.note(f);
+        } else {
+            self.last = None;
         }
-        if self.base.is_none_or(|s| gps < s.gps) {
-            self.base = Some(now);
-        }
-        self.classify(now, fix, book);
-        self.check_windows(now);
         Some(())
     }
-    fn classify(&mut self, now: Sample, fix: Fix, book: &mut Book) {
-        let (gps, cabin) = (now.gps, now.cabin);
-        let Some(base) = self.base else {
-            return;
-        };
-        if self.mode == Behaviour::Unknown && gps - base.gps >= LEARNING_CLIMB_FT {
-            self.mode = learn(gps - base.gps, cabin - base.cabin);
-            let id = "alt-cabin-behaviour";
-            book.stat(id);
-            if self.mode != Behaviour::Unknown {
-                let value = format!(
-                    "{:?}, cabin moved {:.1}%",
-                    self.mode,
-                    100. * (cabin - base.cabin) / (gps - base.gps)
-                );
+    fn classify(mode: Behaviour, ratio: f64, fix: Fix, book: &mut Book) {
+        let id = "alt-cabin-behaviour";
+        book.stat(id);
+        if mode != Behaviour::Unknown {
+            let value = format!("{mode:?}, cabin moved {ratio:.1}%");
+            book.add(
+                id,
+                1,
+                mode == Behaviour::Outside,
+                value.clone(),
+                "60–85% indeterminate",
+            );
+            if book
+                .reference("aircraft.json", fix.utc, |v| {
+                    v.get("pressurized").and_then(|x| x.as_bool()) == Some(true)
+                })
+                .is_some()
+            {
                 book.add(
-                    id,
+                    "pressurized-cabin",
                     1,
-                    self.mode == Behaviour::Outside,
-                    value.clone(),
+                    mode == Behaviour::Pressurized,
+                    value,
                     "60–85% indeterminate",
                 );
-                if book
-                    .reference("aircraft.json", fix.utc, |v| {
-                        v.get("pressurized").and_then(|x| x.as_bool()) == Some(true)
-                    })
-                    .is_some()
-                {
-                    book.add(
-                        "pressurized-cabin",
-                        1,
-                        self.mode == Behaviour::Pressurized,
-                        value,
-                        "60–85% indeterminate",
-                    );
-                }
             }
         }
     }
-    fn check_windows(&mut self, now: Sample) {
-        let mut finding = Finding::Clear;
-        let mut stable = true;
-        for s in self.window.iter().rev().skip(1) {
-            let d = Changes {
-                gps: now.gps - s.gps,
-                panel: now.panel - s.panel,
-                cabin: now.cabin - s.cabin,
-                seconds: (now.ms - s.ms) as f64 / 1000.,
-                drift: self.dial.map(|d| now.panel - now.gps - d),
-            };
-            stable &= level(d.panel, d.gps);
-            match check(self.mode, d) {
-                Finding::Clear => {}
-                Finding::CabinLeak if !stable => {}
-                Finding::OldSetting if d.seconds < 30. || !stable => {}
-                Finding::Vent => finding = Finding::Vent,
-                alert => {
-                    finding = alert;
-                    break;
-                }
-            }
-        }
+    fn note(&mut self, finding: Finding) {
         if self.last != Some(finding) {
             match finding {
                 Finding::Clear => {}
