@@ -263,6 +263,9 @@ fn check_skyhawk_layers(asset: &UsdAircraftAsset) {
     assert!(vertices <= 340_000, "{vertices} raw cabin receivers");
     let samples = occlusion::sample_count(asset.parts());
     let triangles: usize = asset.parts().iter().map(|p| p.indices.len() / 3).sum();
+    eprintln!(
+        "172S loaded: {triangles} triangles, {samples} AO samples, {leaders} cabin leaders, {vertices} receiving vertices"
+    );
     // The whole airframe with its photographed cabin; the four-engined models carry
     // well over a million. This only catches a mesh that grew by accident.
     assert!(samples <= 360_000, "{samples} baked positions");
@@ -304,7 +307,13 @@ fn write_cabin_tables(airframe: BuiltinAirframe, stem: &str) -> TestResult {
     }
     let table = occlusion::baked_table_compact(asset.parts());
     std::fs::write(dir.join(format!("{stem}.ao")), table)?;
-    let table = cabin_light::bake::table(asset.parts());
+    let table = if matches!(airframe, BuiltinAirframe::N642sp | BuiltinAirframe::N172sp) {
+        let (table, gloss) = cabin_light::bake::tables(asset.parts());
+        std::fs::write(dir.join(format!("{stem}.gloss")), gloss)?;
+        table
+    } else {
+        cabin_light::bake::table(asset.parts())
+    };
     std::fs::write(dir.join(format!("{stem}.light")), table)?;
     Ok(())
 }
