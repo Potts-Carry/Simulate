@@ -7217,6 +7217,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sim-core",
  "sim-geo",
  "sim-indicate",
@@ -7654,7 +7655,7 @@ dependencies = [
 [[package]]
 name = "sim1000"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Sim1000?rev=95bb224791fbc152900144c59568a967ef44ce06#95bb224791fbc152900144c59568a967ef44ce06"
+source = "git+https://github.com/SokolySystems/Sim1000?rev=36608affb49ef496f0b26ef126ed9188ec79376b#36608affb49ef496f0b26ef126ed9188ec79376b"
 dependencies = [
  "avionics-afcs",
  "avionics-base",
@@ -7669,7 +7670,7 @@ dependencies = [
 [[package]]
 name = "sim1000-aircraft"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Sim1000?rev=95bb224791fbc152900144c59568a967ef44ce06#95bb224791fbc152900144c59568a967ef44ce06"
+source = "git+https://github.com/SokolySystems/Sim1000?rev=36608affb49ef496f0b26ef126ed9188ec79376b#36608affb49ef496f0b26ef126ed9188ec79376b"
 dependencies = [
  "serde_json",
  "sha2 0.11.1",
@@ -7681,7 +7682,7 @@ dependencies = [
 [[package]]
 name = "sim1000-avionics"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Sim1000?rev=95bb224791fbc152900144c59568a967ef44ce06#95bb224791fbc152900144c59568a967ef44ce06"
+source = "git+https://github.com/SokolySystems/Sim1000?rev=36608affb49ef496f0b26ef126ed9188ec79376b#36608affb49ef496f0b26ef126ed9188ec79376b"
 dependencies = [
  "avionics-afcs",
  "avionics-base",
@@ -7698,7 +7699,7 @@ dependencies = [
 [[package]]
 name = "sim1000-cockpit"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Sim1000?rev=95bb224791fbc152900144c59568a967ef44ce06#95bb224791fbc152900144c59568a967ef44ce06"
+source = "git+https://github.com/SokolySystems/Sim1000?rev=36608affb49ef496f0b26ef126ed9188ec79376b#36608affb49ef496f0b26ef126ed9188ec79376b"
 dependencies = [
  "avionics-afcs",
  "avionics-base",
@@ -7720,7 +7721,7 @@ dependencies = [
 [[package]]
 name = "sim1000-simulate"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Sim1000?rev=95bb224791fbc152900144c59568a967ef44ce06#95bb224791fbc152900144c59568a967ef44ce06"
+source = "git+https://github.com/SokolySystems/Sim1000?rev=36608affb49ef496f0b26ef126ed9188ec79376b#36608affb49ef496f0b26ef126ed9188ec79376b"
 dependencies = [
  "avionics-base",
  "avionics-screens",
