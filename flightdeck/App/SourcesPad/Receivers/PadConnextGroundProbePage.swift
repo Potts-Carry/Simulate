@@ -5,7 +5,7 @@ import SwiftUI
 /// Dev/staging-only guided cockpit runner and read-only capability sweep UI.
 struct PadConnextGroundProbePage: View {
     let controller: FlightDeckController
-    @State private var shareRawURL: URL?
+    @State private var values: [String: String] = [:]
     @State private var showBaselineChannels = false
 
     private let quickMarkers = ["Baro +0.30", "Baro back", "Hold loaded", "OBS/CRS", "Bump"]
@@ -13,9 +13,9 @@ struct PadConnextGroundProbePage: View {
     var body: some View {
         let logger = controller.connextDevLogger
         let runner = controller.connextGroundProbe
-        let activeRawURL = shareRawURL ?? logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
+        let activeRawURL = logger.rawCaptureFileURL?.deletingLastPathComponent() ?? logger.savedFlights.first
         let isLinkReady = (controller.isGarminAccessoryConnected || controller.isConnextConnected)
-            && controller.panelStatus.panelAuthenticated
+            && controller.panelStatus.panelAuthenticated && controller.panelStatus.probesAllowed
 
         ScrollView {
             VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
@@ -23,8 +23,10 @@ struct PadConnextGroundProbePage: View {
                 if !runner.groupSummaries.isEmpty || runner.isRunningAutoSweep {
                     sweepResultsCard(runner: runner)
                 }
-                checklistCard(runner: runner)
-                quickMarkersCard(runner: runner)
+                if isLinkReady {
+                    checklistCard(runner: runner)
+                    quickMarkersCard(runner: runner)
+                }
                 discoveredChannelsCard(logger: logger)
             }
             .padding(.horizontal, PadStyle.Space.large)
@@ -36,22 +38,13 @@ struct PadConnextGroundProbePage: View {
         .onAppear {
             logger.flushRawCapture()
             logger.refreshObservedChannels()
-            shareRawURL = logger.rawCaptureFileURL ?? logger.listRawCaptureURLs().first
-        }
-        .onChange(of: logger.rawCaptureFileURL) { _, url in
-            shareRawURL = url ?? logger.listRawCaptureURLs().first
         }
         .onDisappear {
             logger.flushRawCapture()
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if let url = activeRawURL, FileManager.default.fileExists(atPath: url.path) {
-                    ShareLink(item: url) {
-                        Label("Share raw", systemImage: "square.and.arrow.up")
-                    }
-                }
-                if let logURL = logger.logFileURL, FileManager.default.fileExists(atPath: logURL.path) {
+                if let logURL = logger.logFileURL {
                     ShareLink(item: logURL) {
                         Label("Share log", systemImage: "doc.text")
                     }
@@ -67,14 +60,14 @@ struct PadConnextGroundProbePage: View {
         isLinkReady: Bool
     ) -> some View {
         let capsCount = logger.advertisedCaps.count
-        let phase = controller.panelStatus.panelPhase
+        let phase = controller.panelStatus.flightPhase
         let rawSizeText = ByteCountFormatter.string(fromByteCount: Int64(logger.rawCaptureBytes), countStyle: .file)
 
         return VStack(alignment: .leading, spacing: PadStyle.Space.small) {
             HStack(spacing: PadStyle.Space.small) {
                 Image(systemName: isLinkReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(isLinkReady ? PadTheme.active : PadTheme.caution)
-                Text(isLinkReady ? "Panel link authenticated" : "Waiting for authenticated panel link")
+                Text(isLinkReady ? "Panel link authenticated" : "Ground checks unavailable")
                     .font(.padBody.weight(.semibold))
                     .foregroundStyle(PadTheme.value)
                 Spacer(minLength: PadStyle.Space.small)
@@ -88,7 +81,7 @@ struct PadConnextGroundProbePage: View {
                 .foregroundStyle(PadTheme.label)
 
             if !isLinkReady {
-                Text("Connect the panel to run live read-only probes. You can still start a clean file or mark steps here.")
+                Text(controller.panelStatus.speedFresh ? "Connect the panel on the ground to run checks." : "Needs GPS speed")
                     .font(.padNote)
                     .foregroundStyle(PadTheme.caution)
             }
@@ -114,19 +107,10 @@ struct PadConnextGroundProbePage: View {
                     .controlSize(.small)
                 }
 
-                Button("New capture file") {
-                    runner.startCleanTestSession(controller: controller)
-                    shareRawURL = nil
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button("Poll FPL") {
-                    logger.recordMarker("MANUAL_POLL_FPL")
-                    _ = controller.requestPanelFlightPlanPoll()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            }
+            .disabled(!isLinkReady)
+            if let activeRawURL {
+                FlightRecordingShare(url: activeRawURL)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,6 +154,7 @@ struct PadConnextGroundProbePage: View {
                 Spacer(minLength: PadStyle.Space.small)
                 Button("Reset steps") {
                     runner.resetSteps()
+                    values.removeAll()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -212,11 +197,6 @@ struct PadConnextGroundProbePage: View {
                         Text("\(step.number). \(step.title)")
                             .font(.padDetail.weight(.semibold))
                             .foregroundStyle(PadTheme.value)
-                        if step.isOptional {
-                            Text("Optional")
-                                .font(.padNote)
-                                .foregroundStyle(PadTheme.label)
-                        }
                     }
                     Text(step.cockpitInstruction)
                         .font(.padNote)
@@ -227,28 +207,22 @@ struct PadConnextGroundProbePage: View {
                             .foregroundStyle(step.status == .completed ? PadTheme.active : PadTheme.caution)
                     }
                     HStack(spacing: PadStyle.Space.small) {
-                        if step.isAutomated {
-                            if runner.isRunningAutoSweep {
-                                Button("Stop sweep", role: .destructive) {
-                                    runner.stopAutoSweep(controller: controller)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            } else {
-                                Button("Run auto-probe") {
-                                    runner.runAutoCapsSweep(controller: controller)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                        } else if step.status == .inProgress {
+                        if step.status == .inProgress {
+                            TextField(step.id.hasPrefix("obs-") ? "Dialed course (°)" : "Value or result",
+                                      text: Binding(
+                                          get: { values[step.id] ?? "" },
+                                          set: { values[step.id] = $0 }
+                                      ))
+                                .textFieldStyle(.roundedBorder)
                             Button("Finish step") {
-                                runner.finishStep(id: step.id, controller: controller)
+                                runner.finishStep(id: step.id, value: values[step.id] ?? "", controller: controller)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
+                            .disabled((values[step.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         } else {
                             Button(step.status == .completed ? "Run again" : "Start") {
+                                values[step.id] = ""
                                 runner.startStep(id: step.id, controller: controller)
                             }
                             .buttonStyle(.bordered)

@@ -139,3 +139,12 @@ fn caps() -> TestResult {
         &[(0, 0, 0, &body)],
     )
 }
+
+#[test]
+fn version_two_skips_extra_streams_and_torn_tail() -> TestResult {
+    let tsv = "0\tclock\t2026-01-01T00:00:00.000Z\n1\tdevice_pressure\t1013.250\n2\tdevice_gps\t0,0,0,1,0,0,0\n3\tapp_state\t{}\n4\tgap\t{\"reason\":\"backlog\",\"from_ms\":3,\"dropped\":1}\n# MARKER\t4\tUTC\tnote\tx\n5\tdevice_to_controller\t01040002\n6\tdevice_to_controller\t01f";
+    let rows = parse_capture_tsv(tsv)?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.first().map(|row| row.time_ms), Some(5));
+    Ok(())
+}

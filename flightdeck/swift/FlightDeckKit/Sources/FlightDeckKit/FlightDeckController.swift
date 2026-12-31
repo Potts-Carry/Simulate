@@ -417,7 +417,9 @@ public final class FlightDeckController {
     /// Live transport status text.
     public private(set) var transportStatus: String = "Ready"
     /// Whether the Connext TCP client is connected.
-    public private(set) var isConnextConnected: Bool = false
+    public private(set) var isConnextConnected: Bool = false {
+        didSet { if oldValue != isConnextConnected { panelConnectionChanged() } }
+    }
     /// Whether the GDL-90 UDP listener is active.
     public private(set) var isGdl90Listening: Bool = false
     /// Whether the X-Plane / MSFS ForeFlight UDP (`:49002`) listener is active.
@@ -437,7 +439,9 @@ public final class FlightDeckController {
     /// Whether direct iPadOS `ExternalAccessory` attachment is enabled.
     public var garminAccessoryEnabled: Bool = true
     /// Whether a physical Garmin Connext `EASession` stream is currently open.
-    public var isGarminAccessoryConnected: Bool = false
+    public var isGarminAccessoryConnected: Bool = false {
+        didSet { if oldValue != isGarminAccessoryConnected { panelConnectionChanged() } }
+    }
     /// Connected physical Garmin accessory name/status summary.
     public private(set) var connectedAccessorySummary: String = "Waiting for a panel"
     /// UserDefaults key persisting the pilot's Internet ADS-B toggle across launches.
@@ -623,7 +627,15 @@ public final class FlightDeckController {
     /// Active KML / GPX preview state and track polyline.
     public private(set) var kmlPlayback: TrackPlaybackState = TrackPlaybackState()
     /// Authoritative state-machine model for the active Flight Plan (`FPL`).
-    public internal(set) var flightPlanState: FlightPlanState = FlightPlanState()
+    public internal(set) var flightPlanState: FlightPlanState = FlightPlanState() {
+        didSet {
+            guard connextDevLogger.isEnabled, oldValue.routeRevision != flightPlanState.routeRevision else { return }
+            connextDevLogger.state.route_revision = flightPlanState.routeRevision
+            connextDevLogger.state.route_cause = recordingRouteCause
+            connextDevLogger.recordState()
+        }
+    }
+    @ObservationIgnored var recordingRouteCause = "local"
     /// Active EFB / GCS flight plan waypoints (`FPL`), kept in lock-step with `flightPlanState`.
     public var flightPlanWaypoints: [FlightPlanWaypoint] = []
     /// Index of the active Direct-To / next waypoint in `flightPlanWaypoints`.
@@ -1633,6 +1645,7 @@ public final class FlightDeckController {
         } ?? []
         sessionHandle.emitCockpitFeedStateIfActive(nowMonoUs: cockpitFeedNowMonoUs())
         dispatchConnextWrites(writes)
+        checkRunningSweep()
         let nowMedia = CACurrentMediaTime()
         if !writes.isEmpty
             || pendingPanelImportBaselineRx != nil
@@ -1821,6 +1834,7 @@ public final class FlightDeckController {
         sessionHandle.setGeneration(gen)
         mailbox.publish(scenes: decoded.instruments, generation: gen)
         liveRenderFrame = decoded
+        checkRunningSweep()
         latestFrame = decoded
         publishXrRenderSnapshot(frameOverride: decoded)
         updateOwnshipAirborneState(ownship: decoded.ownship)
@@ -1887,6 +1901,7 @@ public final class FlightDeckController {
 
         sessionHandle.setGeneration(gen)
         liveRenderFrame = decoded
+        checkRunningSweep()
         if forcePublishUi || latestFrame == nil || (nowMedia - lastUiFramePublishMediaTime) >= (1.0 / 15.0) {
             lastUiFramePublishMediaTime = nowMedia
             latestFrame = decoded
@@ -2025,7 +2040,24 @@ public final class FlightDeckController {
         }
     }
 
+    private func panelConnectionChanged() {
+        if isConnextConnected || isGarminAccessoryConnected {
+            connextDevLogger.panelConnected()
+        } else {
+            connextGroundProbe.stopAutoSweep(controller: self)
+            connextDevLogger.panelDisconnected()
+        }
+        syncDeviceSensorsActivation()
+    }
+
+    func checkRunningSweep() {
+        if connextGroundProbe.isRunningAutoSweep && !canProbePanel {
+            connextGroundProbe.stopAutoSweep(controller: self)
+        }
+    }
+
     private func setupTransports() {
+        let recordingEnabled = connextDevLogger.isEnabled
         connextClient = ConnextTcpClient(
             onStateChange: { [weak self] connected, status in
                 Task { @MainActor [weak self] in
@@ -2055,6 +2087,13 @@ public final class FlightDeckController {
                 )
                 if !res.writes.isEmpty {
                     self.connextClient?.send(res.writes)
+                }
+                if recordingEnabled {
+                    Task { @MainActor [weak self] in
+                        self?.connextDevLogger.recordInbound(data)
+                        self?.connextDevLogger.recordOutbound(res.writes)
+                        self?.checkRunningSweep()
+                    }
                 }
                 if res.shouldRefreshStatus {
                     Task { @MainActor [weak self] in
@@ -2184,6 +2223,15 @@ public final class FlightDeckController {
         loadBundledConnextAuthIfPresent()
         #if !os(visionOS)
         deviceSensors.onImuSample = Self.makeImuSampleHandler(handle: sessionHandle)
+        deviceSensors.onPressure = { [weak self, handle = sessionHandle] hpa, ms in
+            _ = handle.withSession { flightdeck_session_ingest_device_pressure($0, hpa, ms) }
+            if recordingEnabled {
+                Task { @MainActor [weak self] in self?.connextDevLogger.recordPressure(hpa) }
+            }
+        }
+        if connextDevLogger.isEnabled {
+            deviceSensors.onRecordedLocation = { [weak self] values in self?.connextDevLogger.recordGPS(values) }
+        }
         deviceSensors.onGnssSample = { [weak self] lat, lon, altM, paFt, gsKt, trkDeg, vsiFpm, nowMs in
             self?.ingestDeviceGnss(
                 latitudeDeg: lat,

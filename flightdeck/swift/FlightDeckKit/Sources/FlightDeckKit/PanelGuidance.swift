@@ -55,7 +55,7 @@ extension FlightDeckController {
         }
         var request: [String: Any] = [
             "local": local.map(point), "history": history.map(point),
-            "manual": manual, "automatic": automatic,
+            "now_ms": RecordingInstant.sessionNowMs, "manual": manual, "automatic": automatic,
         ]
         if let lookup { request["lookup"] = point(lookup) }
         guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }

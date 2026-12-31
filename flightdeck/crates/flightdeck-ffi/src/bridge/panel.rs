@@ -325,3 +325,22 @@ pub unsafe extern "C" fn flightdeck_route_optimal_insertion_index(
     )
     .0
 }
+
+/// Receiver status with freshness evaluated at current host uptime in milliseconds.
+///
+/// # Safety
+/// The caller holds the session lock for a live session or passes null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_panel_surveillance_json_at(
+    session: *const FlightDeckSession,
+    now_ms: u64,
+) -> FlightDeckByteBuffer {
+    // SAFETY: The host holds the session lock.
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(
+        sess.surveillance_and_panel_status_json_at(now_ms)
+            .into_bytes(),
+    )
+}

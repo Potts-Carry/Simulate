@@ -17,6 +17,10 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Messages", value: "\(status.panelConnextRecords)")
             PadDivider()
             PadValueRow(label: "Position", value: "\(status.panelNmeaRxCount)")
+            if let cabin = status.cabinPressureAltitudeFt {
+                PadDivider()
+                PadValueRow(label: "Cabin pressure altitude", value: String(format: "%.0f ft", cabin), detail: "Device sensor only")
+            }
             if let own = controller.latestFrame?.ownship,
                own.altitudeMslM != nil || own.pressureAltitudeFt != nil {
                 PadDivider()

@@ -28,6 +28,8 @@ pub struct ConnextPositionFix {
 /// Ground track and speed parsed from a `$GPRMC` or `$GNRMC` sentence.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConnextGroundVector {
+    /// RMC receipt time on the host clock, before any epoch assembly delay.
+    pub received_ms: Option<u64>,
     /// True ground track in degrees `[0, 360)`.
     pub track_true_deg: f64,
     /// Ground speed in knots.
@@ -101,7 +103,7 @@ pub struct ConnextTrafficTarget {
 #[must_use]
 pub fn decode_nmea_position(sentence_bytes: &[u8]) -> Option<ConnextPositionFix> {
     let text = core::str::from_utf8(sentence_bytes).ok()?;
-    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let trimmed = super::gnss_epoch::verified(trim_nmea(text))?;
     let fields: Vec<&str> = trimmed.split(',').collect();
     match fields.first().copied()? {
         "$GPGGA" | "$GNGGA" => decode_gga(&fields),
@@ -114,21 +116,24 @@ pub fn decode_nmea_position(sentence_bytes: &[u8]) -> Option<ConnextPositionFix>
 #[must_use]
 pub fn decode_nmea_ground_vector(sentence_bytes: &[u8]) -> Option<ConnextGroundVector> {
     let text = core::str::from_utf8(sentence_bytes).ok()?;
-    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let trimmed = super::gnss_epoch::verified(trim_nmea(text))?;
     let fields: Vec<&str> = trimmed.split(',').collect();
-    let talker = *fields.first()?;
-    if talker != "$GPRMC" && talker != "$GNRMC" {
+    if !matches!(fields.first(), Some(&"$GPRMC" | &"$GNRMC")) {
         return None;
     }
-    let status = *fields.get(2)?;
-    if status != "A" && status != "V" {
-        return None;
-    }
-    let speed_opt = fields.get(7).and_then(|s| s.parse::<f64>().ok());
-    let track_opt = fields.get(8).and_then(|s| s.parse::<f64>().ok());
+    let status = *fields.get(2).filter(|v| matches!(**v, "A" | "V"))?;
+    let speed_opt = fields
+        .get(7)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v >= 0.);
+    let track_opt = fields
+        .get(8)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite());
     let mag_var = decode_variation(&fields);
     let vector_complete = status == "A" && speed_opt.is_some() && track_opt.is_some();
     Some(ConnextGroundVector {
+        received_ms: None,
         track_true_deg: track_opt.unwrap_or(0.0).rem_euclid(360.0),
         speed_kt: speed_opt.unwrap_or(0.0).max(0.0),
         magnetic_variation_deg_east: mag_var,
@@ -140,7 +145,7 @@ pub fn decode_nmea_ground_vector(sentence_bytes: &[u8]) -> Option<ConnextGroundV
 #[must_use]
 pub fn decode_nmea_velocity3d(sentence_bytes: &[u8]) -> Option<ConnextVelocity3d> {
     let text = core::str::from_utf8(sentence_bytes).ok()?;
-    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let trimmed = super::gnss_epoch::verified(trim_nmea(text))?;
     let mut fields = trimmed.split(',');
     if fields.next()? != "$PGRMV" {
         return None;
@@ -267,10 +272,6 @@ fn is_ownship_identity_slot(entry: &[u8]) -> bool {
             .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b' ')
 }
 
-fn strip_nmea_checksum(s: &str) -> &str {
-    s.split_once('*').map_or(s, |(body, _)| body)
-}
-
 fn decode_gga(fields: &[&str]) -> Option<ConnextPositionFix> {
     let lat = parse_nmea_coord(fields.get(2)?, fields.get(3)?)?;
     let lon = parse_nmea_coord(fields.get(4)?, fields.get(5)?)?;
@@ -293,10 +294,7 @@ fn decode_gga(fields: &[&str]) -> Option<ConnextPositionFix> {
 }
 
 fn decode_rmc_position(fields: &[&str]) -> Option<ConnextPositionFix> {
-    let status = *fields.get(2)?;
-    if status != "A" && status != "V" {
-        return None;
-    }
+    let status = *fields.get(2).filter(|v| matches!(**v, "A" | "V"))?;
     let lat = parse_nmea_coord(fields.get(3)?, fields.get(4)?)?;
     let lon = parse_nmea_coord(fields.get(5)?, fields.get(6)?)?;
     Some(ConnextPositionFix {

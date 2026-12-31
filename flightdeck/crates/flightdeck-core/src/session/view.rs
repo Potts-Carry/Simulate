@@ -135,6 +135,7 @@ impl FlightDeckSession {
         now_ms: u64,
     ) -> Result<FlightDeckFrameSnapshot, FlightDeckError> {
         self.last_render_ms = now_ms;
+        self.apply_due_gps(now_ms);
         let start_ms = *self.mode_started_ms.get_or_insert(now_ms);
         let elapsed_ms = now_ms.saturating_sub(start_ms);
         self.advance_primary_source(elapsed_ms, now_ms)?;
@@ -178,6 +179,7 @@ impl FlightDeckSession {
             ground_elevation_msl_m,
             now_ms,
         );
+        self.observe_flight(&fused_own, now_ms);
         self.last_fused_ownship = Some(fused_own.clone());
 
         Ok(FlightDeckFrameSnapshot {

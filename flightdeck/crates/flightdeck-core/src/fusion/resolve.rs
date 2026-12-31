@@ -146,14 +146,14 @@ impl OwnshipSensorFusion {
             merged.identity = primary.identity.clone();
             merged.route = primary.route.clone();
             merged.panel_variation_deg_east = primary.panel_variation_deg_east;
-            if primary
-                .clock
-                .age_ms(TelemetryGroup::PressureAltitude, now_ms)
-                .is_some_and(|a| a <= EXTERNAL_FIX_FRESH_MS)
+            let pressure = TelemetryGroup::PressureAltitude;
+            let age = primary.clock.age_ms(pressure, now_ms);
+            if age.is_some_and(|a| a <= EXTERNAL_FIX_FRESH_MS)
                 && let Some(pa_ft) = primary.pressure_altitude_ft
             {
+                let received = primary.clock.timestamp_ms(pressure);
                 merged.pressure_altitude_ft = Some(pa_ft);
-                merged.clock.mark(TelemetryGroup::PressureAltitude, now_ms);
+                merged.clock.set(pressure, received);
             }
             if merged.true_heading_deg.is_none() {
                 merged.true_heading_deg = merged.ground_track_true_deg;

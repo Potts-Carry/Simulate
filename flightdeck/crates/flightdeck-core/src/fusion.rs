@@ -133,6 +133,7 @@ pub struct OwnshipSensorFusion {
     last_imu_ms: Option<u64>,
     last_body_gyro_rps: Option<Vec3>,
     last_device_mag_hdg_deg: Option<f64>,
+    cabin_ms: Option<u64>,
     device_gnss: OwnshipState,
     last_device_gnss_ms: Option<u64>,
     prev_vel_enu_mps: Option<(Vec3, u64)>,
@@ -167,6 +168,7 @@ impl OwnshipSensorFusion {
             last_imu_ms: None,
             last_body_gyro_rps: None,
             last_device_mag_hdg_deg: None,
+            cabin_ms: None,
             device_gnss: OwnshipState::default(),
             last_device_gnss_ms: None,
             prev_vel_enu_mps: None,
@@ -385,10 +387,12 @@ impl OwnshipSensorFusion {
             .clock
             .mark(TelemetryGroup::Position, now_ms);
 
-        self.device_gnss.cabin_pressure_altitude_ft =
-            sample.pressure_altitude_ft.filter(|v| v.is_finite());
-        if let Some(gs) = sample.ground_speed_kt.filter(|v| v.is_finite()) {
-            self.device_gnss.ground_speed_kt = Some(gs.max(0.0));
+        if self.cabin_ms.is_none() {
+            self.device_gnss.cabin_pressure_altitude_ft =
+                sample.pressure_altitude_ft.filter(|v| v.is_finite());
+        }
+        if let Some(gs) = sample.ground_speed_kt.filter(|v| v.is_finite() && *v >= 0.) {
+            self.device_gnss.ground_speed_kt = Some(gs);
             self.device_gnss
                 .clock
                 .mark(TelemetryGroup::GroundVector, now_ms);
@@ -451,6 +455,20 @@ impl OwnshipSensorFusion {
             let q_panel = Quat64::from_aviation_euler(h_deg, p_deg, r_deg);
             let alpha = (dt_s / (0.18 + dt_s)).clamp(0.02, 0.45);
             self.imu_quat_enu_from_body = self.imu_quat_enu_from_body.nlerp(q_panel, alpha);
+        }
+    }
+}
+
+impl OwnshipSensorFusion {
+    pub(crate) fn cabin(&self) -> (Option<f64>, Option<u64>) {
+        (self.device_gnss.cabin_pressure_altitude_ft, self.cabin_ms)
+    }
+
+    pub(crate) fn pressure(&mut self, hpa: f64, time: u64) {
+        if hpa > 100. && hpa < 1200. && self.cabin_ms.is_none_or(|t| time > t) {
+            self.cabin_ms = Some(time);
+            self.device_gnss.cabin_pressure_altitude_ft =
+                Some(145_366.45 * (1. - libm::pow(hpa / 1013.25, 0.190_284)));
         }
     }
 }

@@ -56,6 +56,11 @@ impl TelemetryClock {
         *slot = Some(slot.map_or(now_ms, |prev| prev.max(now_ms)));
     }
 
+    /// Replace a group's timestamp when switching sources, clearing it for missing data.
+    pub fn set(&mut self, group: TelemetryGroup, timestamp_ms: Option<u64>) {
+        *self.slot_mut(group) = timestamp_ms;
+    }
+
     /// Monotonic arrival timestamp (`ms`) for `group`, or `None` if never received.
     #[must_use]
     pub const fn timestamp_ms(&self, group: TelemetryGroup) -> Option<u64> {

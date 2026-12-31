@@ -3,9 +3,11 @@
 //! coordinator.
 
 pub mod auth;
+pub mod capabilities;
 pub mod codec;
 pub mod device;
 pub(crate) mod framing;
+mod gnss_epoch;
 pub mod inventory;
 pub mod nmea;
 pub mod plan;
@@ -31,8 +33,7 @@ use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::telemetry::{OwnshipIdentity, RouteWaypoint};
 use nmea::{
     ConnextAttitude, ConnextGroundVector, ConnextPositionFix, ConnextTrafficTarget,
-    ConnextVelocity3d, decode_ahrs, decode_nmea_ground_vector, decode_nmea_position,
-    decode_nmea_velocity3d, decode_traffic_payload,
+    ConnextVelocity3d, decode_ahrs, decode_traffic_payload,
 };
 pub(crate) const MARKER: u8 = 0x01;
 pub(crate) const CONTROL_KIND: u8 = 0x02;
@@ -110,6 +111,9 @@ pub struct ConnextBatch {
 /// Streaming Connext inner-record decoder, CXP authenticator, and route-poll/write coordinator.
 #[derive(Clone, Debug, Default)]
 pub struct ConnextIngestor {
+    caps: capabilities::Capabilities,
+    gps: gnss_epoch::Receiver,
+    fast_sent: bool,
     buffer: Vec<u8>,
     fragments: framing::FragmentAssembler,
     phase: ConnextHandshakePhase,
@@ -129,22 +133,12 @@ pub struct ConnextIngestor {
 impl ConnextIngestor {
     /// Creates an empty [`ConnextIngestor`].
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            buffer: Vec::new(),
-            fragments: framing::FragmentAssembler::new(),
-            phase: ConnextHandshakePhase::AwaitGreeting,
-            auth_config: None,
-            last_nonce: None,
             nonce_counter: 1,
-            accepted: false,
-            registration_sent: false,
-            fpl_negotiation_sent: false,
-            last_keepalive_ms: None,
-            next_poll_ms: None,
-            device_fields: Vec::new(),
+            fragments: framing::FragmentAssembler::new(),
             inventory: inventory::Inventory::new(),
-            stats: ConnextDiagnostics::new(),
+            ..Self::default()
         }
     }
 
@@ -203,18 +197,13 @@ impl ConnextIngestor {
 
     /// Resets per-connection framing and handshake state while retaining configured `auth_config`.
     pub fn reset(&mut self) {
-        self.buffer.clear();
         self.fragments.clear();
-        self.phase = ConnextHandshakePhase::AwaitGreeting;
-        self.last_nonce = None;
-        self.accepted = false;
-        self.registration_sent = false;
-        self.fpl_negotiation_sent = false;
-        self.last_keepalive_ms = None;
-        self.next_poll_ms = None;
-        self.device_fields.clear();
-        self.inventory = inventory::Inventory::new();
-        self.stats.reset();
+        *self = Self {
+            auth_config: self.auth_config.take(),
+            nonce_counter: self.nonce_counter,
+            fragments: core::mem::take(&mut self.fragments),
+            ..Self::default()
+        };
     }
 
     /// Immediately builds the 26-byte `(0x5002, 0x1000)` + `(0x5010, 0x1000)` route/active-leg poll pair.
@@ -258,16 +247,20 @@ impl ConnextIngestor {
     pub fn ingest(&mut self, bytes: &[u8], now_ms: u64) -> ConnextBatch {
         self.buffer.extend_from_slice(bytes);
         let mut batch = ConnextBatch::default();
+        self.gps.drain(now_ms, &mut batch.events);
         while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.stats.decoded_records = self.stats.decoded_records.wrapping_add(1);
             self.decode_frame(&frame, now_ms, &mut batch);
         }
+        self.gps.recover(now_ms, &mut batch.events);
         batch
     }
 
     /// Emits periodic `5 s` route/active-leg poll control pairs **only** after full CXP activation.
     pub fn tick(&mut self, now_ms: u64) -> ConnextBatch {
         let mut batch = ConnextBatch::default();
+        self.gps.drain(now_ms, &mut batch.events);
+        self.gps.recover(now_ms, &mut batch.events);
         if self.phase != ConnextHandshakePhase::Authenticated {
             return batch;
         }
@@ -324,6 +317,23 @@ impl ConnextIngestor {
         else {
             return;
         };
+        if (source, service, subtype) == (0, 0, 0) && body != DEVICE_START_BODY {
+            let mut caps = capabilities::Capabilities::parse(&body).unwrap_or_default();
+            caps.retain_rates(&self.caps);
+            self.caps = caps;
+            if !self.caps.fast_gps() {
+                self.gps.disable_fast();
+            }
+            self.subscribe_fast(&mut batch.writes);
+        }
+        self.caps.note(source, service, subtype, now_ms);
+        if service == 0x20 {
+            self.stats.nmea_rx_count = self.stats.nmea_rx_count.wrapping_add(1);
+            if subtype == 0 && (source % 2 == 0 || self.caps.fast_gps()) {
+                self.gps.push(source, &body, now_ms, &mut batch.events);
+            }
+            return;
+        }
         if self.handle_auth_and_session(source, service, subtype, &body, now_ms, batch) {
             return;
         }
@@ -382,9 +392,8 @@ impl ConnextIngestor {
         }
         if source == 0x00
             && subtype == 0x0000
-            && body.len() >= 32
             && body != DEVICE_START_BODY
-            && body.len().is_multiple_of(4)
+            && self.caps.valid()
             && matches!(
                 self.phase,
                 ConnextHandshakePhase::AwaitCapabilities
@@ -439,21 +448,10 @@ impl ConnextIngestor {
                 if self.authenticated() && !self.registration_sent {
                     writes.extend(encode_service_registration());
                     self.registration_sent = true;
+                    self.subscribe_fast(writes);
                 }
                 if subtype == 0 {
                     self.device_record(source, body, events);
-                }
-            }
-            (0x20, _) => {
-                self.stats.nmea_rx_count = self.stats.nmea_rx_count.wrapping_add(1);
-                if let Some(pos) = decode_nmea_position(body) {
-                    events.push(ConnextEvent::Position(pos));
-                }
-                if let Some(vec) = decode_nmea_ground_vector(body) {
-                    events.push(ConnextEvent::GroundVector(vec));
-                }
-                if let Some(vel) = decode_nmea_velocity3d(body) {
-                    events.push(ConnextEvent::Velocity3d(vel));
                 }
             }
             (0x21, _) => {

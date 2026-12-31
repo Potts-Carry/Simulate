@@ -9,6 +9,7 @@ use flightdeck_core::{
 };
 
 fn build_connext_gnss_record(
+    time_ms: u64,
     lat_deg: f64,
     lon_deg: f64,
     alt_m: f64,
@@ -43,16 +44,23 @@ fn build_connext_gnss_record(
     let lon_d = abs_lon.floor();
     let lon_m = (abs_lon - lon_d) * 60.0;
 
+    let utc = format!(
+        "16{:02}{:02}.{:03}",
+        time_ms / 60000,
+        time_ms / 1000 % 60,
+        time_ms % 1000
+    );
     let gga = format!(
-        "GPGGA,160000.00,{:02.0}{:07.4},{ns},{:03.0}{:07.4},{ew},2,10,0.8,{alt_m:.1},M,-34.0,M,,",
+        "GPGGA,{utc},{:02.0}{:07.4},{ns},{:03.0}{:07.4},{ew},2,10,0.8,{alt_m:.1},M,-34.0,M,,",
         lat_d, lat_m, lon_d, lon_m
     );
     let rmc = format!(
-        "GPRMC,160000.00,A,{:02.0}{:07.4},{ns},{:03.0}{:07.4},{ew},{gs_kt:.1},{trk_deg:.2},241126,13.0,W,D",
+        "GPRMC,{utc},A,{:02.0}{:07.4},{ns},{:03.0}{:07.4},{ew},{gs_kt:.1},{trk_deg:.2},241126,13.0,W,D",
         lat_d, lat_m, lon_d, lon_m
     );
     let mut out = nmea_frame(&gga);
     out.extend_from_slice(&nmea_frame(&rmc));
+    out.extend_from_slice(&nmea_frame("GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0"));
     out
 }
 
@@ -75,7 +83,7 @@ fn vertical_panel_mount_caging_and_intra_fix_dead_reckoning() {
     assert!(session.cage_attitude_zero());
 
     // 2. Feed a single 1 Hz Garmin GNSS fix (`120 kt` due North `000°`, no Garmin AHRS!).
-    let pkt = build_connext_gnss_record(40.6800, -74.1700, 914.4, 120.0, 0.0);
+    let pkt = build_connext_gnss_record(1000, 40.6800, -74.1700, 914.4, 120.0, 0.0);
     session.ingest_connext_bytes(&pkt, 1_000);
 
     // 3. Pitch aircraft +12° nose-up over 0.48 s on vertical panel (`+X_screen` gyro rate + tilted specific force),
@@ -174,6 +182,7 @@ fn drive_coordinated_turn(
             lon += (v_mps * trk_rad.sin() * 0.5) / (6_371_000.0 * lat.to_radians().cos())
                 * (180.0 / core::f64::consts::PI);
             let pkt = build_connext_gnss_record(
+                t_ms,
                 lat,
                 lon,
                 914.4,
@@ -318,9 +327,6 @@ fn smoother_interpolates_attitude_and_pressure_altitude_for_render_pad_frame() {
 #[test]
 fn wifi_burst_delivery_never_overshoots_attitude_or_bounces_position() {
     use flightdeck_core::connext::encode_ahrs_record;
-    use flightdeck_core::connext::telemetry_encode::{
-        encode_nmea_gga_record, encode_nmea_rmc_record,
-    };
 
     let mut session =
         FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96()).expect("session");
@@ -342,9 +348,13 @@ fn wifi_burst_delivery_never_overshoots_attitude_or_bounces_position() {
         let roll = 30.0 * dt_sim_s;
         let lat = 40.6800 + (110.0 * 0.514444 * dt_sim_s) / 111_320.0;
         let mut pkt = encode_ahrs_record(350.0, 2.0, roll);
-        pkt.extend_from_slice(&encode_nmea_gga_record(lat, -74.1700, 914.4, 12, 57_600));
-        pkt.extend_from_slice(&encode_nmea_rmc_record(
-            lat, -74.1700, 110.0, 0.0, -13.0, 57_600,
+        pkt.extend(build_connext_gnss_record(
+            sim_ms as u64,
+            lat,
+            -74.1700,
+            914.4,
+            110.,
+            0.,
         ));
         let _ = session.ingest_connext_bytes(&pkt, rx_ms);
 

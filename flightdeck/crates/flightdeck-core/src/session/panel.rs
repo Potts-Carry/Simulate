@@ -4,6 +4,7 @@
 
 mod overlay;
 mod sync;
+mod telemetry;
 use super::FlightDeckSession;
 use crate::fusion::OwnshipSensorFusion;
 use flightdeck_link::connext::ConnextEvent;
@@ -55,8 +56,21 @@ impl FlightDeckSession {
             let own = &mut self.panel_state;
             let device = self.fusion.device_gnss_snapshot(now_ms);
             own.gnss_valid = device.is_some();
-            if let Some(speed) = device.and_then(|d| d.ground_speed_kt) {
-                own.ground_speed_kt = Some(speed);
+            own.clock.set(
+                TelemetryGroup::Position,
+                device.and_then(|d| d.clock.timestamp_ms(TelemetryGroup::Position)),
+            );
+            if let Some(d) = device {
+                own.ground_speed_kt = d.ground_speed_kt;
+                own.ground_track_true_deg = d.ground_track_true_deg;
+                own.ground_vector_valid = d.ground_vector_valid;
+                own.gnss_altitude_m = d.gnss_altitude_m;
+                for group in [
+                    TelemetryGroup::GroundVector,
+                    TelemetryGroup::GeometricAltitude,
+                ] {
+                    own.clock.set(group, d.clock.timestamp_ms(group));
+                }
             }
             own.latitude_deg = device.and_then(|d| d.latitude_deg);
             own.longitude_deg = device.and_then(|d| d.longitude_deg);
@@ -204,15 +218,21 @@ impl FlightDeckSession {
     /// state, and connected Garmin panel status + `FPN/RP` route into UTF-8 JSON for Swift UI synchronization.
     #[must_use]
     pub fn surveillance_and_panel_status_json(&self) -> String {
+        self.surveillance_and_panel_status_json_at(self.last_render_ms)
+    }
+
+    /// Receiver status evaluated at the host's current monotonic time.
+    pub fn surveillance_and_panel_status_json_at(&self, now: u64) -> String {
         let counts = self.traffic.last_counts();
-        let (own_src, icao_hex, own_cs) = self.ownship_identity_fields();
-        let fields = self.connext.device_fields();
+        let ((own_src, icao_hex, own_cs), fields) =
+            (self.ownship_identity_fields(), self.connext.device_fields());
         let (wps_json, active_leg_json, dep_tag_json, arr_tag_json, app_tag_json) =
             self.encode_panel_route_json();
         let fus = self.fusion.summary(self.last_render_ms);
         let stats = self.connext.stats();
+        let recording = self.recording_fields(now);
         format!(
-            "{{\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
+            "{{{recording},\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
              \"ownship_source\":\"{}\",\"total_tracks\":{},\"visible_tracks\":{},\"ownship_phase\":\"{}\",\
              \"panel_tracks\":{},\"hardware_adsb_tracks\":{},\"internet_adsb_tracks\":{},\"simulated_tracks\":{},\
              \"omitted_ownship_tracks\":{},\"deduped_ghost_tracks\":{},\"multi_source_tracks\":{},\
@@ -384,5 +404,74 @@ impl FlightDeckSession {
     /// Clears all discovered simulator endpoints from this session's registry.
     pub fn clear_discovered_panels(&mut self) {
         self.panel_discovery.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DeviceGnssSample, PlanetaryReference, TelemetrySourceMode};
+
+    fn device(speed: Option<f64>, height: f64) -> DeviceGnssSample {
+        DeviceGnssSample {
+            latitude_deg: 0.,
+            longitude_deg: 0.,
+            gnss_altitude_m: height,
+            pressure_altitude_ft: None,
+            vertical_speed_fpm: None,
+            ground_speed_kt: speed,
+            ground_track_true_deg: Some(45.),
+        }
+    }
+
+    fn session() -> Result<FlightDeckSession, FlightDeckError> {
+        let mut s = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+        s.set_source_mode(TelemetrySourceMode::ConnextLive);
+        s.ownship.gnss_valid = true;
+        s.ownship.clock.mark(TelemetryGroup::Position, 0);
+        Ok(s)
+    }
+
+    #[test]
+    fn fallback_speed_ages_through_five_seconds_without_speed() -> Result<(), FlightDeckError> {
+        let mut s = session()?;
+        s.ingest_device_gnss(device(Some(15.), 100.), 1000);
+        for t in 2..=5 {
+            s.ingest_device_gnss(device(None, 100.), t * 1000);
+        }
+        s.ownship.ground_speed_kt = Some(70.);
+        s.ownship.clock.mark(TelemetryGroup::GroundVector, 5500);
+        s.ownship.set_geometric_altitude(Some(200.), 5500);
+        s.refresh_panel_state(5600);
+        let own = &s.panel_state;
+        assert_eq!(own.ground_speed_kt, Some(15.));
+        assert_eq!(
+            own.clock.timestamp_ms(TelemetryGroup::GroundVector),
+            Some(1000)
+        );
+        assert_eq!(
+            own.clock.timestamp_ms(TelemetryGroup::GeometricAltitude),
+            Some(5000)
+        );
+        assert_eq!(own.clock.timestamp_ms(TelemetryGroup::Position), Some(5000));
+        s.ingest_device_gnss(device(Some(-1.), 100.), 6000);
+        assert!(!s.flight.speed_fresh(6000));
+        assert!(!s.probes_allowed(6000));
+        Ok(())
+    }
+
+    #[test]
+    fn absent_device_groups_clear_panel_times() -> Result<(), FlightDeckError> {
+        let mut s = session()?;
+        s.ownship.clock.mark(TelemetryGroup::GroundVector, 5500);
+        s.ownship.set_geometric_altitude(Some(200.), 5500);
+        s.ingest_device_gnss(device(None, f64::NAN), 6000);
+        for group in [
+            TelemetryGroup::GroundVector,
+            TelemetryGroup::GeometricAltitude,
+        ] {
+            assert_eq!(s.panel_state.clock.timestamp_ms(group), None, "{group:?}");
+        }
+        Ok(())
     }
 }

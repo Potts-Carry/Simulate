@@ -71,6 +71,7 @@ fn connext_traffic_record_preserves_target_kinematics_and_high_rate_cadence()
     let (mut ctl, mut ahrs_cnt, mut gnss_cnt) = (ConnextIngestor::new(), 0usize, 0usize);
     for step_idx in 0..25_u64 {
         let now_ms = step_idx.saturating_mul(20);
+        frame.utc_seconds = frame.utc_seconds.wrapping_add(1);
         let _ = server.step(now_ms, &frame);
         let mut rx_buf = [0u8; 8192];
         while let Ok(n) = client.read(&mut rx_buf) {
@@ -123,6 +124,7 @@ fn pump_jittered_connext_window(
     frame: &flightdeck_link::panel_bridge::PanelTelemetryFrame,
 ) -> Result<(usize, usize), Box<dyn Error>> {
     let intervals_ms = [15_u64, 17, 16, 15, 18, 16];
+    let mut frame = frame.clone();
     let mut t_ms = 500_u64;
     let (mut connext_ahrs, mut connext_pos) = (0usize, 0usize);
     let mut rx_buf = [0u8; 8192];
@@ -132,7 +134,8 @@ fn pump_jittered_connext_window(
             .copied()
             .unwrap_or(16);
         t_ms = t_ms.saturating_add(step_ms);
-        let _ = server.step(t_ms, frame);
+        frame.utc_seconds = frame.utc_seconds.wrapping_add(1);
+        let _ = server.step(t_ms, &frame);
         loop {
             match tcp.read(&mut rx_buf) {
                 Ok(0) => break,
@@ -157,6 +160,13 @@ fn pump_jittered_connext_window(
         }
         thread::sleep(Duration::from_millis(1));
     }
+    // The simulated panel emits no GSA. Drain the last 150 ms of unique fixes.
+    connext_pos += ctl
+        .tick(t_ms + 150)
+        .events
+        .iter()
+        .filter(|ev| matches!(ev, ConnextEvent::Position(_)))
+        .count();
     Ok((connext_ahrs, connext_pos))
 }
 

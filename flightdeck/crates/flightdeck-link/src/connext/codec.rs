@@ -86,7 +86,8 @@ pub fn apply_connext_event(
                 ownship.magnetic_variation_deg_east = vec.magnetic_variation_deg_east;
             }
             if vec.fix_valid {
-                ownship.clock.mark(TelemetryGroup::GroundVector, now_ms);
+                let received = vec.received_ms.unwrap_or(now_ms);
+                ownship.clock.mark(TelemetryGroup::GroundVector, received);
             }
         }
         ConnextEvent::Velocity3d(vel) => apply_velocity3d(ownship, vel, now_ms),
@@ -339,7 +340,7 @@ pub fn encode_ahrs_record(mag_heading_deg: f64, pitch_deg: f64, roll_deg: f64) -
 #[cfg(test)]
 pub fn parse_capture_tsv(tsv: &str) -> Result<Vec<ReplayRow>, FlightDeckError> {
     let mut rows = Vec::new();
-    for line in tsv.lines() {
+    for line in tsv.split_inclusive('\n') {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
@@ -358,6 +359,16 @@ pub fn parse_capture_tsv(tsv: &str) -> Result<Vec<ReplayRow>, FlightDeckError> {
             .map_err(|_| FlightDeckError::ConnextRecord {
                 reason: format!("invalid timestamp {time_str}"),
             })?;
+        if !line.ends_with('\n') {
+            // Preserve complete legacy EOF records, ignore a torn final frame.
+            let Ok(bytes) = decode_hex(hex_str) else {
+                break;
+            };
+            if !matches!(bytes.as_slice(),[1,a,b,_,..] if usize::from(u16::from_le_bytes([*a,*b]))<=bytes.len())
+            {
+                break;
+            }
+        }
         rows.push(ReplayRow {
             time_ms,
             bytes: decode_hex(hex_str)?,

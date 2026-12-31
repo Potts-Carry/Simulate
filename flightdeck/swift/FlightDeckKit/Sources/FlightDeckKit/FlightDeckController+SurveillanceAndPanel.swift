@@ -72,8 +72,13 @@ extension FlightDeckController {
                 || attitudeFusionMode == .ownImuPrimary
                 || attitudeFusionMode == .panelPlusImuGyro
         )
-        if needsLiveSensors {
-            deviceSensors.start(enableLocationFallback: allowDeviceGnssFallback && celestialBody.isEarthWgs84)
+        if needsLiveSensors || sourceMode == .connextLiveTcp || sourceMode == .gdl90LiveUdp
+            || isConnextConnected || isGarminAccessoryConnected {
+            deviceSensors.start(
+                enableLocationFallback: (needsLiveSensors || connextDevLogger.isEnabled)
+                    && allowDeviceGnssFallback && celestialBody.isEarthWgs84,
+                enableMotion: needsLiveSensors
+            )
         } else {
             deviceSensors.stop()
         }
@@ -381,7 +386,7 @@ extension FlightDeckController {
         deviceSensors.stop()
 
         let startMedia = CACurrentMediaTime()
-        let baseMs = UInt64(max(startMedia * 1000.0, 1_000))
+        let baseMs = UInt64(max(startMedia * 1000.0 - 90 * 16, 0))
 
         // 1. Mount iPad vertically (90° panel) at wings-level and cage 0°.
         ingestDeviceImu(
@@ -591,6 +596,7 @@ extension FlightDeckController {
         pendingPanelSendFollowUpPollTask?.cancel()
         pendingPanelSendFollowUpPollTask = nil
         lastPanelSyncRx = nil
+        connextGroundProbe.stopAutoSweep(controller: self)
         connextDevLogger.recordSessionReset()
         _ = sessionHandle.withSession { session in
             flightdeck_session_reset_connext(session)
@@ -769,7 +775,7 @@ extension FlightDeckController {
         _ = ingestConnextBytes(panelPacket, nowMs: nowMs)
 
         let gdlPacket = Self.buildDemoGdl90TrafficFrame(elapsedSec: elapsedSec)
-        ingestGdl90Bytes(gdlPacket, nowMs: nowMs + 10)
+        ingestGdl90Bytes(gdlPacket, nowMs: RecordingInstant.sessionNowMs)
 
         let dalLat = 40.7220 - 0.00055 * elapsedSec
         let dalLon = -74.2280 - 0.00055 * elapsedSec
@@ -798,8 +804,8 @@ extension FlightDeckController {
             jbuGhostLat,
             jbuGhostLon
         ).data(using: .utf8) ?? Data()
-        _ = ingestInternetAdsbJson(internetJson, nowMs: nowMs + 20)
-        _ = stepFrame(nowMs: nowMs + 30)
+        _ = ingestInternetAdsbJson(internetJson, nowMs: RecordingInstant.sessionNowMs)
+        _ = stepFrame(nowMs: RecordingInstant.sessionNowMs)
         refreshPanelAndSurveillanceStatus()
     }
 
@@ -807,7 +813,7 @@ extension FlightDeckController {
     public func refreshPanelAndSurveillanceStatus(includeDiscovery: Bool = true) {
         lastConnextStatusRefreshMediaTime = CACurrentMediaTime()
         let rawData: Data? = sessionHandle.withSession { session in
-            let buf = flightdeck_session_panel_surveillance_json(session)
+            let buf = flightdeck_session_panel_surveillance_json_at(session, RecordingInstant.sessionNowMs)
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 2 else { return nil }
             return Data(bytes: ptr, count: buf.len)
@@ -832,6 +838,11 @@ extension FlightDeckController {
         next.dedupedGhostTracks = (obj["deduped_ghost_tracks"] as? Int) ?? 0
         next.multiSourceTracks = (obj["multi_source_tracks"] as? Int) ?? 0
         next.internetAdsbRecords = (obj["internet_adsb_records"] as? NSNumber)?.uint64Value ?? 0
+        next.flightPhase = obj["flight_phase"] as? String ?? "unknown"
+        next.speedFresh = obj["speed_fresh"] as? Bool ?? false
+        next.probesAllowed = obj["probes_allowed"] as? Bool ?? false
+        next.cabinPressureAltitudeFt = (obj["cabin_pressure_altitude_ft"] as? NSNumber)?.doubleValue
+        if !next.probesAllowed { connextGroundProbe.stopAutoSweep(controller: self) }
         next.panelPhase = (obj["panel_phase"] as? String) ?? "disconnected"
         next.panelAuthenticated = (obj["panel_authenticated"] as? Bool) ?? false
         next.panelRegistrationSent = (obj["panel_registration_sent"] as? Bool) ?? false
@@ -935,6 +946,7 @@ extension FlightDeckController {
         if pendingPanelImportBaselineRx == nil, lastPanelSyncRx != currentRxTotal {
             applyPanelDecision(from: next, manual: false)
         }
+        connextDevLogger.observeStatus(obj, status: next, revision: routeRevision)
         if includeDiscovery && (CACurrentMediaTime() - lastDiscoveryPruneMediaTime) >= 2.0 {
             refreshDiscoveredSimulators()
         }
@@ -951,6 +963,8 @@ extension FlightDeckController {
               ) else { return nil }
         lastPanelSyncRx = status.panelRouteRxCount &+ status.panelActiveLegRxCount
         waitingForPanel = decision.action == .waiting
+        recordingRouteCause = manual ? "panel_manual" : "panel_auto"
+        defer { recordingRouteCause = "local" }
         switch decision.action {
         case .waiting:
             panelSyncNote = "Waiting for panel"
@@ -985,11 +999,24 @@ extension FlightDeckController {
         lastAutoSyncedBannerGeneration &+= 1
     }
 
-    /// Transmits dev/staging-only read-only probe packets over active panel links.
-    /// Strictly no-op when `connextDevLogger.isEnabled` is `false`.
-    public func sendDevProbePackets(_ packets: [[UInt8]]) {
-        guard connextDevLogger.isEnabled, !packets.isEmpty else { return }
-        dispatchConnextWrites(packets)
+    var canProbePanel: Bool {
+        guard connextDevLogger.isEnabled, panelStatus.panelAuthenticated,
+              isConnextConnected || isGarminAccessoryConnected else { return false }
+        return sessionHandle.withSession { flightdeck_session_probes_allowed($0, RecordingInstant.sessionNowMs) } ?? false
+    }
+
+    /// Validate wire and query the live Rust interlock immediately before each poll.
+    @discardableResult
+    public func sendDevProbePackets(_ packets: [[UInt8]]) -> Bool {
+        guard !packets.isEmpty else { return false }
+        for packet in packets {
+            guard ConnextDevProbeWire.canSend(packet, allowed: canProbePanel) else {
+                connextGroundProbe.stopAutoSweep(controller: self)
+                return false
+            }
+            dispatchConnextWrites([packet])
+        }
+        return true
     }
 
     func dispatchConnextWrites(_ writes: [[UInt8]]) {
@@ -1194,6 +1221,12 @@ extension FlightDeckController {
         return out
     }
 
+    private static func demoUtc(_ elapsed: Double) -> String {
+        let seconds = Int(elapsed)
+        return String(format: "%02d%02d%02d.%03d", (16 + seconds / 3600) % 24, seconds / 60 % 60,
+                      seconds % 60, Int(elapsed * 1000) % 1000)
+    }
+
     private static func buildDemoPanelPacket(elapsedSec: Double = 0.0) -> Data {
         func nmeaWithChecksum(_ core: String) -> [UInt8] {
             var xorVal: UInt8 = 0
@@ -1218,8 +1251,8 @@ extension FlightDeckController {
             return out
         }
 
-        let gga = nmeaWithChecksum("GPGGA,160000.00,4041.37,N,07410.47,W,2,10,0.8,914.4,M,-34.0,M,,")
-        let rmc = nmeaWithChecksum("GPRMC,160000.00,A,4041.37,N,07410.47,W,122.0,252.0,241126,13.0,W,D")
+        let gga = nmeaWithChecksum("GPGGA,\(demoUtc(elapsedSec)),4041.37,N,07410.47,W,2,10,0.8,914.4,M,-34.0,M,,")
+        let rmc = nmeaWithChecksum("GPRMC,\(demoUtc(elapsedSec)),A,4041.37,N,07410.47,W,122.0,252.0,241126,13.0,W,D")
         var trafficBody: [UInt8] = [0x00]
 
         // Slot 0: Garmin panel ownship (`0xAD99B0` = `N9758H`, sentinel invalid lat `0xB7` at byte 6).
@@ -1308,7 +1341,9 @@ extension FlightDeckController {
 
         var all = frameRecord(kind: 0x0C, src: 0x00, svc: 0x10, sub: 0x0000, body: [0xF0, 0x0A] + devInfo)
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: gga))
-        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: rmc))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x20, sub: 0x0000, body: rmc))
+        let gsa = nmeaWithChecksum("GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0")
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x04, svc: 0x20, sub: 0x0000, body: gsa))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x21, sub: 0x0000, body: ahrsBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x22, sub: 0x0000, body: baroBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
@@ -1402,12 +1437,13 @@ extension FlightDeckController {
         let lonDegPart = Int(absLon.rounded(.down))
         let lonMinPart = (absLon - Double(lonDegPart)) * 60.0
 
+        let utc = demoUtc(elapsedSec)
         let ggaStr = String(
-            format: "GPGGA,160000.00,%02d%07.4f,%@,%03d%07.4f,%@,2,11,0.7,%.1f,M,-34.0,M,,",
+            format: "GPGGA,\(utc),%02d%07.4f,%@,%03d%07.4f,%@,2,11,0.7,%.1f,M,-34.0,M,,",
             latDegPart, latMinPart, ns, lonDegPart, lonMinPart, ew, altM
         )
         let rmcStr = String(
-            format: "GPRMC,160000.00,A,%02d%07.4f,%@,%03d%07.4f,%@,%.1f,%.2f,241126,13.0,W,D",
+            format: "GPRMC,\(utc),A,%02d%07.4f,%@,%03d%07.4f,%@,%.1f,%.2f,241126,13.0,W,D",
             latDegPart, latMinPart, ns, lonDegPart, lonMinPart, ew, gsKt, trackDeg.truncatingRemainder(dividingBy: 360.0)
         )
         let gga = nmeaWithChecksum(ggaStr)
@@ -1442,7 +1478,9 @@ extension FlightDeckController {
         let fpnRoute = Array("FPN/RP:F:N51,N40350W074442:F:KEWR,N40416W074101".utf8)
         var all = frameRecord(kind: 0x0C, src: 0x00, svc: 0x10, sub: 0x0000, body: [0xF0, 0x0A] + devInfo)
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: gga))
-        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: rmc))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x20, sub: 0x0000, body: rmc))
+        let gsa = nmeaWithChecksum("GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0")
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x04, svc: 0x20, sub: 0x0000, body: gsa))
         // Deliberately NO `svc: 0x21` AHRS packet — authentic Garmin `GPS 175` GNSS-only navigator!
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x50, sub: 0x1000, body: fpnRoute))
