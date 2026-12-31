@@ -20,38 +20,40 @@ struct PadPanelTransferMenu: View {
     var body: some View {
         let status = controller.panelStatus
         Menu {
-            Section(status.panelModel.isEmpty ? "Panel" : status.panelModel) {
-                Button("Send to panel", systemImage: "square.and.arrow.up") {
-                    send(.enrouteFixesOnly)
-                }
-                .disabled(isActiveRouteEmpty)
-                if hasProcedures {
-                    Button("Send with procedures", systemImage: "square.and.arrow.up.on.square") {
-                        send(.garminGfpProcedures)
+            if status.receiver.routeControls {
+                Section(status.panelModel.isEmpty ? "Panel" : status.panelModel) {
+                    Button("Send to panel", systemImage: "square.and.arrow.up") {
+                        send(.enrouteFixesOnly)
                     }
                     .disabled(isActiveRouteEmpty)
-                }
-                Button {
-                    _ = getFromPanel()
-                } label: {
-                    Label {
-                        Text("Get from panel")
-                        if !status.panelWaypoints.isEmpty {
-                            Text(status.panelRoutePreview)
+                    if hasProcedures {
+                        Button("Send with procedures", systemImage: "square.and.arrow.up.on.square") {
+                            send(.garminGfpProcedures)
                         }
-                    } icon: {
-                        Image(systemName: "square.and.arrow.down")
+                        .disabled(isActiveRouteEmpty)
+                    }
+                    Button {
+                        _ = getFromPanel()
+                    } label: {
+                        Label {
+                            Text("Get from panel")
+                            if !status.panelWaypoints.isEmpty {
+                                Text(status.panelRoutePreview)
+                            }
+                        } icon: {
+                            Image(systemName: "square.and.arrow.down")
+                        }
                     }
                 }
-            }
-            Section {
-                Toggle("Auto-sync from panel", systemImage: "arrow.down.circle", isOn: $controller.autoSyncPanelRoute)
-            }
-            if controller.isPanelConnected {
                 Section {
-                    Button("Paste route and send to panel", systemImage: "doc.on.clipboard.fill", action: pasteAndSend)
-                    Button("Get from panel and open in ForeFlight", systemImage: "arrow.triangle.swap") {
-                        if getFromPanel(), let link = foreFlightLink { openURL(link) }
+                    Toggle("Auto-sync from panel", systemImage: "arrow.down.circle", isOn: $controller.autoSyncPanelRoute)
+                }
+                if controller.isPanelConnected {
+                    Section {
+                        Button("Paste route and send to panel", systemImage: "doc.on.clipboard.fill", action: pasteAndSend)
+                        Button("Get from panel and open in ForeFlight", systemImage: "arrow.triangle.swap") {
+                            if getFromPanel(), let link = foreFlightLink { openURL(link) }
+                        }
                     }
                 }
             }
@@ -86,7 +88,7 @@ struct PadPanelTransferMenu: View {
             }
         } label: {
             PadPanelTransferIcon(
-                isConnected: controller.isPanelConnected,
+                isConnected: controller.isPanelConnected && !status.receiver.silent,
                 isAuthenticated: status.panelAuthenticated
             )
         }
@@ -96,6 +98,7 @@ struct PadPanelTransferMenu: View {
 
     private var connectionWords: String {
         guard controller.isPanelConnected else { return "Not connected" }
+        if controller.panelStatus.receiver.silent { return "No panel messages" }
         return controller.panelStatus.panelAuthenticated
             ? "Connected"
             : "Connected, not yet accepted by the panel"

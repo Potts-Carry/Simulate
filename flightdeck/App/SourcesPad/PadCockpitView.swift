@@ -828,6 +828,9 @@ struct PadCockpitView: View {
                     withAnimation(.snappy) { dismissedGaps = gaps }
                 }
             }
+            if let notice = controller.panelStatus.receiver.linkNotice {
+                PadMapNotice { PadStatusLabel(status: .caution, text: notice) }
+            }
             PadPanelRouteNotice(controller: controller)
             if let guidance = controller.panelStatus.panelGuidance.text {
                 PadMapNotice {

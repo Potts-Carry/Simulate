@@ -311,8 +311,8 @@ fn inventory_is_not_device_information() -> Test {
 fn inventory_fails_closed() -> Test {
     let mut panel = session()?;
     let record = records(BOXES).next().ok_or("inventory")?;
-    for len in [24, 47, 48] {
-        read(&mut panel, &record);
+    for len in [24, 23, 47, 48] {
+        let previous = read(&mut panel, &record);
         let mut body = record.get(8..8 + len).ok_or("body")?.to_vec();
         if len == 48 {
             *body.get_mut(31).ok_or("model")? = 1;
@@ -323,8 +323,27 @@ fn inventory_fails_closed() -> Test {
                 .pointer("/panel_inventory")
                 .cloned()
                 .unwrap_or_default(),
-            serde_json::json!([])
+            if len == 24 {
+                serde_json::json!([previous
+                    .pointer("/panel_inventory/0")
+                    .ok_or("first entry")?])
+            } else {
+                previous
+                    .pointer("/panel_inventory")
+                    .cloned()
+                    .ok_or("prior list")?
+            }
         );
+        if len != 24 {
+            assert_eq!(
+                state.pointer("/panel_gps/issues/Invalid equipment list"),
+                Some(&serde_json::json!(match len {
+                    23 => 1,
+                    47 => 2,
+                    _ => 3,
+                }))
+            );
+        }
     }
     Ok(())
 }

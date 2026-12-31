@@ -51,3 +51,6 @@ flightdeck-store = { workspace = true, features = ["crdt-loro"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tempfile = { workspace = true }
+
+[features]
+staging-env = []

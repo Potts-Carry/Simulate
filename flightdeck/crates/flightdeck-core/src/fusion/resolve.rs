@@ -29,6 +29,21 @@ fn fresh_external_state(primary: &OwnshipState, now_ms: u64) -> OwnshipState {
 }
 
 impl OwnshipSensorFusion {
+    pub(crate) fn imu_overrides_panel(&self, now: u64) -> bool {
+        self.mode != AttitudeFusionMode::AutoPanelThenImu && self.imu_fresh(now)
+    }
+
+    pub(crate) fn panel_attitude_selected(&self) -> bool {
+        matches!(self.last_att_source, "PANEL AHRS" | "PANEL FALLBACK")
+    }
+
+    fn imu_fresh(&self, now: u64) -> bool {
+        self.imu_initialized
+            && self
+                .last_imu_ms
+                .is_some_and(|t| now.saturating_sub(t) <= 650)
+    }
+
     /// Applies a forward-predicted remote `CockpitFeed` state directly without adding
     /// `LiveKinematicSmoother` phase lag on top of quaternion lead prediction.
     #[must_use]
@@ -58,10 +73,7 @@ impl OwnshipSensorFusion {
         planet: &PlanetaryReference,
         now_ms: u64,
     ) -> OwnshipState {
-        let imu_fresh = self.imu_initialized
-            && self
-                .last_imu_ms
-                .is_some_and(|t| now_ms.saturating_sub(t) <= 650);
+        let imu_fresh = self.imu_fresh(now_ms);
 
         let mut own = match source_mode {
             TelemetrySourceMode::KmlReplay => {
@@ -158,24 +170,7 @@ impl OwnshipSensorFusion {
             if merged.true_heading_deg.is_none() {
                 merged.true_heading_deg = merged.ground_track_true_deg;
             }
-            if primary
-                .clock
-                .age_ms(TelemetryGroup::Attitude, now_ms)
-                .is_some_and(|a| a <= 2_500.0)
-            {
-                merged.pitch_deg = primary.pitch_deg;
-                merged.roll_deg = primary.roll_deg;
-                merged.magnetic_heading_deg = primary.magnetic_heading_deg;
-                if primary.magnetic_variation_deg_east.is_some() {
-                    merged.magnetic_variation_deg_east = primary.magnetic_variation_deg_east;
-                }
-                merged.refresh_geomag_on(epoch, planet);
-                if merged.true_heading_deg.is_none() {
-                    merged.true_heading_deg =
-                        primary.true_heading_deg.or(merged.ground_track_true_deg);
-                }
-                merged.clock.mark(TelemetryGroup::Attitude, now_ms);
-            }
+            merge_attitude(&mut merged, primary, epoch, planet, now_ms);
             (merged, false)
         } else {
             let has_void_coords = primary.latitude_deg.is_some() && primary.longitude_deg.is_some();
@@ -376,4 +371,32 @@ impl OwnshipSensorFusion {
         own.clock.mark(TelemetryGroup::Attitude, now_ms);
         true
     }
+}
+
+// Device GPS changes the position source only. Keep the AHRS arrival clock.
+fn merge_attitude(
+    merged: &mut OwnshipState,
+    primary: &OwnshipState,
+    epoch: DecimalYear,
+    planet: &PlanetaryReference,
+    now: u64,
+) {
+    let Some(time) = primary
+        .clock
+        .timestamp_ms(TelemetryGroup::Attitude)
+        .filter(|t| now.checked_sub(*t).is_some_and(|age| age <= 2500))
+    else {
+        return;
+    };
+    merged.pitch_deg = primary.pitch_deg;
+    merged.roll_deg = primary.roll_deg;
+    merged.magnetic_heading_deg = primary.magnetic_heading_deg;
+    if primary.magnetic_variation_deg_east.is_some() {
+        merged.magnetic_variation_deg_east = primary.magnetic_variation_deg_east;
+    }
+    merged.refresh_geomag_on(epoch, planet);
+    if merged.true_heading_deg.is_none() {
+        merged.true_heading_deg = primary.true_heading_deg.or(merged.ground_track_true_deg);
+    }
+    merged.clock.mark(TelemetryGroup::Attitude, time);
 }

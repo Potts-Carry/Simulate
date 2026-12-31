@@ -173,6 +173,17 @@ impl ActiveRoute {
     }
 }
 
+/// Paired motion readings from a continuous panel attitude stream.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelDynamics {
+    /// Arrival time of the second heading, on the session clock.
+    pub received_ms: u64,
+    /// Clockwise heading rate, in radians per second.
+    pub heading_rate_rps: f64,
+    /// Optional lateral specific force along body +Y, metres per second squared.
+    pub lateral_mps2: Option<f32>,
+}
+
 /// Complete ownship navigation and attitude snapshot with explicit validity flags.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OwnshipState {
@@ -212,6 +223,8 @@ pub struct OwnshipState {
     pub pitch_deg: Option<f64>,
     /// Roll angle in degrees, positive right-wing-down.
     pub roll_deg: Option<f64>,
+    /// Dynamics only for the selected panel attitude.
+    pub panel_dynamics: Option<PanelDynamics>,
     /// Slip/skid lateral acceleration in Gs when reported.
     pub slip_skid_g: Option<f64>,
     /// Raw Connext AHRS dynamic counts (`axes[3..6]`) kept for link diagnostics.

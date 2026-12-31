@@ -11,6 +11,8 @@ mod map_advisories;
 mod navdata;
 mod notices;
 mod panel;
+mod panel_link;
+pub(crate) mod panel_motion;
 mod planning;
 pub mod route_data;
 mod sensors;
@@ -139,6 +141,8 @@ pub struct FlightDeckSession {
     last_render_ms: u64,
     ownship: OwnshipState,
     last_fused_ownship: Option<OwnshipState>,
+    motion: panel_motion::Motion,
+    panel_link: panel_link::Link,
     fusion: OwnshipSensorFusion,
     panel_ownship: Option<OwnshipIdentity>,
     panel_state: OwnshipState,
@@ -205,6 +209,8 @@ impl FlightDeckSession {
             last_render_ms: 0,
             ownship: OwnshipState::default(),
             last_fused_ownship: None,
+            motion: Default::default(),
+            panel_link: Default::default(),
             fusion: OwnshipSensorFusion::new(),
             panel_ownship: None,
             panel_state: OwnshipState::default(),
@@ -263,6 +269,8 @@ impl FlightDeckSession {
         self.mode_started_ms = None;
         self.ownship = OwnshipState::default();
         self.last_fused_ownship = None;
+        self.motion.interrupt();
+        self.panel_link = Default::default();
         self.fusion.reset_kinematics();
         self.traffic.clear();
         if let Some(bytes) = self.kml_raw_bytes.clone()
@@ -338,6 +346,8 @@ impl FlightDeckSession {
             self.ownship.panel_variation_deg_east = self.panel_state.panel_variation_deg_east;
         }
         self.last_fused_ownship = None;
+        self.motion.interrupt();
+        self.panel_link = Default::default();
         self.fusion.reset_kinematics();
     }
 
@@ -392,6 +402,7 @@ impl FlightDeckSession {
             self.ownship.identity = self.resolved_ownship_identity().0;
         }
         let fused_own = if let Some(remote) = self.resolve_cockpit_feed_if_fresh(now_ms) {
+            self.motion.interrupt();
             self.observe_flight(&remote, now_ms);
             remote
         } else {
@@ -454,3 +465,6 @@ impl FlightDeckSession {
         })
     }
 }
+
+#[cfg(test)]
+mod panel_readings;

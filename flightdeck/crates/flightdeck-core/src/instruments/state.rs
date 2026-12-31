@@ -69,6 +69,7 @@ pub fn build_aircraft_state_with_approach(
         nav_age_ms,
         prefer_true_heading,
     );
+    super::state_dynamics::populate(&mut state, ownship, now_ms);
     if let PanelGuidance::Obs {
         fix,
         course_true_deg,

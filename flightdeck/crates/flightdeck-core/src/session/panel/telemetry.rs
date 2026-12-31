@@ -46,6 +46,8 @@ impl FlightDeckSession {
         self.connext.set_panel_position(pos);
         let previous = self.connext.route_problem();
         let batch = self.connext.ingest(bytes, now_ms);
+        self.panel_link
+            .observe(&self.connext, &batch.events, now_ms);
         if previous != self.connext.route_problem() {
             self.guidance_revision = self.guidance_revision.wrapping_add(1);
         }
@@ -68,6 +70,7 @@ impl FlightDeckSession {
                 self.guidance_revision = self.guidance_revision.wrapping_add(1);
             }
             if matches!(ev, ConnextEvent::Restart) {
+                self.reset_panel_samples();
                 self.panel_sync.reset_connection();
                 self.panel_ownship = None;
                 self.barometer.panel = None;
@@ -194,6 +197,7 @@ impl FlightDeckSession {
         });
         let altimetry = self.status_altimetry(now);
         let fields = json!({"panel_revision":self.guidance_revision(),"panel_flight_end":self.panel_sync.flight_end,"flight_phase":self.flight.phase().label(),"flight_events":events,
+            "panel_link_notice":self.panel_link.notice(now), "panel_link_silent":self.panel_link.silent(now), "panel_motion_issues":self.motion.diagnostics(),
             "panel_route_version":self.connext.route_version(),
             "panel_route_problem":self.connext.route_problem(),
             "panel_route_error":self.connext.last_route_error(),
