@@ -390,3 +390,6 @@ pub(super) fn encode_write_batch(writes: &[Vec<u8>]) -> FlightDeckByteBuffer {
     }
     FlightDeckByteBuffer::from_vec(out)
 }
+
+/// Offline staging reports.
+pub mod flight_report;

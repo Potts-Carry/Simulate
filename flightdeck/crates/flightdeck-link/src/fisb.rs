@@ -276,14 +276,21 @@ impl FisBUplinkDecoder {
     }
 }
 
-struct ParsedApduHeader {
-    product_id: u16,
-    time: FisBProductTime,
-    segmentation: Option<(u16, u16, u16)>,
-    payload_offset: usize,
+/// Header of an FIS-B application data unit, including unknown products.
+pub struct ParsedApduHeader {
+    /// Eleven-bit product number.
+    pub product_id: u16,
+    /// UTC product time.
+    pub time: FisBProductTime,
+    /// File identifier, segment count and one-based segment index.
+    pub segmentation: Option<(u16, u16, u16)>,
+    /// First byte after the header.
+    pub payload_offset: usize,
 }
 
-fn parse_apdu_header(data: &[u8]) -> Option<ParsedApduHeader> {
+/// Parse an FIS-B header without interpreting its product.
+#[must_use]
+pub fn parse_apdu_header(data: &[u8]) -> Option<ParsedApduHeader> {
     if data.len() < 4 {
         return None;
     }
@@ -359,7 +366,9 @@ fn read_bits(bytes: &[u8], start: usize, length: usize) -> u32 {
     })
 }
 
-fn decode_station_position(hdr: &[u8]) -> (f64, f64) {
+/// Decode station coordinates from a position-valid ground uplink header.
+#[must_use]
+pub fn decode_station_position(hdr: &[u8]) -> (f64, f64) {
     let b0 = u32::from(hdr.first().copied().unwrap_or(0));
     let b1 = u32::from(hdr.get(1).copied().unwrap_or(0));
     let b2 = u32::from(hdr.get(2).copied().unwrap_or(0));

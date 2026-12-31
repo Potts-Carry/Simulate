@@ -135,8 +135,21 @@ public final class ConnextDevWireLogger {
     public private(set) var recordingWarning: String?
     /// Folders ready for explicit sharing.
     public private(set) var savedFlights: [URL] = []
+    /// Reports are also available offline with no known flight phase.
+    public internal(set) var reportOnGround = true
+    @ObservationIgnored var lastReportPhase = "unknown"
+    /// The current report request is still running.
+    public internal(set) var reportBusy = false
+    /// Scope of the most recent report request.
+    public internal(set) var reportIncludesSaved = false
+    /// Latest completed ground evaluation.
+    public internal(set) var flightReport: ConnextFlightReport?
+    @ObservationIgnored var reportGeneration: UInt64?
+    @ObservationIgnored var reportTask: Task<Void, Never>?
     @ObservationIgnored private var recording: ConnextRecordingQueue?
-    @ObservationIgnored private var connected = false
+    @ObservationIgnored private(set) var connected = false {
+        didSet { reportPhase(lastReportPhase) }
+    }
     @ObservationIgnored var recordingStarted = false
     @ObservationIgnored var state = ConnextRecordingState()
     @ObservationIgnored var previousState: ConnextRecordingState?

@@ -118,6 +118,8 @@ pub(super) struct Receiver {
     last_void: Option<i64>,
     emitted: Option<i64>,
     streak: VecDeque<u64>,
+    // Enabled only for offline observation. Keep every complete epoch in a burst.
+    observed: Option<Vec<i64>>,
     motion_without_track: Option<u64>,
     pub(super) now: u64,
     pub(super) active: bool,
@@ -143,7 +145,9 @@ fn utc_ms(text: &str) -> Option<i64> {
     Some(((h * 60 + m) * 60 + s) * 1000 + ms)
 }
 
-pub(super) fn verified(text: &str) -> Option<&str> {
+/// Verify any supplied NMEA checksum and strip it.
+#[must_use]
+pub fn verified(text: &str) -> Option<&str> {
     let Some((body, sum)) = text.split_once('*') else {
         return Some(text);
     };
@@ -417,6 +421,9 @@ impl Receiver {
                 }
                 lane.finished = Some(time);
                 if fast && complete {
+                    if let Some(times) = &mut self.observed {
+                        times.push(time);
+                    }
                     while self.streak.len() >= 3
                         || self
                             .streak
@@ -471,3 +478,6 @@ impl super::ConnextIngestor {
                 .any(|ep| ep.vector.is_some_and(|v| v.speed_kt > 30.))
     }
 }
+
+mod monitor;
+pub use monitor::EpochMonitor;

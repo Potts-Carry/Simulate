@@ -6,7 +6,8 @@ use super::auth::{
 };
 use super::framing;
 use super::plan::decode_fpn_waypoints;
-use super::plan::{encode_fpn_rp_active_leg_record, encode_fpn_rp_route_record, poll_tuples};
+pub mod flight;
+use super::plan::{encode_fpn_rp_route_record, poll_tuples};
 use super::telemetry_encode::encode_device_info_record;
 use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND};
 use super::{encode_control_record, encode_data_record};
@@ -303,23 +304,6 @@ impl ConnextDeviceSession {
                 FPL_CAPABILITY_BODY,
             ));
         }
-    }
-
-    fn encode_active_leg_record(&self) -> Option<Vec<u8>> {
-        let from = self.route.get(self.active_leg_index)?;
-        let to = self.route.get(self.active_leg_index.saturating_add(1))?;
-        encode_fpn_rp_active_leg_record(from, to).ok()
-    }
-
-    fn encode_full_route_and_leg(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        if let Ok(rec) = encode_fpn_rp_route_record(&self.route) {
-            out.extend_from_slice(&rec);
-        }
-        if let Some(leg_rec) = self.encode_active_leg_record() {
-            out.extend_from_slice(&leg_rec);
-        }
-        out
     }
 }
 

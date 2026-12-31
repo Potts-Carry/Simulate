@@ -397,6 +397,14 @@ public final class ConnextDevGroundProbeRunner {
         logger.recordMarker("STEP_START", detail: id)
     }
 
+    /// Encode a complete before-and-after reading in a single marker.
+    public static func constraintValue(before: String, after: String) -> String? {
+        let first = before.trimmingCharacters(in: .whitespacesAndNewlines)
+        let last = after.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !first.isEmpty, !last.isEmpty, !first.contains("->"), !last.contains("->") else { return nil }
+        return "\(first)->\(last)"
+    }
+
     /// Finish a ramp check with the value actually entered by the pilot.
     public func finishStep(id: String, value: String, controller: FlightDeckController) {
         guard controller.canProbePanel else { return }
@@ -450,8 +458,8 @@ public final class ConnextDevGroundProbeRunner {
             ("hold-left", "Left turns", "Load a left-turn hold. Enter the inbound course."),
             ("hold-nm", "Distance legs", "Load a hold with distance legs. Enter the length in NM."),
             ("hold-altitude", "Hold altitude", "Load a hold with an altitude. Enter the altitude in feet."),
-            ("constraint", "Resend after a constraint", "Set a constraint on the GTN, resend the route and enter the constraint."),
-            ("send-wait", "Wait after sending", "Send the route. Wait 60 seconds and enter what changed."),
+            ("constraint", "Resend after a constraint", "Enter the constraint before sending. Resend the route and enter the new reading, or none if it disappeared."),
+            ("send-wait", "Wait after sending", "Send the route. Wait 60 seconds before accepting it. Enter what changed."),
             ("restart", "Restart the GTN", "Restart the GTN. When it reconnects, enter what changed.")
         ]
         return checks.enumerated().map { index, item in

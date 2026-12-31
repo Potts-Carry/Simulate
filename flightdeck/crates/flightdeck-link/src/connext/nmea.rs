@@ -1,5 +1,6 @@
 //! Decoders for Connext NMEA navigation sentences, Flight Stream AHRS, and ADS-B traffic.
 
+pub use super::gnss_epoch::{EpochMonitor, verified};
 pub use super::plan::decode_fpn_waypoints;
 use flightdeck_ownship::telemetry::OwnshipIdentity;
 use world::surveillance::{AddressNamespace, EmitterCategory};

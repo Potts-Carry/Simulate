@@ -6,7 +6,7 @@ pub mod auth;
 pub mod capabilities;
 pub mod codec;
 pub mod device;
-pub(crate) mod framing;
+pub mod framing;
 mod gnss_epoch;
 pub mod inventory;
 pub mod nmea;

@@ -10,6 +10,7 @@ pub use bridge::cifp::*;
 pub use bridge::cockpit_feed::*;
 pub use bridge::doc_sync::*;
 pub use bridge::flight_plan::*;
+pub use bridge::flight_report::*;
 pub use bridge::fpl::*;
 pub use bridge::georef::*;
 pub use bridge::leg_geometry::*;

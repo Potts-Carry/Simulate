@@ -168,10 +168,18 @@ struct PadConnextGroundProbePage: View {
         .padCard(padding: PadStyle.Space.medium)
     }
 
+    private func reading(_ key: String) -> Binding<String> {
+        Binding(get: { values[key] ?? "" }, set: { values[key] = $0 })
+    }
+
     private func stepRow(
         step: ConnextDevGroundProbeRunner.GuidedStep,
         runner: ConnextDevGroundProbeRunner
     ) -> some View {
+        let constraint = step.id == "constraint"
+        let entered = constraint ? ConnextDevGroundProbeRunner.constraintValue(
+            before: values["before"] ?? "", after: values["after"] ?? ""
+        ) : values[step.id]
         let iconName: String
         let iconColor: Color
         switch step.status {
@@ -208,21 +216,29 @@ struct PadConnextGroundProbePage: View {
                     }
                     HStack(spacing: PadStyle.Space.small) {
                         if step.status == .inProgress {
-                            TextField(step.id.hasPrefix("obs-") ? "Dialed course (°)" : "Value or result",
-                                      text: Binding(
-                                          get: { values[step.id] ?? "" },
-                                          set: { values[step.id] = $0 }
-                                      ))
-                                .textFieldStyle(.roundedBorder)
+                            if constraint {
+                                TextField("Before", text: reading("before"))
+                                    .textFieldStyle(.roundedBorder)
+                                TextField("After or none", text: reading("after"))
+                                    .textFieldStyle(.roundedBorder)
+                            } else {
+                                TextField(step.id.hasPrefix("obs-") ? "Dialed course (°)" : "Value or result",
+                                          text: reading(step.id))
+                                    .textFieldStyle(.roundedBorder)
+                            }
                             Button("Finish step") {
-                                runner.finishStep(id: step.id, value: values[step.id] ?? "", controller: controller)
+                                runner.finishStep(id: step.id, value: entered ?? "", controller: controller)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
-                            .disabled((values[step.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled((entered ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         } else {
                             Button(step.status == .completed ? "Run again" : "Start") {
                                 values[step.id] = ""
+                                if constraint {
+                                    values["before"] = ""
+                                    values["after"] = ""
+                                }
                                 runner.startStep(id: step.id, controller: controller)
                             }
                             .buttonStyle(.bordered)
