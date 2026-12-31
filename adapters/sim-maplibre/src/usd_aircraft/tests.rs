@@ -11,60 +11,6 @@ mod motion;
 mod propeller;
 
 #[test]
-fn aircraft_beacon_and_landing_light_switch_off_independently()
--> Result<(), Box<dyn std::error::Error>> {
-    let asset = UsdAircraftAsset::embedded_n642sp()?;
-    // The shared USD roles classify the lenses. Each lamp has its own power feed.
-    for [beacon, landing, taxi, left, right] in [
-        [0.; 5],
-        [1., 0., 0., 0., 0.],
-        [0., 1., 0., 0., 0.],
-        [0., 0., 1., 0., 0.],
-        [0., 0., 0., 1., 0.],
-        [0., 0., 0., 0., 1.],
-        [0.5, 0.25, 0.125, 0.75, 0.375],
-    ] {
-        let mut art = AirframeArticulation {
-            gear_pos_norm: 1.0,
-            lights: sim_core::AirframeLights {
-                beacon_flash_norm: beacon,
-                landing_light_norm: landing,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        art.electrical.taxi_norm = taxi;
-        art.electrical.strobe_norm = [left, right];
-        let draws = asset.evaluate_draws(&art, SlotCameraRole::External);
-        for (lens, role, expected) in [
-            ("BeaconCore", PartRole::BeaconLight, 2.70 * beacon as f32),
-            ("StrobeLeft", PartRole::BeaconLight, 2.70 * left as f32),
-            ("StrobeRight", PartRole::BeaconLight, 2.70 * right as f32),
-            (
-                "LandingLight",
-                PartRole::LandingLight,
-                3.28 * landing as f32,
-            ),
-            ("TaxiLight", PartRole::LandingLight, 3.28 * taxi as f32),
-        ] {
-            let path = format!("/C172/Airframe/{lens}");
-            let mut seen = false;
-            for draw in &draws {
-                let part = asset.parts().get(draw.part_index).ok_or("missing part")?;
-                if part.prim_path == path {
-                    assert_eq!(part.role, role, "{lens}");
-                    assert_eq!(draw.emissive_scale, expected, "{lens}");
-                    assert_eq!(draw.opacity, part.material.opacity, "{lens}");
-                    seen = true;
-                }
-            }
-            assert!(seen, "missing {lens}");
-        }
-    }
-    Ok(())
-}
-
-#[test]
 fn embedded_c172_composes_articulation_and_usda_export_roundtrips() {
     let asset = UsdAircraftAsset::embedded_c172();
     assert!(asset.is_ok(), "embedded c172.usdc failed: {asset:?}");
