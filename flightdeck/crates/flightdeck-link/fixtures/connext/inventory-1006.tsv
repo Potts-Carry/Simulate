@@ -1,0 +1,6 @@
+# Rebuilt from the decoded bodies of the 2026-12-29 ramp test. Not a raw recording.
+# Synthetic times from 0 ms in 100 ms steps. Assume one complete record (kind 0x0C) per row.
+# encode_data_record supplies marker 0x01 and total u16-LE length. src 0x06, svc 0x10. Assume sub 0x0000, GTN first, GTX second.
+# In each 24 B entry assume u16-LE type = 0 and flags = 0 (placeholders, bytes 0..3).
+# Assume ASCII with NUL padding in bytes 11..15 (model) and 20..23 (software).
+0	device_to_controller	0138000c061000000000000047544e203635300000000000362e37330000000000000000475458203334350000000000332e343100000000

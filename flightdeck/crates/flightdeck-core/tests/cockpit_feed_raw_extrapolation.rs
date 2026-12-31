@@ -95,3 +95,29 @@ fn emitter_packs_raw_position_without_double_extrapolation() -> R {
     );
     Ok(())
 }
+
+#[test]
+fn extrapolation_does_not_renew_ground_speed() -> R {
+    let mut rx = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    rx.set_source_mode(flightdeck_core::TelemetrySourceMode::ConnextLive);
+    let key = [0x91_u8; 32];
+    rx.set_cockpit_feed_key(key);
+    send_state(
+        &mut rx,
+        &key,
+        10_000_000,
+        Quat64::from_aviation_euler(0., 0., 0.),
+    );
+    rx.render_frame(12_400)?;
+    for now in [13_000, 13_001] {
+        let status: serde_json::Value =
+            serde_json::from_str(&rx.surveillance_and_panel_status_json_at(now))?;
+        assert_eq!(
+            status
+                .get("speed_fresh")
+                .and_then(serde_json::Value::as_bool),
+            Some(now == 13_000)
+        );
+    }
+    Ok(())
+}

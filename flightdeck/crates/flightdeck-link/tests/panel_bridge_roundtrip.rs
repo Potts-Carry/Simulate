@@ -9,6 +9,10 @@ mod traffic;
 #[path = "panel_bridge_roundtrip/pairing.rs"]
 mod pairing;
 
+#[cfg(test)]
+#[path = "panel_bridge_roundtrip/fragments.rs"]
+mod fragments;
+
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, UdpSocket};
@@ -149,6 +153,13 @@ fn connext_open_simulator_telemetry_and_route_roundtrip() -> Result<(), Box<dyn 
     let mut telemetry = encode_nmea_gga_record(39.1300, -75.4660, 762.0, 11, 43_215);
     telemetry.extend_from_slice(&encode_nmea_rmc_record(
         39.1300, -75.4660, 118.5, 42.0, -11.8, 43_215,
+    ));
+    telemetry.extend(flightdeck_link::connext::encode_data_record(
+        12,
+        4,
+        32,
+        0,
+        b"$GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0\r\n",
     ));
     let gs_mps = 120.0 * KNOTS_TO_MPS;
     let trk_rad = 45.0_f64.to_radians();

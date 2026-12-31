@@ -68,6 +68,8 @@ struct PadPlanSheet: View {
     @State var startsTyping = true
     @State private var presented: PadPlanPresentation?
     @State private var notice: String?
+    @State private var panelNotice: PadRouteNotice?
+    @State private var panelImportEvent: Int = 0
 
     private var isEarth: Bool { controller.primaryBody == .earth }
     private var slot: PlanSlotId { isEarth ? controller.activeFplEditingSlot : .active }
@@ -75,7 +77,10 @@ struct PadPlanSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if isEarth { header }
+                if isEarth {
+                    header
+                    PadPanelRouteNotice(controller: controller)
+                }
                 content
             }
             .padReadableGrey()
@@ -85,6 +90,10 @@ struct PadPlanSheet: View {
             .navigationDestination(item: $inspection, destination: details)
         }
         .onChange(of: tab) { _, _ in startsTyping = false }
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if panelNotice == PadRouteNotice.panelAnswer(previous) { panelNotice = nil }
+            if tab != .route, let answer = PadRouteNotice.panelAnswer(report) { panelNotice = answer }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
             controller.reloadUserFilingStore()
         }
@@ -114,6 +123,16 @@ struct PadPlanSheet: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Dismiss message")
                 }
+            } else if tab != .route, let panelNotice {
+                HStack {
+                    PadStatusLabel(status: panelNotice.status, text: panelNotice.text)
+                    Spacer()
+                    Button { self.panelNotice = nil } label: {
+                        Image(systemName: "xmark").frame(width: PadStyle.target, height: PadStyle.target)
+                    }
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Dismiss message")
+                }
             }
         }
         .padding(.horizontal, PadStyle.Space.large)
@@ -126,7 +145,8 @@ struct PadPlanSheet: View {
         case .route:
             PadPlanRouteTab(
                 controller: controller, slot: slot, primaryMode: $primaryMode, camera: camera, tab: $tab,
-                presented: $presented, inspection: $inspection, draftQuery: initialDraftQuery,
+                presented: $presented, inspection: $inspection, panelNotice: $panelNotice,
+                panelImportEvent: panelImportEvent, draftQuery: initialDraftQuery,
                 startsTyping: startsTyping, onBriefingLoaded: finish(with:), onInspectPlate: onInspectPlate, onPinPlate: pin
             )
         case .weather:
@@ -155,6 +175,13 @@ struct PadPlanSheet: View {
             Button("Saved plans", systemImage: "folder") { presented = .savedPlans }
         }
         if isEarth {
+            ToolbarItem(placement: .topBarLeading) {
+                PadPanelTransferMenu(
+                    controller: controller,
+                    onNotice: { panelNotice = $0 },
+                    onImportedFromPanel: { panelImportEvent &+= 1 }
+                )
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 PadPlanSlotMenu(controller: controller, onShowRoute: onShowRoute)
             }

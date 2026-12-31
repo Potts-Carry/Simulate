@@ -331,7 +331,11 @@ extension FlightDeckController {
             }
             isApplyingFlightPlanUndoRedo = true
             defer { isApplyingFlightPlanUndoRedo = false }
-            commitAuthoritativePlan(previous, recordUndo: false, preserveRuntimeActiveId: true)
+            let restore = panelTransfer.clear
+            var exact = restore?.state
+            exact?.routeRevision = routeRevision &+ 1
+            commitAuthoritativePlan(previous, recordUndo: false, preserveRuntimeActiveId: true, precompiledActiveState: exact)
+            if let restore { saveSetAside(restore.aside, gaps: restore.gaps) }
             return true
         }
         guard let previous = flightPlanUndoStack.popLast() else { return false }
@@ -367,6 +371,10 @@ extension FlightDeckController {
         destinationRunway: String? = nil,
         unread: UnreadRouteText? = nil
     ) {
+        let existing = Set(flightPlanWaypoints.map(\.id))
+        if unread != nil || updated.allSatisfy({ !existing.contains($0.id) }) {
+            endPanelPlan()
+        }
         let previousActiveId: UUID? = (activeWaypointIndex >= 0 && activeWaypointIndex < flightPlanWaypoints.count)
             ? flightPlanWaypoints[activeWaypointIndex].id
             : nil
@@ -389,6 +397,7 @@ extension FlightDeckController {
     public func setFlightPlanCodes(_ codes: [String], destinationRunway: String? = nil) -> RouteReading {
         let reading = readRoute(.whole(codes))
         guard !reading.waypoints.isEmpty else { return reading }
+        endPanelPlan()
         _ = applyFlightPlanAction(
             .setWaypoints(
                 reading.waypoints,
@@ -578,9 +587,6 @@ extension FlightDeckController {
                 customKind: customKind
             )
         )
-        if let updated = flightPlanState.waypoints.first(where: { $0.id == id }) {
-            recordPanelWaypointMetadata(updated)
-        }
     }
 
     /// Updates pilot-editable altitude constraint, `Fly-By` / `Fly-Over` turn geometry, forced turn direction,
@@ -661,6 +667,7 @@ extension FlightDeckController {
 
     /// Clears all flight plan waypoints and session route prioritization.
     public func clearFlightPlan() {
+        endPanelPlan()
         procedurePreview = nil
         verticalProfileTerrainSamples = []
         _ = applyFlightPlanAction(.clearAll)

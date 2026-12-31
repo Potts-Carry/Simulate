@@ -146,6 +146,7 @@ void flightdeck_session_ingest_gdl90(
     size_t len,
     uint64_t now_ms
 );
+uint64_t flightdeck_session_guidance_revision(const FlightDeckSession *session);
 void flightdeck_session_reset_connext(FlightDeckSession *session);
 void flightdeck_session_configure_connext_auth(
     FlightDeckSession *session,
@@ -156,6 +157,11 @@ void flightdeck_session_configure_connext_auth(
     size_t blob_len
 );
 FlightDeckByteBuffer flightdeck_session_request_panel_fpl(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_panel_sync_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len
+);
 FlightDeckByteBuffer flightdeck_session_write_panel_fpl_json(
     FlightDeckSession *session,
     const uint8_t *json_utf8,
@@ -173,6 +179,7 @@ void flightdeck_session_set_ownship_filter(
     const uint8_t *query_utf8,
     size_t query_len
 );
+FlightDeckByteBuffer flightdeck_session_panel_surveillance_json_at(const FlightDeckSession *session, uint64_t now_ms);
 FlightDeckByteBuffer flightdeck_session_panel_surveillance_json(const FlightDeckSession *session);
 uint16_t flightdeck_discovery_beacon_port(void);
 bool flightdeck_session_ingest_discovery_beacon(
@@ -220,6 +227,16 @@ void flightdeck_session_ingest_device_imu(
     double mag_hdg_deg,
     uint64_t now_ms
 );
+/* 1 hundredths inHg, 2 hPa, 3 STD, 4/5 relative steps, 6 clear. STD and clear take zero. */
+bool flightdeck_session_dial_altimeter(FlightDeckSession *session, uint8_t unit, int32_t value);
+uint64_t flightdeck_session_altimetry_revision(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_altimetry_json(const FlightDeckSession *session);
+void flightdeck_session_ingest_device_pressure(FlightDeckSession *session, double hpa, uint64_t time_ms);
+bool flightdeck_session_probes_allowed(const FlightDeckSession *session, uint64_t now_ms);
+uint64_t flightdeck_flight_report_begin(void);
+void flightdeck_flight_report_cancel(uint64_t token);
+FlightDeckByteBuffer flightdeck_flight_reports_json(const char *request, bool active, uint64_t token);
+FlightDeckByteBuffer flightdeck_flight_report_json(const char *path);
 /* alt_msl_m is NaN for a horizontal-only GNSS fix. */
 void flightdeck_session_ingest_device_gnss(
     FlightDeckSession *session,

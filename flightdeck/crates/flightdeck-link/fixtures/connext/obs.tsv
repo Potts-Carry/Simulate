@@ -1,0 +1,8 @@
+# Rebuilt from the decoded bodies of the 2026-12-29 ramp test. Not a raw recording.
+# Synthetic times from 0 ms in 100 ms steps. Assume one complete record (kind 0x0C) per row.
+# encode_data_record supplies marker 0x01 and total u16-LE length. src 0x10 for all four examples in table order.
+# Use svc 0x50, sub 0x1000 and assume ASCII with no trailing NUL or line ending.
+0	device_to_controller	0132000c1050001046504e2f52503a4f4e3a4e3332313837573037333231382e2e4e35312c4e343033353057303734343432
+100	device_to_controller	0132000c1050001046504e2f52503a4f4e3a4e3333353439573038313031322e2e4e35312c4e343033353057303734343432
+200	device_to_controller	0132000c1050001046504e2f52503a4f4e3a4e3333303637573037393232322e2e4e35312c4e343033353057303734343432
+300	device_to_controller	0132000c1050001046504e2f52503a4f4e3a4e3339313432573036343032382e2e53424a2c4e343033353057303734343435

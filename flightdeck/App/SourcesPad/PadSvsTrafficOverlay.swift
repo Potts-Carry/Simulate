@@ -102,6 +102,7 @@ struct PadTrafficRenderSnapshot {
     let showTraffic: Bool
     let hideDistantOrGround: Bool
     let showRouteWaypoints: Bool
+    let panel: PanelMapDrawing
     let showAirportLabels: Bool
     let suppressCoalescedAirportLabels: Bool
     /// The map has the names of fixes only when zoomed in; farther out the route writes its own.
@@ -794,15 +795,7 @@ final class PadTrafficOverlayUIView: UIView {
             drawDesignationBrackets(at: pt, bracketRadius: r * 1.75, legLength: r * 0.55, haloColor: haloColor, fgWidth: 1.8, haloWidth: 3.4)
         }
 
-        let arrow: String = switch target.verticalTrend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
-        }
-        let fallbackAltStr = target.relAltitudeHundredsFt == 0
-            ? "00\(arrow)"
-            : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
-        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
+        let altStr = target.altitudeTag
         let above = target.relAltitudeHundredsFt >= 0
         let showCs = !target.ownshipShadow
             && (isDesignated || target.threat >= .proximate || target.displayTier == .runwayOccupancyCandidate || zoom >= 9.0)
@@ -933,15 +926,7 @@ final class PadTrafficOverlayUIView: UIView {
             drawDesignationBrackets(at: pt, bracketRadius: r * 1.55, legLength: r * 0.55, haloColor: haloColor, fgWidth: 1.9, haloWidth: 3.6)
         }
 
-        let arrow: String = switch target.verticalTrend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
-        }
-        let fallbackAltStr = target.relAltitudeHundredsFt == 0
-            ? "00\(arrow)"
-            : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
-        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
+        let altStr = target.altitudeTag
         let above = target.relAltitudeHundredsFt > 0
         let altY = above ? (pt.y - r - 9.5) : (pt.y + r + 9.5)
         if !suppressLabels, (!target.onGround || target.displayTier == .runwayOccupancyCandidate) {
@@ -1157,6 +1142,24 @@ final class PadTrafficOverlayUIView: UIView {
 
     // MARK: - Synchronous Map & SVS Waypoint, Airport, and Planetary Labels
 
+    private func drawPanelLabels(
+        _ panel: PanelMapDrawing, scale: CGFloat, placed: inout [CGRect],
+        project: (PanelGuidanceSummary.Point) -> CGPoint?
+    ) {
+        for label in panel.labels {
+            guard let anchor = project(label.fix) else { continue }
+            let size = 12.0 * scale
+            for offset in [36.0, 55.0, -36.0, -55.0] {
+                let pt = CGPoint(x: anchor.x, y: anchor.y - CGFloat(offset) * scale)
+                let rect = labelCollisionRect(text: label.text, at: pt, size: size, padX: 5, padY: 3)
+                guard bounds.contains(rect), !placed.contains(where: { $0.intersects(rect) }) else { continue }
+                drawHaloLabel(text: label.text, at: pt, size: size, color: label.stale ? PadTheme.uiDisabled : PadTheme.uiPlan)
+                placed.append(rect)
+                break
+            }
+        }
+    }
+
     private func drawOrbitLabels(
         in _: CGContext,
         projector: GlobeOrbitProjector,
@@ -1166,6 +1169,10 @@ final class PadTrafficOverlayUIView: UIView {
     ) {
         var placedLabelRects: [CGRect] = []
         var drawnRouteIdents = Set<String>()
+
+        drawPanelLabels(snapshot.panel, scale: CGFloat(snapshot.scaleProfile.adaptiveScale), placed: &placedLabelRects) { fix in
+            projector.project(latDeg: fix.lat, lonDeg: fix.lon, elevationM: groundRefM, margin: 14)
+        }
 
         if let leg = snapshot.crossingPreview,
            let start = projector.project(
@@ -1231,7 +1238,7 @@ final class PadTrafficOverlayUIView: UIView {
                 }
                 let adapt = CGFloat(snapshot.scaleProfile.adaptiveScale)
 
-                let textColor: UIColor = wp.isActive
+                let textColor: UIColor = snapshot.panel.paths.dimRoute ? PadTheme.uiDisabled : wp.isActive
                     ? PadTheme.uiPlan
                     : (wp.isPast ? PadTheme.uiLabel : PadTheme.uiValue)
                 let skipNativeNavLabel = snapshot.isEarthWgs84
@@ -1337,6 +1344,14 @@ final class PadTrafficOverlayUIView: UIView {
             cam.enuFromEye(latDeg: lat, lonDeg: lon, altM: altM, bodyRadiusM: snapshot.bodyRadiusM)
         }
 
+        drawPanelLabels(snapshot.panel, scale: 1, placed: &placedLabelRects) { fix in
+            Self.projectEnuToScreen(
+                enu: relEnu(lat: fix.lat, lon: fix.lon, altM: groundAltM),
+                eyeRot: cam.eyeRot, focalPx: focalPx, center: center, viewport: size,
+                minFwdMeters: 80, clampMargin: 24
+            )
+        }
+
         if snapshot.showRouteWaypoints {
             for wp in snapshot.waypoints {
                 let enu = relEnu(lat: wp.latDeg, lon: wp.lonDeg, altM: (wp.elevationM ?? groundAltM) + 6.0)
@@ -1354,7 +1369,7 @@ final class PadTrafficOverlayUIView: UIView {
                     continue
                 }
                 let radius: CGFloat = wp.isActive ? 4.8 : 4.0
-                let fillColor: UIColor = wp.isActive
+                let fillColor: UIColor = snapshot.panel.paths.dimRoute ? PadTheme.uiDisabled : wp.isActive
                     ? PadTheme.uiPlan
                     : (wp.isPast ? PadTheme.uiDisabled : PadTheme.uiCommanded)
                 if wp.isFlyOver {
@@ -1370,7 +1385,7 @@ final class PadTrafficOverlayUIView: UIView {
                 dot.fill()
 
                 let labelPt = CGPoint(x: pt.x, y: pt.y - 13.5)
-                let textColor: UIColor = wp.isActive ? PadTheme.uiPlan : PadTheme.uiValue
+                let textColor: UIColor = snapshot.panel.paths.dimRoute ? PadTheme.uiDisabled : wp.isActive ? PadTheme.uiPlan : PadTheme.uiValue
                 drawHaloLabel(text: wp.ident, at: labelPt, size: 10.8, color: textColor)
                 placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: 10.8, padX: 6.0, padY: 4.0))
                 if !wp.timeTag.isEmpty {

@@ -125,6 +125,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `flightdeck-briefing` | `flightdeck/crates/flightdeck-briefing` | Deterministic NGB weather briefing parser, §5.7 severity grader, runway/GeoJSON anchoring, and tour validation |
 | `aircraft-registry` | `flightdeck/crates/aircraft-registry` | Aircraft tail-number prefix classification (US N-numbers, German civil/Bundeswehr, ICAO Annex 7) and FAA registry parsing |
 | `icao-fpl` | `flightdeck/crates/icao-fpl` | Standalone AGPL-3.0-or-later ICAO flight plan model, user-bound pilot/vehicle store, lifecycle state machine, exchange codecs, and headless EFB ViewModels |
+| `flightdeck-flighttest` | `flightdeck/crates/flightdeck-flighttest` | Offline evaluator, question catalogue, and privacy redactor for recorded Garmin Connext flights |
 | `flightdeck-link` | `flightdeck/crates/flightdeck-link` | Garmin Connext, GDL-90, ForeFlight UDP/TCP panel links, the sky over a planetary body, and world-surveillance traffic fusion |
 | `flightdeck-map` | `flightdeck/crates/flightdeck-map` | EFB aeronautical navdata symbology, SDF sprites, runway GeoJSON/markings, 3D airspace extrusion, terrain overlays, and route editing |
 | `flightdeck-ownship` | `flightdeck/crates/flightdeck-ownship` | The planet under the aircraft, the state of the own ship over it, and the error type of the flight deck crates |

@@ -72,8 +72,13 @@ extension FlightDeckController {
                 || attitudeFusionMode == .ownImuPrimary
                 || attitudeFusionMode == .panelPlusImuGyro
         )
-        if needsLiveSensors {
-            deviceSensors.start(enableLocationFallback: allowDeviceGnssFallback && celestialBody.isEarthWgs84)
+        if needsLiveSensors || sourceMode == .connextLiveTcp || sourceMode == .gdl90LiveUdp
+            || isConnextConnected || isGarminAccessoryConnected {
+            deviceSensors.start(
+                enableLocationFallback: (needsLiveSensors || connextDevLogger.isEnabled)
+                    && allowDeviceGnssFallback && celestialBody.isEarthWgs84,
+                enableMotion: needsLiveSensors
+            )
         } else {
             deviceSensors.stop()
         }
@@ -381,7 +386,7 @@ extension FlightDeckController {
         deviceSensors.stop()
 
         let startMedia = CACurrentMediaTime()
-        let baseMs = UInt64(max(startMedia * 1000.0, 1_000))
+        let baseMs = UInt64(max(startMedia * 1000.0 - 90 * 16, 0))
 
         // 1. Mount iPad vertically (90° panel) at wings-level and cage 0°.
         ingestDeviceImu(
@@ -586,11 +591,14 @@ extension FlightDeckController {
     /// while preserving bundled/configured CXP credentials.
     public func resetConnextSession() {
         pendingPanelImportBaselineRx = nil
-        pendingPanelSendEchoUntilMediaTime = 0
-        pendingPanelSendSentCoords = []
+        pendingPanelImportDeadlineMediaTime = 0
+        pendingPanelImportRetriedPoll = false
         pendingPanelSendFollowUpPollTask?.cancel()
         pendingPanelSendFollowUpPollTask = nil
-        lastAutoSyncedPanelSignature = ""
+        cancelPanelSend()
+        lastPanelSyncRx = nil
+        connextGroundProbe.stopAutoSweep(controller: self)
+        connextDevLogger.recordSessionReset()
         _ = sessionHandle.withSession { session in
             flightdeck_session_reset_connext(session)
         }
@@ -608,18 +616,13 @@ extension FlightDeckController {
         let priorRx = panelStatus.panelRouteRxCount &+ panelStatus.panelActiveLegRxCount
         _ = requestPanelFlightPlanPoll()
 
-        let hasCachedTarget = !panelStatus.panelWaypoints.isEmpty
-            || (panelStatus.panelActiveLegTo != nil && panelStatus.panelActiveLegToLat != nil)
-        if hasCachedTarget {
-            applyImportedPanelWaypoints(from: panelStatus, isAutoSync: false)
-            // Also accept an updated response if the live panel replies to our fresh poll within 4 s.
-            pendingPanelImportBaselineRx = priorRx
-            pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 4.0
-            return true
-        }
-
+        if panelRouteProblem != nil { return false }
+        let action = applyPanelDecision(from: panelStatus, manual: true)
+        if action == .emptyAirborne || action == .empty { return false }
+        if action == .load || action == .seed || action == .activate { return true }
         pendingPanelImportBaselineRx = priorRx
-        pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 4.5
+        pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 8.0
+        pendingPanelImportRetriedPoll = false
         if isGarminAccessoryConnected || isConnextConnected {
             panelSyncNote = panelStatus.panelAuthenticated
                 ? "Requested active flight plan from the panel — awaiting FPN/RP..."
@@ -676,6 +679,11 @@ extension FlightDeckController {
     /// Encodes `flightPlanWaypoints` (and optionally GFP procedures) into an `FPN/RI` packet and transmits it to the connected Garmin panel.
     @discardableResult
     public func sendPlanToPanel(mode: PanelFlightPlanTransferMode? = nil) -> [[UInt8]] {
+        sendPanelRoute(mode: mode ?? panelTransferMode, approved: nil)
+    }
+
+    func sendPanelRoute(mode chosenMode: PanelFlightPlanTransferMode, approved: String?) -> [[UInt8]] {
+        cancelPanelSend()
         guard celestialBody.isEarthWgs84 else {
             panelSyncNote = "Panel flight plans require WGS-84 Earth."
             return []
@@ -684,19 +692,15 @@ extension FlightDeckController {
             panelSyncNote = "Add at least one waypoint before sending to panel."
             return []
         }
-        let chosenMode = mode ?? panelTransferMode
         let hasLoadedProc = (activeDepartureProcedure != nil || activeArrivalProcedure != nil || activeApproachProcedure != nil)
         let jsonData: Data?
-        let transferNote: String
 
         let primaryOnly = flightPlanWaypoints.prefix(while: { !$0.isMissedApproach })
         let exportWps = primaryOnly.count >= 2 ? Array(primaryOnly) : flightPlanWaypoints
         if chosenMode == .garminGfpProcedures, hasLoadedProc {
             let gfp = buildGarminGfpFpnString(mode: .garminGfpProcedures)
-            transferNote = gfp.note
             jsonData = try? JSONSerialization.data(withJSONObject: ["fpn_body": gfp.fpnBody])
         } else {
-            transferNote = chosenMode == .garminGfpProcedures ? "Fixes Only (:F:) · no procedures loaded" : "Fixes Only (:F:)"
             let payloadArray: [[String: Any]] = exportWps.map { wp in
                 [
                     "ident": wp.ident,
@@ -709,6 +713,16 @@ extension FlightDeckController {
 
         guard let jsonData else {
             panelSyncNote = "Failed to serialize flight plan waypoints."
+            return []
+        }
+        var options: [String: Any] = ["send_check": true]
+        if let approved { options["approved"] = approved }
+        guard let check = panelDecision(local: [], history: [], manual: false, automatic: false, options: options) else {
+            panelSyncNote = "Could not check the panel route."
+            return []
+        }
+        if let warning = check.warning {
+            panelTransfer.confirmation = .init(message: warning, mode: chosenMode)
             return []
         }
         let writes: [[UInt8]] = sessionHandle.withSession { session in
@@ -725,30 +739,12 @@ extension FlightDeckController {
             panelSyncNote = "Unable to encode FPN/RI packet for current route."
             return []
         }
-        let hasLocalAltOrTurn = exportWps.contains {
-            $0.altitudeConstraint.isAssigned || $0.turnType != .flyBy || $0.turnDirection != .auto || $0.totUtcS != nil
-        }
-        for wp in exportWps {
-            recordPanelWaypointMetadata(wp)
-        }
-        let hasCachedSpec = hasLocalAltOrTurn
-        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn/time (kept on this device)" : ""
-
-        lastAutoSyncedPanelSignature = ""
-        pendingPanelSendEchoUntilMediaTime = CACurrentMediaTime() + 14.0
-        pendingPanelSendSentCoords = exportWps.map { ($0.latitudeDeg, $0.longitudeDeg) }
+        pendingPanelImportBaselineRx = nil
+        startPanelWait()
+        lastPanelSyncRx = nil
         dispatchConnextWrites(writes)
         schedulePostSendPanelPollIfConnected()
         refreshPanelAndSurveillanceStatus()
-        if isGarminAccessoryConnected || isConnextConnected {
-            if panelStatus.panelAuthenticated {
-                panelSyncNote = "Sent \(exportWps.count) wpts (\(transferNote)\(specCaveat)) — awaiting panel confirm"
-            } else {
-                panelSyncNote = "Sent FPN/RI (\(transferNote)) but panel CXP auth incomplete (\(panelStatus.panelPhase)) — reconnect"
-            }
-        } else {
-            panelSyncNote = "Encoded FPN/RI (\(transferNote)\(specCaveat)) — connect panel to transmit"
-        }
         publishAutoSyncBanner(panelSyncNote)
         return writes
     }
@@ -794,7 +790,7 @@ extension FlightDeckController {
         _ = ingestConnextBytes(panelPacket, nowMs: nowMs)
 
         let gdlPacket = Self.buildDemoGdl90TrafficFrame(elapsedSec: elapsedSec)
-        ingestGdl90Bytes(gdlPacket, nowMs: nowMs + 10)
+        ingestGdl90Bytes(gdlPacket, nowMs: RecordingInstant.sessionNowMs)
 
         let dalLat = 40.7220 - 0.00055 * elapsedSec
         let dalLon = -74.2280 - 0.00055 * elapsedSec
@@ -823,8 +819,8 @@ extension FlightDeckController {
             jbuGhostLat,
             jbuGhostLon
         ).data(using: .utf8) ?? Data()
-        _ = ingestInternetAdsbJson(internetJson, nowMs: nowMs + 20)
-        _ = stepFrame(nowMs: nowMs + 30)
+        _ = ingestInternetAdsbJson(internetJson, nowMs: RecordingInstant.sessionNowMs)
+        _ = stepFrame(nowMs: RecordingInstant.sessionNowMs)
         refreshPanelAndSurveillanceStatus()
     }
 
@@ -832,7 +828,7 @@ extension FlightDeckController {
     public func refreshPanelAndSurveillanceStatus(includeDiscovery: Bool = true) {
         lastConnextStatusRefreshMediaTime = CACurrentMediaTime()
         let rawData: Data? = sessionHandle.withSession { session in
-            let buf = flightdeck_session_panel_surveillance_json(session)
+            let buf = flightdeck_session_panel_surveillance_json_at(session, RecordingInstant.sessionNowMs)
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 2 else { return nil }
             return Data(bytes: ptr, count: buf.len)
@@ -857,6 +853,13 @@ extension FlightDeckController {
         next.dedupedGhostTracks = (obj["deduped_ghost_tracks"] as? Int) ?? 0
         next.multiSourceTracks = (obj["multi_source_tracks"] as? Int) ?? 0
         next.internetAdsbRecords = (obj["internet_adsb_records"] as? NSNumber)?.uint64Value ?? 0
+        next.flightPhase = obj["flight_phase"] as? String ?? "unknown"
+        next.speedFresh = obj["speed_fresh"] as? Bool ?? false
+        next.probesAllowed = obj["probes_allowed"] as? Bool ?? false
+        next.readAltimetry(obj)
+        next.receiver = PanelReceiver(obj)
+        next.cabinPressureAltitudeFt = (obj["cabin_pressure_altitude_ft"] as? NSNumber)?.doubleValue
+        if !next.probesAllowed { connextGroundProbe.stopAutoSweep(controller: self) }
         next.panelPhase = (obj["panel_phase"] as? String) ?? "disconnected"
         next.panelAuthenticated = (obj["panel_authenticated"] as? Bool) ?? false
         next.panelRegistrationSent = (obj["panel_registration_sent"] as? Bool) ?? false
@@ -869,6 +872,11 @@ extension FlightDeckController {
         next.panelSerial = (obj["panel_serial"] as? String) ?? ""
         next.panelFirmware = (obj["panel_firmware"] as? String) ?? ""
         next.panelPart = (obj["panel_part"] as? String) ?? ""
+        next.panelRouteVersion = (obj["panel_route_version"] as? NSNumber)?.uint64Value
+        next.panelRouteProblem = obj["panel_route_problem"] as? String
+        next.panelRouteError = obj["panel_route_error"] as? String
+        next.panelUnreadableCount = (obj["panel_unreadable_count"] as? NSNumber)?.uint64Value ?? 0
+        next.panelRevision = (obj["panel_revision"] as? NSNumber)?.uint64Value ?? 0
         next.panelRouteRxCount = (obj["panel_route_rx_count"] as? NSNumber)?.uint64Value ?? 0
         next.panelActiveLegRxCount = (obj["panel_active_leg_rx_count"] as? NSNumber)?.uint64Value ?? 0
         next.panelRouteTxCount = (obj["panel_route_tx_count"] as? NSNumber)?.uint64Value ?? 0
@@ -894,6 +902,15 @@ extension FlightDeckController {
                     hasCoords: hasCoords,
                     altitudeConstraintRaw: altRaw
                 )
+            }
+        }
+        if let overlay = obj["panel_guidance"] as? [String: Any],
+           let bytes = try? JSONSerialization.data(withJSONObject: overlay) {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            if let guidance = try? decoder.decode(PanelGuidanceSummary.self, from: bytes) {
+                next.panelGuidance = guidance
+                next.panelMap = PanelMapDrawing(guidance)
             }
         }
         if let legObj = obj["panel_active_leg"] as? [String: Any] {
@@ -923,105 +940,84 @@ extension FlightDeckController {
                 airmassOverlayRevision &+= 1
             }
         }
+        let routeChanged = next.panelRouteVersion != panelStatus.panelRouteVersion
         if next != panelStatus {
+            if next.panelRouteProblem != panelStatus.panelRouteProblem {
+                cancelPanelSend()
+                if next.panelRouteProblem != nil {
+                    withdrawPanelMatch()
+                    pendingPanelImportBaselineRx = nil
+                }
+            }
+            if let previous = panelStatus.panelGuidance.text, panelSyncNote == previous {
+                panelSyncNote = next.panelGuidance.text ?? ""
+            }
             panelStatus = next
             syncDeviceSensorsActivation()
         }
 
+        if let end = (obj["panel_flight_end"] as? NSNumber)?.uint64Value, end != panelFlightEnd {
+            panelFlightEnd = end
+            endPanelPlan()
+        }
         let currentRxTotal = next.panelRouteRxCount &+ next.panelActiveLegRxCount
-        let hasPanelTarget = !next.panelWaypoints.isEmpty
-            || (next.panelActiveLegTo != nil && next.panelActiveLegToLat != nil)
-        if let baseline = pendingPanelImportBaselineRx,
-           CACurrentMediaTime() <= pendingPanelImportDeadlineMediaTime,
-           currentRxTotal > baseline,
-           hasPanelTarget {
-            pendingPanelImportBaselineRx = nil
-            applyImportedPanelWaypoints(from: next, isAutoSync: false)
-        } else if pendingPanelImportBaselineRx != nil,
-                  CACurrentMediaTime() > pendingPanelImportDeadlineMediaTime {
-            pendingPanelImportBaselineRx = nil
+        let nowMedia = CACurrentMediaTime()
+        if let baseline = pendingPanelImportBaselineRx {
+            if currentRxTotal > baseline {
+                pendingPanelImportBaselineRx = nil
+                pendingPanelImportRetriedPoll = false
+                applyPanelDecision(from: next, manual: true)
+            } else if nowMedia > pendingPanelImportDeadlineMediaTime {
+                pendingPanelImportBaselineRx = nil
+                pendingPanelImportRetriedPoll = false
+                panelSyncNote = "Panel did not reply with a route."
+            } else if !pendingPanelImportRetriedPoll,
+                      nowMedia >= (pendingPanelImportDeadlineMediaTime - 5.0) {
+                pendingPanelImportRetriedPoll = true
+                _ = requestPanelFlightPlanPoll()
+            }
         }
 
-        if confirmPendingPanelSendIfMatched(status: next) {
-            if includeDiscovery && (CACurrentMediaTime() - lastDiscoveryPruneMediaTime) >= 2.0 {
-                refreshDiscoveredSimulators()
-            }
-            return
+        if pendingPanelImportBaselineRx == nil, lastPanelSyncRx != next.panelRevision {
+            applyPanelDecision(from: next, manual: false)
         }
-        handleAutoSyncPanelRoute(status: next)
+        if routeChanged, panelComparison?.version != next.panelRouteVersion {
+            comparePanelRoute()
+        }
+        connextDevLogger.observeStatus(obj, status: next, revision: routeRevision)
         if includeDiscovery && (CACurrentMediaTime() - lastDiscoveryPruneMediaTime) >= 2.0 {
             refreshDiscoveredSimulators()
         }
     }
 
-    private func confirmPendingPanelSendIfMatched(status: PanelAndSurveillanceStatus) -> Bool {
-        guard CACurrentMediaTime() < pendingPanelSendEchoUntilMediaTime,
-              !pendingPanelSendSentCoords.isEmpty else {
-            return false
-        }
-        let matchesSentCoords = status.panelWaypoints.count == pendingPanelSendSentCoords.count
-            && zip(status.panelWaypoints, pendingPanelSendSentCoords).allSatisfy { wp, sent in
-                abs(wp.latitudeDeg - sent.lat) < 0.02 && abs(wp.longitudeDeg - sent.lon) < 0.02
-            }
-        guard matchesSentCoords else {
-            return false
-        }
-        pendingPanelSendEchoUntilMediaTime = 0
-        pendingPanelSendSentCoords = []
-        lastAutoSyncedPanelSignature = Self.panelRouteSignature(status)
-        panelSyncNote = "Panel confirmed route (\(flightPlanRouteSummary))"
-        publishAutoSyncBanner(panelSyncNote)
-        return true
-    }
-
-    private func handleAutoSyncPanelRoute(status: PanelAndSurveillanceStatus) {
-        let livePanelActive = isGarminAccessoryConnected
-            || isConnextConnected
-            || (status.panelAuthenticated && sourceMode == .connextLiveTcp)
-        guard autoSyncPanelRoute,
-              celestialBody.isEarthWgs84,
-              !isPreviewingTrack,
-              livePanelActive else {
-            return
-        }
-        let signature = Self.panelRouteSignature(status)
-        guard !signature.isEmpty, signature != lastAutoSyncedPanelSignature else {
-            return
-        }
-        if CACurrentMediaTime() < pendingPanelSendEchoUntilMediaTime {
-            return
-        }
-        applyImportedPanelWaypoints(from: status, isAutoSync: true)
-        lastAutoSyncedPanelSignature = signature
-    }
-
-    private func publishAutoSyncBanner(_ message: String) {
+    func publishAutoSyncBanner(_ message: String) {
         lastAutoSyncedBanner = message
         lastAutoSyncedBannerGeneration &+= 1
     }
 
-    private static func panelRouteSignature(_ status: PanelAndSurveillanceStatus) -> String {
-        let wpPart = status.panelWaypoints.map {
-            String(format: "%@@%.4f,%.4f", $0.ident, $0.latitudeDeg, $0.longitudeDeg)
-        }.joined(separator: ">")
-        let legPart: String = if let to = status.panelActiveLegTo {
-            String(
-                format: "%@|%.4f,%.4f",
-                to,
-                status.panelActiveLegToLat ?? 0.0,
-                status.panelActiveLegToLon ?? 0.0
-            )
-        } else {
-            ""
+    var canProbePanel: Bool {
+        guard connextDevLogger.isEnabled, panelStatus.panelAuthenticated,
+              isConnextConnected || isGarminAccessoryConnected else { return false }
+        return sessionHandle.withSession { flightdeck_session_probes_allowed($0, RecordingInstant.sessionNowMs) } ?? false
+    }
+
+    /// Validate wire and query the live Rust interlock immediately before each poll.
+    @discardableResult
+    public func sendDevProbePackets(_ packets: [[UInt8]]) -> Bool {
+        guard !packets.isEmpty else { return false }
+        for packet in packets {
+            guard ConnextDevProbeWire.canSend(packet, allowed: canProbePanel) else {
+                connextGroundProbe.stopAutoSweep(controller: self)
+                return false
+            }
+            dispatchConnextWrites([packet])
         }
-        if wpPart.isEmpty && legPart.isEmpty {
-            return ""
-        }
-        return "\(wpPart)#\(legPart)"
+        return true
     }
 
     func dispatchConnextWrites(_ writes: [[UInt8]]) {
         guard !writes.isEmpty else { return }
+        connextDevLogger.recordOutbound(writes)
         connextClient?.send(writes)
         garminAccessoryClient?.send(writes)
     }
@@ -1030,7 +1026,7 @@ extension FlightDeckController {
         resolvedInternetAdsbQueryCenter()
     }
 
-    private func resolvePanelWaypointItem(
+    func resolvePanelWaypointItem(
         ident rawIdent: String,
         latitudeDeg: Double,
         longitudeDeg: Double,
@@ -1038,6 +1034,10 @@ extension FlightDeckController {
         near: FlightPlanWaypoint?
     ) -> FlightPlanWaypoint {
         let ident = rawIdent.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Garmin Connext Nddmmm rounds to ±0.05 NM (~93 m). Keep the snap tight (1 km / 0.54 NM)
+        // so ≥1 NM along-track offsets such as `KHWV -3` (3.0 NM before KHWV) keep their real coordinates.
+        let snapToleranceM = 0.15 * 1_852.0
+        var offsetFromMatchedDbM: Double?
         if let navPt = resolveNavigationIdentifier(ident, near: near) {
             let distM = hasCoords ? RouteLegMetrics.between(
                 lat1Deg: navPt.latitudeDeg,
@@ -1046,9 +1046,10 @@ extension FlightDeckController {
                 lon2Deg: longitudeDeg,
                 radiusMeters: bodyParameters.renderRadiusMeters
             ).distanceMeters : 0.0
-            if !hasCoords || distM <= 18_520.0 {
+            if !hasCoords || distM <= snapToleranceM {
                 return FlightPlanWaypoint(point: navPt)
             }
+            offsetFromMatchedDbM = distM
         }
         if isEarthNavdataUsable, let apt = lookupAirport(ident) {
             let distM = hasCoords ? RouteLegMetrics.between(
@@ -1058,7 +1059,7 @@ extension FlightDeckController {
                 lon2Deg: longitudeDeg,
                 radiusMeters: bodyParameters.renderRadiusMeters
             ).distanceMeters : 0.0
-            if !hasCoords || distM <= 18_520.0 {
+            if !hasCoords || distM <= snapToleranceM {
                 return FlightPlanWaypoint(
                     pointKey: "apt:\(apt.code)",
                     ident: apt.code,
@@ -1070,176 +1071,27 @@ extension FlightDeckController {
                     runways: apt.runways
                 )
             }
+            if offsetFromMatchedDbM == nil {
+                offsetFromMatchedDbM = distM
+            }
         }
         let ns = latitudeDeg >= 0 ? "N" : "S"
         let ew = longitudeDeg >= 0 ? "E" : "W"
         let coordText = String(format: "%.3f%@/%.3f%@", abs(latitudeDeg), ns, abs(longitudeDeg), ew)
+        let name: String = if let distM = offsetFromMatchedDbM, distM <= 185_200.0, !ident.isEmpty {
+            String(format: "Panel Offset · %.1f NM from %@", distM / 1_852.0, ident.uppercased())
+        } else {
+            "Panel User Wpt · \(coordText)"
+        }
         let key = String(format: "panel:%@@%.5f,%.5f", ident, latitudeDeg, longitudeDeg)
         return FlightPlanWaypoint(
             pointKey: key,
             ident: ident.isEmpty ? coordText : ident,
             kind: .coordinate,
-            name: "Panel User Wpt · \(coordText)",
+            name: name,
             latitudeDeg: latitudeDeg,
             longitudeDeg: longitudeDeg
         )
-    }
-
-    private func applyImportedPanelWaypoints(from status: PanelAndSurveillanceStatus, isAutoSync: Bool) {
-        let previousWaypoints = flightPlanWaypoints
-        let panelWps = status.panelWaypoints
-        var resolved: [FlightPlanWaypoint] = []
-        resolved.reserveCapacity(panelWps.count)
-
-        for item in panelWps {
-            var wp = resolvePanelWaypointItem(
-                ident: item.ident,
-                latitudeDeg: item.latitudeDeg,
-                longitudeDeg: item.longitudeDeg,
-                hasCoords: item.hasCoords,
-                near: resolved.last
-            )
-            // 1. Apply any wire-decoded altitude constraint emitted by enhanced FPN/RP feeds.
-            if let altRaw = item.altitudeConstraintRaw,
-               let parsedWireAlt = WaypointAltitudeConstraint.parse(altRaw) {
-                wp.altitudeConstraint = parsedWireAlt
-                wp.altitudeConstraintTag = parsedWireAlt.conciseLabel
-            }
-
-            restoreLocalIdentity(of: &wp, from: previousWaypoints)
-            // 2. Restore local EFB altitude constraints & Fly-Over / turn direction from either the
-            // active route prior to sync or the persisted panel-sync metadata sidecar cache (<= 5 NM).
-            let cachedMeta: (
-                alt: WaypointAltitudeConstraint,
-                turnType: WaypointTurnType,
-                turnDir: WaypointTurnDirection,
-                roleTag: String,
-                procTag: String
-            )? = if let existing = previousWaypoints.first(where: { prev in
-                prev.ident.caseInsensitiveCompare(wp.ident) == .orderedSame
-                    && RouteLegMetrics.between(
-                        lat1Deg: prev.latitudeDeg,
-                        lon1Deg: prev.longitudeDeg,
-                        lat2Deg: wp.latitudeDeg,
-                        lon2Deg: wp.longitudeDeg,
-                        radiusMeters: bodyParameters.renderRadiusMeters
-                    ).distanceMeters <= 9_260.0
-            }) {
-                (existing.altitudeConstraint, existing.turnType, existing.turnDirection, existing.procedureRoleTag, existing.airwayOrProcedureTag)
-            } else if let cached = lookupPanelWaypointMetadata(ident: wp.ident, latDeg: wp.latitudeDeg, lonDeg: wp.longitudeDeg) {
-                (cached.altitudeConstraint, cached.turnType, cached.turnDirection, cached.procedureRoleTag, cached.airwayOrProcedureTag)
-            } else {
-                nil
-            }
-            if let meta = cachedMeta {
-                if !wp.altitudeConstraint.isAssigned, meta.alt.isAssigned {
-                    wp.altitudeConstraint = meta.alt
-                }
-                wp.turnType = meta.turnType
-                wp.turnDirection = meta.turnDir
-                if wp.procedureRoleTag.isEmpty {
-                    wp.procedureRoleTag = meta.roleTag
-                }
-                if wp.airwayOrProcedureTag.isEmpty {
-                    wp.airwayOrProcedureTag = meta.procTag
-                }
-                if !wp.effectiveAltitudeDisplayTag.isEmpty {
-                    wp.altitudeConstraintTag = wp.effectiveAltitudeDisplayTag
-                }
-            }
-            resolved.append(wp)
-        }
-
-        // 3. Hydrate published CIFP procedure altitude constraints & Fly-Over flags when FPN/RP includes
-        // GFP procedure tags (:D:, :A:, :AP:) from the panel navigator.
-        hydratePublishedCifpMetadataFromPanel(status: status, waypoints: &resolved)
-
-        let activeTo = status.panelActiveLegTo?.trimmingCharacters(in: .whitespacesAndNewlines)
-        var targetDirectIdx: Int?
-        var directToHeadline: String?
-
-        if let activeTo, !activeTo.isEmpty {
-            if let matchIdx = resolved.firstIndex(where: { wp in
-                guard wp.ident.caseInsensitiveCompare(activeTo) == .orderedSame else { return false }
-                if let toLat = status.panelActiveLegToLat, let toLon = status.panelActiveLegToLon {
-                    let d = RouteLegMetrics.between(
-                        lat1Deg: wp.latitudeDeg,
-                        lon1Deg: wp.longitudeDeg,
-                        lat2Deg: toLat,
-                        lon2Deg: toLon,
-                        radiusMeters: bodyParameters.renderRadiusMeters
-                    ).distanceMeters
-                    return d <= 18_520.0
-                }
-                return true
-            }) {
-                targetDirectIdx = matchIdx
-            } else if let toLat = status.panelActiveLegToLat, let toLon = status.panelActiveLegToLon {
-                let destWp = resolvePanelWaypointItem(
-                    ident: activeTo,
-                    latitudeDeg: toLat,
-                    longitudeDeg: toLon,
-                    near: resolved.last
-                )
-                if resolved.isEmpty {
-                    if let activeFrom = status.panelActiveLegFrom?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !activeFrom.isEmpty,
-                       activeFrom.caseInsensitiveCompare("P.POS") != .orderedSame,
-                       let fromLat = status.panelActiveLegFromLat,
-                       let fromLon = status.panelActiveLegFromLon {
-                        let fromWp = resolvePanelWaypointItem(
-                            ident: activeFrom,
-                            latitudeDeg: fromLat,
-                            longitudeDeg: fromLon,
-                            near: destWp
-                        )
-                        resolved = [fromWp, destWp]
-                        targetDirectIdx = 1
-                    } else {
-                        resolved = [destWp]
-                        targetDirectIdx = 0
-                    }
-                    directToHeadline = "Panel Direct-To \(destWp.ident)"
-                } else {
-                    resolved.append(destWp)
-                    targetDirectIdx = resolved.count - 1
-                    directToHeadline = "Panel Direct-To \(destWp.ident)"
-                }
-            }
-        }
-
-        guard !resolved.isEmpty else { return }
-        let unshown = unshownRouteEdit
-        _ = applyFlightPlanAction(
-            .setWaypoints(
-                resolved,
-                destinationRunway: nil,
-                preferredActiveId: nil,
-                preferredActiveIndex: targetDirectIdx,
-                resetProcedures: false
-            )
-        )
-        // The map stays where the pilot looks when the panel changes the route on its own.
-        if isAutoSync { unshownRouteEdit = unshown }
-        if targetDirectIdx != nil, let active = flightPlanState.activeWaypoint {
-            gcsState.activeGuidanceMode = "DTO \(active.ident)"
-        }
-        let msg = if let headline = directToHeadline, isAutoSync {
-            headline
-        } else if isAutoSync {
-            if resolved.count == 1 {
-                "Panel Direct-To \(resolved[0].ident)"
-            } else {
-                "Synced \(resolved.count) wpts from the panel (\(flightPlanRouteSummary))"
-            }
-        } else {
-            "Imported \(resolved.count) wpts from panel (\(flightPlanRouteSummary))"
-        }
-        panelSyncNote = msg
-        lastAutoSyncedPanelSignature = Self.panelRouteSignature(status)
-        if isAutoSync {
-            publishAutoSyncBanner(msg)
-        }
     }
 
     private static func cleanPlistValue(_ raw: String?) -> String? {
@@ -1266,6 +1118,12 @@ extension FlightDeckController {
         return out
     }
 
+    private static func demoUtc(_ elapsed: Double) -> String {
+        let seconds = Int(elapsed)
+        return String(format: "%02d%02d%02d.%03d", (16 + seconds / 3600) % 24, seconds / 60 % 60,
+                      seconds % 60, Int(elapsed * 1000) % 1000)
+    }
+
     private static func buildDemoPanelPacket(elapsedSec: Double = 0.0) -> Data {
         func nmeaWithChecksum(_ core: String) -> [UInt8] {
             var xorVal: UInt8 = 0
@@ -1290,8 +1148,8 @@ extension FlightDeckController {
             return out
         }
 
-        let gga = nmeaWithChecksum("GPGGA,160000.00,4041.37,N,07410.47,W,2,10,0.8,914.4,M,-34.0,M,,")
-        let rmc = nmeaWithChecksum("GPRMC,160000.00,A,4041.37,N,07410.47,W,122.0,252.0,241126,13.0,W,D")
+        let gga = nmeaWithChecksum("GPGGA,\(demoUtc(elapsedSec)),4041.37,N,07410.47,W,2,10,0.8,914.4,M,-34.0,M,,")
+        let rmc = nmeaWithChecksum("GPRMC,\(demoUtc(elapsedSec)),A,4041.37,N,07410.47,W,122.0,252.0,241126,13.0,W,D")
         var trafficBody: [UInt8] = [0x00]
 
         // Slot 0: Garmin panel ownship (`0xAD99B0` = `N9758H`, sentinel invalid lat `0xB7` at byte 6).
@@ -1380,10 +1238,12 @@ extension FlightDeckController {
 
         var all = frameRecord(kind: 0x0C, src: 0x00, svc: 0x10, sub: 0x0000, body: [0xF0, 0x0A] + devInfo)
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: gga))
-        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: rmc))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x20, sub: 0x0000, body: rmc))
+        let gsa = nmeaWithChecksum("GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0")
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x04, svc: 0x20, sub: 0x0000, body: gsa))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x21, sub: 0x0000, body: ahrsBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x22, sub: 0x0000, body: baroBody))
-        all.append(contentsOf: frameRecord(kind: 0x04, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x50, sub: 0x1000, body: fpnRoute))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x10, svc: 0x50, sub: 0x1000, body: fpnActive))
         return Data(all)
@@ -1474,12 +1334,13 @@ extension FlightDeckController {
         let lonDegPart = Int(absLon.rounded(.down))
         let lonMinPart = (absLon - Double(lonDegPart)) * 60.0
 
+        let utc = demoUtc(elapsedSec)
         let ggaStr = String(
-            format: "GPGGA,160000.00,%02d%07.4f,%@,%03d%07.4f,%@,2,11,0.7,%.1f,M,-34.0,M,,",
+            format: "GPGGA,\(utc),%02d%07.4f,%@,%03d%07.4f,%@,2,11,0.7,%.1f,M,-34.0,M,,",
             latDegPart, latMinPart, ns, lonDegPart, lonMinPart, ew, altM
         )
         let rmcStr = String(
-            format: "GPRMC,160000.00,A,%02d%07.4f,%@,%03d%07.4f,%@,%.1f,%.2f,241126,13.0,W,D",
+            format: "GPRMC,\(utc),A,%02d%07.4f,%@,%03d%07.4f,%@,%.1f,%.2f,241126,13.0,W,D",
             latDegPart, latMinPart, ns, lonDegPart, lonMinPart, ew, gsKt, trackDeg.truncatingRemainder(dividingBy: 360.0)
         )
         let gga = nmeaWithChecksum(ggaStr)
@@ -1514,113 +1375,18 @@ extension FlightDeckController {
         let fpnRoute = Array("FPN/RP:F:N51,N40350W074442:F:KEWR,N40416W074101".utf8)
         var all = frameRecord(kind: 0x0C, src: 0x00, svc: 0x10, sub: 0x0000, body: [0xF0, 0x0A] + devInfo)
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: gga))
-        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x00, svc: 0x20, sub: 0x0000, body: rmc))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x20, sub: 0x0000, body: rmc))
+        let gsa = nmeaWithChecksum("GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0")
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x04, svc: 0x20, sub: 0x0000, body: gsa))
         // Deliberately NO `svc: 0x21` AHRS packet — authentic Garmin `GPS 175` GNSS-only navigator!
-        all.append(contentsOf: frameRecord(kind: 0x04, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
+        all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x30, sub: 0x0000, body: trafficBody))
         all.append(contentsOf: frameRecord(kind: 0x0C, src: 0x02, svc: 0x50, sub: 0x1000, body: fpnRoute))
         return Data(all)
     }
 
-    // MARK: - Persistent Panel Sync Sidecar Cache & CIFP Procedure Hydration
+    // MARK: - CIFP procedure hydration
 
-    private static let panelMetadataCacheKey = "com.sokolysystems.flightdeck.panelWaypointMetadataCache.v1"
-
-    static func loadPanelMetadataCache() -> [String: CachedWaypointRouteMetadata] {
-        guard let data = UserDefaults.standard.data(forKey: panelMetadataCacheKey),
-              let decoded = try? JSONDecoder().decode([String: CachedWaypointRouteMetadata].self, from: data) else {
-            return [:]
-        }
-        return decoded
-    }
-
-    func persistPanelMetadataCache() {
-        if panelWaypointMetadataCache.count > 256 {
-            let sorted = panelWaypointMetadataCache.sorted { $0.value.updatedAtUnix > $1.value.updatedAtUnix }
-            panelWaypointMetadataCache = Dictionary(uniqueKeysWithValues: sorted.prefix(192).map { ($0.key, $0.value) })
-        }
-        if let encoded = try? JSONEncoder().encode(panelWaypointMetadataCache) {
-            UserDefaults.standard.set(encoded, forKey: Self.panelMetadataCacheKey)
-        }
-    }
-
-    static func metadataCacheKey(ident: String, latDeg: Double, lonDeg: Double) -> String {
-        let latBucket = Int((latDeg * 20.0).rounded())
-        let lonBucket = Int((lonDeg * 20.0).rounded())
-        return "\(ident.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())@\(latBucket),\(lonBucket)"
-    }
-
-    /// The panel knows no time on target, and returns a coordinate point without its name. Takes both
-    /// from the same point of the route before the sync.
-    func restoreLocalIdentity(of waypoint: inout FlightPlanWaypoint, from previous: [FlightPlanWaypoint]) {
-        let radiusM = bodyParameters.renderRadiusMeters
-        let known = previous.first { candidate in
-            // The panel rounds to a thousandth of a minute, which is less than two metres.
-            let isSamePlace = RouteLegMetrics.between(
-                lat1Deg: candidate.latitudeDeg,
-                lon1Deg: candidate.longitudeDeg,
-                lat2Deg: waypoint.latitudeDeg,
-                lon2Deg: waypoint.longitudeDeg,
-                radiusMeters: radiusM
-            ).distanceMeters <= 10
-            return isSamePlace && (candidate.kind == .coordinate || candidate.ident == waypoint.ident)
-        }
-        guard let known else { return }
-        waypoint.totUtcS = known.totUtcS
-        waypoint.joinsProcedure = known.joinsProcedure
-        guard known.kind == .coordinate, waypoint.kind == .coordinate else { return }
-        waypoint.ident = known.ident
-        waypoint.name = known.name
-        waypoint.icaoDefinition = known.icaoDefinition
-    }
-
-    func recordPanelWaypointMetadata(_ wp: FlightPlanWaypoint) {
-        let hasMetadata = wp.altitudeConstraint.isAssigned
-            || wp.turnType != .flyBy
-            || wp.turnDirection != .auto
-            || !wp.procedureRoleTag.isEmpty
-            || !wp.airwayOrProcedureTag.isEmpty
-        let key = Self.metadataCacheKey(ident: wp.ident, latDeg: wp.latitudeDeg, lonDeg: wp.longitudeDeg)
-        if !hasMetadata {
-            if panelWaypointMetadataCache.removeValue(forKey: key) != nil {
-                persistPanelMetadataCache()
-            }
-            return
-        }
-        panelWaypointMetadataCache[key] = CachedWaypointRouteMetadata(
-            ident: wp.ident.uppercased(),
-            latitudeDeg: wp.latitudeDeg,
-            longitudeDeg: wp.longitudeDeg,
-            altitudeConstraint: wp.altitudeConstraint,
-            turnType: wp.turnType,
-            turnDirection: wp.turnDirection,
-            procedureRoleTag: wp.procedureRoleTag,
-            airwayOrProcedureTag: wp.airwayOrProcedureTag,
-            updatedAtUnix: Date().timeIntervalSince1970
-        )
-        persistPanelMetadataCache()
-    }
-
-    func lookupPanelWaypointMetadata(ident: String, latDeg: Double, lonDeg: Double) -> CachedWaypointRouteMetadata? {
-        let upperIdent = ident.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard !upperIdent.isEmpty else { return nil }
-        let directKey = Self.metadataCacheKey(ident: upperIdent, latDeg: latDeg, lonDeg: lonDeg)
-        if let hit = panelWaypointMetadataCache[directKey] {
-            return hit
-        }
-        return panelWaypointMetadataCache.values.first { entry in
-            guard entry.ident == upperIdent else { return false }
-            let dist = RouteLegMetrics.between(
-                lat1Deg: entry.latitudeDeg,
-                lon1Deg: entry.longitudeDeg,
-                lat2Deg: latDeg,
-                lon2Deg: lonDeg,
-                radiusMeters: bodyParameters.renderRadiusMeters
-            ).distanceMeters
-            return dist <= 9_260.0
-        }
-    }
-
-    private func hydratePublishedCifpMetadataFromPanel(
+    func hydratePublishedCifpMetadataFromPanel(
         status: PanelAndSurveillanceStatus,
         waypoints: inout [FlightPlanWaypoint]
     ) {
@@ -1819,16 +1585,4 @@ extension FlightDeckController {
         if sourceMode != .connextLiveTcp { sourceMode = .connextLiveTcp }
         connextClient?.connect(host: sim.address, port: sim.connextPort)
     }
-}
-
-struct CachedWaypointRouteMetadata: Codable, Equatable, Sendable {
-    let ident: String
-    let latitudeDeg: Double
-    let longitudeDeg: Double
-    let altitudeConstraint: WaypointAltitudeConstraint
-    let turnType: WaypointTurnType
-    let turnDirection: WaypointTurnDirection
-    let procedureRoleTag: String
-    let airwayOrProcedureTag: String
-    let updatedAtUnix: Double
 }

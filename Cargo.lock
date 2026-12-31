@@ -1692,6 +1692,7 @@ dependencies = [
  "flightdeck-ownship",
  "flightdeck-planning",
  "flightdeck-store",
+ "geographiclib-rs",
  "glam 0.33.12",
  "great-circle",
  "icao-fpl",
@@ -1705,14 +1706,33 @@ dependencies = [
  "indicate-instrument-volumes",
  "indicate-interaction",
  "libm",
+ "navigate-contract",
+ "navigate-route",
  "serde",
  "serde_json",
  "tempfile",
+ "time",
+ "web-time",
  "world",
  "world-core",
  "world-geomag",
  "world-weather",
  "zeroize",
+]
+
+[[package]]
+name = "flightdeck-flighttest"
+version = "0.1.0"
+dependencies = [
+ "flightdeck-core",
+ "flightdeck-link",
+ "flightdeck-ownship",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "time",
+ "toml_edit",
 ]
 
 [[package]]
@@ -1733,6 +1753,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
+ "time",
  "world",
  "world-core",
  "zeroize",
@@ -1794,6 +1815,7 @@ dependencies = [
  "glam 0.33.12",
  "great-circle",
  "libm",
+ "serde",
  "thiserror 2.0.21",
  "world-core",
  "world-geomag",

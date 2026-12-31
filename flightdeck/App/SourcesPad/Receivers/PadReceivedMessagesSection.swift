@@ -17,6 +17,14 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Messages", value: "\(status.panelConnextRecords)")
             PadDivider()
             PadValueRow(label: "Position", value: "\(status.panelNmeaRxCount)")
+            if let cabin = status.cabinPressureAltitudeFt {
+                PadDivider()
+                PadCabinRow(height: cabin, details: status.cabin)
+            }
+            if let tape = status.altimetry {
+                PadDivider()
+                PadValueRow(label: "Altitude · \(tape.reference.rawValue)", value: tape.feet.map(PadFormat.feet) ?? "–")
+            }
             PadDivider()
             PadValueRow(
                 label: "Attitude", value: "\(status.panelAhrsRxCount)",
@@ -28,6 +36,14 @@ struct PadReceivedMessagesSection: View {
             PadValueRow(label: "Routes received", value: "\(status.panelRouteRxCount)")
             PadDivider()
             PadValueRow(label: "Routes sent", value: "\(status.panelRouteTxCount)")
+            ForEach(status.receiver.issues) { issue in
+                PadDivider()
+                PadValueRow(label: issue.id, value: String(issue.count))
+            }
+            if let reason = status.panelRouteError {
+                PadDivider()
+                PadValueRow(label: "Unreadable routes", value: "\(status.panelUnreadableCount)", detail: reason)
+            }
             if !status.panelLastFpnRaw.isEmpty {
                 PadDivider()
                 PadCodeRow(label: "Last route received", code: status.panelLastFpnRaw)

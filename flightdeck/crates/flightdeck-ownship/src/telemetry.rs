@@ -6,6 +6,7 @@
 //! flight instruments while remaining inspectable for link diagnostics. Coordinates and
 //! heights are interpreted strictly against the caller's declared [`PlanetaryReference`].
 
+pub use crate::guidance::PanelGuidance;
 use crate::planet::{Geodetic, PlanetaryReference};
 use world_core::{DecimalYear, GeodeticPosition};
 use world_geomag::wmm2025;
@@ -53,6 +54,11 @@ impl TelemetryClock {
     pub fn mark(&mut self, group: TelemetryGroup, now_ms: u64) {
         let slot = self.slot_mut(group);
         *slot = Some(slot.map_or(now_ms, |prev| prev.max(now_ms)));
+    }
+
+    /// Replace a group's timestamp when switching sources, clearing it for missing data.
+    pub fn set(&mut self, group: TelemetryGroup, timestamp_ms: Option<u64>) {
+        *self.slot_mut(group) = timestamp_ms;
     }
 
     /// Monotonic arrival timestamp (`ms`) for `group`, or `None` if never received.
@@ -132,6 +138,10 @@ pub struct RouteWaypoint {
 /// Published full route and active leg endpoints.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ActiveRoute {
+    /// Navigation overlay received independently of the flight plan.
+    pub panel_guidance: PanelGuidance,
+    /// Last OBS direction outside the passage dead band.
+    pub obs_from: bool,
     /// Ordered route waypoints.
     pub waypoints: Vec<RouteWaypoint>,
     /// Active leg origin and destination (`from`, `to`).
@@ -149,22 +159,36 @@ pub struct ActiveRoute {
 impl ActiveRoute {
     /// Updates `active_leg` and `direct_to` from a decoded `svc 0x50, src 0x10` waypoint list.
     pub fn apply_active_leg_waypoints(&mut self, wps: &[RouteWaypoint]) {
-        if let (Some(from), Some(to)) = (wps.first(), wps.get(1)) {
-            self.active_leg = Some((from.clone(), to.clone()));
-            self.direct_to = Some(to.clone());
-        } else if let Some(to) = wps.first() {
-            self.active_leg = None;
-            self.direct_to = Some(to.clone());
-        } else {
-            self.active_leg = None;
-            self.direct_to = None;
-        }
+        self.set_guidance(match wps {
+            [from, to, ..] => PanelGuidance::Leg {
+                from: from.clone(),
+                to: to.clone(),
+            },
+            [to] => PanelGuidance::DirectTo {
+                origin: None,
+                to: to.clone(),
+            },
+            [] => PanelGuidance::None,
+        });
     }
+}
+
+/// Paired motion readings from a continuous panel attitude stream.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelDynamics {
+    /// Arrival time of the second heading, on the session clock.
+    pub received_ms: u64,
+    /// Clockwise heading rate, in radians per second.
+    pub heading_rate_rps: f64,
+    /// Optional lateral specific force along body +Y, metres per second squared.
+    pub lateral_mps2: Option<f32>,
 }
 
 /// Complete ownship navigation and attitude snapshot with explicit validity flags.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OwnshipState {
+    /// Resolved display only. Never used as a navigation or traffic height.
+    pub altimetry: Option<std::sync::Arc<crate::altimetry::Indication>>,
     /// Latest GNSS latitude in degrees (retained even if `gnss_valid == false` for diagnosis).
     pub latitude_deg: Option<f64>,
     /// Latest GNSS longitude in degrees.
@@ -175,7 +199,11 @@ pub struct OwnshipState {
     pub satellites: Option<u8>,
     /// Whether the GNSS position fix is valid for flight instruments.
     pub gnss_valid: bool,
-    /// Pressure altitude in feet (`service 0x22`, GDL-90 `0x0A`, or baro sensor).
+    /// Host barometer reading in feet. Cabin-only diagnostics, never aircraft air data.
+    pub cabin_pressure_altitude_ft: Option<f64>,
+    /// Retain STD on descent through the 200-foot transition band.
+    pub standard_pressure: bool,
+    /// Aircraft pressure altitude in feet (`service 0x22` or GDL-90 `0x0A`).
     pub pressure_altitude_ft: Option<f64>,
     /// True ground track in degrees `[0, 360)`.
     pub ground_track_true_deg: Option<f64>,
@@ -195,10 +223,14 @@ pub struct OwnshipState {
     pub pitch_deg: Option<f64>,
     /// Roll angle in degrees, positive right-wing-down.
     pub roll_deg: Option<f64>,
+    /// Dynamics only for the selected panel attitude.
+    pub panel_dynamics: Option<PanelDynamics>,
     /// Slip/skid lateral acceleration in Gs when reported.
     pub slip_skid_g: Option<f64>,
     /// Raw Connext AHRS dynamic counts (`axes[3..6]`) kept for link diagnostics.
     pub raw_ahrs_axes_456: Option<[i16; 3]>,
+    /// RMC variation retained separately from the ownship magnetic model.
+    pub panel_variation_deg_east: Option<f64>,
     /// Magnetic variation in degrees (east positive) from NMEA RMC or WMM2025.
     pub magnetic_variation_deg_east: Option<f64>,
     /// Ownship Mode-S and callsign identity.
@@ -210,17 +242,21 @@ pub struct OwnshipState {
 }
 
 impl OwnshipState {
-    /// Best flight-valid altitude above the declared vertical datum in metres (pressure altitude
-    /// preferred when present, else valid geometric altitude).
+    /// Geometric height for position and flight-path calculations.
     #[must_use]
     pub fn best_altitude_m(&self) -> Option<f64> {
-        if let Some(pa_ft) = self.pressure_altitude_ft {
-            return Some(pa_ft * FEET_TO_METRES);
-        }
-        if self.gnss_valid {
-            return self.gnss_altitude_m;
-        }
-        None
+        self.navigation_height_m()
+    }
+
+    /// Aircraft pressure altitude for the STD tape at transition or without GPS height.
+    #[must_use]
+    pub fn tape_pressure_ft(&self) -> Option<f64> {
+        self.pressure_altitude_ft.filter(|ft| {
+            ft.is_finite()
+                && (self.navigation_height_m().is_none()
+                    || *ft >= 18_000.
+                    || (self.standard_pressure && *ft >= 17_800.))
+        })
     }
 
     /// Records a vertical solution independently of the horizontal position clock.
@@ -238,15 +274,10 @@ impl OwnshipState {
             .filter(|m| self.gnss_valid && m.is_finite())
     }
 
-    /// Camera height, using nominal pressure feet only when the geometric fix is unavailable.
-    /// Use [`Self::navigation_height_m`] for comparison with an MSL limit.
+    /// Geometric height for the synthetic vision camera in the declared datum.
     #[must_use]
     pub fn camera_height_m(&self) -> Option<f64> {
-        self.navigation_height_m().or_else(|| {
-            self.pressure_altitude_ft
-                .filter(|ft| ft.is_finite())
-                .map(|ft| ft * FEET_TO_METRES)
-        })
+        self.navigation_height_m()
     }
 
     /// Flight-valid [`Geodetic`] on the explicitly declared [`PlanetaryReference`].
@@ -309,6 +340,7 @@ impl OwnshipState {
         {
             self.magnetic_variation_deg_east = Some(field.declination_rad().to_degrees());
         }
+        self.refresh_panel_guidance();
         if let Some(mag_deg) = self.magnetic_heading_deg {
             if let Some(var_east) = self.magnetic_variation_deg_east {
                 self.true_heading_deg = Some((mag_deg + var_east).rem_euclid(360.0));

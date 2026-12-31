@@ -18,6 +18,12 @@ const TAF_MAX_AGE_MS: u64 = 12 * 60 * 60 * 1_000;
 const DEFAULT_ADV_VALID_MS: i64 = 4 * 60 * 60 * 1_000;
 
 impl AirmassCoordinator {
+    /// Advisory graphics rejected because the store requires a validity period.
+    #[must_use]
+    pub const fn fisb_unknown_time_drops(&self) -> u64 {
+        self.unknown_time_drops
+    }
+
     /// Ingests decoded FIS-B events from GDL-90 `0x07` UAT uplinks into Airmass.
     pub fn ingest_fisb_events(
         &mut self,
@@ -48,11 +54,20 @@ impl AirmassCoordinator {
                     }
                 }
                 FisBDecodedEvent::Twgo {
-                    product_id, items, ..
+                    product_id,
+                    items,
+                    time,
+                    ..
                 } => {
                     for item in items {
                         if let TwgoDecodedItem::Graphical(gfx) = item
-                            && self.accept_fisb_graphical(*product_id, gfx, now_utc_s, now_ms)
+                            && self.accept_fisb_graphical(
+                                *product_id,
+                                gfx,
+                                *time,
+                                now_utc_s,
+                                now_ms,
+                            )
                         {
                             accepted = accepted.wrapping_add(1);
                             self.has_fisb = true;
@@ -164,6 +179,7 @@ impl AirmassCoordinator {
         &mut self,
         product_id: u16,
         gfx: &FisBGraphicalAdvisory,
+        header: crate::fisb::FisBProductTime,
         now_utc_s: i64,
         now_ms: u64,
     ) -> bool {
@@ -175,8 +191,8 @@ impl AirmassCoordinator {
             "gdl90-0x07",
             Some(("fisb-twgo", &gfx.advisory_id)),
         );
-        let start_ms = (now_utc_s > 0).then(|| now_utc_s.saturating_mul(1_000));
-        let tev = make_time_evidence(eval.monotonic, start_ms, SourceTimeKind::Issue);
+        let timing = self.advisory_time(header, gfx, now_utc_s);
+        let tev = make_time_evidence(eval.monotonic, timing.issue_ms, SourceTimeKind::Issue);
         let pid = WeatherProductId::new(format!("wx:adv:{}", gfx.advisory_id));
         if gfx.cancelled {
             let cancel = Cancellation::new(
@@ -208,7 +224,10 @@ impl AirmassCoordinator {
             FisBAltitudeDatum::MeanSeaLevel => AdvisoryAltitudeReference::MeanSeaLevel,
             FisBAltitudeDatum::AboveGroundLevel => AdvisoryAltitudeReference::AboveGroundLevel,
         };
-        let valid_ms = start_ms.map(|s| (s, s.saturating_add(DEFAULT_ADV_VALID_MS)));
+        let Some(valid_ms) = timing.validity else {
+            self.unknown_time_drops = self.unknown_time_drops.wrapping_add(1);
+            return false;
+        };
         self.submit_advisory_product(
             pid,
             rev,
@@ -217,7 +236,7 @@ impl AirmassCoordinator {
             &gfx.positions,
             gfx.is_polygon,
             Some((gfx.base_ft, gfx.top_ft, alt_ref)),
-            valid_ms,
+            Some(valid_ms),
             prov,
             tev,
             eval,

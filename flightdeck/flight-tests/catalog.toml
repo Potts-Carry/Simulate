@@ -1,0 +1,329 @@
+[[test]]
+id = "ahrs-w5-rate"
+area = "ahrs"
+question = "Does yaw follow body rate at 32 counts per degree per second?"
+where = "flight"
+needs = 2
+unit = "turns ≥30° separated by ≥5° bank"
+rule = "Fit body and heading rates at 32 and 32.768, unique within 1%"
+unlocks = "Calibrate the rate display"
+reference = ""
+
+[[test]]
+id = "ahrs-w3-bias"
+area = "ahrs"
+question = "Is the lateral zero stable in coordinated flight?"
+where = "flight"
+needs = 100
+unit = "straight and coordinated samples each"
+rule = "Straight vs coordinated means within 5 counts, offset within 15"
+unlocks = "Correct slip zero"
+reference = ""
+
+[[test]]
+id = "ahrs-w3-scale"
+area = "ahrs"
+question = "Is lateral acceleration negative with right wing low?"
+where = "flight"
+needs = 50
+unit = "wing-low samples"
+rule = "Steady heading, bank ≥5°, signed slope −1 ±0.15 count/mg"
+unlocks = "Scale the slip indicator"
+reference = ""
+
+[[test]]
+id = "ahrs-w4-axis"
+area = "ahrs"
+question = "Does the fourth axis measure longitudinal acceleration?"
+where = "flight"
+needs = 100
+unit = "climb and level turn samples each"
+rule = "Longitudinal RMS ≤15 counts and ΔG RMS >30"
+unlocks = "Identify the acceleration axis"
+reference = ""
+
+[[test]]
+id = "gps-5hz"
+area = "gps"
+question = "Do fast fixes remain usable?"
+where = "flight"
+needs = 1800
+unit = "seconds with fast fixes"
+rule = "Complete 200 ms UTC epochs, slow twins, ≤5 gaps/hour and no 1.5 s fallback. Report receive delay separately"
+unlocks = "Review fast GPS selection"
+reference = ""
+
+[[test]]
+id = "obs-variation"
+area = "obs"
+question = "Does OBS use local variation?"
+where = "ramp"
+needs = 1
+unit = "dial comparison"
+rule = "Separation ≥0.7°, local error ≤0.3° and station excluded"
+unlocks = "Select the course reference"
+reference = "variation.json"
+
+[[test]]
+id = "obs-to-from"
+area = "obs"
+question = "Does OBS switch once at the fix?"
+where = "flight"
+needs = 1
+unit = "passage"
+rule = "One TO to FROM change within 0.3 NM on the same OBS course, with fixes at most 2 s apart and a reply less than 15 s old"
+unlocks = "Review passage hysteresis"
+reference = ""
+
+[[test]]
+id = "hold-fields"
+area = "hold"
+question = "Is the hold course magnetic or true, and how are left turns, NM and altitude encoded?"
+where = "ramp"
+needs = 1
+unit = "set of three hold checks"
+rule = "Test the magnetic hypothesis against true using local variation. Check left turns, tenths of NM and altitude with fields 2, 4 and 6 at 000"
+unlocks = "Review the hold course reference and fields"
+reference = ""
+
+[[test]]
+id = "fpl-sequencing"
+area = "fpl"
+question = "What does the panel send when it sequences?"
+where = "flight"
+needs = 3
+unit = "passage, approach and missed exchanges"
+rule = "Record three events and flag route clearing. Closing fly-by within 1.5 NM on joined legs, OBS within 0.3 NM"
+unlocks = "Review sequencing by hand"
+reference = ""
+
+[[test]]
+id = "fpl-constraints-survive"
+area = "fpl"
+question = "Does a dialed constraint survive a route send?"
+where = "ramp"
+needs = 1
+unit = "confirmed route return"
+rule = "Compare before and after panel readings on the same returned route"
+unlocks = "Warn before replacing constraints"
+reference = ""
+
+[[test]]
+id = "fpl-gtn-restart"
+area = "fpl"
+question = "Does the full route return after a restart?"
+where = "ramp"
+needs = 1
+unit = "restart"
+rule = "Require a new device greeting, empty route or >10 s route silence after start. Compare first nonempty route within wire rounding"
+unlocks = "Review reconnect sync"
+reference = ""
+
+[[test]]
+id = "fpl-send-latency"
+area = "fpl"
+question = "Does the sent route return and how long does it take?"
+where = "ramp"
+needs = 1
+unit = "completed send check"
+rule = "Measure elapsed time to a matching route. Compare ordered fixes to 0.1 minute per axis, allow guided wait"
+unlocks = "Adjust send timeout"
+reference = ""
+
+[[test]]
+id = "alt-baro-field"
+area = "alt"
+question = "Does corrected pressure altitude match field elevation?"
+where = "flight"
+needs = 3
+unit = "landings"
+rule = "METAR setting and elevation within 75 ft of corrected panel reading"
+unlocks = "Review baro correction"
+reference = "metar.json"
+
+[[test]]
+id = "alt-cabin-suction"
+area = "alt"
+question = "Is the cabin pressure offset stable at speed?"
+where = "flight"
+needs = 60
+unit = "samples in each speed bin"
+rule = "Compare ground ≤15 kt with airborne ≥80 kt, mean offset change ≤100 ft"
+unlocks = "Review device pressure weighting"
+reference = ""
+
+[[test]]
+id = "alt-cabin-behaviour"
+area = "alt"
+question = "Does cabin pressure follow outside air?"
+where = "flight"
+needs = 1
+unit = "GPS climb ≥1500 ft"
+rule = "Learn ≥85% outside vs ≤60% pressurized"
+unlocks = "Review pressure source policy"
+reference = ""
+
+[[test]]
+id = "alt-check-false-alarms"
+area = "alt"
+question = "Are there any unexplained pressure alerts?"
+where = "flight"
+needs = 36000
+unit = "airborne seconds"
+rule = "Sum continuous airborne exposure across all intervals, zero alert episodes, vent log only"
+unlocks = "Review pressure check thresholds"
+reference = ""
+
+[[test]]
+id = "fisb-products"
+area = "fisb"
+question = "Do airborne uplinks carry recognized products?"
+where = "flight"
+needs = 3
+unit = "distinct products"
+rule = "Count by ID at first reception, flag malformed information frames"
+unlocks = "Review product support"
+reference = ""
+
+[[test]]
+id = "fisb-text"
+area = "fisb"
+question = "Does weather text match the archive?"
+where = "flight"
+needs = 10
+unit = "matched weather texts"
+rule = "METAR body exact after whitespace normalization and removing one trailing ="
+unlocks = "Review text weather"
+reference = "metar.json"
+
+[[test]]
+id = "fisb-advisories"
+area = "fisb"
+question = "Do advisories match the archive?"
+where = "flight"
+needs = 3
+unit = "distinct advisory reports"
+rule = "Match TWGO ID and normalized text or supplied graphic fields, vertices within 0.1 NM"
+unlocks = "Review advisory display"
+reference = "advisories.json"
+
+[[test]]
+id = "fisb-tfr"
+area = "fisb"
+question = "Do restrictions match the archive?"
+where = "flight"
+needs = 3
+unit = "distinct restrictions"
+rule = "Match TFR ID and normalized text or supplied graphic fields, vertices within 0.1 NM"
+unlocks = "Review restriction display"
+reference = "tfr.json"
+
+[[test]]
+id = "fisb-radar"
+area = "fisb"
+question = "Are radar blocks complete and decodable?"
+where = "flight"
+needs = 20
+unit = "matched radar blocks"
+rule = "Compare all 128 expanded regional or CONUS bins"
+unlocks = "Review radar decoding"
+reference = "radar.json"
+
+[[test]]
+id = "fisb-age"
+area = "fisb"
+question = "Are product timestamps plausible?"
+where = "flight"
+needs = 3
+unit = "timed products"
+rule = "Report age ranges per product. Only a dated product over 5 min ahead contradicts"
+unlocks = "Review freshness policy"
+reference = ""
+
+[[test]]
+id = "fisb-segments"
+area = "fisb"
+question = "Can segmented files be rebuilt?"
+where = "flight"
+needs = 1
+unit = "segmented file"
+rule = "All numbered segments present, no conflicting duplicate, decoded payload"
+unlocks = "Review file assembly"
+reference = ""
+
+[[test]]
+id = "fisb-reception"
+area = "fisb"
+question = "Is the receiving station within 250 NM?"
+where = "flight"
+needs = 3
+unit = "located frames"
+rule = "Valid station position and fresh GPS, measure height and range"
+unlocks = "Review reception diagnostics"
+reference = ""
+
+[[test]]
+id = "traffic-slots"
+area = "traffic"
+question = "Do ownship, target and alert fields agree?"
+where = "flight"
+needs = 20
+unit = "matches from at least 3 aircraft"
+rule = "Match at least 3 distinct targets by ADS-B identity, position within 0.2 NM, relative altitude within 50 ft and alert"
+unlocks = "Review traffic alerts"
+reference = "adsb.json"
+
+[[test]]
+id = "link-health"
+area = "link"
+question = "Does the panel connection stay responsive?"
+where = "flight"
+needs = 1800
+unit = "seconds observed"
+rule = "≤10 s silence and no lost fragments. Report lock, background and reconnect separately"
+unlocks = "Review reconnect policy"
+reference = ""
+
+[[test]]
+id = "boxes"
+area = "boxes"
+question = "Do compact inventory and status stay stable?"
+where = "ramp"
+needs = 1
+unit = "inventory comparison"
+rule = "Compare 1009 bytes, 2201 lengths, 1003 values and inventory layout"
+unlocks = "Review box diagnostics"
+reference = ""
+
+[[test]]
+id = "gps-only-navigator"
+area = "gps"
+question = "Does the GPS-only navigator omit attitude in the sample?"
+where = "other-aircraft"
+needs = 10
+unit = "valid GPS fixes"
+rule = "Identified GPS 175 with valid fixes and no confirmed AHRS during observation"
+unlocks = "Review sensor fallback"
+reference = ""
+
+[[test]]
+id = "pressurized-cabin"
+area = "pressurized"
+question = "Does the declared pressurized cabin attenuate the climb?"
+where = "other-aircraft"
+needs = 1
+unit = "GPS climb ≥1500 ft"
+rule = "Cabin response ≤60% vs outside ≥85%"
+unlocks = "Review pressurized-aircraft checks"
+reference = "aircraft.json"
+
+[[test]]
+id = "silent-channels"
+area = "silent"
+question = "Do formerly silent channels return empty bodies?"
+where = "ramp"
+needs = 1
+unit = "reply"
+rule = "Log subtype 2000 and auxiliary air-data lengths, flag nonempty replies"
+unlocks = "Investigate new payloads"
+reference = ""

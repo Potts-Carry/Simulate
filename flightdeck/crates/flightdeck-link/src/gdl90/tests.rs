@@ -35,7 +35,7 @@ fn standard_geometric_height_and_declared_msl_share_a_chart_datum() {
     let mut own = OwnshipState::default();
     ingest(&mut decoder, &mut own, &ny_ownship());
     assert!(own.navigation_height_m().is_none());
-    assert_eq!(own.camera_height_m(), Some(1500. * FEET_TO_METRES));
+    assert_eq!(own.camera_height_m(), None);
     let height = 1100. * FEET_TO_METRES;
     let geo = encode_geo_altitude_frame(height);
     ingest(&mut decoder, &mut own, &geo);
@@ -53,7 +53,7 @@ fn standard_geometric_height_and_declared_msl_share_a_chart_datum() {
     ingest(&mut decoder, &mut own, &geo);
     assert_eq!(own.navigation_height_m(), Some(height));
     assert_eq!(own.camera_height_m(), Some(height));
-    assert_eq!(own.best_altitude_m(), Some(1500. * FEET_TO_METRES));
+    assert_eq!(own.best_altitude_m(), Some(height));
     let mut caps = [0_u8; 39];
     caps[..3].copy_from_slice(&[0x65, 0, 1]);
     caps[35] = 1;
@@ -79,5 +79,5 @@ fn vertical_warning_or_missing_position_cannot_produce_msl() {
         &encode_gdl90_frame(&[0x0B, 0, 80, 0x80, 0]),
     );
     assert!(own.navigation_height_m().is_none());
-    assert_eq!(own.camera_height_m(), Some(1500. * FEET_TO_METRES));
+    assert_eq!(own.camera_height_m(), None);
 }

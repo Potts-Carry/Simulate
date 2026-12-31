@@ -13,6 +13,8 @@ struct PadPlanRouteTab: View {
     @Binding var tab: PadPlanTab
     @Binding var presented: PadPlanPresentation?
     @Binding var inspection: PadPlanInspection?
+    @Binding var panelNotice: PadRouteNotice?
+    let panelImportEvent: Int
     let draftQuery: String
     let startsTyping: Bool
     let onBriefingLoaded: (LeidosBriefingBundle) -> Void
@@ -34,6 +36,7 @@ struct PadPlanRouteTab: View {
                     slotSection
                     // First, so that the field and what it finds are seen above the keyboard.
                     routeEditor(scroller)
+                    if isEarth, slot == .active { PadPanelSetAside(points: controller.panelSetAside) }
                     if isEarth, hasRoute { PadPlanSummary(controller: controller, slot: slot) }
                     if isEarth, hasRoute { planSections(scroller) }
                     if !controller.waypoints(for: slot).isEmpty {
@@ -55,6 +58,15 @@ struct PadPlanRouteTab: View {
                 }
                 .padding(.horizontal, PadStyle.Space.large)
                 .padding(.vertical, PadStyle.Space.medium)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let guidance = controller.panelStatus.panelGuidance
+                if slot == .active, isEarth, guidance.obs != nil, let text = guidance.text {
+                    PadPanelRow(text: text, stale: guidance.stale)
+                }
+                if slot == .active, isEarth, controller.flightPlanWaypoints.isEmpty, let hold = guidance.hold {
+                    PadPanelRow(text: hold.text, stale: hold.stale)
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { pageHeight = $0 }
@@ -78,6 +90,8 @@ struct PadPlanRouteTab: View {
             initialDraftQuery: draftQuery,
             autoFocusOnAppear: startsTyping,
             pageHeight: pageHeight,
+            panelNotice: $panelNotice,
+            panelImportEvent: panelImportEvent,
             onNeedsRoom: { place in withAnimation { scroller.scrollTo(PadPlanAnchor.route, anchor: place) } },
             onInspectPlate: onInspectPlate,
             onPinnedPlateToMap: onPinPlate,

@@ -2,20 +2,71 @@
 //! ADS-B shadow omission, CXP authentication configuration, and bidirectional `FPN/RP` / `FPN/RI`
 //! flight-plan sync on [`super::FlightDeckSession`].
 
+mod overlay;
+pub(super) use overlay::Cache;
+mod sync;
+mod telemetry;
 use super::FlightDeckSession;
 use flightdeck_link::connext::auth::ConnextAuthConfig;
 use flightdeck_link::connext::plan::{json_escape, parse_raw_fpn_body_json, parse_waypoints_json};
 use flightdeck_link::internet_adsb::parse_internet_adsb_observations;
 use flightdeck_link::traffic::ownship_icao::resolve_ownship_query;
 use flightdeck_ownship::error::FlightDeckError;
-use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity};
+use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState, TelemetryGroup};
+
+fn fresh_position(own: &OwnshipState, now_ms: u64) -> bool {
+    own.gnss_valid
+        && own
+            .clock
+            .age_ms(TelemetryGroup::Position, now_ms)
+            .is_some_and(|ms| ms <= 5000.)
+}
+
+pub(super) use sync::PanelSyncGate;
 
 impl FlightDeckSession {
+    pub(super) fn refresh_panel_state(&mut self, now_ms: u64) {
+        self.panel_state.clone_from(&self.ownship);
+        if !fresh_position(&self.ownship, now_ms) {
+            let own = &mut self.panel_state;
+            let device = self.fusion.device_gnss_snapshot(now_ms);
+            own.gnss_valid = device.is_some();
+            own.clock.set(
+                TelemetryGroup::Position,
+                device.and_then(|d| d.clock.timestamp_ms(TelemetryGroup::Position)),
+            );
+            if let Some(d) = device {
+                own.ground_speed_kt = d.ground_speed_kt;
+                own.ground_track_true_deg = d.ground_track_true_deg;
+                own.ground_vector_valid = d.ground_vector_valid;
+                own.gnss_altitude_m = d.gnss_altitude_m;
+                for group in [
+                    TelemetryGroup::GroundVector,
+                    TelemetryGroup::GeometricAltitude,
+                ] {
+                    own.clock.set(group, d.clock.timestamp_ms(group));
+                }
+            }
+            own.latitude_deg = device.and_then(|d| d.latitude_deg);
+            own.longitude_deg = device.and_then(|d| d.longitude_deg);
+            own.magnetic_variation_deg_east = device.and_then(|d| d.magnetic_variation_deg_east);
+            own.refresh_panel_guidance();
+            self.ownship.route.obs_from = own.route.obs_from;
+        }
+    }
+
     /// Resets per-connection Connext handshake, framing, and route state while keeping
     /// configured authorization credentials intact (must be called on `EASession`/TCP close or reopen).
     pub fn reset_connext(&mut self) {
         self.connext.reset();
-        self.panel_route = ActiveRoute::default();
+        self.reset_panel_samples();
+        self.barometer.panel = None;
+        self.panel_sync.reset_connection();
+        self.panel_state = Default::default();
+        if self.source_mode != super::TelemetrySourceMode::KmlReplay {
+            self.ownship.route = ActiveRoute::default();
+            self.ownship.panel_variation_deg_east = None;
+        }
         self.panel_ownship = None;
     }
 
@@ -55,12 +106,20 @@ impl FlightDeckSession {
         &mut self,
         waypoints_json: &str,
     ) -> Result<Vec<Vec<u8>>, FlightDeckError> {
-        if let Some(fpn_body) = parse_raw_fpn_body_json(waypoints_json) {
-            let record = self.connext.write_raw_fpn_body(&fpn_body)?;
-            return Ok(vec![record]);
+        let start = self.authorize_write()?;
+        let record = if let Some(fpn_body) = parse_raw_fpn_body_json(waypoints_json) {
+            self.connext.write_raw_fpn_body(&fpn_body)?
+        } else {
+            self.connext
+                .write_flight_plan(&parse_waypoints_json(waypoints_json)?)?
+        };
+        if let Some(body) = record.get(8..) {
+            self.panel_sync.sent(
+                self.connext.last_panel_route().map(|(_, r)| r.clone()),
+                body,
+                start,
+            );
         }
-        let wps = parse_waypoints_json(waypoints_json)?;
-        let record = self.connext.write_flight_plan(&wps)?;
         Ok(vec![record])
     }
 
@@ -141,21 +200,21 @@ impl FlightDeckSession {
     /// state, and connected Garmin panel status + `FPN/RP` route into UTF-8 JSON for Swift UI synchronization.
     #[must_use]
     pub fn surveillance_and_panel_status_json(&self) -> String {
+        self.surveillance_and_panel_status_json_at(self.last_render_ms)
+    }
+
+    /// Receiver status evaluated at the host's current monotonic time.
+    pub fn surveillance_and_panel_status_json_at(&self, now: u64) -> String {
         let counts = self.traffic.last_counts();
-        let (own_src, icao_hex, own_cs) = self.ownship_identity_fields();
-        let fields = self.connext.device_fields();
+        let ((own_src, icao_hex, own_cs), fields) =
+            (self.ownship_identity_fields(), self.connext.device_fields());
         let (wps_json, active_leg_json, dep_tag_json, arr_tag_json, app_tag_json) =
             self.encode_panel_route_json();
         let fus = self.fusion.summary(self.last_render_ms);
         let stats = self.connext.stats();
-        let ahrs_fmt = if stats.last_ahrs_format != 0 {
-            format!("0x{:08X}", stats.last_ahrs_format)
-        } else {
-            String::new()
-        };
-
+        let recording = self.recording_fields(now);
         format!(
-            "{{\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
+            "{{{recording},\"omit_ownship_adsb\":{},\"ownship_icao_hex\":\"{}\",\"ownship_callsign\":\"{}\",\
              \"ownship_source\":\"{}\",\"total_tracks\":{},\"visible_tracks\":{},\"ownship_phase\":\"{}\",\
              \"panel_tracks\":{},\"hardware_adsb_tracks\":{},\"internet_adsb_tracks\":{},\"simulated_tracks\":{},\
              \"omitted_ownship_tracks\":{},\"deduped_ghost_tracks\":{},\"multi_source_tracks\":{},\
@@ -164,6 +223,7 @@ impl FlightDeckSession {
              \"panel_connext_records\":{},\"panel_nmea_rx_count\":{},\"panel_ahrs_rx_count\":{},\
              \"panel_ahrs_format_hex\":\"{}\",\"panel_traffic_rx_count\":{},\
              \"panel_model\":\"{}\",\"panel_serial\":\"{}\",\"panel_firmware\":\"{}\",\
+             \"panel_guidance\":{},\"panel_inventory\":{},\"panel_inventory_revision\":{},\
              \"panel_part\":\"{}\",\"panel_route_rx_count\":{},\"panel_active_leg_rx_count\":{},\
              \"panel_route_tx_count\":{},\"panel_last_fpn_raw\":\"{}\",\
              \"panel_last_tx_fpn_raw\":\"{}\",\"panel_departure_tag\":{},\"panel_arrival_tag\":{},\
@@ -193,11 +253,14 @@ impl FlightDeckSession {
             stats.decoded_records,
             stats.nmea_rx_count,
             stats.ahrs_rx_count,
-            ahrs_fmt,
+            self.ahrs_format(),
             stats.traffic_rx_count,
             json_escape(fields.get(2).map_or("", String::as_str)),
             json_escape(fields.get(1).map_or("", String::as_str)),
             json_escape(fields.first().map_or("", String::as_str)),
+            self.panel_display(now),
+            overlay::inventory(self.connext.inventory()),
+            self.connext.inventory_revision(),
             json_escape(fields.get(3).map_or("", String::as_str)),
             stats.route_rx_count,
             stats.active_leg_rx_count,
@@ -220,6 +283,13 @@ impl FlightDeckSession {
         )
     }
 
+    fn ahrs_format(&self) -> String {
+        match self.connext.stats().last_ahrs_format {
+            0 => String::new(),
+            format => format!("0x{format:08X}"),
+        }
+    }
+
     fn ownship_identity_fields(&self) -> (&'static str, String, String) {
         let (own_id, own_src) = self.resolved_ownship_identity();
         let icao_hex = own_id
@@ -237,14 +307,7 @@ impl FlightDeckSession {
     }
 
     fn encode_panel_route_json(&self) -> (String, String, String, String, String) {
-        let route_ref = if !self.panel_route.waypoints.is_empty()
-            || self.panel_route.active_leg.is_some()
-            || self.panel_route.direct_to.is_some()
-        {
-            &self.panel_route
-        } else {
-            &self.ownship.route
-        };
+        let route_ref = &self.panel_state.route;
         let mut wp_entries = Vec::with_capacity(route_ref.waypoints.len());
         for wp in &route_ref.waypoints {
             let alt_json = wp.altitude_constraint.as_deref().map_or_else(
@@ -323,5 +386,74 @@ impl FlightDeckSession {
     /// Clears all discovered simulator endpoints from this session's registry.
     pub fn clear_discovered_panels(&mut self) {
         self.panel_discovery.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DeviceGnssSample, PlanetaryReference, TelemetrySourceMode};
+
+    fn device(speed: Option<f64>, height: f64) -> DeviceGnssSample {
+        DeviceGnssSample {
+            latitude_deg: 0.,
+            longitude_deg: 0.,
+            gnss_altitude_m: height,
+            pressure_altitude_ft: None,
+            vertical_speed_fpm: None,
+            ground_speed_kt: speed,
+            ground_track_true_deg: Some(45.),
+        }
+    }
+
+    fn session() -> Result<FlightDeckSession, FlightDeckError> {
+        let mut s = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+        s.set_source_mode(TelemetrySourceMode::ConnextLive);
+        s.ownship.gnss_valid = true;
+        s.ownship.clock.mark(TelemetryGroup::Position, 0);
+        Ok(s)
+    }
+
+    #[test]
+    fn fallback_speed_ages_through_five_seconds_without_speed() -> Result<(), FlightDeckError> {
+        let mut s = session()?;
+        s.ingest_device_gnss(device(Some(15.), 100.), 1000);
+        for t in 2..=5 {
+            s.ingest_device_gnss(device(None, 100.), t * 1000);
+        }
+        s.ownship.ground_speed_kt = Some(70.);
+        s.ownship.clock.mark(TelemetryGroup::GroundVector, 5500);
+        s.ownship.set_geometric_altitude(Some(200.), 5500);
+        s.refresh_panel_state(5600);
+        let own = &s.panel_state;
+        assert_eq!(own.ground_speed_kt, Some(15.));
+        assert_eq!(
+            own.clock.timestamp_ms(TelemetryGroup::GroundVector),
+            Some(1000)
+        );
+        assert_eq!(
+            own.clock.timestamp_ms(TelemetryGroup::GeometricAltitude),
+            Some(5000)
+        );
+        assert_eq!(own.clock.timestamp_ms(TelemetryGroup::Position), Some(5000));
+        s.ingest_device_gnss(device(Some(-1.), 100.), 6000);
+        assert!(!s.flight.speed_fresh(6000));
+        assert!(!s.probes_allowed(6000));
+        Ok(())
+    }
+
+    #[test]
+    fn absent_device_groups_clear_panel_times() -> Result<(), FlightDeckError> {
+        let mut s = session()?;
+        s.ownship.clock.mark(TelemetryGroup::GroundVector, 5500);
+        s.ownship.set_geometric_altitude(Some(200.), 5500);
+        s.ingest_device_gnss(device(None, f64::NAN), 6000);
+        for group in [
+            TelemetryGroup::GroundVector,
+            TelemetryGroup::GeometricAltitude,
+        ] {
+            assert_eq!(s.panel_state.clock.timestamp_ms(group), None, "{group:?}");
+        }
+        Ok(())
     }
 }

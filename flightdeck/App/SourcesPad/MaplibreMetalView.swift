@@ -1096,6 +1096,14 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastOverlayCover = MapCover()
         private var lastOverlayPrimaryMode: PadPrimaryViewMode?
         private var lastOverlayLayers: PadLayerConfiguration?
+        private var presentedPanel = PanelMapDrawing()
+        private var lastOverlayPanel = PanelMapDrawing()
+        private var panelDrawing: PanelMapDrawing {
+            guard parent.layers.flightPlanRoute, parent.controller.celestialBody.isEarthWgs84,
+                  !parent.controller.isPreviewingTrack else { return PanelMapDrawing() }
+            return parent.controller.panelStatus.panelMap
+        }
+
         private var lastOverlayRouteRev: UInt64 = .max
         private var lastOverlayRunwayRev: UInt64 = .max
         private var lastOverlayTrafficRev: UInt64 = .max
@@ -1185,6 +1193,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         }
 
         private struct TrackSceneInputsKey: Equatable {
+            let panel: PanelMapDrawing.Paths
             let mapPtrBits: Int
             let routeRevision: UInt64
             let routeOverlayRevision: UInt64
@@ -2870,13 +2879,18 @@ struct MaplibreMetalView: UIViewRepresentable {
                 mapPtr: mapPtr,
                 includeHeavySources: !isCameraMoving
             )
-            let tracksUpdatedThisTick = syncTracksIfNeeded(mapPtr: mapPtr)
+            // A render can refresh controller status. Hold this value through
+            // upload, presentation and label projection, also on an SVS frame.
+            let panel = panelDrawing
+            let panelChanged = presentedPanel != panel
+            let tracksUpdatedThisTick = syncTracksIfNeeded(mapPtr: mapPtr, drawing: panel)
             let rendererReadyToDraw = maplibre_visionos_has_ready_work(mapPtr)
             let rendererStillLoading = rendererReadyToDraw || maplibre_visionos_needs_redraw(mapPtr)
             let isResizingNow = isPerformingSyncDraw
                 || (hostView?.isLiveResizingOrAnimating == true)
                 || (nowMedia - lastResizeMediaTime) < 0.40
             let stateOrCameraChanged = lastRenderedMapPtr != mapPtr
+                || panelChanged
                 || lastRenderedPrimaryMode != parent.primaryMode
                 || lastRenderedBody != parent.controller.celestialBody
                 || lastRenderedLayers != configuredLayers
@@ -3026,6 +3040,15 @@ struct MaplibreMetalView: UIViewRepresentable {
             #if FLIGHTDECK_PERF_TRACE
             let tBlitStart = CACurrentMediaTime()
             #endif
+            let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow || panelChanged
+            if rawTexPtr != nil,
+               let metalLayer = view.layer as? CAMetalLayer,
+               metalLayer.presentsWithTransaction != useSyncTransaction {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                metalLayer.presentsWithTransaction = useSyncTransaction
+                CATransaction.commit()
+            }
             if let rawTexPtr,
                let srcTex = Unmanaged<AnyObject>.fromOpaque(rawTexPtr).takeUnretainedValue() as? MTLTexture,
                let commandQueue,
@@ -3050,14 +3073,6 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
                 blit.endEncoding()
                 readBackdrop(of: srcTex, with: cmdBuf)
-                let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow
-                if let metalLayer = view.layer as? CAMetalLayer,
-                   metalLayer.presentsWithTransaction != useSyncTransaction {
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    metalLayer.presentsWithTransaction = useSyncTransaction
-                    CATransaction.commit()
-                }
                 if useSyncTransaction {
                     cmdBuf.commit()
                     #if FLIGHTDECK_PERF_TRACE
@@ -3081,6 +3096,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     #endif
                 }
                 didCommitMetalFrame = true
+                presentedPanel = panel
                 #if FLIGHTDECK_PERF_TRACE
                 thermalMetalFrames += 1
                 #endif
@@ -3095,7 +3111,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
 
             if let overlayView = trafficOverlayView, let activeFrame {
-                overlayView.setLiveResizing(isResizingNow)
+                overlayView.setLiveResizing(isResizingNow || panelChanged)
                 let currentLegPreview = activeLegDragPreview ?? parent.pinnedLegDropPreview
                 let activeIdx = parent.controller.activeWaypointIndex
                 let routeRev = parent.controller.routeOverlayRevision
@@ -3118,6 +3134,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     || lastOverlayLayers != parent.layers
                     || lastOverlayTelemetryKey != telemetryKey
                     || lastOverlayRouteRev != routeRev
+                    || lastOverlayPanel != presentedPanel
                     || lastOverlayRunwayRev != runwayRev
                     || lastOverlayTrafficRev != trafficRev
                     || lastOverlayActiveWaypointIdx != activeIdx
@@ -3228,6 +3245,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                         }
                         let svsBriefingBadges = parent.primaryMode == .svs ? currentSvsBriefingBadges() : []
                         let svsHasVisibleOverlay = !svsBriefingBadges.isEmpty
+                            || !presentedPanel.labels.isEmpty
                             || (parent.svsSubMode == .chase)
                             || (parent.layers.adsbTraffic && !activeFrame.traffic.isEmpty)
                             || (showWaypoints && !cachedOverlayWaypoints.isEmpty)
@@ -3237,10 +3255,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                             if overlayView.hasDrawnContent {
                                 #if FLIGHTDECK_PERF_TRACE
                                 let tOverlayStart = CACurrentMediaTime()
-                                overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
+                                overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow || panelChanged)
                                 perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
                                 #else
-                                overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
+                                overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow || panelChanged)
                                 #endif
                             }
                         } else {
@@ -3254,6 +3272,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 showTraffic: parent.layers.adsbTraffic,
                                 hideDistantOrGround: false,
                                 showRouteWaypoints: showWaypoints,
+                                panel: presentedPanel,
                                 showAirportLabels: showAirports,
                                 suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && cachedEarthNavdataUsable,
                                 mapNamesFixes: lastAeroNavZoomBand >= Self.aeroNavFixBand,
@@ -3273,20 +3292,20 @@ struct MaplibreMetalView: UIViewRepresentable {
                             )
                             #if FLIGHTDECK_PERF_TRACE
                             let tOverlayStart = CACurrentMediaTime()
-                            overlayView.renderSynchronously(snapshot: snapshot, forceImmediateDisplay: isResizingNow)
+                            overlayView.renderSynchronously(snapshot: snapshot, forceImmediateDisplay: isResizingNow || panelChanged)
                             perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
                             thermalOverlayFrames += 1
                             #else
-                            overlayView.renderSynchronously(snapshot: snapshot, forceImmediateDisplay: isResizingNow)
+                            overlayView.renderSynchronously(snapshot: snapshot, forceImmediateDisplay: isResizingNow || panelChanged)
                             #endif
                         }
                     } else {
                         #if FLIGHTDECK_PERF_TRACE
                         let tOverlayStart = CACurrentMediaTime()
-                        overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
+                        overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow || panelChanged)
                         perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
                         #else
-                        overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
+                        overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow || panelChanged)
                         #endif
                     }
                     lastOverlayTelemetryKey = telemetryKey
@@ -3295,6 +3314,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     lastOverlayPrimaryMode = parent.primaryMode
                     lastOverlayLayers = parent.layers
                     lastOverlayRouteRev = routeRev
+                    lastOverlayPanel = presentedPanel
                     lastOverlayRunwayRev = runwayRev
                     lastOverlayTrafficRev = trafficRev
                     lastOverlayActiveWaypointIdx = activeIdx
@@ -3442,7 +3462,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         }
 
         @discardableResult
-        private func syncTracksIfNeeded(mapPtr: OpaquePointer) -> Bool {
+        private func syncTracksIfNeeded(mapPtr: OpaquePointer, drawing: PanelMapDrawing? = nil) -> Bool {
+            let paths = (drawing ?? panelDrawing).paths
             let showRoute = parent.layers.flightPlanRoute
             let isPreviewing = showRoute && parent.controller.isPreviewingTrack
             let kmlCount = isPreviewing ? parent.controller.kmlPlayback.coordinates.count : 0
@@ -3481,6 +3502,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let standbySig = Self.secondaryRouteSignature(standbyWps)
             let alternatesSig = "\(Self.secondaryRouteSignature(alt1Wps))|\(Self.secondaryRouteSignature(alt2Wps))"
             let key = TrackSceneInputsKey(
+                panel: paths,
                 mapPtrBits: Int(bitPattern: mapPtr),
                 routeRevision: fpState.routeRevision,
                 routeOverlayRevision: parent.controller.routeOverlayRevision,
@@ -3499,6 +3521,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             lastTrackSceneInputsKey = key
 
             let scene = PadTrackSceneBuilder.build(
+                panel: paths,
                 flightPlan: fpState,
                 showRoute: showRoute,
                 vtfApproachRay: vtfRay,

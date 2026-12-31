@@ -12,6 +12,8 @@ struct PadRouteFlowEditor: View {
     var autoFocusOnAppear: Bool = true
     /// Seen height of the page that the field stands on.
     var pageHeight: CGFloat = 0
+    var panelNotice: Binding<PadRouteNotice?> = .constant(nil)
+    var panelImportEvent: Int = 0
     /// Brings the field to this place on the page, so that what follows it is seen too.
     var onNeedsRoom: (UnitPoint) -> Void = { _ in }
     var onInspectPlate: ((PresentedPlateRequest) -> Void)? = nil
@@ -38,6 +40,10 @@ struct PadRouteFlowEditor: View {
     var body: some View {
         let waypoints = slotWaypoints
         PadSection(title, note: length) {
+            if editingSlot == .active, controller.panelStatus.panelGuidance.obs == nil,
+               let guidance = controller.panelStatus.panelGuidance.text {
+                PadPanelRow(text: guidance, stale: controller.panelStatus.panelGuidance.stale)
+            }
             conditions
             let matches = searchMatches
             inputField(waypoints)
@@ -49,6 +55,14 @@ struct PadRouteFlowEditor: View {
             PadRouteUnreadParts(text: unreadText, waypoints: waypoints) { part in
                 controller.applyFlightPlanAction(.removeUnreadPart(part), to: editingSlot)
                 notice = nil
+            }
+            if editingSlot == .active, controller.primaryBody == .earth, let line = controller.panelRouteDifference {
+                Text(line)
+                    .font(.padNote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, PadStyle.Space.large)
+                    .padding(.bottom, PadStyle.Space.medium)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let notice {
                 message(notice)
@@ -75,8 +89,21 @@ struct PadRouteFlowEditor: View {
             insertionIndex = Int.max
             if slot != noticeSlot { notice = nil }
         }
-        .onChange(of: controller.panelSyncNote) { _, report in
-            if let answer = PadRouteNotice.panelAnswer(report) { show(answer) }
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if let answer = PadRouteNotice.panelAnswer(report) {
+                show(answer)
+            } else if notice == PadRouteNotice.panelAnswer(previous) {
+                notice = nil
+            }
+        }
+        .onChange(of: panelNotice.wrappedValue) { _, incoming in
+            guard let incoming else { return }
+            show(incoming)
+            panelNotice.wrappedValue = nil
+        }
+        .onChange(of: panelImportEvent) { _, _ in
+            selectedIndex = nil
+            insertionIndex = Int.max
         }
         .onChange(of: notice) { _, notice in
             guard let notice else { return }

@@ -6,10 +6,12 @@
 pub mod bridge;
 
 pub use bridge::airspace::*;
+pub use bridge::altimetry::*;
 pub use bridge::cifp::*;
 pub use bridge::cockpit_feed::*;
 pub use bridge::doc_sync::*;
 pub use bridge::flight_plan::*;
+pub use bridge::flight_report::*;
 pub use bridge::fpl::*;
 pub use bridge::georef::*;
 pub use bridge::leg_geometry::*;
@@ -52,26 +54,29 @@ pub use bridge::{
     flightdeck_session_configure_connext_auth, flightdeck_session_discovered_panels_json,
     flightdeck_session_emit_hud, flightdeck_session_evaluate_sky, flightdeck_session_free,
     flightdeck_session_ingest_connext, flightdeck_session_ingest_device_gnss,
-    flightdeck_session_ingest_device_imu, flightdeck_session_ingest_discovery_beacon,
-    flightdeck_session_ingest_gdl90, flightdeck_session_ingest_gdl90_at,
-    flightdeck_session_ingest_internet_adsb_json, flightdeck_session_ingest_xplane_udp,
-    flightdeck_session_kml_status, flightdeck_session_kml_track_json, flightdeck_session_load_kml,
+    flightdeck_session_ingest_device_imu, flightdeck_session_ingest_device_pressure,
+    flightdeck_session_ingest_discovery_beacon, flightdeck_session_ingest_gdl90,
+    flightdeck_session_ingest_gdl90_at, flightdeck_session_ingest_internet_adsb_json,
+    flightdeck_session_ingest_xplane_udp, flightdeck_session_kml_status,
+    flightdeck_session_kml_track_json, flightdeck_session_load_kml,
     flightdeck_session_load_navdata_simwpt, flightdeck_session_lookup_airport_json,
     flightdeck_session_new_on, flightdeck_session_panel_surveillance_json,
-    flightdeck_session_pick_nav_point_json, flightdeck_session_render_frame,
-    flightdeck_session_render_pad_frame, flightdeck_session_request_panel_fpl,
-    flightdeck_session_reset_attitude_cage, flightdeck_session_reset_connext,
-    flightdeck_session_runways_geojson, flightdeck_session_search_nav_points_json,
-    flightdeck_session_seek_kml, flightdeck_session_set_allow_device_gnss,
-    flightdeck_session_set_attitude_fusion_mode, flightdeck_session_set_body,
-    flightdeck_session_set_camera_view, flightdeck_session_set_crown_turn,
-    flightdeck_session_set_designated_track, flightdeck_session_set_flight_plan_route,
-    flightdeck_session_set_head_pose, flightdeck_session_set_hud_fov,
-    flightdeck_session_set_kml_playback, flightdeck_session_set_navdata_clock,
-    flightdeck_session_set_ownship_filter, flightdeck_session_set_source_mode,
-    flightdeck_session_stars_f32, flightdeck_session_tick_connext,
-    flightdeck_session_write_panel_fpl_json, flightdeck_set_layers_json,
-    flightdeck_set_map_viewport, flightdeck_verified_glyph_pack, flightdeck_xplane_udp_port,
+    flightdeck_session_panel_surveillance_json_at, flightdeck_session_panel_sync_json,
+    flightdeck_session_pick_nav_point_json, flightdeck_session_probes_allowed,
+    flightdeck_session_render_frame, flightdeck_session_render_pad_frame,
+    flightdeck_session_request_panel_fpl, flightdeck_session_reset_attitude_cage,
+    flightdeck_session_reset_connext, flightdeck_session_runways_geojson,
+    flightdeck_session_search_nav_points_json, flightdeck_session_seek_kml,
+    flightdeck_session_set_allow_device_gnss, flightdeck_session_set_attitude_fusion_mode,
+    flightdeck_session_set_body, flightdeck_session_set_camera_view,
+    flightdeck_session_set_crown_turn, flightdeck_session_set_designated_track,
+    flightdeck_session_set_flight_plan_route, flightdeck_session_set_head_pose,
+    flightdeck_session_set_hud_fov, flightdeck_session_set_kml_playback,
+    flightdeck_session_set_navdata_clock, flightdeck_session_set_ownship_filter,
+    flightdeck_session_set_source_mode, flightdeck_session_stars_f32,
+    flightdeck_session_tick_connext, flightdeck_session_write_panel_fpl_json,
+    flightdeck_set_layers_json, flightdeck_set_map_viewport, flightdeck_verified_glyph_pack,
+    flightdeck_xplane_udp_port,
 };
 
 /// Duration of a released touch glance on flat displays, in milliseconds.
