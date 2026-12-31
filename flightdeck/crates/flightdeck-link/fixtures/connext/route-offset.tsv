@@ -1,0 +1,5 @@
+# Rebuilt from the decoded bodies of the 2026-12-29 ramp test. Not a raw recording.
+# Synthetic times from 0 ms in 100 ms steps. Assume one complete record (kind 0x0C) per row.
+# encode_data_record supplies marker 0x01 and total u16-LE length. src 0x02 for the full KHWV route.
+# Use svc 0x50, sub 0x1000 and assume ASCII with no trailing NUL or line ending.
+0	device_to_controller	018a000c0250001046504e2f52503a463a4e34302c4e3430333430573037343538383a463a53424a2c4e3430333530573037343434353a463a4b4a464b2c4e3430333834573037333436373a463a4b4953502c4e3430343738573037333036303a463a4b4857562c4e3430343839573037323535393a463a4b4857562c4e343034393357303732353230

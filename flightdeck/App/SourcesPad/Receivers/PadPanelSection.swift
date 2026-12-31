@@ -13,7 +13,8 @@ struct PadPanelSection: View {
             connection(status).padRow()
             PadDivider()
             PadSwitchRow(
-                label: "Follow the route of the panel", detail: "Direct-to and other changes appear here",
+                label: "Auto-sync from panel",
+                detail: "Panel edits update this \(PadDevice.name) automatically. Nothing is sent to the panel automatically.",
                 isOn: $controller.autoSyncPanelRoute
             )
             PadDivider()

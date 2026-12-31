@@ -13,6 +13,8 @@ struct PadPlanRouteTab: View {
     @Binding var tab: PadPlanTab
     @Binding var presented: PadPlanPresentation?
     @Binding var inspection: PadPlanInspection?
+    @Binding var panelNotice: PadRouteNotice?
+    let panelImportEvent: Int
     let draftQuery: String
     let startsTyping: Bool
     let onBriefingLoaded: (LeidosBriefingBundle) -> Void
@@ -78,6 +80,8 @@ struct PadPlanRouteTab: View {
             initialDraftQuery: draftQuery,
             autoFocusOnAppear: startsTyping,
             pageHeight: pageHeight,
+            panelNotice: $panelNotice,
+            panelImportEvent: panelImportEvent,
             onNeedsRoom: { place in withAnimation { scroller.scrollTo(PadPlanAnchor.route, anchor: place) } },
             onInspectPlate: onInspectPlate,
             onPinnedPlateToMap: onPinPlate,

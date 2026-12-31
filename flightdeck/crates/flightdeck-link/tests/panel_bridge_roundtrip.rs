@@ -9,6 +9,10 @@ mod traffic;
 #[path = "panel_bridge_roundtrip/pairing.rs"]
 mod pairing;
 
+#[cfg(test)]
+#[path = "panel_bridge_roundtrip/fragments.rs"]
+mod fragments;
+
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, UdpSocket};

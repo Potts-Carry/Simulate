@@ -4,10 +4,11 @@ use super::auth::{
     CONTROLLER_COUNTER_BODY, CONTROLLER_START_BODY, FPL_CAPABILITY_BODY, GREETING_BODY,
     encode_capability_record, encode_device_handshake, md5,
 };
+use super::framing;
 use super::plan::decode_fpn_waypoints;
 use super::plan::{encode_fpn_rp_active_leg_record, encode_fpn_rp_route_record, poll_tuples};
 use super::telemetry_encode::encode_device_info_record;
-use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND, MARKER, TRAFFIC_KIND};
+use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND};
 use super::{encode_control_record, encode_data_record};
 use flightdeck_ownship::telemetry::RouteWaypoint;
 
@@ -137,35 +138,7 @@ impl ConnextDeviceSession {
     pub fn ingest(&mut self, bytes: &[u8]) -> DeviceBatch {
         self.buffer.extend_from_slice(bytes);
         let mut batch = DeviceBatch::default();
-        while self.buffer.len() >= CONTROL_HEADER {
-            if self.buffer.first() != Some(&MARKER) {
-                self.buffer.remove(0);
-                continue;
-            }
-            let (Some(len_lo), Some(len_hi), Some(kind)) = (
-                self.buffer.get(1).copied(),
-                self.buffer.get(2).copied(),
-                self.buffer.get(3).copied(),
-            ) else {
-                break;
-            };
-            let total_len = usize::from(u16::from_le_bytes([len_lo, len_hi]));
-            let req_header = match kind {
-                CONTROL_KIND => CONTROL_HEADER,
-                DATA_KIND | TRAFFIC_KIND => DATA_HEADER,
-                _ => {
-                    self.buffer.remove(0);
-                    continue;
-                }
-            };
-            if total_len < req_header {
-                self.buffer.remove(0);
-                continue;
-            }
-            if self.buffer.len() < total_len {
-                break;
-            }
-            let frame: Vec<u8> = self.buffer.drain(..total_len).collect();
+        while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.handle_frame(&frame, &mut batch);
         }
         batch

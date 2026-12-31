@@ -207,7 +207,7 @@ fn build_panel_ownship_and_ual_bytes() -> Vec<u8> {
     body.extend_from_slice(&ual_slot);
 
     let mut out = encode_data_record(0x0c, 0x00, 0x20, 0x0000, gga);
-    out.extend_from_slice(&encode_data_record(0x04, 0x02, 0x30, 0x0000, &body));
+    out.extend_from_slice(&encode_data_record(0x0c, 0x02, 0x30, 0x0000, &body));
     out
 }
 

@@ -41,6 +41,16 @@ extension PadRouteNotice {
             .good("The panel confirmed the route.")
         } else if report.hasPrefix("Imported"), report.contains(" from panel ") {
             .good("Loaded the route from the panel.")
+        } else if report.hasPrefix("Synced "), report.contains(" from the panel") {
+            .good("Synced the route from the panel.")
+        } else if report.hasPrefix("Panel Direct-To ") {
+            .good(report)
+        } else if report.hasPrefix("Panel has no active flight plan") {
+            .caution("The panel has no active flight plan.")
+        } else if report.hasPrefix("Panel sent an unrecognized route") {
+            .caution(report)
+        } else if report.hasPrefix("Panel did not reply") {
+            .caution("The panel did not reply with a route. Check Receivers for panel status.")
         } else {
             nil
         }

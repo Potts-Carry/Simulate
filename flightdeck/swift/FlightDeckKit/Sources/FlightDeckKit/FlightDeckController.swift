@@ -476,8 +476,21 @@ public final class FlightDeckController {
     public var manualOwnshipFilter: String = ""
     /// Multi-source `world-surveillance` statistics, detected ownship identity, and Garmin panel status.
     public var panelStatus: PanelAndSurveillanceStatus = PanelAndSurveillanceStatus()
-    /// Automatically syncs route & Direct-To updates pushed from a connected Garmin panel (ForeFlight behavior).
-    public var autoSyncPanelRoute: Bool = true
+    /// UserDefaults key persisting the one-way panel-to-device auto-sync toggle.
+    public static let autoSyncPanelRouteDefaultsKey = "com.sokolysystems.flightdeck.autoSyncPanelRoute.v1"
+    /// Automatically imports route & Direct-To updates pushed from a connected Garmin panel
+    /// (strictly one-way: panel → device; never sends local edits to the panel automatically).
+    public var autoSyncPanelRoute: Bool = UserDefaults.standard.object(
+        forKey: FlightDeckController.autoSyncPanelRouteDefaultsKey
+    ) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(autoSyncPanelRoute, forKey: Self.autoSyncPanelRouteDefaultsKey)
+        }
+    }
+    /// Dev/staging-gated Connext wire logger (no-op in production builds).
+    public let connextDevLogger = ConnextDevWireLogger()
+    /// Dev/staging-gated ground-test probe runner (persists across view navigation; no-op in production builds).
+    public let connextGroundProbe = ConnextDevGroundProbeRunner()
     /// Status banner note for `Get Plan from Panel` / `Send Plan to Panel` actions.
     public var panelSyncNote: String = ""
     /// Latest auto-synced panel Direct-To / route notification message for cockpit banner toasts.
@@ -956,6 +969,7 @@ public final class FlightDeckController {
     @ObservationIgnored var mapReferenceLongitudeDeg: Double = -74.1687
     @ObservationIgnored var pendingPanelImportBaselineRx: UInt64?
     @ObservationIgnored var pendingPanelImportDeadlineMediaTime: CFTimeInterval = 0
+    @ObservationIgnored var pendingPanelImportRetriedPoll: Bool = false
     @ObservationIgnored var lastAutoSyncedPanelSignature: String = ""
     @ObservationIgnored var pendingPanelSendEchoUntilMediaTime: CFTimeInterval = 0
     @ObservationIgnored var pendingPanelSendSentCoords: [(lat: Double, lon: Double)] = []
@@ -1606,6 +1620,7 @@ public final class FlightDeckController {
     @discardableResult
     public func ingestConnextBytes(_ data: Data, nowMs: UInt64) -> [[UInt8]] {
         let rxMonoUs = cockpitFeedNowMonoUs()
+        connextDevLogger.recordInbound(data)
         let writes: [[UInt8]] = sessionHandle.withSession { session in
             flightdeck_session_cockpit_feed_note_panel_rx(session, rxMonoUs)
             return data.withUnsafeBytes { rawBuf in

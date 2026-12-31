@@ -8,6 +8,7 @@ use flightdeck_link::xplane_udp::{
     XPlaneUdpMessage, apply_xplane_message, parse_xplane_udp_datagram,
 };
 use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 impl FlightDeckSession {
     /// Active external simulator label reported by incoming `XGPS`/`XATT`/`XTRA` UDP `:49002` packets.
@@ -78,6 +79,44 @@ impl FlightDeckSession {
             self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
+        }
+    }
+
+    pub(super) fn ingest_connext_fisb_uplink(&mut self, uplink: &[u8], now_ms: u64) {
+        if !self.planet.is_earth_wgs84() {
+            return;
+        }
+        let events = self.fisb.ingest_uplink(uplink);
+        self.seed_fisb_station_positions(&events);
+        let now_utc_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
+    }
+
+    pub(super) fn apply_connext_session_event(
+        &mut self,
+        ev: &flightdeck_link::connext::ConnextEvent,
+        now_ms: u64,
+    ) {
+        use flightdeck_link::connext::ConnextEvent;
+        match ev {
+            ConnextEvent::Traffic {
+                ownship: Some(id), ..
+            } => self.panel_ownship = Some(id.clone()),
+            ConnextEvent::Route(wps) => self.panel_route.waypoints.clone_from(wps),
+            ConnextEvent::RouteProcedures {
+                departure_tag,
+                arrival_tag,
+                approach_tag,
+            } => {
+                self.panel_route.departure_tag.clone_from(departure_tag);
+                self.panel_route.arrival_tag.clone_from(arrival_tag);
+                self.panel_route.approach_tag.clone_from(approach_tag);
+            }
+            ConnextEvent::ActiveLeg(wps) => self.panel_route.apply_active_leg_waypoints(wps),
+            ConnextEvent::FisBUplink(uplink) => self.ingest_connext_fisb_uplink(uplink, now_ms),
+            _ => {}
         }
     }
 

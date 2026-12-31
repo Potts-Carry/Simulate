@@ -12,6 +12,8 @@ struct PadRouteFlowEditor: View {
     var autoFocusOnAppear: Bool = true
     /// Seen height of the page that the field stands on.
     var pageHeight: CGFloat = 0
+    var panelNotice: Binding<PadRouteNotice?> = .constant(nil)
+    var panelImportEvent: Int = 0
     /// Brings the field to this place on the page, so that what follows it is seen too.
     var onNeedsRoom: (UnitPoint) -> Void = { _ in }
     var onInspectPlate: ((PresentedPlateRequest) -> Void)? = nil
@@ -77,6 +79,15 @@ struct PadRouteFlowEditor: View {
         }
         .onChange(of: controller.panelSyncNote) { _, report in
             if let answer = PadRouteNotice.panelAnswer(report) { show(answer) }
+        }
+        .onChange(of: panelNotice.wrappedValue) { _, incoming in
+            guard let incoming else { return }
+            show(incoming)
+            panelNotice.wrappedValue = nil
+        }
+        .onChange(of: panelImportEvent) { _, _ in
+            selectedIndex = nil
+            insertionIndex = Int.max
         }
         .onChange(of: notice) { _, notice in
             guard let notice else { return }
