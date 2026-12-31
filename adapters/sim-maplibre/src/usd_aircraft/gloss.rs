@@ -4,15 +4,19 @@
 
 use glam::Vec3;
 
+const fn probe_mm(x: i16, y: i16, z: i16) -> Vec3 {
+    Vec3::new(x as f32 / 1000.0, y as f32 / 1000.0, z as f32 / 1000.0)
+}
+
 pub(crate) const PROBES: [Vec3; 8] = [
-    Vec3::new(-0.318, 0.566, 0.111),
-    Vec3::new(-0.040, 0.497, 0.098),
-    Vec3::new(0.192, 0.566, 0.097),
-    Vec3::new(0.352, 0.555, 0.115),
-    Vec3::new(-0.300, 0.502, 0.288),
-    Vec3::new(0.188, 0.509, 0.292),
-    Vec3::new(-0.003, 0.378, -0.078),
-    Vec3::new(-0.002, 0.238, -0.235),
+    probe_mm(-318, 566, 111),
+    probe_mm(-40, 497, 98),
+    probe_mm(192, 566, 97),
+    probe_mm(352, 555, 115),
+    probe_mm(-300, 502, 288),
+    probe_mm(188, 509, 292),
+    probe_mm(-3, 378, -78),
+    probe_mm(-2, 238, -235),
 ];
 
 pub(crate) const TILE: usize = 64;
