@@ -129,7 +129,11 @@ fn each_lamp_of_the_glass_tail_lights_up_in_its_place_and_colour() {
     };
     let keys = controls_by_pixel(&bench, 0.0);
     let within = units(&keys);
-    let mut markers = Vec::new();
+    let is_plain = |glow: &Glow| {
+        let is_white = glow.added.iter().all(|part| *part > WHITE);
+        is_white && glow.most > PLAIN
+    };
+    let (mut markers, mut scale) = (Vec::new(), Vec::new());
     for (nth, lamp) in lamps.iter().enumerate() {
         let id = lamp.id();
         let dark = picture(&mut bench);
@@ -144,10 +148,12 @@ fn each_lamp_of_the_glass_tail_lights_up_in_its_place_and_colour() {
         let white = lit_in([1.0; 3]);
         if lamp.name.starts_with("marker_") {
             markers.push((lamp.name.clone(), white));
+        } else if lamp.name.starts_with("scale_") {
+            assert!(is_plain(&white), "{id}: {white:?}");
+            scale.push(white);
         } else {
             stands_above(&white, &id, &keys);
-            let is_white = white.added.iter().all(|part| *part > WHITE);
-            assert!(is_white && white.most > PLAIN, "{id}: {white:?}");
+            assert!(is_plain(&white), "{id}: {white:?}");
             let blue = lit_in(BLUE);
             let [red, _, most] = blue.added;
             assert!(most == 1.0 && red < 0.5, "{id}: {blue:?}");
@@ -156,6 +162,15 @@ fn each_lamp_of_the_glass_tail_lights_up_in_its_place_and_colour() {
         let left = glow(&dark, &picture(&mut bench), within);
         assert!(left.is_none(), "{id} went out: {left:?}");
     }
+    // The bars of the scale stand one on the other, the first of them at the bottom.
+    let on_the_next = |bars: &[Glow]| {
+        let [below, above] = [0, 1].map(|i| bars[i].at);
+        below[1] - above[1] > 1.0 && (below[0] - above[0]).abs() < 1.0
+    };
+    assert!(
+        scale.len() == 8 && scale.windows(2).all(on_the_next),
+        "{scale:?}"
+    );
     let [(outer, blue), (middle, amber), (inner, white)] = markers.as_slice() else {
         panic!("{markers:?}");
     };

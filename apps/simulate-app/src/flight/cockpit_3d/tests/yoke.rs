@@ -104,16 +104,6 @@ fn found(flight: &Flight, ray: Ray, hides_the_yoke: bool) -> Option<String> {
     Some(cockpit.control(hit.control).unwrap().id.clone())
 }
 
-/// Tells `hand` of `event`, and the flight of what it did.
-fn hands_on(flight: &mut Flight, hand: &mut PointerSession, event: PointerEvent) {
-    let scene = Arc::clone(flight.cockpit_3d_scene().unwrap());
-    let (now, poses) = (flight.now(), poses(flight));
-    let (cockpit, positions) = flight.cockpit_3d_state().unwrap();
-    for action in hand.handle(event, now, cockpit, &scene, &positions, &poses) {
-        assert!(flight.work(action), "{action:?}");
-    }
-}
-
 #[test]
 fn a_click_on_each_switch_of_the_wheel_holds_it_wherever_the_wheel_is_flown() {
     let model = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp).unwrap();

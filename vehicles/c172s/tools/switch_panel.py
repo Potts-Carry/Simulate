@@ -105,6 +105,9 @@ def centre_outlet(part):
     part("BlackGloss").revolve(c, -Y, [
         (-.00025, .01227), (.00155, .01227), (.00218, .01195), (.00242, .01131),
     ], 40)
+    # The light of a vertex is traced along rays of its own number. A part that turns is written
+    # next to the mesh it was cut from, so that all that follow keep theirs.
+    part("BlackGloss", "PanelDimmer")
     for sign, width, height, corner in ((1, .0113, .0049, .0023), (-1, .0148, .0067, .0009)):
         p = c + sign * .00462 * Z - .00242 * Y
         part("Blue").box(p, (width + .0011, .00042, height + .0011), corner + .0005, 4)
@@ -508,11 +511,14 @@ def utility(assembly, part):
         if i < 2:
             # Recessed silver end and radiused skirt, seen obliquely
             # in 0407. Keep the inner spindle on the measured axis.
-            part("BlackGloss").revolve(tip, -Y, [
+            # A hand turns the end and the skirt of the upper knob apart.
+            end, skirt = ("RadioDimmer", "PanelDimmer") if i == 0 else ("KnobCaps", None)
+            part("BlackGloss", skirt).revolve(tip, -Y, [
                 (-.004, .0121), (-.002, .01291), (.001, .01341), (.003, .01304),
                 (.006, .0118), (.0105, .0101), (.0128, .0087), (.013, .0065)], 32)
-            part("SatinNickel", "KnobCaps").revolve(tip, -Y, [(.012, .0073), (.014, .0071),
+            part("SatinNickel", end).revolve(tip, -Y, [(.012, .0073), (.014, .0071),
                                                (.0153, .00655), (.0156, .00595)], 24)
+            part("SatinNickel", "KnobCaps")
         else:
             part("BlackGloss").revolve(tip, -Y, [
                 (-.016, .0066), (-.012, .0079), (0., .0083), (.0005, .0132),
@@ -526,7 +532,8 @@ def utility(assembly, part):
             part("Brushed").bar(stop, stop - .0004*Y, .00162, 12)
             part("Brass").bar(stop-.0004*Y, stop-.00065*Y, .00118, 12)
         if i < 2:
-            # Zero and reference dot at the left end of the dimmer scales.
+            # A dot before the upper legend and a ring before the lower, as a small and a
+            # large mark in figure 7-2 of 172SPHUS05: the end of the knob and its skirt.
             centre = np.array([-.07222, DIMMER_INK, -.04696]) if not i else np.array([-.08278, DIMMER_INK, -.09208])
             part("Ivory").bar(centre, centre - .0002 * Y, .00084, 14)
             part("Ivory").revolve(centre - .0049 * Z, -Y,

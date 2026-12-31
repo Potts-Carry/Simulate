@@ -9,7 +9,7 @@
     "Models/Liveries/n172sp.xml": { "sha256": "21937824eb47a9a38115b75aa77f33b46fb6a121798f19a388790d248a239421", "size_bytes": 1088 },
     "Models/Liveries/n642sp.xml": { "sha256": "899712c4bea74b4d5b6b676033c7de86aae133c36bafc71e06d0b3efa08aa9b2", "size_bytes": 1100 },
     "c172s-set.xml": { "sha256": "e4116e08d05c6efdff014151dfa1909516b05a19d8fc0e276d35027e24f8677a", "size_bytes": 640 },
-    "cockpit/controls.json": { "sha256": "96e66b2823b6088876ae6a3f45ea29a232500ea6984cfb597b06f5bb1b20eef3", "size_bytes": 45532 },
+    "cockpit/controls.json": { "sha256": "04780e7de00997d471bb6b243214cdd54bc577e2d5eb5e1177ed1f87150c1add", "size_bytes": 47442 },
     "fdm/c172s.xml": { "sha256": "ad6641edcb17566a6778c90237c31663a6f7971f7b969b916a3b4d553f2704a1", "size_bytes": 35982 },
     "geometry/landmarks.json": { "sha256": "3c20fec85474ce8658b57d5d08fbe6677c1ee6c0e6ba397563f2b0e4cb334978", "size_bytes": 1723 },
     "performance/airspeed_envelope.json": { "sha256": "e47029a6b65093ce364ac01df4196a6fa91549d4f6081bd83a7eba78de5bfaf4", "size_bytes": 474 },
@@ -17,7 +17,7 @@
     "performance/poh_benchmarks.json": { "sha256": "769ea9e9e99975b4c4d3cbdf6d70aa7d44c18f8c0ee408bd7da3b4d06bc746af", "size_bytes": 10836 },
     "usd/c172.usdc": { "sha256": "f5904a4344cc7db3154861c291656384f277644c807c91535f703ea485a32b68", "size_bytes": 295715 },
     "usd/c172s_airframe.usda": { "sha256": "7476c0dbcf07e3bfa54c99f44099200a1bc68de3faefeb82a641ec6f2b6ba58c", "size_bytes": 9425 },
-    "usd/c172s_detail.usdc": { "sha256": "3c86155bdb40e948bf911b7ef2875984c169ee351570489977e02af06fcf24be", "size_bytes": 8701791 },
+    "usd/c172s_detail.usdc": { "sha256": "dcfc3057b1a47a9ca71aa05ad816e6e8a3e998fbdcfa3d895539e0214b4bcc89", "size_bytes": 8702224 },
     "usd/c172s_parked.usdc": { "sha256": "41c20942acb9d5d8987e9fa9f8f9adf534f550017ee7ffe8f6c4bee0ce930ec2", "size_bytes": 37490 },
     "usd/c172s_skin.usdc": { "sha256": "081af8d54da18a514087bc0a0a5e65e0d710d7daa1c58a169fb9f0ccb1a7d928", "size_bytes": 13458318 },
     "usd/n172sp.usda": { "sha256": "37fa3d2cbd2cee3eb7f5ac8e46266e9efdfd7c631082ddb84f463efe992dd6c3", "size_bytes": 665 },
@@ -27,7 +27,7 @@
     "usd/n642sp.usda": { "sha256": "74ceb6f4f2d85431a7e826d65ca55c62bd600eee24cacaf0387e5aafd3efa89f", "size_bytes": 662 },
     "usd/n642sp_livery.json": { "sha256": "ac0aad82e22e2ba7a7a1d3ea43c703de8d3c6b872f507f1ed25cd893c3c7ecbd", "size_bytes": 12504 },
     "usd/n642sp_livery.usda": { "sha256": "b2fb725e17404569df8152e114a761cfed39f4a70d090020e4e2d5c4401d806c", "size_bytes": 2057651 },
-    "usd/n642sp_panel.usdc": { "sha256": "ff5a67f73bf01d7483b3fba78871060bf981857924591352755664237b22da5b", "size_bytes": 1143087 },
+    "usd/n642sp_panel.usdc": { "sha256": "9e434c9e2ec56158b919e84e4431de98ab560a973225a6e207ee3c589ad7f6eb", "size_bytes": 1150903 },
     "views/cameras.json": { "sha256": "ddb1b14bf4fc8fab9128b7fa00544d72325a7e474fe70abe35a637544605044f", "size_bytes": 3971 }
   },
   "components": [

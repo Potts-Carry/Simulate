@@ -17,9 +17,9 @@ const PLACES: &str = r#"{"schema_version":1,"controls":[{"id":"radio.one","avion
     {"id":"radio.two","prims":["/R/TwoLeft","/R/TwoRight"]},
     {"id":"beacon.outer","prims":["/B/Outer"]},
     {"id":"beacon.inner","prims":["/B/Inner"]}]}"#;
-/// The lamps of N642SP: a light above every key of the mode controller and of the two rows of the
-/// audio panel, called as the key is, and the lenses of the marker beacons.
-const N642SP: [&str; 31] = [
+/// The lamps of N642SP: a light above every key of the mode controller and of the audio panel,
+/// called as the key is, the lenses of the marker beacons and the bars of the volume's scale.
+const N642SP: [&str; 40] = [
     "audio_panel.hear_auxiliary",
     "audio_panel.hear_com1",
     "audio_panel.hear_com2",
@@ -28,6 +28,7 @@ const N642SP: [&str; 31] = [
     "audio_panel.intercom_copilot",
     "audio_panel.intercom_passengers",
     "audio_panel.intercom_pilot",
+    "audio_panel.marker",
     "audio_panel.marker_inner",
     "audio_panel.marker_middle",
     "audio_panel.marker_outer",
@@ -36,6 +37,14 @@ const N642SP: [&str; 31] = [
     "audio_panel.music1",
     "audio_panel.music2",
     "audio_panel.play",
+    "audio_panel.scale_1",
+    "audio_panel.scale_2",
+    "audio_panel.scale_3",
+    "audio_panel.scale_4",
+    "audio_panel.scale_5",
+    "audio_panel.scale_6",
+    "audio_panel.scale_7",
+    "audio_panel.scale_8",
     "audio_panel.speaker",
     "audio_panel.squelch",
     "audio_panel.telephone",
@@ -196,7 +205,8 @@ fn every_lamp_of_the_glass_tail_is_a_part_that_glows() {
 
 #[test]
 fn the_glass_tail_shows_the_lamps_of_the_set_aboard_and_no_others() {
-    let shares: Vec<_> = (1..=N642SP.len()).map(|nth| nth as f64 / 32.0).collect();
+    let all = N642SP.len();
+    let shares: Vec<_> = (1..=all).map(|nth| nth as f64 / all as f64).collect();
     // A set with all of them, and one that lacks some of either unit.
     for has in [N642SP.to_vec(), N642SP[5..25].to_vec()] {
         let mut flight = in_the_glass_tail(&has);

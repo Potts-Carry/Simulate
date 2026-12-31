@@ -240,7 +240,7 @@ impl Flight {
             Some(fitted) => fitted.told().into(),
             None if self.conventional_supply() => {
                 let supply = self.plant_block().and_then(PlantBlock::supply);
-                let told = supply.map_or([None; 3], |supply| supply.told());
+                let told = supply.map_or([None; 5], |supply| supply.told());
                 told.to_vec().into()
             }
             None => Cow::default(),

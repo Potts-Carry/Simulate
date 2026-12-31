@@ -195,6 +195,37 @@ def mode(assembly, path, width, height):
     part("Retainer", "Spindle").bar(at(14, -1, -4.5), at(28, -1, -4.5), .0018)
 
 
+def key_light(assembly, path, name, x, z):
+    """The light above a key of the audio panel. Every key has one, 190-01134-12, "Controls". Six of
+    them were seen lit, and their size and place are those of all."""
+    lamp(assembly, path, name, "KeyLens").box(at(x, z + 5.3, .18), (.003, .0005, .0009))
+
+
+def marker_letter(mesh, letter, face):
+    """A dark letter on the lens of a marker beacon, whose light shows around it."""
+    wide, high, thick, proud = .0032, .0040, .00062, .00012
+    if letter == "O":
+        loops = []
+        for inset, rise in ((0, 0), (0, proud), (thick, proud), (thick, 0)):
+            w, h = wide - 2 * inset, high - 2 * inset
+            u, v = rounded(w, h, .49 * w, 5).T
+            loops.append(face + np.outer(u, X) + np.outer(v, Z) - rise * Y)
+        mesh.loft(loops, closed=True)
+        return
+    side, top = (wide - thick) / 2, high / 2
+    strokes = {
+        "M": (((-side, -top), (-side, top)), ((side, -top), (side, top)),
+              ((-side, top - thick / 2), (0, -top / 3)), ((0, -top / 3), (side, top - thick / 2))),
+        "I": (((0, -top), (0, top)),),
+    }[letter]
+    for begin, end in np.array(strokes):
+        along = (end - begin) / np.linalg.norm(end - begin)
+        beside = np.array([-along[1], along[0]]) * thick / 2
+        corners = np.array([begin - beside, end - beside, end + beside, begin + beside])
+        base = face + np.outer(corners[:, 0], X) + np.outer(corners[:, 1], Z)
+        mesh.loft([base, base - proud * Y])
+
+
 def audio(assembly, path, width, height):
     part = assembly.group(path)
     part("AnodizedBlack", "Bezel").box(-.005 * Y, (width, BEZEL, height), .002, 5, bevel=.001)
@@ -209,21 +240,26 @@ def audio(assembly, path, width, height):
     for names, texts, z in zip(rows, labels, (6.21, -6.45)):
         for name, label, x in zip(names, texts, columns):
             key(assembly, path, name, at(x, z), .0105, .007, label)
-            # Every key has a light, as on the sister unit, 190-02177-03, sections 4.1 and 4.5.
-            # Six of them were seen lit, and their size and place are those of all.
-            lamp(assembly, path, name, "KeyLens").box(at(x, z + 5.3, .18), (.003, .0005, .0009))
+            key_light(assembly, path, name, x, z)
     # The unlettered audio key has a handset and note in the reference.
     music = assembly.group(path + "/Keys/Music")("Ivory", "Note")
     music.bar(-.0038 * Y - .0012 * Z, -.0038 * Y + .0018 * Z, .00027, 6)
     music.bar(-.0038 * Y + .0018 * Z, .0017 * X - .0038 * Y + .0011 * Z, .00036, 6)
     music.bar(-.0006 * X - .0037 * Y - .0014 * Z, -.0006 * X - .0042 * Y - .0014 * Z, .00084, 12)
     buttons(assembly, path, [("MarkerMute", "MKR\nMUTE", -71.4, 5.85)], 10, 7)
+    # Its light is level with those of the upper row, 190-01134-12, "Volume/Squelch Control". The same
+    # figure shows the scale: the lowest bar is the first, and the place is read between MAN SQ
+    # and the knob, which stand a little closer together there than in the photographs.
+    key_light(assembly, path, "MarkerMute", -71.4, 6.21)
+    for i in range(8):
+        bar = at(57, -3.05 + 2.14 * i, .18)
+        lamp(assembly, path, f"Scale{i + 1}", "KeyLens").box(bar, (.00245, .0005, .00134))
     for i, (name, finish) in enumerate((("Outer", "BlueLens"), ("Middle", "AmberLens"),
                                         ("Inner", "WhiteLens"))):
         pos = at(-60.7, 6.36 - i * 6.8)
         lamp(assembly, path, "Marker" + name, finish).box(pos, (.006, .0012, .0068))
-        letter = name[0]
-        assembly.display(path + "/Legends/Marker" + letter, pos - .0007 * Y, .004, .005, letter)
+        marker_letter(assembly.group(path + "/Legends")("AnodizedBlack", "Marker" + name),
+                      name[0], pos - .0006 * Y)
     part("Blue").bar(at(0, 7), at(0, 7, .6), .0018)
     part("Nylon").bar(at(0, 0), at(0, 0, .6), .0016)
     part("Retainer").bar(at(-71, -9), at(-71, -9, .8), .0025)

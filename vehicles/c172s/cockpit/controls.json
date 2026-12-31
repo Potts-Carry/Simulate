@@ -7,6 +7,8 @@
     {"id": "elec.battery", "panel": "electrics", "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Surround/MasterBattery"]}, "touch": [{"centre": [-0.39506, 0.674535, 0.092319], "axes": [[1.0, 0.0, 0.0], [0.0, 0.011988, 0.999928], [0.0, -0.999928, 0.011988]], "half": [0.00415, 0.01629, 0.012502]}], "motion": [{"type": "turn", "origin": [-0.39506, 0.676035, 0.092301], "axis": [1.0, 0.0, 0.0], "travel": {"off": 0.349066, "on": 0.0}}]},
     {"id": "elec.alternator", "panel": "electrics", "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Surround/MasterAlternator"]}, "touch": [{"centre": [-0.40406, 0.674535, 0.092319], "axes": [[1.0, 0.0, 0.0], [0.0, 0.011988, 0.999928], [0.0, -0.999928, 0.011988]], "half": [0.00415, 0.01629, 0.012502]}], "motion": [{"type": "turn", "origin": [-0.40406, 0.676035, 0.092301], "axis": [1.0, 0.0, 0.0], "travel": {"off": 0.349066, "on": 0.0}}]},
     {"id": "elec.avionics", "panel": "electrics", "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Surround/AvionicsSwitch"]}, "touch": [{"centre": [-0.23679, 0.672042, 0.088855], "axes": [[1.0, 0.0, 0.0], [0.0, 0.011988, 0.999928], [0.0, -0.999928, 0.011988]], "half": [0.00725, 0.01535, 0.006976]}], "motion": [{"type": "turn", "origin": [-0.23679, 0.673542, 0.088837], "axis": [1.0, 0.0, 0.0], "travel": {"off": 0.139626, "on": 0.0}}]},
+    {"id": "elec.lighting.radio", "panel": "electrics", "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Surround/RadioDimmer"]}, "touch": [{"centre": [-0.05672, 0.643895, 0.102753], "axes": [[1.0, 1e-06, 0.0], [0.0, 0.157344, 0.987544], [1e-06, -0.987544, 0.157344]], "half": [0.0073, 0.0073, 0.0018]}], "motion": [{"type": "turn", "origin": [-0.05672, 0.643895, 0.102753], "axis": [-1e-06, 0.987544, -0.157344], "travel": {"least": 0.0, "most": 4.712389}}]},
+    {"id": "elec.lighting.panel", "panel": "electrics", "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Surround/PanelDimmer"]}, "touch": [{"centre": [-0.05672, 0.653079, 0.10129], "axes": [[1.0, 0.0, 0.0], [0.0, 0.157345, 0.987544], [0.0, -0.987544, 0.157345]], "half": [0.01341, 0.01341, 0.0085]}], "motion": [{"type": "turn", "origin": [-0.05672, 0.653079, 0.10129], "axis": [0.0, 0.987544, -0.157345], "travel": {"least": 0.0, "most": 4.712389}}]},
     {"id": "main_display.left_large", "avionics": true, "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Avionics/MainDisplay/KnobLeft/Outer"]}, "touch": [{"centre": [-0.35443, 0.647804, 0.269184], "axes": [[1.0, 0.0, 0.0], [0.0, 0.011988, 0.999928], [0.0, -0.999928, 0.011988]], "half": [0.008988, 0.008988, 0.005]}], "motion": [{"type": "turn", "origin": [-0.35443, 0.653804, 0.269113], "axis": [0.0, 0.999928, -0.011988], "travel": {"step": 0.261799}}]},
     {"id": "main_display.left_push", "avionics": true, "motion": [{"type": "slide", "origin": [-0.35443, 0.642805, 0.269244], "axis": [0.0, 0.999928, -0.011988], "travel": {"out": 0.0, "in": 0.001}}]},
     {"id": "main_display.left_small", "avionics": true, "push": "main_display.left_push", "carried_by": ["main_display.left_push"], "prims": {"moving": ["/C172/Cabin/InstrumentPanel/Avionics/MainDisplay/KnobLeft/Inner"]}, "touch": [{"centre": [-0.35443, 0.638305, 0.269298], "axes": [[1.0, 0.0, 0.0], [0.0, 0.011988, 0.999928], [0.0, -0.999928, 0.011988]], "half": [0.005996, 0.005985, 0.0045]}], "motion": [{"type": "turn", "origin": [-0.35443, 0.642805, 0.269244], "axis": [0.0, 0.999928, -0.011988], "travel": {"step": 0.261799}}]},
@@ -112,6 +114,7 @@
     {"id": "mode_controller.vertical_nav_mode", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/ModeController/Lamps/VerticalNavigation"]},
     {"id": "mode_controller.vertical_speed_mode", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/ModeController/Lamps/VerticalSpeed"]},
     {"id": "mode_controller.altitude_mode", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/ModeController/Lamps/Altitude"]},
+    {"id": "audio_panel.marker", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerMute"]},
     {"id": "audio_panel.hear_com1", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Com1"]},
     {"id": "audio_panel.hear_com2", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Com2"]},
     {"id": "audio_panel.hear_nav1", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Nav1"]},
@@ -130,6 +133,14 @@
     {"id": "audio_panel.speaker", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Speaker"]},
     {"id": "audio_panel.marker_outer", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerOuter"]},
     {"id": "audio_panel.marker_middle", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerMiddle"]},
-    {"id": "audio_panel.marker_inner", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerInner"]}
+    {"id": "audio_panel.marker_inner", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/MarkerInner"]},
+    {"id": "audio_panel.scale_1", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale1"]},
+    {"id": "audio_panel.scale_2", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale2"]},
+    {"id": "audio_panel.scale_3", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale3"]},
+    {"id": "audio_panel.scale_4", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale4"]},
+    {"id": "audio_panel.scale_5", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale5"]},
+    {"id": "audio_panel.scale_6", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale6"]},
+    {"id": "audio_panel.scale_7", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale7"]},
+    {"id": "audio_panel.scale_8", "prims": ["/C172/Cabin/InstrumentPanel/Avionics/AudioPanel/Lamps/Scale8"]}
   ]
 }

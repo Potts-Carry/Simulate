@@ -12,6 +12,17 @@ fn with_switches([battery, alternator, avionics]: [bool; 3]) -> SystemControls {
     sys
 }
 
+/// The lines of both lights with the dimmers so far up, in per cent.
+fn lines(gauges: &EngineGauges, switches: [bool; 3], dimmers: [f64; 2]) -> [Option<f64>; 2] {
+    let mut sys = with_switches(switches);
+    [
+        sys.auxiliary.radio_light_percent,
+        sys.auxiliary.panel_light_percent,
+    ] = dimmers;
+    let [.., radio, panel] = Supply::of(gauges, &sys).told();
+    [radio, panel]
+}
+
 #[test]
 fn each_value_stands_where_its_name_does() {
     let quantity = Signal::quantity;
@@ -21,21 +32,30 @@ fn each_value_stands_where_its_name_does() {
             quantity("elec.bus.main.voltage", "V"),
             quantity("elec.bus.avionics.voltage", "V"),
             quantity("elec.battery.current", "A"),
+            quantity("elec.lighting.radio.voltage", "V"),
+            quantity("elec.lighting.panel.voltage", "V"),
         ]
     );
     let supply = Supply {
         main_v: Some(28.),
         avionics_v: Some(0.),
         battery_a: None,
+        radio_light_v: Some(7.),
+        panel_light_v: Some(14.),
     };
-    assert_eq!(supply.told(), [Some(28.), Some(0.), None]);
+    let told = [Some(28.), Some(0.), None, Some(7.), Some(14.)];
+    assert_eq!(supply.told(), told);
 }
 
 #[test]
 fn a_bus_switched_off_has_no_volts_and_an_unknown_one_no_value() {
     let cruise = engines(2400., 65.);
-    let told =
-        |gauges: &EngineGauges, switches| Supply::of(gauges, &with_switches(switches)).told();
+    let told = |gauges: &EngineGauges, switches| -> [Option<f64>; 3] {
+        let [main, avionics, amps, lights @ ..] =
+            Supply::of(gauges, &with_switches(switches)).told();
+        assert_eq!(lights, [Some(0.); 2], "both dimmers are turned down");
+        [main, avionics, amps]
+    };
     assert_eq!(told(&cruise, [true; 3]), [Some(28.5), Some(28.5), Some(2.)]);
     let [main, avionics, _] = told(&cruise, [true, true, false]);
     assert_eq!((main, avionics), (Some(28.5), Some(0.)));
@@ -50,6 +70,28 @@ fn a_bus_switched_off_has_no_volts_and_an_unknown_one_no_value() {
     assert_eq!(main, avionics);
     assert!(main.is_some_and(|v| (23.5..24.).contains(&v)), "{main:?}");
     assert!(amps.is_some_and(|a| a < 0.), "{amps:?}");
+}
+
+/// Ahead of the avionics switch, as figure 7-7 of 172SPHUS05 has the instrument lights.
+#[test]
+fn a_line_of_lights_has_the_volts_of_the_main_bus_as_far_as_it_is_turned_up() {
+    let cruise = engines(2400., 65.);
+    for avionics in [true, false] {
+        let lit = |dimmers| lines(&cruise, [true, true, avionics], dimmers);
+        assert_eq!(lit([0., 100.]), [Some(0.), Some(28.5)]);
+        assert_eq!(lit([50., 25.]), [Some(14.25), Some(7.125)]);
+    }
+    assert_eq!(
+        lines(&cruise, [false, true, true], [100.; 2]),
+        [Some(0.); 2],
+        "the bus is dead"
+    );
+    let silent = EngineGauges::default();
+    assert_eq!(
+        lines(&silent, [true; 3], [0., 50.]),
+        [Some(0.), None],
+        "nobody knows the volts of the bus"
+    );
 }
 
 #[test]
