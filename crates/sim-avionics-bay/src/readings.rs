@@ -3,6 +3,7 @@
 use glam::{DQuat, DVec3};
 use sim_atmosphere::AtmosphereField;
 use sim_core::{AirframeArticulation, SimInstant, StampedReading, VehicleState};
+use sim_geo::UtcTime;
 use sim_navaids::Listener;
 use sim_rf::RfScene;
 
@@ -52,18 +53,22 @@ pub struct Readings<'a> {
     /// The weather over the whole region, as stations on the ground observe it. It holds
     /// the hour of the flight's weather, whatever hour it is asked for.
     pub weather: &'a dyn AtmosphereField,
+    /// The instant whose sun stands in the sky around the aircraft, for a sensor of the light
+    /// in the cockpit. It is the flight's own time, unless the user has chosen an hour for the
+    /// sky by hand: then only the light goes by that, and no clock.
+    pub sky: UtcTime,
     /// The autopilot's servos.
     pub servos: ServoReport,
     /// What the aircraft's systems tell by names of their own, as their last finished step
     /// left it, in the order of [`PowerOn::signals`](crate::PowerOn::signals). `None`
     /// where there is nothing to tell: a sensor without power gives no value. The set's own
-    /// controls follow, as the crew has them at this step. Empty in an aircraft without
-    /// systems for a set without controls.
+    /// controls follow, as the crew has them at this step. An aircraft without systems tells
+    /// at most how its buses and its battery are.
     pub signals: &'a [Option<f64>],
     /// The instant of the systems' last step, which found the aircraft as it was then; `None`
-    /// in an aircraft without systems. They step at a period of their own, so their signals can
-    /// stand while the set steps on. It says nothing of the set's own controls, which are
-    /// always of this step.
+    /// in an aircraft that tells nothing. Systems step at a period of their own, so their
+    /// signals can stand while the set steps on. It says nothing of the set's own controls,
+    /// which are always of this step.
     pub signals_at: Option<SimInstant>,
 }
 

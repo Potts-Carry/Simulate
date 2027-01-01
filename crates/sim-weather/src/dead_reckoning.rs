@@ -2,13 +2,13 @@
 //! dead-reckoning navigation log (`NavLog`) driven by live winds aloft.
 
 use glam::DVec3;
+use great_circle::{LatLon, Sphere};
 use sim_atmosphere::AtmosphereField;
 use sim_geo::{Geodetic, UtcTime};
 
 use crate::WeatherError;
 
 const KNOTS_PER_M_S: f64 = 1.943_844_492_440_6;
-const METRES_PER_NM: f64 = 1_852.0;
 
 /// Exact E6B wind-triangle solution for one leg.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -103,7 +103,10 @@ pub fn plan_dead_reckoning_route<A: AtmosphereField>(
         let [a, b] = pair else {
             continue;
         };
-        let (tc_deg, dist_nm) = course_and_distance_nm(&a.position, &b.position);
+        let [from, to] =
+            [&a.position, &b.position].map(|place| LatLon::new(place.lat_deg(), place.lon_deg()));
+        let way = Sphere::EARTH.leg(from, to);
+        let (tc_deg, dist_nm) = (way.initial_bearing_deg, way.distance_nm());
         let mid = Geodetic {
             lat_rad: 0.5 * (a.position.lat_rad + b.position.lat_rad),
             lon_rad: 0.5 * (a.position.lon_rad + b.position.lon_rad),
@@ -128,15 +131,4 @@ pub fn plan_dead_reckoning_route<A: AtmosphereField>(
         current_utc = current_utc.advanced_by(ete_s);
     }
     Ok(legs)
-}
-
-fn course_and_distance_nm(a: &Geodetic, b: &Geodetic) -> (f64, f64) {
-    let dlat = b.lat_rad - a.lat_rad;
-    let dlon = b.lon_rad - a.lon_rad;
-    let mean_lat = 0.5 * (a.lat_rad + b.lat_rad);
-    let dn = dlat * 6_371_000.0;
-    let de = dlon * 6_371_000.0 * libm::cos(mean_lat).abs().max(1.0e-4);
-    let dist_nm = libm::hypot(dn, de) / METRES_PER_NM;
-    let tc_deg = libm::atan2(de, dn).to_degrees().rem_euclid(360.0);
-    (tc_deg, dist_nm)
 }

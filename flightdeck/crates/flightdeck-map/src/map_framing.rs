@@ -1,12 +1,18 @@
-//! Places a point and a leg of known length where an overlay leaves the map free.
+//! Where a map looks to show something in the part that overlays leave free.
+
+mod globe;
+mod places;
 
 use core::f64::consts::{PI, TAU};
 
+use great_circle::METRES_PER_NM;
 use serde::{Deserialize, Serialize};
+
+pub use globe::MapPose;
+pub use places::{PlacesFraming, frame_places};
 
 /// Map tiles are this many points wide at zoom 0.
 const TILE_POINTS: f64 = 512.0;
-const METRES_PER_NM: f64 = 1_852.0;
 /// Web Mercator ends here.
 const MAX_LATITUDE_DEG: f64 = 85.051;
 const MIN_ZOOM: f64 = 2.0;
@@ -34,7 +40,7 @@ pub struct LegFraming {
     pub body_radius_m: f64,
 }
 
-/// Where a flat map looks.
+/// Where a map with north up that does not lean looks.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MapView {
@@ -77,21 +83,38 @@ pub fn frame_leg(framing: &LegFraming) -> Option<MapView> {
         .log2()
         .clamp(MIN_ZOOM, MAX_ZOOM);
 
-    // The world is `size` points wide, x to the east and y to the south.
     let size = TILE_POINTS * zoom.exp2();
-    let x = (framing.longitude_deg + 180.0) / 360.0 * size;
-    let y = (1.0 - latitude.tan().asinh() / PI) / 2.0 * size;
+    let (x, y) = on_world(framing.latitude_deg, framing.longitude_deg);
     let (sin, cos) = framing.map_bearing_deg.to_radians().sin_cos();
-    let middle_x = x - (framing.right_points * cos - framing.down_points * sin);
-    let middle_y = y - (framing.right_points * sin + framing.down_points * cos);
-    let middle_latitude = ((1.0 - 2.0 * middle_y / size) * PI).sinh().atan();
-    Some(MapView {
-        latitude_deg: middle_latitude
+    Some(looking_at(
+        x - (framing.right_points * cos - framing.down_points * sin) / size,
+        y - (framing.right_points * sin + framing.down_points * cos) / size,
+        zoom,
+    ))
+}
+
+/// A position on the flat world, which is 1 wide, x to the east and y to the south.
+fn on_world(latitude_deg: f64, longitude_deg: f64) -> (f64, f64) {
+    let latitude = latitude_deg
+        .clamp(-MAX_LATITUDE_DEG, MAX_LATITUDE_DEG)
+        .to_radians();
+    (
+        (longitude_deg + 180.0) / 360.0,
+        (1.0 - latitude.tan().asinh() / PI) / 2.0,
+    )
+}
+
+/// The view with a place on the flat world in the middle.
+fn looking_at(x: f64, y: f64, zoom: f64) -> MapView {
+    MapView {
+        latitude_deg: ((1.0 - 2.0 * y) * PI)
+            .sinh()
+            .atan()
             .to_degrees()
             .clamp(-MAX_LATITUDE_DEG, MAX_LATITUDE_DEG),
-        longitude_deg: (middle_x / size * 360.0).rem_euclid(360.0) - 180.0,
+        longitude_deg: (x * 360.0).rem_euclid(360.0) - 180.0,
         zoom,
-    })
+    }
 }
 
 #[cfg(test)]

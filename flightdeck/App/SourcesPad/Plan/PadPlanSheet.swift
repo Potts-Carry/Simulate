@@ -33,28 +33,43 @@ enum PadPlanPresentation: Identifiable {
     }
 }
 
+/// What the pilot looks at without leaving the plan. The way back leads to the plan.
+enum PadPlanInspection: Hashable {
+    /// Something on the map.
+    case visit(PadMapVisit)
+    /// What the flight has on the device.
+    case pack
+
+    var visit: PadMapVisit? {
+        if case let .visit(visit) = self { visit } else { nil }
+    }
+}
+
 /// Plans, briefs and files a flight.
 struct PadPlanSheet: View {
     @Bindable var controller: FlightDeckController
     @Binding var layers: PadLayerConfiguration
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
-    /// The short height leaves the map above the sheet in view.
-    @Binding var height: PresentationDetent
+    let camera: PadMapCamera
+    /// The short sheet leaves the map above it in view.
+    @Binding var isTall: Bool
+    /// Also set by a tap on the map above the sheet.
+    @Binding var inspection: PadPlanInspection?
     var initialDraftQuery = ""
-    var initialTab: PadPlanTab = .route
     var onBriefingLoaded: (LeidosBriefingBundle) -> Void = { _ in }
     var onInspectPlate: (PresentedPlateRequest) -> Void = { _ in }
     var onPinnedPlateToMap: (PinnedMapPlate) -> Void = { _ in }
     var onFocusProfileFix: (VerticalProfileFixPoint, [VerticalProfileFixPoint]) -> Void = { _, _ in }
-    var onShowAirspace: (InspectedAirspace) -> Void = { _ in }
     var onShowRoute: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
-    @State private var tab: PadPlanTab = .route
+    @State var tab: PadPlanTab = .route
+    /// Whether the cursor stands in the route field, so that a pilot who opened the plan can type at once.
+    @State var startsTyping = true
     @State private var presented: PadPlanPresentation?
-    @State private var inspectedPoint: NavigationPoint?
     @State private var notice: String?
+    @State private var panelNotice: PadRouteNotice?
+    @State private var panelImportEvent: Int = 0
 
     private var isEarth: Bool { controller.primaryBody == .earth }
     private var slot: PlanSlotId { isEarth ? controller.activeFplEditingSlot : .active }
@@ -62,15 +77,23 @@ struct PadPlanSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if isEarth { header }
+                if isEarth {
+                    header
+                    PadPanelRouteNotice(controller: controller)
+                }
                 content
             }
+            .padReadableGrey()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
-            .navigationDestination(item: $inspectedPoint, destination: pointDetails)
+            .navigationDestination(item: $inspection, destination: details)
         }
-        .onAppear { tab = initialTab }
+        .onChange(of: tab) { _, _ in startsTyping = false }
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if panelNotice == PadRouteNotice.panelAnswer(previous) { panelNotice = nil }
+            if tab != .route, let answer = PadRouteNotice.panelAnswer(report) { panelNotice = answer }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
             controller.reloadUserFilingStore()
         }
@@ -100,6 +123,16 @@ struct PadPlanSheet: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Dismiss message")
                 }
+            } else if tab != .route, let panelNotice {
+                HStack {
+                    PadStatusLabel(status: panelNotice.status, text: panelNotice.text)
+                    Spacer()
+                    Button { self.panelNotice = nil } label: {
+                        Image(systemName: "xmark").frame(width: PadStyle.target, height: PadStyle.target)
+                    }
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Dismiss message")
+                }
             }
         }
         .padding(.horizontal, PadStyle.Space.large)
@@ -111,9 +144,10 @@ struct PadPlanSheet: View {
         switch tab {
         case .route:
             PadPlanRouteTab(
-                controller: controller, slot: slot, primaryMode: $primaryMode, orbit: $orbit, tab: $tab,
-                presented: $presented, inspectedPoint: $inspectedPoint, draftQuery: initialDraftQuery,
-                onBriefingLoaded: finish(with:), onInspectPlate: onInspectPlate, onPinPlate: pin
+                controller: controller, slot: slot, primaryMode: $primaryMode, camera: camera, tab: $tab,
+                presented: $presented, inspection: $inspection, panelNotice: $panelNotice,
+                panelImportEvent: panelImportEvent, draftQuery: initialDraftQuery,
+                startsTyping: startsTyping, onBriefingLoaded: finish(with:), onInspectPlate: onInspectPlate, onPinPlate: pin
             )
         case .weather:
             PadPlanWeatherTab(
@@ -121,9 +155,8 @@ struct PadPlanSheet: View {
                 onBriefingLoaded: finish(with:)
             )
         case .profile:
-            PadPlanProfileTab(controller: controller, slot: slot, onShowAirspace: {
-                onShowAirspace($0)
-                height = .padPlanShort
+            PadPlanProfileTab(controller: controller, slot: slot, onOpen: {
+                inspection = .visit(PadMapVisit(.airspace($0)))
             }, onFocusFix: { fix, fixes in
                 onFocusProfileFix(fix, fixes)
                 dismiss()
@@ -142,13 +175,18 @@ struct PadPlanSheet: View {
             Button("Saved plans", systemImage: "folder") { presented = .savedPlans }
         }
         if isEarth {
+            ToolbarItem(placement: .topBarLeading) {
+                PadPanelTransferMenu(
+                    controller: controller,
+                    onNotice: { panelNotice = $0 },
+                    onImportedFromPanel: { panelImportEvent &+= 1 }
+                )
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 PadPlanSlotMenu(controller: controller, onShowRoute: onShowRoute)
             }
         }
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { dismiss() }
-        }
+        PadCloseItem { dismiss() }
     }
 
     @ViewBuilder
@@ -166,23 +204,26 @@ struct PadPlanSheet: View {
             case let .waypoint(id): PadWaypointRouteEditSheet(controller: controller, waypointId: id)
             }
         }
-        .presentationDetents(item.isShort ? [.medium, .large] : [.large])
+        .padSheetHeights(item.isShort ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
     }
 
-    private func pointDetails(_ point: NavigationPoint) -> some View {
-        PadWaypointDetailsSheet(
-            controller: controller, point: point, primaryMode: $primaryMode, orbit: mapBesidePlan,
-            onInspectPlate: onInspectPlate, onPinnedPlateToMap: pin, onBanner: { _ in },
-            embeddedInParentStack: true
-        )
-    }
-
-    /// Moving the map to a point also uncovers the map.
-    private var mapBesidePlan: Binding<OrbitCameraState> {
-        Binding { orbit } set: { camera in
-            orbit = camera
-            height = .padPlanShort
+    @ViewBuilder
+    private func details(_ inspection: PadPlanInspection) -> some View {
+        switch inspection {
+        case let .visit(visit):
+            PadMapSubjectView(controller: controller, visit: visit, isInPlan: true, actions: PadMapSubjectActions(
+                visit: Binding { self.inspection?.visit } set: { self.inspection = $0.map(PadPlanInspection.visit) },
+                moveMap: { move in
+                    primaryMode = .map
+                    camera.move(to: move)
+                    // The sheet uncovers the map.
+                    isTall = false
+                },
+                showPlate: onInspectPlate, pinPlate: pin, say: { notice = $0 }
+            ))
+        case .pack:
+            PadFlightPackView(controller: controller) { presented = .account }
         }
     }
 

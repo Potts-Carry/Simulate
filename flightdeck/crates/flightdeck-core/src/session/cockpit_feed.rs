@@ -281,8 +281,8 @@ impl FlightDeckSession {
         let (airspaces, _alert) =
             self.airspace
                 .snapshot(&fused_own, &self.planet, ground_m, self.epoch);
-        let route_wps = if !self.panel_route.waypoints.is_empty() {
-            &self.panel_route.waypoints
+        let route_wps = if !self.panel_state.route.waypoints.is_empty() {
+            &self.panel_state.route.waypoints
         } else {
             &self.ownship.route.waypoints
         };

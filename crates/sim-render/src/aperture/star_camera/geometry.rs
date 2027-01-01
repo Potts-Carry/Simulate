@@ -1,5 +1,5 @@
 use glam::DVec3;
-use sim_geo::{WGS84_A, WGS84_B};
+use sim_geo::BodyEllipsoid;
 
 /// Whether the Earth hides a star in `direction` from `eye`, both ECEF.
 ///
@@ -23,19 +23,12 @@ pub(super) fn earth_blocks(
 /// inflated by `height_m` ahead of the eye; `None` when the eye is on or
 /// inside it.
 fn ray_hits_ellipsoid(eye: DVec3, direction: DVec3, height_m: f64) -> Option<bool> {
-    let equatorial = WGS84_A + height_m;
-    let polar = WGS84_B + height_m;
-    let scale = DVec3::new(equatorial, equatorial, polar);
-    let origin = eye / scale;
-    let ray = direction / scale;
-    let outside = origin.length_squared() - 1.0;
-    if outside <= 0.0 {
-        return None;
+    match BodyEllipsoid::WGS84.line_crossings(eye, direction, height_m) {
+        None => Some(false),
+        Some([near, _]) if near > 0.0 => Some(true),
+        Some([_, far]) if far < 0.0 => Some(false),
+        Some(_) => None,
     }
-    // |origin + t ray|² = 1 has positive roots only when the ray heads inward
-    // and the discriminant is positive.
-    let half_b = origin.dot(ray);
-    Some(half_b < 0.0 && half_b * half_b > outside * ray.length_squared())
 }
 
 /// Whether a pixel coordinate, pixel centres on integers, falls on a

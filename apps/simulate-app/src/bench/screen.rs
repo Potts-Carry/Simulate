@@ -1,5 +1,8 @@
 //! The cockpit of the bench, drawn for pictures.
 
+#[cfg(test)]
+mod turn;
+
 use std::path::Path;
 
 use sim_cockpit_3d::PoseBuffer;
@@ -21,13 +24,16 @@ use crate::world_surface::WorldSurfaceHandle;
 const BETWEEN_FRAMES: std::time::Duration = std::time::Duration::from_millis(30);
 
 pub(crate) struct Screen {
-    size_px: [u32; 2],
+    pub(super) size_px: [u32; 2],
     pub(crate) gpu: HeadlessGpu,
     compositor: CompositorPass,
     target: wgpu::Texture,
     pub(crate) rig: CockpitRig,
     /// Counts the frames whose controls were handed to the rig.
     poses_revision: u64,
+    /// The last field: the next cockpit waits until the device of this one is gone.
+    #[cfg(test)]
+    _turn: turn::Turn<'static>,
 }
 
 impl Screen {
@@ -36,6 +42,8 @@ impl Screen {
         scenery: ScenerySource,
         size_px: [u32; 2],
     ) -> Result<Option<(Self, WorldSurfaceHandle)>, AppSimError> {
+        #[cfg(test)]
+        let turn = turn::COCKPITS.take_blocking();
         let Ok(gpu) = pollster::block_on(HeadlessGpu::new()) else {
             return Ok(None);
         };
@@ -61,6 +69,8 @@ impl Screen {
             rig,
             gpu,
             poses_revision: 0,
+            #[cfg(test)]
+            _turn: turn,
         };
         Ok(Some((screen, surface)))
     }
@@ -95,7 +105,8 @@ impl Screen {
             return;
         };
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&positions, &mut poses);
+        let hidden = self.rig.hides_cockpit_controls();
+        flight.pose_cockpit(&positions, hidden, &mut poses);
         self.poses_revision = self.poses_revision.wrapping_add(1);
         let (paths, moved) = (scene.prim_paths(), poses.prim_transforms());
         self.rig

@@ -5,6 +5,7 @@ use super::ReplayRow;
 use super::auth::encode_fpl_filetype_negotiation;
 use super::plan::decode_fpn_route;
 use super::{CONTROL_HEADER, CONTROL_KIND, ConnextEvent, DATA_HEADER, DATA_KIND, MARKER};
+use super::{ConnextBatch, ConnextIngestor};
 use crate::connext::nmea::ConnextTrafficTarget;
 use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
@@ -81,14 +82,17 @@ pub fn apply_connext_event(
                 ownship.ground_speed_kt = Some(vec.speed_kt);
                 ownship.ground_vector_valid = vec.fix_valid;
             }
+            ownship.panel_variation_deg_east = vec.magnetic_variation_deg_east;
             if vec.magnetic_variation_deg_east.is_some() {
                 ownship.magnetic_variation_deg_east = vec.magnetic_variation_deg_east;
             }
             if vec.fix_valid {
-                ownship.clock.mark(TelemetryGroup::GroundVector, now_ms);
+                let received = vec.received_ms.unwrap_or(now_ms);
+                ownship.clock.mark(TelemetryGroup::GroundVector, received);
             }
         }
         ConnextEvent::Velocity3d(vel) => apply_velocity3d(ownship, vel, now_ms),
+        ConnextEvent::AttitudeUnavailable => {}
         ConnextEvent::Attitude(att) => {
             ownship.raw_ahrs_axes_456 = Some(att.raw_axes_456);
             if let (Some(hdg), Some(pitch), Some(roll)) =
@@ -123,9 +127,20 @@ pub fn apply_connext_event(
             ownship.route.arrival_tag.clone_from(arrival_tag);
             ownship.route.approach_tag.clone_from(approach_tag);
         }
+        ConnextEvent::Guidance(command) => ownship.route.set_guidance(command.as_ref().clone()),
+        ConnextEvent::Restart => {
+            ownship.route = Default::default();
+            ownship.panel_variation_deg_east = None;
+        }
         ConnextEvent::ActiveLeg(wps) => ownship.route.apply_active_leg_waypoints(wps),
-        ConnextEvent::DeviceInfo(_) | ConnextEvent::Control(_) => {}
+        ConnextEvent::DeviceInfo(_) | ConnextEvent::FisBUplink(_) | ConnextEvent::Control(_) => {}
     }
+    ownship.refresh_panel_guidance();
+    expire_sensors(ownship, now_ms);
+    Vec::new()
+}
+
+fn expire_sensors(ownship: &mut OwnshipState, now_ms: u64) {
     if ownship
         .clock
         .age_ms(TelemetryGroup::Airspeed, now_ms)
@@ -140,7 +155,6 @@ pub fn apply_connext_event(
     {
         ownship.vertical_speed_fpm = None;
     }
-    Vec::new()
 }
 
 fn apply_velocity3d(
@@ -167,86 +181,135 @@ fn apply_position_fix(
     fix: &crate::connext::nmea::ConnextPositionFix,
     now_ms: u64,
 ) {
+    let received = fix.received_ms.unwrap_or(now_ms);
+    // A delayed join must not put an older observation under a newer stamp.
+    let recent = |group| {
+        ownship
+            .clock
+            .timestamp_ms(group)
+            .is_none_or(|t| received >= t)
+    };
+    let accept_position = recent(TelemetryGroup::Position);
+    let accept_height = recent(TelemetryGroup::GeometricAltitude);
     let keep_valid = !fix.fix_valid
         && ownship.gnss_valid
         && ownship
             .clock
             .age_ms(TelemetryGroup::Position, now_ms)
             .is_some_and(|a| a <= 2_500.0);
-    if !keep_valid {
+    if accept_position && !keep_valid {
         ownship.latitude_deg = Some(fix.latitude_deg);
         ownship.longitude_deg = Some(fix.longitude_deg);
         ownship.gnss_valid = fix.fix_valid;
     }
-    if fix.reports_altitude {
-        ownship.set_geometric_altitude(fix.altitude_m.filter(|_| fix.fix_valid), now_ms);
-    } else if !ownship.gnss_valid {
+    if accept_height && fix.reports_altitude {
+        ownship.set_geometric_altitude(fix.altitude_m.filter(|_| fix.fix_valid), received);
+    } else if accept_height && !ownship.gnss_valid {
         ownship.set_geometric_altitude(None, now_ms);
     }
-    if fix.satellites.is_some() {
+    if accept_position && fix.satellites.is_some() {
         ownship.satellites = fix.satellites;
     }
-    if fix.fix_valid {
-        ownship.clock.mark(TelemetryGroup::Position, now_ms);
+    if accept_position && fix.fix_valid {
+        ownship.clock.set(TelemetryGroup::Position, Some(received));
     }
 }
 
-pub(super) fn handle_fpl_service_payload(
-    stats: &mut ConnextDiagnostics,
-    authenticated: bool,
-    fpl_negotiation_sent: &mut bool,
-    source: u8,
-    body: &[u8],
-    events: &mut Vec<ConnextEvent>,
-    writes: &mut Vec<Vec<u8>>,
-) {
-    if source == 0x00 {
-        if authenticated && !*fpl_negotiation_sent {
-            writes.push(encode_fpl_filetype_negotiation());
-            *fpl_negotiation_sent = true;
-        }
-        return;
-    }
-    if let Ok(ascii) = core::str::from_utf8(body) {
-        let trimmed = ascii.trim_matches(|c: char| c.is_whitespace() || c == '\0');
-        if source == 0x02 && !trimmed.is_empty() {
-            stats.last_fpn_raw = trimmed.chars().take(160).collect();
-        }
-        if trimmed.starts_with("FPN/RP") || trimmed.starts_with("FPN/RI") {
-            let parsed = decode_fpn_route(trimmed.as_bytes());
-            match source {
-                0x02 => {
-                    stats.route_rx_count = stats.route_rx_count.wrapping_add(1);
-                    events.push(ConnextEvent::Route(parsed.waypoints));
-                    events.push(ConnextEvent::RouteProcedures {
-                        departure_tag: parsed.departure_tag,
-                        arrival_tag: parsed.arrival_tag,
-                        approach_tag: parsed.approach_tag,
-                    });
-                }
-                0x10 => {
-                    stats.active_leg_rx_count = stats.active_leg_rx_count.wrapping_add(1);
-                    events.push(ConnextEvent::ActiveLeg(parsed.waypoints));
-                }
-                _ => {}
+impl ConnextIngestor {
+    pub(super) fn handle_fpl_service_payload(
+        &mut self,
+        source: u8,
+        body: &[u8],
+        now: u64,
+        batch: &mut ConnextBatch,
+    ) {
+        if source == 0 {
+            if self.authenticated() && !self.fpl_negotiation_sent {
+                batch.writes.push(encode_fpl_filetype_negotiation());
+                self.fpl_negotiation_sent = true;
             }
+            return;
+        }
+        let stats = &mut self.stats;
+        let events = &mut batch.events;
+        if let Ok(ascii) = core::str::from_utf8(body) {
+            let trimmed = ascii.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+            // A first OF-only reply remains useful diagnostic text. Double-dot
+            // commands can contain a synthetic point and must never cross the bridge.
+            let standalone = source == 0x10
+                && stats.last_fpn_raw.is_empty()
+                && trimmed.starts_with("FPN/RP:OF:")
+                && !trimmed.contains("..");
+            if source == 2 && trimmed.contains(":ON:") && trimmed.contains("..") {
+                return;
+            }
+            if (source == 0x02 || standalone) && !trimmed.is_empty() {
+                stats.last_fpn_raw = trimmed.chars().take(160).collect();
+            }
+            if trimmed.starts_with("FPN/RP") || trimmed.starts_with("FPN/RI") {
+                match source {
+                    0x02 => {
+                        let kind = super::reports::validate(trimmed);
+                        let parsed = decode_fpn_route(trimmed.as_bytes());
+                        if trimmed.starts_with("FPN/RP") {
+                            self.poll.route(now, parsed.hold.clone(), kind.is_ok());
+                        }
+                        if !self.poll.reports.accept(trimmed, now, &parsed, kind) {
+                            return;
+                        }
+                        stats.route_rx_count = stats.route_rx_count.wrapping_add(1);
+                        events.push(ConnextEvent::Route(parsed.waypoints));
+                        events.push(ConnextEvent::RouteProcedures {
+                            departure_tag: parsed.departure_tag,
+                            arrival_tag: parsed.arrival_tag,
+                            approach_tag: parsed.approach_tag,
+                        });
+                    }
+                    0x10 => {
+                        let command = if trimmed.contains("..") {
+                            let pos = self.poll.aircraft(now, events);
+                            let Some(guidance) = super::plan::decode_panel_pair(body, &pos) else {
+                                return;
+                            };
+                            ConnextEvent::Guidance(Box::new(guidance))
+                        } else {
+                            let parsed = decode_fpn_route(body);
+                            if trimmed != "FPN/RP"
+                                && (parsed.waypoints.is_empty() || trimmed.ends_with(':'))
+                            {
+                                return;
+                            }
+                            ConnextEvent::ActiveLeg(parsed.waypoints)
+                        };
+                        stats.active_leg_rx_count = stats.active_leg_rx_count.wrapping_add(1);
+                        self.poll.active(now, &command);
+                        events.push(command);
+                    }
+                    _ => {}
+                }
+            }
+        } else if source == 2 {
+            self.poll.reports.invalid_text(body, now);
         }
     }
 }
 
 /// Splits NUL-terminated ASCII device identification fields from a `svc 0x10` record body.
-pub(super) fn parse_device_fields(body: &[u8]) -> Vec<String> {
+#[must_use]
+pub fn parse_device_fields(body: &[u8]) -> Vec<String> {
     let mut rem = body.get(2..).unwrap_or(&[]);
     let mut fields = Vec::new();
     while fields.len() < 4 {
         let Some(nul_pos) = rem.iter().position(|&b| b == 0) else {
             break;
         };
-        if let Some(slice) = rem.get(..nul_pos)
-            && let Ok(s) = core::str::from_utf8(slice)
-        {
-            fields.push(s.to_owned());
-        }
+        let Some(field) = rem
+            .get(..nul_pos)
+            .and_then(|v| core::str::from_utf8(v).ok())
+        else {
+            return Vec::new();
+        };
+        fields.push(field.to_owned());
         rem = rem.get(nul_pos.saturating_add(1)..).unwrap_or(&[]);
     }
     fields
@@ -308,6 +371,31 @@ pub fn encode_ahrs_record(mag_heading_deg: f64, pitch_deg: f64, roll_deg: f64) -
     encode_data_record(DATA_KIND, 0, 0x21, 0, &body)
 }
 
+/// Split one legacy or format-2 row. Marker payloads retain UTC, label and detail.
+/// # Errors
+/// Returns an error for a malformed data line or timestamp.
+pub fn capture_fields(line: &str) -> Result<Option<(u64, &str, &str)>, FlightDeckError> {
+    let line = line.trim_end_matches(['\r', '\n']);
+    let invalid = || FlightDeckError::ConnextRecord {
+        reason: "invalid capture row".into(),
+    };
+    let (t, stream, payload) = if let Some(rest) = line.strip_prefix("# MARKER\t") {
+        let (ms, rest) = rest.split_once('\t').ok_or_else(invalid)?;
+        (ms, "# MARKER", rest)
+    } else {
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            return Ok(None);
+        }
+        let mut fields = line.splitn(3, '\t');
+        (
+            fields.next().ok_or_else(invalid)?,
+            fields.next().ok_or_else(invalid)?,
+            fields.next().ok_or_else(invalid)?,
+        )
+    };
+    Ok(Some((t.parse().map_err(|_| invalid())?, stream, payload)))
+}
+
 /// Parses `device_to_controller` rows from a `real-session.tsv` capture text.
 ///
 /// # Errors
@@ -316,25 +404,20 @@ pub fn encode_ahrs_record(mag_heading_deg: f64, pitch_deg: f64, roll_deg: f64) -
 #[cfg(test)]
 pub fn parse_capture_tsv(tsv: &str) -> Result<Vec<ReplayRow>, FlightDeckError> {
     let mut rows = Vec::new();
-    for line in tsv.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let mut parts = trimmed.split('\t');
-        let (Some(time_str), Some(direction), Some(hex_str)) =
-            (parts.next(), parts.next(), parts.next())
-        else {
+    for line in tsv.split_inclusive('\n') {
+        let Some((time_ms, "device_to_controller", hex_str)) = capture_fields(line)? else {
             continue;
         };
-        if direction != "device_to_controller" {
-            continue;
+        if !line.ends_with('\n') {
+            // Preserve complete legacy EOF records, ignore a torn final frame.
+            let Ok(bytes) = decode_hex(hex_str) else {
+                break;
+            };
+            if !matches!(bytes.as_slice(),[1,a,b,_,..] if usize::from(u16::from_le_bytes([*a,*b]))<=bytes.len())
+            {
+                break;
+            }
         }
-        let time_ms: u64 = time_str
-            .parse()
-            .map_err(|_| FlightDeckError::ConnextRecord {
-                reason: format!("invalid timestamp {time_str}"),
-            })?;
         rows.push(ReplayRow {
             time_ms,
             bytes: decode_hex(hex_str)?,

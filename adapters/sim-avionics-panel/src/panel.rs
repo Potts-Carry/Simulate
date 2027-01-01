@@ -38,6 +38,14 @@ pub trait AvionicsPanel: Any {
         Vec::new()
     }
 
+    /// What the pictures on the flight deck's screens have to credit, such as the source of a
+    /// map in them, asked after every [`draw`](Self::draw). The app letters it over the
+    /// outside view as long as it draws one of the pictures. What lies over the window has to
+    /// carry its credits itself.
+    fn credits(&self) -> Vec<&str> {
+        Vec::new()
+    }
+
     /// Follows `finger`, and does what it asks of the `avionics`. Returns whether the finger
     /// is on the panel or was put down there.
     fn touch(&mut self, avionics: &mut dyn InstalledAvionics, finger: Finger) -> bool;

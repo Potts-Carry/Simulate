@@ -16,8 +16,9 @@ struct PadCrossPointCard: View {
 
     let controller: FlightDeckController
     let target: FlightPlanWaypoint
-    /// Brings the point and a leg of this length into view beside the card, whose frame is in the window.
-    let onFrame: (_ legNm: Double, _ card: CGRect) -> Void
+    let back: (name: String, action: () -> Void)?
+    /// Brings the point and a leg of this length into view beside the card.
+    let onShowLeg: (_ legNm: Double) -> Void
     /// Closes the card, and says what was done.
     let onDone: (String?) -> Void
 
@@ -28,37 +29,19 @@ struct PadCrossPointCard: View {
     @State private var otherLeg = ""
     @State private var preview: Result<CrossBearingLeg, NavigationToolError>?
     @State private var refusal: String?
-    @State private var cardFrame = CGRect.zero
     @FocusState private var focus: Field?
-    @Environment(\.padLayoutContext) private var layout
 
     private static let lengths = FlightPlanRustBridge.crossBearingLegLengths
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PadMapCardHeader(onClose: { onDone(nil) }) {
-                Text("Cross \(target.ident) at a bearing").font(.padSection).accessibilityAddTraits(.isHeader)
+        PadMapCard(isInPlan: false, actions: buttons, onClose: { onDone(nil) }) {
+            PadCardTitle(name: "Cross \(target.ident) at a bearing", back: back)
+        } content: {
+            VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
+                PadSection { fields }
+                result
             }
-            PadFittedScroll {
-                VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
-                    PadSection { fields }
-                    result
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: PadStyle.Space.small) { buttons }
-                        VStack(spacing: PadStyle.Space.small) { buttons }
-                    }
-                    .controlSize(.large)
-                    .disabled(planned == nil)
-                }
-                .padding(.horizontal, PadStyle.Space.medium)
-                .padding(.bottom, PadStyle.Space.large)
-            }
-            .scrollDismissesKeyboard(.immediately)
         }
-        .frame(maxWidth: 380)
-        .padFloatingPanel()
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
-        .tint(PadTheme.accent)
         // Larger text would leave no room for the map with the leg on it.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .onAppear(perform: begin)
@@ -71,12 +54,8 @@ struct PadCrossPointCard: View {
             }
             preview = controller.previewCrossing(edit)
         }
-        .onChange(of: framedLegNm, initial: true) { _, legNm in
-            if let legNm { onFrame(legNm, cardFrame) }
-        }
-        // Turning the device leaves less of the map on one side, and the leg may be there.
-        .onChange(of: layout.size) { _, _ in
-            if let framedLegNm { onFrame(framedLegNm, cardFrame) }
+        .onChange(of: shownLegNm, initial: true) { _, legNm in
+            if let legNm { onShowLeg(legNm) }
         }
         // The number pad has no key to put it away, and covers the map.
         .onChange(of: leg) { _, leg in focus = leg == .other ? .leg : nil }
@@ -170,17 +149,12 @@ struct PadCrossPointCard: View {
         return "From \(leg.ident), \(Self.number(leg.legLengthNm)) NM to \(target.ident) on \(course)."
     }
 
-    @ViewBuilder
-    private var buttons: some View {
-        Button { add(isDirectTo: false) } label: {
-            Text("Add to route").fixedSize().frame(maxWidth: .infinity)
+    private var buttons: [PadCardAction] {
+        .route(for: target.ident, leadsDirect: false, isEnabled: planned != nil) {
+            add(isDirectTo: false)
+        } direct: {
+            add(isDirectTo: true)
         }
-        .buttonStyle(.borderedProminent)
-        Button { add(isDirectTo: true) } label: {
-            Text("Direct to").fixedSize().frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .accessibilityHint("Adds the leg and flies to its start now")
     }
 
     // MARK: - Doing
@@ -214,11 +188,8 @@ struct PadCrossPointCard: View {
         bearing = proposedBearing
     }
 
-    /// Nil until the card is laid out, and for a leg that cannot be flown.
-    private var framedLegNm: Double? {
-        guard !cardFrame.isEmpty, planned != nil || preview == nil else { return nil }
-        return legNm
-    }
+    /// Nil for a leg that cannot be flown.
+    private var shownLegNm: Double? { planned != nil || preview == nil ? legNm : nil }
 
     /// The course on which the route or the aircraft gets there now, as a start for typing another.
     private var proposedBearing: String {

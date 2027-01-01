@@ -4,6 +4,8 @@ use crate::tests::gpu::try_host_gpu;
 use crate::usd_aircraft::baked_levels;
 use maplibre::render::host_gpu::HostGpu;
 
+mod cards;
+
 const CELL: u32 = LIVE_FACE_PX;
 
 /// An atlas of two cells side by side, every level cleared to grey, starting
@@ -39,13 +41,14 @@ fn atlas(host: &HostGpu, dropped: u32) -> wgpu::Texture {
 /// Shows `face` on `texture` as a frame does: uploads what `shown` does not hold yet, and
 /// averages the coarser levels.
 fn show(host: &HostGpu, texture: &wgpu::Texture, face: &LiveFace, shown: &mut Shown) {
-    let stripes = copy_changed(&host.queue, texture, face, shown);
+    let mut changes = Changes::default();
+    changes.copy(&host.queue, texture, face, shown);
     let mut atlas = Atlas {
         texture: texture.clone(),
         levels: None,
     };
-    let levels = atlas.average(&host.device, &mut None, &stripes);
-    host.queue.submit(levels);
+    let mut pipelines = Pipelines::default();
+    atlas.finish(&host.device, &host.queue, &mut pipelines, &changes);
 }
 
 /// Level `mip` of `texture` as tightly packed rows.
@@ -136,7 +139,11 @@ fn a_changed_band_replaces_the_baked_face_on_every_mip_level() {
 /// A picture with fine lines, soft shades and every byte in it.
 fn drawing(seed: u32) -> Vec<u8> {
     let texel = |x: u32, y: u32| {
-        let line = if (x + y / 3) % 7 == 0 { 255 } else { 0 };
+        let line = if (x + y / 3).is_multiple_of(7) {
+            255
+        } else {
+            0
+        };
         let noise = (x * 31 + y * 17 + seed).wrapping_mul(2_654_435_761) >> 24;
         [line, noise as u8, (x + seed) as u8, (y * 3) as u8]
     };

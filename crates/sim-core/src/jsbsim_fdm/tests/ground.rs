@@ -12,7 +12,7 @@ const KEWR_RUNWAY_M: f64 = -28.7;
 /// Denver's field elevation, far above the ellipsoid.
 const KDEN_RUNWAY_M: f64 = 1_650.0;
 /// The C172's CG height above the ground resting on its compressed gear.
-const PARKED_CG_AGL_M: f64 = 1.324;
+const PARKED_CG_AGL_M: f64 = 1.20556; // 172S, 75/55 mm loaded contact deflection
 
 fn c172_resolver() -> MemoryResolver {
     let mut files = MemoryResolver::new();
@@ -29,7 +29,7 @@ fn parked_config(files: &MemoryResolver, runway_m: f64) -> JsbsimFdmConfig<'_> {
         initial: Geodetic::from_degrees(40.6925, -74.1687, runway_m + PARKED_CG_AGL_M),
         heading_rad: 0.0,
         speed_m_s: 0.0,
-        alpha_rad: 0.0,
+        alpha_rad: 0.051740575,
         engine_start: EngineStartMode::ColdAndDark,
     }
 }
@@ -129,4 +129,77 @@ fn late_dem_refinement_lifts_parked_c172_without_belly_slam_and_leaves_airborne_
     airborne.sync_ground_versioned_m(50.0, 1).unwrap();
     let after_h = ecef_to_geodetic(airborne.output().position_ecef).height_m;
     assert!((after_h - before_h).abs() < 1e-6, "{before_h} vs {after_h}");
+}
+
+/// Flies the C172 level for a minute at ground that climbs `slope` metres per metre from
+/// 200 m ahead, and returns it with the state of the last step before it crashed.
+fn flown_into_slope(slope: f64, heading_rad: f64) -> (JsbsimFdmBlock, VehicleState) {
+    let mut block = c172(heading_rad);
+    let from = block.output().position_ecef;
+    let level = ecef_to_geodetic(from);
+    let frame = LocalFrame::at(&level);
+    let ahead = frame.north() * heading_rad.cos() + frame.east() * heading_rad.sin();
+    let mut last = block.output();
+    for tick in 0..7_200_u32 {
+        let distance_m = (block.output().position_ecef - from).dot(ahead);
+        let ground_m = level.height_m - 100.0 + slope * (distance_m - 200.0).max(0.0);
+        block.sync_ground_versioned_m(ground_m, 1).unwrap();
+        if !block.crashed() {
+            last = block.output();
+        }
+        block.step(&KinematicInput::default()).unwrap();
+        let speed = block.output().velocity_ecef.length();
+        assert!(speed < 100.0, "slope {slope}, tick {tick}: {speed} m/s");
+    }
+    (block, last)
+}
+
+#[test]
+fn flying_into_a_steep_slope_ends_the_flight_where_it_hit() {
+    for slope in [0.7, 1.5, 2.5, 5.0, 50.0] {
+        for heading_rad in [0.0, FRAC_PI_2, 4.0] {
+            let (mut block, last) = flown_into_slope(slope, heading_rad);
+            assert!(block.crashed(), "slope {slope}, heading {heading_rad}");
+            let state = block.output();
+            assert_eq!(state.position_ecef, last.position_ecef);
+            assert_eq!(state.attitude, last.attitude);
+            assert_eq!(state.velocity_ecef, DVec3::ZERO);
+            assert!(block.engine_statuses().iter().all(|engine| !engine.running));
+            // The flight model itself stands there too, for whatever reads its properties.
+            let speed_ft_s = block.read_vector(block.nodes.velocity_body).unwrap();
+            assert!(speed_ft_s.length() < 1e-6, "{speed_ft_s}");
+            let turned =
+                body_to_ecef(block.fdm.quaternion_ecef().to_array()).angle_between(last.attitude);
+            assert!(turned < 1e-3, "slope {slope}: turned by {turned} rad");
+        }
+    }
+}
+
+#[test]
+fn a_snapshot_from_before_the_crash_flies_again() {
+    let (mut block, _) = flown_into_slope(2.5, 0.0);
+    let wreck = block.snapshot();
+    let mut flying = c172(0.0);
+    let (before, start) = (flying.snapshot(), flying.output());
+    flying.try_restore(&wreck).unwrap();
+    assert!(flying.crashed());
+    block.try_restore(&before).unwrap();
+    assert!(!block.crashed());
+    block.sync_ground_elevation_m(0.0).unwrap();
+    run(&mut block, 10, cruise());
+    assert!((block.output().position_ecef - start.position_ecef).length() > 1.0);
+}
+
+#[test]
+fn finer_terrain_that_rises_over_a_flying_aircraft_lifts_it() {
+    let mut block = c172(0.0);
+    let height_m = ecef_to_geodetic(block.output().position_ecef).height_m;
+    block.sync_ground_versioned_m(height_m - 20.0, 1).unwrap();
+    run(&mut block, 1, cruise());
+    block.sync_ground_versioned_m(height_m + 5.0, 2).unwrap();
+    run(&mut block, 1, cruise());
+    assert!(!block.crashed());
+    let agl_m = height_and_climb(&block).0 - (height_m + 5.0);
+    assert!((agl_m - 20.0).abs() < 0.5, "{agl_m} m above the ground");
+    assert!(block.output().velocity_ecef.length() > 40.0);
 }

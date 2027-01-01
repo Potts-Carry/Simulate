@@ -30,6 +30,11 @@ rules=(
     'capsule|Capsule\(\)'
     'dialog that points at a section|\.confirmationDialog\('
     'row dimmed because it opens nothing|\.disabled\((on[A-Z][A-Za-z]*|[A-Za-z]+\.text) == nil\)'
+    'device named in text instead of PadDevice.name|"[^"]*[^A-Za-z](iPad|iPhone)[^A-Za-z]|"(iPad|iPhone)[^A-Za-z]'
+    'swipe button in the accent colour, use .padSwipeToRemove|\.swipeActions\('
+    'symbol beside text of any size, use PadSymbolLabel|\.frame\(width: (Self|[A-Z][A-Za-z]*)\.symbolWidth\)'
+    'close button of its own, use PadCloseButton or PadCloseItem|Button\("(Done|Close)"(, action|\) \{ dismiss)'
+    'corner radius of its own, use PadStyle|[cC]ornerRadius: ([5-9]|[1-9][0-9])|\.(presentationC|c)ornerRadius\('
     'internal issue number in text|"[^"]*\([A-Z]-[0-9]{2}[^"]*"'
 )
 
@@ -118,6 +123,33 @@ heads="$(grep -rlE 'static func header\(' "$pad_dir" --include='*.swift' | LC_AL
 ')"
 if [[ -n "$heads" ]]; then
     echo "check-swift-style: column heads can break inside a word:"$'\n'"${heads//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
+# On a small screen iOS lets the bar of a page scroll away, and Cancel and Save with it.
+forms="$(grep -rlE 'placement: \.confirmationAction' "$pad_dir" --include='*.swift' \
+    | xargs grep -lE 'Button\("Cancel"\)' | xargs grep -LE '\.padFormBar\(\)' || true)"
+if [[ -n "$forms" ]]; then
+    echo "check-swift-style: Cancel and Save can scroll away, add .padFormBar():"$'\n'"${forms//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
+# Two places for sheets drift apart, and the map makes room for one only.
+places="$(grep -rnE '\.presentation(BackgroundInteraction|Placement)\(' "$pad_dir" --include='*.swift' \
+    --exclude='PadMapSheetPlace.swift' || true)"
+if [[ -n "$places" ]]; then
+    echo "check-swift-style: place of a sheet on the map, use .padMapSheetPlace:"$'\n'"${places//"$root/"/  }" >&2
+    failures=$((failures + 1))
+fi
+
+# The system draws grey text in a sheet that is not full height so faint that it is hard to read. The sheet turns
+# that off, and a page in a NavigationStack has to do so again.
+heights="$(grep -rnE '(^|[^a-zA-Z])presentationDetents\(' "$pad_dir" --include='*.swift' \
+    --exclude='View+PadSheet.swift' || true)"
+pages="$(grep -rlE 'NavigationStack( |\()' "$pad_dir" --include='*.swift' --exclude='View+PadSheet.swift' \
+    | xargs grep -LE 'PadPage|\.padList\(|\.padReadableGrey\(' || true)"
+if [[ -n "$heights$pages" ]]; then
+    echo "check-swift-style: faint grey text, use .padSheetHeights and .padReadableGrey:"$'\n'"${heights//"$root/"/  }${pages//"$root/"/  }" >&2
     failures=$((failures + 1))
 fi
 

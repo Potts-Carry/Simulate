@@ -50,25 +50,39 @@ pub(crate) fn validation_gpu() -> Result<HostGpu, &'static str> {
 
 /// The one device that the tests of this process share.
 pub(crate) fn try_host_gpu() -> Option<HostGpu> {
-    let (shared, _) = devices();
+    let (shared, ..) = devices();
     shared.clone()
 }
 
 /// A second device, for the one test that counts what is alive on its device. No other test
 /// may use it.
 pub(crate) fn try_lone_gpu() -> Option<HostGpu> {
-    let (_, lone) = devices();
+    let (_, lone, _) = devices();
     lone.clone()
 }
 
-/// Both devices, created before any test uses one. NVIDIA's driver on Windows can deadlock
+/// Another device of the instance that the shared one belongs to, for what must not come
+/// from there.
+pub(crate) fn try_other_device() -> Option<wgpu::Device> {
+    let (.., other) = devices();
+    other.clone()
+}
+
+type Devices = (Option<HostGpu>, Option<HostGpu>, Option<wgpu::Device>);
+
+/// All devices, created before any test uses one. NVIDIA's driver on Windows can deadlock
 /// when one thread creates a device while another that has used one ends, as the threads of
 /// finished tests do.
-fn devices() -> &'static (Option<HostGpu>, Option<HostGpu>) {
-    static DEVICES: OnceLock<(Option<HostGpu>, Option<HostGpu>)> = OnceLock::new();
+fn devices() -> &'static Devices {
+    static DEVICES: OnceLock<Devices> = OnceLock::new();
     DEVICES.get_or_init(|| {
         let device = || request_gpu(wgpu::Instance::default());
-        let devices = (device(), device());
+        let (shared, lone) = (device(), device());
+        let other = shared.as_ref().and_then(|shared| {
+            let request = shared.adapter.request_device(&Default::default());
+            pollster::block_on(request).ok()
+        });
+        let devices = (shared, lone, other.map(|(device, _)| device));
         // Without an adapter the tests return at once, which looks like a pass.
         let required = std::env::var_os("SIMULATE_REQUIRE_GPU").is_some();
         assert!(

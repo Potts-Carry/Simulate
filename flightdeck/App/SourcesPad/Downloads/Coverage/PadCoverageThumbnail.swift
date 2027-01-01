@@ -24,7 +24,7 @@ struct PadCoverageThumbnail: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PadStyle.controlRadius, style: .continuous))
         .accessibilityHidden(true)
         .task(id: items) {
             let telling = items.count == 1 || CoverageArea.distinguish(items.map(\.area))

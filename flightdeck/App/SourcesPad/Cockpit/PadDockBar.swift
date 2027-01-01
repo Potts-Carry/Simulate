@@ -5,7 +5,7 @@ import SwiftUI
 struct PadDockBar: View {
     @Bindable var controller: FlightDeckController
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     @Binding var isPlanPresented: Bool
     @Binding var isReceiverPresented: Bool
 
@@ -18,7 +18,7 @@ struct PadDockBar: View {
                     PadTrackPreviewStrip(controller: controller) {
                         controller.closeKmlPreview()
                         primaryMode = .map
-                        orbit = .wholeGlobeDefault
+                        camera.move(to: PadMapCameraMove(to: .wholeGlobeDefault))
                     }
                 }
                 if layoutContext.isCompact {
@@ -44,18 +44,18 @@ struct PadDockBar: View {
 
     private var link: some View {
         Button { isReceiverPresented = true } label: {
-            PadDockLink(controller: controller).frame(minHeight: PadStyle.target - 12)
+            PadDockLink(controller: controller).padDockButton()
         }
-        .padGlassPillButtonStyle()
+        .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityHint("Opens receivers and sensors")
     }
 
     private var plan: some View {
         Button { isPlanPresented = true } label: {
-            PadDockPlan(controller: controller).frame(minHeight: PadStyle.target - 12)
+            PadDockPlan(controller: controller).padDockButton()
         }
-        .padGlassPillButtonStyle()
+        .buttonStyle(.plain)
         .accessibilityHint("Opens the flight plan")
     }
 }
@@ -115,13 +115,23 @@ private struct PadDockOwnship: View {
         .fixedSize()
         .padding(.horizontal, PadStyle.Space.large)
         .frame(minHeight: PadStyle.target)
-        .padLiquidGlassCapsule(interactive: false)
+        .padGlass(isInteractive: false)
         .accessibilityElement(children: .combine)
     }
 
     private func altitude(_ meters: Double) -> String {
         controller.primaryBody == .earth
             ? PadFormat.feet((meters * 3.28084 / 10).rounded() * 10) : String(format: "%.0f m", meters)
+    }
+}
+
+extension View {
+    /// Room and glass of a button in the dock.
+    func padDockButton() -> some View {
+        padding(.horizontal, PadStyle.Space.large)
+            .frame(minHeight: PadStyle.target)
+            .contentShape(Rectangle())
+            .padGlass()
     }
 }
 

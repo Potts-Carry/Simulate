@@ -24,7 +24,7 @@ struct PadFilingDialogs: ViewModifier {
                     case .pilot: PadPilotProfileSheet(controller: model.controller)
                     }
                 }
-                .presentationDetents([.large])
+                .padSheetHeights([.large])
                 .presentationDragIndicator(.visible)
             }
     }

@@ -13,10 +13,12 @@ enum PadStyle {
         static let section: CGFloat = 28
     }
 
-    static let cardRadius: CGFloat = 20
+    // Corners of surfaces that lie in each other run parallel: the outer radius is the inner one and the gap.
     static let controlRadius: CGFloat = 10
-    /// A card radius plus the gap around the card, so that both corners run parallel.
-    static let panelRadius: CGFloat = 32
+    static let cardRadius: CGFloat = 20
+    static let panelRadius: CGFloat = cardRadius + Space.medium
+    static let buttonRadius: CGFloat = 16
+    static let buttonStackRadius: CGFloat = buttonRadius + Space.tight
     /// Smallest height of anything that can be tapped.
     static let target: CGFloat = 44
 }
@@ -141,6 +143,7 @@ extension View {
         self
             .background(PadTheme.background)
             .clipShape(RoundedRectangle(cornerRadius: PadStyle.panelRadius, style: .continuous))
+            .containerShape(RoundedRectangle(cornerRadius: PadStyle.panelRadius, style: .continuous))
             .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
             .environment(\.colorScheme, .dark)
     }
@@ -281,8 +284,11 @@ struct PadDisclosure: View {
 /// One number of a summary.
 struct PadMetric: View {
     let label: String
-    let value: String
+    /// Nil while it is not known.
+    let value: String?
     var unit: String?
+    /// As wide as the value usually is. Holds its room while it is not known, so that nothing below moves.
+    var usual = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -303,7 +309,12 @@ struct PadMetric: View {
 
     @ViewBuilder
     private var parts: some View {
-        Text(value).font(.padMetric)
+        if let value {
+            Text(value).font(.padMetric)
+        } else {
+            Text(usual).hidden().overlay(alignment: .leading) { Text("–").accessibilityLabel("Not known") }
+                .font(.padMetric)
+        }
         if let unit {
             Text(unit).font(.padNote).foregroundStyle(.secondary)
         }

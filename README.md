@@ -32,13 +32,19 @@ Then run the commands in this README and in the book in Git Bash.
 ## Quick start
 
 ```sh
-cargo run -p simulate-app --release                      # desktop cockpit
+cargo run -p simulate --release                          # desktop cockpit, with avionics
+cargo run -p simulate-app --release                      # the same without them, quicker to build
 SIMULATE_OFFLINE_SCENERY=1 cargo run -p simulate-app --release   # no network
 cargo run --release -p ironbird -- --mode tier0-c172 --duration-s 30   # headless Aviate loop
 cargo run --release -p link-replay -- --preset zaragoza --duration-s 60   # native link flight
 cargo run --locked -p sim-airspace --example airspace     # offline NY/NJ pad experiment
 (cd apps/simulate-app && trunk serve --release)          # browser
 ```
+
+`simulate` is `simulate-app` with the avionics of
+[Sim1000](https://github.com/SokolySystems/Sim1000) and
+[Sim3X](https://github.com/luofang34/Sim3X) installed. The hangar in the Flight Hub
+names them beside the aircraft that has them. It takes the same options.
 
 Press `Esc` in the cockpit to open the Flight Hub. There you can pick an
 aircraft, an aerodrome, a scenario, and your controls, and rewind the flight.
@@ -76,7 +82,9 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `ccsds-ndm` | `crates/ccsds-ndm` | Standalone CCSDS Navigation Data Message reader and writer (OEM, OPM, OMM in KVN, XML, and JSON OMM) |
 | `sim-universe` | `crates/sim-universe` | Vessels on one clock across flight and orbital tiers, and the handoff between them |
 | `spice-kernels` | `crates/spice-kernels` | Standalone NAIF SPICE binary kernel writer, reader, and evaluator; depends on no other workspace crate |
-| `sim-geo` | `crates/sim-geo` | WGS84 and lunar geodesy, local frames, floating origin, pinhole intrinsics |
+| `geodesy` | `crates/geodesy` | Ellipsoids of the Earth, the Moon and Mars, body-fixed coordinates, local frames, and rays that meet the ground, for the simulator and the flight deck |
+| `sim-geo` | `crates/sim-geo` | Inertial frame, field traits, geoid, floating origin, pinhole intrinsics, and UTC, with `geodesy` re-exported |
+| `great-circle` | `crates/great-circle` | Distance, course, destination, and offset from a leg on a sphere, for the simulator and the flight deck |
 | `sim-atmosphere` | `crates/sim-atmosphere` | Atmosphere and cloud fields |
 | `sim-avionics-bay` | `crates/sim-avionics-bay` | Where avionics are installed in an aircraft: what a set reads, what it asks of the servos and what it shares with the cockpit |
 | `sim-aircraft-systems` | `crates/sim-aircraft-systems` | Where an aircraft's own systems are installed: the inventory of its cockpit, what its systems read and state at a step, and its checklists |
@@ -117,6 +125,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `flightdeck-briefing` | `flightdeck/crates/flightdeck-briefing` | Deterministic NGB weather briefing parser, §5.7 severity grader, runway/GeoJSON anchoring, and tour validation |
 | `aircraft-registry` | `flightdeck/crates/aircraft-registry` | Aircraft tail-number prefix classification (US N-numbers, German civil/Bundeswehr, ICAO Annex 7) and FAA registry parsing |
 | `icao-fpl` | `flightdeck/crates/icao-fpl` | Standalone AGPL-3.0-or-later ICAO flight plan model, user-bound pilot/vehicle store, lifecycle state machine, exchange codecs, and headless EFB ViewModels |
+| `flightdeck-flighttest` | `flightdeck/crates/flightdeck-flighttest` | Offline evaluator, question catalogue, and privacy redactor for recorded Garmin Connext flights |
 | `flightdeck-link` | `flightdeck/crates/flightdeck-link` | Garmin Connext, GDL-90, ForeFlight UDP/TCP panel links, the sky over a planetary body, and world-surveillance traffic fusion |
 | `flightdeck-map` | `flightdeck/crates/flightdeck-map` | EFB aeronautical navdata symbology, SDF sprites, runway GeoJSON/markings, 3D airspace extrusion, terrain overlays, and route editing |
 | `flightdeck-ownship` | `flightdeck/crates/flightdeck-ownship` | The planet under the aircraft, the state of the own ship over it, and the error type of the flight deck crates |
@@ -134,6 +143,7 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `ironbird` | `apps/ironbird` | Headless XIL, calibration, and design-estimation runner |
 | `link-replay` | `apps/link-replay` | Native headless simulation-link runner with persistent tile cache, offscreen wgpu terrain camera, and NEES/RNP telemetry recorder |
 | `nav-trial` | `apps/nav-trial` | Headless route navigation trial: Navigate's filter scored per sensor set |
+| `simulate` | `apps/simulate` | The desktop cockpit with the avionics of Sim1000 and Sim3X in their aircraft |
 | `simulate-app` | `apps/simulate-app` | Interactive cockpit for desktop and browser |
 | `wargame-harness` | `apps/wargame-harness` | Pure-Rust OMS VCRM checker, hardware-fabric benchmark, and multi-branch deterministic rollout harness |
 
@@ -156,3 +166,11 @@ with `mdbook build book` or `mdbook serve book`. `scripts/ci.sh` runs every gate
 formatting, Clippy, tests, docs, release build, web bundle, book, and the
 `scripts/check-*.sh` structure checks. `scripts/check-docs.sh` among them keeps
 this README and the book consistent with the code.
+
+## Licence
+
+Copyright (C) 2026 Fang Luo.
+
+Simulate is free software under the GNU Affero General Public License, version 3
+or later. Refer to [LICENSE](LICENSE). Some assets keep their own licence, which
+stands beside them, for example `vehicles/c172s/usd/LICENSE-BSD-3-Clause`.

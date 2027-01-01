@@ -25,8 +25,7 @@ struct FlightDeckPadApp: App {
     @State private var isReceiverSheetPresented: Bool = false
     @State private var isDownloadsSheetPresented: Bool = false
     @State private var presentedPlateRequest: PresentedPlateRequest?
-    @State private var mapHoldSelection: MapHoldSelection?
-    @State private var inspectedWaypoint: NavigationPoint?
+    @State private var mapVisit: PadMapVisit?
     @State private var bannerText: String?
     @State private var fplInitialQuery: String = ""
     @State private var fplInitialTab: PadPlanTab = .route
@@ -50,14 +49,14 @@ struct FlightDeckPadApp: App {
                 isReceiverSheetPresented: $isReceiverSheetPresented,
                 isDownloadsSheetPresented: $isDownloadsSheetPresented,
                 presentedPlateRequest: $presentedPlateRequest,
-                mapHoldSelection: $mapHoldSelection,
-                inspectedWaypoint: $inspectedWaypoint,
+                mapVisit: $mapVisit,
                 bannerText: $bannerText,
                 fplInitialQuery: fplInitialQuery,
                 fplInitialTab: $fplInitialTab
             )
             // Switches and sliders take this; without it a switch is green next to blue buttons.
             .tint(PadTheme.accent)
+            .padDarkWindow()
             .onAppear {
                 applyWindowSizeRestrictions()
                 guard !didApplyLaunchOptions else { return }
@@ -68,20 +67,17 @@ struct FlightDeckPadApp: App {
                     "Production build must never resolve to staging environment"
                 )
                 #endif
-                showWholeRoute()
                 applyCommandLineLaunchOptionsIfPresent()
             }
-            .onChange(of: controller.activeFlightPlanRecord?.id) {
-                if controller.flightPlanWaypoints.count > 1 { showWholeRoute() }
-            }
-            .onChange(of: controller.flightPlanWaypoints.count > 1) { _, isRoute in
-                // A route built on the map is already in view; one typed in the plan may be anywhere.
-                if isRoute, isFplSheetPresented { showWholeRoute() }
-            }
-            .task {
+            .task(id: phase == .active) {
                 let args = ProcessInfo.processInfo.arguments
-                guard !args.contains("--offline") && !args.contains("--skip-background-sync") else { return }
-                await controller.dataPackStore.syncIfNeededInBackground()
+                guard phase == .active, !args.contains("--offline"), !args.contains("--skip-background-sync") else { return }
+                await controller.dataPackStore.keepUpToDate()
+            }
+            .task(id: phase == .active ? controller.flightPackOccasion(isPlanOpen: isFplSheetPresented) : nil) {
+                guard phase == .active,
+                      let occasion = controller.flightPackOccasion(isPlanOpen: isFplSheetPresented) else { return }
+                await controller.keepFlightPackByItself(occasion)
             }
             .task(id: "\(phase == .active && layers.noticesTfrVisible && controller.primaryBody == .earth):\(controller.activeUserId)") {
                 guard phase == .active, layers.noticesTfrVisible, controller.primaryBody == .earth else { return }
@@ -196,20 +192,11 @@ struct FlightDeckPadApp: App {
         openTrackPreview(from: url)
     }
 
-    /// Shows an imported route on the map.
+    /// Opens the map, which shows a new route by itself.
     @MainActor
     private func showImportedRoute() {
         guard !controller.flightPlanWaypoints.isEmpty else { return }
-        showWholeRoute()
         primaryMode = .map
-    }
-
-    /// Moves the map so that all of the route is in view.
-    @MainActor
-    private func showWholeRoute() {
-        guard let extent = RouteExtent(controller.flightPlanWaypoints) else { return }
-        followMode = .free
-        orbit = .showing(extent)
     }
 
     /// Opens an AirDrop / Open-In `.kml` or `.gpx` file directly into 6-DoF Preview mode.
@@ -616,27 +603,17 @@ struct FlightDeckPadApp: App {
                     orbit.latitude = lat
                     orbit.longitude = lon
                     primaryMode = .map
-                    let held = controller.makeHeldCoordinatePoint(
-                        latitudeDeg: lat,
-                        longitudeDeg: lon,
-                        groundElevationMeters: elev
-                    )
-                    let cands = controller.nearbyNavigationCandidates(latitudeDeg: lat, longitudeDeg: lon)
-                    mapHoldSelection = MapHoldSelection(
-                        screenPoint: CGPoint(x: 360, y: 560),
-                        latitudeDeg: lat,
-                        longitudeDeg: lon,
-                        groundElevationMeters: elev,
-                        heldPoint: held,
-                        candidates: cands
-                    )
+                    mapVisit = PadMapVisit(.spot(controller.heldSpot(
+                        latitudeDeg: lat, longitudeDeg: lon, elevationM: elev
+                    )))
                 }
             case "--open-details" where idx + 1 < args.count:
                 let ident = args[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
                 idx += 1
                 if let resolved = controller.resolveNavigationIdentifier(ident, near: nil)
                     ?? controller.searchNavigationPoints(ident, limit: 1).first {
-                    inspectedWaypoint = resolved
+                    primaryMode = .map
+                    mapVisit = PadMapVisit(.point(resolved))
                 }
             case "--demo-multisource-traffic":
                 controller.seedMultiSourceSurveillanceDemo(continuous: true)

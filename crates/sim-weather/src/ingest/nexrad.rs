@@ -1,7 +1,7 @@
 //! NEXRAD Level II/III & NOAA MRMS radar reflectivity mosaics and storm-cell
 //! tracks with Lagrangian advection.
 
-use glam::DVec3;
+use great_circle::{LatLon, Sphere};
 use serde::{Deserialize, Serialize};
 use sim_atmosphere::{CLEAR_RADAR_DBZ, PrecipitationKind};
 use sim_geo::{Geodetic, UtcTime};
@@ -77,13 +77,15 @@ impl RadarMosaicGrid {
         temp_k: f64,
     ) -> Option<RadarSample> {
         let dt_s = (utc.unix_seconds() - self.valid_utc_s).clamp(-1_800.0, 3_600.0);
-        let lat_deg = pos.lat_rad.to_degrees();
-        let lon_deg = pos.lon_rad.to_degrees();
-        let cos_lat = libm::cos(pos.lat_rad).abs().max(0.1);
-        let src_lat = lat_deg - (self.storm_motion_ned_m_s[0] * dt_s) / 111_320.0;
-        let src_lon = lon_deg - (self.storm_motion_ned_m_s[1] * dt_s) / (111_320.0 * cos_lat);
-        let rf = (src_lat - self.origin_lat_deg) / self.dlat_deg;
-        let cf = (src_lon - self.origin_lon_deg) / self.dlon_deg;
+        let [north_m_s, east_m_s, _] = self.storm_motion_ned_m_s;
+        let source = Sphere::EARTH.moved(
+            LatLon::new(pos.lat_deg(), pos.lon_deg()),
+            -north_m_s * dt_s,
+            -east_m_s * dt_s,
+        );
+        let origin = LatLon::new(self.origin_lat_deg, self.origin_lon_deg);
+        let rf = (source.lat_deg - origin.lat_deg) / self.dlat_deg;
+        let cf = origin.degrees_east_to(source) / self.dlon_deg;
         if rf < 0.0 || cf < 0.0 || rf > (self.rows - 1) as f64 || cf > (self.cols - 1) as f64 {
             return None;
         }
@@ -178,11 +180,12 @@ impl StormCellReport {
     #[must_use]
     pub fn advected_lat_lon(&self, utc: UtcTime) -> (f64, f64) {
         let dt = (utc.unix_seconds() - self.valid_utc_s).clamp(-1_800.0, 3_600.0);
-        let v = DVec3::from_array(self.motion_ned_m_s);
-        let cos_lat = libm::cos(self.lat.to_radians()).abs().max(0.1);
-        (
-            self.lat + v.x * dt / 111_320.0,
-            self.lon + v.y * dt / (111_320.0 * cos_lat),
-        )
+        let [north_m_s, east_m_s, _] = self.motion_ned_m_s;
+        let moved = Sphere::EARTH.moved(
+            LatLon::new(self.lat, self.lon),
+            north_m_s * dt,
+            east_m_s * dt,
+        );
+        (moved.lat_deg, moved.lon_deg)
     }
 }

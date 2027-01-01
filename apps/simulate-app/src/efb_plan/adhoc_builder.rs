@@ -2,17 +2,15 @@
 //! raycast clicks, with live dimensions, magnetic designator preview, and instant world
 //! terrain stamping.
 
+use great_circle::{LatLon, Sphere};
 use sim_geo::Geodetic;
 use sim_scenery::{
     AdHocAerodrome, AdHocRunwayError, AdHocRunwaySpec, RunwaySurfaceKind,
     approx_magnetic_variation_deg, magnetic_heading_deg,
 };
 
-use super::navlog::distance_and_bearing_nm;
 use crate::esc_menu::catalog::{HubCatalog, aviation_heading_deg};
 use crate::world_surface::WorldSurfaceHandle;
-
-const METRES_PER_NM: f64 = 1_852.0;
 
 /// Active interactive threshold-picking mode for delineating a new ad-hoc runway.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -214,8 +212,9 @@ impl AdHocBuilder {
     pub fn preview(&self, surface: &WorldSurfaceHandle) -> Option<AdHocDraftPreview> {
         let a = self.threshold_a_deg?;
         let b = self.threshold_b_deg?;
-        let (nm, true_deg) = distance_and_bearing_nm(a, b);
-        let length_m = nm * METRES_PER_NM;
+        let place = |[lat_deg, lon_deg]: [f64; 2]| LatLon::new(lat_deg, lon_deg);
+        let runway = Sphere::EARTH.leg(place(a), place(b));
+        let (length_m, true_deg) = (runway.distance_m, runway.initial_bearing_deg);
         let mid_lat = 0.5 * (a.first().copied()? + b.first().copied()?);
         let mid_lon = 0.5 * (a.get(1).copied()? + b.get(1).copied()?);
         let mag_var = approx_magnetic_variation_deg(mid_lat, mid_lon);

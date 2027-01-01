@@ -8,6 +8,7 @@ pub mod hwd_config;
 pub mod instruments;
 pub mod kml;
 pub mod layers;
+mod panel_merge;
 pub mod plan_overrides;
 pub mod session;
 pub mod ssi;
@@ -29,14 +30,15 @@ pub use flightdeck_link::{
 pub use flightdeck_map::{
     AirspaceAlert, AirspaceAlertLevel, AirspaceClassStyle, AirspaceCoordinator,
     AirspaceRenderVolume, DisplayMetrics, MapSymbologyScale, NavdataCycleWindow, NavdataStore,
-    OptimalInsertDisposition, RenderedAeroSprite, RouteLegHit, RoutePointCoord, RunwayOverlay3D,
-    TerrainMesh, compute_map_symbology_scale, format_coordinate_ident, great_circle_distance_m,
-    nearest_route_leg_hit, optimal_insertion_index, render_aero_sprite_rgba, sanitize_route_ident,
+    OptimalInsertDisposition, RenderedAeroSprite, RouteLegHit, RunwayOverlay3D, TerrainMesh,
+    compute_map_symbology_scale, format_coordinate_ident, nearest_route_leg_hit,
+    optimal_insertion_index, render_aero_sprite_rgba, sanitize_route_ident,
 };
 pub use flightdeck_map::{airspace, navdata, route_editor, terrain};
 pub use flightdeck_notam::{
     BriefingArchiveEntry, BriefingItemBadgeEntry, BriefingItemStatusBadge, FacilityNotamSummary,
-    NotamCoordinator, NotamError, NotamStatusSummary, NoticeDeltaSummary, SyncAction, SyncContext,
+    NotamCoordinator, NotamError, NotamStatusSummary, NoticeDeltaSummary, NoticeFlight, SyncAction,
+    SyncContext,
 };
 pub use flightdeck_ownship::{
     ActiveRoute, FEET_TO_METRES, FPM_TO_MPS, FlightDeckError, KNOTS_TO_MPS, OwnshipIdentity,
@@ -64,7 +66,8 @@ pub use kml::{KmlFlightTrack, KmlReplayStatus, KmlTrackPoint};
 pub use layers::LayerConfiguration;
 pub use plan_overrides::{apply_waypoint_overrides, extract_waypoint_overrides};
 pub use session::{
-    FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode, route_data::ClearanceRouteData,
+    AeroPoints, FlightDeckFrameSnapshot, FlightDeckSession, PlanningSnapshot, TelemetrySourceMode,
+    route_data::ClearanceRouteData,
 };
 pub use ssi::{
     SsiAirspaceRing, SsiClipShape, SsiClipVolume, SsiIntent, SsiMode, SsiOwnshipMarker,

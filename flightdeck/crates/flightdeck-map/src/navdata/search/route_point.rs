@@ -2,6 +2,7 @@
 
 use flightbag::AirportRecord;
 use flightdeck_ownship::planet::PlanetaryReference;
+use great_circle::{LatLon, Sphere};
 use serde::{Deserialize, Serialize};
 
 use crate::flight_plan::{FlightPlanWaypoint, WaypointKind};
@@ -11,7 +12,7 @@ use crate::navdata::symbology::{
     AeroChartStyle, ClassifiedNavFeature, classify_record, is_legacy_vot_record, planetary_sites,
 };
 
-use super::{METRES_PER_NM, airport_record_feature, great_circle_m, parse_coordinate_or_pbd};
+use super::{airport_record_feature, parse_coordinate_or_pbd};
 
 /// Records of one identifier that are compared.
 const MAX_NAMESAKES: usize = 200;
@@ -36,6 +37,9 @@ pub struct UserPoint {
     pub longitude_deg: f64,
     /// Elevation in metres above the datum of the body.
     pub altitude_datum_m: f64,
+    /// Whether it is an airport. A route can only take a departure or an arrival of an airport.
+    #[serde(default)]
+    pub is_airport: bool,
 }
 
 /// How the words of a route are looked up.
@@ -70,7 +74,7 @@ impl NavdataStore {
         let is_earth = planet.is_earth_wgs84();
         let index = self
             .index
-            .as_ref()
+            .as_deref()
             .filter(|_| is_earth && search.can_use_navdata && self.is_valid_at(search.now_utc_s));
         let db = flightbag_airports::builtin();
         if let Some(position) = parse_coordinate_or_pbd(&word, index, db, planet, near)
@@ -116,7 +120,7 @@ fn published_point(
             .map(|record| airport_waypoint(record, planet))
     };
     let of_index = |code: &str| {
-        nearest_of_name(index?, code, planet.render_radius_m, near)
+        nearest_of_name(index?, code, planet.sphere(), near)
             .map(|found| with_surveyed_airport(found, planet))
     };
     if let Some(found) = of_index(word).or_else(|| airport(word)) {
@@ -148,12 +152,12 @@ pub(super) fn has_designator(record: &AirportRecord, code: &str) -> bool {
 fn nearest_of_name(
     index: &SimWptIndex,
     word: &str,
-    radius_m: f64,
+    sphere: Sphere,
     near: Option<(f64, f64)>,
 ) -> Option<ClassifiedNavFeature> {
     let db = flightbag_airports::builtin();
     let apart_nm = |found: &ClassifiedNavFeature, (lat, lon): (f64, f64)| {
-        great_circle_m(radius_m, lat, lon, found.lat_deg, found.lon_deg) / METRES_PER_NM
+        sphere.distance_nm(LatLon::new(lat, lon), found.position())
     };
     let namesakes: Vec<ClassifiedNavFeature> = index
         .search_prefix(word, MAX_NAMESAKES)
@@ -184,14 +188,8 @@ fn with_surveyed_airport(
     }
     let db = flightbag_airports::builtin();
     let surveyed = db.by_code(&point.ident).filter(|(_, record)| {
-        let apart_m = great_circle_m(
-            planet.render_radius_m,
-            record.lat_deg,
-            record.lon_deg,
-            point.latitude_deg,
-            point.longitude_deg,
-        );
-        apart_m <= SAME_AIRPORT_NM * METRES_PER_NM
+        let place = LatLon::new(record.lat_deg, record.lon_deg);
+        planet.sphere().distance_nm(place, point.position()) <= SAME_AIRPORT_NM
     });
     match surveyed {
         Some((_, record)) => FlightPlanWaypoint {
@@ -220,7 +218,11 @@ fn saved_waypoint(point: &UserPoint) -> FlightPlanWaypoint {
     FlightPlanWaypoint {
         point_key: point.key.clone(),
         ident: point.ident.clone(),
-        kind: WaypointKind::Coordinate,
+        kind: if point.is_airport {
+            WaypointKind::Airport
+        } else {
+            WaypointKind::Coordinate
+        },
         name: point.name.clone(),
         region: "USER".to_owned(),
         latitude_deg: point.latitude_deg,

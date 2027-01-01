@@ -13,19 +13,30 @@ pub(crate) struct InstalledPanels {
     panels: Panels,
     /// The one of the aircraft last drawn, if it has avionics.
     drawn: Option<usize>,
+    /// Whether the crew flew by the screens of the flight deck just before it was last drawn.
+    after_screens: bool,
+    /// Whether it took the place of the dock when the crew last had no such screen in view,
+    /// nor would have had one with the head straight ahead.
+    covers: bool,
 }
 
 impl InstalledPanels {
     pub(crate) fn new(panels: Panels) -> Self {
         Self {
             panels,
-            drawn: None,
+            ..Self::default()
         }
     }
 
     /// The panel of the aircraft last drawn.
     pub(crate) fn drawn(&self) -> Option<&dyn AvionicsPanel> {
         Some(self.panels.get(self.drawn?)?.as_ref())
+    }
+
+    /// Whether the panel last drawn may have left the window to screens that the crew flew by
+    /// just before. It cannot know yet if they are out of view, and comes back a frame later.
+    pub(crate) const fn gave_way(&self) -> bool {
+        self.after_screens && self.covers
     }
 
     /// What the panel last drawn has for the screens of the flight deck.
@@ -83,12 +94,21 @@ impl InstalledPanels {
         Some(panel.as_mut())
     }
 
-    /// Draws the panel of the aircraft `flight` flies, if it has one.
-    pub(crate) fn draw(&mut self, flight: &Flight, frame: &PanelFrame<'_>) {
-        self.drawn = flight.avionics_id().map(|id| id.maker);
+    /// Draws the panel of the aircraft `flight` flies, if it has one, in a frame
+    /// `after_screens` that the crew flew by.
+    pub(crate) fn draw(&mut self, flight: &Flight, frame: &PanelFrame<'_>, after_screens: bool) {
+        let maker = flight.avionics_id().map(|id| id.maker);
+        self.covers &= self.drawn == maker;
+        self.drawn = maker;
+        self.after_screens = after_screens;
         let panel = self.drawn.and_then(|maker| self.panels.get_mut(maker));
         if let (Some(panel), Some(avionics)) = (panel, flight.avionics()) {
             panel.draw(avionics, frame);
+            let places = frame.cockpit_screens();
+            let mut places = places.iter();
+            if !places.any(|place| place.in_view || place.in_view_ahead) {
+                self.covers = !panel.quads().is_empty();
+            }
         }
     }
 }

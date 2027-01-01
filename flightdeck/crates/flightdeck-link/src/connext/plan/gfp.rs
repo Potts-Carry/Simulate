@@ -8,6 +8,8 @@ use flightdeck_ownship::telemetry::RouteWaypoint;
 /// Structured route and procedure tags decoded from a Garmin `FPN/RP:` or `FPN/RI:` payload.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParsedFpnRoute {
+    /// Independent committed hold, never a leg.
+    pub hold: Option<super::hold::PanelHold>,
     /// Ordered route waypoints (airports, navaids, fixes, user coordinates).
     pub waypoints: Vec<RouteWaypoint>,
     /// Departure procedure and/or runway designator (`:D:` / `:R:`).
@@ -25,6 +27,10 @@ pub fn decode_fpn_route_gfp(
     body: &[u8],
     decode_wp: fn(&str) -> Option<RouteWaypoint>,
 ) -> ParsedFpnRoute {
+    super::guidance::scrub(body, tokens(body, decode_wp))
+}
+
+pub(super) fn tokens(body: &[u8], decode_wp: fn(&str) -> Option<RouteWaypoint>) -> ParsedFpnRoute {
     let Ok(text) = core::str::from_utf8(body) else {
         return ParsedFpnRoute::default();
     };
@@ -83,6 +89,14 @@ fn apply_gfp_tag(
     dep_rwy: &mut Option<String>,
 ) -> bool {
     match seg {
+        "H" => {
+            let mut hold = super::hold::PanelHold::parse(val, out.waypoints.last());
+            if out.hold.is_some() {
+                hold.details = None;
+            }
+            out.hold = Some(hold);
+            true
+        }
         "AL" => {
             if let Some(alt) = normalize_wire_altitude_spec(val)
                 && let Some(last) = out.waypoints.last_mut()
@@ -121,6 +135,12 @@ fn push_gfp_segment_waypoints(
     if val.is_empty() {
         return;
     }
+    if matches!(tag, "ON" | "OF")
+        && let Some((lhs, rhs)) = val.split_once("..")
+    {
+        push_direct_to_pair(out, lhs.trim(), rhs.trim(), decode_wp);
+        return;
+    }
     if let Some(wp) = decode_wp(val) {
         out.push(wp);
         return;
@@ -142,6 +162,39 @@ fn push_gfp_segment_waypoints(
     let (base, alt) = split_altitude_modifier(val);
     if is_clean_bare_ident(base) {
         out.push(ident_only_waypoint(base, alt));
+    }
+}
+
+fn push_direct_to_pair(
+    out: &mut Vec<RouteWaypoint>,
+    lhs: &str,
+    rhs: &str,
+    decode_wp: fn(&str) -> Option<RouteWaypoint>,
+) {
+    if !lhs.is_empty() {
+        if parse_fpn_coord(lhs).is_some()
+            && let Some(mut wp) = decode_wp(lhs)
+        {
+            wp.ident = "P.POS".to_owned();
+            out.push(wp);
+        } else if let Some(wp) = decode_wp(lhs) {
+            out.push(wp);
+        } else {
+            let (base, alt) = split_altitude_modifier(lhs);
+            if is_clean_bare_ident(base) {
+                out.push(ident_only_waypoint(base, alt));
+            }
+        }
+    }
+    if !rhs.is_empty() {
+        if let Some(wp) = decode_wp(rhs) {
+            out.push(wp);
+        } else {
+            let (base, alt) = split_altitude_modifier(rhs);
+            if is_clean_bare_ident(base) {
+                out.push(ident_only_waypoint(base, alt));
+            }
+        }
     }
 }
 
@@ -240,10 +293,42 @@ fn is_clean_bare_ident(token: &str) -> bool {
         && parse_fpn_coord(t).is_none()
 }
 
-fn is_known_tag(token: &str) -> bool {
+// Route display may recover individual fixes in a damaged chain. A
+// deletion requires every element of that chain to be complete.
+pub(in crate::connext) fn complete_point(tag: &str, value: &str) -> bool {
+    let valid = |token: &str| {
+        super::decode_fpn_token(token).is_some()
+            || is_clean_bare_ident(split_altitude_modifier(token).0)
+    };
+    if valid(value) {
+        return true;
+    }
+    if tag == "F" {
+        return value.replace("..", ".").split('.').all(valid);
+    }
+    matches!(tag, "ON" | "OF")
+        && value
+            .split_once("..")
+            .is_some_and(|(a, b)| valid(a) && valid(b))
+}
+
+pub(in crate::connext) fn is_known_tag(token: &str) -> bool {
     matches!(
         token,
-        "F" | "D" | "A" | "AL" | "ON" | "OF" | "DA" | "AA" | "AP" | "R" | "V" | "N" | "SN" | "C"
+        "H" | "F"
+            | "D"
+            | "A"
+            | "AL"
+            | "ON"
+            | "OF"
+            | "DA"
+            | "AA"
+            | "AP"
+            | "R"
+            | "V"
+            | "N"
+            | "SN"
+            | "C"
     )
 }
 
@@ -265,7 +350,7 @@ pub fn validate_fpn_ri_body(fpn_body: &str) -> Result<Vec<u8>, FlightDeckError> 
             || b.is_ascii_digit()
             || matches!(b, b':' | b'.' | b',' | b'(' | b')' | b'/' | b'-')
     });
-    if !valid_chars {
+    if !valid_chars || trimmed.contains(":H:") {
         return Err(FlightDeckError::ConnextRecord {
             reason: "FPN/RI contains disallowed characters (expected uppercase GFP ASCII)"
                 .to_owned(),

@@ -1,5 +1,6 @@
 //! FAA FNS NOTAM GeoJSON & ICAO SNOWTAM/FICON runway contamination contracts.
 
+use great_circle::{LatLon, Sphere};
 use serde::{Deserialize, Serialize};
 use sim_atmosphere::RunwaySurfaceCondition;
 
@@ -150,11 +151,9 @@ fn polygon_centroid(rings: &[Vec<[f64; 2]>]) -> (f64, f64, f64) {
     let c_lat = sum_lat / count;
     let c_lon = sum_lon / count;
     let mut max_r_m = 5_000.0_f64;
-    let cos_lat = libm::cos(c_lat.to_radians()).abs().max(0.1);
-    for &[lon, lat] in ring {
-        let dn = (lat - c_lat) * 111_320.0;
-        let de = (lon - c_lon) * 111_320.0 * cos_lat;
-        max_r_m = max_r_m.max(libm::hypot(dn, de));
+    let centre = LatLon::new(c_lat, c_lon);
+    for &corner in ring {
+        max_r_m = max_r_m.max(Sphere::EARTH.distance_m(centre, LatLon::from_lon_lat(corner)));
     }
     (c_lat, c_lon, max_r_m)
 }

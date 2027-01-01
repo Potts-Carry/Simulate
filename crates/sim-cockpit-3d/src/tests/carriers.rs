@@ -65,7 +65,7 @@ fn each_carrier_moves_a_control_once_however_the_chain_is_named() {
             cockpit.work(&mut positions, id, work).unwrap();
         }
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&positions, &mut poses);
+        scene.evaluate(&positions, &Default::default(), &mut poses);
         let talk = scene.prim_index("/R/Talk").unwrap();
         let stands = poses.prim_transform(talk).unwrap().transform_point3(at);
         assert!(

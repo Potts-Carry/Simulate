@@ -160,6 +160,7 @@ pub(super) struct ProjectedCandidate {
     pub(super) target: TrafficDisplayTarget,
     pub(super) has_explicit_callsign: bool,
     pub(super) has_altitude: bool,
+    pub(super) has_relative_altitude: bool,
     pub(super) has_velocity: bool,
 }
 
@@ -392,6 +393,7 @@ fn merge_ghost_into_primary(primary: &mut ProjectedCandidate, ghost: &ProjectedC
         primary.target.altitude_msl_m = ghost.target.altitude_msl_m;
         primary.target.rel_altitude_hundreds_ft = ghost.target.rel_altitude_hundreds_ft;
         primary.has_altitude = true;
+        primary.has_relative_altitude = ghost.has_relative_altitude;
         refresh_placard = true;
     }
     if refresh_placard {

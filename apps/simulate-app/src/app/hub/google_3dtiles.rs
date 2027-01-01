@@ -11,6 +11,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use super::FlightApp;
 use crate::cockpit_rig::CockpitRig;
 use crate::cockpit_rig::efb_chrome::EfbChrome;
+use crate::esc_menu::joined_credits;
 use crate::esc_menu::{
     EscMenu, HubTab, HubView, LoadingChrome, MenuCommand, OverlayContent, SceneryMode,
     menu_input_for_key_in_text,
@@ -91,6 +92,17 @@ impl FlightApp {
         self.google_3dtiles_status()
             .attribution_proof()
             .map(|proof| proof.as_str().to_owned())
+    }
+
+    /// The credits lettered over the window: Google's, and on lines of their own those of the
+    /// pictures on the screens of the flight deck.
+    pub(in super::super) fn attribution(&self) -> Option<String> {
+        let rig = self.cockpit_rig.as_ref();
+        let screens = rig.map(|rig| rig.screen_credits(&self.flight));
+        joined_credits(
+            self.google_3dtiles_attribution(),
+            &screens.unwrap_or_default(),
+        )
     }
 
     /// Applies the active in-memory BYOK key (if any) to `cockpit_rig` under Online scenery.

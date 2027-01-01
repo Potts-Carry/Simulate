@@ -34,6 +34,7 @@ pub use form_text::{
 pub use icao::{
     AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm, Field18, FlightRules, FlightType,
     Item7AircraftId, RouteField, RouteRuleIndicator, RouteToken, SupplementaryInfo,
+    spell_out_colors, type_colors,
 };
 pub use identity::{AuthSessionGate, PilotContact, PilotProfile, UserId};
 pub use lifecycle::{

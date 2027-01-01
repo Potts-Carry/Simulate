@@ -138,3 +138,33 @@ pub unsafe extern "C" fn flightdeck_session_reset_attitude_cage(session: *mut Fl
     };
     sess.reset_attitude_cage();
 }
+
+/// Store raw device pressure in hPa at the monotonic sensor timestamp.
+///
+/// # Safety
+/// The session must be null or a live, exclusively borrowed session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_ingest_device_pressure(
+    session: *mut FlightDeckSession,
+    hpa: f64,
+    time_ms: u64,
+) {
+    // SAFETY: Caller provides exclusive access to a live session or null.
+    if let Some(s) = unsafe { session.as_mut() } {
+        s.ingest_device_pressure(hpa, time_ms);
+    }
+}
+
+/// Query the current interlock immediately before a staging probe write.
+///
+/// # Safety
+/// The session must be null or a live session under the session lock.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_probes_allowed(
+    session: *const FlightDeckSession,
+    now_ms: u64,
+) -> bool {
+    // SAFETY: Caller holds the session lock.
+    cfg!(feature = "staging-env")
+        && unsafe { session.as_ref() }.is_some_and(|s| s.probes_allowed(now_ms))
+}

@@ -13,6 +13,8 @@ public struct CoverageMapItem: Identifiable, Sendable, Equatable, Hashable {
     public let area: CoverageArea
     public let title: String
     public let state: CoverageMapState
+    /// Lines to draw instead of the boxes of ``area``.
+    public let outline: CoverageOutline?
 
     public var id: String { area.id }
 
@@ -20,6 +22,24 @@ public struct CoverageMapItem: Identifiable, Sendable, Equatable, Hashable {
         self.area = area
         self.title = title ?? area.id
         self.state = state
+        outline = nil
+    }
+
+    /// An entry of the pilot's list of areas.
+    public init(_ offline: OfflineArea, state: CoverageMapState) {
+        let outline = offline.place.outline()
+        area = CoverageArea(id: offline.id, outline: outline)
+        title = offline.title
+        self.state = state
+        self.outline = outline
+    }
+
+    /// The polygons to fill.
+    fileprivate var polygons: [[[[Double]]]] {
+        outline?.edge ?? area.boxes.map { box in
+            let ring = box.ring(maxStep: 5).map { [$0.longitude, $0.latitude] }
+            return [ring + ring.prefix(1)]
+        }
     }
 }
 
@@ -34,44 +54,19 @@ public enum CoverageMapModel {
 
         for item in items {
             let isSelected = selectedIds.contains(item.id)
-            for box in item.area.boxes {
-                let rawRing = box.ring(maxStep: 5)
-                var coords = rawRing.map { [$0.longitude, $0.latitude] }
-                if let first = coords.first {
-                    coords.append(first)
-                }
+            func add(_ type: String, _ coordinates: Any) {
                 features.append([
                     "type": "Feature",
                     "properties": [
-                        "id": item.id,
-                        "title": item.title,
-                        "state": item.state.rawValue,
-                        "selected": isSelected,
+                        "id": item.id, "title": item.title, "state": item.state.rawValue, "selected": isSelected,
                     ],
-                    "geometry": [
-                        "type": "Polygon",
-                        "coordinates": [coords],
-                    ],
+                    "geometry": ["type": type, "coordinates": coordinates],
                 ])
             }
-
+            for polygon in item.polygons { add("Polygon", polygon) }
+            if let path = item.outline?.path, path.count > 1 { add("LineString", path) }
             if item.area.isLocalized, let env = item.area.envelope {
-                features.append([
-                    "type": "Feature",
-                    "properties": [
-                        "id": item.id,
-                        "title": item.title,
-                        "state": item.state.rawValue,
-                        "selected": isSelected,
-                    ],
-                    "geometry": [
-                        "type": "Point",
-                        "coordinates": [
-                            (env.west + env.east) * 0.5,
-                            (env.south + env.north) * 0.5,
-                        ],
-                    ],
-                ])
+                add("Point", [(env.west + env.east) * 0.5, (env.south + env.north) * 0.5])
             }
         }
 
@@ -86,9 +81,11 @@ public enum CoverageMapModel {
         return json
     }
 
-    /// Computes a MapLibre vertical-perspective camera `(latitude, longitude, zoom)` framing `areas`.
+    /// Computes a MapLibre vertical-perspective camera `(latitude, longitude, zoom)` framing `areas`. With the
+    /// size of the view in points they fill it whatever its shape is.
     public static func orbitCamera(
         fitting areas: [CoverageArea],
+        in size: CGSize? = nil,
         minZoom: Double = 0.65,
         maxZoom: Double = 6.8,
         zoomBias: Double = 0.0
@@ -105,10 +102,23 @@ public enum CoverageMapModel {
                 zoom: min(max(0.7 + zoomBias, minZoom), maxZoom)
             )
         }
-        let spanDeg = max(frame.longitudeSpan, frame.latitudeSpan * 1.35, 1.5)
-        let rawZoom = log2(360.0 / (spanDeg * 1.45)) + zoomBias
+        let rawZoom = if let size, size.width > 0, size.height > 0 {
+            // At zoom 0 the whole circle is one tile of 512 points, and a degree of latitude is longer than
+            // one of longitude by the cosine of the latitude.
+            log2(360.0 / 512.0 * 0.86 * min(
+                size.width / seenSpan(max(frame.longitudeSpan, 1.5)),
+                size.height * cos(frame.latitude * .pi / 180) / seenSpan(max(frame.latitudeSpan, 1.0))
+            )) + zoomBias
+        } else {
+            log2(360.0 / (max(frame.longitudeSpan, frame.latitudeSpan * 1.35, 1.5) * 1.45)) + zoomBias
+        }
         let zoom = min(max(rawZoom, minZoom), maxZoom)
         return (latitude: frame.latitude, longitude: frame.longitude, zoom: zoom)
+    }
+
+    /// How wide `degrees` look on the globe, whose edges turn away from the eye.
+    private static func seenSpan(_ degrees: Double) -> Double {
+        2 * sin(min(degrees, 180) / 2 * .pi / 180) * 180 / .pi
     }
 
     /// Builds a self-contained dark MapLibre v8 globe style with OpenMapTiles land/water/borders
@@ -268,6 +278,16 @@ public enum CoverageMapModel {
                 "paint": [
                     "line-color": "#facc15",
                     "line-width": 2.8,
+                ],
+            ],
+            [
+                "id": "coverage-route",
+                "type": "line",
+                "source": "coverage_areas",
+                "filter": ["==", ["geometry-type"], "LineString"],
+                "paint": [
+                    "line-color": AvionicsColorSystem.plan.hex,
+                    "line-width": 3,
                 ],
             ],
         ])

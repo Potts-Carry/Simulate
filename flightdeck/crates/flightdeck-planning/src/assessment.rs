@@ -15,6 +15,7 @@ use crate::daylight::Daylight;
 use crate::navlog::{FlightPhase, NavLog, TrackPoint, WindCoverage};
 use crate::outlook::AirportOutlook;
 use crate::profile::{GroundUnder, ProfileAirSample, ProfilePoint, TerrainSample, least_clearance};
+pub use airspace::{SpotAirspace, spot_airspace};
 pub(crate) use conditions::alternate_required;
 use wording::{altitude_msl, duration, feet, gallons};
 

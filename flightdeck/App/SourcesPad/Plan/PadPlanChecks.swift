@@ -40,11 +40,11 @@ struct PadPlanChecksSection: View {
             withAnimation(.snappy) { showsPassed.toggle() }
         } label: {
             HStack(spacing: PadStyle.Space.medium) {
-                Image(systemName: PadStatus.good.symbol)
-                    .foregroundStyle(PadStatus.good.tint)
-                    .frame(width: PadPlanFindingRow.symbolWidth)
-                    .accessibilityHidden(true)
-                Text(count == 1 ? "1 check passed" : "\(count) checks passed").font(.padBody)
+                PadSymbolLabel {
+                    Image(systemName: PadStatus.good.symbol).foregroundStyle(PadStatus.good.tint).accessibilityHidden(true)
+                } words: {
+                    Text(count == 1 ? "1 check passed" : "\(count) checks passed").font(.padBody)
+                }
                 Spacer()
                 PadDisclosure(isOpen: showsPassed)
             }
@@ -70,15 +70,17 @@ struct PadPlanFindingRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.medium) {
-                Image(systemName: finding.severity.status.symbol)
-                    .foregroundStyle(finding.severity.status.tint)
-                    .frame(width: Self.symbolWidth)
-                    .accessibilityLabel(finding.severity.status.spoken)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(finding.title).font(.padBody)
-                    Text(finding.detail).font(.padDetail).foregroundStyle(.secondary)
+                PadSymbolLabel {
+                    Image(systemName: finding.severity.status.symbol)
+                        .foregroundStyle(finding.severity.status.tint)
+                        .accessibilityLabel(finding.severity.status.spoken)
+                } words: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(finding.title).font(.padBody)
+                        Text(finding.detail).font(.padDetail).foregroundStyle(.secondary)
+                    }
+                    .multilineTextAlignment(.leading)
                 }
-                .multilineTextAlignment(.leading)
                 Spacer(minLength: PadStyle.Space.small)
                 PadDisclosure()
             }

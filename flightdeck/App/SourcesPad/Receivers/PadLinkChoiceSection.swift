@@ -15,7 +15,7 @@ struct PadLinkChoiceSection: View {
             }
             PadDivider()
             PadMenuRow(label: "Flight data from", selection: $controller.sourceMode) {
-                Text("Panel, receiver or this iPad").tag(TelemetrySourceMode.connextLiveTcp)
+                Text("Panel, receiver or this \(PadDevice.name)").tag(TelemetrySourceMode.connextLiveTcp)
                 Text("ADS-B receiver on Wi-Fi").tag(TelemetrySourceMode.gdl90LiveUdp)
                 // Chosen by opening a recording, not here.
                 if controller.sourceMode == .kmlReplay { Text("A recorded track").tag(TelemetrySourceMode.kmlReplay) }

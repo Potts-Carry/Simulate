@@ -15,7 +15,7 @@ use crate::efb_plan::navlog::{
     LinkedRoute, export_simulation_link_fragment, import_simulation_link_fragment,
 };
 use crate::efb_plan::tokens::{HoldSpec, HoldTurn};
-use crate::efb_plan::{ChipBadge, EfbPresetId, RouteToken, read_typed_route};
+use crate::efb_plan::{ChipBadge, EfbPresetId, RouteData, RouteToken, read_typed_route};
 use crate::esc_menu::HubCatalog;
 use crate::world_surface::WorldSurfaceHandle;
 
@@ -25,6 +25,7 @@ struct WebEditorState {
     status_el: Element,
     input_el: HtmlInputElement,
     catalog: HubCatalog,
+    route_data: RouteData,
     linked: LinkedRoute,
     tokens: Vec<RouteToken>,
     selected: Option<usize>,
@@ -78,6 +79,7 @@ pub fn mount_route_editor(surface: &ProgressSurface, initial_fragment: &str) {
         status_el,
         input_el,
         catalog,
+        route_data: RouteData::default(),
         linked,
         tokens,
         selected,
@@ -107,9 +109,25 @@ fn wire_omni_and_actions(
     omni_row: &Element,
     actions_row: &Element,
 ) {
-    add_btn(state, omni_row, "Add fix", "efb-web-btn primary", |st| {
-        submit_input(st);
+    let input = state.borrow().input_el.clone();
+    let editor = Rc::clone(state);
+    listen(&input, "focus", move || {
+        let st = editor.borrow();
+        if request_data_for(&st, &editor) {
+            st.status_el.set_text_content(Some(&st.route_data.status()));
+        }
     });
+    let editor = Rc::clone(state);
+    add_btn(
+        state,
+        omni_row,
+        "Add fix",
+        "efb-web-btn primary",
+        move |st| {
+            request_data_for(st, &editor);
+            submit_input(st);
+        },
+    );
     for (label, delta) in [("<- Earlier", -1i8), ("Later ->", 1i8)] {
         add_btn(state, actions_row, label, "efb-web-btn", move |st| {
             move_selected(st, delta);
@@ -193,14 +211,34 @@ fn on_click(
     mut handler: impl FnMut(&mut WebEditorState) + 'static,
 ) {
     let state = Rc::clone(state);
-    let callback = Closure::<dyn FnMut()>::new(move || {
+    listen(button, "click", move || {
         handler(&mut state.borrow_mut());
         refresh_chips(&state);
-    })
-    .into_js_value();
-    button
-        .add_event_listener_with_callback("click", callback.unchecked_ref())
+    });
+}
+
+fn listen(element: &Element, event: &str, handler: impl FnMut() + 'static) {
+    let callback = Closure::<dyn FnMut()>::new(handler).into_js_value();
+    element
+        .add_event_listener_with_callback(event, callback.unchecked_ref())
         .ok();
+}
+
+/// Gets the navigation data for the route text, and reads the text that waits for it. Returns
+/// whether that began a download.
+fn request_data_for(st: &WebEditorState, state: &Rc<RefCell<WebEditorState>>) -> bool {
+    let state = Rc::clone(state);
+    st.route_data.request(move || {
+        {
+            let mut st = state.borrow_mut();
+            if st.route_data.takes_waiting(&st.input_el.value()) {
+                submit_input(&mut st);
+            } else {
+                st.status_el.set_text_content(Some(&st.route_data.status()));
+            }
+        }
+        refresh_chips(&state);
+    })
 }
 
 fn refresh_chips(state: &Rc<RefCell<WebEditorState>>) {
@@ -255,7 +293,14 @@ fn submit_input(st: &mut WebEditorState) {
     let place = st
         .selected
         .map_or(st.tokens.len(), |selected| selected.wrapping_add(1));
-    let typed = read_typed_route(&text, &st.tokens, place, &st.catalog, &mut st.next_id);
+    let typed = read_typed_route(
+        &text,
+        &st.tokens,
+        place,
+        &st.catalog,
+        &st.route_data,
+        &mut st.next_id,
+    );
     st.tokens = typed.tokens;
     st.selected = typed.last_new.or(st.selected);
     st.input_el.set_value(&typed.open_text);

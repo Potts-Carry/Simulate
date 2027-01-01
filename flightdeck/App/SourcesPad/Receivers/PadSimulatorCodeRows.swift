@@ -13,7 +13,7 @@ struct PadSimulatorCodeRows: View {
             EmptyView()
         case .paired:
             PadDivider()
-            PadStatusLabel(status: .good, text: "Takes routes from this iPad").padRow()
+            PadStatusLabel(status: .good, text: "Takes routes from this \(PadDevice.name)").padRow()
         case .givingCode:
             entry(problem: nil, isGiving: true)
         case let .needsCode(problem):
@@ -32,7 +32,7 @@ struct PadSimulatorCodeRows: View {
         PadDivider()
         PadActionRow(
             title: isGiving ? "Pairing" : "Pair",
-            detail: "The simulator takes routes from this iPad once it has the code"
+            detail: "The simulator takes routes from this \(PadDevice.name) once it has the code"
         ) {
             Task { await controller.pairWithSimulator(code: code) }
         }

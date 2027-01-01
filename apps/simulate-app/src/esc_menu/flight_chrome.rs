@@ -165,13 +165,28 @@ pub fn attribution_bottom_px(attribution: &str, surface_px: [u32; 2]) -> f32 {
     (4.0 + lines as f32 * 10.0) * surface_h / design_h
 }
 
+/// `google` and the credits of the `screens` of the flight deck as one text. Each has lines of
+/// its own, so that a long one does not push the other out.
+#[must_use]
+pub fn joined_credits(google: Option<String>, screens: &[&str]) -> Option<String> {
+    let screens = screens.join(", ");
+    let texts = [google.unwrap_or_default(), screens];
+    let texts: Vec<String> = texts.into_iter().filter(|text| !text.is_empty()).collect();
+    (!texts.is_empty()).then(|| texts.join("\n"))
+}
+
+/// The lines of `attribution`, at most three for each line of the text itself.
 fn wrap_attribution_lines(attribution: &str, design_w: f32) -> Vec<String> {
     let max_chars = ((design_w - 20.0) / (7.5 * super::view::ADVANCE_PER_SIZE))
         .floor()
         .clamp(48.0, 220.0) as usize;
-    let mut lines = wrap_words(&glyph_safe(attribution, 512), max_chars);
-    lines.truncate(3);
-    lines
+    let texts = attribution.lines();
+    let lines = texts.flat_map(|text| {
+        wrap_words(&glyph_safe(text, 512), max_chars)
+            .into_iter()
+            .take(3)
+    });
+    lines.collect()
 }
 
 fn paint_space_chrome(

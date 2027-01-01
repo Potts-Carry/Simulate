@@ -330,6 +330,12 @@ extension FlightDeckController {
         }
         syncOwnshipIcaoFromSelectedVehicle()
         markDocSyncDirty("fleet")
+        guard let record = authoritativePlanRecord else { return }
+        if savedAircraft(of: record) == nil {
+            planFlight(with: vehicle)
+        } else if let change = aircraftColorChange(for: record) {
+            _ = applyFormAction(change)
+        }
     }
 
     /// Marks `vehicleId` as the default aircraft in Rust `JsonDirStore`.

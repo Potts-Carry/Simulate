@@ -78,13 +78,57 @@ fn crown_green(variation: f32, fir: f32) -> vec3<f32> {
 @fragment
 fn fs_distant(in: Branch) -> @location(0) vec4<f32> {
     let coarse = textureSampleLevel(leaf_noise, wrap_sampler, in.foliage.xyz / 10.0, 0.0);
-    let variation = clamp(in.grade.y * 0.65 + coarse.r * 0.80, 0.0, 1.0);
-    let green = crown_green(variation, in.grade.z);
+    return vec4<f32>(crown_color(coarse, in.grade, in.shape), 0.0);
+}
+
+fn crown_color(coarse: vec4<f32>, grade: vec4<f32>, shape: vec3<f32>) -> vec3<f32> {
+    let variation = clamp(grade.y * 0.65 + coarse.r * 0.80, 0.0, 1.0);
+    let green = crown_green(variation, grade.z);
     let clump = dot(coarse.gba - vec3<f32>(0.48), vec3<f32>(0.51,0.45,0.28));
-    let light = (0.26 + 1.02 * in.grade.x) * (0.83 + 0.39 * in.shape.y + 0.25 * in.shape.z);
+    let light = (0.26 + 1.02 * grade.x) * (0.83 + 0.39 * shape.y + 0.25 * shape.z);
     let color = green * clamp(0.76 + 1.55 * clump, 0.28, 1.88) * light;
     let srgb = 1.055 * pow(color, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
-    return vec4<f32>(select(srgb, color, TARGET_ENCODES), 0.0);
+    return select(srgb, color, TARGET_ENCODES);
+}
+
+// Place of a block of distant forest: axes of the globe at the eye, then the offset.
+@group(1) @binding(0) var<uniform> block_place: mat4x4<f32>;
+
+// A crown rises while the single trees sink, 1000 to 1580 m away. From 2400 to 3200 m
+// three crowns in four sink and the fourth grows wider in their place.
+@vertex
+fn vs_woods(@location(0) tip: vec4<f32>, @location(1) axis: vec4<f32>,
+            @location(2) root: vec4<f32>, @location(3) traits: vec4<f32>) -> Branch {
+    let base = (block_place * vec4<f32>(root.xyz, 1.0)).xyz;
+    let d = length(base);
+    let rise = clamp((d - 1000.0) / 580.0, 0.0, 1.0);
+    let thin = smoothstep(2400.0, 3200.0, d);
+    let lasting = traits.w > 0.5;
+    let size = rise * (2.0 - rise) * (1.0 - smoothstep(4900.0, 6200.0, d))
+        * select(1.0 - thin, 1.0, lasting);
+    if (size <= 0.0) {
+        // Outside of the picture, all corners at one point.
+        return Branch(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec4<f32>(0.0), vec4<f32>(0.0), vec3<f32>(0.0));
+    }
+    let wide = select(1.0, 1.0 + 0.55 * thin, lasting);
+    let grown = vec4<f32>(root.xyz, root.w * size);
+    let shape = vec4<f32>(traits.x * size * wide, traits.y, traits.z, 1.0);
+    let offset = branch_position(tip, grown, shape);
+    let meridian = vec2<f32>(cos(traits.y), sin(traits.y));
+    let rotation = mat2x2<f32>(meridian, vec2<f32>(-meridian.y, meridian.x));
+    let aspect = dot(rotation * axis.xy, u_atmo.sun_dir_and_vis.xy);
+    // Far off, the photograph below carries most of the colour.
+    let own = mix(1.0, 0.45, smoothstep(1500.0, 5200.0, d));
+    return Branch(u_atmo.curr_clip_from_enu * vec4<f32>(base + offset, 1.0),
+        vec4<f32>(offset + traits.z * vec3<f32>(29.3, 81.0, 9.5), own),
+        vec4<f32>(tip.z, traits.z, f32(traits.x < 0.0), 1.0),
+        vec3<f32>(axis.w, axis.z, aspect));
+}
+
+@fragment
+fn fs_woods(in: Branch) -> @location(0) vec4<f32> {
+    let coarse = textureSampleLevel(leaf_noise, wrap_sampler, in.foliage.xyz / 10.0, 0.0);
+    return vec4<f32>(crown_color(coarse, in.grade, in.shape), in.foliage.w);
 }
 
 @fragment

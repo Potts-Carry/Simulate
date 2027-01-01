@@ -8,8 +8,8 @@ mod tests;
 pub use antenna::{F1245Pattern, MainBeamPolicy, S465Pattern, S580Pattern};
 pub use terrain_models::{DeltaBullingtonPropagationLoss, ItmPropagationLoss};
 
-use sim_geo::{BodyEllipsoid, Geodetic};
-use sim_spacetime::acos_clamped;
+use great_circle::{LatLon, Sphere};
+use sim_geo::Geodetic;
 use world_propagation::p526::{
     DEFAULT_EFFECTIVE_EARTH_RADIUS_M, KnifeEdge, KnifeEdgeGeometry, KnifeEdgeLoss, KnifeEdgeMethod,
     SmoothEarth, SmoothEarthLoss, TerminalPath, diffraction_parameter,
@@ -36,19 +36,10 @@ pub(super) fn signal_from_path(
 }
 
 fn great_circle_surface_distance_m(src: &Geodetic, dst: &Geodetic) -> f64 {
-    let p0 = BodyEllipsoid::WGS84.geodetic_to_fixed(&Geodetic {
-        lat_rad: src.lat_rad,
-        lon_rad: src.lon_rad,
-        height_m: 0.0,
-    });
-    let p1 = BodyEllipsoid::WGS84.geodetic_to_fixed(&Geodetic {
-        lat_rad: dst.lat_rad,
-        lon_rad: dst.lon_rad,
-        height_m: 0.0,
-    });
-    let psi = acos_clamped(p0.normalize().dot(p1.normalize()));
-    let r_mean = 0.5 * (p0.length() + p1.length());
-    psi * r_mean
+    Sphere::EARTH.distance_m(
+        LatLon::new(src.lat_deg(), src.lon_deg()),
+        LatLon::new(dst.lat_deg(), dst.lon_deg()),
+    )
 }
 
 pub(super) fn require_terrain_profile<'a>(

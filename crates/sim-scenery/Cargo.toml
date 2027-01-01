@@ -3,6 +3,7 @@ name = "sim-scenery"
 description = "Scenery sources: Terrarium elevation, orthoimagery catalogs, radiometry, the Apollo 11 site"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
@@ -11,6 +12,7 @@ workspace = true
 [dependencies]
 flightbag = { workspace = true }
 flightbag-airports = { workspace = true }
+great-circle = { workspace = true }
 sim-geo = { workspace = true }
 sim-spacetime = { workspace = true }
 world-core = { workspace = true }

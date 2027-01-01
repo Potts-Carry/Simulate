@@ -7,9 +7,15 @@ struct PadRouteFlowEditor: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var controller: FlightDeckController
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     var initialDraftQuery: String = ""
     var autoFocusOnAppear: Bool = true
+    /// Seen height of the page that the field stands on.
+    var pageHeight: CGFloat = 0
+    var panelNotice: Binding<PadRouteNotice?> = .constant(nil)
+    var panelImportEvent: Int = 0
+    /// Brings the field to this place on the page, so that what follows it is seen too.
+    var onNeedsRoom: (UnitPoint) -> Void = { _ in }
     var onInspectPlate: ((PresentedPlateRequest) -> Void)? = nil
     var onPinnedPlateToMap: ((PinnedMapPlate) -> Void)? = nil
     var onInspectWaypointDetails: ((NavigationPoint) -> Void)? = nil
@@ -29,17 +35,35 @@ struct PadRouteFlowEditor: View {
     @State private var editedWaypointItem: EditedRouteWaypointItem?
     @State private var isClearConfirmPresented: Bool = false
     @State private var interceptIsMagnetic: Bool = true
+    @State private var fieldPlace = PadRouteFieldPlace()
 
     var body: some View {
         let waypoints = slotWaypoints
         PadSection(title, note: length) {
+            if editingSlot == .active, controller.panelStatus.panelGuidance.obs == nil,
+               let guidance = controller.panelStatus.panelGuidance.text {
+                PadPanelRow(text: guidance, stale: controller.panelStatus.panelGuidance.stale)
+            }
             conditions
+            let matches = searchMatches
             inputField(waypoints)
+                .id(PadPlanAnchor.route)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { fieldPlace.frame = $0 }
+                .onChange(of: PadRouteFieldFollower(hasMatches: !matches.isEmpty, selected: selectedIndex)) {
+                    makeRoom(for: $1)
+                }
             PadRouteUnreadParts(text: unreadText, waypoints: waypoints) { part in
                 controller.applyFlightPlanAction(.removeUnreadPart(part), to: editingSlot)
                 notice = nil
             }
-            let matches = searchMatches
+            if editingSlot == .active, controller.primaryBody == .earth, let line = controller.panelRouteDifference {
+                Text(line)
+                    .font(.padNote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, PadStyle.Space.large)
+                    .padding(.bottom, PadStyle.Space.medium)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let notice {
                 message(notice)
             } else if waypoints.isEmpty, draft.isEmpty, controller.primaryBody == .earth {
@@ -65,8 +89,21 @@ struct PadRouteFlowEditor: View {
             insertionIndex = Int.max
             if slot != noticeSlot { notice = nil }
         }
-        .onChange(of: controller.panelSyncNote) { _, report in
-            if let answer = PadRouteNotice.panelAnswer(report) { show(answer) }
+        .onChange(of: controller.panelSyncNote) { previous, report in
+            if let answer = PadRouteNotice.panelAnswer(report) {
+                show(answer)
+            } else if notice == PadRouteNotice.panelAnswer(previous) {
+                notice = nil
+            }
+        }
+        .onChange(of: panelNotice.wrappedValue) { _, incoming in
+            guard let incoming else { return }
+            show(incoming)
+            panelNotice.wrappedValue = nil
+        }
+        .onChange(of: panelImportEvent) { _, _ in
+            selectedIndex = nil
+            insertionIndex = Int.max
         }
         .onChange(of: notice) { _, notice in
             guard let notice else { return }
@@ -85,7 +122,7 @@ struct PadRouteFlowEditor: View {
         )
         .sheet(item: $editedWaypointItem) { item in
             PadWaypointRouteEditSheet(controller: controller, waypointId: item.waypointId)
-                .presentationDetents([.medium, .large])
+                .padSheetHeights([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .alert("Clear the \(slotName) route?", isPresented: $isClearConfirmPresented) {
@@ -232,6 +269,7 @@ struct PadRouteFlowEditor: View {
             autoFocusOnAppear: autoFocusOnAppear,
             typeSize: typeSize,
             placeholder: placeholder,
+            pageHeight: pageHeight,
             selectedIndex: $selectedIndex,
             insertionIndex: $insertionIndex,
             draft: $draft,
@@ -240,8 +278,8 @@ struct PadRouteFlowEditor: View {
             onCommitTokens: { commit($0, typing: $1) },
             onArrowUp: { moveUp() },
             onArrowDown: { moveDown() },
-            onTabComplete: completeWithTab,
-            onReturnKey: completeWithReturn,
+            onTabKey: { _ = finishEntry() },
+            onReturnKey: finishWithReturn,
             onEscapeKey: cancelWithEscape,
             onUndoRoute: undo,
             onRedoRoute: redo,
@@ -251,6 +289,25 @@ struct PadRouteFlowEditor: View {
                 ))
             }
         )
+    }
+
+    private func makeRoom(for follower: PadRouteFieldFollower) {
+        let field = fieldPlace.frame
+        if let top = RouteFieldScroll.topOnPage(
+            field: field.minY ... field.maxY, page: pageHeight, room: follower.height
+        ) {
+            fieldPlace.moved = (from: fieldPlace.moved?.from ?? field.minY, to: top)
+            move(fieldTo: top)
+        } else if follower.height == 0, let moved = fieldPlace.moved {
+            fieldPlace.moved = nil
+            // Undo is above the field. Where the pilot has scrolled to since is left alone.
+            if abs(field.minY - moved.to) < 8 { move(fieldTo: moved.from) }
+        }
+    }
+
+    private func move(fieldTo top: CGFloat) {
+        let free = pageHeight - fieldPlace.frame.height
+        onNeedsRoom(UnitPoint(x: 0.5, y: abs(free) < 1 ? 0 : top / free))
     }
 
     // MARK: - Selected point
@@ -267,9 +324,7 @@ struct PadRouteFlowEditor: View {
             interceptIsMagnetic: $interceptIsMagnetic,
             onNotice: show,
             onShowOnMap: {
-                orbit.latitude = waypoint.latitudeDeg
-                orbit.longitude = waypoint.longitudeDeg
-                orbit.zoom = max(orbit.zoom, 9.6)
+                camera.move(to: PadMapCameraMove(place: MapPlace(waypoint), zoom: max(camera.zoom, 9.6)))
                 primaryMode = .map
             },
             onRemove: { delete(at: index) },
@@ -440,51 +495,26 @@ struct PadRouteFlowEditor: View {
         return true
     }
 
-    /// Completes the identifier first and adds the point when it is already complete.
-    private func completeWithTab() {
+    /// Puts what stands in the field into the route. Returns whether there was anything.
+    private func finishEntry() -> Bool {
         let matches = searchMatches
-        let words = RouteAsciiInput.words(from: draft)
-        guard !matches.isEmpty else {
-            if !words.isEmpty { commit(words) }
-            return
+        let entry = RouteFieldEntry(
+            finishing: draft, matches: matches, highlighted: clampedHighlight(in: matches),
+            isChosen: userNavigatedMatches, isEarth: controller.primaryBody == .earth, isAirway: Self.isAirway
+        )
+        switch entry {
+        case .take(let point): take(point)
+        case .read(let words): commit(words)
+        case nil: return false
         }
-        let match = matches[clampedHighlight(in: matches)]
-        if words.last == match.identifier.uppercased() {
-            take(match)
-        } else {
-            draft = FlightPlanRustBridge.routeFieldText(unread: words.dropLast(), open: match.identifier)
-            highlightedMatchIndex = 0
-            userNavigatedMatches = false
-        }
+        return true
     }
 
-    private func completeWithReturn() -> Bool {
-        let words = RouteAsciiInput.words(from: draft)
-        let matches = searchMatches
-        if !matches.isEmpty {
-            let typed = words.last ?? ""
-            // An airway or a coordinate can look like the start of a point's name. A grid reference
-            // with spaces is no word of a route, so the match that was found for it is taken.
-            let standsForItself = !typed.isEmpty && !typed.contains(" ") && (
-                RouteAsciiInput.parseCoordinate(typed, isEarth: controller.primaryBody == .earth) != nil
-                    || (controller.primaryBody == .earth && Self.isAirway(typed))
-            )
-            if standsForItself, !userNavigatedMatches {
-                commit(words)
-            } else {
-                take(matches[clampedHighlight(in: matches)])
-            }
-            return true
-        }
-        if !words.isEmpty {
-            commit(words)
-            return true
-        }
-        if selectedIndex != nil {
-            selectedIndex = nil
-            return true
-        }
-        return false
+    private func finishWithReturn() -> Bool {
+        if finishEntry() { return true }
+        guard selectedIndex != nil else { return false }
+        selectedIndex = nil
+        return true
     }
 
     private func cancelWithEscape() -> Bool {
@@ -586,5 +616,23 @@ struct PadRouteFlowEditor: View {
         guard insertionIndex != Int.max else { return }
         let next = min(max(place + added, 0), count)
         insertionIndex = next >= count ? Int.max : next
+    }
+}
+
+/// Where the field stands on its page. It changes with every step of a scroll, which must not evaluate the editor.
+private final class PadRouteFieldPlace {
+    var frame = CGRect.zero
+    /// Set while the page is scrolled for what follows the field.
+    var moved: (from: CGFloat, to: CGFloat)?
+}
+
+/// What stands below the field.
+private struct PadRouteFieldFollower: Equatable {
+    var hasMatches: Bool
+    var selected: Int?
+
+    var height: CGFloat {
+        if hasMatches { return RouteFieldScroll.below }
+        return selected == nil ? 0 : RouteFieldScroll.belowSelection
     }
 }

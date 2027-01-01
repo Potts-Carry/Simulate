@@ -7,20 +7,19 @@
 mod tests;
 
 use flightdeck_map::flight_plan::{
-    FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind, split_route_words,
+    FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind, WaypointTurnType,
+    describe_unresolved_words, split_route_words,
 };
-use flightdeck_map::navdata::NavdataStore;
 use flightdeck_map::navdata::search::{UserPoint, parse_typed_coordinate};
-use flightdeck_map::route_reading::{
-    PointIds, RouteReadRequest, RouteReading, RouteSources, RouteText,
-};
-use flightdeck_ownship::PlanetaryReference;
+use flightdeck_map::route_reading::{PointIds, RouteReadRequest, RouteReading, RouteText};
 use sim_maplibre::FixId;
 
+use super::route_data::{Progress, RouteData};
 use super::tokens::{
     RouteToken, RouteTokenKind, aerodrome, named_waypoint, sanitize_ident, token_from_aerodrome,
 };
 use crate::esc_menu::catalog::HubCatalog;
+use crate::sky_rig::wall_clock_utc_s;
 
 /// Key of the points that are aerodromes of the simulator.
 const AERODROME_KEY: &str = "sim-aerodrome";
@@ -41,12 +40,17 @@ pub struct TypedRoute {
 
 /// Reads `text` into `route` after its first `place` chips. New chips get their ids from
 /// `next_fix_id`.
+///
+/// While `data` is on its way, text that needs it is not read in part: an airway would be lost, and
+/// a name could go to an airport that is called the same. It waits, see
+/// [`RouteData::takes_waiting`].
 #[must_use]
 pub fn read_typed_route(
     text: &str,
     route: &[RouteToken],
     place: usize,
     catalog: &HubCatalog,
+    data: &RouteData,
     next_fix_id: &mut u32,
 ) -> TypedRoute {
     let place = place.min(route.len());
@@ -57,6 +61,8 @@ pub fn read_typed_route(
         .map(|(at, word)| names.take(at, word, catalog))
         .collect();
     let last_word = words.len().saturating_sub(1);
+    let now_utc_s = wall_clock_utc_s();
+    let progress = data.progress();
     let request = RouteReadRequest {
         text: RouteText::Typed {
             words,
@@ -67,21 +73,46 @@ pub fn read_typed_route(
         point_ids: PointIds::numbered_from(*next_fix_id),
         user_points: names.points,
         near: None,
-        can_use_navdata: true,
-        now_utc_s: 0.0,
+        // Without its data a desktop still knows the airports that are built in. A page that should
+        // have the data and does not must not take them for the navaids of the same name.
+        can_use_navdata: match progress {
+            Progress::NotAsked => true,
+            Progress::Loading | Progress::Failed(_) => false,
+            Progress::Ready => data.navdata().is_in_force(now_utc_s),
+        },
+        now_utc_s,
     };
-    let reading = RouteSources {
-        navdata: &NavdataStore::default(),
-        procedures: None,
-        planet: PlanetaryReference::earth_wgs84_egm96(),
+    let reading = data.navdata().sources(now_utc_s).read(&request);
+    if progress == Progress::Loading && !reading.unresolved.is_empty() {
+        data.wait_with(text.trim());
+        return TypedRoute {
+            tokens: route.to_vec(),
+            last_new: None,
+            open_text: text.trim().to_owned(),
+            status: format!("{} The route is read when it is here.", data.status()),
+        };
     }
-    .read(&request);
 
     let mut typed = chips(&reading, route, catalog, next_fix_id);
     let new = typed.tokens.len().saturating_sub(route.len());
     let typed_twice = put_runways(&mut typed.tokens, names.aerodromes, place, new, last_word);
-    typed.status = status(&reading, route, new, &typed_twice, catalog);
+    typed.status = status(&reading, route, new, &typed_twice, catalog, data);
     typed
+}
+
+/// What `data` lacks that a word may have needed, in words.
+fn gap_in_the_data(data: &RouteData, now_utc_s: f64) -> Option<String> {
+    match data.progress() {
+        Progress::NotAsked | Progress::Loading => None,
+        Progress::Failed(_) => Some(data.status()),
+        Progress::Ready if !data.navdata().is_in_force(now_utc_s) => {
+            Some("The navigation data has expired.".to_owned())
+        }
+        Progress::Ready if !data.navdata().has_procedures() => {
+            Some("Airways and procedures of this cycle are not published yet.".to_owned())
+        }
+        Progress::Ready => None,
+    }
 }
 
 /// What the typed words say that only the simulator knows.
@@ -160,6 +191,7 @@ impl TypedNames {
             latitude_deg,
             longitude_deg,
             altitude_datum_m: 0.0,
+            is_airport: key == AERODROME_KEY,
         });
     }
 }
@@ -212,7 +244,7 @@ fn chips(
 }
 
 fn token_of(point: &FlightPlanWaypoint, id: FixId, catalog: &HubCatalog) -> RouteToken {
-    let is_aerodrome = point.kind == WaypointKind::Airport || point.point_key == AERODROME_KEY;
+    let is_aerodrome = point.kind == WaypointKind::Airport;
     let entry = aerodrome(catalog, &point.ident).filter(|_| is_aerodrome);
     if let Some(token) = entry.and_then(|entry| token_from_aerodrome(entry, None, id)) {
         return token;
@@ -234,7 +266,7 @@ fn token_of(point: &FlightPlanWaypoint, id: FixId, catalog: &HubCatalog) -> Rout
         lat_deg: point.latitude_deg,
         lon_deg: point.longitude_deg,
         altitude_ft: None,
-        fly_over: false,
+        fly_over: point.turn_type == WaypointTurnType::FlyOver,
         hold: None,
     }
 }
@@ -294,11 +326,12 @@ fn status(
     new: usize,
     typed_twice: &[String],
     catalog: &HubCatalog,
+    data: &RouteData,
 ) -> String {
-    let (no_runway, not_found): (Vec<&str>, Vec<&str>) = reading
+    let (no_runway, unknown): (Vec<String>, Vec<String>) = reading
         .unresolved
         .iter()
-        .map(String::as_str)
+        .cloned()
         .partition(|word| names_a_missing_runway(word, catalog));
     let changes: Vec<&str> = reading
         .waypoints
@@ -307,25 +340,36 @@ fn status(
         .flat_map(|point| [&point.speed_level_change, &point.route_modifier])
         .filter_map(Option::as_deref)
         .collect();
-    let mut sentences = Vec::new();
+    let gap = gap_in_the_data(data, wall_clock_utc_s()).filter(|_| !unknown.is_empty());
+    let (mut sentences, mut listed) = (Vec::new(), Vec::new());
     if new > 0 {
         sentences.push(format!("Added {new} fix(es)."));
     } else if reading.unresolved.is_empty() {
         sentences.push("The route has this point already.".to_owned());
     }
-    for (what, words) in [
-        ("Not found", not_found),
-        ("No such runway", no_runway),
-        (
-            "Typed twice",
-            typed_twice.iter().map(String::as_str).collect(),
-        ),
-        ("Not simulated", changes),
-    ] {
+    if let Some(note) = &reading.note {
+        sentences.push(format!("{note}."));
+    }
+    if let Some(missing) = &reading.missing_points_note {
+        sentences.push(missing.clone());
+    }
+    if gap.is_none() && data.progress() == Progress::Ready && !unknown.is_empty() {
+        sentences.push(describe_unresolved_words(&unknown));
+    } else {
+        // An airway that is not among the data would read as one that does not fit the route.
+        listed.push(("Not found", unknown.join(", ")));
+    }
+    listed.extend([
+        ("No such runway", no_runway.join(", ")),
+        ("Typed twice", typed_twice.join(", ")),
+        ("Not simulated", changes.join(", ")),
+    ]);
+    for (what, words) in listed {
         if !words.is_empty() {
-            sentences.push(format!("{what}: {}.", words.join(", ")));
+            sentences.push(format!("{what}: {words}."));
         }
     }
+    sentences.extend(gap);
     sentences.join(" ")
 }
 

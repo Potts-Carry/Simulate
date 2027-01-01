@@ -151,6 +151,19 @@ private final class ImuDispatchBox: @unchecked Sendable {
     #endif
 }
 
+/// Convert a Core Location timestamp once. Heading and heartbeat callbacks can replay a fix.
+struct DeviceFixClock {
+    private var last: (date: Date, ms: UInt64)?
+
+    mutating func timestamp(for fix: Date, utc: Date, sessionMs: UInt64) -> UInt64 {
+        if let last, last.date == fix { return last.ms }
+        let age = max(0, utc.timeIntervalSince(fix) * 1000)
+        let ms = sessionMs - UInt64(min(Double(sessionMs), age.rounded(.up)))
+        last = (fix, ms)
+        return ms
+    }
+}
+
 /// Live `60 Hz` onboard IMU (`CMMotionManager`), barometer (`CMAltimeter`), and fallback GPS/compass
 /// (`CLLocationManager`) bridge feeding `OwnshipSensorFusion`.
 @MainActor
@@ -160,10 +173,17 @@ public final class DeviceSensorBridge: NSObject {
             imuBox.setCallback(onImuSample)
         }
     }
+    /// Independent raw cabin pressure and Core Motion sample uptime in milliseconds.
+    public var onPressure: (@Sendable (Double, UInt64) -> Void)?
+    var onRecordedLocation: (([Double?]) -> Void)?
     public var onGnssSample: ((Double, Double, Double?, Double?, Double?, Double?, Double?, UInt64) -> Void)?
     public private(set) var isRunning: Bool = false
 
     private let imuBox = ImuDispatchBox()
+
+    nonisolated static func speedKnots(_ metresPerSecond: Double) -> Double? {
+        metresPerSecond.isFinite && metresPerSecond >= 0 ? metresPerSecond * 1.943844 : nil
+    }
 
     /// Core Location can supply a horizontal fix without a usable altitude.
     static func mslHeight(_ metres: Double, verticalAccuracy: Double) -> Double? {
@@ -177,11 +197,11 @@ public final class DeviceSensorBridge: NSObject {
     private let locationManager = CLLocationManager()
     private var latestMagneticHeadingDeg: Double?
     private var latestTrueHeadingDeg: Double?
-    private var latestPressureAltFt: Double?
-    private var prevBaroAltM: Double?
-    private var prevBaroTimeSec: Double?
-    private var latestBaroVsiFpm: Double?
+    private var pressureRunning = false
+    private var usingMotion = false
+    private var usingLocation = false
     private var latestValidLocation: CLLocation?
+    private var fixClock = DeviceFixClock()
     private var gnssHeartbeatTimer: Timer?
     private var orientationObserver: NSObjectProtocol?
     #elseif os(visionOS)
@@ -212,38 +232,29 @@ public final class DeviceSensorBridge: NSObject {
         #endif
     }
 
-    #if os(iOS)
-    private func ingestBarometer(pressureHpa: Double) {
-        guard pressureHpa > 100.0, pressureHpa < 1_200.0 else { return }
-        // Standard ICAO atmosphere pressure altitude (`1013.25 hPa` datum).
-        let paFt = 145_366.45 * (1.0 - pow(pressureHpa / 1_013.25, 0.190_284))
-        self.latestPressureAltFt = paFt
-        let altM = paFt * 0.3048
-        let tSec = CACurrentMediaTime()
-        if let prevM = self.prevBaroAltM, let prevT = self.prevBaroTimeSec {
-            let dt = tSec - prevT
-            if dt > 4.0 {
-                self.latestBaroVsiFpm = nil
-                self.prevBaroAltM = altM
-                self.prevBaroTimeSec = tSec
-            } else if dt >= 0.20 {
-                let rawFpm = ((altM - prevM) / dt) * 196.8504
-                let clamped = min(max(rawFpm, -6_000.0), 6_000.0)
-                self.latestBaroVsiFpm = self.latestBaroVsiFpm.map { $0 * 0.65 + clamped * 0.35 } ?? clamped
-                self.prevBaroAltM = altM
-                self.prevBaroTimeSec = tSec
-            }
-        } else {
-            self.prevBaroAltM = altM
-            self.prevBaroTimeSec = tSec
+    private func startPressure() {
+        #if os(iOS)
+        guard !pressureRunning, CMAltimeter.isRelativeAltitudeAvailable() else { return }
+        pressureRunning = true
+        let handler = onPressure
+        altimeter.startRelativeAltitudeUpdates(to: imuBox.queue) { @Sendable data, _ in
+            guard let data, data.timestamp.isFinite, data.timestamp >= 0 else { return }
+            let hpa = data.pressure.doubleValue * 10
+            let ms = UInt64(data.timestamp * 1000)
+            handler?(hpa, ms)
         }
+        #endif
     }
-    #endif
 
-    public func start(enableLocationFallback: Bool = true) {
+    public func start(enableLocationFallback: Bool = true, enableMotion: Bool = true) {
+        #if os(iOS)
+        if isRunning, usingMotion != enableMotion || usingLocation != enableLocationFallback { stop() }
+        usingMotion = enableMotion
+        usingLocation = enableLocationFallback
+        #endif
         guard !isRunning else { return }
         isRunning = true
-
+        startPressure()
         #if os(iOS)
         imuBox.setOrientation(Self.activeInterfaceOrientation())
         if orientationObserver == nil {
@@ -258,25 +269,13 @@ public final class DeviceSensorBridge: NSObject {
                 }
             }
         }
-        if motionManager.isDeviceMotionAvailable {
+        if enableMotion, motionManager.isDeviceMotionAvailable {
             motionManager.deviceMotionUpdateInterval = 1.0 / 60.0
             motionManager.startDeviceMotionUpdates(
                 using: .xArbitraryZVertical,
                 to: imuBox.queue,
                 withHandler: imuBox.makeIosMotionHandler()
             )
-        }
-
-        if CMAltimeter.isRelativeAltitudeAvailable() {
-            // CoreMotion may call this off the main thread even with `to: .main` (seen on
-            // iOS 18.6: Swift 6 executor check traps). Read the value here, then hop.
-            altimeter.startRelativeAltitudeUpdates(to: .main) { @Sendable [weak self] data, _ in
-                guard let data else { return }
-                let pressureHpa = data.pressure.doubleValue * 10.0
-                Task { @MainActor [weak self] in
-                    self?.ingestBarometer(pressureHpa: pressureHpa)
-                }
-            }
         }
 
         if enableLocationFallback {
@@ -298,7 +297,7 @@ public final class DeviceSensorBridge: NSObject {
             }
         }
         #elseif os(visionOS)
-        if motionManager.isDeviceMotionAvailable {
+        if enableMotion, motionManager.isDeviceMotionAvailable {
             motionManager.deviceMotionUpdateInterval = 1.0 / 60.0
             motionManager.startDeviceMotionUpdates(
                 to: imuBox.queue,
@@ -319,10 +318,7 @@ public final class DeviceSensorBridge: NSObject {
         gnssHeartbeatTimer?.invalidate()
         gnssHeartbeatTimer = nil
         latestValidLocation = nil
-        latestPressureAltFt = nil
-        latestBaroVsiFpm = nil
-        prevBaroAltM = nil
-        prevBaroTimeSec = nil
+        pressureRunning = false
         motionManager.stopDeviceMotionUpdates()
         altimeter.stopRelativeAltitudeUpdates()
         locationManager.stopUpdatingLocation()
@@ -386,6 +382,13 @@ extension DeviceSensorBridge: CLLocationManagerDelegate {
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
+            self.onRecordedLocation?([
+                loc.coordinate.latitude, loc.coordinate.longitude,
+                Self.mslHeight(loc.altitude, verticalAccuracy: loc.verticalAccuracy),
+                loc.verticalAccuracy > 0 ? loc.verticalAccuracy : nil,
+                Self.speedKnots(loc.speed), loc.course >= 0 ? loc.course : nil,
+                max(0, -loc.timestamp.timeIntervalSinceNow * 1000)
+            ])
             self.latestValidLocation = loc
             self.emitLatestLocationSampleIfAvailable()
         }
@@ -397,22 +400,17 @@ extension DeviceSensorBridge: CLLocationManagerDelegate {
         let lat = loc.coordinate.latitude
         let lon = loc.coordinate.longitude
         let altM = Self.mslHeight(loc.altitude, verticalAccuracy: loc.verticalAccuracy)
-        let gsKt: Double = loc.speed >= 0 ? (loc.speed * 1.943844) : 0.0
+        let gsKt = Self.speedKnots(loc.speed)
         let trkDeg: Double? = (loc.course >= 0 && loc.speed >= 1.2) ? loc.course : nil
-        // Heading and barometer callbacks can replay this location. Preserve the
-        // fix time so replay cannot indefinitely renew the GNSS fallback.
-        let now = CACurrentMediaTime()
-        let baroFresh = prevBaroTimeSec.map { now - $0 <= 4.0 } ?? false
-        let fixTime = now + min(0, loc.timestamp.timeIntervalSinceNow)
-        let fixMs = UInt64(max(fixTime * 1000.0, 0))
+        let fixMs = fixClock.timestamp(for: loc.timestamp, utc: Date(), sessionMs: RecordingInstant.sessionNowMs)
         onGnssSample?(
             lat,
             lon,
             altM,
-            baroFresh ? latestPressureAltFt : nil,
+            nil,
             gsKt,
             trkDeg,
-            baroFresh ? latestBaroVsiFpm : nil,
+            nil,
             fixMs
         )
     }

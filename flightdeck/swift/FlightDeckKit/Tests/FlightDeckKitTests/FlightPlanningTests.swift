@@ -4,6 +4,7 @@ import flightdeck_ffiFFI
 import Foundation
 import ImageIO
 import Observation
+import os
 import Testing
 import UniformTypeIdentifiers
 @testable import FlightDeckKit
@@ -298,6 +299,33 @@ struct FlightPlanningModelTests {
         #expect(model.terrain.isEmpty)
     }
 
+    @Test("Weather of another route does not count, and what is missing is named")
+    func holdings() async throws {
+        let isConnected = OSAllocatedUnfairLock(initialState: true)
+        let model = model { url in
+            let isAnswered = url.path().hasSuffix("/metar") && isConnected.withLock { $0 }
+            return isAnswered ? (200, Self.metar(), [:]) : (503, Data(), [:])
+        }
+        #expect(model.holdings == WeatherHoldings(asOf: nil, missing: PlanningProduct.allCases))
+        let started = Date()
+        model.update([.active: request], origin: .government, authorizer: nil)
+        await settle { model.status(of: .observations).receipt != nil && !model.isLoadingWeather }
+        let age = try #require(model.holdings.asOf).timeIntervalSince(started)
+        #expect(age >= 0 && age < 60)
+        #expect(model.holdings.missing == PlanningProduct.allCases.filter { $0 != .observations })
+
+        let elsewhere = PlanRequest(
+            fixes: [newark, PlanFix(ident: "KLAX", latitudeDeg: 33.94, longitudeDeg: -118.41)], departureElevationFt: 17,
+            destinationElevationFt: 128, cruiseAltitudeFt: 2_500, departureUnix: nil, rules: .vfr, cruiseTasKt: 110,
+            cruiseBurnGph: 9, fuelOnBoardGal: 30, alternate: nil, corridorWidthNm: PlanCorridor.standardWidthNm
+        )
+        isConnected.withLock { $0 = false }
+        model.update([.active: elsewhere], origin: .government, authorizer: nil)
+        await settle { model.status(of: .observations).failure != nil && !model.isLoadingWeather }
+        #expect(model.status(of: .observations).receipt != nil, "the last answer is still there, for the other route")
+        #expect(model.holdings == WeatherHoldings(asOf: nil, missing: PlanningProduct.allCases))
+    }
+
     @Test("The plan is checked against airspace without the pilot having looked at any")
     func airspaceIsLoaded() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -330,5 +358,22 @@ struct FlightPlanningModelTests {
                 )
             }
         }
+    }
+
+    @Test("A leg on its way to a spot warns only of airspace the plan would warn of")
+    func spotIsGradedLikeThePlan() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = AeroDataPackStore(storeDirectory: directory)
+        let pack = try #require(store.installedPacks.first { $0.authority == .faaNasrAirspace })
+        store.setReferenceUtcOverride(pack.effectiveFromUtc.addingTimeInterval(60))
+        let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
+        // Center sectors lie over open country, as over every place.
+        #expect(!controller.airspacesAtPoint(latitudeDeg: 39.0, longitudeDeg: -116.3).isEmpty)
+        #expect(controller.spotAirspace(latitudeDeg: 39.0, longitudeDeg: -116.3) == nil)
+        #expect(controller.spotAirspace(latitudeDeg: 40.6925, longitudeDeg: -74.1687)?.severity == .note)
+        let restricted = try #require(controller.spotAirspace(latitudeDeg: 37.2, longitudeDeg: -116.2))
+        #expect(restricted.severity == .caution)
+        #expect(restricted.name.hasPrefix("R-") && !restricted.altitudeSummary.isEmpty)
     }
 }

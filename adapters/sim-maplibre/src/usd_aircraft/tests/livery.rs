@@ -3,12 +3,34 @@ use sim_pack::{
 };
 
 use super::rest_extremes;
-use crate::UsdAircraftAsset;
+use crate::{UsdAircraftAsset, UsdMeshPart};
+
+/// The letters follow the falling stripes, so their height is the smallest
+/// extent over the slopes a baseline along the tail cone can have.
+pub(super) fn cap_height(part: &UsdMeshPart) -> f32 {
+    (-100..=0)
+        .map(|step| {
+            let slope = step as f32 * 0.002;
+            let (lo, hi) = part
+                .vertices
+                .iter()
+                .map(|v| v.position[2] - slope * v.position[1])
+                .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), h| {
+                    (lo.min(h), hi.max(h))
+                });
+            hi - lo
+        })
+        .fold(f32::INFINITY, f32::min)
+}
 
 #[test]
 fn c172s_selectable_n172sp_wears_sapphire_swoosh_and_12_inch_registration() {
     let tail = UsdAircraftAsset::embedded_c172s_n172sp().unwrap();
-    super::c172s::check_panel(&tail);
+    super::c172s::check_panel(&tail, 11);
+    // The early S has a dual-field LCD instead of the pack's clock hands.
+    for field in ["/InstrumentPanel/Environment", "/InstrumentPanel/Time"] {
+        assert!(tail.parts().iter().any(|p| p.prim_path.ends_with(field)));
+    }
     let part = |suffix: &str| {
         tail.parts()
             .iter()
@@ -28,13 +50,8 @@ fn c172s_selectable_n172sp_wears_sapphire_swoosh_and_12_inch_registration() {
                 .iter()
                 .all(|v| (0.04..0.6).contains(&(v.position[0] * side)))
         );
-        let (lo, hi) = reg
-            .vertices
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
-                (lo.min(v.position[2]), hi.max(v.position[2]))
-            });
-        assert!(((hi - lo) - 0.3048).abs() < 0.01, "{suffix}: {}", hi - lo);
+        let height = cap_height(reg);
+        assert!((height - 0.3048).abs() < 0.01, "{suffix}: {height}");
     }
     for stripe in [
         "/LiverySwooshSapphirePort",
@@ -206,4 +223,30 @@ fn variant_livery_loader_composes_external_json_bundle() {
             .iter()
             .any(|p| p.prim_path.ends_with("/LiveryFinFlagGoldStarboard"))
     );
+}
+
+#[test]
+fn skyhawk_repaint_carries_the_matching_cabin_reflections() -> Result<(), Box<dyn std::error::Error>>
+{
+    let pack = builtin_c172s_package()?;
+    for (tail, baked) in [
+        ("n642sp", UsdAircraftAsset::embedded_n642sp()?),
+        ("n172sp", UsdAircraftAsset::embedded_c172s_n172sp()?),
+    ] {
+        let model = UsdAircraftAsset::from_syspack_livery(&pack, tail)?;
+        let from = baked.gloss.as_ref().ok_or("missing embedded reflections")?;
+        let to = model.gloss.as_ref().ok_or("missing livery reflections")?;
+        assert!(std::ptr::eq(from.atlas(), to.atlas()));
+        assert!(model.parts().iter().enumerate().any(|(i, p)| {
+            p.prim_path.ends_with("/Pilot/ControlWheel") && to.for_part(i).is_some()
+        }));
+        let mut parts = model.parts().to_vec();
+        let paint = parts
+            .iter_mut()
+            .find(|p| p.role.is_cabin())
+            .ok_or("empty cabin")?;
+        paint.material.roughness *= 0.5;
+        assert!(super::super::gloss::Field::repaint(&baked, &parts).is_none());
+    }
+    Ok(())
 }

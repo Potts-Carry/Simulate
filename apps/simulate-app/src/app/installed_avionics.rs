@@ -72,6 +72,7 @@ impl FlightApp {
 
     /// Hands the tablet's autopilot over to the avionics'.
     pub(super) fn hand_autopilot_over(&mut self) {
+        self.flight.light_sky_at(self.sky.chosen_utc());
         let tablet = (&mut self.efb_workspace, &self.catalog);
         if self.desk.hand_autopilot_over(&mut self.flight, tablet) {
             self.sync_efb_route_to_rig();

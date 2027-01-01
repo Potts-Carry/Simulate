@@ -11,10 +11,11 @@ use flightbag_core::{
 use world_core::GeodeticPosition;
 
 use super::super::pmtiles::DecodedAirspaceFeature;
-use super::geom::{point_in_polygons, zxy_to_tile_id};
+use super::geom::point_in_polygons;
 use super::merge::merge_point_hits;
 use super::types::{is_background_class_e, parse_inline_freqs};
 use super::{AirspacePmTilesIndex, AirspacePolygon, AltitudeDatum};
+use crate::tile_archive::zxy_to_tile_id;
 
 #[test]
 fn point_in_polygon_honors_holes() {

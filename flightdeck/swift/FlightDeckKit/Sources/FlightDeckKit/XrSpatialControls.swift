@@ -146,27 +146,13 @@ public enum XrVrPlanningCamera {
         let dirEnu = SIMD3<Double>(Double(dirEnu4.x), Double(dirEnu4.y), Double(dirEnu4.z))
         guard simd_length(dirEnu) > 1e-9 else { return nil }
 
-        let degToRad = Double.pi / 180.0
-        let lat = placement.anchorLatDeg * degToRad
-        let lon = placement.anchorLonDeg * degToRad
-        let sinLat = sin(lat)
-        let cosLat = cos(lat)
-        let sinLon = sin(lon)
-        let cosLon = cos(lon)
-
-        let east = SIMD3<Double>(-sinLon, cosLon, 0.0)
-        let north = SIMD3<Double>(-sinLat * cosLon, -sinLat * sinLon, cosLat)
-        let up = SIMD3<Double>(cosLat * cosLon, cosLat * sinLon, sinLat)
-
-        let anchorEcef = XrSsiMath.geodeticToEcef(
-            latDeg: placement.anchorLatDeg,
-            lonDeg: placement.anchorLonDeg,
-            heightM: placement.anchorAltM
+        return FlightPlanRustBridge.rayMeetsGround(
+            anchorLatDeg: placement.anchorLatDeg,
+            anchorLonDeg: placement.anchorLonDeg,
+            anchorHeightM: placement.anchorAltM,
+            originEnu: originEnu,
+            directionEnu: dirEnu
         )
-        let originEcef = anchorEcef + east * originEnu.x + north * originEnu.y + up * originEnu.z
-        let dirEcef = east * dirEnu.x + north * dirEnu.y + up * dirEnu.z
-
-        return XrSsiMath.rayIntersectWgs84Ellipsoid(rayOriginEcef: originEcef, rayDirEcef: dirEcef)
     }
 }
 
@@ -258,7 +244,7 @@ public struct XrSsiGlobePlacement: Sendable {
 /// Pure math builders for tight HD SSI sub-frustum rendering and whole-Earth globe placement.
 public enum XrSsiSubfrustumBuilder {
     /// WGS-84 mean spherical Earth radius (`metres`) used for table-globe framing.
-    public static let earthRadiusMeters: Float = 6_371_008.8
+    public static let earthRadiusMeters = Float(RouteLegMetrics.earthRadiusMeters)
     /// `zoom_scale_m_per_m` where a full Earth sphere fits snugly inside the `0.175 m` radius SSI shell.
     public static let wholeEarthFitZoomMPerM: Double = 36_405_765.0
     /// Recommended zoom-out preset (`~31.8 cm` Earth diameter inside the `35 cm` glass shell).

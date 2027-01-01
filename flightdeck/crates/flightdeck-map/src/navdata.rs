@@ -13,6 +13,7 @@ pub mod nearest_airport;
 pub mod scale;
 /// Unified search, multi-format coordinates, PBD radials, and effective-distance ranking.
 pub mod search;
+mod selected_place;
 /// Binary `SIMWPT01`/`SIMWPT02` (`nasr_waypoints.bin`) parser and spatial bucket index.
 pub mod simwpt;
 /// Pure-Rust analytical SDF RGBA vector sprite rasterizer.
@@ -24,7 +25,7 @@ pub mod style_preset;
 /// FAA Chart Users' Guide / IAC 1 / ForeFlight symbol taxonomy, zoom admission, and declutter.
 pub mod symbology;
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
 
 pub use cycle::NavdataCycleWindow;
 use geojson::{
@@ -44,6 +45,12 @@ use symbology::{
 };
 
 use flightdeck_ownship::planet::PlanetaryReference;
+use great_circle::LatLon;
+// The clock of the standard library stops the program in a browser.
+use web_time::{SystemTime, UNIX_EPOCH};
+
+/// A pick never reaches farther than this, whatever the zoom of the map.
+const MAX_PICK_RADIUS_M: f64 = 440_000.0;
 
 /// Viewport rendering query parameters bundled cleanly for FFI & callers.
 #[derive(Clone, Copy, Debug)]
@@ -67,7 +74,8 @@ pub struct AeroViewportQuery {
 /// Stateful navigation-data store owned by `FlightDeckSession`, executing across the Rust FFI boundary.
 #[derive(Clone, Debug, Default)]
 pub struct NavdataStore {
-    index: Option<SimWptIndex>,
+    /// Shared, so that a copy of the store costs nothing.
+    index: Option<Arc<SimWptIndex>>,
     cycle: Option<NavdataCycleWindow>,
     clock_override_utc_s: Option<f64>,
 }
@@ -80,16 +88,16 @@ impl NavdataStore {
             self.cycle = None;
             return false;
         };
-        self.index = Some(parsed);
+        self.index = Some(Arc::new(parsed));
         self.cycle = Some(cycle);
         true
     }
 
     /// Supplements an active `SIMWPT01` pack with `SIMWPT02` airport/beacon/fuel metadata.
     pub fn supplement_simwpt_v2(&mut self, v2_bytes: &[u8]) -> usize {
-        self.index
-            .as_mut()
-            .map_or(0, |idx| idx.supplement_v2_metadata_from_bytes(v2_bytes))
+        self.index.as_mut().map_or(0, |index| {
+            Arc::make_mut(index).supplement_v2_metadata_from_bytes(v2_bytes)
+        })
     }
 
     /// Unloads any active Earth navdata index (fail-closed when offloaded or missing).
@@ -117,13 +125,13 @@ impl NavdataStore {
     /// Returns the number of loaded records, or `0` when unloaded.
     #[must_use]
     pub fn record_count(&self) -> usize {
-        self.index.as_ref().map_or(0, SimWptIndex::record_count)
+        self.index.as_ref().map_or(0, |index| index.record_count())
     }
 
     /// Returns embedded NASR communication frequencies (`FBCOMM01`), when loaded.
     #[must_use]
     pub fn comms(&self) -> Option<&flightbag_core::CommIndex> {
-        self.index.as_ref().and_then(SimWptIndex::comms)
+        self.index.as_ref().and_then(|index| index.comms())
     }
 
     /// Builds a zoom-decluttered MapLibre GeoJSON `FeatureCollection` of airports, navaids, and fixes.
@@ -185,14 +193,16 @@ impl NavdataStore {
         if !cycle.is_valid_at(effective_utc) || max_radius_m <= 0.0 {
             return None;
         }
-        let d_lat = (max_radius_m / 110_540.0).clamp(0.01, 4.0);
-        let cos_lat = lat_deg.to_radians().cos().abs().max(0.15);
-        let d_lon = (max_radius_m / (111_320.0 * cos_lat)).clamp(0.01, 8.0);
+        let here = LatLon::new(lat_deg, lon_deg);
+        let around = planet
+            .sphere()
+            .bounds(here, max_radius_m.min(MAX_PICK_RADIUS_M));
+        let (west_deg, east_deg) = around.wrapped_sides_deg();
         let raw = index.query_bbox(
-            lat_deg - d_lat,
-            lon_deg - d_lon,
-            lat_deg + d_lat,
-            lon_deg + d_lon,
+            around.south_deg,
+            west_deg,
+            around.north_deg,
+            east_deg,
             category_mask,
         );
         let db = flightbag_airports::builtin();
@@ -211,13 +221,7 @@ impl NavdataStore {
             ) {
                 continue;
             }
-            let dist_m = great_circle_distance_m(
-                planet.render_radius_m,
-                lat_deg,
-                lon_deg,
-                feat.lat_deg,
-                feat.lon_deg,
-            );
+            let dist_m = planet.sphere().distance_m(here, feat.position());
             if dist_m > max_radius_m {
                 continue;
             }
@@ -346,13 +350,9 @@ fn pick_nearest_planetary(
 ) -> Option<String> {
     let mut best: Option<(ClassifiedNavFeature, f64)> = None;
     for site in planetary_sites(planet) {
-        let dist_m = great_circle_distance_m(
-            planet.render_radius_m,
-            lat_deg,
-            lon_deg,
-            site.lat_deg,
-            site.lon_deg,
-        );
+        let dist_m = planet
+            .sphere()
+            .distance_m(LatLon::new(lat_deg, lon_deg), site.position());
         if dist_m <= max_radius_m && best.as_ref().is_none_or(|&(_, d)| dist_m < d) {
             best = Some((site, dist_m));
         }
@@ -378,23 +378,6 @@ fn is_kind_visible_at_zoom(
         NavPointKind::VfrWaypoint => zoom >= 9.0,
         NavPointKind::Fix => zoom >= if is_cnf { 11.5 } else { 10.5 },
     }
-}
-
-fn great_circle_distance_m(
-    radius_m: f64,
-    lat1_deg: f64,
-    lon1_deg: f64,
-    lat2_deg: f64,
-    lon2_deg: f64,
-) -> f64 {
-    let lat1 = lat1_deg.to_radians();
-    let lat2 = lat2_deg.to_radians();
-    let dlat = lat2 - lat1;
-    let dlon = (lon2_deg - lon1_deg).to_radians();
-    let sin_dlat = (dlat * 0.5).sin();
-    let sin_dlon = (dlon * 0.5).sin();
-    let h = sin_dlat * sin_dlat + lat1.cos() * lat2.cos() * sin_dlon * sin_dlon;
-    2.0 * radius_m.max(1_000.0) * h.clamp(0.0, 1.0).sqrt().asin()
 }
 
 #[cfg(test)]

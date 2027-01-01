@@ -2,6 +2,9 @@
 //! (`FPN/RP` panel-to-EFB route/active-leg reads and `FPN/RI` EFB-to-panel route writes).
 
 pub mod gfp;
+mod guidance;
+pub use guidance::decode_panel_pair;
+pub mod hold;
 
 use super::{DATA_KIND, encode_control_record, encode_data_record};
 use flightdeck_ownship::error::FlightDeckError;

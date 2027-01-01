@@ -8,55 +8,28 @@ use sim_atmosphere::{AtmosphereField, AtmosphereSample, GeoidStandardAtmosphere}
 use sim_avionics_bay::ServoDemand;
 use sim_core::{
     AntiIceControls, Block, BlockError, ControlInputs, IcingBlock, IcingConfig, IcingEffects,
-    IcingInput, IcingSeed, IcingSnapshot, RateAdapter, SystemControls, TickSpan, TurbulenceBlock,
-    TurbulenceConfig, TurbulenceInput, TurbulenceSnapshot, VehicleState,
+    IcingInput, IcingSeed, RateAdapter, SystemControls, TickSpan, TurbulenceBlock,
+    TurbulenceConfig, TurbulenceInput, VehicleState,
 };
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame, UtcTime, ecef_to_geodetic};
 use sim_rf::{Emitter, RfScene, SceneryTerrain};
 use tracing::error;
 
 use crate::error::AppSimError;
-use crate::vehicles::{FreeFlightPlant, PlantSnapshot};
+use crate::vehicles::FreeFlightPlant;
 use crate::weather_rig::SharedWeatherField;
 use crate::world_surface::WorldSurfaceHandle;
 
+mod conventional;
 mod fitted;
+mod snapshot;
 #[cfg(test)]
 mod tests;
 
 pub use fitted::{Fitted, SystemsError};
+pub use snapshot::PlantBlockSnapshot;
 
 const BLOCK_NAME: &str = "free-flight plant";
-
-/// Bit-exact snapshot of [`PlantBlock`] across plant dynamics, turbulence, icing, and weather UTC.
-#[derive(Debug, Clone)]
-pub struct PlantBlockSnapshot {
-    plant: PlantSnapshot,
-    turbulence: Option<TurbulenceSnapshot>,
-    icing: IcingSnapshot,
-    utc: UtcTime,
-    /// What installed avionics have asked of the servos, not yet done.
-    servos: Option<(ServoDemand, TickSpan)>,
-    /// The aircraft's systems, in one that has them.
-    systems: Option<fitted::SavedSystems>,
-}
-
-impl PlantBlockSnapshot {
-    /// Wraps a bare [`PlantSnapshot`] for snapshot-mismatch testing.
-    #[cfg(test)]
-    pub(crate) fn from_plant(plant: PlantSnapshot) -> Self {
-        Self {
-            plant,
-            turbulence: TurbulenceBlock::new(TurbulenceConfig::default())
-                .ok()
-                .map(|b| b.snapshot()),
-            icing: IcingBlock::new(IcingConfig::default()).snapshot(),
-            utc: UtcTime::from_unix_seconds(0.0),
-            servos: None,
-            systems: None,
-        }
-    }
-}
 
 /// Sticks that nobody touches.
 const HANDS_OFF: ControlInputs = ControlInputs {
@@ -115,6 +88,7 @@ pub struct PlantBlock {
     fault: RefCell<Option<AppSimError>>,
     /// The aircraft's systems, in one that a maker equips with them.
     fitted: Option<Fitted>,
+    bank: Option<Box<conventional::Installation>>,
 }
 
 impl PlantBlock {
@@ -164,6 +138,7 @@ impl PlantBlock {
             on_air: RefCell::new(Vec::new()),
             fault: RefCell::new(None),
             fitted: None,
+            bank: None,
         }
     }
 
@@ -203,6 +178,7 @@ impl PlantBlock {
     /// Queues `controls` for the start of the next step (JSBSim-backed plants only).
     pub fn queue_system_controls(&self, controls: SystemControls) {
         if self.plant.system_controls().is_some() {
+            self.capture_clock_tap(controls.auxiliary.buttons);
             self.pending_system.set(Some(controls));
         }
     }
@@ -445,6 +421,7 @@ impl Block for PlantBlock {
             Ok(()) => {
                 self.utc = self.utc.advanced_by(self.plant.period().as_seconds());
                 self.systems_flown();
+                self.step_bank();
                 let _ = DQuat::IDENTITY;
                 Ok(())
             }
@@ -464,6 +441,7 @@ impl Block for PlantBlock {
             utc: self.utc,
             servos: self.pending_servos.get(),
             systems: self.saved_systems(),
+            bank: self.bank.clone(),
         }
     }
 
@@ -482,6 +460,8 @@ impl Block for PlantBlock {
         }
         self.icing.restore(&snapshot.icing);
         self.restore_systems(snapshot.systems.as_ref());
+        self.bank.clone_from(&snapshot.bank);
+        self.clear_clock_tap();
         self.utc = snapshot.utc;
         self.latest_icing.set(self.icing.output());
     }

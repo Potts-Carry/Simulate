@@ -1,0 +1,15 @@
+[package]
+name = "geodesy"
+description = "Reference ellipsoids, body-fixed coordinates, tangent frames, and rays that meet the ground: the one implementation the simulator and the flight deck share"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam = { workspace = true }
+libm = { workspace = true }
+world-core = { workspace = true }

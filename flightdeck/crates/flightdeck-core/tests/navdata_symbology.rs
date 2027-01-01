@@ -8,7 +8,7 @@ use flightdeck_core::navdata::simwpt::{
     FLAG_FIX_COMPULSORY, FLAG_FIX_REPORTING, FLAG_FIX_RNAV_WP,
 };
 use flightdeck_core::{
-    DisplayMetrics, FlightDeckSession, NavdataCycleWindow, PlanetaryReference,
+    AeroPoints, DisplayMetrics, FlightDeckSession, NavdataCycleWindow, PlanetaryReference,
     compute_map_symbology_scale, render_aero_sprite_rgba,
 };
 
@@ -200,36 +200,36 @@ fn simwpt2_classifies_faa_airports_navaids_fixes_and_enforces_cycle() -> Result<
     assert!(session.load_navdata_simwpt(&simwpt, cycle));
     let eval_utc = eff_from + 3_600.0;
     let bbox = (38.5, -77.5, 41.2, -73.5);
-    assert_vfr_corridor_contains(&session.aero_points_geojson(
-        bbox,
-        11.8,
-        CATEGORY_BIT_ALL,
-        1,
-        true,
-        eval_utc,
-    ));
+    let points = session.aero_points();
+    assert_vfr_corridor_contains(&points.geojson(bbox, 11.8, CATEGORY_BIT_ALL, 1, true, eval_utc));
 
-    let base_geo = session.aero_points_geojson(bbox, 11.8, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let base_geo = points.geojson(bbox, 11.8, CATEGORY_BIT_ALL, 0, false, eval_utc);
     assert!(base_geo.contains("\"icon_id\":\"aero:apt_xl_b_f_b_r025_x090\""));
 
-    let ifr_geo = session.aero_points_geojson(bbox, 11.8, CATEGORY_BIT_ALL, 2, true, eval_utc);
+    let ifr_geo = points.geojson(bbox, 11.8, CATEGORY_BIT_ALL, 2, true, eval_utc);
     assert!(ifr_geo.contains("\"symbol_id\":\"nav_ndb_ifr\""));
     assert!(ifr_geo.contains("\"symbol_id\":\"nav_ndb_dme_ifr\""));
     assert!(ifr_geo.contains("\"icon_id\":\"aero:nav_ndb_ifr_lh\""));
 
     assert_eq!(
-        session.aero_points_geojson(bbox, 3.0, CATEGORY_BIT_ALL, 1, false, eval_utc),
+        points.geojson(bbox, 3.0, CATEGORY_BIT_ALL, 1, false, eval_utc),
         "{\"type\":\"FeatureCollection\",\"features\":[]}"
     );
-    let overview_geo = session.aero_points_geojson(bbox, 5.5, CATEGORY_BIT_ALL, 1, true, eval_utc);
+    let overview_geo = points.geojson(bbox, 5.5, CATEGORY_BIT_ALL, 1, true, eval_utc);
     assert!(overview_geo.contains("\"symbol_id\":\"apt_ov_b_f\""));
     assert!(!overview_geo.contains("\"symbol_id\":\"apt_xl_b_f_b_r030_x090\""));
     assert!(overview_geo.contains("\"icon_id\":\"aero:apt_ov_b_f_lh\""));
 
     assert_eq!(
-        session.aero_points_geojson(bbox, 11.8, CATEGORY_BIT_ALL, 1, false, eff_until + 5.0),
+        points.geojson(bbox, 11.8, CATEGORY_BIT_ALL, 1, false, eff_until + 5.0),
         "{\"type\":\"FeatureCollection\",\"features\":[]}"
     );
+
+    // The points stand on their own: the session goes on while they are drawn.
+    session.clear_navdata();
+    let after =
+        |points: &AeroPoints| points.geojson(bbox, 9.0, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    assert!(after(&points).contains("KEWR") && !after(&session.aero_points()).contains("KEWR"));
     Ok(())
 }
 
@@ -328,8 +328,9 @@ fn assert_kewr_invariants(
     );
     assert!(id7.is_some() && id7 == id9 && id9 == id105);
 
-    let z92 = session.aero_points_geojson(bbox, 9.2, CATEGORY_BIT_ALL, 0, false, eval_utc);
-    let z108 = session.aero_points_geojson(bbox, 10.8, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let points = session.aero_points();
+    let z92 = points.geojson(bbox, 9.2, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let z108 = points.geojson(bbox, 10.8, CATEGORY_BIT_ALL, 0, false, eval_utc);
     let beacon_lat = |geo: &str| -> Option<String> {
         Some(
             geo.get(geo.find("\"beacon_north_lat\":")?..)?
@@ -340,8 +341,8 @@ fn assert_kewr_invariants(
     };
     assert_eq!(beacon_lat(&z92), beacon_lat(&z108));
 
-    let z106 = session.aero_points_geojson(bbox, 10.6, CATEGORY_BIT_ALL, 0, false, eval_utc);
-    let z109 = session.aero_points_geojson(bbox, 10.9, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let z106 = points.geojson(bbox, 10.6, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let z109 = points.geojson(bbox, 10.9, CATEGORY_BIT_ALL, 0, false, eval_utc);
     assert_eq!(z106, z109);
 }
 
@@ -355,12 +356,13 @@ fn iac2_dynamic_crossover_switches_large_airports_to_true_runways_before_small_a
     assert!(session.load_navdata_simwpt(&simwpt, cycle));
     let bbox = (40.4, -75.0, 40.9, -74.0);
 
-    let z7 = session.aero_points_geojson(bbox, 7.0, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let points = session.aero_points();
+    let z7 = points.geojson(bbox, 7.0, CATEGORY_BIT_ALL, 0, false, eval_utc);
     assert!(
         z7.contains("\"symbol_id\":\"apt_ov_b_f\"") && !z7.contains("\"kind\":\"iac_runway_line\"")
     );
 
-    let z9 = session.aero_points_geojson(bbox, 9.0, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let z9 = points.geojson(bbox, 9.0, CATEGORY_BIT_ALL, 0, false, eval_utc);
     assert!(z9.contains("\"ident\":\"KEWR\"") && z9.contains("\"display_name\":\"NEWARK LIBERTY"));
     assert!(!z9.contains("NEWARK LIBERTY INTL ·"));
     assert!(!z9.contains("\"kind\":\"iac_runway_line\""));
@@ -370,7 +372,7 @@ fn iac2_dynamic_crossover_switches_large_airports_to_true_runways_before_small_a
             && !z9.contains("\"kind\":\"iac_runway_end\",\"ident\":\"N51\"")
     );
 
-    let z105 = session.aero_points_geojson(bbox, 10.5, CATEGORY_BIT_ALL, 0, false, eval_utc);
+    let z105 = points.geojson(bbox, 10.5, CATEGORY_BIT_ALL, 0, false, eval_utc);
     assert!(!z105.contains("\"kind\":\"iac_runway_line\""));
     assert!(z105.contains("\"kind\":\"iac_runway_end\",\"ident\":\"N51\""));
     assert_kewr_invariants(&session, eval_utc, &z7, &z9, &z105);
@@ -404,7 +406,7 @@ fn simwpt1_supplemented_by_simwpt2_restores_fuel_ticks_and_beacons() -> Result<(
         .map_err(|e| format!("{e}"))?;
     let (cycle, t) = test_cycle_2612();
     assert!(session.load_navdata_simwpt(&simwpt1, cycle));
-    let before = session.aero_points_geojson(
+    let before = session.aero_points().geojson(
         (39.5, -75.5, 41.2, -73.5),
         11.8,
         CATEGORY_BIT_ALL,
@@ -417,7 +419,7 @@ fn simwpt1_supplemented_by_simwpt2_restores_fuel_ticks_and_beacons() -> Result<(
         session.supplement_navdata_simwpt_v2(&synthetic_nj_corridor_simwpt2()),
         4
     );
-    let after = session.aero_points_geojson(
+    let after = session.aero_points().geojson(
         (39.5, -75.5, 41.2, -73.5),
         11.8,
         CATEGORY_BIT_ALL,
@@ -479,7 +481,7 @@ fn regional_zoom_admits_high_airport_density_independent_of_navaids() -> Result<
         .map_err(|e| format!("{e}"))?;
     let (cycle, t) = test_cycle_2612();
     assert!(session.load_navdata_simwpt(&build_synthetic_simwpt2(&recs), cycle));
-    let out = session.aero_points_geojson(
+    let out = session.aero_points().geojson(
         (40.0, -75.0, 41.5, -73.0),
         7.2,
         CATEGORY_BIT_ALL,

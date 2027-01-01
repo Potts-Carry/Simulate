@@ -21,12 +21,17 @@ fn cockpit() -> Cockpit {
 }
 
 fn manifest(travel: &str) -> String {
+    about([0.0, 1.0, 0.0], travel)
+}
+
+/// The knob, found by its box at 0, 1, 0, with its axis through `origin`.
+fn about(origin: [f64; 3], travel: &str) -> String {
     format!(
         r#"{{"schema_version":1,"controls":[{{"id":"tuning",
         "prims":{{"moving":["/R/Knob"],"follow":[]}},
         "touch":[{{"prims":["/R/Knob"],"centre":[0,1,0],
                    "axes":[[1,0,0],[0,1,0],[0,0,1]],"half":[0.01,0.01,0.01]}}],
-        "motion":[{{"type":"turn","origin":[0,1,0],"axis":[1,0,0],"travel":{travel}}}]}}]}}"#
+        "motion":[{{"type":"turn","origin":{origin:?},"axis":[1,0,0],"travel":{travel}}}]}}]}}"#
     )
 }
 
@@ -40,12 +45,16 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        Self::about([0.0, 1.0, 0.0])
+    }
+
+    fn about(origin: [f64; 3]) -> Self {
         let cockpit = cockpit();
         let travel = format!(r#"{{"step":{STEP}}}"#);
-        let scene = CockpitScene::from_json(&manifest(&travel), &cockpit).unwrap();
+        let scene = CockpitScene::from_json(&about(origin, &travel), &cockpit).unwrap();
         let pos = cockpit.at_rest();
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         Self {
             cockpit,
             scene,
@@ -66,7 +75,8 @@ impl Rig {
             &self.poses,
         );
         apply_all(&self.cockpit, &mut self.pos, &actions);
-        self.scene.evaluate(&self.pos, &mut self.poses);
+        self.scene
+            .evaluate(&self.pos, &Default::default(), &mut self.poses);
         actions
             .iter()
             .map(|action| match *action {
@@ -125,6 +135,21 @@ fn a_drag_turns_it_step_by_step_and_a_click_alone_does_not() {
     assert_eq!(rig.send(PointerEvent::Press { hand: 0, ray }), []);
     assert_eq!(rig.send(PointerEvent::Release { hand: 0 }), []);
     assert_eq!(rig.turned(), -2);
+}
+
+#[test]
+fn a_hand_finds_it_where_it_stands_however_far_it_was_turned() {
+    // The rim of a wheel that stands half out of the panel, before its axle.
+    let mut rig = Rig::about([0.0, 1.012, 0.0]);
+    let on = ray_to(0.0, 1.0, 0.0);
+    let turn = |rig: &mut Rig, ray| rig.send(PointerEvent::Wheel { ray, steps: 1 });
+    for step in 0..30 {
+        assert_eq!(turn(&mut rig, on), [ControlWork::Turn(1)], "step {step}");
+        for beside in [[0.0, 0.0108], [0.0108, 0.0]] {
+            let ray = ray_to(beside[0], 1.0, beside[1]);
+            assert_eq!(turn(&mut rig, ray), [], "step {step}, {beside:?}");
+        }
+    }
 }
 
 #[test]

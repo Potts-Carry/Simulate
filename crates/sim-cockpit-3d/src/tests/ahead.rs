@@ -73,7 +73,7 @@ fn ten_small_drags_in_one_instant_equal_one_large_drag() {
     let scene = CockpitScene::from_json(ahead_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let t0 = SimInstant::START;
     let knob = cockpit.find("knob.a").unwrap();
     let ray = ray_to(0.0, 1.0, 0.0);
@@ -129,7 +129,7 @@ fn ten_small_drags_in_one_instant_equal_one_large_drag() {
 
     // Foreseen positions drive the rendered pose while the instant is held.
     let prim = scene.prim_index("/R/Knob").unwrap();
-    scene.evaluate(small.shown(&pos, t0), &mut poses);
+    scene.evaluate(small.shown(&pos, t0), &Default::default(), &mut poses);
     let m = poses.prim_transform(prim).unwrap();
     let angle = m.z_axis.x.atan2(m.z_axis.z);
     assert!((angle - 1.5).abs() < 1e-9, "got {angle}");
@@ -141,7 +141,7 @@ fn aircraft_refusal_at_next_instant_still_reanchors() {
     let scene = CockpitScene::from_json(ahead_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let t0 = SimInstant::START;
     let t1 = t0.advanced(TickSpan::from_ticks(1));
     let knob = cockpit.find("knob.a").unwrap();
@@ -195,7 +195,7 @@ fn press_and_release_in_one_instant() {
     let scene = CockpitScene::from_json(ahead_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let t0 = SimInstant::START;
     let mut session = PointerSession::default();
     let mut send = |ev| works(&session.handle(ev, t0, &cockpit, &scene, &pos, &poses));
@@ -245,7 +245,7 @@ fn guard_and_control_in_one_instant() {
     let scene = CockpitScene::from_json(ahead_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let t0 = SimInstant::START;
     let mut session = PointerSession::default();
     let mut send = |ev| works(&session.handle(ev, t0, &cockpit, &scene, &pos, &poses));
@@ -281,7 +281,7 @@ fn two_wheel_events_in_one_instant() {
     let scene = CockpitScene::from_json(ahead_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let t0 = SimInstant::START;
     let mut session = PointerSession::default();
 

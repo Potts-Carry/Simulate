@@ -57,6 +57,7 @@ fn make_cand(id: u64, icao: u32, delivery: DeliveryPath) -> Option<ProjectedCand
         },
         has_explicit_callsign: true,
         has_altitude: true,
+        has_relative_altitude: true,
         has_velocity: true,
     })
 }

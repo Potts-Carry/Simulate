@@ -13,18 +13,23 @@ use crate::plan::{
     PlanSlotId, StandbySlotSource,
 };
 use crate::vehicle::{
-    AircraftTypeDesignator, ComNavEquipment, Dinghies, SurveillanceEquipment,
+    AircraftTypeDesignator, ComNavEquipment, Dinghies, SurveillanceEquipment, UserVehicle,
     WakeTurbulenceCategory,
 };
 
 /// Actions dispatched by thin UIs to edit or transition [`super::FlightPlanFormState`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum FlightPlanFormAction {
     /// Updates authentication state (H-03).
     SetAuthGate {
         /// Current auth gate.
         auth_gate: AuthSessionGate,
+    },
+    /// Plans a draft with another saved aircraft.
+    UseAircraft {
+        /// The aircraft.
+        vehicle: Box<UserVehicle>,
     },
     /// Replaces Item 7 identification (registration or callsign + tail).
     SetAircraftId {
@@ -310,6 +315,7 @@ pub(super) fn apply_form_action(
 ) {
     match action {
         FlightPlanFormAction::SetAuthGate { auth_gate: gate } => *auth_gate = gate,
+        FlightPlanFormAction::UseAircraft { vehicle } => record.use_aircraft(vehicle.as_ref()),
         FlightPlanFormAction::SetAircraftId { .. }
         | FlightPlanFormAction::SetFlightRules { .. }
         | FlightPlanFormAction::SetFlightType { .. }

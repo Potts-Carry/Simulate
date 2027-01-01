@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sim_geo::Geodetic;
 
-use crate::{InstalledAvionics, PanelControl, Signal};
+use crate::{InstalledAvionics, PanelControl, PanelLamp, Signal};
 
 /// The aircraft flown, as far as it decides what is installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +49,18 @@ pub trait AvionicsMaker {
         Vec::new()
     }
 
+    /// The lamps on the faces of the units that a set brings into the aircraft `tail`, which it
+    /// [`fits`](Self::fits), each under a name of its own among them. The set lights them by
+    /// [`InstalledAvionics::lamps`] in this order. It is asked just before a set is switched
+    /// on. None in a set that has none, or draws them in a window of its own.
+    ///
+    /// One that the model of the aircraft has no place for is told in the log and seen
+    /// nowhere. A name that stands twice leaves the set without any, and only the log says so.
+    /// [`PanelLamp::first_repeated`] finds it, for a test of the maker's.
+    fn lamps(&self, _tail: &Tail<'_>) -> Vec<PanelLamp> {
+        Vec::new()
+    }
+
     /// Switches a set on in the aircraft `tail`, which it [`fits`](Self::fits).
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics>;
 }
@@ -64,7 +76,8 @@ pub struct PowerOn {
     /// What the aircraft's systems tell by names of their own, and after it one signal for
     /// each of the set's own [`controls`](AvionicsMaker::controls), in the order of
     /// [`Readings::signals`](crate::Readings::signals). It stays as it is for as long as
-    /// the set has power. Empty in an aircraft without systems for a set without controls.
+    /// the set has power. In an aircraft without systems it begins with the buses and the
+    /// battery where the simulator models them, and otherwise with the set's own controls.
     pub signals: Arc<[Signal]>,
     /// What the aircraft's systems take by name, in the order of
     /// [`Asks::values`](crate::Asks::values). It stays as it is for as long as the set has

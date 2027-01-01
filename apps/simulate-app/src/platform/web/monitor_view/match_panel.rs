@@ -4,6 +4,7 @@
 //! captioned with what the navigator made of the frame and how far its
 //! offered fix lay from the truth.
 
+use great_circle::{LatLon, Sphere};
 use sim_link_host::{ABSENT, GreyImage, MatchShot, Monitor, PlanLine, clock_words, outcome_words};
 use sim_navigate::NavMeans;
 use wasm_bindgen::{Clamped, JsCast};
@@ -15,8 +16,6 @@ use super::super::section::{append, write_lines};
 const GAP_PX: f64 = 12.0;
 const INLIER: &str = "#3fbf6f";
 const OUTLIER: &str = "#e05b4c";
-/// Metres per degree of latitude, near enough for a distance of metres.
-const METRES_PER_DEGREE: f64 = 111_320.0;
 
 /// What the panel says the pictures are.
 const ABOUT: &str = "What the visual navigator matched: left, the reference view it \
@@ -200,7 +199,5 @@ fn truth_at(monitor: &Monitor, at_s: f64) -> Option<(f64, f64)> {
 
 /// Horizontal metres between two latitude and longitude pairs, degrees.
 fn metres_between(a: (f64, f64), b: (f64, f64)) -> f64 {
-    let north = (a.0 - b.0) * METRES_PER_DEGREE;
-    let east = (a.1 - b.1) * METRES_PER_DEGREE * (0.5 * (a.0 + b.0)).to_radians().cos();
-    north.hypot(east)
+    Sphere::EARTH.distance_m(LatLon::new(a.0, a.1), LatLon::new(b.0, b.1))
 }

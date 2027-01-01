@@ -2,12 +2,62 @@
 //! for [`super::FlightDeckSession`].
 
 use super::FlightDeckSession;
+use flightdeck_map::airspace::query::{RouteAirspaceReader, RouteSample};
 use flightdeck_map::cifp::CifpDatabase;
 use flightdeck_map::navdata::symbology::AeroChartStyle;
 use flightdeck_map::navdata::{
-    AeroViewportQuery, MapStylePresetId, NavdataCycleWindow, ResolvedMapStyleConfig,
+    AeroViewportQuery, MapStyleOverrides, MapStylePresetId, NavdataCycleWindow, NavdataStore,
+    ResolvedMapStyleConfig,
 };
 use flightdeck_map::route_reading::{RouteReadRequest, RouteReading, RouteSources};
+use flightdeck_ownship::planet::PlanetaryReference;
+use flightdeck_planning::assessment::{SpotAirspace, spot_airspace};
+use flightdeck_planning::cruising::FlightRules;
+
+/// The navdata and the map style of a session, as they are at one time.
+///
+/// It costs next to nothing to take. To draw a busy region from it takes longer than several frames of
+/// the screen, so the session does not do that itself.
+#[derive(Clone, Debug)]
+pub struct AeroPoints {
+    navdata: NavdataStore,
+    planet: PlanetaryReference,
+    style_preset: Option<MapStylePresetId>,
+    style_overrides: MapStyleOverrides,
+}
+
+impl AeroPoints {
+    /// Generates a zoom-decluttered MapLibre GeoJSON `FeatureCollection` of airports, navaids,
+    /// fixes, or planetary sites (`empty` if Earth navdata is unloaded or expired).
+    #[must_use]
+    pub fn geojson(
+        &self,
+        bbox: (f64, f64, f64, f64),
+        zoom: f64,
+        category_mask: u32,
+        chart_style_code: u8,
+        opaque_paper_chart: bool,
+        now_utc_s: f64,
+    ) -> String {
+        let chart_style = AeroChartStyle::from_code(chart_style_code);
+        let preset = self
+            .style_preset
+            .unwrap_or_else(|| MapStylePresetId::from_chart_style(chart_style));
+        let resolved = ResolvedMapStyleConfig::resolve(preset, &self.style_overrides);
+        self.navdata.viewport_geojson(
+            &self.planet,
+            AeroViewportQuery {
+                bbox,
+                zoom,
+                category_mask,
+                chart_style,
+                opaque_paper_chart,
+                now_utc_s,
+                navdata_filter: Some(resolved.navdata),
+            },
+        )
+    }
+}
 
 impl FlightDeckSession {
     /// Installs and parses a `SIMWPT01`/`SIMWPT02` binary buffer under strict UTC AIRAC cycle bounds.
@@ -36,34 +86,16 @@ impl FlightDeckSession {
         self.navdata.is_valid_at(now_utc_s)
     }
 
-    /// Generates a zoom-decluttered MapLibre GeoJSON `FeatureCollection` of airports, navaids,
-    /// fixes, or planetary sites (`empty` if Earth navdata is unloaded or expired).
+    /// What the airports, navaids and fixes of the map are drawn from, to draw them while the
+    /// session goes on.
     #[must_use]
-    pub fn aero_points_geojson(
-        &self,
-        bbox: (f64, f64, f64, f64),
-        zoom: f64,
-        category_mask: u32,
-        chart_style_code: u8,
-        opaque_paper_chart: bool,
-        now_utc_s: f64,
-    ) -> String {
-        let chart_style = AeroChartStyle::from_code(chart_style_code);
-        let preset = MapStylePresetId::from_name(&self.layers.style_preset)
-            .unwrap_or_else(|| MapStylePresetId::from_chart_style(chart_style));
-        let resolved = ResolvedMapStyleConfig::resolve(preset, &self.layers.style_overrides);
-        self.navdata.viewport_geojson(
-            &self.planet,
-            AeroViewportQuery {
-                bbox,
-                zoom,
-                category_mask,
-                chart_style,
-                opaque_paper_chart,
-                now_utc_s,
-                navdata_filter: Some(resolved.navdata),
-            },
-        )
+    pub fn aero_points(&self) -> AeroPoints {
+        AeroPoints {
+            navdata: self.navdata.clone(),
+            planet: self.planet,
+            style_preset: MapStylePresetId::from_name(&self.layers.style_preset),
+            style_overrides: self.layers.style_overrides.clone(),
+        }
     }
 
     /// Reads route text into points, along the airways and procedures of `procedures`.
@@ -100,6 +132,19 @@ impl FlightDeckSession {
             category_mask,
             now_utc_s,
         )
+    }
+
+    /// GeoJSON of the place that the pilot has selected, for the layers that mark it. `ident` is what the place is
+    /// called, and is empty for a spot of the map.
+    #[must_use]
+    pub fn selected_place_geojson(
+        &self,
+        position: (f64, f64),
+        ident: &str,
+        now_utc_s: f64,
+    ) -> String {
+        self.navdata
+            .selected_place_geojson(&self.planet, position, ident, now_utc_s)
     }
 
     /// Identifier of the airport nearest `(lat_deg, lon_deg)`, or `None` when none is near.
@@ -157,6 +202,7 @@ impl FlightDeckSession {
         let clean = path.map(str::trim).filter(|s| !s.is_empty());
         let Some(p) = clean else {
             *guard = None;
+            self.planning.close_airspace();
             return true;
         };
         if guard
@@ -168,10 +214,12 @@ impl FlightDeckSession {
         match flightdeck_map::airspace::query::AirspacePmTilesIndex::open(std::path::Path::new(p)) {
             Ok(idx) => {
                 *guard = Some(idx);
+                self.planning.open_airspace(std::path::Path::new(p));
                 true
             }
             Err(_) => {
                 *guard = None;
+                self.planning.close_airspace();
                 false
             }
         }
@@ -188,6 +236,29 @@ impl FlightDeckSession {
         };
         let hits = idx.airspaces_at_point(lat_deg, lon_deg, self.navdata.comms());
         serde_json::to_string(&hits).unwrap_or_else(|_| String::from("[]"))
+    }
+
+    /// The most serious airspace or flight restriction over a place for a flight under `rules`, or
+    /// `None` where there is nothing to act on.
+    #[must_use]
+    pub fn spot_airspace(
+        &self,
+        now_utc_s: i64,
+        (lat_deg, lon_deg): (f64, f64),
+        rules: FlightRules,
+    ) -> Option<SpotAirspace> {
+        let mut hits = self.notice_hits_at(now_utc_s, lat_deg, lon_deg);
+        if let Ok(mut guard) = self.airspace_index.lock()
+            && let Some(index) = guard.as_mut()
+        {
+            let spot = RouteSample {
+                distance_nm: 0.0,
+                lat_deg,
+                lon_deg,
+            };
+            hits.extend(RouteAirspaceReader::new(index, self.navdata.comms()).hits_at(&spot));
+        }
+        spot_airspace(&hits, rules)
     }
 
     /// Searches offline `airspace.pmtiles` volumes by identifier or name (`"[]"` when closed).

@@ -46,6 +46,9 @@ impl FlightDeckSession {
     }
 
     pub(super) fn effective_active_approach(&self) -> Option<(&str, &str)> {
+        if self.obs_selected() {
+            return None;
+        }
         self.active_approach_runway()
     }
 
@@ -58,6 +61,9 @@ impl FlightDeckSession {
     }
 
     pub(super) fn has_active_approach(&self, own: &OwnshipState) -> bool {
+        if self.obs_selected() {
+            return false;
+        }
         self.active_approach_runway.is_some()
             || own
                 .route
@@ -65,7 +71,8 @@ impl FlightDeckSession {
                 .as_deref()
                 .is_some_and(|t| !t.trim().is_empty())
             || self
-                .panel_route
+                .panel_state
+                .route
                 .approach_tag
                 .as_deref()
                 .is_some_and(|t| !t.trim().is_empty())
@@ -134,20 +141,14 @@ impl FlightDeckSession {
         now_ms: u64,
     ) -> Result<FlightDeckFrameSnapshot, FlightDeckError> {
         self.last_render_ms = now_ms;
+        self.apply_due_gps(now_ms);
         let start_ms = *self.mode_started_ms.get_or_insert(now_ms);
         let elapsed_ms = now_ms.saturating_sub(start_ms);
         self.advance_primary_source(elapsed_ms, now_ms)?;
         if self.ownship.identity.is_none() {
             self.ownship.identity = self.resolved_ownship_identity().0;
         }
-        let fused_own = self.fusion.resolve_ownship(
-            &self.ownship,
-            self.source_mode,
-            self.epoch,
-            &self.planet,
-            now_ms,
-        );
-
+        let fused_own = self.local_ownship(now_ms);
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
         let eye_override = self.active_eye_override_for(&fused_own);
@@ -169,15 +170,16 @@ impl FlightDeckSession {
             now_ms,
         );
         let ownship_phase = self.traffic.last_counts().ownship_phase;
+        let hud_approach = approach_sel.as_ref().filter(|_| !self.obs_selected());
         self.instruments.prepare_hud_state(
             &fused_own,
             &self.planet,
             self.camera_view,
-            approach_sel.as_ref(),
+            hud_approach,
             ground_elevation_msl_m,
             now_ms,
         );
-        self.last_fused_ownship = Some(fused_own.clone());
+        self.publish_ownship(&fused_own);
 
         Ok(FlightDeckFrameSnapshot {
             planet: self.planet,

@@ -158,8 +158,6 @@ public struct CelestialBodyParameters: Equatable, Sendable {
     public let renderRadiusMeters: Double
     public let highestGroundMeters: Double
     public let lowestGroundMeters: Double
-    public let semiMajorMeters: Double
-    public let semiMinorMeters: Double
     public let surfaceGravityMps2: Double
     public let hasAtmosphere: Bool
     public let isEarthWgs84: Bool
@@ -169,8 +167,6 @@ public struct CelestialBodyParameters: Equatable, Sendable {
         renderRadiusMeters: Double,
         highestGroundMeters: Double,
         lowestGroundMeters: Double,
-        semiMajorMeters: Double,
-        semiMinorMeters: Double,
         surfaceGravityMps2: Double,
         hasAtmosphere: Bool,
         isEarthWgs84: Bool
@@ -179,8 +175,6 @@ public struct CelestialBodyParameters: Equatable, Sendable {
         self.renderRadiusMeters = renderRadiusMeters
         self.highestGroundMeters = highestGroundMeters
         self.lowestGroundMeters = lowestGroundMeters
-        self.semiMajorMeters = semiMajorMeters
-        self.semiMinorMeters = semiMinorMeters
         self.surfaceGravityMps2 = surfaceGravityMps2
         self.hasAtmosphere = hasAtmosphere
         self.isEarthWgs84 = isEarthWgs84
@@ -214,7 +208,7 @@ public enum TelemetrySourceMode: UInt8, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .connextLiveTcp: "Live · Panel / ADS-B / iPad GPS"
+        case .connextLiveTcp: "Live · Panel / ADS-B / device GPS"
         case .gdl90LiveUdp: "Live · GDL-90 UDP :4000"
         case .kmlReplay: "KML Track Preview"
         }
@@ -319,17 +313,14 @@ public struct OwnshipSnapshot: Equatable, Sendable {
         return altitudeMslM
     }
 
-    /// Keep a pressure-only feed usable for the camera without claiming it measures MSL.
-    public var cameraHeightM: Double? {
-        if let navigationHeightM { return navigationHeightM }
-        guard let pressureAltitudeFt, pressureAltitudeFt.isFinite else { return nil }
-        return pressureAltitudeFt * 0.3048
-    }
+    /// Geometric height for the synthetic vision camera.
+    public var cameraHeightM: Double? { navigationHeightM }
 
-    /// Tag for the projected aircraft marker, including the pressure-only fallback.
+    /// Pressure can be labelled explicitly on the marker when MSL is missing.
     public var mapAltitudeLabel: String? {
-        guard let height = cameraHeightM else { return nil }
-        return String(format: "%.0fFT", height / 0.3048) + (navigationHeightM == nil ? " PA" : "")
+        if let navigationHeightM { return String(format: "%.0fFT", navigationHeightM / 0.3048) }
+        guard let pressureAltitudeFt, pressureAltitudeFt.isFinite else { return nil }
+        return String(format: "%.0fFT PA", pressureAltitudeFt)
     }
 
     /// Published MSL floors are integral feet. No MSL solution leaves all floors visible.
@@ -757,6 +748,21 @@ public struct FlightRecordModel: Codable, Equatable, Identifiable, Sendable {
 /// Live multi-source `world-surveillance` statistics, ownship ADS-B identity/omission state,
 /// and Garmin panel CXP handshake + `FPN` flight-plan status.
 public struct PanelAndSurveillanceStatus: Equatable, Sendable {
+    /// Equipment, features and link status from the last receiver poll.
+    public internal(set) var receiver = PanelReceiver()
+    /// Hysteretic flight phase supplied by the ownship detector.
+    public var flightPhase = "unknown"
+    /// Rust interlock for staging ground probes.
+    public var probesAllowed = false
+    /// Ground speed observed within the past three seconds.
+    public var speedFresh = false
+    /// Diagnostic only, distinct from aircraft pressure altitude.
+    public var cabinPressureAltitudeFt: Double?
+    /// Display and recorder share this decision.
+    public var altimetry: HudAltimetry?
+    /// Receiver diagnostics only.
+    public var cabin: CabinDetails?
+
     public var omitOwnshipAdsb: Bool = true
     public var ownshipIcaoHex: String = ""
     public var ownshipCallsign: String = ""
@@ -779,6 +785,14 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var panelFirmware: String = ""
     public var panelPart: String = ""
     public var panelRouteRxCount: UInt64 = 0
+    var panelRouteVersion: UInt64?
+    var panelRouteProblem: String?
+    /// Number of rejected route reports on this connection.
+    public var panelUnreadableCount: UInt64 = 0
+    /// Last route rejection reason, retained for diagnostics on this connection.
+    public var panelRouteError: String?
+    /// Session-wide panel revision, independent of resettable transport counters.
+    var panelRevision: UInt64 = 0
     public var panelActiveLegRxCount: UInt64 = 0
     public var panelRouteTxCount: UInt64 = 0
     public var panelConnextRecords: UInt64 = 0
@@ -792,6 +806,8 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var panelDepartureTag: String?
     public var panelArrivalTag: String?
     public var panelApproachTag: String?
+    public var panelGuidance = PanelGuidanceSummary()
+    public var panelMap = PanelMapDrawing()
     public var panelWaypoints: [PanelWaypointSummary] = []
     public var panelActiveLegFrom: String?
     public var panelActiveLegFromLat: Double?
@@ -957,31 +973,15 @@ public enum SvsDepartureViewpoint {
     /// `nil` without a flight plan of at least two separated points.
     public static func make(waypoints: [FlightPlanWaypoint]) -> (latitudeDeg: Double, longitudeDeg: Double, courseDeg: Double, ident: String)? {
         guard let dep = waypoints.first else { return nil }
-        for next in waypoints.dropFirst()
-        where distanceMeters(dep.latitudeDeg, dep.longitudeDeg, next.latitudeDeg, next.longitudeDeg) >= minLegMeters {
-            return (
-                dep.latitudeDeg,
-                dep.longitudeDeg,
-                initialCourseDeg(dep.latitudeDeg, dep.longitudeDeg, next.latitudeDeg, next.longitudeDeg),
-                dep.ident
+        for next in waypoints.dropFirst() {
+            let leg = RouteLegMetrics.between(
+                lat1Deg: dep.latitudeDeg, lon1Deg: dep.longitudeDeg,
+                lat2Deg: next.latitudeDeg, lon2Deg: next.longitudeDeg
             )
+            if leg.distanceMeters >= minLegMeters {
+                return (dep.latitudeDeg, dep.longitudeDeg, leg.initialBearingTrueDeg, dep.ident)
+            }
         }
         return nil
-    }
-
-    /// Great-circle initial true course, 0..<360.
-    static func initialCourseDeg(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
-        let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180, dl = (lon2 - lon1) * .pi / 180
-        let y = sin(dl) * cos(p2)
-        let x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
-        let deg = atan2(y, x) * 180 / .pi
-        return (deg + 360).truncatingRemainder(dividingBy: 360)
-    }
-
-    static func distanceMeters(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
-        let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180
-        let dp = p2 - p1, dl = (lon2 - lon1) * .pi / 180
-        let a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
-        return 2 * 6_371_000 * asin(min(1, sqrt(a)))
     }
 }

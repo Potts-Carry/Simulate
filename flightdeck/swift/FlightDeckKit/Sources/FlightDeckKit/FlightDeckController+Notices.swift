@@ -3,7 +3,7 @@ import QuartzCore
 import flightdeck_ffiFFI
 
 extension FlightDeckController {
-    private var noticeReferenceUnixS: Int64 {
+    var noticeReferenceUnixS: Int64 {
         Int64(dataPackStore.effectiveReferenceUtc.timeIntervalSince1970)
     }
 
@@ -119,7 +119,7 @@ extension FlightDeckController {
         return cachedNoticeOverlay?.nextChange ?? cachedNoticeStatus?.nextChangeUtcS
     }
 
-    /// Updates the airport currently inspected in `PadWaypointDetailsSheet` to trigger immediate facility fetch.
+    /// Fetches the notices of an airport whose details are open first.
     public func setInspectedNoticeFacility(_ code: String?) {
         let normalized = code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let next = (normalized?.isEmpty == false) ? normalized : nil
@@ -128,6 +128,12 @@ extension FlightDeckController {
         if changed, next != nil, noticesOnline {
             triggerImmediateNoticeSync()
         }
+    }
+
+    /// Leaves the details of an airport. The details of another one may have taken their place already.
+    public func leaveNoticeFacility(_ code: String) {
+        guard inspectedNoticeFacility == code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() else { return }
+        setInspectedNoticeFacility(nil)
     }
 
     /// Clears persisted NMS backoff/error state (e.g. immediately after Passkey sign-in).
@@ -191,17 +197,19 @@ extension FlightDeckController {
         refreshCachedNoticeProjections(nowUtcS: refUtc)
     }
 
-    /// Runs one debounced sync cycle planned by Rust `NotamCoordinator`.
+    /// Runs one debounced sync cycle planned by Rust `NotamCoordinator`. `isForFlight` asks for what
+    /// the planned flight needs, also while the map shows no notices.
     public func runNoticeSyncCycle(
         online: Bool,
         graphicTransport: GraphicTfrTransport = GraphicTfrTransport(),
-        nmsClient: NmsNotamClient = NmsNotamClient()
+        nmsClient: NmsNotamClient = NmsNotamClient(),
+        isForFlight: Bool = false
     ) async {
         let nowS = noticeReferenceUnixS
         let authorizer = try? briefingSettingsStore.makeNmsAuthorizer(for: briefingSettings)
-        let authenticated = authorizer != nil
-        updateRustNoticeContext(authenticated: authenticated, online: online)
-        let actions = planRustSyncActions(nowUtcS: nowS)
+        let actions = planNoticeSync(
+            authenticated: authorizer != nil, online: online, isForFlight: isForFlight, nowUtcS: nowS
+        )
         guard !actions.isEmpty else { return }
 
         for action in actions {
@@ -565,13 +573,44 @@ extension FlightDeckController {
         }
     }
 
-    private func updateRustNoticeContext(authenticated: Bool, online: Bool) {
-        let waypoints = flightPlanWaypoints.map { [$0.latitudeDeg, $0.longitudeDeg] }
-        var keyAirports: [String] = []
-        if let first = flightPlanWaypoints.first?.ident { keyAirports.append(first) }
-        if let last = flightPlanWaypoints.last?.ident, !keyAirports.contains(last) {
-            keyAirports.append(last)
+    /// Airports whose NOTAMs the planned flight needs: where it starts, where it lands, and its alternates.
+    var noticeAirports: [String] {
+        // A missed approach ends at a fix. The flight still lands at the airport before it.
+        let route = flightPlanWaypoints.prefix { !$0.isMissedApproach }
+        let alternates = [PlanSlotId.alternate1, .alternate2].compactMap { slot in
+            waypoints(for: slot).last { !$0.isMissedApproach }
         }
+        return ([route.first, route.last].compactMap { $0 } + alternates).map(\.ident).reduce(into: []) { all, ident in
+            if !all.contains(ident) { all.append(ident) }
+        }
+    }
+
+    /// The planned flight, in the words in which its notices are asked for and dated.
+    private var noticeFlight: NoticeFlightPayload {
+        NoticeFlightPayload(
+            routeWaypoints: flightPlanWaypoints.map { [$0.latitudeDeg, $0.longitudeDeg] }, keyAirports: noticeAirports
+        )
+    }
+
+    /// How old the notices for the planned flight are that are here.
+    public var plannedFlightNotices: FlightNotices {
+        let nowS = noticeReferenceUnixS
+        let request = (try? JSONEncoder().encode(noticeFlight)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let answer = takeSessionData { session in
+            request.withCString { flightdeck_session_notices_flight_as_of_json(session, $0, nowS) }
+        }
+        let notams = answer.flatMap { try? JSONDecoder().decode(Int64?.self, from: $0) }
+        return FlightNotices(notamsAsOfUtcS: notams, restrictionsAsOfUtcS: cachedNoticeStatus?.tfrAsOfUtcS)
+    }
+
+    /// Tells the core what the app looks at and plans, and returns what to ask for.
+    func planNoticeSync(authenticated: Bool, online: Bool, isForFlight: Bool, nowUtcS: Int64) -> [NoticeSyncAction] {
+        updateRustNoticeContext(authenticated: authenticated, online: online, isForFlight: isForFlight)
+        return planRustSyncActions(nowUtcS: nowUtcS)
+    }
+
+    private func updateRustNoticeContext(authenticated: Bool, online: Bool, isForFlight: Bool) {
+        let flight = noticeFlight
         let ownshipCoord: [Double]? = latestFrame?.ownship.latitudeDeg.flatMap { lat in
             latestFrame?.ownship.longitudeDeg.map { lon in [lat, lon] }
         }
@@ -584,13 +623,13 @@ extension FlightDeckController {
             ],
             zoom: 8.0,
             ownship: ownshipCoord,
-            routeWaypoints: waypoints,
-            keyAirports: keyAirports,
+            routeWaypoints: flight.routeWaypoints,
+            keyAirports: flight.keyAirports,
             inspectedFacility: inspectedNoticeFacility,
             authenticated: authenticated,
             online: online,
-            tfrEnabled: tfrOverlayVisible,
-            notamsEnabled: tfrOverlayVisible || briefingOverlayVisible || inspectedNoticeFacility != nil,
+            tfrEnabled: tfrOverlayVisible || isForFlight,
+            notamsEnabled: tfrOverlayVisible || briefingOverlayVisible || inspectedNoticeFacility != nil || isForFlight,
             routeRevision: routeOverlayRevision
         )
         guard let data = try? JSONEncoder().encode(ctx),
@@ -626,6 +665,7 @@ extension FlightDeckController {
         let changed = cachedNoticeOverlay != newOverlay || cachedNoticeStatus != newStatus
         cachedNoticeOverlay = newOverlay
         cachedNoticeStatus = newStatus
+        noticeAnswerRevision &+= 1
         if changed {
             briefingOverlayRevision &+= 1
             graphicTfrRevision &+= 1

@@ -419,6 +419,12 @@ public enum FlightDeckAeroStyleLayers {
         return decodeLayers(flightdeck_airspace_style_layers_json(input))
     }
 
+    /// Returns the layers that mark the selected place, which have to be the last ones of the map. Their data come from
+    /// `FlightDeckController.selectedPlaceGeoJson(_:)`.
+    public static func selectedPlace(sourceName: String) -> [[String: Any]] {
+        fetchLayers(kind: 3, sourceName: sourceName, sourceLayer: nil, onPaperChart: false, scale: .ipadPro11Default)
+    }
+
     /// Returns the selected sector layers used by point inspection and catalog search.
     public static func inspectedAirspace() -> [[String: Any]] {
         decodeLayers(flightdeck_inspected_airspace_layers_json())
@@ -768,23 +774,17 @@ extension FlightDeckController {
         let maskRaw = enabledMask.rawValue
         let styleRaw = chartStyle.rawValue
         return {
-            let buf = handle.withSession { session in
-                flightdeck_session_aero_points_geojson(
-                    session,
-                    minLat,
-                    minLon,
-                    maxLat,
-                    maxLon,
-                    zoom,
-                    maskRaw,
-                    styleRaw,
-                    opaquePaperChart,
-                    nowUtcS
-                )
-            }
-            guard let buf else {
-                return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-            }
+            let buf = AeroPoints(of: handle).geoJson(
+                minLat: minLat,
+                minLon: minLon,
+                maxLat: maxLat,
+                maxLon: maxLon,
+                zoom: zoom,
+                maskRaw: maskRaw,
+                styleRaw: styleRaw,
+                opaquePaperChart: opaquePaperChart,
+                nowUtcS: nowUtcS
+            )
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 0 else {
                 return "{\"type\":\"FeatureCollection\",\"features\":[]}"
@@ -849,6 +849,32 @@ extension FlightDeckController {
         return AeroNavJsonDecoder.decodeSinglePoint(from: data) { [weak self] code in
             self?.lookupAirport(code)
         }
+    }
+
+    /// The data of the layers of `FlightDeckAeroStyleLayers.selectedPlace(sourceName:)`: the place, or nothing. It gets
+    /// its own symbol and name whatever the map shows of it.
+    public func selectedPlaceGeoJson(_ selected: SelectedMapPlace?) -> String {
+        let nothing = #"{"type":"FeatureCollection","features":[]}"#
+        guard let selected else { return nothing }
+        syncNavdataPackToRust()
+        let nowUtcS = (dataPackStore.referenceUtcOverride ?? Date()).timeIntervalSince1970
+        let ident = Array(selected.ident.utf8)
+        let buf = sessionHandle.withSession { session in
+            ident.withUnsafeBufferPointer { ident in
+                flightdeck_session_selected_place_geojson(
+                    session,
+                    ident.baseAddress,
+                    ident.count,
+                    selected.place.latitudeDeg,
+                    selected.place.longitudeDeg,
+                    nowUtcS
+                )
+            }
+        }
+        guard let buf else { return nothing }
+        defer { flightdeck_byte_buffer_free(buf) }
+        guard let ptr = buf.ptr, buf.len > 0 else { return nothing }
+        return String(decoding: UnsafeBufferPointer(start: ptr, count: buf.len), as: UTF8.self)
     }
 
     /// Decodes a tapped MapLibre symbol property dictionary into a full [`NavigationPoint`]

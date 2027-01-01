@@ -1,15 +1,14 @@
-//! Spherical geodesy, Navigation Log (`NavLog`) metrics, `sim_maplibre::FlightPlan`
+//! Navigation Log (`NavLog`) metrics, `sim_maplibre::FlightPlan`
 //! assembly, lateral leg sequencing, and `#v=2` [`::sim_link::SimulationLink`] export/import.
 
 mod sim_link;
 
+use great_circle::{Arc, LatLon, METRES_PER_NM, Sphere};
 pub use sim_link::{LinkedRoute, export_simulation_link_fragment, import_simulation_link_fragment};
 use sim_maplibre::{FlightPlan, HoldPattern, RouteFix, RouteProgress};
 
 use super::tokens::{HoldTurn, RouteToken};
 
-const EARTH_RADIUS_NM: f64 = 3_440.065;
-const METRES_PER_NM: f64 = 1_852.0;
 const METRES_PER_FOOT: f64 = 0.3048;
 
 /// Computed leg row in the EFB Navigation Log (`NAVLOG` tab).
@@ -56,48 +55,6 @@ pub struct ActiveLegSummary {
     pub phase_badge: &'static str,
 }
 
-/// Great-circle distance in nautical miles and initial true bearing `[0, 360)` between two
-/// `[lat_deg, lon_deg]` points.
-#[must_use]
-pub fn distance_and_bearing_nm(from_deg: [f64; 2], to_deg: [f64; 2]) -> (f64, f64) {
-    let [lat1, lon1] = from_deg.map(f64::to_radians);
-    let [lat2, lon2] = to_deg.map(f64::to_radians);
-    let dlat = lat2 - lat1;
-    let dlon = lon2 - lon1;
-    let half_dlat = (dlat * 0.5).sin();
-    let half_dlon = (dlon * 0.5).sin();
-    let a =
-        (half_dlat * half_dlat + lat1.cos() * lat2.cos() * half_dlon * half_dlon).clamp(0.0, 1.0);
-    let central = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
-    let y = dlon.sin() * lat2.cos();
-    let x = lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlon.cos();
-    let bearing_deg = y.atan2(x).to_degrees().rem_euclid(360.0);
-    (central * EARTH_RADIUS_NM, bearing_deg)
-}
-
-/// Cross-track distance in metres (`> 0` right of course `from_deg -> to_deg`) and along-track
-/// distance in nautical miles from `from_deg`.
-#[must_use]
-pub fn cross_and_along_track(
-    from_deg: [f64; 2],
-    to_deg: [f64; 2],
-    own_deg: [f64; 2],
-) -> (f64, f64) {
-    let (d13_nm, brg13_deg) = distance_and_bearing_nm(from_deg, own_deg);
-    let (_, course_deg) = distance_and_bearing_nm(from_deg, to_deg);
-    let d13_rad = d13_nm / EARTH_RADIUS_NM;
-    let diff_rad = (brg13_deg - course_deg).to_radians();
-    let xtk_rad = (d13_rad.sin() * diff_rad.sin()).clamp(-1.0, 1.0).asin();
-    let atk_rad = (d13_rad.cos() / xtk_rad.cos().max(1e-9))
-        .clamp(-1.0, 1.0)
-        .acos();
-    let sign = if diff_rad.cos() >= 0.0 { 1.0 } else { -1.0 };
-    (
-        xtk_rad * EARTH_RADIUS_NM * METRES_PER_NM,
-        sign * atk_rad * EARTH_RADIUS_NM,
-    )
-}
-
 /// Builds the full Navigation Log rows for `tokens` at `ground_speed_kt`.
 #[must_use]
 pub fn compute_navlog(tokens: &[RouteToken], ground_speed_kt: f64) -> Vec<NavLogRow> {
@@ -108,8 +65,8 @@ pub fn compute_navlog(tokens: &[RouteToken], ground_speed_kt: f64) -> Vec<NavLog
         let [from, to] = pair else {
             continue;
         };
-        let (leg_nm, course_true_deg) =
-            distance_and_bearing_nm([from.lat_deg, from.lon_deg], [to.lat_deg, to.lon_deg]);
+        let leg = Sphere::EARTH.leg(from.position(), to.position());
+        let (leg_nm, course_true_deg) = (leg.distance_nm(), leg.initial_bearing_deg);
         cumulative_nm += leg_nm;
         let ete_s = (leg_nm / gs_kt) * 3_600.0;
         rows.push(NavLogRow {
@@ -194,11 +151,7 @@ fn hold_pattern_at(tokens: &[RouteToken], idx: usize, speed_mps: f64) -> Option<
     let to = tokens.get(idx)?;
     let hold = to.hold?;
     let prev = tokens.get(idx.saturating_sub(1)).unwrap_or(to);
-    let (_, inbound_deg) = if idx > 0 {
-        distance_and_bearing_nm([prev.lat_deg, prev.lon_deg], [to.lat_deg, to.lon_deg])
-    } else {
-        (0.0, 0.0)
-    };
+    let inbound_deg = prev.position().initial_bearing_deg(to.position());
     Some(HoldPattern {
         fix_deg: [to.lat_deg, to.lon_deg],
         inbound_course_deg: hold.inbound_course_deg.unwrap_or(inbound_deg),
@@ -215,10 +168,11 @@ fn hold_pattern_at(tokens: &[RouteToken], idx: usize, speed_mps: f64) -> Option<
 pub fn sequence_progress(
     tokens: &[RouteToken],
     current: RouteProgress,
-    own_deg: [f64; 2],
+    [own_lat_deg, own_lon_deg]: [f64; 2],
 ) -> RouteProgress {
+    let own = LatLon::new(own_lat_deg, own_lon_deg);
     if let [only] = tokens {
-        let arrived = distance_and_bearing_nm(own_deg, [only.lat_deg, only.lon_deg]).0 <= 0.35;
+        let arrived = Sphere::EARTH.distance_nm(own, only.position()) <= 0.35;
         return RouteProgress {
             to_fix: Some(0),
             complete: current.complete || arrived,
@@ -238,7 +192,7 @@ pub fn sequence_progress(
             hold: None,
         };
     };
-    let (dist_to_nm, _) = distance_and_bearing_nm(own_deg, [to.lat_deg, to.lon_deg]);
+    let dist_to_nm = Sphere::EARTH.distance_nm(own, to.position());
     if to.hold.is_some() && dist_to_nm < 0.85 {
         return RouteProgress {
             to_fix: Some(to_idx),
@@ -246,13 +200,9 @@ pub fn sequence_progress(
             hold: hold_pattern_at(tokens, to_idx, 54.0),
         };
     }
-    let (leg_nm, _) =
-        distance_and_bearing_nm([from.lat_deg, from.lon_deg], [to.lat_deg, to.lon_deg]);
-    let (_, along_nm) = cross_and_along_track(
-        [from.lat_deg, from.lon_deg],
-        [to.lat_deg, to.lon_deg],
-        own_deg,
-    );
+    let leg = Arc::between(from.position(), to.position());
+    let leg_nm = Sphere::EARTH.nautical_miles(leg.length_rad());
+    let along_nm = Sphere::EARTH.nautical_miles(leg.offset(own).along_rad);
     let capture_nm = if to.fly_over { 0.18 } else { 0.45 };
     if dist_to_nm <= capture_nm || along_nm > leg_nm + 0.15 {
         if to_idx < leg_count {
@@ -280,31 +230,27 @@ pub fn sequence_progress(
 pub fn active_leg_summary(
     tokens: &[RouteToken],
     progress: RouteProgress,
-    own_deg: [f64; 2],
+    [own_lat_deg, own_lon_deg]: [f64; 2],
     ground_speed_kt: f64,
 ) -> Option<ActiveLegSummary> {
+    let own = LatLon::new(own_lat_deg, own_lon_deg);
     if tokens.is_empty() {
         return None;
     }
-    let (to, distance_nm, bearing_deg, cross_track_m, next_slice_start) = if let [only] = tokens {
-        let (d, b) = distance_and_bearing_nm(own_deg, [only.lat_deg, only.lon_deg]);
-        (only, d, b, 0.0, 1usize)
+    let (to, cross_track_m, next_slice_start) = if let [only] = tokens {
+        (only, 0.0, 1usize)
     } else {
         let active = active_leg_of(progress, tokens.len());
         let (from, to) = (tokens.get(active)?, tokens.get(active.wrapping_add(1))?);
-        let (d, b) = distance_and_bearing_nm(own_deg, [to.lat_deg, to.lon_deg]);
-        let (xtk, _) = cross_and_along_track(
-            [from.lat_deg, from.lon_deg],
-            [to.lat_deg, to.lon_deg],
-            own_deg,
-        );
-        (to, d, b, xtk, active.wrapping_add(1))
+        let cross_track_m = Sphere::EARTH.cross_track_m(from.position(), to.position(), own);
+        (to, cross_track_m, active.wrapping_add(1))
     };
+    let direct = Sphere::EARTH.leg(own, to.position());
+    let distance_nm = direct.distance_nm();
     let mut remaining_nm = distance_nm;
     for pair in tokens.get(next_slice_start..).unwrap_or(&[]).windows(2) {
         if let [a, b] = pair {
-            remaining_nm +=
-                distance_and_bearing_nm([a.lat_deg, a.lon_deg], [b.lat_deg, b.lon_deg]).0;
+            remaining_nm += Sphere::EARTH.distance_nm(a.position(), b.position());
         }
     }
     let dest_is_rwy = tokens
@@ -321,7 +267,7 @@ pub fn active_leg_summary(
     let gs_kt = ground_speed_kt.clamp(40.0, 550.0);
     Some(ActiveLegSummary {
         to_ident: to.chip_label(),
-        bearing_deg,
+        bearing_deg: direct.initial_bearing_deg,
         distance_nm,
         cross_track_m,
         remaining_nm,

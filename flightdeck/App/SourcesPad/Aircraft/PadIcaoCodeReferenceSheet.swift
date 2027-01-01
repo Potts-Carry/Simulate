@@ -51,9 +51,7 @@ struct PadIcaoCodeReferenceSheet: View {
             .navigationTitle("Flight plan codes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
         }
         .padSheet()

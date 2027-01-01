@@ -58,6 +58,8 @@ struct SimulatorPairingTests {
             FlightPlanWaypoint(ident: "KEWR", name: "Newark", latitudeDeg: 40.6925, longitudeDeg: -74.1687),
         ]
         #expect(controller.sendPlanToPanel().isEmpty)
+        let attempt = controller.attemptPanelSend(deviceName: "iPad")
+        #expect(attempt == .failed("Not sent. Give the simulator its code first, in Connection details."))
 
         await controller.pairWithSimulator(code: "123456")
         #expect(controller.simulatorPairing == .needsCode(.wrongCode))

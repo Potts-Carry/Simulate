@@ -95,7 +95,8 @@ fn real_fs210_nul_nmea_ahrs_and_opaque_0x30_slot_decode_cleanly() -> Result<(), 
         &decode_hex("03643f10fe73c2022700fdfffdff0000")?,
     ));
     session.ingest_connext_bytes(&stream, 1_000);
-    let snap = session.render_frame(1_050)?;
+    session.tick_connext(1_150);
+    let snap = session.render_frame(1_150)?;
     assert!(!snap.ownship.gnss_valid);
     assert!(
         snap.ownship

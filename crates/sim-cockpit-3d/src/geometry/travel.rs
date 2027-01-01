@@ -173,6 +173,37 @@ fn check_rest_zero(ctrl_id: &str, travel: f64) -> Result<(), Cockpit3dError> {
     Ok(())
 }
 
+/// The travel over a range from its `least` past its `rest` to its `most` value, where `ms`
+/// gives that at both ends.
+pub(crate) fn range_travel(
+    ctrl_id: &str,
+    ms: &MotionSpec,
+    [least, rest, most]: [f64; 3],
+) -> Result<Option<TravelMap>, Cockpit3dError> {
+    let (Some(&tl), Some(&tm)) = (ms.travel.get("least"), ms.travel.get("most")) else {
+        return Ok(None);
+    };
+    if !tl.is_finite() || !tm.is_finite() {
+        return Err(Cockpit3dError::MissingTravel {
+            control: ctrl_id.to_owned(),
+            expected: "least/most (non-finite)".to_owned(),
+        });
+    }
+    if (rest - least).abs() <= f64::EPSILON {
+        check_rest_zero(ctrl_id, tl)?;
+    }
+    if (rest - most).abs() <= f64::EPSILON {
+        check_rest_zero(ctrl_id, tm)?;
+    }
+    Ok(Some(TravelMap::RangeLinear {
+        least,
+        rest,
+        most,
+        travel_least: tl,
+        travel_most: tm,
+    }))
+}
+
 pub(crate) fn compile_travel(
     ctrl_id: &str,
     inv: &Control,
@@ -182,6 +213,9 @@ pub(crate) fn compile_travel(
         control: ctrl_id.to_owned(),
         expected,
     };
+    if ms.drawn_at.is_some() && !matches!(inv.travel, Travel::Detents { .. }) {
+        return Err(miss("drawn_at requires a named detent".to_owned()));
+    }
     match &inv.travel {
         Travel::Fixed => Ok(TravelMap::Fixed),
         Travel::Detents { places, rest } => {
@@ -195,9 +229,18 @@ pub(crate) fn compile_travel(
                     .ok_or_else(|| miss(place.name.clone()))?;
                 values.push(v);
             }
-            if let Some(&v) = values.get(usize::from(*rest)) {
-                check_rest_zero(ctrl_id, v)?;
-            }
+            let drawn = match &ms.drawn_at {
+                Some(name) => places
+                    .iter()
+                    .position(|place| place.name == *name)
+                    .ok_or_else(|| miss(name.clone()))?,
+                None => usize::from(*rest),
+            };
+            let value = values
+                .get(drawn)
+                .copied()
+                .ok_or_else(|| miss("rest".to_owned()))?;
+            check_rest_zero(ctrl_id, value)?;
             Ok(TravelMap::Detents(values))
         }
         Travel::Range {
@@ -207,23 +250,8 @@ pub(crate) fn compile_travel(
                 Place::At(v) => v,
                 _ => *least,
             };
-            if let (Some(&tl), Some(&tm)) = (ms.travel.get("least"), ms.travel.get("most")) {
-                if !tl.is_finite() || !tm.is_finite() {
-                    return Err(miss("least/most (non-finite)".to_owned()));
-                }
-                if (rest - *least).abs() <= f64::EPSILON {
-                    check_rest_zero(ctrl_id, tl)?;
-                }
-                if (rest - *most).abs() <= f64::EPSILON {
-                    check_rest_zero(ctrl_id, tm)?;
-                }
-                return Ok(TravelMap::RangeLinear {
-                    least: *least,
-                    rest,
-                    most: *most,
-                    travel_least: tl,
-                    travel_most: tm,
-                });
+            if let Some(travel) = range_travel(ctrl_id, ms, [*least, rest, *most])? {
+                return Ok(travel);
             }
             if !marks.is_empty() {
                 let mut pts = Vec::with_capacity(marks.len());

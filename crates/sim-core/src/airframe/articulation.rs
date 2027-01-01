@@ -55,6 +55,11 @@ pub struct AirframeArticulation {
     pub oil_shutter_norm: [f64; 2],
     /// Three-axis aerodynamic trim tab deflections `[aileron_trim, elevator_trim, rudder_trim]` in radians.
     pub trim_tab_rad: [f64; 3],
+    /// Optional measured pitch trim wheel rotation in radians, positive about aircraft right.
+    /// This is the spindle reading, before any slack in the cables.
+    pub pitch_trim_wheel_rad: Option<f64>,
+    /// Optional pitch trim pointer, -1 at NOSE UP and +1 at NOSE DOWN.
+    pub pitch_trim_indicator_norm: Option<f64>,
     /// Net propeller axial thrust in newtons.
     pub propeller_thrust_n: f64,
     /// Each engine's and fuel tank's readings, as the cockpit gauges sense them.
@@ -65,6 +70,11 @@ pub struct AirframeArticulation {
     pub engine_vibration_rad: [f64; 3],
     /// Deployed trailing-edge flap deflection in degrees (`0..=40`).
     pub flap_deg: f64,
+    /// Independent left and right trailing-edge angles, in degrees, when the
+    /// fitted transmission reports them. The aerodynamic model may use a mean.
+    pub flap_panel_deg: Option<[f64; 2]>,
+    /// Angle at the mechanical follow-up indicator in degrees, when supplied.
+    pub flap_indicator_deg: Option<f64>,
     /// Left aileron hinge deflection in radians.
     pub left_aileron_rad: f64,
     /// Right aileron hinge deflection in radians.
@@ -82,7 +92,8 @@ pub struct AirframeArticulation {
     /// Optional per-leg landing-gear extension `[nose, left_main, right_main]` in `0..=1`.
     /// When `None`, every leg follows [`Self::gear_pos_norm`].
     pub gear_leg_pos_norm: Option<[f64; 3]>,
-    /// Landing-gear strut compression `[nose, left_main, right_main]` in metres.
+    /// BOGEY compression `[nose, left_main, right_main]` in metres. On the
+    /// 172S this includes tyre deflection as well as suspension travel.
     pub gear_compression_m: [f64; 3],
     /// Integrated rolling wheel angles `[nose, left_main, right_main]` in `[0, 2π)` radians.
     pub wheel_phase_rad: [f64; 3],
@@ -98,6 +109,8 @@ pub struct AirframeArticulation {
     pub doors_norm: [f64; MAX_DOORS],
     /// The anti-collision beacon and landing light.
     pub lights: AirframeLights,
+    /// Discrete cockpit controls and independently supplied lamps.
+    pub electrical: super::ElectricalPose,
     /// Current gross mass including remaining fuel and payload in kilograms (`0.0` if unknown).
     pub gross_mass_kg: f64,
     /// Where the pilot has set the cockpit's controls.
@@ -129,11 +142,15 @@ impl Default for AirframeArticulation {
             coolant_flap_norm: [0.20; 2],
             oil_shutter_norm: [0.20; 2],
             trim_tab_rad: [0.0; 3],
+            pitch_trim_wheel_rad: None,
+            pitch_trim_indicator_norm: None,
             propeller_thrust_n: 0.0,
             gauges: EngineGauges::default(),
             instrument_needles: InstrumentNeedles::default(),
             engine_vibration_rad: [0.0; 3],
             flap_deg: 0.0,
+            flap_panel_deg: None,
+            flap_indicator_deg: None,
             left_aileron_rad: 0.0,
             right_aileron_rad: 0.0,
             elevator_rad: 0.0,
@@ -150,6 +167,7 @@ impl Default for AirframeArticulation {
             fan_phase_rad: [0.0; MAX_ENGINES],
             doors_norm: [0.0; MAX_DOORS],
             lights: AirframeLights::default(),
+            electrical: super::ElectricalPose::default(),
             gross_mass_kg: 0.0,
             cockpit: CockpitControls::default(),
             gimbal_pan_rad: 0.0,

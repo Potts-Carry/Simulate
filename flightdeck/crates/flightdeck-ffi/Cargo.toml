@@ -16,18 +16,22 @@ crate-type = ["staticlib", "lib"]
 
 [features]
 default = []
-staging-env = ["flightdeck-notam/staging-env", "icao-fpl/staging-env"]
+staging-env = ["flightdeck-core/staging-env", "dep:flightdeck-flighttest", "flightdeck-notam/staging-env", "icao-fpl/staging-env"]
 
 [dependencies]
 aircraft-registry = { path = "../aircraft-registry" }
 flightdeck-briefing = { path = "../flightdeck-briefing" }
 flightdeck-core = { path = "../flightdeck-core" }
+flightdeck-flighttest = { path = "../flightdeck-flighttest", optional = true }
 flightdeck-link = { path = "../flightdeck-link" }
 flightdeck-map = { path = "../flightdeck-map" }
 flightdeck-notam = { path = "../flightdeck-notam" }
 flightdeck-ownship = { path = "../flightdeck-ownship" }
 flightdeck-planning = { path = "../flightdeck-planning" }
 flightdeck-store = { path = "../flightdeck-store" }
+geodesy = { path = "../../../crates/geodesy" }
+glam = "0.33"
+great-circle = { path = "../../../crates/great-circle" }
 icao-fpl = { path = "../icao-fpl" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

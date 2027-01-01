@@ -47,7 +47,7 @@ struct PadTrackPreviewStrip: View {
             .accessibilityLabel("Close the track")
         }
         .padding(.horizontal, PadStyle.Space.small)
-        .padLiquidGlassCapsule(interactive: true)
+        .padGlass()
     }
 
     private static func time(_ seconds: Double) -> String {

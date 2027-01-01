@@ -1,14 +1,13 @@
+import FlightDeckKit
 import SwiftUI
 import UIKit
 
 /// Shared layout metrics, reactive windowing context, and safe-area-aware floating control placement
 /// for iPadOS / iOS (including iPadOS 26 resizable windows and iPhone compact widths).
 enum PadMetrics {
-    static let edgeInset: CGFloat = 14
-    static let compactEdgeInset: CGFloat = 10
     static let buttonSize: CGFloat = 44
-    static let cornerRadius: CGFloat = 14
-    static let pillCornerRadius: CGFloat = 22
+    /// The buttons at the side of the map, as large as in Apple Maps.
+    static let mapButtonSize: CGFloat = 48
     static let controlSpacing: CGFloat = 8
     /// Bottom clearance so bottom dock pills stay well clear of the iPadOS window resize grabber.
     static let windowBottomClearance: CGFloat = 22
@@ -33,6 +32,9 @@ struct PadLayoutContext: Equatable, Sendable {
     var isWindowed: Bool = false
     /// Room the close, minimize and resize buttons of a window take in the top leading corner of the safe area.
     var windowControls: CGSize = .zero
+    /// Where the system puts bars, as far as it says so.
+    var barPlaces: PadBarPlaces?
+    var sideColumn: PadSideColumn? { barPlaces?.sideColumn }
 
     var tier: PadLayoutTier {
         if size.width < 580 {
@@ -46,16 +48,25 @@ struct PadLayoutContext: Equatable, Sendable {
 
     var isCompact: Bool { tier == .compact }
     var isShortHeight: Bool { size.height < 520 }
+    /// Whether the plan stands at the side of the map. Above the short plan and a keyboard, a window that is
+    /// lower than both would show nothing of the map.
+    var isPlanBesideMap: Bool {
+        guard #available(iOS 27.0, *) else { return false }
+        return !isCompact && !isShortHeight && size.height < 700 && size.width > size.height
+    }
     var availableWidth: CGFloat { max(size.width - safeAreaInsets.leading - safeAreaInsets.trailing, 280) }
     var availableHeight: CGFloat { max(size.height - safeAreaInsets.top - safeAreaInsets.bottom, 320) }
 
-    /// Top inset to apply inside a safe-area-respecting container (never double-adds `safeAreaInsets.top`).
+    // The margins of everything that floats over the map. `MapControlMargin` works them out from the edge of the
+    // window; these apply inside a container that respects the safe area.
+
+    private func margin(inside safeArea: CGFloat, barPlace: CGFloat?) -> CGFloat {
+        MapControlMargin.insideSafeArea(safeArea, barPlace: barPlace.map { Double($0) })
+    }
+
+    /// In a narrow window the buttons that close and resize it need a row of their own.
     var topChromePadding: CGFloat {
-        let margin: CGFloat = if safeAreaInsets.top > 0 {
-            isCompact ? 4 : 6
-        } else {
-            isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
-        }
+        let margin = margin(inside: safeAreaInsets.top, barPlace: barPlaces?.top)
         return isCompact ? max(margin, windowControls.height) : margin
     }
 
@@ -64,43 +75,32 @@ struct PadLayoutContext: Equatable, Sendable {
         isCompact ? 0 : max(0, windowControls.width - leadingChromePadding)
     }
 
-    /// Leading inset to apply inside a safe-area-respecting container.
     var leadingChromePadding: CGFloat {
-        if safeAreaInsets.leading > 20 {
-            return 8
-        }
-        return isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
+        margin(inside: safeAreaInsets.leading, barPlace: barPlaces?.left)
     }
 
-    /// Trailing inset to apply inside a safe-area-respecting container.
+    /// Beside the status, where the system shows that at the side.
     var trailingChromePadding: CGFloat {
-        if safeAreaInsets.trailing > 20 {
-            return 8
-        }
-        return isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
+        margin(inside: safeAreaInsets.trailing, barPlace: sideColumn == nil ? barPlaces?.right : nil)
     }
 
-    /// Bottom inset to apply inside a safe-area-respecting container (clears home indicator & window resize grabber).
+    /// Clears the corner by which a window is resized.
     var bottomChromePadding: CGFloat {
-        let base: CGFloat = safeAreaInsets.bottom > 0
-            ? (isCompact ? 4 : 6)
-            : (isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset)
-        if isWindowed {
-            return max(base, max(PadMetrics.windowBottomClearance - safeAreaInsets.bottom, 8))
-        }
-        return base
+        let margin = margin(inside: safeAreaInsets.bottom, barPlace: barPlaces?.bottom)
+        return isWindowed ? max(margin, PadMetrics.windowBottomClearance - safeAreaInsets.bottom) : margin
     }
 
-    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber.
+    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber. The
+    /// status at the side ends high above them, so there they reach as far as the buttons do.
     var bottomTrailingChromePadding: CGFloat {
-        if isWindowed {
-            return max(
-                trailingChromePadding,
-                max(PadMetrics.windowBottomTrailingClearance - safeAreaInsets.trailing, 12)
-            )
-        }
-        return trailingChromePadding
+        if let sideColumn { return sideColumn.trailing - safeAreaInsets.trailing }
+        return isWindowed
+            ? max(trailingChromePadding, PadMetrics.windowBottomTrailingClearance - safeAreaInsets.trailing)
+            : trailingChromePadding
     }
+
+    /// Between the margins of the upper part of the window.
+    var widthBetweenMargins: CGFloat { availableWidth - leadingChromePadding - trailingChromePadding }
 
     /// Quantizes `size` downwards to `step` pt (default 8 pt) while preserving exact `tier` and
     /// `isShortHeight` thresholds so interactive window resizing avoids per-pixel SwiftUI diff storms.
@@ -177,9 +177,6 @@ extension EnvironmentValues {
         get { self[PadLayoutContextKey.self] }
         set { self[PadLayoutContextKey.self] = newValue }
     }
-
-    /// Height of everything that stands at the bottom of the map, from the dock to the time guidance.
-    @Entry var padDockHeight: CGFloat = PadMetrics.buttonSize
 }
 
 /// Safe-area-respecting floating control placement helper.
@@ -189,9 +186,15 @@ extension EnvironmentValues {
 private struct FloatingControlPlacementModifier: ViewModifier {
     let alignment: Alignment
 
+    @Environment(\.padLayoutContext.barPlaces) private var barPlaces
+
     func body(content: Content) -> some View {
         GeometryReader { proxy in
-            let ctx = PadLayoutContext(proxy)
+            let ctx = {
+                var context = PadLayoutContext(proxy)
+                context.barPlaces = barPlaces
+                return context
+            }()
 
             let topPad = ctx.topChromePadding
             let bottomPad = ctx.bottomChromePadding

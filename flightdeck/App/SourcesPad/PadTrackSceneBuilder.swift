@@ -130,11 +130,13 @@ enum PadTrackSceneBuilder {
     private static let interpPiecewise: UInt32 = 1
 
     static func build(
+        panel: PanelMapDrawing.Paths,
         flightPlan: FlightPlanState,
         showRoute: Bool,
         vtfApproachRay: PadVtfApproachRay?,
         rubberBandPreview: PadRubberBandPreview?,
         crossingPreview: CrossBearingLeg?,
+        procedurePreview: ProcedurePreviewState? = nil,
         isPreviewingTrack: Bool,
         kmlCoordinates: [SIMD3<Double>],
         kmlHasAltitudeProfile: Bool,
@@ -147,10 +149,11 @@ enum PadTrackSceneBuilder {
         let adapt = Float(min(max(scaleProfile.adaptiveScale, 0.75), 1.6))
         let casingTuple = AvionicsColorSystem.background.rgbaTuple(alpha: 0.94)
         let casingRgba: [Float] = [casingTuple.0, casingTuple.1, casingTuple.2, casingTuple.3]
-        let pastTuple = AvionicsColorSystem.disabled.rgbaTuple(alpha: 0.82)
+        let routeAlpha: Float = panel.dimRoute ? 0.34 : 1.0
+        let pastTuple = AvionicsColorSystem.disabled.rgbaTuple(alpha: 0.82 * routeAlpha)
         let commandedTuple = AvionicsColorSystem.commanded.rgbaTuple(alpha: 0.96)
-        let activeTuple = AvionicsColorSystem.plan.rgbaTuple(alpha: 1.0)
-        let whiteTuple = AvionicsColorSystem.value.rgbaTuple(alpha: 0.98)
+        let activeTuple = AvionicsColorSystem.plan.rgbaTuple(alpha: routeAlpha)
+        let whiteTuple = AvionicsColorSystem.value.rgbaTuple(alpha: 0.98 * routeAlpha)
         let pastRgba: [Float] = [pastTuple.0, pastTuple.1, pastTuple.2, pastTuple.3]
         let plannedRgba: [Float] = [whiteTuple.0, whiteTuple.1, whiteTuple.2, whiteTuple.3]
         let activeRgba: [Float] = [activeTuple.0, activeTuple.1, activeTuple.2, activeTuple.3]
@@ -199,8 +202,50 @@ enum PadTrackSceneBuilder {
                 )
             }
         }
+        // So does the procedure that the pilot is choosing. The way to the runway comes before the way out
+        // after a missed approach.
+        for (key, waypoints, width) in [
+            ("preview:flown", procedurePreview?.primaryWaypoints ?? [], Float(3.6)),
+            ("preview:missed", procedurePreview?.missedApproachPath ?? [], Float(2.2)),
+        ] {
+            appendSecondaryRoute(
+                waypoints,
+                keyPrefix: key,
+                colorRgba: commandedRgba,
+                casingRgba: casingRgba,
+                lineZOrder: 40,
+                markerZOrder: 60,
+                widthPx: width * adapt,
+                casingWidthPx: (width + 2.8) * adapt,
+                dashPx: 8.0 * adapt,
+                gapPx: 5.0 * adapt,
+                markerRadiusPx: 5.4 * adapt,
+                markerStrokePx: 2.0 * adapt,
+                into: &polylines,
+                markers: &markers
+            )
+        }
         guard showRoute else {
             return PadTrackScene(polylines: polylines, markers: markers)
+        }
+
+        for line in panel.lines {
+            let tint = (line.stale ? AvionicsColorSystem.disabled : AvionicsColorSystem.plan).rgbaTuple()
+            polylines.append(PadTrackScene.PolylineSpec(
+                id: stableId(line.name),
+                packedPoints: line.points.flatMap { [$0.lat, $0.lon, 0.0] },
+                pointCount: UInt32(line.points.count),
+                altitudeMode: altClampToGround,
+                interpolation: interpPiecewise,
+                color: [tint.0, tint.1, tint.2, tint.3],
+                casingColor: casingRgba,
+                widthPx: 4.0 * adapt,
+                casingWidthPx: 6.5 * adapt,
+                dashPx: line.dashed ? 9.0 * adapt : 0,
+                gapPx: line.dashed ? 6.0 * adapt : 0,
+                dashPhasePx: 0,
+                zOrder: 45
+            ))
         }
 
         // 1. Optional KML / GPX replay track (Piecewise pre-sampled 3D or ground-clamped trajectory).
@@ -356,13 +401,15 @@ enum PadTrackSceneBuilder {
 
             let effectiveColor: [Float]
             let effectiveCasing: [Float]
-            if isDraggedLeg {
+            if isDraggedLeg || panel.dimRoute {
                 effectiveColor = [baseColor[0], baseColor[1], baseColor[2], 0.34]
                 effectiveCasing = [casingRgba[0], casingRgba[1], casingRgba[2], 0.30]
                 coreWidth = 2.2 * adapt
                 casingWidth = 3.8 * adapt
-                dashPx = 5.0 * adapt
-                gapPx = 5.0 * adapt
+                if isDraggedLeg {
+                    dashPx = 5.0 * adapt
+                    gapPx = 5.0 * adapt
+                }
             } else {
                 effectiveColor = baseColor
                 effectiveCasing = casingRgba

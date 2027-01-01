@@ -63,6 +63,7 @@ mod views;
 mod weather;
 mod weather_radar;
 
+pub use cockpit_3d::LitLamps;
 use free_world::SolarSystem;
 pub use free_world::SolarSystemError;
 pub use manual::SpawnMode;
@@ -284,6 +285,7 @@ impl Flight {
         self.epoch = self.mode.sim_epoch();
         self.sync_scenario_npcs(self.profile())?;
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
+        self.sync_engine_bank();
         self.gauges = PanelGauges::for_flight(self)?;
         self.fit_radio_sets()?;
         self.power_up_avionics();
@@ -312,6 +314,7 @@ impl Flight {
         self.exposures.clear();
         let inputs = self.gauge_inputs();
         self.gauges.settle(&inputs);
+        self.follow_heading();
     }
 
     /// Active scripted scenario profile, or `None` in free flight.
@@ -452,6 +455,7 @@ impl Flight {
                     self.gauges.step(step_s, &inputs);
                 }
             }
+            self.follow_heading();
             self.commit_live_branch();
         }
         self.track_outside_views();

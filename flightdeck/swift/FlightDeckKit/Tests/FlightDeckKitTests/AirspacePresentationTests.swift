@@ -267,13 +267,13 @@ struct AirspacePresentationTests {
             : true)
     }
 
-    @Test("Camera fallback keeps pressure feet distinct from MSL")
+    @Test("Camera uses only geometric MSL")
     func ownshipHeight() {
         let mixed = OwnshipSnapshot(altitudeMslM: 335.28, pressureAltitudeFt: 1500)
         let baro = OwnshipSnapshot(pressureAltitudeFt: 1500)
         #expect(mixed.cameraHeightM == 335.28)
         #expect(mixed.mapAltitudeLabel == "1100FT")
-        #expect(baro.cameraHeightM == 1500 * 0.3048)
+        #expect(baro.cameraHeightM == nil)
         #expect(baro.mapAltitudeLabel == "1500FT PA")
         #expect(baro.altitudeMslM == nil)
         #expect(OwnshipSnapshot().cameraHeightM == nil)
@@ -304,7 +304,7 @@ struct AirspacePresentationTests {
             )
             let own = try #require(controller.stepFrame(nowMs: time + 20)).ownship
             #expect(own.gnssValid)
-            #expect(own.cameraHeightM == (accuracy > 0 ? 335.28 : 1500 * 0.3048))
+            #expect(own.cameraHeightM == (accuracy > 0 ? 335.28 : nil))
             #expect(own.airspaceCapFt(aboveFt: 200) == (accuracy > 0 ? 1300 : nil))
         }
         controller.ingestDeviceGnss(

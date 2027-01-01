@@ -15,7 +15,9 @@ use std::io::Read;
 use flate2::read::ZlibDecoder;
 use glam::{Mat3, Vec3};
 
-use super::{PartRole, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex, WindowLight};
+use super::{PartRole, UsdAircraftAsset, UsdMeshPart, WindowLight};
+
+use super::probe_map::ProbeMap;
 
 mod bvh;
 
@@ -34,7 +36,7 @@ const RAYS: u32 = 32;
 /// Occlusion radius as a fraction of the airframe's bounding radius.
 const RADIUS_FRACTION: f32 = 0.12;
 /// Origin lift along the normal, above the thin overlay skins (access panels, decals).
-const ORIGIN_LIFT_M: f32 = 0.01;
+pub(super) const ORIGIN_LIFT_M: f32 = 0.01;
 
 /// What the airframe keeps from one vertex.
 #[derive(Clone, Copy)]
@@ -54,18 +56,22 @@ pub(super) fn bake(parts: &mut [UsdMeshPart]) {
 fn bake_across(parts: &mut [UsdMeshPart], workers: usize) {
     let bvh = Bvh::new(occluders(parts));
     let reach = reach_m(parts);
-    let probes: Vec<(Vec3, Vec3)> = probes(parts).collect();
+    let map = ProbeMap::new(parts, receives);
+    let probes: Vec<_> = probes(parts)
+        .enumerate()
+        .filter_map(|(i, v)| map.first(i).then_some(v))
+        .collect();
     let bare = Shelter {
         open: 1.0,
         hidden: 0.0,
     };
     let mut shelters = vec![bare; probes.len()];
     sample_parallel(&bvh, &probes, &mut shelters, reach, workers);
-    let mut values = shelters.into_iter();
+    let mut values = (0..).map(|i| shelters.get(map.slot(i)).copied());
     for part in parts.iter_mut().filter(|part| receives(part)) {
         let outdoors = !part.role.is_cabin();
         for vertex in &mut part.vertices {
-            let shelter = values.next().unwrap_or(bare);
+            let shelter = values.next().flatten().unwrap_or(bare);
             vertex.occlusion = shelter.open;
             if outdoors {
                 vertex.window = WindowLight::hidden_sky(shelter.hidden);
@@ -132,7 +138,7 @@ pub(super) fn apply_baked(parts: &mut [UsdMeshPart], table: &[u8]) -> bool {
         .map(|part| part.vertices.len())
         .sum();
     if let Some(payload) = table.strip_prefix(COMPACT_MAGIC) {
-        return apply_compact(parts, receiving, payload);
+        return apply_compact(parts, payload);
     }
     let (values, rest) = table.as_chunks::<4>();
     if !rest.is_empty() || values.len() != receiving {
@@ -147,7 +153,9 @@ pub(super) fn apply_baked(parts: &mut [UsdMeshPart], table: &[u8]) -> bool {
     true
 }
 
-fn apply_compact(parts: &mut [UsdMeshPart], receiving: usize, payload: &[u8]) -> bool {
+fn apply_compact(parts: &mut [UsdMeshPart], payload: &[u8]) -> bool {
+    let map = ProbeMap::new(parts, receives);
+    let receiving = map.len();
     let Some((count_bytes, compressed)) = payload.split_first_chunk::<4>() else {
         return false;
     };
@@ -164,7 +172,10 @@ fn apply_compact(parts: &mut [UsdMeshPart], receiving: usize, payload: &[u8]) ->
     let Some((open, hidden)) = raw.split_at_checked(count.saturating_mul(2)) else {
         return false;
     };
-    let mut values = open.as_chunks::<2>().0.iter().zip(hidden);
+    let open = open.as_chunks::<2>().0;
+    let mut values = (0..)
+        .map(|i| map.slot(i))
+        .map_while(|slot| open.get(slot).zip(hidden.get(slot)));
     for part in parts.iter_mut().filter(|part| receives(part)) {
         let outdoors = !part.role.is_cabin();
         for (vertex, (open, hidden)) in part.vertices.iter_mut().zip(values.by_ref()) {
@@ -177,32 +188,52 @@ fn apply_compact(parts: &mut [UsdMeshPart], receiving: usize, payload: &[u8]) ->
     true
 }
 
-/// Copies baked occlusion from `donor` onto matching-path, matching-vertex-count parts
-/// of `dst`. Returns `true` when at least 80% of `dst`'s receiving vertices matched so
-/// livery variants skip ray-tracing the full airframe mesh.
+/// Require the same installed triangles and receiver order. Paint and
+/// texture coordinates may change independently of occlusion.
+pub(super) fn same_surface(a: &UsdMeshPart, b: &UsdMeshPart) -> bool {
+    a.role == b.role
+        && a.rest_to_aircraft == b.rest_to_aircraft
+        && a.detail.omit_cabin_light == b.detail.omit_cabin_light
+        && a.vertices.len() == b.vertices.len()
+        && a.indices == b.indices
+        && a.vertices
+            .iter()
+            .zip(&b.vertices)
+            .all(|(p, q)| p.position == q.position && p.normal == q.normal)
+}
+
+/// Transfer lighting by path for repaints. Check the 80% coverage floor
+/// before any write, so a failed attempt cannot leave window light on a
+/// subset of the parts when the caller bakes the airframe again.
 pub(super) fn reuse_baked_by_path(dst: &mut [UsdMeshPart], donor: &UsdAircraftAsset) -> bool {
-    let by_path: HashMap<&str, &[UsdMeshVertex]> = donor
+    let by_path: HashMap<_, _> = donor
         .parts()
         .iter()
         .filter(|part| receives(part))
-        .map(|part| (part.prim_path.as_str(), part.vertices.as_slice()))
+        .map(|part| (part.prim_path.as_str(), part))
         .collect();
     let (mut matched, mut total) = (0_usize, 0_usize);
+    let mut transfers = Vec::new();
     for part in dst.iter_mut().filter(|part| receives(part)) {
         total = total.saturating_add(part.vertices.len());
         let Some(&src) = by_path.get(part.prim_path.as_str()) else {
             continue;
         };
-        if src.len() != part.vertices.len() {
-            continue;
+        if same_surface(src, part) {
+            matched = matched.saturating_add(part.vertices.len());
+            transfers.push((part, src));
         }
-        for (dst_v, src_v) in part.vertices.iter_mut().zip(src) {
+    }
+    if total == 0 || matched.saturating_mul(5) < total.saturating_mul(4) {
+        return false;
+    }
+    for (dst_part, src_part) in transfers {
+        for (dst_v, src_v) in dst_part.vertices.iter_mut().zip(&src_part.vertices) {
             dst_v.occlusion = src_v.occlusion;
             dst_v.window = src_v.window;
         }
-        matched = matched.saturating_add(part.vertices.len());
     }
-    total > 0 && matched.saturating_mul(5) >= total.saturating_mul(4)
+    true
 }
 
 /// The table [`apply_baked`] reads, from `parts` whose occlusion is already baked.
@@ -216,14 +247,25 @@ pub(super) fn baked_table(parts: &[UsdMeshPart]) -> Vec<u8> {
         .collect()
 }
 
+/// Count actual ambient samples, including the positions lit through windows.
+#[cfg(test)]
+pub(super) fn sample_count(parts: &[UsdMeshPart]) -> usize {
+    ProbeMap::new(parts, receives).len()
+}
+
 /// Compact `AOZ3` table for [`apply_baked`].
 #[cfg(test)]
 pub(super) fn baked_table_compact(parts: &[UsdMeshPart]) -> Vec<u8> {
     use std::io::Write;
     let (mut raw, mut hidden) = (Vec::new(), Vec::new());
     let mut count = 0_u32;
+    let map = ProbeMap::new(parts, receives);
+    let mut indices = 0..;
     for part in parts.iter().filter(|part| receives(part)) {
-        for vertex in &part.vertices {
+        for (vertex, index) in part.vertices.iter().zip(indices.by_ref()) {
+            if !map.first(index) {
+                continue;
+            }
             let q = (vertex.occlusion.clamp(0.0, 1.0) * 65_535.0).round() as u16;
             raw.extend_from_slice(&q.to_le_bytes());
             hidden.push(if part.role.is_cabin() {
@@ -271,10 +313,17 @@ pub(super) fn lowest_point_z(parts: &[UsdMeshPart]) -> f32 {
     if lowest.is_finite() { lowest } else { 0.0 }
 }
 
+/// A replaceable image owns its illumination even while it is switched off.
+/// Printed faces and labels share the display role and still need the bake.
+pub(super) fn image_screen(part: &UsdMeshPart) -> bool {
+    part.role == PartRole::DisplaySurface && part.prim_path.ends_with("/Screen")
+}
+
 /// Opaque, static-looking skins occlude; glass, spinning blades, the blur disc and the
 /// cockpit's moving controls (whose shadow would stay behind at their rest pose) do not.
 pub(super) fn occludes(part: &UsdMeshPart) -> bool {
-    part.material.opacity >= 0.999
+    !image_screen(part)
+        && part.material.opacity >= 0.999
         && !matches!(
             part.role,
             PartRole::CabinGlass
@@ -285,7 +334,7 @@ pub(super) fn occludes(part: &UsdMeshPart) -> bool {
 }
 
 fn receives(part: &UsdMeshPart) -> bool {
-    part.role != PartRole::PropellerDisc
+    part.role != PartRole::PropellerDisc && !part.detail.omit_occlusion && !image_screen(part)
 }
 
 pub(super) fn occluders(parts: &[UsdMeshPart]) -> Vec<Triangle> {
@@ -398,8 +447,19 @@ pub(super) fn hemisphere(
     seed: usize,
     rays: u32,
 ) -> impl Iterator<Item = (Vec3, Vec3)> {
+    hemisphere_above(position, normal, seed, rays, ORIGIN_LIFT_M)
+}
+
+/// Use a shorter lift only when searching for lighting between close-set parts.
+pub(super) fn hemisphere_above(
+    position: Vec3,
+    normal: Vec3,
+    seed: usize,
+    rays: u32,
+    lift: f32,
+) -> impl Iterator<Item = (Vec3, Vec3)> {
     let (tangent, bitangent) = normal.any_orthonormal_pair();
-    let origin = position + normal * ORIGIN_LIFT_M;
+    let origin = position + normal * lift;
     // A per-vertex rotation of the shared pattern turns banding into fine noise that the
     // vertex interpolation averages out.
     let spin = hash_unit(seed) * std::f32::consts::TAU;

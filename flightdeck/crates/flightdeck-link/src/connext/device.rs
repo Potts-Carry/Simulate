@@ -4,10 +4,12 @@ use super::auth::{
     CONTROLLER_COUNTER_BODY, CONTROLLER_START_BODY, FPL_CAPABILITY_BODY, GREETING_BODY,
     encode_capability_record, encode_device_handshake, md5,
 };
+use super::framing;
 use super::plan::decode_fpn_waypoints;
-use super::plan::{encode_fpn_rp_active_leg_record, encode_fpn_rp_route_record, poll_tuples};
+pub mod flight;
+use super::plan::poll_tuples;
 use super::telemetry_encode::encode_device_info_record;
-use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND, MARKER, TRAFFIC_KIND};
+use super::{CONTROL_HEADER, CONTROL_KIND, DATA_HEADER, DATA_KIND};
 use super::{encode_control_record, encode_data_record};
 use flightdeck_ownship::telemetry::RouteWaypoint;
 
@@ -67,6 +69,8 @@ pub struct ConnextDeviceSession {
     active_leg_index: usize,
     device_info_sent: bool,
     takes_routes: bool,
+    route_reply: Option<Vec<u8>>,
+    leg_reply: Option<Vec<u8>>,
 }
 
 impl ConnextDeviceSession {
@@ -81,6 +85,8 @@ impl ConnextDeviceSession {
             active_leg_index: 0,
             device_info_sent: false,
             takes_routes: true,
+            route_reply: None,
+            leg_reply: None,
         }
     }
 
@@ -124,6 +130,8 @@ impl ConnextDeviceSession {
         if self.route == waypoints && self.active_leg_index == clamped_leg {
             return Vec::new();
         }
+        self.route_reply = None;
+        self.leg_reply = None;
         self.route = waypoints;
         self.active_leg_index = clamped_leg;
         if self.is_active() {
@@ -137,35 +145,7 @@ impl ConnextDeviceSession {
     pub fn ingest(&mut self, bytes: &[u8]) -> DeviceBatch {
         self.buffer.extend_from_slice(bytes);
         let mut batch = DeviceBatch::default();
-        while self.buffer.len() >= CONTROL_HEADER {
-            if self.buffer.first() != Some(&MARKER) {
-                self.buffer.remove(0);
-                continue;
-            }
-            let (Some(len_lo), Some(len_hi), Some(kind)) = (
-                self.buffer.get(1).copied(),
-                self.buffer.get(2).copied(),
-                self.buffer.get(3).copied(),
-            ) else {
-                break;
-            };
-            let total_len = usize::from(u16::from_le_bytes([len_lo, len_hi]));
-            let req_header = match kind {
-                CONTROL_KIND => CONTROL_HEADER,
-                DATA_KIND | TRAFFIC_KIND => DATA_HEADER,
-                _ => {
-                    self.buffer.remove(0);
-                    continue;
-                }
-            };
-            if total_len < req_header {
-                self.buffer.remove(0);
-                continue;
-            }
-            if self.buffer.len() < total_len {
-                break;
-            }
-            let frame: Vec<u8> = self.buffer.drain(..total_len).collect();
+        while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.handle_frame(&frame, &mut batch);
         }
         batch
@@ -221,7 +201,7 @@ impl ConnextDeviceSession {
             for (identifier, subtype) in poll_tuples(body) {
                 match (identifier, subtype) {
                     (0x5002, 0x1000) => {
-                        if let Ok(rec) = encode_fpn_rp_route_record(&self.route) {
+                        if let Some(rec) = self.full_reply() {
                             batch.writes.push(rec);
                         }
                     }
@@ -267,6 +247,8 @@ impl ConnextDeviceSession {
             let wps = decode_fpn_waypoints(body);
             if !wps.is_empty() {
                 if self.takes_routes {
+                    self.route_reply = None;
+                    self.leg_reply = None;
                     self.route = wps.clone();
                     self.active_leg_index = 0;
                     batch.adopted_route = Some(wps);
@@ -330,23 +312,6 @@ impl ConnextDeviceSession {
                 FPL_CAPABILITY_BODY,
             ));
         }
-    }
-
-    fn encode_active_leg_record(&self) -> Option<Vec<u8>> {
-        let from = self.route.get(self.active_leg_index)?;
-        let to = self.route.get(self.active_leg_index.saturating_add(1))?;
-        encode_fpn_rp_active_leg_record(from, to).ok()
-    }
-
-    fn encode_full_route_and_leg(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        if let Ok(rec) = encode_fpn_rp_route_record(&self.route) {
-            out.extend_from_slice(&rec);
-        }
-        if let Some(leg_rec) = self.encode_active_leg_record() {
-            out.extend_from_slice(&leg_rec);
-        }
-        out
     }
 }
 

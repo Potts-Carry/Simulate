@@ -39,6 +39,7 @@ struct PadWaypointRouteEditSheet: View {
             }
             .navigationTitle(waypoint.map { "Edit \($0.ident)" } ?? "Edit point")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -68,7 +69,7 @@ struct PadWaypointRouteEditSheet: View {
             .padding(.bottom, PadStyle.Space.small)
         }
         PadRouteLimitSection(draft: draft)
-        PadSection(note: "The time stays on this iPad. The panel does not receive it.") {
+        PadSection(note: "The time stays on this \(PadDevice.name). The panel does not receive it.") {
             PadTimeOnTargetRow(ident: waypoint.ident, utcS: draft.wrappedValue.totUtcS) {
                 draft.wrappedValue.totUtcS = $0
             }

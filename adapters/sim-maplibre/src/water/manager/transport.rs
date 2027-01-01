@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::{cell::RefCell, rc::Rc};
 
 use glam::{DMat4, DVec3};
+use great_circle::{LatLon, Sphere};
 use maplibre::io::{resource_loader::SharedLoader, source_client::HttpClient, tile_json::TileJson};
 use sim_geo::Geodetic;
 
@@ -13,6 +14,7 @@ use crate::{
     SharedMapRuntime,
     landcover::{LandCover, RasterGrid},
     pose::{sphere_enu_basis, unit_sphere_from_geodetic},
+    towns::Town,
 };
 
 use super::super::{
@@ -46,6 +48,11 @@ pub(super) enum WaterEvent {
     VectorTile {
         generation: u64,
         payload: Box<WaterTilePayload>,
+    },
+    Town {
+        generation: u64,
+        key: (u32, u32),
+        result: Result<Option<Box<Town>>, ()>,
     },
 }
 
@@ -103,22 +110,15 @@ pub(super) fn visible_water_tiles(stamp: &crate::ConformalFrameStamp) -> Vec<(f6
         return Vec::new();
     }
     let extent = water_radius_m(radius, stamp.anchor.lat_deg);
-    let cos_lat = stamp.anchor.lat_deg.to_radians().cos().abs().max(0.01);
     // Beyond the surface shader's 38 km slant fade even a high
     // mountain lake is covered by the distant imagery pass.
     if stamp.anchor.altitude_msl_m > 45_000.0 || stamp.anchor.lat_deg.abs() > 85.051_128 {
         return Vec::new();
     }
-    let d_lat_deg = (extent / radius).to_degrees();
-    let d_lon_deg = (extent / (radius * cos_lat)).to_degrees();
-    let (tx0, ty1) = slippy_xy(
-        stamp.anchor.lat_deg - d_lat_deg,
-        stamp.anchor.lon_deg - d_lon_deg,
-    );
-    let (tx1, ty0) = slippy_xy(
-        stamp.anchor.lat_deg + d_lat_deg,
-        stamp.anchor.lon_deg + d_lon_deg,
-    );
+    let anchor = LatLon::new(stamp.anchor.lat_deg, stamp.anchor.lon_deg);
+    let near = Sphere::new(radius).bounds(anchor, extent);
+    let (tx0, ty1) = slippy_xy(near.south_deg, near.west_deg);
+    let (tx1, ty0) = slippy_xy(near.north_deg, near.east_deg);
     let n_tiles = 1_u32 << WATER_TILE_ZOOM;
 
     let [ae, an, _au] = sphere_enu_basis(stamp.anchor.lat_deg, stamp.anchor.lon_deg);
@@ -216,27 +216,23 @@ pub(super) fn spawn_tilejson_fetch(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn spawn_tile_fetch(
+/// Fetch `url` and decode it away from the frame. `decode` gets `None` when the fetch fails.
+pub(super) fn spawn_fetch(
     runtime: &SharedMapRuntime,
     channel: &EventChannel,
-    generation: u64,
     loader: SharedLoader,
     url: String,
-    tx_coord: u32,
-    ty_coord: u32,
-    radius_m: f64,
+    decode: impl Fn(Option<Vec<u8>>) -> WaterEvent + Clone + Send + 'static,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let tx = channel.tx.clone();
         runtime.spawn_detached(async move {
             let fetched = loader.fetch(&url).await.ok();
-            let event = tokio::task::spawn_blocking(move || {
-                decode_water_event(generation, tx_coord, ty_coord, radius_m, fetched)
-            })
-            .await
-            .unwrap_or_else(|_| failed_water_event(generation, tx_coord, ty_coord));
+            let failed = decode.clone();
+            let event = tokio::task::spawn_blocking(move || decode(fetched))
+                .await
+                .unwrap_or_else(|_| failed(None));
             let _sent = tx.send(event);
         });
     }
@@ -246,9 +242,7 @@ pub(super) fn spawn_tile_fetch(
         let queue = Rc::clone(&channel.queue);
         wasm_bindgen_futures::spawn_local(async move {
             let fetched = loader.fetch(&url).await.ok();
-            queue.borrow_mut().push(decode_water_event(
-                generation, tx_coord, ty_coord, radius_m, fetched,
-            ));
+            queue.borrow_mut().push(decode(fetched));
         });
     }
 }
@@ -267,7 +261,7 @@ fn failed_water_event(generation: u64, x: u32, y: u32) -> WaterEvent {
     }
 }
 
-fn decode_water_event(
+pub(super) fn decode_water_event(
     generation: u64,
     x: u32,
     y: u32,

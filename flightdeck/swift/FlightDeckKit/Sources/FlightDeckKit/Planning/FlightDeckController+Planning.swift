@@ -1,4 +1,5 @@
 import Foundation
+import flightdeck_ffiFFI
 
 extension FlightDeckController {
     private static let metresToFeet = 3.280_84
@@ -54,6 +55,23 @@ extension FlightDeckController {
         selectedUserVehicle.performance.usableFuelL.map { $0 / 3.785_411_784 }
     }
 
+    /// The most serious airspace or flight restriction over a place, graded as the plan would grade
+    /// it, or `nil` where there is nothing to act on.
+    public func spotAirspace(latitudeDeg: Double, longitudeDeg: Double) -> SpotAirspace? {
+        guard primaryBody == .earth else { return nil }
+        syncAirspacePmTilesPathIfNeeded()
+        let now = noticeReferenceUnixS
+        let isIfr = planRules == .ifr
+        let data = takeSessionData { session in
+            flightdeck_session_spot_airspace_json(session, now, latitudeDeg, longitudeDeg, isIfr)
+        }
+        return data.flatMap { try? JSONDecoder().decode(SpotAirspace?.self, from: $0) }
+    }
+
+    private var planRules: PlanInput.Rules {
+        authoritativePlanRecord?.plan.flightRules == .ifr ? .ifr : .vfr
+    }
+
     private func planRequest(for slot: PlanSlotId) -> PlanRequest? {
         let points = (slot == .active ? flightPlanWaypoints : waypoints(for: slot)).prefix { !$0.isMissedApproach }
         guard points.count >= 2, let first = points.first, let last = points.last else { return nil }
@@ -68,7 +86,7 @@ extension FlightDeckController {
             departureUnix: isDiversion
                 ? planning.evaluations[.active]?.log.arrivalUnix
                 : plan?.departureSchedule.departureUtcUnix,
-            rules: (plan?.flightRules ?? .vfr) == .ifr ? .ifr : .vfr,
+            rules: planRules,
             cruiseTasKt: plannedCruiseKtas,
             cruiseBurnGph: plannedFuelFlowGph,
             fuelOnBoardGal: isDiversion ? nil : plannedFuelOnBoardGal,

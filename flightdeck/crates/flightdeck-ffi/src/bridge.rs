@@ -1,6 +1,8 @@
 //! C-ABI entry points wrapping [`flightdeck_core::FlightDeckSession`] and `FDKF`/`FDKG` wire buffers.
 
 pub mod airspace;
+pub mod altimetry;
+pub mod fisb;
 /// Leidos NGB briefing parsing, anchoring, guided tour planning/validation, tool execution, and GeoJSON.
 pub mod briefing;
 /// `FBCIFP01` airway/procedure lookup, assembly, GeoJSON, and route splicing C-ABI entry points.
@@ -9,7 +11,7 @@ pub mod cifp;
 pub mod cockpit_feed;
 /// E2EE multi-device `doc-sync` (`DocSyncPlanner` + `XChaCha20-Poly1305` + Loro) C-ABI entry points.
 pub mod doc_sync;
-/// Flight-plan reducer, spherical leg metrics, constraint parsing, and GeoJSON C-ABI entry points.
+/// Flight-plan reducer, constraint parsing, and GeoJSON C-ABI entry points.
 pub mod flight_plan;
 /// ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels, `.fpl`/`.gpx` exchange, and Connext FPN.
 pub mod fpl;
@@ -17,12 +19,18 @@ pub mod fpl;
 pub mod georef;
 /// Canonical layer config, Airmass weather, FlightStore, and map viewport C-ABI entry points.
 pub mod layers_airmass;
+/// Leg lengths and courses, destinations, and crossing courses on a sphere C-ABI entry points.
+pub mod leg_geometry;
+/// The controls over the map: which there are, what a tap does, and whether they are light or dark.
+pub mod map_controls;
 /// Coordinate formats, bearing references, crossing a point on a bearing, time on target, and leg sequencing.
 pub mod nav_tools;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.
 pub mod navdata;
 /// Unified stateful NOTAM, Graphic TFR, briefing archive, and `CacheStore` persistence entry points.
 pub mod notices;
+/// What is kept on the device for use without a connection.
+pub mod offline;
 /// Multi-source surveillance, ownship ADS-B omission, and Garmin panel CXP/FPL C-ABI entry points.
 pub mod panel;
 /// Planetary reference, sky ephemeris, starfield, and conformal HUD FOV C-ABI entry points.
@@ -38,6 +46,8 @@ pub mod sensors;
 pub mod ssi;
 pub mod terrain;
 pub mod tfr;
+/// Loading and playback of a recorded KML or GPX track C-ABI entry points.
+pub mod track_replay;
 /// `UserStore` (`Application Support/flightdeck-user.redb`) & non-CRDT `local_only_state` entry points.
 pub mod user_store;
 
@@ -76,15 +86,17 @@ pub use layers_airmass::{
     flightdeck_resolve_style_config_json, flightdeck_session_ingest_gdl90_at,
     flightdeck_set_layers_json, flightdeck_set_map_viewport,
 };
+pub use leg_geometry::*;
 pub use navdata::pack_edition_ffi::flightdeck_choose_pack_json;
 pub use navdata::{
-    FlightDeckMapSymbologyScale, FlightDeckSpriteImage, flightdeck_aero_style_layers_json,
+    FlightDeckMapSymbologyScale, FlightDeckSpriteImage, flightdeck_aero_points,
+    flightdeck_aero_points_free, flightdeck_aero_points_geojson, flightdeck_aero_style_layers_json,
     flightdeck_airac_code_at_unix, flightdeck_chart_56day_cycle_json,
     flightdeck_compute_map_symbology_scale, flightdeck_render_aero_sprite_rgba,
-    flightdeck_session_aero_points_geojson, flightdeck_session_airspaces_at_point_json,
-    flightdeck_session_clear_navdata, flightdeck_session_load_navdata_simwpt,
-    flightdeck_session_pick_nav_point_json, flightdeck_session_search_airspaces_json,
-    flightdeck_session_search_nav_points_json, flightdeck_session_search_nav_points_viewport_json,
+    flightdeck_session_airspaces_at_point_json, flightdeck_session_clear_navdata,
+    flightdeck_session_load_navdata_simwpt, flightdeck_session_pick_nav_point_json,
+    flightdeck_session_search_airspaces_json, flightdeck_session_search_nav_points_json,
+    flightdeck_session_search_nav_points_viewport_json,
     flightdeck_session_set_airspace_pmtiles_path, flightdeck_session_set_navdata_clock,
 };
 pub use notices::*;
@@ -93,7 +105,8 @@ pub use panel::{
     flightdeck_session_clear_discovered_panels, flightdeck_session_configure_connext_auth,
     flightdeck_session_discovered_panels_json, flightdeck_session_ingest_discovery_beacon,
     flightdeck_session_ingest_internet_adsb_json, flightdeck_session_ingest_xplane_udp,
-    flightdeck_session_panel_surveillance_json, flightdeck_session_request_panel_fpl,
+    flightdeck_session_panel_surveillance_json, flightdeck_session_panel_surveillance_json_at,
+    flightdeck_session_panel_sync_json, flightdeck_session_request_panel_fpl,
     flightdeck_session_reset_connext, flightdeck_session_set_ownship_filter,
     flightdeck_session_write_panel_fpl_json, flightdeck_xplane_udp_port,
 };
@@ -110,10 +123,12 @@ pub use registry::{flightdeck_aircraft_classify_json, flightdeck_aircraft_parse_
 pub use route_words::*;
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,
-    flightdeck_session_ingest_device_imu, flightdeck_session_reset_attitude_cage,
+    flightdeck_session_ingest_device_imu, flightdeck_session_ingest_device_pressure,
+    flightdeck_session_probes_allowed, flightdeck_session_reset_attitude_cage,
     flightdeck_session_set_allow_device_gnss, flightdeck_session_set_attitude_fusion_mode,
 };
 pub use ssi::*;
+pub use track_replay::*;
 
 /// Owned Rust byte buffer transferred across the C ABI and freed via [`flightdeck_byte_buffer_free`].
 #[repr(C)]
@@ -124,23 +139,6 @@ pub struct FlightDeckByteBuffer {
     pub len: usize,
     /// Heap allocation capacity.
     pub cap: usize,
-}
-
-/// Zero-allocation C-ABI status snapshot of active KML/GPX flight track replay.
-#[repr(C)]
-pub struct FlightDeckKmlStatus {
-    /// Whether a KML or GPX flight track is currently loaded.
-    pub has_track: bool,
-    /// Whether replay progression is paused.
-    pub paused: bool,
-    /// Playback speed multiplier (`1.0` = real-time).
-    pub speed_multiplier: f32,
-    /// Current playback offset in seconds (`0.0..=duration_s`).
-    pub elapsed_s: f64,
-    /// Total track duration in seconds.
-    pub duration_s: f64,
-    /// Number of decoded track vertices.
-    pub point_count: u32,
 }
 
 impl FlightDeckByteBuffer {
@@ -322,110 +320,6 @@ pub unsafe extern "C" fn flightdeck_session_ingest_gdl90(
     sess.ingest_gdl90_bytes(slice, now_ms);
 }
 
-/// Loads UTF-8 KML (`<gx:Track>`, `<LineString>`) or GPX (`<trkpt>`) flight track bytes and
-/// switches [`FlightDeckSession`] into `TelemetrySourceMode::KmlReplay` (`6`), returning `true` on success.
-///
-/// # Safety
-///
-/// `session` must be `NULL` or valid; if `len > 0`, `bytes` must reference `len` readable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_load_kml(
-    session: *mut FlightDeckSession,
-    bytes: *const u8,
-    len: usize,
-    now_ms: u64,
-) -> bool {
-    let Some(sess) = (unsafe { session.as_mut() }) else {
-        return false;
-    };
-    if len == 0 || bytes.is_null() {
-        return false;
-    }
-    // SAFETY: Caller guarantees `bytes` points to `len` valid bytes.
-    let slice = unsafe { slice::from_raw_parts(bytes, len) };
-    sess.load_kml_bytes(slice, now_ms).is_ok()
-}
-
-/// Updates KML replay pause state and speed multiplier (`0.25x..=30.0x`) at `now_ms`.
-///
-/// # Safety
-///
-/// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_set_kml_playback(
-    session: *mut FlightDeckSession,
-    paused: bool,
-    speed_multiplier: f32,
-    now_ms: u64,
-) {
-    // SAFETY: Checked for non-null by `as_mut`.
-    if let Some(sess) = unsafe { session.as_mut() } {
-        sess.set_kml_playback(paused, f64::from(speed_multiplier), now_ms);
-    }
-}
-
-/// Seeks KML replay cursor to normalized `fraction` (`0.0..=1.0`) at `now_ms`.
-///
-/// # Safety
-///
-/// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_seek_kml(
-    session: *mut FlightDeckSession,
-    fraction: f64,
-    now_ms: u64,
-) {
-    // SAFETY: Checked for non-null by `as_mut`.
-    if let Some(sess) = unsafe { session.as_mut() } {
-        sess.seek_kml_fraction(fraction, now_ms);
-    }
-}
-
-/// Returns current KML replay progress, speed, and point count.
-///
-/// # Safety
-///
-/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_kml_status(
-    session: *const FlightDeckSession,
-) -> FlightDeckKmlStatus {
-    let Some(sess) = (unsafe { session.as_ref() }) else {
-        return FlightDeckKmlStatus {
-            has_track: false,
-            paused: true,
-            speed_multiplier: 1.0,
-            elapsed_s: 0.0,
-            duration_s: 0.0,
-            point_count: 0,
-        };
-    };
-    let st = sess.kml_status();
-    FlightDeckKmlStatus {
-        has_track: st.has_track,
-        paused: st.paused,
-        speed_multiplier: st.speed_multiplier as f32,
-        elapsed_s: st.elapsed_s,
-        duration_s: st.duration_s,
-        point_count: st.point_count as u32,
-    }
-}
-
-/// Returns UTF-8 JSON containing loaded KML track metadata and `[lon, lat, alt_m]` coordinates.
-///
-/// # Safety
-///
-/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_kml_track_json(
-    session: *const FlightDeckSession,
-) -> FlightDeckByteBuffer {
-    let Some(sess) = (unsafe { session.as_ref() }) else {
-        return FlightDeckByteBuffer::empty();
-    };
-    FlightDeckByteBuffer::from_vec(sess.kml_track_json().into_bytes())
-}
-
 /// Advances simulation/replay to `now_ms` and returns an `FDKF` v1 encoded frame snapshot.
 ///
 /// # Safety
@@ -498,3 +392,6 @@ pub(super) fn encode_write_batch(writes: &[Vec<u8>]) -> FlightDeckByteBuffer {
     }
     FlightDeckByteBuffer::from_vec(out)
 }
+
+/// Offline staging reports.
+pub mod flight_report;

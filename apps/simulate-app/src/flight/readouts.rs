@@ -18,6 +18,12 @@ use super::mode::Mode;
 use super::rewind::seconds;
 use crate::vehicles::{FreeFlightVehicle, SetStanding};
 
+#[cfg(test)]
+mod tests;
+
+/// Shown while the aircraft lies where it hit the ground.
+const CRASHED: &str = "CRASHED - PRESS ESC TO REWIND OR RESTART THE FLIGHT";
+
 /// Metres per inch, the unit of JSBSim structural frames.
 const METRES_PER_INCH: f64 = 0.0254;
 
@@ -288,6 +294,18 @@ impl Flight {
         }
     }
 
+    /// What the pilot is told while the aircraft lies where it hit the ground.
+    #[must_use]
+    pub fn crash_notice(&self) -> Option<&'static str> {
+        let Mode::Free { world, .. } = &self.mode else {
+            return None;
+        };
+        world
+            .session()
+            .is_some_and(|session| session.block().plant().crashed())
+            .then_some(CRASHED)
+    }
+
     /// Latest engine status (`running`, `propeller_rpm`) on JSBSim free-flight aircraft.
     #[must_use]
     pub fn engine_status(&self) -> Option<EngineStatus> {
@@ -310,12 +328,18 @@ impl Flight {
     #[must_use]
     pub fn articulation(&self) -> AirframeArticulation {
         match &self.mode {
-            Mode::Free { world, .. } => {
+            Mode::Free { world, vehicle, .. } => {
                 world
                     .session()
                     .map_or_else(AirframeArticulation::default, |session| {
                         let elapsed_s = seconds(session.physics_time());
-                        session.block().plant().articulation(elapsed_s)
+                        let block = session.block();
+                        let mut art = block.plant().articulation(elapsed_s);
+                        block.pose_systems(
+                            matches!(vehicle, FreeFlightVehicle::JsbsimC172),
+                            &mut art,
+                        );
+                        art
                     })
             }
             Mode::Scenario(run) => run.articulation(),

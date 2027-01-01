@@ -216,7 +216,8 @@ impl FlightApp {
         let prev_progress = self.efb_workspace.progress;
         self.efb_workspace.update_sequencing(own_deg);
         self.follow_active_point();
-        if self.efb_workspace.progress != prev_progress {
+        let is_route_read = self.efb_workspace.submit_waiting_text(&self.catalog);
+        if is_route_read || self.efb_workspace.progress != prev_progress {
             self.sync_efb_route_to_rig();
         }
         let can_couple = self.flight.profile().is_none()

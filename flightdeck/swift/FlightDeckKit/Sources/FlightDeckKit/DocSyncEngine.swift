@@ -385,6 +385,31 @@ extension FlightDeckController {
         return anyChanged
     }
 
+    /// Lets the passkey of `material` open the synced data on a device that has no key yet, or opens
+    /// it here if that passkey already can.
+    ///
+    /// Returns whether the passkey can open the data now. It cannot when this device has no key.
+    public func shareDocSyncKey(
+        with material: PasskeyPrfAssertionMaterial,
+        keyWrapTransport: DocSyncKeyWrapTransport = DocSyncKeyWrapTransport(),
+        keyProvider: any DocSyncKeyProvider = ICloudKeychainDocSyncKeyProvider(),
+        authorizerOverride: (any RelayAuthorizationProvider)? = nil
+    ) async -> Bool {
+        var material = material
+        defer { material.zeroize() }
+        guard let baseURL = briefingSettings.normalizedBaseURL,
+              let authorizer = authorizerOverride ?? briefingSettingsStore.makeDocSyncAuthorizer(for: briefingSettings)
+        else { return false }
+        return await bootstrapKeyWrapWithPrf(
+            prf: material,
+            userId: activeUserId,
+            baseURL: baseURL,
+            keyWrapTransport: keyWrapTransport,
+            keyProvider: keyProvider,
+            authorizer: authorizer
+        )
+    }
+
     private func bootstrapKeyWrapWithPrf(
         prf: PasskeyPrfAssertionMaterial,
         userId: String,

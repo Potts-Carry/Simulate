@@ -1,8 +1,12 @@
 //! Cycle-gated aeronautical navdata, tap picking, prefix search, AIRAC cycles and their packs, and vector sprite C-ABI bridge.
 
+pub mod aero_points_ffi;
 pub mod airac_ffi;
 pub mod pack_edition_ffi;
 
+pub use aero_points_ffi::{
+    flightdeck_aero_points, flightdeck_aero_points_free, flightdeck_aero_points_geojson,
+};
 pub use airac_ffi::{flightdeck_airac_code_at_unix, flightdeck_chart_56day_cycle_json};
 
 use super::FlightDeckByteBuffer;
@@ -218,39 +222,6 @@ pub unsafe extern "C" fn flightdeck_session_set_navdata_clock(
     }
 }
 
-/// Returns zoom-decluttered GeoJSON (`FeatureCollection`) of airports, navaids, fixes, or
-/// planetary sites (fails closed to empty when Earth navdata is unloaded or expired).
-///
-/// # Safety
-///
-/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_aero_points_geojson(
-    session: *const FlightDeckSession,
-    min_lat_deg: f64,
-    min_lon_deg: f64,
-    max_lat_deg: f64,
-    max_lon_deg: f64,
-    zoom: f64,
-    category_mask: u32,
-    chart_style_code: u8,
-    opaque_paper_chart: bool,
-    now_utc_s: f64,
-) -> FlightDeckByteBuffer {
-    let Some(sess) = (unsafe { session.as_ref() }) else {
-        return FlightDeckByteBuffer::empty();
-    };
-    let json = sess.aero_points_geojson(
-        (min_lat_deg, min_lon_deg, max_lat_deg, max_lon_deg),
-        zoom,
-        category_mask,
-        chart_style_code,
-        opaque_paper_chart,
-        now_utc_s,
-    );
-    FlightDeckByteBuffer::from_vec(json.into_bytes())
-}
-
 /// Picks the nearest visible nav point within `max_radius_m` of `(lat_deg, lon_deg)`.
 ///
 /// Returns empty buffer when nothing matches or Earth navdata is expired/unloaded.
@@ -281,6 +252,29 @@ pub unsafe extern "C" fn flightdeck_session_pick_nav_point_json(
     ) else {
         return FlightDeckByteBuffer::empty();
     };
+    FlightDeckByteBuffer::from_vec(json.into_bytes())
+}
+
+/// GeoJSON of the place that the pilot has selected, for the layers that mark it (`kind` 3 of
+/// [`flightdeck_aero_style_layers_json`]). `ident` is what the place is called, and is empty for a spot of the map.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or valid; if `ident_len > 0`, `ident_utf8` must reference `ident_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_selected_place_geojson(
+    session: *const FlightDeckSession,
+    ident_utf8: *const u8,
+    ident_len: usize,
+    lat_deg: f64,
+    lon_deg: f64,
+    now_utc_s: f64,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let ident = unsafe { read_utf8_arg(ident_utf8, ident_len) };
+    let json = sess.selected_place_geojson((lat_deg, lon_deg), &ident, now_utc_s);
     FlightDeckByteBuffer::from_vec(json.into_bytes())
 }
 
@@ -467,7 +461,7 @@ pub unsafe extern "C" fn flightdeck_render_aero_sprite_rgba(
 }
 
 /// Builds canonical aeronautical MapLibre style layers JSON array (`kind`: `0 = iac_runways`,
-/// `1 = aero_nav_symbols`, `2 = physical_beacons`) shared across all EFB & simulator targets.
+/// `1 = aero_nav_symbols`, `2 = physical_beacons`, `3 = selected_place`) shared across all EFB & simulator targets.
 ///
 /// # Safety
 ///

@@ -146,8 +146,10 @@ struct PadPlanHoldEditor: View {
                 }
                 .padding(PadStyle.Space.large)
             }
+            .padReadableGrey()
             .navigationTitle(fix.map { "Hold at \($0.ident)" } ?? "Hold")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -155,7 +157,7 @@ struct PadPlanHoldEditor: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .padSheetHeights([.medium])
         .onAppear(perform: load)
     }
 

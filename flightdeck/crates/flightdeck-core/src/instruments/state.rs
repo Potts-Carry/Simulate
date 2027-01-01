@@ -4,7 +4,7 @@
 use flightdeck_map::terrain::runways::ApproachRunwaySelection;
 use flightdeck_ownship::planet::{PlanetaryReference, VerticalDatumKind};
 use flightdeck_ownship::telemetry::{
-    FEET_TO_METRES, FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup,
+    FEET_TO_METRES, FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, PanelGuidance, TelemetryGroup,
 };
 use indicate_instrument_state::{
     AirData, AircraftState, AltitudeClass, AltitudeDeclaration, Attitude, EstimateQuality,
@@ -45,7 +45,7 @@ pub fn build_aircraft_state_with_approach(
             &[
                 TelemetryGroup::Position,
                 TelemetryGroup::GroundVector,
-                if ownship.pressure_altitude_ft.is_some() {
+                if ownship.navigation_height_m().is_none() && ownship.tape_pressure_ft().is_some() {
                     TelemetryGroup::PressureAltitude
                 } else {
                     TelemetryGroup::GeometricAltitude
@@ -69,7 +69,39 @@ pub fn build_aircraft_state_with_approach(
         nav_age_ms,
         prefer_true_heading,
     );
-    if let Some(sel) = approach.filter(|s| s.distance_to_threshold_m <= 24_000.0) {
+    super::state_dynamics::populate(&mut state, ownship, now_ms);
+    if let PanelGuidance::Obs {
+        fix,
+        course_true_deg,
+        ..
+    } = &ownship.route.panel_guidance
+    {
+        if let Some(dev) = ownship.obs_deviation() {
+            state.nav = Stamped {
+                data: Some(NavData {
+                    source: NavSource::Gps,
+                    course_rad: course_true_deg.to_radians() as f32,
+                    course_reference: HeadingReference::True,
+                    cdi_dots: dev.cross_nm.clamp(-2., 2.) as f32,
+                    fromto: if dev.from {
+                        NavFromTo::From
+                    } else {
+                        NavFromTo::To
+                    },
+                    vdev_dots: None,
+                    dist_nm: Some(libm::hypot(dev.along_nm, dev.cross_nm) as f32),
+                    to_ident: sanitize_ident(&fix.ident),
+                    from_ident: IdentStr::default(),
+                    scale: NavScale::Enroute,
+                    facility: NavFacility::None,
+                    sequencing: NavSequencing::Suspended,
+                    position_source: PositionSource::Gps,
+                    position_integrity: PositionIntegrity::Unknown,
+                }),
+                age_ms: nav_age_ms,
+            };
+        }
+    } else if let Some(sel) = approach.filter(|s| s.distance_to_threshold_m <= 24_000.0) {
         populate_approach_nav(&mut state, sel, nav_age_ms);
     } else {
         populate_active_leg_nav(&mut state, ownship, planet, nav_age_ms);
@@ -84,12 +116,14 @@ fn populate_altitude_and_air(
     nav_age_ms: Option<f32>,
     now_ms: u64,
 ) {
-    let gnss_alt = ownship
-        .gnss_valid
-        .then_some(ownship.gnss_altitude_m)
-        .flatten();
-    if planet.has_atmosphere
-        && let Some(pa_ft) = ownship.pressure_altitude_ft
+    let gnss_alt = ownship.navigation_height_m();
+    let tape = ownship.altimetry.as_deref();
+    let baro_setting_hpa = tape.and_then(|t| t.setting).map(|s| s.hpa as f32);
+    state.selections.baro_sel_hpa = baro_setting_hpa;
+    if let Some(t) = tape {
+        state.altitude = declared_altitude(t);
+    } else if planet.has_atmosphere
+        && let Some(pa_ft) = ownship.tape_pressure_ft()
     {
         state.altitude = AltitudeDeclaration {
             reference_class: AltitudeClass::Pressure,
@@ -129,7 +163,8 @@ fn populate_altitude_and_air(
         .age_ms(TelemetryGroup::Airspeed, now_ms)
         .map(|a| a as f32)
         .or(nav_age_ms);
-    if (planet.has_atmosphere && ownship.pressure_altitude_ft.is_some())
+    if baro_setting_hpa.is_some()
+        || (planet.has_atmosphere && ownship.pressure_altitude_ft.is_some())
         || gnss_alt.is_some()
         || ias_mps.is_some()
         || vsi_mps.is_some()
@@ -137,7 +172,7 @@ fn populate_altitude_and_air(
         state.air = Stamped {
             data: Some(AirData {
                 ias_mps,
-                baro_setting_hpa: None,
+                baro_setting_hpa,
                 tas_mps: None,
                 vsi_mps,
             }),
@@ -147,7 +182,7 @@ fn populate_altitude_and_air(
 }
 
 fn populate_kinematics(state: &mut AircraftState, ownship: &OwnshipState, nav_age_ms: Option<f32>) {
-    let alt_m = ownship.best_altitude_m();
+    let alt_m = ownship.navigation_height_m();
     let horiz_valid = ownship.ground_vector_valid
         && ownship.ground_track_true_deg.is_some()
         && ownship.ground_speed_kt.is_some();
@@ -217,8 +252,15 @@ fn populate_attitude_and_heading(
         };
         state.valid.heading = true;
     }
+    let variation = if matches!(ownship.route.panel_guidance, PanelGuidance::Obs { .. }) {
+        ownship
+            .panel_variation_deg_east
+            .or(ownship.magnetic_variation_deg_east)
+    } else {
+        ownship.magnetic_variation_deg_east
+    };
     if planet.is_earth_wgs84()
-        && let Some(var_east_deg) = ownship.magnetic_variation_deg_east
+        && let Some(var_east_deg) = variation
     {
         state.variation = Stamped {
             data: Some(MagneticVariation {
@@ -337,5 +379,23 @@ fn quaternion_roll_pitch(roll_rad: f32, pitch_rad: f32) -> Quat {
         x: sr * cp,
         y: cr * sp,
         z: -sr * sp,
+    }
+}
+
+fn declared_altitude(t: &flightdeck_ownship::altimetry::Indication) -> AltitudeDeclaration {
+    use flightdeck_ownship::altimetry::Class;
+    AltitudeDeclaration {
+        reference_class: match t.class {
+            Class::Baro => AltitudeClass::BaroIndicated,
+            Class::Std => AltitudeClass::Pressure,
+            Class::Msl => AltitudeClass::GeometricMsl,
+        },
+        sample_m: t.feet.map(|ft| (ft * FEET_TO_METRES) as f32),
+        geoid_model: if t.class == Class::Msl {
+            GeoidModelId(1)
+        } else {
+            GeoidModelId::UNDECLARED
+        },
+        origin: OriginId(0),
     }
 }

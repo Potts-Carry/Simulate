@@ -52,11 +52,21 @@ impl Bench {
             .unwrap_or(AIRCRAFT)
     }
 
+    /// Returns the same actuator, indicator and light positions that a frame
+    /// drawn at this bench instant would use. Reading it does not step the plant.
+    #[must_use]
+    pub fn display_articulation(&self) -> sim_core::AirframeArticulation {
+        self.flight.display_articulation()
+    }
+
     /// Has the crew work the control called `control` in the cockpit of the aircraft, from
     /// the aircraft's next step on: a hand moves it, opens or shuts its guard, or lets it
     /// go. The cockpit answers as the control allows, so a move that a shut guard keeps it
-    /// from does nothing. Returns `false` when the aircraft has no systems or no control
-    /// of that name.
+    /// from does nothing. Returns `false` when the aircraft has no control of that name.
+    ///
+    /// They are the controls of its systems and those its avionics bring. A 172S that no
+    /// maker gives systems has the switches of its buses, `elec.battery`, `elec.alternator`
+    /// and `elec.avionics`, each `off` at its first detent and `on` at its second.
     pub fn work(&mut self, control: &str, work: ControlWork) -> bool {
         let Some(id) = self.flight.control_called(control) else {
             return false;
@@ -69,8 +79,8 @@ impl Bench {
     }
 
     /// Where the control called `control` stands, with everything the crew did up to the
-    /// aircraft's last step carried out. `None` when the aircraft has no systems or no
-    /// control of that name.
+    /// aircraft's last step carried out. `None` when the aircraft has no control of that
+    /// name.
     #[must_use]
     pub fn standing(&self, control: &str) -> Option<Standing> {
         let id = self.flight.control_called(control)?;

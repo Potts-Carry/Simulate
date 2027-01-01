@@ -1,18 +1,22 @@
 //! Copies the host's [`LiveFace`]s over the baked faces of the same name.
 //!
 //! Only bands that changed since the last copy are uploaded, and only to the finest
-//! level; the GPU averages the coarser ones from it. A fresh GPU, or
+//! level; the GPU averages the coarser ones from it. A picture that is on the GPU already
+//! is drawn there, and nothing is uploaded for it. A fresh GPU, or
 //! an airframe uploaded later, starts from its baked faces and takes every
 //! band again.
 
 use std::collections::BTreeMap;
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::library::{AircraftLibrary, AssetKey};
 use super::textures::TextureUpload;
-use crate::usd_aircraft::{BANDS, LIVE_FACE_BAND_PX, LIVE_FACE_PX, LiveFace, live_place};
+use crate::usd_aircraft::{BANDS, Card, LIVE_FACE_BAND_PX, LIVE_FACE_PX, LiveFace, live_place};
 
+mod cards;
+use cards::CardPipeline;
+pub(crate) use cards::unfit;
 mod levels;
 use levels::{LevelPipeline, Levels, Stripe};
 #[cfg(test)]
@@ -67,7 +71,14 @@ struct Atlas {
 pub(crate) struct LiveFacesGpu {
     atlases: BTreeMap<AssetKey, Atlas>,
     shown: BTreeMap<AssetKey, BTreeMap<String, Shown>>,
-    pipeline: Option<LevelPipeline>,
+    pipelines: Pipelines,
+}
+
+/// What draws on atlases, each built when it is first needed.
+#[derive(Default)]
+struct Pipelines {
+    cards: Option<CardPipeline>,
+    levels: Option<LevelPipeline>,
 }
 
 impl LiveFacesGpu {
@@ -78,25 +89,28 @@ impl LiveFacesGpu {
         self.atlases.insert(asset, Atlas { texture, levels });
     }
 
-    /// Brings ownship's faces up to date with the library's live pictures. Uploads what
-    /// changed, and returns the commands that average the coarser levels from it. Submit them
-    /// before the faces are drawn.
+    /// Brings ownship's faces up to date with the library's live pictures: uploads and draws
+    /// what changed, and averages the coarser levels from it.
     pub(super) fn refresh(
         &mut self,
         device: &wgpu::Device,
         queue: &impl TextureUpload,
         library: &AircraftLibrary,
-    ) -> Option<wgpu::CommandBuffer> {
-        let (key, asset) = library.asset_for(true)?;
-        let atlas = self.atlases.get_mut(&key)?;
+    ) {
+        let Some((key, asset)) = library.asset_for(true) else {
+            return;
+        };
+        let Some(atlas) = self.atlases.get_mut(&key) else {
+            return;
+        };
         let shown = self.shown.entry(key).or_default();
-        let mut stripes = Vec::new();
+        let mut changes = Changes::default();
         for (name, face) in library.live_faces() {
             if !shown.contains_key(name) {
                 let size = [atlas.texture.width(), atlas.texture.height()];
                 let faces = asset.parts().iter().filter_map(live_place);
                 let places: Vec<_> = faces
-                    .filter(|(face, _)| face == name)
+                    .filter(|(face, _)| *face == *name)
                     .filter_map(|(_, rect)| Place::of(rect, size))
                     .collect();
                 if places.is_empty() {
@@ -106,67 +120,97 @@ impl LiveFacesGpu {
                 shown.insert(name.clone(), Shown { places, copied });
             }
             if let Some(target) = shown.get_mut(name) {
-                stripes.extend(copy_changed(queue, &atlas.texture, face, target));
+                changes.copy(queue, &atlas.texture, face, target);
             }
         }
-        atlas.average(device, &mut self.pipeline, &stripes)
+        atlas.finish(device, queue, &mut self.pipelines, &changes);
     }
 }
 
+/// What of an atlas is new in a frame.
+#[derive(Default)]
+struct Changes<'a> {
+    /// Faces that are still to be drawn from pictures on the card.
+    cards: Vec<(Place, &'a Card)>,
+    /// The rows to average the coarser levels from.
+    stripes: Vec<Stripe>,
+}
+
 impl Atlas {
-    /// The commands that average the coarser levels of `stripes`, if there are any.
-    fn average(
+    /// Draws what of `changes` is on the card, and averages the coarser levels.
+    fn finish(
         &mut self,
         device: &wgpu::Device,
-        pipeline: &mut Option<LevelPipeline>,
-        stripes: &[Stripe],
-    ) -> Option<wgpu::CommandBuffer> {
-        if stripes.is_empty() {
-            return None;
+        queue: &impl TextureUpload,
+        pipelines: &mut Pipelines,
+        changes: &Changes<'_>,
+    ) {
+        if changes.stripes.is_empty() {
+            return;
         }
-        let texture = &self.texture;
-        let pipeline = pipeline.get_or_insert_with(|| LevelPipeline::new(device, texture.format()));
+        let (texture, format) = (&self.texture, self.texture.format());
+        if !changes.cards.is_empty() {
+            let cards = &mut pipelines.cards;
+            let cards = cards.get_or_insert_with(|| CardPipeline::new(device, format));
+            let gpu = (device, queue.queue());
+            if let Some(error) = cards.draw(gpu, texture, &changes.cards) {
+                warn!(%error, "pictures on the graphics card were not drawn on their screens");
+            }
+        }
+        let levels = &mut pipelines.levels;
+        let pipeline = levels.get_or_insert_with(|| LevelPipeline::new(device, format));
         let levels = self
             .levels
             .get_or_insert_with(|| Levels::of(device, pipeline, texture));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("live face levels"),
         });
-        levels.draw(&mut encoder, pipeline, stripes);
-        Some(encoder.finish())
+        levels.draw(&mut encoder, pipeline, &changes.stripes);
+        queue.queue().submit([encoder.finish()]);
     }
 }
 
-/// Uploads the bands of `face` that `shown` does not hold yet to the finest level, and
-/// returns the rows from the first of them to the last in every place.
-fn copy_changed(
-    queue: &impl TextureUpload,
-    atlas: &wgpu::Texture,
-    face: &LiveFace,
-    shown: &mut Shown,
-) -> Vec<Stripe> {
-    let mut changed: Option<[u32; 2]> = None;
-    for ((band, revision), copied) in (0u32..).zip(face.revisions()).zip(&mut shown.copied) {
-        if revision == *copied {
-            continue;
-        }
-        *copied = revision;
-        changed = Some([changed.map_or(band, |[first, _]| first), band + 1]);
-        for place in &shown.places {
-            let Some(rows) = face.band(band, place.dropped) else {
+impl<'a> Changes<'a> {
+    /// Uploads the bands of `face` that `shown` does not hold yet to the finest level, or
+    /// notes that they are to be drawn there, and notes the rows from the first of them to
+    /// the last in every place.
+    fn copy(
+        &mut self,
+        queue: &impl TextureUpload,
+        atlas: &wgpu::Texture,
+        face: &'a LiveFace,
+        shown: &mut Shown,
+    ) {
+        let mut changed: Option<[u32; 2]> = None;
+        for ((band, revision), copied) in (0u32..).zip(face.revisions()).zip(&mut shown.copied) {
+            if revision == *copied {
                 continue;
-            };
-            let [x, y] = place.origin;
-            let at = [x, y + rows.first_row];
-            queue.write_rows(atlas, 0, at, [rows.side, rows.rows], &rows.rgba);
+            }
+            *copied = revision;
+            changed = Some([changed.map_or(band, |[first, _]| first), band + 1]);
+            if face.card().is_some() {
+                continue;
+            }
+            for place in &shown.places {
+                let Some(rows) = face.band(band, place.dropped) else {
+                    continue;
+                };
+                let [x, y] = place.origin;
+                let at = [x, y + rows.first_row];
+                queue.write_rows(atlas, 0, at, [rows.side, rows.rows], &rows.rgba);
+            }
         }
-    }
-    let places = shown.places.iter().filter_map(|place| {
-        Some(Stripe {
+        let Some(changed) = changed else {
+            return;
+        };
+        if let Some(card) = face.card() {
+            self.cards
+                .extend(shown.places.iter().map(|place| (*place, card)));
+        }
+        self.stripes.extend(shown.places.iter().map(|place| Stripe {
             face: place.origin,
             side: LIVE_FACE_PX >> place.dropped,
-            rows: changed?.map(|band| (band * LIVE_FACE_BAND_PX) >> place.dropped),
-        })
-    });
-    places.collect()
+            rows: changed.map(|band| (band * LIVE_FACE_BAND_PX) >> place.dropped),
+        }));
+    }
 }

@@ -1,14 +1,14 @@
 //! Garmin G5-style active GPS flight-plan leg (`DTK`, CDI, `TO`/`FROM`, `DIST`, `ENR`/`TERM`/`APR`)
 //! conversion from [`super::EfbWorkspace`] into [`sim_indicate::GpsRouteNavGuidance`].
 
+use great_circle::{LatLon, Sphere};
 use sim_indicate::{GpsRouteNavGuidance, IdentStr, NavFromTo, NavScale, NavSequencing};
 use sim_maplibre::RouteProgress;
 use sim_scenery::LandingRunwayGeometry;
 
-use super::navlog::{active_leg_of, cross_and_along_track, distance_and_bearing_nm};
+use super::navlog::active_leg_of;
 use super::tokens::RouteToken;
 
-const METRES_PER_NM: f64 = 1_852.0;
 const GLIDE_PATH_INTERCEPT_M: f64 = 300.0;
 const GLIDE_SLOPE_DEG_PER_DOT: f64 = 0.35;
 
@@ -18,16 +18,16 @@ const GLIDE_SLOPE_DEG_PER_DOT: f64 = 0.35;
 pub fn active_gps_nav_guidance(
     tokens: &[RouteToken],
     progress: RouteProgress,
-    own_deg: [f64; 2],
+    [own_lat_deg, own_lon_deg]: [f64; 2],
     own_alt_msl_m: f64,
     dest_runway: Option<&LandingRunwayGeometry>,
 ) -> Option<GpsRouteNavGuidance> {
-    let leg = compute_leg_metrics(tokens, progress, own_deg)?;
+    let own = LatLon::new(own_lat_deg, own_lon_deg);
+    let leg = compute_leg_metrics(tokens, progress, own)?;
     let mut remaining_nm = leg.dist_nm;
     for pair in tokens.get(leg.next_slice_start..).unwrap_or(&[]).windows(2) {
         if let [a, b] = pair {
-            remaining_nm +=
-                distance_and_bearing_nm([a.lat_deg, a.lon_deg], [b.lat_deg, b.lon_deg]).0;
+            remaining_nm += Sphere::EARTH.distance_nm(a.position(), b.position());
         }
     }
     let dest_is_rwy = dest_runway.is_some()
@@ -50,9 +50,7 @@ pub fn active_gps_nav_guidance(
         NavSequencing::Sequencing
     };
     let vdev_dots = (scale == NavScale::Approach)
-        .then(|| {
-            dest_runway.and_then(|rwy| compute_approach_vdev_dots(rwy, own_deg, own_alt_msl_m))
-        })
+        .then(|| dest_runway.and_then(|rwy| compute_approach_vdev_dots(rwy, own, own_alt_msl_m)))
         .flatten();
 
     Some(GpsRouteNavGuidance {
@@ -81,13 +79,13 @@ struct LegMetrics {
 fn compute_leg_metrics(
     tokens: &[RouteToken],
     progress: RouteProgress,
-    own_deg: [f64; 2],
+    own: LatLon,
 ) -> Option<LegMetrics> {
     if let [only] = tokens {
-        let (dist_nm, brg_deg) = distance_and_bearing_nm(own_deg, [only.lat_deg, only.lon_deg]);
+        let direct = Sphere::EARTH.leg(own, only.position());
         return Some(LegMetrics {
-            course_deg: brg_deg,
-            dist_nm,
+            course_deg: direct.initial_bearing_deg,
+            dist_nm: direct.distance_nm(),
             cross_track_m: 0.0,
             to_ident: only.ident(),
             from_ident: None,
@@ -100,15 +98,9 @@ fn compute_leg_metrics(
     }
     let active = active_leg_of(progress, tokens.len());
     let (from, to) = (tokens.get(active)?, tokens.get(active.wrapping_add(1))?);
-    let (_, dtk_deg) =
-        distance_and_bearing_nm([from.lat_deg, from.lon_deg], [to.lat_deg, to.lon_deg]);
-    let (dist_nm, brg_to_deg) = distance_and_bearing_nm(own_deg, [to.lat_deg, to.lon_deg]);
-    let (cross_track_m, _) = cross_and_along_track(
-        [from.lat_deg, from.lon_deg],
-        [to.lat_deg, to.lon_deg],
-        own_deg,
-    );
-    let rel_deg = (brg_to_deg - dtk_deg + 540.0).rem_euclid(360.0) - 180.0;
+    let dtk_deg = from.position().initial_bearing_deg(to.position());
+    let direct = Sphere::EARTH.leg(own, to.position());
+    let rel_deg = (direct.initial_bearing_deg - dtk_deg + 540.0).rem_euclid(360.0) - 180.0;
     let fromto = if rel_deg.abs() <= 90.0 {
         NavFromTo::To
     } else {
@@ -116,8 +108,8 @@ fn compute_leg_metrics(
     };
     Some(LegMetrics {
         course_deg: dtk_deg,
-        dist_nm,
-        cross_track_m,
+        dist_nm: direct.distance_nm(),
+        cross_track_m: Sphere::EARTH.cross_track_m(from.position(), to.position(), own),
         to_ident: to.ident(),
         from_ident: Some(from.ident()),
         fromto,
@@ -127,17 +119,17 @@ fn compute_leg_metrics(
 
 fn compute_approach_vdev_dots(
     runway: &LandingRunwayGeometry,
-    own_deg: [f64; 2],
+    own: LatLon,
     own_alt_msl_m: f64,
 ) -> Option<f32> {
-    let thr_deg = [
+    let threshold = LatLon::new(
         runway.threshold.latitude_deg,
         runway.threshold.longitude_deg,
-    ];
-    let (dist_nm, brg_to_thr_deg) = distance_and_bearing_nm(own_deg, thr_deg);
+    );
+    let to_threshold = Sphere::EARTH.leg(own, threshold);
     let rwy_brg_deg = runway.true_bearing_rad.to_degrees();
-    let angle_rad = (brg_to_thr_deg - rwy_brg_deg).to_radians();
-    let along_to_thr_m = dist_nm * METRES_PER_NM * angle_rad.cos();
+    let angle_rad = (to_threshold.initial_bearing_deg - rwy_brg_deg).to_radians();
+    let along_to_thr_m = to_threshold.distance_m * angle_rad.cos();
     let to_intercept_m = along_to_thr_m + GLIDE_PATH_INTERCEPT_M;
     if to_intercept_m <= 25.0 {
         return None;

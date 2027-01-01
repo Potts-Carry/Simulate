@@ -7,26 +7,15 @@ enum PadPointAction {
     case setTime(Int64?)
 }
 
-/// The actions, with the one that fits the phase of flight in front: on the ground a point is planned
-/// into the route, in flight the aircraft turns to it.
+/// What is done less often with a point than adding it to the route or flying there.
 struct PadPointActions: View {
     let controller: FlightDeckController
     let point: NavigationPoint
     let isOnRoute: Bool
     let onAct: (PadPointAction) -> Void
 
-    private var isAirborne: Bool { (controller.latestFrame?.ownship.groundSpeedKt ?? 0) >= 35 }
-
     var body: some View {
-        let leadsDirect = isAirborne || isOnRoute
         PadSection {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: PadStyle.Space.small) { mainButtons(leadsDirect: leadsDirect) }
-                VStack(spacing: PadStyle.Space.small) { mainButtons(leadsDirect: leadsDirect) }
-            }
-            .controlSize(.large)
-            .padding(PadStyle.Space.large)
-            PadDivider()
             PadActionRow(title: "Cross point at bearing…", detail: "Shown on the map before it joins the route") {
                 onAct(.crossAtBearing)
             }
@@ -48,26 +37,6 @@ struct PadPointActions: View {
             }
         }
     }
-
-    @ViewBuilder
-    private func mainButtons(leadsDirect: Bool) -> some View {
-        if leadsDirect {
-            button("Direct to", .directTo).buttonStyle(.borderedProminent)
-            button(isOnRoute ? "Add again" : addTitle, .addToRoute).buttonStyle(.bordered)
-        } else {
-            button(addTitle, .addToRoute).buttonStyle(.borderedProminent)
-            button("Direct to", .directTo).buttonStyle(.bordered)
-        }
-    }
-
-    private func button(_ title: String, _ action: PadPointAction) -> some View {
-        Button { onAct(action) } label: {
-            Text(title).fixedSize().frame(maxWidth: .infinity)
-        }
-        .accessibilityLabel("\(title), \(point.identifier)")
-    }
-
-    private var addTitle: String { point.isPilotsOwn ? "Add to end of route" : "Add to route" }
 
     // MARK: - What departure and destination would replace
 

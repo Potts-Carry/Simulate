@@ -1,21 +1,21 @@
 //! Explicit celestial body ellipsoid, vertical datum, gravity, local ENU geodesy and magnetic
 //! variation for the flight deck.
 
-mod geodesy;
+mod datum;
 mod geomagnetism;
 
 use flightbag::VerticalDatum;
 use glam::DVec3;
+use great_circle::{EARTH_MEAN_RADIUS_M, Sphere};
 use world_core::GeodeticPosition;
 
-pub use geodesy::{
-    BodyEllipsoid, Geodetic, LocalFrame, VerticalDatumKind, ecef_to_geodetic, geodetic_to_ecef,
-    undulation_m as egm96_undulation_m,
-};
+pub use datum::VerticalDatumKind;
+pub use flightbag_core::egm96_undulation_m;
+pub use geodesy::{BodyEllipsoid, Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
 pub use geomagnetism::earth_mag_var_east_deg;
 
 /// Canonical `maplibre` spherical globe radius for `WGS-84` Earth (`m`), matching `sim_maplibre`.
-pub const EARTH_RENDER_RADIUS_M: f64 = 6_371_008.8;
+pub const EARTH_RENDER_RADIUS_M: f64 = EARTH_MEAN_RADIUS_M;
 /// Highest Earth terrain bound (`m`, Mount Everest) for `maplibre` horizon culling.
 pub const EARTH_HIGHEST_GROUND_M: f64 = 8_849.0;
 /// Lowest Earth sub-aerial basin bound (`m`, Dead Sea) for `maplibre` far-plane culling.
@@ -89,6 +89,12 @@ pub struct PlanetaryReference {
 }
 
 impl PlanetaryReference {
+    /// The sphere that the globe is drawn on, for distances and courses.
+    #[must_use]
+    pub fn sphere(&self) -> Sphere {
+        Sphere::new(self.render_radius_m)
+    }
+
     /// Explicit constructor for Earth (`WGS-84` ellipsoid + `EGM96` `MSL` geoid).
     #[must_use]
     pub const fn earth_wgs84_egm96() -> Self {
@@ -293,7 +299,7 @@ impl PlanetaryReference {
     #[must_use]
     pub fn gravity_mps2(&self, position: &Geodetic) -> f64 {
         let fixed = self.ellipsoid.geodetic_to_fixed(position);
-        let g = self.ellipsoid.attraction_fixed(fixed).length();
+        let g = self.ellipsoid.gravity_fixed(fixed).length();
         if g.is_finite() && g > 0.01 {
             g
         } else {

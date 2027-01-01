@@ -6,6 +6,7 @@
 
 mod aircraft;
 mod crew;
+mod hands;
 mod screen;
 
 use std::path::Path;
@@ -14,7 +15,7 @@ use sim_avionics_bay::InstalledAvionics;
 use sim_core::{ControlInputs, VehicleState};
 use sim_scenario::SimTimeScale;
 
-use crate::avionics_panel::{AvionicsPanel, Finger};
+use crate::avionics_panel::AvionicsPanel;
 use crate::camera_view::LookOffset;
 use crate::efb_plan::EfbWorkspace;
 use crate::efb_plan::tokens::known_place;
@@ -38,6 +39,16 @@ pub struct Bench {
     catalog: HubCatalog,
     pub(crate) screen: Option<Screen>,
     look: LookOffset,
+}
+
+/// What the avionics on the bench bring that the drawn cockpit has no place for, each by its
+/// unit and its name on it with a dot between.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unplaced {
+    /// The keys and knobs that no hand reaches there. The set still reads them, at rest.
+    pub controls: Vec<String>,
+    /// The lamps that are seen nowhere.
+    pub lamps: Vec<String>,
 }
 
 /// Why the simulator could not go on.
@@ -245,6 +256,19 @@ impl Bench {
         self.flight.avionics_mut()
     }
 
+    /// The controls and the lamps of the avionics installed that the cockpit of the aircraft
+    /// has no place for, the same that the log warns of when the set is switched on. An
+    /// aircraft without a drawn cockpit has a place for none. A cockpit that has them all
+    /// gives two empty lists, which a maker of avionics can test for. After
+    /// [`wear`](Self::wear) it tells of the new set from the next step of the flight on.
+    #[must_use]
+    pub fn unplaced(&self) -> Unplaced {
+        Unplaced {
+            controls: self.flight.unplaced_controls(),
+            lamps: self.flight.unplaced_lamps(),
+        }
+    }
+
     /// The panel of the avionics installed in the aircraft, drawn or not.
     pub fn panel(&mut self) -> Option<&mut dyn AvionicsPanel> {
         let rig = self.screen.as_mut().map(|screen| &mut screen.rig);
@@ -278,27 +302,6 @@ impl Bench {
     #[must_use]
     pub const fn tablet_flies(&self) -> bool {
         self.tablet.autopilot.is_engaged()
-    }
-
-    /// Puts `finger` on the panel shown. Returns whether that took it.
-    pub fn touch(&mut self, finger: Finger) -> bool {
-        self.screen.as_mut().is_some_and(|screen| {
-            let rig = &mut screen.rig;
-            rig.work_panel(&mut self.flight, |panel, avionics| {
-                panel.touch(avionics, finger)
-            })
-        })
-    }
-
-    /// Turns the knob at a pixel of the window by `notches`. Returns whether the panel shown
-    /// is there.
-    pub fn turn(&mut self, at_px: [f64; 2], notches: f64) -> bool {
-        self.screen.as_mut().is_some_and(|screen| {
-            let rig = &mut screen.rig;
-            rig.work_panel(&mut self.flight, |panel, avionics| {
-                panel.turn(avionics, at_px, notches)
-            })
-        })
     }
 
     /// Gives the panel its next size.

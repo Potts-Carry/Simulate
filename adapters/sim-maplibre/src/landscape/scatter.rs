@@ -10,7 +10,9 @@ use glam::{DMat3, DVec3, Vec3};
 use maplibre::{tcs::tiles::Tiles, terrain::TerrainCoverageIndex};
 use std::collections::BTreeMap;
 mod grid;
-use grid::{Block, Patch, Source, unit};
+mod woods;
+use grid::{Block, Patch, Source, nearest, unit};
+pub(super) use woods::Drawn;
 
 const WORLD_CELLS: i64 = (1 << WATER_TILE_ZOOM) * COVER_SIDE as i64;
 const RANGE_M: f64 = 1_580.0;
@@ -113,20 +115,23 @@ pub(super) struct Instances {
     // have different extents, so each pass uploads only its own instances.
     pub(super) visible: [Vec<Instance>; VISIBLE_GROUPS],
     pub(super) casters: [Vec<Instance>; 4],
+    /// The forest beyond the single trees.
+    woods: woods::Woods,
 }
 
-struct View {
+pub(super) struct View {
     origin: DVec3,
-    local: DMat3,
+    pub(super) local: DMat3,
     clip: glam::Mat4,
     margin: glam::Vec2,
     grid: [f64; 2],
-    radius: f64,
+    pub(super) radius: f64,
     radius_cells: i64,
+    cell_m: f64,
 }
 
 impl View {
-    fn new(stamp: &ConformalFrameStamp) -> Self {
+    pub(super) fn new(stamp: &ConformalFrameStamp) -> Self {
         let p = stamp.anchor;
         let [e, n, u] = sphere_enu_basis(p.lat_deg, p.lon_deg);
         let radius = stamp.render_body.radius_meters;
@@ -152,10 +157,16 @@ impl View {
             ],
             radius,
             radius_cells: (RANGE_M / dx).ceil() as i64 + 2,
+            cell_m: dx,
         }
     }
 
-    fn visible_depth(&self, centre: Vec3, radius: f32) -> Option<f32> {
+    /// A place on the globe in eye axes.
+    pub(super) fn place(&self, globe: DVec3) -> Vec3 {
+        (self.local * (globe - self.origin)).as_vec3()
+    }
+
+    pub(super) fn visible_depth(&self, centre: Vec3, radius: f32) -> Option<f32> {
         let clip = self.clip * centre.extend(1.);
         let extent = self.margin * radius;
         (clip.x.abs() <= clip.w + extent.x && clip.y.abs() <= clip.w + extent.y).then_some(clip.w)
@@ -201,14 +212,15 @@ impl Instances {
         tileset: &crate::landcover::TileSet,
         cover: &TerrainCoverageIndex,
         tiles: &Tiles,
-    ) {
+    ) -> Option<View> {
         for group in self.visible.iter_mut().chain(&mut self.casters) {
             group.clear();
         }
         self.frame = self.frame.wrapping_add(1);
-        if tileset.is_empty() || stamp.anchor.altitude_msl_m > 5100.0 {
+        if tileset.is_empty() || stamp.anchor.altitude_msl_m > super::MAX_ALTITUDE_M {
             self.patches.clear();
-            return;
+            self.woods.clear();
+            return None;
         }
         let view = View::new(stamp);
         self.survey(&view, tileset, cover, tiles);
@@ -216,6 +228,17 @@ impl Instances {
             .retain(|_, patch| self.frame.wrapping_sub(patch.touched) < 3);
         let focal_px = 0.5 * height_px as f32 * view.clip.row(1).truncate().length();
         self.gather(&view, sun, focal_px);
+        self.woods.survey(&view, tileset, cover, tiles);
+        Some(view)
+    }
+
+    /// The blocks of distant forest that `view` sees.
+    pub(super) fn woods(
+        &mut self,
+        view: &View,
+        upload: impl Fn(&[Instance]) -> wgpu::Buffer,
+    ) -> impl Iterator<Item = Drawn<'_>> {
+        self.woods.gather(view, upload)
     }
 
     /// Bring the blocks in range up to date, the nearest first and a few each
@@ -348,15 +371,6 @@ impl Instances {
     }
 }
 
-/// The `count` blocks closest to the eye; the block itself settles a tie.
-fn nearest<T>(mut waiting: Vec<(i64, Block, T)>, count: usize) -> impl Iterator<Item = (Block, T)> {
-    waiting.sort_unstable_by_key(|&(distance, block, _)| (distance, block));
-    waiting
-        .into_iter()
-        .take(count)
-        .map(|(_, block, source)| (block, source))
-}
-
 /// The orthonormal projection in atmosphere/sunlight.wgsl. A caster
 /// outside the sun map cannot affect the terrain or another tree.
 fn inside_sun_map(centre: Vec3, radius: f32, sun: Vec3) -> bool {
@@ -393,20 +407,6 @@ mod tests {
     }
 
     #[test]
-    fn nearest_blocks_are_surveyed_first_and_no_more_than_the_limit() {
-        let block = |x| Block { x, y: 0, size: 32 };
-        let waiting = vec![
-            (9, block(0), 'a'),
-            (1, block(64), 'b'),
-            (4, block(96), 'c'),
-            (1, block(32), 'd'),
-        ];
-        let order: Vec<_> = nearest(waiting, 3).map(|(_, name)| name).collect();
-        assert_eq!(order, ['d', 'b', 'c']);
-        assert_eq!(nearest(vec![(1, block(0), 'a')], 3).count(), 1);
-    }
-
-    #[test]
     fn a_skipped_block_holds_no_root_that_the_view_accepts() {
         let ahead = Vec3::new(0.6, 0.77, -0.2).normalize();
         let clip = glam::camera::rh::proj::directx::perspective_infinite_reverse(0.8, 1.6, 0.1)
@@ -424,6 +424,7 @@ mod tests {
             grid: [0.; 2],
             radius: 6371000.0,
             radius_cells: 1,
+            cell_m: 1.0,
         };
         let radius = 108.0;
         let (mut skipped, mut kept) = (0_usize, 0_usize);
@@ -470,6 +471,7 @@ mod tests {
                 grid: [0.; 2],
                 radius: 6371000.0,
                 radius_cells: 1,
+                cell_m: 1.0,
             };
             let uv = [
                 lon / 360.0 + 0.5,

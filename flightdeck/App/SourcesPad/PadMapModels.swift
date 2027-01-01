@@ -21,19 +21,13 @@ enum SvsSubMode: String, CaseIterable, Identifiable {
     case chase = "Chase"
 
     var id: String { rawValue }
+
+    var name: String { self == .fpv ? "Cockpit" : "Chase" }
+
+    var symbol: String { self == .fpv ? "airplane.circle" : "camera.metering.center.weighted" }
 }
 
-/// Map follow and heading-orientation lock matching `Pilotage` iPadOS (`Free`, `North Up`, `Track Up`).
-enum MapFollowMode: String, CaseIterable, Identifiable {
-    /// Free pan/zoom/rotate (`northLocked` still holds bearing at `000°T` during 1-finger pan when set).
-    case free = "Free"
-    /// Centered on ownship with true north (`000°T`) locked at the top of the display.
-    case northUp = "North Up"
-    /// Centered on ownship with aircraft ground track / true heading locked at the top of the display.
-    case trackUp = "Track Up"
-
-    var id: String { rawValue }
-
+extension MapFollowMode {
     var symbolName: String {
         switch self {
         case .free: "location"
@@ -41,20 +35,28 @@ enum MapFollowMode: String, CaseIterable, Identifiable {
         case .trackUp: "location.north.line.fill"
         }
     }
+}
 
-    var shortTag: String {
+extension MapGround {
+    /// Shows on the button that changes it which kind of map this is.
+    var symbolName: String {
         switch self {
-        case .free: "FREE"
-        case .northUp: "N-UP"
-        case .trackUp: "TRK"
+        case .dark, .chart: "map.fill"
+        case .relief: "mountain.2.fill"
+        case .photo: "globe.americas.fill"
+        case .planet: "circle.hexagongrid.fill"
+        case .outlook: "square.3.layers.3d"
         }
     }
 
-    var nextCycled: MapFollowMode {
+    var name: String {
         switch self {
-        case .free: .northUp
-        case .northUp: .trackUp
-        case .trackUp: .free
+        case .dark: "Dark map"
+        case .chart: "Chart"
+        case .relief: "Terrain"
+        case .photo: "Satellite"
+        case .planet: "Planet"
+        case .outlook: "3D view"
         }
     }
 }
@@ -70,11 +72,12 @@ enum EarthBaseSurface: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var symbolName: String {
+    /// The name that the layers are saved with.
+    var layerName: String {
         switch self {
-        case .aeronautical: "moon.stars.fill"
-        case .terrain: "mountain.2.fill"
-        case .satellite: "globe.americas.fill"
+        case .aeronautical: "vectorDark"
+        case .terrain: "terrain"
+        case .satellite: "satellite"
         }
     }
 }
@@ -102,12 +105,13 @@ enum EarthAeroChart: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var symbolName: String {
+    /// The name that the layers are saved with.
+    var layerName: String {
         switch self {
-        case .none: "eye.slash"
-        case .usVfr: "map.fill"
-        case .ifrLow: "point.topleft.down.curvedto.point.bottomright.up"
-        case .ifrHigh: "airplane.departure"
+        case .none: "none"
+        case .usVfr: "vfr"
+        case .ifrLow: "ifrLow"
+        case .ifrHigh: "ifrHigh"
         }
     }
 
@@ -222,6 +226,12 @@ struct PadLayerConfiguration: Equatable {
     var stylePresetOverride: MapStylePreset? = nil
     var styleOverrides: MapStyleOverridesModel = MapStyleOverridesModel()
 
+    /// What the map is drawn on.
+    func ground(on body: PrimaryCelestialBody, isOutlook: Bool = false) -> MapGround {
+        if isOutlook { return .outlook }
+        return body == .earth ? MapGround(baseSurface: baseSurface.layerName, chart: aeroChart.layerName) : .planet
+    }
+
     /// Resolves active `MapStylePreset` from explicit override, briefing view, or chart mode.
     func resolvedStylePreset(briefingReportActive: Bool = false) -> MapStylePreset {
         if let stylePresetOverride {
@@ -243,17 +253,6 @@ struct PadLayerConfiguration: Equatable {
     /// Serializes canonical layer flags for `flightdeck_set_layers_json`.
     @MainActor
     func toRustConfigJson(controller: FlightDeckController?) -> Data? {
-        let chartId: String = switch aeroChart {
-        case .none: "none"
-        case .usVfr: "vfr"
-        case .ifrLow: "ifrLow"
-        case .ifrHigh: "ifrHigh"
-        }
-        let surfaceId: String = switch baseSurface {
-        case .aeronautical: "vectorDark"
-        case .terrain: "terrain"
-        case .satellite: "satellite"
-        }
         var overridesDict: [String: Any] = [:]
         if let v = styleOverrides.crossoverZoomOffset { overridesDict["crossover_zoom_offset"] = v }
         if let v = styleOverrides.detailZoomOffset { overridesDict["detail_zoom_offset"] = v }
@@ -265,8 +264,8 @@ struct PadLayerConfiguration: Equatable {
         if let v = styleOverrides.showVfrWaypoints { overridesDict["show_vfr_waypoints"] = v }
         if let v = styleOverrides.hidePrivateAndHeliports { overridesDict["hide_private_and_heliports"] = v }
         let payload: [String: Any] = [
-            "chart_overlay": chartId,
-            "base_surface": surfaceId,
+            "chart_overlay": aeroChart.layerName,
+            "base_surface": baseSurface.layerName,
             "aeronautical_enabled": aeroNavOverlay,
             "airport_surface_enabled": airportSurface && airportRunways,
             "flight_plan_route_enabled": flightPlanRoute,
@@ -432,18 +431,6 @@ struct OrbitCameraState: Equatable {
         return zoom - log2(parallel)
     }
 
-    /// All of a route, north up, with room for the controls around it.
-    static func showing(_ extent: RouteExtent) -> OrbitCameraState {
-        let span = max(extent.latitudeSpanDeg, extent.longitudeSpanDeg * 0.78, 0.08)
-        return OrbitCameraState(
-            latitude: extent.centerLatitudeDeg,
-            longitude: extent.centerLongitudeDeg,
-            zoom: min(max(log2(210.0 / span), wholeGlobeDefault.zoom), 11.2),
-            pitchDeg: 0.0,
-            bearingDeg: 0.0
-        )
-    }
-
     /// The longitude to center a north-up map on, so that `longitude` stands `distance` points right of the middle.
     static func longitude(_ longitude: Double, movedLeftBy distance: CGFloat, zoom: Double) -> Double {
         let degreesPerPoint = 360 / (512 * pow(2, zoom))
@@ -584,47 +571,4 @@ struct NavigationBookmark: Identifiable {
             state: OrbitCameraState(latitude: 18.44, longitude: 77.45, zoom: 5.0, pitchDeg: 44.0, bearingDeg: 310.0)
         ),
     ]
-}
-
-/// Host → map request for a smooth camera flight (briefing panel selection / guided tour).
-struct MapFlyRequest: Equatable {
-    let id: UInt64
-    let latitude: Double
-    let longitude: Double
-    let zoom: Double
-    var duration: CFTimeInterval = 0.9
-    var pitchDeg: Double = 0.0
-    var bearingDeg: Double = 0.0
-}
-
-/// Live 60/120 Hz map orientation pushed synchronously from `MaplibreMetalView.Coordinator`
-/// without invalidating `PadCockpitView` or throttling during active touch gestures.
-@Observable
-@MainActor
-final class PadLiveMapOrientation {
-    var bearingDeg: Double = 0.0
-    var pitchDeg: Double = 0.0
-
-    var is3DPerspective: Bool { pitchDeg >= 12.0 }
-
-    func update(bearingDeg: Double, pitchDeg: Double) {
-        let normBearing = Self.normalizeDegrees(bearingDeg)
-        if abs(self.bearingDeg - normBearing) > 1e-4 {
-            self.bearingDeg = normBearing
-        }
-        if abs(self.pitchDeg - pitchDeg) > 1e-4 {
-            self.pitchDeg = pitchDeg
-        }
-    }
-
-    static func shortestSignedAngleToNorth(_ bearingDeg: Double) -> Double {
-        let diff = (-bearingDeg).truncatingRemainder(dividingBy: 360.0)
-        return (diff + 540.0).truncatingRemainder(dividingBy: 360.0) - 180.0
-    }
-
-    private static func normalizeDegrees(_ raw: Double) -> Double {
-        var v = raw.truncatingRemainder(dividingBy: 360.0)
-        if v < 0.0 { v += 360.0 }
-        return v
-    }
 }
