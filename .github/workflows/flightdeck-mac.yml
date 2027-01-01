@@ -1,0 +1,86 @@
+name: FlightDeck on a Mac
+on:
+  push:
+    branches: [ci/flightdeck-asks-code]
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  kit:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: brew install protobuf && rustup update stable && xcodebuild -version && swift --version
+      - name: Stage the resources
+        continue-on-error: true
+        run: flightdeck/scripts/fetch-bundle-resources.sh
+      - name: Build the Rust library
+        run: |
+          out="$PWD/target/flightdeck-ffi"
+          cp Cargo.lock flightdeck/crates/flightdeck-ffi/Cargo.lock
+          cargo build --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
+            --target aarch64-apple-darwin --target-dir "$out" --release
+          xcodebuild -create-xcframework \
+            -library "$out/aarch64-apple-darwin/release/libflightdeck_ffi.a" \
+            -output "$out/FlightDeckFFI.xcframework"
+      - name: Tests of the pairing and the discovery
+        run: swift test --package-path flightdeck/swift/FlightDeckKit --scratch-path target/swift-build --filter 'SimulatorPairingTests|SimulatorPanelDiscoveryTests'
+      - name: All tests of the kit
+        if: ${{ !cancelled() }}
+        run: swift test --package-path flightdeck/swift/FlightDeckKit --scratch-path target/swift-build
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: iPad, target: aarch64-apple-ios-sim, scheme: FlightDeckPad, os: iOS}
+          - {name: Vision Pro, target: aarch64-apple-visionos-sim, scheme: FlightDeckXR-Staging, os: visionOS}
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: brew install protobuf xcodegen && rustup update stable && rustup target add ${{ matrix.target }}
+      - name: Stand-ins for the resources
+        run: |
+          r=target/ipad-bundle-resources; mkdir -p "$r/fonts"
+          for f in $(sed -n 's#.*path: ../../target/ipad-bundle-resources/##p' flightdeck/App/project.yml); do
+            [ -e "$r/$f" ] || touch "$r/$f"
+          done
+      - name: Build the Rust library
+        run: |
+          out="$PWD/target/flightdeck-ffi"
+          cp Cargo.lock flightdeck/crates/flightdeck-ffi/Cargo.lock
+          cargo build --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
+            --target ${{ matrix.target }} --target-dir "$out" --release
+          xcodebuild -create-xcframework -library "$out/${{ matrix.target }}/release/libflightdeck_ffi.a" \
+            -output "$out/FlightDeckFFI.xcframework"
+      - name: Build the renderer for the iPad
+        if: matrix.os == 'iOS'
+        run: |
+          sed -i '' 's/for target in aarch64-apple-ios aarch64-apple-ios-sim/for target in aarch64-apple-ios-sim/' flightdeck/scripts/build-ipad-renderer.sh
+          flightdeck/scripts/build-ipad-renderer.sh
+      - name: Build the renderer for the Vision Pro
+        if: matrix.os == 'visionOS'
+        run: |
+          rustup toolchain install nightly --component rust-src
+          sed -i '' 's/^targets=(aarch64-apple-visionos)$/targets=()/' flightdeck/scripts/build-visionos-renderer.sh
+          INCLUDE_SIM=1 flightdeck/scripts/build-visionos-renderer.sh
+      - run: cd flightdeck/App && xcodegen generate
+      - name: Build the app
+        run: |
+          set -o pipefail
+          xcodebuild -project flightdeck/App/FlightDeck.xcodeproj -scheme ${{ matrix.scheme }} \
+            -destination 'generic/platform=${{ matrix.os }} Simulator' -derivedDataPath target/xcode-derived \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || bad=1
+          grep -E 'error:|(Pairing|SimulatorCode).*warning:|\*\* BUILD|Undefined|ld: |CompileSwift.*SimulatorCode' build.log | cut -c1-400 | sort -u | head -80
+          [ -z "${bad:-}" ] || { tail -60 build.log | cut -c1-1500; xcodebuild -project flightdeck/App/FlightDeck.xcodeproj -scheme ${{ matrix.scheme }} -showdestinations; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "log-${{ matrix.os }}", path: build.log}
