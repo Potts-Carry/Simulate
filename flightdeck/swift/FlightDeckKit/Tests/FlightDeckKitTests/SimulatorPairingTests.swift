@@ -28,7 +28,7 @@ struct SimulatorPairingTests {
         }
     }
 
-    private func controller(_ simulator: Simulator, pairingPort: Int = 4501) -> FlightDeckController {
+    private func makeController(_ simulator: Simulator, pairingPort: Int = 4501) -> FlightDeckController {
         let controller = FlightDeckController(body: .earthWgs84Egm96)
         controller.autoConnectSimulator = false
         controller.simulatorPairingClient = SimulatorPairingClient { try await simulator.answer($0) }
@@ -45,7 +45,7 @@ struct SimulatorPairingTests {
     @Test("A simulator that has not paired this device is given the code, and routes wait for it")
     func codeIsAskedForAndGiven() async throws {
         let simulator = Simulator()
-        let controller = controller(simulator)
+        let controller = makeController(simulator)
         #expect(controller.simulatorPairing == .notAsked)
 
         controller.isConnextConnected = true
@@ -83,7 +83,7 @@ struct SimulatorPairingTests {
     @Test("An older simulator is not asked")
     func olderSimulatorIsNotAsked() async {
         let simulator = Simulator()
-        let controller = controller(simulator, pairingPort: 0)
+        let controller = makeController(simulator, pairingPort: 0)
         controller.isConnextConnected = true
         #expect(controller.simulatorPairingTask == nil)
         #expect(!controller.isSimulatorWaitingForCode)
