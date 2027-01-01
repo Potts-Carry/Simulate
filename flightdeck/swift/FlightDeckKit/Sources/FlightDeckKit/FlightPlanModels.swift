@@ -925,6 +925,9 @@ public struct CompiledFlightPlan: Equatable, Sendable {
 
 /// Great-circle leg summary between two planetographic coordinates on `radiusMeters`.
 public struct RouteLegMetrics: Equatable, Sendable {
+    /// Mean radius of the Earth (IUGG R1).
+    public static let earthRadiusMeters = 6_371_008.8
+
     public let distanceMeters: Double
     public let initialBearingTrueDeg: Double
 
@@ -937,7 +940,7 @@ public struct RouteLegMetrics: Equatable, Sendable {
         lon1Deg: Double,
         lat2Deg: Double,
         lon2Deg: Double,
-        radiusMeters: Double
+        radiusMeters: Double = earthRadiusMeters
     ) -> RouteLegMetrics {
         FlightPlanRustBridge.computeLegMetrics(
             fromLatDeg: lat1Deg,
@@ -1192,6 +1195,14 @@ public struct ProcedurePreviewState: Equatable, Sendable {
     public let includeMissedApproach: Bool
     public let primaryWaypoints: [FlightPlanWaypoint]
     public let missedWaypoints: [FlightPlanWaypoint]
+
+    /// Every point of the procedure in the order flown.
+    public var waypoints: [FlightPlanWaypoint] { primaryWaypoints + missedWaypoints }
+
+    /// The way out after a missed approach, from the point where the approach ends.
+    public var missedApproachPath: [FlightPlanWaypoint] {
+        missedWaypoints.isEmpty ? [] : primaryWaypoints.suffix(1) + missedWaypoints
+    }
 
     public init(
         procedure: CifpProcedureSummary,

@@ -61,7 +61,7 @@ struct PadAccountSyncSection: View {
         failure = nil
         defer { isUnlocking = false }
         do {
-            try await coordinator.unlockSyncWithPasskey(
+            try await coordinator.confirmAccount(
                 settings: settings, relyingPartyId: store.oidcRelyingPartyId(), into: session
             )
             await controller.runDocSyncCycle(online: true)

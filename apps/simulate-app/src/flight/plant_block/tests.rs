@@ -99,7 +99,7 @@ fn distance_m(a: &VehicleState, b: &VehicleState) -> f64 {
 
 /// A parked hub C172, engine running or cold, stands on its gear on the terrain with
 /// its flight controller running, and the switches queued through the plant block take
-/// effect: the brakes hold it against power, and released it rolls; the flaps travel.
+/// effect. The brakes hold it against power. The electric flaps wait for bus power.
 #[test]
 fn a_parked_hand_flown_c172_stands_and_answers_its_switches() {
     let world = WorldSurfaceHandle::new();
@@ -129,24 +129,37 @@ fn a_parked_hand_flown_c172_stands_and_answers_its_switches() {
             distance_m(&block.output(), &from)
         };
 
-        block.queue_system_controls(SystemControls {
+        let mut parked = SystemControls {
             wheel_brake_norm: 1.0,
             flaps_norm: 1.0,
             ..switches
-        });
+        };
+        block.queue_system_controls(parked);
         let settled = stand(&mut block, 12, idle);
         assert!(settled < 0.5, "{vehicle:?} cold={cold}: moved {settled} m");
         assert!(block.output().velocity_ecef.length() < 0.05);
         let art = block.plant().articulation(0.0);
         assert!(art.gear_wow.iter().all(|w| *w), "{vehicle:?}: {art:?}");
-        assert!(art.flap_deg > 20.0, "flaps at {} deg", art.flap_deg);
         assert_eq!(art.engine_running, !cold, "{vehicle:?}");
         let chain = autopilot(block.plant()).chain();
         assert!(chain.counters().datagrams_from_fc > 0, "the controller ran");
         assert!(!chain.status().armed);
         if cold {
+            assert!(!parked.auxiliary.battery);
+            assert!(
+                art.flap_deg.abs() < 0.1,
+                "unpowered flaps at {} deg",
+                art.flap_deg
+            );
+            parked.auxiliary.throw_master(true, false);
+            block.queue_system_controls(parked);
+            stand(&mut block, 12, idle);
+            let powered = block.plant().articulation(0.0);
+            assert!(!powered.engine_running);
+            assert!(powered.flap_deg > 20.0, "battery only: {powered:?}");
             continue;
         }
+        assert!(art.flap_deg > 20.0, "{vehicle:?}: {art:?}");
 
         let held = stand(&mut block, 6, power);
         block.queue_system_controls(SystemControls {
@@ -237,4 +250,76 @@ fn a_drone_out_of_reach_hears_neither_sticks_nor_commands() {
         !block.plant().x500().unwrap().hears_operator(),
         "the link rewinds too"
     );
+}
+
+#[test]
+fn conventional_counters_and_clock_rewind_with_the_plant() -> Result<(), crate::error::AppSimError>
+{
+    let plant = FreeFlightPlant::new_at(
+        FreeFlightVehicle::JsbsimC172,
+        aloft(),
+        HEADING_RAD,
+        FIELD_M,
+        test_utc(),
+    )?;
+    let mut block = PlantBlock::new(plant, WorldSurfaceHandle::new());
+    assert!(block.engine_bank().is_none());
+    block.fit_bank(true);
+    fly(&mut block, 0, 100);
+    let before = block.engine_bank().cloned();
+    let snapshot = block.snapshot();
+    fly(&mut block, 100, 250);
+    let after = block.engine_bank().cloned();
+    assert_ne!(before, after);
+    block.restore(&snapshot);
+    assert_eq!(block.engine_bank(), before.as_ref());
+    fly(&mut block, 100, 250);
+    assert_eq!(block.engine_bank(), after.as_ref());
+    block.fit_bank(false);
+    assert!(block.engine_bank().is_none());
+    Ok(())
+}
+
+#[test]
+fn panel_snapshot_restores_rotors_card_and_mid_travel_hands()
+-> Result<(), Box<dyn std::error::Error>> {
+    let plant = FreeFlightPlant::new_at(
+        FreeFlightVehicle::JsbsimC172,
+        aloft(),
+        HEADING_RAD,
+        FIELD_M,
+        test_utc(),
+    )?;
+    let mut block = PlantBlock::new(plant, WorldSurfaceHandle::new());
+    block.fit_bank(true);
+    block.follow_heading(Some(1.1));
+    let mut controls = block.system_controls().ok_or("missing switches")?;
+    controls.auxiliary.battery = false;
+    controls.auxiliary.failed_pumps = [true; 2];
+    block.queue_system_controls(controls);
+    block.step(&pilot_at(0))?;
+    block.follow_heading(Some(2.));
+    let read = |b: &PlantBlock| b.engine_bank().map(|bank| bank.read(None, None).gyros);
+    let middle = read(&block).ok_or("missing gyro")?;
+    assert!(!middle.heading_ready && middle.held_heading_rad.is_some());
+    assert!(middle.horizon_speed > 0.);
+    let checkpoint = block.snapshot();
+    let advance = |b: &mut PlantBlock| -> Result<(), sim_core::BlockError> {
+        for i in 1..51 {
+            b.step(&pilot_at(i))?;
+        }
+        b.follow_heading(Some(2.5));
+        Ok(())
+    };
+    advance(&mut block)?;
+    let later = read(&block).ok_or("missing gyro")?;
+    assert!(later.horizon_speed < middle.horizon_speed);
+    let hands = block.bank_hands().cloned().ok_or("missing hands")?;
+    block.restore(&checkpoint);
+    assert!(block.take_fault().is_none());
+    assert_eq!(read(&block), Some(middle));
+    advance(&mut block)?;
+    assert_eq!(read(&block), Some(later));
+    assert_eq!(block.bank_hands(), Some(&hands));
+    Ok(())
 }

@@ -126,6 +126,7 @@ final class PadFilingModel {
         controller.reloadUserFilingStore()
         guard let record = state?.record ?? initialRecord() else { return }
         show(record)
+        if let change = controller.aircraftColorChange(for: record) { send(change, touching: .field(.aircraftColor)) }
         refreshEquipmentOffer(after: nil)
     }
 

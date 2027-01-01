@@ -19,14 +19,6 @@ fn towards(place: DVec3) -> Ray {
     }
 }
 
-/// The point at these parts of the picture's width and height.
-fn place(at: [f64; 2]) -> DVec3 {
-    let [x, y] = at;
-    LEANING.top_left
-        + (LEANING.top_right - LEANING.top_left) * x
-        + (LEANING.bottom_left - LEANING.top_left) * y
-}
-
 #[test]
 fn a_ray_tells_the_place_on_the_picture() {
     for at in [
@@ -36,19 +28,24 @@ fn a_ray_tells_the_place_on_the_picture() {
         [-0.5, 0.5],
         [0.5, 1.5],
     ] {
-        let ray = towards(place(at));
+        let ray = towards(LEANING.point(at));
         let hit = LEANING.met_by(ray).unwrap();
         for (found, wanted) in hit.at.iter().zip(at) {
             assert!((found - wanted).abs() < 1e-9, "{hit:?} at {at:?}");
         }
-        let away = ray.origin.distance(place(at));
+        let away = ray.origin.distance(LEANING.point(at));
         assert!((hit.distance_m - away).abs() < 1e-9);
     }
 }
 
 #[test]
 fn a_place_beside_the_picture_is_not_on_it() {
-    let on = |at| LEANING.met_by(towards(place(at))).unwrap().on_picture();
+    let on = |at| {
+        LEANING
+            .met_by(towards(LEANING.point(at)))
+            .unwrap()
+            .on_picture()
+    };
     assert!(on([0.01, 0.01]) && on([0.99, 0.99]));
     assert!(!on([-0.01, 0.5]) && !on([1.01, 0.5]));
     assert!(!on([0.5, -0.01]) && !on([0.5, 1.01]));
@@ -56,7 +53,7 @@ fn a_place_beside_the_picture_is_not_on_it() {
 
 #[test]
 fn a_ray_that_does_not_come_from_the_front_meets_nothing() {
-    let ahead = towards(place([0.5, 0.5]));
+    let ahead = towards(LEANING.point([0.5, 0.5]));
     let away = Ray {
         direction: -ahead.direction,
         ..ahead

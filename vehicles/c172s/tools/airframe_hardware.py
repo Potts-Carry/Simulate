@@ -412,115 +412,160 @@ def landing_lights(assembly, base):
     cover("CoverGlass", "LandingLightCover").add(grid, faces)
 
 
-def stall_warning(assembly, base):
-    """Sculpted Cessna pneumatic reed stall-warning inlet bezel and internal vane."""
-    wing_y = Skin(base, ["HighWingTrim"], 1)
-    p = wing_y.point((0.722, -1.90), 1)
-    p_l = wing_y.point((0.722, -1.94), 1)
-    p_r = wing_y.point((0.722, -1.86), 1)
-    span = unit(p_r - p_l)
-    fwd = unit(np.cross(Z, span))
-    up = np.cross(span, fwd)
+def stall_warning(assembly, base, station=2.40, *, z=.722):
+    """Flush pneumatic pickup on the port nose, outboard of the pitot."""
+    wing = Skin(base, ["HighWingTrim"], 1)
+    x = -station
+    p = wing.point((z, x), 1)
+    span = unit(wing.point((z, x + .022), 1) - wing.point((z, x - .022), 1))
+    up = unit(wing.point((z + .008, x), 1) - wing.point((z - .008, x), 1))
+    fwd = unit(np.cross(up, span))
     hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
-    hw("Brushed").box(p + 0.001 * fwd, (0.062, 0.005, 0.024), 0.006, 3, (span, fwd, up), bevel=0.0012)
-    hw("InletDark", "StallWarningInlet").box(
-        p + 0.0028 * fwd, (0.036, 0.003, 0.011), 0.0025, 2, (span, fwd, up)
-    )
-    hw("Brass").box(p + 0.0032 * fwd - 0.001 * up, (0.022, 0.004, 0.0022), 0.0005, 1, (span, fwd, up))
-    for side in (-1, 1):
-        rp = p + side * 0.024 * span + 0.0032 * fwd
-        hw("Fasteners").bar(rp - 0.002 * fwd, rp + 0.0012 * fwd, 0.0018, 8)
-
-
-def pitot_probe(assembly, base):
-    """Sculpted heated Cessna L-shaped pitot mast cleanly outboard of left wing strut cuff."""
-    wing_z = Skin(base, ["HighWingTrim"], 2)
-    hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
-    # Left strut upper cuff spans x in [-2.521, -2.253], tie-down eye at x = -2.555,
-    # landing-light bay at x in [-3.225, -2.895]. Mount heated pitot cleanly outboard at x = -2.72.
-    x0, y0 = -2.72, 0.235
-    root = wing_z.point((x0, y0), -1)
-
-    # Conformal oval mounting gasket + painted mounting plate + 4 screws.
-    u, v = circle(20)
-    def plate_ring(rx, ry, off):
-        return np.array([wing_z.point((x0 + rx * a, y0 + ry * b), -1, off) for a, b in zip(u, v)])[::-1]
-
-    hw("DoorSeal").loft([plate_ring(0.022, 0.044, h) for h in (-0.002, 0.0025)])
-    hw("WhitePaint").loft(
-        [plate_ring(0.020, 0.041, 0.001), plate_ring(0.019, 0.039, 0.005), plate_ring(0.014, 0.032, 0.009)]
-    )
-    for sx in (-0.011, 0.011):
-        for sy in (-0.026, 0.026):
-            fp = wing_z.point((x0 + sx, y0 + sy), -1, 0.005)
-            hw("Fasteners").bar(fp + 0.002 * Z, fp - 0.0025 * Z, 0.0024, 8)
-
-    # Streamlined airfoil swept mast blade curving smoothly down to the probe elbow.
-    elbow = np.array([x0, y0 - 0.018, 0.565])
-    foil_y = 0.5 * v
-    foil_x = 0.5 * u * (0.72 + 0.36 * v)
+    # Form the painted return on the actual nose radius. The aft bank
+    # is slightly proud, leaving a dark horizontal slot behind the lip.
+    from skin_mesh import grid
     rings = []
-    for t in np.linspace(0.0, 1.0, 8):
-        z_t = root[2] - 0.004 + t * (elbow[2] - (root[2] - 0.004))
-        y_t = y0 + t * (elbow[1] - y0) - 0.006 * np.sin(t * np.pi)
-        chord = 0.056 - 0.018 * t
-        thick = 0.015 - 0.004 * t
-        ring = np.array([x0, y_t, z_t]) + np.outer(foil_x * thick, X) + np.outer(foil_y * chord, Y)
-        rings.append(ring[::-1])
-    hw("WhitePaint", "PitotMast").loft(rings[:6])
-    hw("Chrome").loft(rings[5:])
-
-    # Stepped stainless heated pitot tube with chamfered ram-air orifice and drain hole.
-    tube_start = elbow - 0.020 * Y
-    hw("Chrome", "PitotTube").revolve(
-        tube_start,
-        Y,
-        [
-            (0.000, 0.0068),
-            (0.006, 0.0085),
-            (0.055, 0.0085),
-            (0.062, 0.0074),
-            (0.165, 0.0074),
-            (0.175, 0.0060),
-            (0.240, 0.0056),
-            (0.244, 0.0048),
-            (0.244, 0.0032),
-            (0.228, 0.0032),
-            (0.228, 0.0005),
-        ],
-        24,
-    )
-    hw("HardRubber").bar(tube_start + 0.232 * Y, tube_start + 0.243 * Y, 0.0031, 16)
-    hw("HardRubber").bar(elbow + 0.08 * Y - 0.006 * Z, elbow + 0.08 * Y - 0.0082 * Z, 0.0014, 8)
+    for w, h, r, lift in [(.026,.012,.003,-.00025),(.023,.010,.002,.0012),
+                          (.020,.007,.0018,.0018),(.019,.006,.0015,.0003)]:
+        rings.append(np.array([wing.point((z+dz,x+dx),1)+fwd*(lift-.07*dz)
+                               for dx,dz in rounded(w,h,r,4)]))
+    grid(hw("Enamel","StallWarningLip"),rings,True,True)
+    inlet = hw("InletDark","StallWarningInlet")
+    inlet.cap(rings[-1][::-1])
+    for dx in (-.016, .016):
+        for dz in (-.009, .009):
+            q = wing.point((z + dz, x + dx), 1)
+            hw("Fasteners").bar(q - .001 * fwd, q + .0005 * fwd, .0018, 8)
 
 
-def fuel_vent_tube(assembly, base):
-    """Curved left-wing ram-air fuel tank vent tube tucked cleanly behind left strut upper cuff."""
-    wing_z = Skin(base, ["HighWingTrim"], 2)
+def pitot_probe(assembly, base, mount=(-1.6488, 0.3142), *, surveyed=False):
+    """Heated port probe, seated inboard of the strut as seen in IMG_0445."""
+    from skin_mesh import stud
+
+    skin = Skin(base, ["HighWingTrim"], 2)
     hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
-    # Left strut upper cuff aft edge is y = +0.048 at x = -2.394.
-    # Tuck the vent grommet cleanly aft in its wake at (-2.36, -0.025) with zero cuff collision.
-    vx, vy = -2.36, -0.025
-    root = wing_z.point((vx, vy), -1)
-    hw("DoorSeal").bar(root + 0.004 * Z, root - 0.004 * Z, 0.011, 16)
-    hw("Brushed").bar(root + 0.002 * Z, root - 0.006 * Z, 0.0075, 14)
-    for dy in (-0.011, 0.011):
-        fp = wing_z.point((vx, vy + dy), -1, 0.002)
-        hw("Fasteners").bar(fp + 0.002 * Z, fp - 0.0022 * Z, 0.0018, 6)
-    # Curved aluminum/stainless ram-air vent tube dropping ~52 mm and bending forward ~44 mm.
-    vent_path = catmull_rom(
-        [
-            root + np.array([0.0, 0.0, 0.004]),
-            root + np.array([0.0, 0.0, -0.026]),
-            root + np.array([0.0, 0.008, -0.046]),
-            root + np.array([0.0, 0.028, -0.053]),
-            root + np.array([0.0, 0.052, -0.055]),
-        ],
-        samples_per_seg=5,
-    )
-    hw("Chrome", "FuelVentTube").sweep(vent_path, 0.0043, X, 12)
-    tip = vent_path[-1]
-    hw("HardRubber").bar(tip - 0.005 * Y, tip + 0.0012 * Y, 0.0031, 12)
+    x, y = mount
+    root = skin.point((x, y), -1)
+    a, b = circle(40)
+    seat = np.array([skin.point((x + 0.0155 * i, y + 0.027 * j), -1) for i, j in zip(a, b)])
+    hw("DoorSeal").loft([seat[::-1] + 0.002 * Z, seat[::-1] - 0.001 * Z])
+    sleeve = hw("WhitePaint", "PitotMast")
+    rim = root + 0.0151 * np.outer(a, X) + 0.0265 * np.outer(b, Y) + 0.0009 * Y
+    sleeve.loft([(seat + 0.0007 * Z)[::-1], (rim - 0.019 * Z)[::-1],
+                 (rim - 0.026 * Z)[::-1]])
+    if not surveyed:
+        # Front, inboard and aft heads stand proud. The outboard one is countersunk.
+        for dx, dy, recess in ((0.0002, 0.0427, -0.0014), (-0.0227, -0.0002, 0.0015),
+                               (0.0256, 0.0001, -0.0003), (-0.0028, -0.0442, 0.0004)):
+            foot = skin.point((x + dx, y + dy), -1)
+            slope = skin.point((x + dx, y + dy + 0.001), -1) - foot
+            stud(hw("Fasteners", "PitotBolts"), foot + recess * Z, unit(np.cross(slope, X)), 0.0055)
+    # Clock the drives on the elliptical sleeve. The aft drive sits higher in
+    # 0434. Only the outboard pair is resolved. Mirror it across the mast.
+    aft = (3.55, .0147) if surveyed else (3.92, .0135)
+    for angle, drop in ((2.51, .0147), aft, (-.7784, .0135), (.6416, .0138)):
+        n = unit(np.cos(angle) * X + 0.57 * np.sin(angle) * Y)
+        rim_point = 0.0151 * np.cos(angle) * X + 0.0265 * np.sin(angle) * Y
+        p = root + rim_point + 0.0009 * Y - drop * Z
+        stud(hw("Fasteners", "PitotCollar"), p - 0.0009 * n, n, 0.0041)
+    # Oval stem gives way to a circular tube with a rounded turn and open bore.
+    tube = hw("PitotAlloy" if surveyed else "ProbeSteel", "PitotTube")
+    if surveyed:
+        # 0432–34. Fit vectors from the flange, not absolute ray heights:
+        # the observed foot itself is above the surveyed underside. The
+        # broad oval rolls under at the heel before the round probe exits.
+        pole = root + .0009*Y
+        a, b = a[::-1], b[::-1]
+        heel = pole - .0038*X - .0822*Z
+        rings = []
+        for depth in (.0245, .036, .045):
+            c = pole - depth*Z - .0038*(depth-.0245)/.0316*X
+            rings.append(c + .0151*np.outer(a, X) + .0265*np.outer(b, Y))
+        for t in np.linspace(0., np.pi/2, 17):
+            # Each generator turns on its own radius. The inside corner
+            # is tighter than the outside, as in the 0434 side view.
+            end = .013 + .018*b
+            y = end - (end-.0265*b)*np.cos(t)
+            z = .0184 - (.0184-.0094*b)*np.sin(t)
+            r = .0151 - .0057*np.sin(t)**2
+            rings.append(heel + r*np.outer(a, X) + np.outer(y, Y) + np.outer(z, Z))
+        # Measured barrel is 19 mm across. Only the section aft of
+        # the barrel has the full breadth of the heater housing.
+        rings.append(heel + .032*Y + .0094*(np.outer(a,X) + np.outer(b,Z)))
+        tube.loft(rings)
+        # The wing station transform contributes the rest of the rake.
+        forward = unit(Y + .032*Z)
+        # The last 33 mm form the turned end. Keep the bore open.
+        bend = heel + .032*Y - .04665*forward
+        tip = hw("TurnedAluminium", "PitotNose")
+        up = np.cross(X, forward)
+        tip.loft([rings[-1]] + [bend + d*forward + .0094*(np.outer(a, X) + np.outer(b, up))
+                                for d in (.056, .094, .127)])
+    else:
+        forward = unit(Y - .046 * X)
+        across = unit(np.cross(forward, Z))
+        bend = root + .0009 * Y - .089 * Z
+        radius = .033
+        path = [(bend + dz * Z, 0.) for dz in (.066, .052, .041)]
+        path.extend((bend + radius * ((1 - np.cos(t)) * forward + (1 - np.sin(t)) * Z), t)
+                    for t in np.linspace(0, np.pi / 2, 21))
+        path.extend((bend + d * forward, np.pi / 2) for d in (.045, .071, .105, .127))
+        rings = []
+        for center, angle in path:
+            tangent = np.sin(angle) * forward - np.cos(angle) * Z
+            along = np.cross(tangent, across)
+            taper = np.cos(angle)**2
+            rx, ry = .0118 + .0033 * taper, .0118 + .0147 * taper
+            rings.append(center + rx * np.outer(a, across) + ry * np.outer(b, along))
+        tube.loft(rings[:-3])
+        tip = hw("Brushed", "PitotNose")
+        tip.loft(rings[-4:])
+    nose = [
+        (0.126, 0.0121), (0.129, 0.0121), (0.130, 0.0118), (0.132, 0.0121),
+        (0.139, 0.0115), (0.146, 0.0100), (0.153, 0.0074), (0.159, 0.0033),
+        (0.1595, 0.0029), (0.1595, 0.0021), (0.152, 0.0021),
+    ]
+    if surveyed:
+        nose = [(d, max(.0021, r*.80)) for d, r in nose]
+        drive = unit(-X+.65*up)
+        stud(hw("ProbeSteel","PitotDrive"), bend+.130*forward+.009*drive,
+             drive,.00155,recessed=True)
+    tip.revolve(bend, forward, nose, 32)
+    hw("HardRubber").bar(bend + 0.152 * forward, bend + 0.155 * forward, 0.0021, 24)
+
+
+def fuel_vent_tube(assembly, base, *, mounted=None):
+    """MM 28-20-00 Fig 207. The port ram opening faces forward behind the strut."""
+    hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
+    if mounted is None:
+        from stations import STRUT_X, STRUT_Y
+        root = Skin(base, ["HighWingTrim"], 2).point((-STRUT_X+.023, STRUT_Y-.175), -1)
+    else:
+        # Follow the raked strut to the height of the mouth. Measure the
+        # longitudinal setback from the trailing edge there, not at the roof.
+        foot = np.array([-.536,.434,-.434])
+        end = mounted.point((-2.535,.231),-1)
+        root = end
+        for _ in range(4):
+            station = (root[2]-.09525-foot[2])/(end[2]-foot[2])
+            x, y, _ = foot+station*(end-foot)
+            root = mounted.point((x,y-.05784-.030226-.045),-1)
+    hw("DoorSeal","VentGrommet").revolve(root,-Z,[
+        (-.002,.011),(.0015,.011),(.003,.008),(.003,.0045),(-.002,.0045)
+    ],16,True)
+    # A quarter bend leads into the straight ram tube.
+    path = [root+.002*Z, root-.07325*Z]
+    for a in np.linspace(0,np.pi/2,9)[1:]:
+        path.append(root+.022*(1-np.cos(a))*Y-(.07325+.022*np.sin(a))*Z)
+    tip = root+.045*Y-.09525*Z
+    tube = hw("TurnedAluminium","FuelVentTube")
+    line = np.array(path+[tip])
+    direction = unit(np.gradient(line, axis=0))
+    a,b = circle(12)
+    tube.loft([p+.0043*(np.outer(a,X)+np.outer(b,np.cross(d,X)))
+               for p,d in zip(line,direction)],caps=False)
+    tube.revolve(tip,Y,[(0,.0043),(.00035,.0039),(0,.0032),(-.006,.0032)],12,True)
+    hw("InletDark","VentBore").bar(tip-.006*Y,tip-.003*Y,.0033,12)
 
 
 def clip_polygon(poly, fn):
@@ -759,12 +804,36 @@ def rudder_tail_light(assembly, base):
 def static_wick(group, base_pt, prefix, length=0.105):
     """Molded conductive mounting shoe + 2 rivets + tapered fiberglass rod + discharge tip."""
     p = np.asarray(base_pt, dtype=float)
+    if length > .15:
+        # A thin folded mounting tag follows the falling upper skin.
+        forward = unit(Y + .033 * Z)
+        normal = np.cross(X, forward)
+        pad = p + .0017 * Z
+        group("Brushed", prefix + "Base").box(
+            pad + .023 * forward, (.010, .0017, .053), .004, 3, (X, normal, -forward))
+        for dy in (.010, .039):
+            a = pad + dy * forward
+            group("Fasteners", prefix + "Rivets").bar(a - .002*Z, a + .0017*Z, .0019, 8)
+        bend = pad - .043*Y + .004*Z
+        end = pad - length*Y - .012*Z - np.sign(p[0])*.009*X
+        group("Brushed", prefix).sweep([pad, bend, (bend + end)*.5, end],
+                                       [.002, .0015, .0011, .0009], X, 8)
+        group("Chrome", prefix + "Tip").bar(end, end - .013 * Y, .001, 8, tip=.0007)
+        return
     # Tapered black conductive base mounted flush onto trailing edge.
     group("HardRubber", prefix + "Base").box(p + 0.008 * Y, (0.009, 0.028, 0.0065), 0.0024, 2)
     for dy in (0.004, 0.015):
         group("Fasteners", prefix + "Rivets").bar(
             p + dy * Y - 0.0038 * Z, p + dy * Y + 0.0038 * Z, 0.0014, 6
         )
+    if prefix == "LowerWick":
+        # Port view 0448. Straight through the ferrule, then a small
+        # set downwards near the end of the flexible section.
+        elbow = p - .090*Y
+        end = p - .152*Y - .003*Z
+        group("HardRubber", prefix).sweep([p, elbow, end], [.0023, .0018, .0013], X, 8)
+        group("Brushed", prefix + "Tip").bar(end, end - .012*Y - .003*Z, .0014, 8, tip=.0009)
+        return
     group("BrakeSteel", prefix).bar(p - 0.004 * Y, p - (length + 0.004) * Y, 0.0024, 10, tip=0.0014)
     group("Chrome", prefix + "Tip").bar(
         p - (length + 0.002) * Y, p - (length + 0.014) * Y, 0.0016, 8, tip=0.0007

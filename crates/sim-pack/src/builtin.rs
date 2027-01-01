@@ -46,6 +46,10 @@ fn c172s_assets() -> &'static [(&'static str, &'static [u8])] {
                 "c172s-set.xml",
                 include_bytes!("../../../vehicles/c172s/c172s-set.xml"),
             ),
+            (
+                "cockpit/controls.json",
+                include_bytes!("../../../vehicles/c172s/cockpit/controls.json"),
+            ),
             ("fdm/c172s.xml", usd_layers::c172s_fdm_xml()),
             (
                 STRUCTURAL_LANDMARKS_ASSET,
@@ -66,18 +70,25 @@ fn c172s_assets() -> &'static [(&'static str, &'static [u8])] {
             ("usd/c172.usdc", usd_layers::c172_usdc()),
             ("usd/c172s_airframe.usda", usd_layers::c172s_airframe_usda()),
             ("usd/c172s_detail.usdc", usd_layers::c172s_detail_usdc()),
+            (
+                "usd/c172s_parked.usdc",
+                include_bytes!("../../../vehicles/c172s/usd/c172s_parked.usdc"),
+            ),
+            ("usd/c172s_skin.usdc", usd_layers::c172s_skin_usdc()),
             ("usd/n172sp.usda", usd_layers::n172sp_usda()),
             (
                 "usd/n172sp_livery.json",
                 include_bytes!("../../../vehicles/c172s/usd/n172sp_livery.json"),
             ),
             ("usd/n172sp_livery.usda", usd_layers::n172sp_livery_usda()),
+            ("usd/n172sp_panel.usdc", usd_layers::n172sp_panel_usdc()),
             ("usd/n642sp.usda", usd_layers::n642sp_usda()),
             (
                 "usd/n642sp_livery.json",
                 include_bytes!("../../../vehicles/c172s/usd/n642sp_livery.json"),
             ),
             ("usd/n642sp_livery.usda", usd_layers::n642sp_livery_usda()),
+            ("usd/n642sp_panel.usdc", usd_layers::n642sp_panel_usdc()),
             (
                 CAMERA_VIEWS_ASSET,
                 include_bytes!("../../../vehicles/c172s/views/cameras.json"),

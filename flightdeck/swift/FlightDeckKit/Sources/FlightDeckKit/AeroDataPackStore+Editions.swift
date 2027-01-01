@@ -132,7 +132,7 @@ extension AeroDataPackStore {
         at refUtc: Date
     ) -> [[RemoteAeroManifestEntry]] {
         let dated = entries.compactMap { entry -> (entry: RemoteAeroManifestEntry, from: Date, until: Date)? in
-            guard let from = resolveEffectiveFrom(entry), let until = resolveEffectiveUntil(entry) else { return nil }
+            guard let from = entry.effectiveFrom, let until = entry.effectiveUntil else { return nil }
             return (entry, from, until)
         }
         let current = dated.filter { $0.from <= refUtc && refUtc < $0.until }.max { $0.from < $1.from }
@@ -153,7 +153,7 @@ extension AeroDataPackStore {
     func removeFiles(ofReplaced replaced: [InstalledAeroPack]) {
         let kept = Set(installedPacks.map(\.filePath))
         for pack in replaced where !pack.isBundledSeed && !kept.contains(pack.filePath) {
-            try? FileManager.default.removeItem(atPath: pack.filePath)
+            try? AeroRemoval.remove(URL(fileURLWithPath: pack.filePath))
         }
     }
 }

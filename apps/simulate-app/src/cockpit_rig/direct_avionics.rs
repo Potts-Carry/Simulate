@@ -251,10 +251,6 @@ impl CockpitRig {
     }
 
     /// Whether 3D cockpit controls are currently hidden in interior cameras.
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        allow(dead_code, reason = "used by wasm32 touch controls and tests")
-    )]
     #[must_use]
     pub fn hides_cockpit_controls(&self) -> bool {
         self.maps

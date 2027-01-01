@@ -1,6 +1,7 @@
 use super::*;
 use flightdeck_ownship::planet::PlanetaryReference;
 use flightdeck_planning::assessment::{Severity, Subject};
+use flightdeck_planning::cruising::FlightRules;
 
 /// 2026-12-23 14:00Z.
 const NOW: i64 = 1_798_034_400;
@@ -58,7 +59,7 @@ fn restriction() -> String {
 
 #[test]
 fn a_plan_is_evaluated_without_any_download() {
-    let evaluation = session().evaluate_plan(&plan()).unwrap();
+    let evaluation = session().planning_snapshot().evaluate(&plan()).unwrap();
     assert!((evaluation.log.distance_nm - 26.7).abs() < 0.5);
     assert!(evaluation.profile.airspace.airspaces.is_empty());
     assert!(!evaluation.profile.airspace.airspace_charted);
@@ -74,13 +75,41 @@ fn weather_handed_over_reaches_the_evaluation() {
         .ingest_planning(PlanningProduct::Observations, metar)
         .unwrap();
     assert_eq!(read, 1);
-    let evaluation = session.evaluate_plan(&plan()).unwrap();
+    let evaluation = session.planning_snapshot().evaluate(&plan()).unwrap();
     assert_eq!(evaluation.departure.observed.unwrap().station, "KEWR");
     assert!(
         session
             .ingest_planning(PlanningProduct::WindsAloft, b"<html>")
             .is_err()
     );
+}
+
+/// The session is needed all the time, for the screen and for position reports. A plan is evaluated
+/// beside it, on another thread, against what was there when the evaluation began.
+#[test]
+fn a_plan_is_evaluated_beside_the_session() {
+    let mut session = session();
+    let before = session.planning_snapshot();
+    session
+        .ingest_nms_json("faa_nms", "ZNY", &restriction(), None, NOW)
+        .unwrap();
+    let after = session.planning_snapshot();
+    let is_restricted = |snapshot: PlanningSnapshot| {
+        let input = PlanInput {
+            departure_unix: NOW + 7_200,
+            ..plan()
+        };
+        std::thread::spawn(move || {
+            let evaluation = snapshot.evaluate(&input).unwrap();
+            evaluation.findings.iter().any(|finding| {
+                finding.subject == Subject::Airspace && finding.severity == Severity::Stop
+            })
+        })
+    };
+    let (before, after) = (is_restricted(before), is_restricted(after));
+    drop(session);
+    assert!(!before.join().unwrap());
+    assert!(after.join().unwrap());
 }
 
 #[test]
@@ -94,7 +123,7 @@ fn a_restriction_is_judged_at_the_time_of_passage() {
             departure_unix,
             ..plan()
         };
-        let evaluation = session.evaluate_plan(&input).unwrap();
+        let evaluation = session.planning_snapshot().evaluate(&input).unwrap();
         evaluation
             .findings
             .iter()
@@ -104,4 +133,32 @@ fn a_restriction_is_judged_at_the_time_of_passage() {
     assert_ne!(severity(NOW), Some(Severity::Stop));
     assert_eq!(severity(NOW + 7_200), Some(Severity::Stop));
     assert_ne!(severity(NOW + 14_400), Some(Severity::Stop));
+}
+
+#[test]
+fn a_restriction_over_a_spot_is_graded_by_the_time() {
+    let severity = |payload: &str| {
+        let mut session = session();
+        session
+            .ingest_nms_json("faa_nms", "ZNY", payload, None, NOW)
+            .unwrap();
+        session
+            .spot_airspace(NOW + 7_200, (40.62, -74.45), FlightRules::Vfr)
+            .map(|airspace| airspace.severity)
+    };
+    let two_hours_old = restriction();
+    let fresh = two_hours_old.replace("2026-12-23T14:00:00Z", "2026-12-23T16:00:00Z");
+    assert_eq!(severity(&fresh), Some(Severity::Stop));
+    // It may have been changed or cancelled since.
+    assert_eq!(severity(&two_hours_old), Some(Severity::Caution));
+}
+
+#[test]
+fn a_spot_beside_every_restriction_has_nothing_to_act_on() {
+    let mut session = session();
+    session
+        .ingest_nms_json("faa_nms", "ZNY", &restriction(), None, NOW)
+        .unwrap();
+    let spot = session.spot_airspace(NOW, (41.5, -74.45), FlightRules::Vfr);
+    assert_eq!(spot, None);
 }

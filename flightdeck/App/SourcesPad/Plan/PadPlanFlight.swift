@@ -40,16 +40,15 @@ struct PadPlanFlightSection: View {
     }
 
     private var aircraft: some View {
-        let vehicle = controller.selectedUserVehicle
+        let vehicle = controller.plannedAircraft
         let name = Self.name(vehicle)
         return Menu {
             ForEach(controller.userVehicles) { other in
-                Button {
-                    if let id = UUID(uuidString: other.id) { controller.selectAircraft(id: id) }
-                } label: {
+                Button { controller.planFlight(with: other) } label: {
                     let title = Self.name(other).isEmpty ? "Unnamed aircraft" : Self.name(other)
                     if other.id == vehicle.id { Label(title, systemImage: "checkmark") } else { Text(title) }
                 }
+                .disabled(!controller.canChangePlannedAircraft)
             }
             Divider()
             Button("Manage aircraft", systemImage: "slider.horizontal.3") { presented = .aircraft }

@@ -3,9 +3,11 @@
 //! systems and the articulation drawn from them.
 
 pub(crate) mod articulation;
+mod electrical;
 mod system;
 
 pub use articulation::{AirframeArticulation, MAX_DOORS, PropellerVisualState};
+pub use electrical::ElectricalPose;
 pub use system::{EngineStartMode, EngineStatus, MagnetoSwitch, SystemControls};
 
 /// Blade pitch of a propeller at rest, degrees.
@@ -154,6 +156,8 @@ pub struct CockpitControls {
     pub speed_brake_lever_norm: f64,
     /// Reading light swivel from its vertical rest toward the panel, 0 to 1.
     pub map_light_aim_norm: f64,
+    /// Glove box opening, zero shut to one fully lowered.
+    pub glove_box_norm: f64,
     /// Front bow handles [left, right], 0 against the bow to 1 swung down.
     pub hatch_latch_norm: [f64; 2],
     /// The canopy's hatch and side windows as the pilot has left them.
@@ -220,6 +224,7 @@ impl Default for CockpitControls {
             ignition: MagnetoSwitch::Off.into(),
             flap_selector: FlapSelector::Up,
             gear_lever_down: true,
+            glove_box_norm: 0.,
             brake_norm: [0.0; 2],
             parking_brake_norm: 0.0,
             flap_handle_norm: 0.0,

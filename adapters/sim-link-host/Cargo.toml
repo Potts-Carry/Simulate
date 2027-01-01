@@ -3,6 +3,7 @@ name = "sim-link-host"
 description = "Hosts a simulation link: maps it to the trial request, summarises the plan with the Sun along the route, and words it for a page or a terminal"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
@@ -10,6 +11,7 @@ workspace = true
 
 [dependencies]
 glam = { workspace = true }
+great-circle = { workspace = true }
 navigate-celestial = { workspace = true }
 navigate-data = { workspace = true }
 serde_json = { workspace = true }

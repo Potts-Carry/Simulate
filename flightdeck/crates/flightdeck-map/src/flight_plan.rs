@@ -3,6 +3,7 @@
 mod airway_leg;
 mod corridor;
 mod cross_point;
+mod edit_focus;
 mod mutations;
 mod procedure_points;
 mod reconcile;
@@ -25,13 +26,14 @@ pub use constraints::{
 };
 pub use corridor::{CorridorFix, resolve_corridor_fixes};
 pub use cross_point::CrossPointEdit;
+pub use edit_focus::{EditedPoint, RouteEdit, edit_focus};
 pub use geojson::{CorridorGeoInput, FlightPlanGeoJsonInput, build_flight_plan_geojson};
 pub use icao_format::{
     FormattedIcaoRoute, format_icao_coordinate, format_icao_route, icao_point_text,
 };
 pub use metrics::{
-    RouteLegMetrics, approx_magnetic_variation_deg, compute_cross_track_nm, compute_leg_metrics,
-    destination_point_deg, great_circle_samples, magnetic_to_true_deg, true_to_magnetic_deg,
+    LegDivision, approx_magnetic_variation_deg, divide_leg, magnetic_to_true_deg,
+    true_to_magnetic_deg,
 };
 pub use models::{
     ActiveHoldPattern, AirwayLeg, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
@@ -52,6 +54,4 @@ pub use route_words::{
     RouteFieldEdit, RouteTextSource, RouteWord, describe_unresolved_words, edit_route_field,
     read_route_words, route_field_text, split_route_words,
 };
-pub use sequencing::{
-    SequencingAction, SequencingDecision, SequencingInput, SequencingPoint, decide_sequencing,
-};
+pub use sequencing::{SequencingAction, SequencingDecision, SequencingInput, decide_sequencing};

@@ -12,19 +12,19 @@ final class PadRouteChipDrag {
     let touchOffset: CGPoint
     /// Copy of the chip that follows the finger.
     let floatingChip: PadRouteChipView
-    weak var pausedScrollView: UIScrollView?
+    let scroll: PadRouteDragScroll
     var lastMoveAt: CFTimeInterval
 
     init(
         index: Int, idents: [String], touchOffset: CGPoint, floatingChip: PadRouteChipView,
-        pausedScrollView: UIScrollView?
+        scroll: PadRouteDragScroll
     ) {
         startIndex = index
         startIdents = idents
         self.index = index
         self.touchOffset = touchOffset
         self.floatingChip = floatingChip
-        self.pausedScrollView = pausedScrollView
+        self.scroll = scroll
         lastMoveAt = CACurrentMediaTime()
     }
 }
@@ -39,35 +39,29 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
         return !cell.isPointInRemoveButton(touch.location(in: cell))
     }
 
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        !isDragging
-    }
-
     @objc func handleReorder(_ recognizer: UILongPressGestureRecognizer) {
         guard let container else { return }
-        let point = recognizer.location(in: container.collectionView)
+        let point = recognizer.location(in: container)
         switch recognizer.state {
-        case .began: beginDrag(at: point, in: container)
+        case .began: beginDrag(at: point, of: recognizer, in: container)
         case .changed: continueDrag(at: point, in: container)
         case .ended, .cancelled, .failed: endDrag(in: container)
         default: break
         }
     }
 
-    private func beginDrag(at point: CGPoint, in container: PadRouteInputContainerView) {
+    private func beginDrag(
+        at point: CGPoint, of recognizer: UIGestureRecognizer, in container: PadRouteInputContainerView
+    ) {
+        let place = container.convert(point, to: container.collectionView)
         guard drag == nil,
-              let index = container.collectionView.indexPathForItem(at: point)?.item,
+              let index = container.collectionView.indexPathForItem(at: place)?.item,
               shownWaypoints.indices.contains(index),
               container.chipLayout.frames.indices.contains(index) else {
             return
         }
-        let frame = container.chipLayout.frames[index]
-        // The sheet would scroll away under the finger.
-        let scrollView = enclosingScrollView(of: container)
-        scrollView?.isScrollEnabled = false
+        let frame = container.convert(container.chipLayout.frames[index], from: container.collectionView)
+        container.kept = nil
         container.clipsToBounds = false
 
         var lifted = state(at: index)
@@ -80,7 +74,10 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
             idents: shownWaypoints.map(\.ident),
             touchOffset: CGPoint(x: point.x - frame.midX, y: point.y - frame.midY),
             floatingChip: chip,
-            pausedScrollView: scrollView
+            scroll: PadRouteDragScroll(finger: recognizer, container: container) { [weak self, weak container] point in
+                guard let self, let container else { return }
+                continueDrag(at: point, in: container)
+            }
         )
         cell(at: index, in: container)?.setGapVisible(true)
 
@@ -92,14 +89,22 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
 
     private func continueDrag(at point: CGPoint, in container: PadRouteInputContainerView) {
         guard let drag else { return }
-        let center = CGPoint(x: point.x - drag.touchOffset.x, y: point.y - drag.touchOffset.y)
+        // All of the chip stays where the route is seen, also with the finger on the keyboard.
+        let halfHeight = drag.floatingChip.bounds.height / 2
+        let seen = drag.scroll.seen.insetBy(dx: 0, dy: halfHeight)
+        guard !seen.isNull else { return }
+        let center = CGPoint(
+            x: point.x - drag.touchOffset.x,
+            y: min(max(point.y - drag.touchOffset.y, seen.minY), seen.maxY)
+        )
         drag.floatingChip.center = center
 
         // Chips that are still moving would otherwise swap back and forth under the finger.
         let now = CACurrentMediaTime()
         guard now - drag.lastMoveAt > 0.06 else { return }
         let source = drag.index
-        let target = dropIndex(for: center, from: source, frames: container.chipLayout.frames)
+        let place = container.convert(center, to: container.collectionView)
+        let target = dropIndex(for: place, from: source, frames: container.chipLayout.frames)
         guard target != source else { return }
         drag.lastMoveAt = now
         drag.index = target
@@ -117,8 +122,7 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
         }
 
         let updated = geometry(forWidth: container.bounds.width)
-        container.chipLayout.frames = updated.chipFrames
-        container.chipLayout.contentSize = container.bounds.size
+        container.place(updated, isAnimated: true)
         UISelectionFeedbackGenerator().selectionChanged()
         animate(duration: 0.28, damping: 0.84) {
             container.collectionView.performBatchUpdates {
@@ -132,7 +136,7 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
 
     private func endDrag(in container: PadRouteInputContainerView) {
         guard let drag else { return }
-        drag.pausedScrollView?.isScrollEnabled = true
+        drag.scroll.stop()
         let index = drag.index
         let reordered = shownWaypoints
         let chip = drag.floatingChip
@@ -142,6 +146,7 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
             guard let self, let container else { return }
             self.drag = nil
             container.clipsToBounds = true
+            container.kept = .chip(index)
             cell(at: index, in: container)?.setGapVisible(false)
             if index != drag.startIndex, parent.waypoints.map(\.ident) == drag.startIdents {
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred()
@@ -157,7 +162,7 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
             settle()
             return
         }
-        let frame = container.chipLayout.frames[index]
+        let frame = container.convert(container.chipLayout.frames[index], from: container.collectionView)
         animate(duration: 0.22, damping: 0.88) {
             chip.transform = .identity
             chip.frame = frame
@@ -185,8 +190,9 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
         container.collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? PadRouteChipCell
     }
 
-    /// Nearest place in the row under the chip, or the nearest place at all when it is off the rows.
+    /// Nearest place in the row under the chip, the end below all rows, or the nearest place at all.
     private func dropIndex(for point: CGPoint, from source: Int, frames: [CGRect]) -> Int {
+        if let last = frames.last, point.y >= last.maxY { return frames.count - 1 }
         let row = frames.enumerated().filter { $0.element.minY <= point.y && point.y < $0.element.maxY }
         if !row.isEmpty {
             // The present place wins a near tie, or the chip would flicker between two places.
@@ -210,16 +216,5 @@ extension PadRouteInputCoordinator: UIGestureRecognizerDelegate {
     /// Weighs height more, so that a chip dropped beside the rows goes to the row it is level with.
     private func spread(from point: CGPoint, to frame: CGRect) -> CGFloat {
         abs(point.y - frame.midY) * 2.2 + abs(point.x - frame.midX)
-    }
-
-    private func enclosingScrollView(of view: UIView) -> UIScrollView? {
-        var ancestor = view.superview
-        while let current = ancestor {
-            if let scrollView = current as? UIScrollView, !(scrollView is UICollectionView) {
-                return scrollView
-            }
-            ancestor = current.superview
-        }
-        return nil
     }
 }

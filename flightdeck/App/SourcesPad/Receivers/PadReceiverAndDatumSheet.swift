@@ -17,7 +17,12 @@ struct PadReceiverAndDatumSheet: View {
                     PadTrafficSourceSection(controller: controller)
                     PadOwnTrafficSection(controller: controller)
                     PadPanelSection(controller: controller)
+                    PadPanelReception(receiver: controller.panelStatus.receiver)
+                    PadFisBReception(controller: controller)
                     PadHeightReferenceSection(controller: controller)
+                    #if FLIGHTDECK_STAGING
+                    PadReceiverDiagnostics(controller: controller)
+                    #endif
                     PadSection {
                         NavigationLink {
                             PadConnectionDetails(controller: controller)
@@ -35,9 +40,7 @@ struct PadReceiverAndDatumSheet: View {
             .navigationTitle(isEarth ? "Receivers and panel" : "Connection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
         }
         .padSheet()

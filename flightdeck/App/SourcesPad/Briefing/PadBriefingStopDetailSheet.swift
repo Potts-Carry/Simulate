@@ -54,16 +54,13 @@ struct PadBriefingStopDetailSheet: View {
                 }
             }
             .background(PadTheme.background.ignoresSafeArea())
+            .padReadableGrey()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                }
+                PadCloseItem { dismiss() }
             }
         }
-        .preferredColorScheme(.dark)
         .onAppear {
             // The selection on the map can belong to an item that is not part of this stop.
             selectedItemId = [initialItemId, controller.briefingSubSelectedItemId].compactMap { $0 }

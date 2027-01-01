@@ -56,9 +56,7 @@ struct PadMapSearchBar: View {
     // MARK: Bar
 
     private var width: CGFloat {
-        let margins = layoutContext.isCompact
-            ? layoutContext.leadingChromePadding + layoutContext.trailingChromePadding : 28
-        return min(404, max(240, layoutContext.availableWidth - margins))
+        min(404, max(240, layoutContext.widthBetweenMargins))
     }
 
     private var barWidth: CGFloat {
@@ -97,14 +95,16 @@ struct PadMapSearchBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padMapBarButton()
                 .accessibilityHint("Finds airports, fixes, airspace and coordinates")
                 accountButton
             }
         }
         .font(.padBody)
+        .padMapBarText()
         .padding(.leading, PadStyle.Space.medium)
         .frame(maxWidth: barWidth, minHeight: PadMetrics.buttonSize)
-        .padClearGlassRounded(cornerRadius: PadMetrics.buttonSize / 2, interactive: true)
+        .padGlass()
     }
 
     private var compactButton: some View {
@@ -115,7 +115,8 @@ struct PadMapSearchBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .padClearGlassCircle()
+        .padMapBarButton()
+        .padGlass(.circle)
         .accessibilityLabel("Search the map")
     }
 
@@ -139,6 +140,7 @@ struct PadMapSearchBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padMapBarButton()
         .accessibilityLabel(account == .signedOut ? "Account, signed out" : "Account")
     }
 

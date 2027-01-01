@@ -26,7 +26,7 @@ struct PadCoverageMap: View {
     var focusRequest: CoverageFocusRequest?
 
     @State private var camera: OrbitCameraState
-    @State private var hasInitializedCamera = false
+    @State private var size = CGSize.zero
 
     init(
         items: [PadCoverageItem],
@@ -53,11 +53,10 @@ struct PadCoverageMap: View {
             .clipShape(RoundedRectangle(cornerRadius: PadStyle.controlRadius, style: .continuous))
             .accessibilityElement()
             .accessibilityLabel("Map of the areas. The list below has the same entries.")
-            .onAppear {
-                if !hasInitializedCamera {
-                    hasInitializedCamera = true
-                    fitAreas(items.map(\.area))
-                }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                let isFirst = self.size == .zero
+                self.size = size
+                if isFirst { fitAreas(focusRequest?.areas ?? items.map(\.area)) }
             }
             .onChange(of: focusRequest?.token) { _, _ in
                 guard let focusRequest, !focusRequest.areas.isEmpty else { return }
@@ -66,7 +65,7 @@ struct PadCoverageMap: View {
     }
 
     private func fitAreas(_ areas: [CoverageArea]) {
-        let fitted = CoverageMapModel.orbitCamera(fitting: areas)
+        let fitted = CoverageMapModel.orbitCamera(fitting: areas, in: size)
         camera.latitude = fitted.latitude
         camera.longitude = fitted.longitude
         camera.zoom = fitted.zoom

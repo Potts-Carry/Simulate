@@ -3,8 +3,9 @@
 use core::ffi::c_char;
 use core::slice;
 
-use flightdeck_core::FlightDeckSession;
+use flightdeck_core::{FlightDeckSession, PlanningSnapshot};
 use flightdeck_planning::barbs::BarbQuery;
+use flightdeck_planning::cruising::FlightRules;
 use flightdeck_planning::desk::{PlanInput, PlanningProduct};
 use flightdeck_planning::sources::{
     FlightWeatherQuery, WxOrigin, flight_weather, parse_radar_frames, radar_frames_request,
@@ -77,22 +78,55 @@ pub unsafe extern "C" fn flightdeck_planning_ingest_json(
     }
 }
 
-/// Evaluates a plan against the weather, airspace and restrictions held by the session.
+/// Everything the session holds that a plan is evaluated against. It is quick to take, and stays as
+/// it is whatever happens to the session. Free it with [`flightdeck_planning_snapshot_free`].
+///
+/// An evaluation takes a snapshot and not the session, because it is slow, and nothing that needs
+/// the session may wait for it.
 ///
 /// # Safety
 ///
-/// `session` must be null or a valid [`FlightDeckSession`] pointer, and `input_json` null or a
+/// `session` must be null or a valid [`FlightDeckSession`] pointer that nobody writes to during
+/// this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_planning_snapshot(
+    session: *const FlightDeckSession,
+) -> *mut PlanningSnapshot {
+    // SAFETY: Caller guarantees `session` is null or valid and not written to.
+    unsafe { session.as_ref() }.map_or(core::ptr::null_mut(), |session| {
+        Box::into_raw(Box::new(session.planning_snapshot()))
+    })
+}
+
+/// Frees a snapshot. Null is allowed.
+///
+/// # Safety
+///
+/// `snapshot` must be null or come from [`flightdeck_planning_snapshot`] and not be used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_planning_snapshot_free(snapshot: *mut PlanningSnapshot) {
+    if !snapshot.is_null() {
+        // SAFETY: Caller hands back what `flightdeck_planning_snapshot` made.
+        drop(unsafe { Box::from_raw(snapshot) });
+    }
+}
+
+/// Evaluates a plan against the weather, airspace and restrictions of a snapshot.
+///
+/// # Safety
+///
+/// `snapshot` must be null or a valid [`PlanningSnapshot`] pointer, and `input_json` null or a
 /// valid NUL-terminated UTF-8 C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flightdeck_planning_evaluate_json(
-    session: *const FlightDeckSession,
+    snapshot: *const PlanningSnapshot,
     input_json: *const c_char,
 ) -> FlightDeckByteBuffer {
-    let Some(session) = (unsafe { session.as_ref() }) else {
-        return json_err("InvalidArgument", "session is null");
+    let Some(snapshot) = (unsafe { snapshot.as_ref() }) else {
+        return json_err("InvalidArgument", "snapshot is null");
     };
     match unsafe { read_json::<PlanInput>(input_json) } {
-        Ok(input) => match session.evaluate_plan(&input) {
+        Ok(input) => match snapshot.evaluate(&input) {
             Ok(evaluation) => json_ok(&evaluation),
             Err(error) => json_err("CannotFly", error),
         },
@@ -100,26 +134,52 @@ pub unsafe extern "C" fn flightdeck_planning_evaluate_json(
     }
 }
 
-/// GeoJSON wind barbs for the visible map, from the forecast held by the session.
+/// GeoJSON wind barbs for the visible map, from the forecast of a snapshot.
 ///
 /// # Safety
 ///
-/// `session` must be null or a valid [`FlightDeckSession`] pointer, and `query_json` null or a
+/// `snapshot` must be null or a valid [`PlanningSnapshot`] pointer, and `query_json` null or a
 /// valid NUL-terminated UTF-8 C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flightdeck_planning_wind_barbs_geojson(
-    session: *const FlightDeckSession,
+    snapshot: *const PlanningSnapshot,
     query_json: *const c_char,
 ) -> FlightDeckByteBuffer {
-    let Some(session) = (unsafe { session.as_ref() }) else {
-        return json_err("InvalidArgument", "session is null");
+    let Some(snapshot) = (unsafe { snapshot.as_ref() }) else {
+        return json_err("InvalidArgument", "snapshot is null");
     };
     match unsafe { read_json::<BarbQuery>(query_json) } {
         Ok(query) => {
-            FlightDeckByteBuffer::from_vec(session.wind_barbs_geojson(&query).into_bytes())
+            FlightDeckByteBuffer::from_vec(snapshot.wind_barbs_geojson(&query).into_bytes())
         }
         Err(error) => error,
     }
+}
+
+/// The most serious airspace or flight restriction over a place as `{"name", "altitudeSummary",
+/// "severity"}`, graded as the assessment of a plan grades it, or `null` where there is nothing to
+/// act on.
+///
+/// # Safety
+///
+/// `session` must be null or a valid [`FlightDeckSession`] pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_spot_airspace_json(
+    session: *const FlightDeckSession,
+    now_utc_s: i64,
+    lat_deg: f64,
+    lon_deg: f64,
+    is_ifr: bool,
+) -> FlightDeckByteBuffer {
+    let Some(session) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let rules = if is_ifr {
+        FlightRules::Ifr
+    } else {
+        FlightRules::Vfr
+    };
+    json_ok(&session.spot_airspace(now_utc_s, (lat_deg, lon_deg), rules))
 }
 
 /// Request for the list of radar frames of an origin.

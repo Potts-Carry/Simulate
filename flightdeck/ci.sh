@@ -41,6 +41,7 @@ EFB_CRATES=(
     aircraft-registry
     flightdeck-briefing
     flightdeck-core
+    flightdeck-flighttest
     flightdeck-link
     flightdeck-map
     flightdeck-notam
@@ -102,6 +103,7 @@ run_lint() {
     gate "$repo_root/flightdeck/scripts/check-swift-perf-guards.sh" "$repo_root"
     gate "$repo_root/flightdeck/scripts/check-swift-style.sh" "$repo_root"
     gate "$repo_root/flightdeck/scripts/check-release-env-gate.sh" "$repo_root"
+    gate "$repo_root/flightdeck/scripts/check-release-env-gate.test.sh"
     gate "$repo_root/flightdeck/scripts/fetch-bundle-resources.test.sh"
 }
 

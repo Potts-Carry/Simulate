@@ -839,7 +839,7 @@ struct FlightDeckKitTests {
             }
             return Data(rec(0x02, body) + rec(0x10, leg))
         }()
-        _ = controller.ingestConnextBytes(panelCustomPacket, nowMs: 9_000)
+        _ = controller.ingestConnextBytes(panelCustomPacket, nowMs: RecordingInstant.sessionNowMs)
         #expect(controller.getPlanFromPanel())
         #expect(controller.flightPlanWaypoints.first?.kind == .coordinate)
         #expect(controller.activeWaypointIndex == 1)
@@ -1180,7 +1180,7 @@ struct FlightDeckKitTests {
         let ownSnap = try #require(controller.stepFrame(nowMs: 2_500))
         controller.refreshPanelAndSurveillanceStatus()
         #expect(ownSnap.ownship.gnssValid)
-        #expect(controller.panelStatus.navSource == "OWN GPS+BARO")
+        #expect(controller.panelStatus.navSource == "OWN GPS")
     }
 
     @Test("Turn types, altitude constraints, leg insert, VTF/partial SID procedures, and Garmin GFP Connext encoding")
@@ -1339,18 +1339,23 @@ struct FlightDeckKitTests {
         ])
         let wps = controller.flightPlanWaypoints
         #expect(wps.map(\.ident) == ["KEWR", "SBJ", "47N", "MXE", "ARD", "N51"])
-        #expect(wps[1].altitudeConstraint == .at(feet: 2000))
-        #expect(wps[1].capsuleDisplayIdent == "SBJ@2000'")
-        #expect(wps[2].altitudeConstraint == .atOrAbove(feet: 2000))
-        #expect(wps[2].capsuleDisplayIdent == "47N@≥2000'")
-        #expect(wps[3].altitudeConstraint == .atOrBelow(feet: 3000))
-        #expect(wps[3].capsuleDisplayIdent == "MXE@≤3000'")
-        #expect(wps[4].altitudeConstraint == .between(lowerFeet: 2000, upperFeet: 4000))
-        #expect(wps[4].capsuleDisplayIdent == "ARD@2000'-4000'")
-        #expect(wps[5].altitudeConstraint == .at(feet: 18_000))
-        #expect(wps[5].capsuleDisplayIdent == "N51@FL180")
+        let sbj = try #require(wps.dropFirst(1).first)
+        #expect(sbj.altitudeConstraint == .at(feet: 2000))
+        #expect(sbj.capsuleDisplayIdent == "SBJ@2000'")
+        let airport = try #require(wps.dropFirst(2).first)
+        #expect(airport.altitudeConstraint == .atOrAbove(feet: 2000))
+        #expect(airport.capsuleDisplayIdent == "47N@≥2000'")
+        let mxe = try #require(wps.dropFirst(3).first)
+        #expect(mxe.altitudeConstraint == .atOrBelow(feet: 3000))
+        #expect(mxe.capsuleDisplayIdent == "MXE@≤3000'")
+        let ard = try #require(wps.dropFirst(4).first)
+        #expect(ard.altitudeConstraint == .between(lowerFeet: 2000, upperFeet: 4000))
+        #expect(ard.capsuleDisplayIdent == "ARD@2000'-4000'")
+        let n51 = try #require(wps.dropFirst(5).first)
+        #expect(n51.altitudeConstraint == .at(feet: 18_000))
+        #expect(n51.capsuleDisplayIdent == "N51@FL180")
 
-        // 2. Send to Panel transmits clean Garmin-valid `FPN/RI` (without `@` or `'`) and caches metadata.
+        // 2. Send to Panel transmits clean Garmin-valid `FPN/RI` (without `@` or `'`) and leaves local metadata in the open plan.
         let txPkts = controller.sendPlanToPanel(mode: .enrouteFixesOnly)
         #expect(!txPkts.isEmpty)
         controller.refreshPanelAndSurveillanceStatus()
@@ -1359,11 +1364,8 @@ struct FlightDeckKitTests {
         #expect(!txRaw.contains("@"))
         #expect(!txRaw.contains("'"))
 
-        // Clear local route, then echo FPN/RP back from panel & Get Plan from Panel -> constraints restore!
+        // A live echo retains metadata only while the plan remains open.
         let fpnEchoBody = txRaw.replacingOccurrences(of: "FPN/RI:", with: "FPN/RP:")
-        controller.clearFlightPlan()
-        #expect(controller.flightPlanWaypoints.isEmpty)
-
         let echoBytes = Array(fpnEchoBody.utf8)
         let echoLen = UInt16(8 + echoBytes.count)
         let record = Data([
@@ -1373,10 +1375,14 @@ struct FlightDeckKitTests {
         _ = controller.ingestConnextBytes(record, nowMs: 10_000)
         controller.refreshPanelAndSurveillanceStatus()
         #expect(controller.getPlanFromPanel())
-        #expect(controller.flightPlanWaypoints[1].capsuleDisplayIdent == "SBJ@2000'")
-        #expect(controller.flightPlanWaypoints[2].capsuleDisplayIdent == "47N@≥2000'")
-        #expect(controller.flightPlanWaypoints[3].capsuleDisplayIdent == "MXE@≤3000'")
-        #expect(controller.flightPlanWaypoints[4].capsuleDisplayIdent == "ARD@2000'-4000'")
+        #expect(controller.flightPlanWaypoints.map(\.altitudeConstraint) == wps.map(\.altitudeConstraint))
+        controller.clearFlightPlan()
+        #expect(controller.flightPlanWaypoints.isEmpty)
+        _ = controller.ingestConnextBytes(record, nowMs: 10_500)
+        controller.refreshPanelAndSurveillanceStatus()
+        #expect(controller.getPlanFromPanel())
+        #expect(controller.flightPlanWaypoints.map(\.ident) == wps.map(\.ident))
+        #expect(!controller.flightPlanWaypoints.contains { $0.altitudeConstraint.isAssigned })
 
         // 3. Get from Panel also decodes wire altitude annotations (`@`, `/A`, `,B`, `:AL:`) natively.
         let wireAltBody = "FPN/RP:F:KEWR,N40415W074101:F:BWZ,N40480W074595@5000:F:MXE,N39551W075402/A4000A:F:PTW,N40133W075336:AL:2500-3500:F:N51,N40350W074442"
@@ -1389,9 +1395,12 @@ struct FlightDeckKitTests {
         _ = controller.ingestConnextBytes(wireRecord, nowMs: 11_000)
         controller.refreshPanelAndSurveillanceStatus()
         #expect(controller.getPlanFromPanel())
-        #expect(controller.flightPlanWaypoints[1].capsuleDisplayIdent == "BWZ@5000'")
-        #expect(controller.flightPlanWaypoints[2].capsuleDisplayIdent == "MXE@≥4000'")
-        #expect(controller.flightPlanWaypoints[3].capsuleDisplayIdent == "PTW@2500'-3500'")
+        let wireBwz = try #require(controller.flightPlanWaypoints.dropFirst(1).first)
+        #expect(wireBwz.capsuleDisplayIdent == "BWZ@5000'")
+        let wireMxe = try #require(controller.flightPlanWaypoints.dropFirst(2).first)
+        #expect(wireMxe.capsuleDisplayIdent == "MXE@≥4000'")
+        let wirePtw = try #require(controller.flightPlanWaypoints.dropFirst(3).first)
+        #expect(wirePtw.capsuleDisplayIdent == "PTW@2500'-3500'")
     }
 
     @Test("AeroDataPackStore schema-v2 ipfs_cid/mirror_urls decoding and AIRAC 2612 bundled seed validity")
@@ -1752,6 +1761,20 @@ struct FlightDeckKitTests {
         #expect(picked.identifier == "KEWR")
         #expect(picked.kind == .airport)
         #expect(!picked.runways.isEmpty)
+
+        // The map marks what the card is about by its own symbol and name.
+        let place = MapPlace(latitudeDeg: picked.latitudeDeg, longitudeDeg: picked.longitudeDeg)
+        let mark = controller.selectedPlaceGeoJson(SelectedMapPlace(place, ident: picked.identifier))
+        #expect(mark.contains(#""sign":"aero:selected:apt_xl_b"#))
+        #expect(mark.contains(#""sign_name":"KEWR""#))
+        let navaid = controller.selectedPlaceGeoJson(
+            SelectedMapPlace(MapPlace(latitudeDeg: 40.583, longitudeDeg: -74.742), ident: "SBJ")
+        )
+        #expect(navaid.contains(#""sign":"aero:selected:nav_vordme""#))
+        let spot = controller.selectedPlaceGeoJson(SelectedMapPlace(place))
+        #expect(spot.contains(#""sign":"aero:selected:spot""#))
+        #expect(!spot.contains("sign_name"))
+        #expect(controller.selectedPlaceGeoJson(nil) == #"{"type":"FeatureCollection","features":[]}"#)
 
         // After the end of the cycle Rust navdata must fail closed everywhere.
         store.setReferenceUtcOverride(dates.after28dUtc)
@@ -2842,6 +2865,9 @@ struct FlightDeckKitTests {
         )
         #expect(!briefingSymbols.contains { ($0["id"] as? String) == "aero-airport-detail-symbol" })
 
+        let mark = FlightDeckAeroStyleLayers.selectedPlace(sourceName: "pick")
+        #expect(mark.map { $0["source"] as? String } == ["pick", "pick"])
+
         let beacons = FlightDeckAeroStyleLayers.physicalBeaconLayers(sourceName: "airport_beacons", onPaperChart: false)
         let labelIdx = try #require(beacons.firstIndex { ($0["id"] as? String) == "aero-airport-beacon-label" })
         let starIdx = try #require(beacons.firstIndex { ($0["id"] as? String) == "aero-airport-beacon-physical" })
@@ -2922,6 +2948,12 @@ struct FlightDeckKitTests {
         #expect(previewJson.contains("\"preview_leg\""))
         #expect(previewJson.contains("\"corridor_wall\""))
         #expect(previewJson.contains("\"corridor_centerline\""))
+        // The map draws the way out from the runway, also when the missed approach has a single point.
+        let preview = try #require(controller.procedurePreview)
+        #expect(!preview.missedWaypoints.isEmpty)
+        #expect(preview.missedApproachPath == preview.primaryWaypoints.suffix(1) + preview.missedWaypoints)
+        controller.setProcedurePreview(ilsz, enrouteOrFeederTransitionIdent: viaMosss, includeMissedApproach: false)
+        #expect(controller.procedurePreview?.missedApproachPath.isEmpty == true)
 
         controller.setFlightPlanCodes(["MOSSS", "DNW", "KJAC"])
         _ = controller.applyCifpProcedure(ilsz, enrouteOrFeederTransitionIdent: viaMosss, includeMissedApproach: false)

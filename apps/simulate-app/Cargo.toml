@@ -3,6 +3,7 @@ name = "simulate-app"
 description = "Interactive cockpit for desktop and the browser: a library, and the Simulate executable that runs it"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
@@ -27,6 +28,7 @@ aviate-hal-io = { workspace = true }
 flightbag = { workspace = true }
 gilrs = { workspace = true }
 glam = { workspace = true }
+great-circle = { workspace = true }
 indicate-instrument-glyphs = { workspace = true }
 indicate-instrument-scene = { workspace = true }
 mbd-airdata = { workspace = true }
@@ -90,6 +92,7 @@ sim-pilotage = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+sim-maplibre = { workspace = true, features = ["survey-light"] }
 sha2 = { workspace = true }
 wgpu = { workspace = true, features = ["noop"] }
 
@@ -134,8 +137,6 @@ web-sys = { workspace = true, features = [
     "Performance",
     "PointerEvent",
     "Request",
-    "RequestInit",
-    "RequestMode",
     "Response",
     "Screen",
     "ScreenOrientation",

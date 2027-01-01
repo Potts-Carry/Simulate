@@ -4,6 +4,7 @@
 use super::{FlightDeckByteBuffer, encode_write_batch};
 use core::slice;
 use flightdeck_core::FlightDeckSession;
+use great_circle::{LatLon, Sphere};
 
 /// Resets per-connection Garmin Connext framing, handshake phase, and cached panel route state
 /// while preserving configured authorization credentials.
@@ -65,6 +66,33 @@ pub unsafe extern "C" fn flightdeck_session_request_panel_fpl(
         return FlightDeckByteBuffer::empty();
     };
     encode_write_batch(&sess.request_panel_flight_plan())
+}
+
+/// Returns one panel sync decision with ordered metadata indices for the active plan.
+///
+/// Pass current local points, retained history, and the manual and automatic flags.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or valid; if `json_len > 0`, `json_utf8` must reference `json_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_panel_sync_json(
+    session: *mut FlightDeckSession,
+    json_utf8: *const u8,
+    json_len: usize,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_mut() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    if json_len == 0 || json_utf8.is_null() {
+        return FlightDeckByteBuffer::empty();
+    }
+    // SAFETY: Caller guarantees `json_utf8` points to `json_len` readable bytes.
+    let bytes = unsafe { slice::from_raw_parts(json_utf8, json_len) };
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(sess.panel_sync_json(text).into_bytes())
 }
 
 /// Encodes EFB waypoints JSON (`[{"ident":"KEWR","lat":40.6925,"lon":-74.1687},...]`) into an
@@ -283,23 +311,48 @@ pub unsafe extern "C" fn flightdeck_route_optimal_insertion_index(
     let lats = unsafe { slice::from_raw_parts(lats_ptr, count) };
     // SAFETY: Caller guarantees both coordinate arrays hold `count` valid `f64` entries.
     let lons = unsafe { slice::from_raw_parts(lons_ptr, count) };
-    let coords: Vec<flightdeck_core::route_editor::RoutePointCoord> = lats
+    let coords: Vec<LatLon> = lats
         .iter()
         .zip(lons.iter())
-        .map(
-            |(&lat_deg, &lon_deg)| flightdeck_core::route_editor::RoutePointCoord {
-                lat_deg,
-                lon_deg,
-            },
-        )
+        .map(|(&lat_deg, &lon_deg)| LatLon::new(lat_deg, lon_deg))
         .collect();
     flightdeck_core::route_editor::optimal_insertion_index(
         &coords,
         active_index,
-        new_lat_deg,
-        new_lon_deg,
+        LatLon::new(new_lat_deg, new_lon_deg),
         is_airport,
-        planet_radius_m,
+        Sphere::new(planet_radius_m),
     )
     .0
+}
+
+/// Receiver status with freshness evaluated at current host uptime in milliseconds.
+///
+/// # Safety
+/// The caller holds the session lock for a live session or passes null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_panel_surveillance_json_at(
+    session: *const FlightDeckSession,
+    now_ms: u64,
+) -> FlightDeckByteBuffer {
+    // SAFETY: The host holds the session lock.
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(
+        sess.surveillance_and_panel_status_json_at(now_ms)
+            .into_bytes(),
+    )
+}
+
+/// Changes when a panel command or route is received, including explicit clears.
+///
+/// # Safety
+/// The pointer must be null or a valid session for this read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_guidance_revision(
+    session: *const FlightDeckSession,
+) -> u64 {
+    // SAFETY: The caller provides a live session or null.
+    unsafe { session.as_ref() }.map_or(0, FlightDeckSession::guidance_revision)
 }

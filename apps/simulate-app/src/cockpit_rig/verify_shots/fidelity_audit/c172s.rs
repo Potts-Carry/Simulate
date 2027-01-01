@@ -1,6 +1,8 @@
 //! Close-range checks of a C172S package, before or after embedding it.
 
+mod main_display;
 mod reference;
+mod survey;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -23,7 +25,7 @@ use crate::sky_rig::SkyFrame;
 /// The instrument scan, passenger seats and two wheels need greater magnification
 /// than the fleet audit's full aircraft shots. All placements are in model metres.
 const CLOSE: &[Shot] = &[
-    shot("dual_panel", [0., 0.594, 0.107], [0., -0.734, 0.296], 43.),
+    shot("dual_panel", [0., 0.66, 0.27], [0., -0.8, 0.18], 43.),
     shot(
         "six_pack",
         [-0.228, 0.598, 0.215],
@@ -131,8 +133,8 @@ const CLOSE: &[Shot] = &[
     ),
 ];
 
-fn candidate() -> Result<Arc<UsdAircraftAsset>, AppSimError> {
-    let tail = std::env::var("SIMULATE_C172_TAIL").unwrap_or_else(|_| "n642sp".to_owned());
+fn candidate(tail: &str) -> Result<Arc<UsdAircraftAsset>, AppSimError> {
+    let light = std::env::var_os("SIMULATE_C172_SURVEY_LIGHT");
     if let Some(dir) = std::env::var_os("SIMULATE_C172_PACKAGE") {
         let package = LoadedSyspack::load(&DirectoryPackageSource::new(dir))?;
         assert_eq!(package.manifest().id, "c172s");
@@ -140,21 +142,32 @@ fn candidate() -> Result<Arc<UsdAircraftAsset>, AppSimError> {
             package.instrument_pack(),
             sim_pack::builtin_c172s_package()?.instrument_pack()
         );
+        if let Some(path) = light {
+            let data = std::fs::read(path).map_err(|error| AppSimError::Screenshot {
+                detail: error.to_string(),
+            })?;
+            return Ok(Arc::new(UsdAircraftAsset::from_survey_livery(
+                &package, tail, &data,
+            )?));
+        }
         return Ok(Arc::new(UsdAircraftAsset::from_syspack_livery(
-            &package, &tail,
+            &package, tail,
         )?));
+    }
+    if light.is_some() {
+        return Err(AppSimError::Screenshot {
+            detail: "supply a directory package for the survey lighting".to_owned(),
+        });
     }
     if tail == "n642sp" {
         return Ok(UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?);
     }
     let package = sim_pack::builtin_c172s_package()?;
-    Ok(Arc::new(UsdAircraftAsset::from_syspack_livery(
-        &package, &tail,
-    )?))
+    let asset = UsdAircraftAsset::from_syspack_livery(&package, tail)?;
+    Ok(Arc::new(asset))
 }
 
-/// The fleet helper measures from CG. Keep model stations fixed when
-/// different fuel or passenger loads move the CG.
+/// Keeps model stations fixed when fuel or passenger loads move the CG.
 fn draw(h: &mut VerifyHarness, shot: &Shot, dir: &Path) -> Result<(), AppSimError> {
     let origin = h.flight.model_origin_from_cg_frd_m();
     let shift = glam::DVec3::new(origin.y, origin.x, -origin.z);
@@ -317,8 +330,7 @@ fn land_on(h: &mut VerifyHarness, end: &str) -> Result<(), AppSimError> {
     Ok(())
 }
 
-/// Exercise an actual front course north of Newark and a separate VOR.
-/// The three snapshots keep the aircraft still while the pilot operates OBS.
+/// Three still snapshots on a front course north of Newark, with a separate VOR, as OBS turns.
 fn radio_approach(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
     use crate::host_guidance::radio::Command;
     land_on(h, "22L")?;
@@ -388,14 +400,9 @@ fn parked(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
             .engine_status()
             .is_some_and(|engine| !engine.running)
     );
-    assert!(h.flight.display_articulation().propeller_rpm < 1.);
-    assert!(
-        h.flight
-            .display_articulation()
-            .gear_compression_m
-            .into_iter()
-            .all(|m| m > 0.)
-    );
+    let parked = h.flight.display_articulation();
+    assert!(parked.propeller_rpm < 1.);
+    assert!(parked.gear_compression_m.into_iter().all(|m| m > 0.));
     draw(
         h,
         &shot("ramp_gear", [0., 0.16, -0.89], [-0.45, 3.97, -0.08], 29.),
@@ -429,27 +436,7 @@ fn render_c172_detail() -> Result<(), AppSimError> {
     let Some(dir) = out_dir()? else {
         return Ok(());
     };
-    let mut h = VerifyHarness::new()?.ok_or_else(|| AppSimError::Screenshot {
-        detail: "C172S detail shots require an offscreen GPU".to_owned(),
-    })?;
-    h.flight.select_vehicle(FreeFlightVehicle::JsbsimC172)?;
-    h.rig
-        .supervisor_mut()
-        .set_free_aerodrome(sim_scenery::AerodromeId::NewarkKewr);
-    h.rig.set_show_instruments(false);
-    h.rig.set_show_conformal_hud(false);
-    h.rig.set_hide_cockpit_controls(false);
-    h.rig
-        .supervisor_mut()
-        .set_viewport_mode(OperatorViewportMode::Chase);
-    spawn(&mut h, SpawnMode::Threshold)?;
-    settle(&mut h, 30)?;
-    let model = candidate()?;
-    let maps = h.rig.maps_mut().ok_or_else(|| AppSimError::Screenshot {
-        detail: "C172S shot missing the aircraft renderer".to_owned(),
-    })?;
-    maps.truth_mut()
-        .set_ownship_livery_asset(Arc::clone(&model))?;
+    let survey::Mounted { mut h, model, tail } = survey::mount()?;
     for shot in CLOSE {
         let mode = match shot.name {
             "dual_panel"
@@ -479,10 +466,15 @@ fn render_c172_detail() -> Result<(), AppSimError> {
     ] {
         draw_cockpit_look(&mut h, yaw, pitch, &dir.join(format!("{name}.png")))?;
     }
+    if tail == "n642sp" {
+        main_display::draw(&mut h, &dir)?;
+    }
     airborne(&mut h, &dir)?;
-    reference::draw(&mut h, &model, &dir)?;
-    radio_approach(&mut h, &dir)?;
-    beacons(&mut h, &dir)?;
+    reference::draw(&mut h, &model, &tail, &dir)?;
+    if tail == "n172sp" {
+        radio_approach(&mut h, &dir)?;
+        beacons(&mut h, &dir)?;
+    }
     parked(&mut h, &dir)?;
     assert!(
         h.rig

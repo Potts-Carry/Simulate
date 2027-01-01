@@ -24,7 +24,7 @@ struct PadPositionSourceSection: View {
                 PadDivider()
                 PadActionRow(
                     title: status.mountCaged ? "Set level again" : "Set this attitude as level",
-                    detail: "While the wings and the nose are level, to allow for how the iPad is mounted"
+                    detail: "While the wings and the nose are level, to allow for how the \(PadDevice.name) is mounted"
                 ) {
                     couldNotLevel = !controller.cageAttitudeZero()
                 }
@@ -42,7 +42,7 @@ struct PadPositionSourceSection: View {
             }
             PadDivider()
             PadSwitchRow(
-                label: "GPS and barometer of this iPad", detail: "When neither the panel nor a receiver has a position",
+                label: "GPS and barometer of this \(PadDevice.name)", detail: "When neither the panel nor a receiver has a position",
                 isOn: $controller.allowDeviceGnssFallback
             )
         }
@@ -50,18 +50,18 @@ struct PadPositionSourceSection: View {
 }
 
 extension SvsAttitudeFusionMode {
-    var words: String {
+    @MainActor var words: String {
         switch self {
         case .autoPanelThenImu: "Best available"
-        case .panelPlusImuGyro: "Panel and this iPad"
-        case .ownImuPrimary: "This iPad"
+        case .panelPlusImuGyro: "Panel and this \(PadDevice.name)"
+        case .ownImuPrimary: "This \(PadDevice.name)"
         }
     }
 
-    var explanation: String {
+    @MainActor var explanation: String {
         switch self {
-        case .autoPanelThenImu: "The panel or receiver, and this iPad when they send no attitude"
-        case .panelPlusImuGyro: "Smoother, for an iPad that is fixed firmly to the panel or glareshield"
+        case .autoPanelThenImu: "The panel or receiver, and this \(PadDevice.name) when they send no attitude"
+        case .panelPlusImuGyro: "Smoother, for an \(PadDevice.name) that is fixed firmly to the panel or glareshield"
         case .ownImuPrimary: "Motion sensors, corrected in turns with the GPS track"
         }
     }

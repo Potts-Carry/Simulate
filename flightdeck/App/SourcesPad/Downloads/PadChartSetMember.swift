@@ -9,7 +9,10 @@ struct PadChartSetMember: Identifiable {
     let current: ChartSheets.Sheet?
     let upcoming: ChartSheets.Sheet?
     let isKept: Bool
-    let phase: AeroDownloadPhase?
+    /// The pilot chose it by itself, so it can be removed by itself. What an area needs goes with the area.
+    let isOwn: Bool
+    let isRunning: Bool
+    let area: CoverageArea?
     private let isCurrentHere: Bool
     private let isUpcomingHere: Bool
 
@@ -18,8 +21,10 @@ struct PadChartSetMember: Identifiable {
         self.set = set
         current = store.currentSheet(id: id, in: set)
         upcoming = store.upcomingSheet(id: id, in: set)
-        isKept = store.isSubscribed(id, in: set)
-        phase = store.activity.phase(of: .sheet(set.keyPrefix + id))
+        isKept = store.isWanted(.sheet(set.keyPrefix + id))
+        isOwn = store.isSubscribed(id, in: set)
+        isRunning = store.activity.activeItems.contains(.sheet(set.keyPrefix + id))
+        area = store.area(ofSheet: id, in: set)
         isCurrentHere = current.map(store.isSheetInstalled) ?? true
         isUpcomingHere = upcoming.map(store.isSheetInstalled) ?? true
     }
@@ -35,7 +40,7 @@ struct PadChartSetMember: Identifiable {
 
     /// Every published edition is here and later ones will follow.
     var isComplete: Bool { isKept && isCurrentHere && isUpcomingHere }
-    var isRunning: Bool { phase?.isActive == true }
+    var item: AeroDownloadItem { .sheet(set.keyPrefix + id) }
 
     /// Size of the editions that are not here.
     var missingBytes: Int64 {
@@ -44,19 +49,16 @@ struct PadChartSetMember: Identifiable {
         return (now > 0 ? now : sheet?.bytes ?? 0) + next
     }
 
-    var area: CoverageArea? {
-        sheet.flatMap { CoverageArea(id: id, bounds: $0.bounds, coverage: $0.coverage) }
-    }
-
     func matches(_ query: String) -> Bool {
         title.localizedCaseInsensitiveContains(query)
             || states.contains { $0.caseInsensitiveCompare(query) == .orderedSame }
     }
 
-    var status: PadDownloadStatus {
+    /// `phase` is asked for by the row that shows it. Every step of a download changes it.
+    func status(_ phase: AeroDownloadPhase?) -> PadDownloadStatus {
         let bytes = sheet?.bytes ?? 0
         if let running = PadDownloadStatus(phase, bytes: bytes) { return running }
-        let size = PadDownloadWords.size(bytes)
+        let size = PadDownloadWords.size(bytes) + (isKept && !isOwn ? ", for your areas" : "")
         if isKept, !isCurrentHere {
             return PadDownloadStatus(text: "The current edition is not here, \(size)", level: .caution)
         }
@@ -76,11 +78,14 @@ extension PadCoverageItem {
     static func members(of set: ChartSet, in store: AeroDataPackStore) -> [PadCoverageItem] {
         store.listedSheetIds(in: set).compactMap { id in
             guard let sheet = store.currentSheet(id: id, in: set) ?? store.upcomingSheet(id: id, in: set),
-                  let area = CoverageArea(id: id, bounds: sheet.bounds, coverage: sheet.coverage) else { return nil }
-            let state: PadCoverageState = switch store.activity.phase(of: .sheet(sheet.key)) {
-            case .failed: .failed
-            case .some: .downloading
-            case nil: store.isSubscribed(id, in: set) && store.isSheetInstalled(sheet) ? .installed : .available
+                  let area = store.area(ofSheet: id, in: set) else { return nil }
+            let item = AeroDownloadItem.sheet(sheet.key)
+            let state: PadCoverageState = if store.activity.activeItems.contains(item) {
+                .downloading
+            } else if store.activity.items.contains(item) {
+                .failed
+            } else {
+                store.isWanted(item) && store.isSheetInstalled(sheet) ? .installed : .available
             }
             return PadCoverageItem(area: area, title: sheet.title, state: state)
         }

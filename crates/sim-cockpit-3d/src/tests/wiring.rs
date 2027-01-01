@@ -7,7 +7,7 @@ use sim_core::{ControlWork, SimInstant};
 use super::{mark, range_of, ray_to, sample_cockpit, sample_manifest};
 use crate::{
     AirframeCamera, CockpitScene, HitTarget, PointerEvent, PointerSession, PoseBuffer,
-    control_sign, ray_from_screen,
+    control_sign, ray_from_screen, screen_from_point,
 };
 
 fn assert_vec_close(actual: DVec3, expected: DVec3, tol: f64) {
@@ -84,6 +84,31 @@ fn ray_from_screen_round_trips_rotated_aircraft_and_model_offset() {
     let ray = ray_from_screen(&cam, [640.0, 360.0], [1280, 720]).unwrap();
     assert_vec_close(ray.origin, eye_usd, 1e-8);
     assert_vec_close(ray.direction, (target_usd - eye_usd).normalize(), 1e-9);
+
+    // And back: a point is seen in the pixel whose ray meets it, however far away it is.
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-5;
+    for at in [[640.0, 360.0], [3.0, 5.0], [1275.5, 20.25], [100.0, 715.0]] {
+        let ray = ray_from_screen(&cam, at, [1280, 720]).unwrap();
+        for away_m in [0.3, 40.0] {
+            let point = ray.origin + ray.direction * away_m;
+            let seen = screen_from_point(&cam, point, [1280, 720]).unwrap();
+            assert!(close(seen[0], at[0]) && close(seen[1], at[1]), "{seen:?}");
+        }
+        let behind = ray.origin - ray.direction;
+        assert_eq!(screen_from_point(&cam, behind, [1280, 720]), None);
+    }
+    for beside in [
+        [-2.0, 360.0],
+        [1282.0, 360.0],
+        [640.0, -2.0],
+        [640.0, 722.0],
+    ] {
+        let ray = ray_from_screen(&cam, beside, [1280, 720]).unwrap();
+        let point = ray.origin + ray.direction;
+        assert_eq!(screen_from_point(&cam, point, [1280, 720]), None);
+    }
+    assert_eq!(screen_from_point(&cam, eye_usd, [1280, 720]), None);
+    assert_eq!(screen_from_point(&cam, target_usd, [0, 720]), None);
 }
 
 #[test]
@@ -212,7 +237,7 @@ fn pointer_session_active_control_and_clear() {
     let scene = CockpitScene::from_json(sample_manifest(), &cockpit).unwrap();
     let pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let mut session = PointerSession::default();
     let hdl = cockpit.find("hdl.gear").unwrap();
 

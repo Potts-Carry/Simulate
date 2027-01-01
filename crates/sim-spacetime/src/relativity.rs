@@ -41,7 +41,7 @@ impl ClockPotential {
     pub const EARTH: Self = Self {
         gm_m3_s2: 3.986_004_418e14,
         j2: 1.082_626_68e-3,
-        reference_radius_m: 6_378_137.0,
+        reference_radius_m: sim_geo::WGS84_A,
     };
 
     /// Mars: DE440 `GM`, MRO120D unnormalised `J2`, and IAU equatorial radius

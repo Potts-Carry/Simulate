@@ -18,7 +18,7 @@
     <vtailarm unit="FT"> 15.7 </vtailarm>
     <location name="AERORP" unit="IN"> <x> 122.1128 </x> <y> 0.0000 </y> <z> 0.0000 </z> </location>
     <!-- Left-seat design eye: simulate C172_PILOT_EYE_BODY_M from the drawn model's structural origin. -->
-    <location name="EYEPOINT" unit="IN"> <x> 118.54 </x> <y> -10.24 </y> <z> 18.70 </z> </location>
+    <location name="EYEPOINT" unit="IN"> <x> 118.292 </x> <y> -10.236 </y> <z> 18.040 </z> </location>
     <location name="VRP" unit="IN"> <x> 0.0000 </x> <y> 0.0000 </y> <z> 0.0000 </z> </location>
   </metrics>
   <mass_balance>
@@ -54,13 +54,18 @@
     <!-- Wheel contacts at the POH Figure 6-9 equipment arms: nose wheel and tire
          FS -6.8 (item 32-02-R), main wheel and tire FS 58.2 (item 32-01-R), the
          65.0 in wheelbase of Figure 1-1 note 2. The nose wheel steers 10 degrees
-         through the rudder pedals. -->
+         through the rudder pedals.
+         Unloaded tire bottoms, structural inches from the thrust line.
+         IPC 32-10 spring chord narrows the free track. At the 2430.75 lb
+         reference load each main spreads 18.26 mm. Rates in lbf/ft include
+         22 mm tire deflection plus 53/33 mm oleo/main travel (design/visual.md).
+         Structure follows the belly sheet and tie ring in c172s_skin.usdc. -->
     <contact type="BOGEY" name="NOSE">
-      <location unit="IN"> <x> 72.08 </x> <y> 0.0000 </y> <z> -51.1811 </z> </location>
+      <location unit="IN"> <x> 72.08 </x> <y> 0.0000 </y> <z> -49.940945 </z> </location>
       <static_friction> 0.8 </static_friction>
       <dynamic_friction> 0.5 </dynamic_friction>
       <rolling_friction> 0.02 </rolling_friction>
-      <spring_coeff unit="LBS/FT"> 3000 </spring_coeff>
+      <spring_coeff unit="LBS/FT"> 1979.60 </spring_coeff>
       <damping_coeff unit="LBS/FT/SEC"> 600 </damping_coeff>
       <damping_coeff_rebound unit="LBS/FT/SEC"> 1800 </damping_coeff_rebound>
       <max_steer unit="DEG"> 10 </max_steer>
@@ -68,11 +73,11 @@
       <retractable> 0 </retractable>
     </contact>
     <contact type="BOGEY" name="LEFT_MAIN">
-      <location unit="IN"> <x> 137.08 </x> <y> -50.2500 </y> <z> -51.1811 </z> </location>
+      <location unit="IN"> <x> 137.08 </x> <y> -49.531174 </y> <z> -45.787402 </z> </location>
       <static_friction> 0.8 </static_friction>
       <dynamic_friction> 0.5 </dynamic_friction>
       <rolling_friction> 0.02 </rolling_friction>
-      <spring_coeff unit="LBS/FT"> 5400 </spring_coeff>
+      <spring_coeff unit="LBS/FT"> 5376.64 </spring_coeff>
       <damping_coeff unit="LBS/FT/SEC"> 600 </damping_coeff>
       <damping_coeff_rebound unit="LBS/FT/SEC"> 1200 </damping_coeff_rebound>
       <max_steer unit="DEG"> 0 </max_steer>
@@ -80,11 +85,11 @@
       <retractable> 0 </retractable>
     </contact>
     <contact type="BOGEY" name="RIGHT_MAIN">
-      <location unit="IN"> <x> 137.08 </x> <y> 50.2500 </y> <z> -51.1811 </z> </location>
+      <location unit="IN"> <x> 137.08 </x> <y> 49.531174 </y> <z> -45.787402 </z> </location>
       <static_friction> 0.8 </static_friction>
       <dynamic_friction> 0.5 </dynamic_friction>
       <rolling_friction> 0.02 </rolling_friction>
-      <spring_coeff unit="LBS/FT"> 5400 </spring_coeff>
+      <spring_coeff unit="LBS/FT"> 5376.64 </spring_coeff>
       <damping_coeff unit="LBS/FT/SEC"> 600 </damping_coeff>
       <damping_coeff_rebound unit="LBS/FT/SEC"> 1200 </damping_coeff_rebound>
       <max_steer unit="DEG"> 0 </max_steer>
@@ -92,14 +97,14 @@
       <retractable> 0 </retractable>
     </contact>
     <contact type="STRUCTURE" name="BELLY">
-      <location unit="IN"> <x> 118.88 </x> <y> 0.0000 </y> <z> -39.3701 </z> </location>
+      <location unit="IN"> <x> 118.88 </x> <y> 0.0000 </y> <z> -26.37795 </z> </location>
       <static_friction> 0.8 </static_friction>
       <dynamic_friction> 0.5 </dynamic_friction>
       <spring_coeff unit="LBS/FT"> 20000 </spring_coeff>
       <damping_coeff unit="LBS/FT/SEC"> 3000 </damping_coeff>
     </contact>
     <contact type="STRUCTURE" name="TAIL_TIEDOWN">
-      <location unit="IN"> <x> 284.88 </x> <y> 0.0000 </y> <z> -16.0000 </z> </location>
+      <location unit="IN"> <x> 291.5824 </x> <y> 0.0000 </y> <z> -2.72179 </z> </location>
       <static_friction> 0.8 </static_friction>
       <dynamic_friction> 0.5 </dynamic_friction>
       <spring_coeff unit="LBS/FT"> 20000 </spring_coeff>
@@ -256,6 +261,11 @@
          steering when no linkage is connected (172S POH section 7, PDF 174). -->
     <property value="0"> systems/nosewheel-linked </property>
     <property value="0"> systems/nosewheel-deg </property>
+    <!-- The basic installation has a switched battery bus. A fitted plant
+         controls its own starter and delivers actual flap travel even when
+         the pilot's simplified master flag differs from the solved network. -->
+    <property value="1"> systems/dc-master </property>
+    <property value="1"> systems/flap-motor-powered </property>
     <!-- Control travel: elevator 28 up / 23 down, ailerons 20 up / 15 down (their
          mean, as one surface), rudder 16 each way. -->
     <channel name="Pitch">
@@ -310,7 +320,7 @@
         <output>fcs/steer-pos-deg</output>
       </pure_gain>
     </channel>
-    <channel name="Flaps">
+    <channel name="Flaps" execute="systems/flap-motor-powered">
       <kinematic name="fcs/flap-control">
         <input>fcs/flap-cmd-norm</input>
         <traverse>
@@ -340,6 +350,138 @@
           </quotient>
         </function>
         <output>fcs/mixture-pos-norm[0]</output>
+      </fcs_function>
+    </channel>
+    <channel name="Engine temperatures">
+      <!-- What the engine monitor's probes in the cylinder heads and the oil read.
+           JSBSim's piston cannot be set up for it: an engine set running has been run at
+           full throttle in still air for a minute (770 F on the runway); its heads take a
+           third of the fuel's heat, are cooled by the calibrated airspeed alone, without
+           the propeller's wash, and settle in seconds; and its oil is a third of the way
+           from the air to those heads. Its own temperatures stay as they are inside it,
+           where only the oil pressure follows them.
+
+           Heads: the cooling correlation of a horizontally opposed engine in flight, NASA
+           CR-3405 eq. (15), for the mean of the heads,
+             (Th - Ta) / (Tegt - Th) = 0.17 I^0.52 / (sigma_ex dp)^0.29,
+           I the indicated power in kW, dp the baffles' pressure drop in N/m2 and sigma_ex
+           the density ratio of the air behind the engine. The engine measured has six
+           cylinders and is rated 201 kW, 45 hp to a cylinder as this one is, so I is this
+           engine's power per cylinder times six.
+           Basis: assumed. dp is the whole dynamic pressure of the propeller's wash, which
+           takes the inlet's losses to equal what the outlet draws. -->
+      <fcs_function name="systems/engine[0]/cooling-conductance">
+        <description>(sigma_ex dp)^0.29. sigma_ex is 0.77 of the outside air's: the air
+          leaves 70 to 100 K warmer (CR-3405 eq. (18)). Not under 1 N/m2, the draught
+          that is left around an engine that stands.</description>
+        <function>
+          <pow>
+            <max>
+              <value> 1.0 </value>
+              <product>
+                <value> 0.77 </value>
+                <quotient> <property>atmosphere/rho-slugs_ft3</property> <value> 0.0023769 </value> </quotient>
+                <property>aero/function/qbar-slip-psf</property>
+                <value> 47.880 </value>
+              </product>
+            </max>
+            <value> 0.29 </value>
+          </pow>
+        </function>
+      </fcs_function>
+      <fcs_function name="systems/engine[0]/heating-ratio">
+        <description>The right side of the correlation. The indicated power is the brake
+          power and the friction of this file's mean effective pressures at 2,400 rpm,
+          0.0086 hp per rpm; 1.1186 is six fourths of a hp in kW.</description>
+        <function>
+          <quotient>
+            <product>
+              <value> 0.17 </value>
+              <property>propulsion/engine[0]/set-running</property>
+              <pow>
+                <product>
+                  <value> 1.1186 </value>
+                  <sum>
+                    <max> <value> 0.0 </value> <property>propulsion/engine[0]/power-hp</property> </max>
+                    <product> <value> 0.0086 </value> <property>propulsion/engine[0]/engine-rpm</property> </product>
+                  </sum>
+                </product>
+                <value> 0.52 </value>
+              </pow>
+            </product>
+            <property>systems/engine[0]/cooling-conductance</property>
+          </quotient>
+        </function>
+      </fcs_function>
+      <fcs_function name="systems/engine[0]/head-settling-hz">
+        <description>One over the time in which the heads settle, which shortens as more
+          heat passes through them from the gas and to the air. Basis: assumed. 90 s in
+          the climb at the best rate, a quarter of an hour in still air.</description>
+        <function>
+          <product>
+            <value> 0.0011 </value>
+            <property>systems/engine[0]/cooling-conductance</property>
+            <sum> <value> 1.0 </value> <property>systems/engine[0]/heating-ratio</property> </sum>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="systems/engine[0]/head-settled-rise-degF">
+        <function>
+          <quotient>
+            <product>
+              <property>systems/engine[0]/heating-ratio</property>
+              <difference>
+                <property>propulsion/engine[0]/egt-degF</property>
+                <difference> <property>atmosphere/T-R</property> <value> 459.67 </value> </difference>
+              </difference>
+            </product>
+            <sum> <value> 1.0 </value> <property>systems/engine[0]/heating-ratio</property> </sum>
+          </quotient>
+        </function>
+      </fcs_function>
+      <!-- An actuator's lag starts settled, and settles at once while the aircraft is being
+           trimmed. That is right in the air, where the engine has been running. An aircraft
+           placed at rest has only just been started, and its engine is as warm as the air:
+           so the rise over the outside air is what lags, and it starts there from nothing. -->
+      <switch name="systems/engine[0]/head-rise-asked-degF">
+        <default value="systems/engine[0]/head-settled-rise-degF"/>
+        <test logic="AND" value="0.0">
+          simulation/sim-time-sec le 0.0
+          velocities/u-fps lt 10.0
+        </test>
+      </switch>
+      <actuator name="systems/engine[0]/head-rise-degF">
+        <input>systems/engine[0]/head-rise-asked-degF</input>
+        <lag>systems/engine[0]/head-settling-hz</lag>
+      </actuator>
+      <fcs_function name="systems/engine[0]/cht-degF">
+        <function>
+          <sum>
+            <property>systems/engine[0]/head-rise-degF</property>
+            <property>atmosphere/T-R</property>
+            <value> -459.67 </value>
+          </sum>
+        </function>
+      </fcs_function>
+      <!-- Basis: assumed. The oil settles in five minutes at 0.39 of the heads' rise, which
+           puts it at Lycoming's recommended 165 to 220 F in climb and cruise. -->
+      <fcs_function name="systems/engine[0]/oil-settled-rise-degF">
+        <function>
+          <product> <value> 0.39 </value> <property>systems/engine[0]/head-rise-degF</property> </product>
+        </function>
+      </fcs_function>
+      <actuator name="systems/engine[0]/oil-rise-degF">
+        <input>systems/engine[0]/oil-settled-rise-degF</input>
+        <lag> 0.0033 </lag>
+      </actuator>
+      <fcs_function name="systems/engine[0]/oil-temperature-degF">
+        <function>
+          <sum>
+            <property>systems/engine[0]/oil-rise-degF</property>
+            <property>atmosphere/T-R</property>
+            <value> -459.67 </value>
+          </sum>
+        </function>
       </fcs_function>
     </channel>
   </flight_control>

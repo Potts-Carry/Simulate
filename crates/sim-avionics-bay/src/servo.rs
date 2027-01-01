@@ -74,7 +74,9 @@ pub struct ServoState {
     pub ready: bool,
     /// It has failed.
     pub failed: bool,
-    /// Steady effort as a share of the servo's limit, to the right or nose up positive.
-    /// `None` where nothing measures it.
+    /// Steady effort as a share of the most the servo can hold, without a unit: zero holds
+    /// nothing, and one is its limit. It is positive to the right or nose up. It is not the
+    /// control's travel, of which a servo at its limit may hold a small part. `None` where
+    /// nothing measures it.
     pub effort: Option<f64>,
 }

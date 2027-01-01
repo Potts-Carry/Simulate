@@ -183,7 +183,7 @@ struct NavigationToolsTests {
     func pointIsFramedBelowTheMiddle() throws {
         let (ctrl, dir) = try makeController()
         defer { try? FileManager.default.removeItem(at: dir) }
-        func view(legNm: Double) -> LegMapView? {
+        func view(legNm: Double) -> MapViewpoint? {
             ctrl.mapView(
                 of: newark, legNm: legNm, legPoints: 100, rightPoints: 0, downPoints: 150, mapBearingDeg: 0
             )

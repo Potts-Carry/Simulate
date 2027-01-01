@@ -6,6 +6,7 @@ mod advisories;
 mod fisb;
 mod ingress;
 mod map_geojson;
+pub(crate) mod product_time;
 
 #[cfg(test)]
 mod tests;
@@ -49,6 +50,8 @@ pub struct AirmassSummary {
 /// Single-writer EFB meteorological coordinator backed by `airmass_core::WeatherStore`.
 pub struct AirmassCoordinator {
     store: Option<WeatherStore>,
+    unknown_time_drops: u64,
+    fisb_times: BTreeMap<String, product_time::ProductTime>,
     station_positions: BTreeMap<String, Wgs84Position>,
     source_revisions: BTreeMap<String, u64>,
     awc_epoch: SourceEpoch,
@@ -83,6 +86,8 @@ impl AirmassCoordinator {
         let store = WeatherStore::new(config, ProducerInstanceId::new(1)).ok();
         Self {
             store,
+            unknown_time_drops: 0,
+            fisb_times: BTreeMap::new(),
             station_positions: BTreeMap::new(),
             source_revisions: BTreeMap::new(),
             awc_epoch: SourceEpoch::new(1),

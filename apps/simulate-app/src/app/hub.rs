@@ -301,7 +301,7 @@ impl FlightApp {
             .or_else(|| self.hub.clouds.text())
             .or(control_hint.as_deref());
         let page = self.cockpit_page_picture();
-        let attribution = self.google_3dtiles_attribution();
+        let attribution = self.attribution();
         let loading = self.loading_chrome();
         let performance = self
             .cockpit_rig

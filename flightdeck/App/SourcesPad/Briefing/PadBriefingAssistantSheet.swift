@@ -43,6 +43,7 @@ struct PadBriefingAssistantSheet: View {
                 )
             }
             .background(PadTheme.background.ignoresSafeArea())
+            .padReadableGrey()
             .navigationTitle("Ask about the briefing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -54,12 +55,9 @@ struct PadBriefingAssistantSheet: View {
                     }
                     .accessibilityLabel("Choose who answers")
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                PadCloseItem { dismiss() }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var introduction: some View {

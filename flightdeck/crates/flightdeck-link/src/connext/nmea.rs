@@ -1,16 +1,19 @@
 //! Decoders for Connext NMEA navigation sentences, Flight Stream AHRS, and ADS-B traffic.
 
+pub use super::gnss_epoch::{EpochMonitor, verified};
 pub use super::plan::decode_fpn_waypoints;
 use flightdeck_ownship::telemetry::OwnshipIdentity;
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 const AHRS_CONFIRMED_FORMAT: u32 = 0x103f_6403;
 const AHRS_DEG_PER_COUNT: f64 = 180.0 / 32_768.0;
-const TRAFFIC_ENTRY_LEN: usize = 31;
+pub(super) const TRAFFIC_ENTRY_LEN: usize = 31;
 
 /// Position fix parsed from a `$GPGGA`, `$GNGGA`, `$GPRMC`, or `$GNRMC` sentence.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConnextPositionFix {
+    /// Original sentence reception, before waiting for the rest of the epoch.
+    pub received_ms: Option<u64>,
     /// Latitude in degrees (`-90..=90`).
     pub latitude_deg: f64,
     /// Longitude in degrees (`-180..=180`).
@@ -28,6 +31,8 @@ pub struct ConnextPositionFix {
 /// Ground track and speed parsed from a `$GPRMC` or `$GNRMC` sentence.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConnextGroundVector {
+    /// RMC receipt time on the host clock, before any epoch assembly delay.
+    pub received_ms: Option<u64>,
     /// True ground track in degrees `[0, 360)`.
     pub track_true_deg: f64,
     /// Ground speed in knots.
@@ -101,7 +106,7 @@ pub struct ConnextTrafficTarget {
 #[must_use]
 pub fn decode_nmea_position(sentence_bytes: &[u8]) -> Option<ConnextPositionFix> {
     let text = core::str::from_utf8(sentence_bytes).ok()?;
-    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let trimmed = super::gnss_epoch::verified(trim_nmea(text))?;
     let fields: Vec<&str> = trimmed.split(',').collect();
     match fields.first().copied()? {
         "$GPGGA" | "$GNGGA" => decode_gga(&fields),
@@ -114,21 +119,24 @@ pub fn decode_nmea_position(sentence_bytes: &[u8]) -> Option<ConnextPositionFix>
 #[must_use]
 pub fn decode_nmea_ground_vector(sentence_bytes: &[u8]) -> Option<ConnextGroundVector> {
     let text = core::str::from_utf8(sentence_bytes).ok()?;
-    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let trimmed = super::gnss_epoch::verified(trim_nmea(text))?;
     let fields: Vec<&str> = trimmed.split(',').collect();
-    let talker = *fields.first()?;
-    if talker != "$GPRMC" && talker != "$GNRMC" {
+    if !matches!(fields.first(), Some(&"$GPRMC" | &"$GNRMC")) {
         return None;
     }
-    let status = *fields.get(2)?;
-    if status != "A" && status != "V" {
-        return None;
-    }
-    let speed_opt = fields.get(7).and_then(|s| s.parse::<f64>().ok());
-    let track_opt = fields.get(8).and_then(|s| s.parse::<f64>().ok());
+    let status = *fields.get(2).filter(|v| matches!(**v, "A" | "V"))?;
+    let speed_opt = fields
+        .get(7)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v >= 0.);
+    let track_opt = fields
+        .get(8)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite());
     let mag_var = decode_variation(&fields);
     let vector_complete = status == "A" && speed_opt.is_some() && track_opt.is_some();
     Some(ConnextGroundVector {
+        received_ms: None,
         track_true_deg: track_opt.unwrap_or(0.0).rem_euclid(360.0),
         speed_kt: speed_opt.unwrap_or(0.0).max(0.0),
         magnetic_variation_deg_east: mag_var,
@@ -140,7 +148,7 @@ pub fn decode_nmea_ground_vector(sentence_bytes: &[u8]) -> Option<ConnextGroundV
 #[must_use]
 pub fn decode_nmea_velocity3d(sentence_bytes: &[u8]) -> Option<ConnextVelocity3d> {
     let text = core::str::from_utf8(sentence_bytes).ok()?;
-    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let trimmed = super::gnss_epoch::verified(trim_nmea(text))?;
     let mut fields = trimmed.split(',');
     if fields.next()? != "$PGRMV" {
         return None;
@@ -267,10 +275,6 @@ fn is_ownship_identity_slot(entry: &[u8]) -> bool {
             .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b' ')
 }
 
-fn strip_nmea_checksum(s: &str) -> &str {
-    s.split_once('*').map_or(s, |(body, _)| body)
-}
-
 fn decode_gga(fields: &[&str]) -> Option<ConnextPositionFix> {
     let lat = parse_nmea_coord(fields.get(2)?, fields.get(3)?)?;
     let lon = parse_nmea_coord(fields.get(4)?, fields.get(5)?)?;
@@ -283,6 +287,7 @@ fn decode_gga(fields: &[&str]) -> Option<ConnextPositionFix> {
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|m| m.is_finite());
     Some(ConnextPositionFix {
+        received_ms: None,
         latitude_deg: lat,
         longitude_deg: lon,
         altitude_m,
@@ -293,13 +298,11 @@ fn decode_gga(fields: &[&str]) -> Option<ConnextPositionFix> {
 }
 
 fn decode_rmc_position(fields: &[&str]) -> Option<ConnextPositionFix> {
-    let status = *fields.get(2)?;
-    if status != "A" && status != "V" {
-        return None;
-    }
+    let status = *fields.get(2).filter(|v| matches!(**v, "A" | "V"))?;
     let lat = parse_nmea_coord(fields.get(3)?, fields.get(4)?)?;
     let lon = parse_nmea_coord(fields.get(5)?, fields.get(6)?)?;
     Some(ConnextPositionFix {
+        received_ms: None,
         latitude_deg: lat,
         longitude_deg: lon,
         altitude_m: None,
@@ -327,6 +330,9 @@ fn parse_nmea_coord(raw: &str, hemi: &str) -> Option<f64> {
 
 fn decode_variation(fields: &[&str]) -> Option<f64> {
     let mag: f64 = fields.get(10)?.parse().ok()?;
+    if !(0.0..=180.0).contains(&mag) {
+        return None;
+    }
     match *fields.get(11)? {
         "E" => Some(mag),
         "W" => Some(-mag),
@@ -452,14 +458,7 @@ fn decode_entry_callsign(entry: &[u8]) -> Option<String> {
 fn decode_ascii_callsign_slice(slice: &[u8]) -> Option<String> {
     let start = usize::from(slice.first().is_some_and(|&b| b < 0x20));
     let sub = slice.get(start..)?;
-    let mut end = 0usize;
-    while let Some(&b) = sub.get(end) {
-        if b == 0 {
-            break;
-        }
-        end = end.wrapping_add(1);
-    }
-    let until_nul = sub.get(..end)?;
+    let until_nul = sub.split(|&byte| byte == 0).next()?;
     let trimmed_str = core::str::from_utf8(until_nul).ok()?.trim();
     if trimmed_str.is_empty()
         || trimmed_str

@@ -1,5 +1,6 @@
 //! Complete ICAO flight plan model, draft provenance (A-15), and external sync reconciliation (D-01..D-03).
 
+mod aircraft;
 pub mod airways;
 pub mod ats_message;
 mod changes;

@@ -20,6 +20,7 @@ thiserror = { workspace = true }
 world-propagation = { workspace = true }
 
 [dev-dependencies]
+great-circle = { workspace = true }
 image = { workspace = true }
 sim-scenery = { workspace = true }
 sim-weather = { workspace = true }

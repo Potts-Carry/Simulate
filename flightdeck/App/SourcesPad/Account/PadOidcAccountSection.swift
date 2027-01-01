@@ -12,6 +12,7 @@ struct PadOidcAccountSection: View {
     /// False where the screen around it already says what an account is for.
     let hasHeading: Bool
     var onOpenCreateAccount: (() -> Void)?
+    var onOpenPasskeys: (() -> Void)?
     var onSignInSuccess: (() -> Void)?
 
     @State private var signedIn: Bool
@@ -28,6 +29,7 @@ struct PadOidcAccountSection: View {
         failure: String? = nil,
         hasHeading: Bool = true,
         onOpenCreateAccount: (() -> Void)? = nil,
+        onOpenPasskeys: (() -> Void)? = nil,
         onSignInSuccess: (() -> Void)? = nil
     ) {
         self.settings = settings
@@ -35,6 +37,7 @@ struct PadOidcAccountSection: View {
         self.oidc = oidc
         self.hasHeading = hasHeading
         self.onOpenCreateAccount = onOpenCreateAccount
+        self.onOpenPasskeys = onOpenPasskeys
         self.onSignInSuccess = onSignInSuccess
         _signedIn = State(initialValue: oidc.isSignedIn)
         _message = State(initialValue: failure)
@@ -84,6 +87,13 @@ struct PadOidcAccountSection: View {
             PadStatusLabel(
                 status: .caution, text: "Your email address is not verified. Verify it before you file a flight plan."
             ).padRow()
+        }
+        if let onOpenPasskeys {
+            PadDivider()
+            PadLinkRow(
+                label: "Passkeys", detail: "Add one for another device or a security key", action: onOpenPasskeys
+            )
+            .disabled(working)
         }
         PadDivider()
         PadActionRow(title: "Sign out", role: .destructive, action: signOut).disabled(working)

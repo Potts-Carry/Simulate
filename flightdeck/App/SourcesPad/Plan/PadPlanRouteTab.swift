@@ -2,24 +2,28 @@ import FlightDeckKit
 import SwiftUI
 
 /// Where on the route tab a finding or a button leads.
-enum PadPlanAnchor: Hashable { case flight, cruise, fuel, procedures }
+enum PadPlanAnchor: Hashable { case route, flight, cruise, fuel, procedures }
 
 /// Builds the route and shows what it takes to fly it.
 struct PadPlanRouteTab: View {
     @Bindable var controller: FlightDeckController
     let slot: PlanSlotId
     @Binding var primaryMode: PadPrimaryViewMode
-    @Binding var orbit: OrbitCameraState
+    let camera: PadMapCamera
     @Binding var tab: PadPlanTab
     @Binding var presented: PadPlanPresentation?
-    @Binding var inspectedPoint: NavigationPoint?
+    @Binding var inspection: PadPlanInspection?
+    @Binding var panelNotice: PadRouteNotice?
+    let panelImportEvent: Int
     let draftQuery: String
+    let startsTyping: Bool
     let onBriefingLoaded: (LeidosBriefingBundle) -> Void
     let onInspectPlate: (PresentedPlateRequest) -> Void
     let onPinPlate: (PinnedMapPlate) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var procedureAirport: String?
+    @State private var pageHeight: CGFloat = 0
 
     private var isEarth: Bool { controller.primaryBody == .earth }
     private var hasRoute: Bool { controller.waypoints(for: slot).count >= 2 }
@@ -27,15 +31,18 @@ struct PadPlanRouteTab: View {
     var body: some View {
         ScrollViewReader { scroller in
             ScrollView {
-                VStack(alignment: .leading, spacing: PadStyle.Space.section) {
-                    if isEarth, hasRoute { PadPlanSummary(controller: controller, slot: slot) }
+                // Lazy, so that an edit lays out what is seen and not the whole plan while the map moves.
+                LazyVStack(alignment: .leading, spacing: PadStyle.Space.section) {
                     slotSection
+                    // First, so that the field and what it finds are seen above the keyboard.
                     routeEditor(scroller)
+                    if isEarth, slot == .active { PadPanelSetAside(points: controller.panelSetAside) }
+                    if isEarth, hasRoute { PadPlanSummary(controller: controller, slot: slot) }
                     if isEarth, hasRoute { planSections(scroller) }
                     if !controller.waypoints(for: slot).isEmpty {
                         PadPlanNavLogSection(
                             controller: controller, slot: slot, presented: $presented,
-                            onInspect: { inspectedPoint = $0 }
+                            onInspect: { inspection = .visit(PadMapVisit(.point($0))) }
                         )
                     }
                     if slot == .active, hasRoute, isEarth {
@@ -46,13 +53,23 @@ struct PadPlanRouteTab: View {
                         PadPlanRunwaySection(controller: controller, onShow: show)
                     }
                     PadPlanSavedRoutesSection(
-                        controller: controller, orbit: $orbit, primaryMode: $primaryMode
+                        controller: controller, camera: camera, primaryMode: $primaryMode
                     )
                 }
                 .padding(.horizontal, PadStyle.Space.large)
                 .padding(.vertical, PadStyle.Space.medium)
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let guidance = controller.panelStatus.panelGuidance
+                if slot == .active, isEarth, guidance.obs != nil, let text = guidance.text {
+                    PadPanelRow(text: text, stale: guidance.stale)
+                }
+                if slot == .active, isEarth, controller.flightPlanWaypoints.isEmpty, let hold = guidance.hold {
+                    PadPanelRow(text: hold.text, stale: hold.stale)
+                }
+            }
             .scrollDismissesKeyboard(.interactively)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { pageHeight = $0 }
         }
     }
 
@@ -69,13 +86,16 @@ struct PadPlanRouteTab: View {
         PadRouteFlowEditor(
             controller: controller,
             primaryMode: $primaryMode,
-            orbit: $orbit,
+            camera: camera,
             initialDraftQuery: draftQuery,
-            // The keyboard would cover the summary of a route that is already there.
-            autoFocusOnAppear: !hasRoute || !draftQuery.isEmpty,
+            autoFocusOnAppear: startsTyping,
+            pageHeight: pageHeight,
+            panelNotice: $panelNotice,
+            panelImportEvent: panelImportEvent,
+            onNeedsRoom: { place in withAnimation { scroller.scrollTo(PadPlanAnchor.route, anchor: place) } },
             onInspectPlate: onInspectPlate,
             onPinnedPlateToMap: onPinPlate,
-            onInspectWaypointDetails: { inspectedPoint = $0 },
+            onInspectWaypointDetails: { inspection = .visit(PadMapVisit(.point($0))) },
             onFocusAirportProcedures: { airport in
                 procedureAirport = airport
                 withAnimation { scroller.scrollTo(PadPlanAnchor.procedures, anchor: .top) }
@@ -85,6 +105,7 @@ struct PadPlanRouteTab: View {
 
     @ViewBuilder
     private func planSections(_ scroller: ScrollViewProxy) -> some View {
+        if slot == .active { PadPlanPackSection(controller: controller) { inspection = .pack } }
         if slot == .active, controller.activePlanHasUnfiledLocalChanges {
             PadPlanUnfiledSection(changes: controller.activePlanFiledDiffSummary) { tab = .file }
         }
@@ -114,8 +135,8 @@ struct PadPlanRouteTab: View {
         .id(PadPlanAnchor.procedures)
     }
 
-    private func show(_ camera: OrbitCameraState) {
-        orbit = camera
+    private func show(_ view: OrbitCameraState) {
+        camera.move(to: PadMapCameraMove(to: view))
         primaryMode = .map
         dismiss()
     }

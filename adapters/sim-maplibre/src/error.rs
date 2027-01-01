@@ -138,6 +138,14 @@ pub enum MapAdapterError {
         /// Length of the picture.
         bytes: usize,
     },
+    /// A texture cannot be drawn on a live screen.
+    #[error("the texture for live screen {name:?} {detail}")]
+    LiveScreenTexture {
+        /// Name of the screen.
+        name: String,
+        /// What is wrong with it.
+        detail: String,
+    },
     /// A lazily-loaded vehicle `.simpack` has not been installed yet.
     #[error("vehicle pack {pack_id:?} is not loaded yet")]
     AssetNotLoaded {

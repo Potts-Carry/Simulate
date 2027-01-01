@@ -37,19 +37,15 @@ struct PadProductDownloadRow: View {
             )
         }
         .padListRow(padded: false)
-        .swipeActions(edge: .trailing) {
-            if isHere { Button("Remove", role: .destructive, action: remove) }
-        }
+        .padSwipeToRemove(isOn: product.canRemove(in: store), action: remove)
         .contextMenu {
-            if isHere {
+            if product.canRemove(in: store) {
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-            } else {
+            } else if !product.isKept(in: store) {
                 Button("Download", systemImage: "arrow.down.circle", action: download)
             }
         }
     }
-
-    private var isHere: Bool { store.hasInstalledEdition(in: product.authorities) }
 
     private func download() { store.downloadProductBundle(product.authorities) }
 
@@ -84,13 +80,13 @@ struct PadChartSetLinkRow: View {
     }
 
     private var phase: AeroDownloadPhase? {
-        entries.first { $0.phase != .queued }?.phase
+        entries.first(where: \.isRunning)?.phase
             ?? (entries.isEmpty && !store.isDownloading(in: set) ? nil : .queued)
     }
 
     private func status(_ text: PadChartSetText) -> PadDownloadStatus {
-        let waiting = entries.filter { $0.phase == .queued }.count
-        if let current = entries.first(where: { $0.phase != .queued }) {
+        let waiting = entries.filter { !$0.isRunning }.count
+        if let current = entries.first(where: \.isRunning) {
             let progress = PadDownloadStatus(current.phase, bytes: current.totalBytes)?.text ?? ""
             return PadDownloadStatus(
                 text: "\(current.title): \(progress)" + (waiting > 0 ? ". \(waiting) waiting" : "")
@@ -106,6 +102,6 @@ struct PadChartSetLinkRow: View {
         }
         if installed.isEmpty { return PadDownloadStatus(text: "\(text.count(listed.count)) to choose from") }
         let size = PadDownloadWords.size(installed.reduce(Int64(0)) { $0 + $1.bytes })
-        return PadDownloadStatus(text: "\(installed.count) of \(text.count(listed.count)) on this iPad, \(size)")
+        return PadDownloadStatus(text: "\(installed.count) of \(text.count(listed.count)) on this \(PadDevice.name), \(size)")
     }
 }

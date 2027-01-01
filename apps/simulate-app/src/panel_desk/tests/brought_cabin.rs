@@ -12,6 +12,8 @@ use super::*;
 use crate::tests::one_bus::hangar::Package;
 use crate::tests::one_bus::{FLAP_BREAKER, OneBusMaker};
 
+mod unit;
+
 /// The model of the package that the test changes.
 const MODEL: &str = "usd/c172p_airframe.usda";
 /// A screen before the left seat, whole in the window of a pilot who looks ahead.
@@ -44,13 +46,18 @@ const SCREEN: &str = r#"
 }
 "#;
 
-/// A copy of the C172P package with a live screen in place of the printed instruments.
+/// A copy of the C172P package with a live screen before its printed instruments.
 fn package_with_a_screen(test: &str) -> Package {
+    package_with(test, SCREEN)
+}
+
+/// A copy of the C172P package with `parts` before its printed instruments.
+fn package_with(test: &str, parts: &str) -> Package {
     let package = Package::new(test);
     let folder = package.folder().join(&package.id);
     let model = std::fs::read_to_string(folder.join(MODEL)).unwrap();
     let (inside, _) = model.rsplit_once('}').unwrap();
-    let model = format!("{inside}{SCREEN}");
+    let model = format!("{inside}{parts}");
     std::fs::write(folder.join(MODEL), &model).unwrap();
     vouch_for(&folder.join("syspack.json"), MODEL, model.as_bytes());
     package
@@ -59,7 +66,6 @@ fn package_with_a_screen(test: &str) -> Package {
 /// Has a breaker of the package carry the screen: pulled, it takes that three metres aside.
 /// The path is that of the parent, since the drawing cuts a screen into faces of other names.
 fn hang_screen_on_breaker(package: &Package) {
-    let folder = package.folder().join(&package.id);
     let controls = json!({ "schema_version": 1, "controls": [{
         "id": FLAP_BREAKER,
         "prims": { "moving": ["/C172/Displays"] },
@@ -70,21 +76,26 @@ fn hang_screen_on_breaker(package: &Package) {
             "travel": { "in": 0, "out": 3 },
         }],
     }]});
-    let controls = serde_json::to_vec(&controls).unwrap();
+    place_controls(package, &controls);
+}
+
+/// Gives the package these `controls` for its cockpit.
+fn place_controls(package: &Package, controls: &Value) {
+    let folder = package.folder().join(&package.id);
+    let controls = serde_json::to_vec(controls).unwrap();
     let file = folder.join(CONTROLS_ASSET_PATH);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, &controls).unwrap();
     vouch_for(&folder.join("syspack.json"), CONTROLS_ASSET_PATH, &controls);
 }
 
-/// Writes in the manifest what the changed `asset` is, and that no instruments are printed.
+/// Writes in the manifest what the changed `asset` is.
 fn vouch_for(manifest: &Path, asset: &str, content: &[u8]) {
     let written = std::fs::read(manifest).unwrap();
     let mut value: Value = serde_json::from_slice(&written).unwrap();
     let hash = Sha256::digest(content);
     let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
     value["assets"][asset] = json!({ "sha256": hash, "size_bytes": content.len() });
-    value.as_object_mut().unwrap().remove("instrument_pack");
     std::fs::write(manifest, serde_json::to_vec(&value).unwrap()).unwrap();
 }
 

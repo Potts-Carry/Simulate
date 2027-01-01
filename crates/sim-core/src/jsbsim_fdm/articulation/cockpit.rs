@@ -109,6 +109,7 @@ impl CockpitCommandNodes {
             flap_handle_norm: flap_cmd.clamp(0.0, 1.0),
             speed_brake_lever_norm: rd(self.speed_brake, 0.0)?.clamp(0.0, 1.0),
             ignition: system.magnetos.into(),
+            glove_box_norm: system.glove_box_norm,
             canopy: system.canopy,
             map_light_aim_norm: 0.,
             // Handle positions are independent of the hatch angle. Both

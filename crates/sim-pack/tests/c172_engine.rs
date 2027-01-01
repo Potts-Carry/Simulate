@@ -54,12 +54,13 @@ fn set(block: &mut JsbsimFdmBlock, after: impl Fn(&mut SystemControls)) {
     block.set_system_controls(controls);
 }
 
-/// A settled aeroplane with its fuel on and full rich, nothing else touched.
+/// Settle on the gear, then supply the starter from the battery and set full rich.
 #[cfg(test)]
-fn fuelled_and_settled(package: &LoadedSyspack) -> JsbsimFdmBlock {
+fn ready_to_crank(package: &LoadedSyspack) -> JsbsimFdmBlock {
     let mut block = parked(package);
     run(&mut block, 3, 0.0);
     set(&mut block, |controls| {
+        controls.auxiliary.throw_master(true, false);
         controls.fuel_cutoff = false;
         controls.mixture_norm = 1.0;
     });
@@ -69,7 +70,7 @@ fn fuelled_and_settled(package: &LoadedSyspack) -> JsbsimFdmBlock {
 /// Key to Start for long enough to catch, then back to Both.
 #[cfg(test)]
 fn started(package: &LoadedSyspack) -> JsbsimFdmBlock {
-    let mut block = fuelled_and_settled(package);
+    let mut block = ready_to_crank(package);
     set(&mut block, |controls| {
         controls.magnetos = MagnetoSwitch::Start;
     });
@@ -107,9 +108,30 @@ fn a_cold_and_dark_aeroplane_sits_stopped_on_its_gear() {
 }
 
 #[test]
+fn start_needs_battery_power_even_with_fuel_and_magnetos() -> Result<(), sim_pack::PackError> {
+    let package = sim_pack::builtin_c172s_package()?;
+    let mut block = ready_to_crank(&package);
+    set(&mut block, |controls| {
+        controls.auxiliary.throw_master(false, false);
+        controls.magnetos = MagnetoSwitch::Start;
+    });
+    run(&mut block, 2, IDLE_THROTTLE);
+    assert!(!block.articulation().starter_engaged);
+    assert_eq!(block.engine_status().propeller_rpm, 0.0);
+    assert!(!block.engine_status().running);
+
+    set(&mut block, |controls| {
+        controls.auxiliary.throw_master(true, false)
+    });
+    run(&mut block, 4, IDLE_THROTTLE);
+    assert!(block.engine_status().running);
+    Ok(())
+}
+
+#[test]
 fn cranking_with_the_magnetos_off_turns_the_engine_but_never_fires_it() {
     let package = builtin_c172_package().unwrap();
-    let mut block = fuelled_and_settled(&package);
+    let mut block = ready_to_crank(&package);
     set(&mut block, |controls| controls.starter = true);
     run(&mut block, 5, IDLE_THROTTLE);
     let status = block.engine_status();
@@ -164,7 +186,7 @@ fn one_magneto_drops_the_rpm_and_the_switch_off_stops_the_engine() {
 #[test]
 fn the_fuel_shutoff_stops_a_piston_that_has_no_cutoff_property() {
     let package = builtin_c172_package().unwrap();
-    let mut flooded = fuelled_and_settled(&package);
+    let mut flooded = ready_to_crank(&package);
     set(&mut flooded, |controls| {
         controls.fuel_cutoff = true;
         controls.magnetos = MagnetoSwitch::Start;
@@ -207,7 +229,7 @@ fn the_brakes_hold_against_power_until_released() {
 #[test]
 fn a_snapshot_taken_mid_start_replays_every_bit_with_its_switches() {
     let package = builtin_c172_package().unwrap();
-    let mut block = fuelled_and_settled(&package);
+    let mut block = ready_to_crank(&package);
     set(&mut block, |controls| {
         controls.magnetos = MagnetoSwitch::Start;
     });
@@ -315,4 +337,57 @@ fn full_throttle_sea_level_power_is_the_lycoming_rating() {
 fn full_throttle_power_at_the_static_run_up_follows_the_lycoming_curve() {
     let hp = full_throttle_hp_at(2_300.0, 0.0660, 0.0610);
     assert!((hp - 155.0).abs() <= 3.1, "{hp:.1} hp at 2,300 rpm");
+}
+
+#[test]
+fn conventional_panel_sources_survive_a_real_start_and_run_up() -> Result<(), sim_pack::PackError> {
+    let pack = sim_pack::builtin_c172s_package()?;
+    let mut block = started(&pack);
+    let idle = block.articulation().gauges;
+    let [slow, ..] = idle.engines;
+    set(&mut block, |s| {
+        s.auxiliary = sim_core::analog::auxiliary::Switches::new(true)
+    });
+    run(&mut block, 20, 1.);
+    let gauges = block.articulation().gauges;
+    let [fast, mirror, ..] = gauges.engines;
+    assert!(fast.sources.flow && fast.sources.egt && fast.sources.pressure && fast.sources.rpm);
+    assert!(fast.sources.temperature && fast.oil_temp_deg_f.is_finite());
+    assert!(!mirror.sources.flow && !mirror.sources.egt);
+    assert!(fast.rpm > slow.rpm && fast.oil_pressure_psi > 20.);
+    assert!(fast.fuel_flow_gph > slow.fuel_flow_gph && slow.fuel_flow_gph > 0.);
+    assert!(fast.egt_deg_f > slow.egt_deg_f, "{slow:?} -> {fast:?}");
+    // Confirm the proposed sweeps actually move off the stop in this installation.
+    assert!((1200.0..=1650.0).contains(&fast.egt_deg_f), "{fast:?}");
+    assert!((0.0..=18.0).contains(&fast.fuel_flow_gph), "{fast:?}");
+    assert_eq!(gauges.total_fuel_flow_gph(), fast.fuel_flow_gph);
+    let [left, right, ..] = gauges.fuel_tanks_lbs;
+    assert!(left.zip(right).is_some_and(|(l, r)| l > 0. && r > 0.));
+    assert!(pack.instrument_pack().is_some_and(|p| p.layout.len() <= 29));
+    Ok(())
+}
+
+#[test]
+fn auxiliary_switches_leave_172p_engine_and_tank_values_unchanged()
+-> Result<(), sim_pack::PackError> {
+    let pack = sim_pack::builtin_c172p_package()?;
+    let mut block = started(&pack);
+    set(&mut block, |s| s.auxiliary.throw_master(false, false));
+    let saved = block.snapshot();
+    run(&mut block, 3, 0.6);
+    let reference = block.articulation();
+    block.restore(&saved);
+    set(&mut block, |s| {
+        s.auxiliary.battery = true;
+        s.auxiliary.test = true;
+        s.auxiliary.failed_pumps = [true; 2];
+        s.auxiliary.failed_senders = [true; 2];
+        s.auxiliary.failed_oil_pressure = true;
+        s.auxiliary.failed_oil_temperature = true;
+        s.auxiliary.failed_turn_feed = true;
+        s.auxiliary.failed_heading = true;
+    });
+    run(&mut block, 3, 0.6);
+    assert_eq!(reference, block.articulation());
+    Ok(())
 }

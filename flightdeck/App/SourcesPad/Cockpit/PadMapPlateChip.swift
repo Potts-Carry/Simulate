@@ -41,7 +41,7 @@ struct PadMapPlateChip: View {
             .accessibilityLabel("Remove the plate from the map")
         }
         .buttonStyle(.plain)
-        .padClearGlassRounded(cornerRadius: PadStyle.target / 2)
+        .padGlass()
     }
 
     private var options: some View {
@@ -51,7 +51,8 @@ struct PadMapPlateChip: View {
         }
         .frame(width: 340)
         .background(PadTheme.background)
-        .preferredColorScheme(.dark)
+        // The chip turns light with the map, and hands that on to what it opens.
+        .environment(\.colorScheme, .dark)
     }
 
     private var sections: some View {

@@ -6,6 +6,7 @@ use sim_avionics_bay::{
     ServoDemand, StandbyReadings, Tail, Units,
 };
 use sim_core::{SimInstant, StampedReading, TickSpan};
+use sim_geo::UtcTime;
 
 /// What the set was given at one step.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +18,8 @@ pub(crate) struct Entry {
     pub(crate) standby: Vec<Option<StampedReading<StandbyReadings>>>,
     pub(crate) airframe_at: SimInstant,
     pub(crate) antenna_at: SimInstant,
+    pub(crate) sky: UtcTime,
+    pub(crate) around_utc: UtcTime,
     pub(crate) signals: Vec<Option<f64>>,
     pub(crate) signals_at: Option<SimInstant>,
 }
@@ -76,6 +79,8 @@ impl InstalledAvionics for Logbook {
             standby: readings.standby.to_vec(),
             airframe_at: readings.airframe_at,
             antenna_at: readings.antenna.at,
+            sky: readings.sky,
+            around_utc: readings.around.utc,
             signals: readings.signals.to_vec(),
             signals_at: readings.signals_at,
         });

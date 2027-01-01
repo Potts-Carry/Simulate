@@ -3,7 +3,7 @@
 use super::{FlightDeckByteBuffer, fpl::read_str};
 use core::ffi::c_char;
 use core::slice;
-use flightdeck_core::{BriefingArchiveEntry, FlightDeckSession, SyncContext};
+use flightdeck_core::{BriefingArchiveEntry, FlightDeckSession, NoticeFlight, SyncContext};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -353,6 +353,30 @@ pub unsafe extern "C" fn flightdeck_session_notices_status_json(
         return FlightDeckByteBuffer::empty();
     };
     encode_json(&sess.notice_status(now_utc_s))
+}
+
+/// Returns when the NOTAMs of the flight in `flight_json` (`NoticeFlight`) were last confirmed, UTC
+/// seconds, or `null` while one part of it has none here.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer; `flight_json` must be a
+/// NUL-terminated UTF-8 string valid for the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_notices_flight_as_of_json(
+    session: *const FlightDeckSession,
+    flight_json: *const c_char,
+    now_utc_s: i64,
+) -> FlightDeckByteBuffer {
+    let (Some(sess), Some(json)) = (unsafe { session.as_ref() }, unsafe {
+        read_str(flight_json)
+    }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    serde_json::from_str::<NoticeFlight>(json).map_or_else(
+        |_| FlightDeckByteBuffer::empty(),
+        |flight| encode_json(&sess.flight_notices_as_of(&flight, now_utc_s)),
+    )
 }
 
 /// Returns unified Graphic + non-graphic TFR overlay JSON (`TfrOverlay`).

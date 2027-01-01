@@ -873,8 +873,7 @@ final class XrHwdMetalRenderer {
 
             let worldDir = simd_normalize(enuToWorld * dirEnu)
             let forwardDot = simd_dot(worldDir, headForwardWorld)
-            let relSign = target.relAltitudeHundredsFt >= 0 ? "+" : ""
-            let altTag = "\(relSign)\(String(format: "%02d", target.relAltitudeHundredsFt))"
+            let altTag = target.altitudeTag
 
             if clip.w > 0.001 {
                 let ndc = SIMD2<Float>(clip.x / clip.w, clip.y / clip.w)
@@ -936,7 +935,7 @@ final class XrHwdMetalRenderer {
 
                     // Crisp two-line PANEL_GLYPHS label kept horizon-level under head roll.
                     let line1 = target.callsign.isEmpty ? target.addressHex : target.callsign
-                    let line2 = "\(altTag)\(target.verticalTrend.arrow)"
+                    let line2 = altTag
                     let scale1: Float = 2.2
                     let scale2: Float = 2.0
                     let lineH = Float(glyphAtlas.cellHeight) * scale1

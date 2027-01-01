@@ -86,7 +86,7 @@ extension FlightDeckController {
         rightPoints: Double,
         downPoints: Double,
         mapBearingDeg: Double
-    ) -> LegMapView? {
+    ) -> MapViewpoint? {
         FlightPlanRustBridge.mapView(
             for: LegFraming(
                 latitudeDeg: target.latitudeDeg,
@@ -223,6 +223,12 @@ extension FlightDeckController {
             isSuspended: flightPlanState.sequencingSuspended,
             bodyRadiusMeters: bodyParameters.renderRadiusMeters
         )
+        // Ask only at a potential crossing. The panel may have changed since
+        // the last UI refresh, and the active EFB point lives on the host.
+        if decision.action != .hold || decision.crossedAgoS != nil,
+           panelDecision(local: [], history: [], manual: false, automatic: false, sequenceAt: active)?.paused == true {
+            return
+        }
         if let agoS = decision.crossedAgoS, let totUtcS = active.totUtcS, !isPreviewingTrack {
             let isKnown = totCrossing?.waypointId == active.id.uuidString && totCrossing?.totUtcS == totUtcS
             // The last point stays active after it is crossed, and must not be crossed again.

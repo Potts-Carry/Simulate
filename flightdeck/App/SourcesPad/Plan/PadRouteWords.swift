@@ -97,13 +97,13 @@ enum PadRouteWords {
     }
 
     /// Why downloaded data cannot be used, as the end of a sentence about it.
-    static func problem(_ validity: AeroPackValidity) -> String {
+    @MainActor static func problem(_ validity: AeroPackValidity) -> String {
         func day(_ date: Date) -> String { PadFormat.zuluDay(Int64(date.timeIntervalSince1970)) }
         return switch validity {
         case .valid: "cannot be used here"
         case .expiredInvalid(let pack, _): "expired \(day(pack.effectiveUntilUtc))"
         case .notYetEffective(let pack, _): "cannot be used before \(day(pack.effectiveFromUtc))"
-        case .notDownloaded: "missing from this iPad"
+        case .notDownloaded: "missing from this \(PadDevice.name)"
         }
     }
 

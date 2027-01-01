@@ -35,6 +35,16 @@ impl GlassHit {
 }
 
 impl Glass {
+    /// The point of the glass at these parts of the picture's width and height from its top
+    /// left corner.
+    #[must_use]
+    pub fn point(&self, at: [f64; 2]) -> DVec3 {
+        let [x, y] = at;
+        let right = self.top_right - self.top_left;
+        let down = self.bottom_left - self.top_left;
+        self.top_left + right * x + down * y
+    }
+
     /// Where `ray` meets the plane of the glass, on the picture or beside it. A ray that
     /// comes from behind, or that runs along the plane or away from it, does not meet it.
     #[must_use]

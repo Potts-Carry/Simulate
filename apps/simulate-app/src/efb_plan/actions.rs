@@ -34,10 +34,12 @@ impl EfbWorkspace {
                 self.omni_focused = focused;
                 if focused {
                     self.tab = EfbTab::Route;
+                    self.route_data.request(|| ());
                 }
                 EfbHostEffect::RouteUpdated
             }
             EfbPlanAction::SubmitOmni => {
+                self.route_data.request(|| ());
                 let _is_changed = self.submit_omni_tokens(catalog);
                 EfbHostEffect::RouteUpdated
             }

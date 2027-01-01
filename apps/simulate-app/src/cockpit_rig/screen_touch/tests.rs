@@ -9,6 +9,8 @@ fn screen(name: &str, ahead_m: f64) -> (ScreenPlace, Glass) {
     let place = ScreenPlace {
         name: name.to_owned(),
         size_px: [200, 100],
+        in_view: true,
+        in_view_ahead: true,
     };
     let glass = Glass {
         top_left: DVec3::new(0.0, ahead_m, 0.0),

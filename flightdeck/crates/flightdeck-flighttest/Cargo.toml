@@ -1,0 +1,23 @@
+[package]
+name = "flightdeck-flighttest"
+description = "Offline panel recording evidence and flight test catalogue"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flightdeck-link.workspace = true
+flightdeck-ownship.workspace = true
+flightdeck-core = { path = "../flightdeck-core" }
+serde.workspace = true
+serde_json.workspace = true
+time = { workspace = true, features = ["parsing", "formatting"] }
+sha2.workspace = true
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+
+[dev-dependencies]
+tempfile.workspace = true

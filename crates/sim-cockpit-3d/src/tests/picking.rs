@@ -96,7 +96,7 @@ fn pick_order_is_independent_across_cycle_and_shuffles() {
         let json = format!(r#"{{"schema_version":1,"controls":[{body}]}}"#);
         let scene = CockpitScene::from_json(&json, &cockpit).unwrap();
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         let hit = scene.pick(ray, &pos, &poses).unwrap();
         assert_eq!(hit.control, b_id, "permutation {perm:?} picked wrong box");
         assert!((hit.distance_m - 0.7).abs() < 1e-9);
@@ -121,7 +121,7 @@ fn pick_order_is_independent_across_cycle_and_shuffles() {
         let json = format!(r#"{{"schema_version":1,"controls":[{body}]}}"#);
         let scene = CockpitScene::from_json(&json, &cockpit).unwrap();
         let mut poses = PoseBuffer::default();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         let hit = scene.pick(ray, &pos, &poses).unwrap();
         assert_eq!(
             hit.control, b_id,
@@ -202,7 +202,7 @@ fn multi_box_wheel_exposes_horn_button_and_switch_behind_open_middle() {
     let wall_scene = CockpitScene::from_json(&wheel_manifest(false), &cockpit).unwrap();
     let mut pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    wall_scene.evaluate(&pos, &mut poses);
+    wall_scene.evaluate(&pos, &Default::default(), &mut poses);
     let wall_hit = wall_scene
         .pick(ray_to(0.0, 1.0, 0.04), &pos, &poses)
         .unwrap();
@@ -210,7 +210,7 @@ fn multi_box_wheel_exposes_horn_button_and_switch_behind_open_middle() {
 
     // Split into 3 solid limb boxes: hub, left horn, right horn.
     let scene = CockpitScene::from_json(&wheel_manifest(true), &cockpit).unwrap();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
 
     // All three limb boxes hit the wheel.
     for (x, z) in [(-0.14, 0.0), (0.14, 0.0), (0.0, -0.04)] {
@@ -228,7 +228,7 @@ fn multi_box_wheel_exposes_horn_button_and_switch_behind_open_middle() {
 
     // Rotating the wheel by +0.5 rad about +Y carries the horn button with it.
     cockpit.work(&mut pos, wheel, ControlWork::To(0.5)).unwrap();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
     let angle = 0.5_f64;
     let bx = -0.14_f64;
     let bz = 0.08_f64;
@@ -291,7 +291,7 @@ fn closed_cover_and_wire_guards_block_and_open_guards_expose() {
     let scene = CockpitScene::from_json(manifest, &cockpit).unwrap();
     let mut pos = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&pos, &mut poses);
+    scene.evaluate(&pos, &Default::default(), &mut poses);
 
     for (name, x) in [("sw.cover", 0.0), ("sw.wire", 0.2)] {
         let id = cockpit.find(name).unwrap();
@@ -301,7 +301,7 @@ fn closed_cover_and_wire_guards_block_and_open_guards_expose() {
         cockpit
             .work(&mut pos, id, ControlWork::Guard { open: true })
             .unwrap();
-        scene.evaluate(&pos, &mut poses);
+        scene.evaluate(&pos, &Default::default(), &mut poses);
         let open = scene.pick(ray_to(x, 1.0, 0.0), &pos, &poses).unwrap();
         assert_eq!((open.control, open.target), (id, HitTarget::Control));
     }

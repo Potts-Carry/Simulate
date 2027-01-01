@@ -9,7 +9,6 @@ pub mod frz_route;
 mod height;
 pub mod nms_mirror;
 pub mod pmtiles;
-mod pmtiles_wire;
 pub mod query;
 pub mod style;
 pub mod tfr;

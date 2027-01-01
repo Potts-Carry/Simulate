@@ -1,7 +1,7 @@
 //! How a beam travels over the Earth.
 
 use glam::DVec3;
-use sim_geo::{Geodetic, LocalFrame, WGS84_A, WGS84_E2};
+use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame};
 use world_propagation::p526::DEFAULT_EFFECTIVE_EARTH_RADIUS_M;
 
 #[cfg(test)]
@@ -79,12 +79,10 @@ impl GroundTrack {
     #[must_use]
     pub fn from_bearing(origin: &Geodetic, bearing_rad: f64) -> Self {
         let frame = LocalFrame::at(origin);
-        let sin_lat = libm::sin(origin.lat_rad);
         Self {
             up: frame.up(),
             ahead: frame.north() * libm::cos(bearing_rad) + frame.east() * libm::sin(bearing_rad),
-            // Geometric mean of the ellipsoid's two radii of curvature.
-            radius_m: WGS84_A * libm::sqrt(1.0 - WGS84_E2) / (1.0 - WGS84_E2 * sin_lat * sin_lat),
+            radius_m: BodyEllipsoid::WGS84.mean_radius_of_curvature_m(origin.lat_rad),
         }
     }
 

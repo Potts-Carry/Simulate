@@ -13,11 +13,13 @@ mod used;
 
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use sim_avionics_bay::{
-    Ground, HeardTraffic, InstalledAvionics, PowerOn, ServoDemand, Tail, Units, Untold,
+    Ground, HeardTraffic, InstalledAvionics, PanelLamp, PowerOn, ServoDemand, Tail, Units, Untold,
 };
 use sim_core::{SimInstant, TickSpan};
+use sim_geo::UtcTime;
 use sim_navaids::RunwayInUse;
 use tracing::{info, warn};
 
@@ -40,6 +42,8 @@ pub(super) struct AvionicsBay {
     heard: Heard,
     /// The runway end the tower lands aircraft on.
     runway: Option<RunwayInUse>,
+    /// The instant that the user has chosen for the sky by hand.
+    chosen_sky: Option<UtcTime>,
     /// How many sets have been switched on.
     count: u32,
 }
@@ -73,6 +77,8 @@ pub(super) struct Fitted {
     further: Vec<UnitErrors>,
     /// The keys and knobs they brought, if they have any.
     desk: Option<Desk>,
+    /// The lamps on their faces, in the order in which they say how these are lit.
+    lamps: Arc<[PanelLamp]>,
 }
 
 impl Clone for Fitted {
@@ -84,6 +90,7 @@ impl Clone for Fitted {
             avionics: self.avionics.copy(),
             further: self.further.clone(),
             desk: self.desk.clone(),
+            lamps: Arc::clone(&self.lamps),
         }
     }
 }
@@ -118,10 +125,16 @@ impl AvionicsBay {
         self.fitted.as_ref()?.desk.as_ref()
     }
 
-    /// Which set the keys and knobs of [`desk`](Self::desk) belong to.
-    pub(super) fn desk_of(&self) -> Option<UnitId> {
+    /// The lamps of the avionics installed; none of a set that brought none.
+    pub(super) fn lamps(&self) -> &[PanelLamp] {
+        self.fitted.as_ref().map_or(&[], |fitted| &fitted.lamps)
+    }
+
+    /// Which set the [`desk`](Self::desk) and the [`lamps`](Self::lamps) belong to; none that
+    /// brought neither.
+    pub(super) fn brought_by(&self) -> Option<UnitId> {
         let fitted = self.fitted.as_ref()?;
-        fitted.desk.is_some().then_some(fitted.id)
+        (fitted.desk.is_some() || !fitted.lamps.is_empty()).then_some(fitted.id)
     }
 
     /// The keys and knobs of the avionics installed, to work them.
@@ -157,11 +170,11 @@ impl Flight {
         Some(self.bay.fitted.as_ref()?.avionics.as_ref())
     }
 
-    /// The signals the avionics installed read of the aircraft's systems that the
-    /// aircraft does not tell as they want them, each with the reason: no signal of that
-    /// name, another unit, other states. Each reads as nothing for the whole flight, as a
-    /// sensor without power does, so a misspelt name shows here and nowhere else. An
-    /// aircraft without systems tells none of them.
+    /// The signals the avionics installed read of the aircraft that it does not tell as they
+    /// want them, each with the reason: no signal of that name, another unit, other states.
+    /// Each reads as nothing for the whole flight, as a sensor without power does, so a
+    /// misspelt name shows here and nowhere else. An aircraft without systems tells at most
+    /// how its buses and its battery are.
     #[must_use]
     pub(crate) fn untold_signals(&self) -> Vec<Untold> {
         let wanted = self.avionics().and_then(InstalledAvionics::wanted);
@@ -225,6 +238,12 @@ impl Flight {
     /// runway whose landing system the avionics hear; without one the wind decides.
     pub(crate) fn land_on(&mut self, runway: Option<RunwayInUse>) {
         self.bay.runway = runway;
+    }
+
+    /// Lets the avionics have the light of the sky as it is at `chosen`, the instant that the
+    /// user has chosen for it by hand; without one it is that of the flight.
+    pub(crate) fn light_sky_at(&mut self, chosen: Option<UtcTime>) {
+        self.bay.chosen_sky = chosen;
     }
 
     /// Takes the power from the avionics for good, as the program ends.
@@ -300,6 +319,7 @@ impl Flight {
             return;
         };
         let desk = self.desk_for(&maker.controls(&tail));
+        let lamps = lamps_of(maker.lamps(&tail));
         let power = self.power(desk.as_ref());
         let avionics = maker.switch_on(&tail, power);
         info!(
@@ -315,6 +335,7 @@ impl Flight {
             further: further_units(&avionics.units(), realism),
             avionics,
             desk,
+            lamps,
         });
         for untold in self.untold_signals() {
             warn!(%untold, "the avionics will read nothing of a signal they want");
@@ -411,6 +432,19 @@ impl Flight {
             session.block().queue_servos(asked, span);
         }
     }
+}
+
+/// The `lamps` that a set names, or none of them if two have one name: nobody knows then
+/// which is meant.
+fn lamps_of(lamps: Vec<PanelLamp>) -> Arc<[PanelLamp]> {
+    if let Some(twice) = PanelLamp::first_repeated(&lamps) {
+        warn!(
+            lamp = twice.id(),
+            "the avionics name a lamp twice, so none of theirs is lit"
+        );
+        return Arc::default();
+    }
+    lamps.into()
 }
 
 /// The errors of every unit after the first of a set that has `units`: the first ones have

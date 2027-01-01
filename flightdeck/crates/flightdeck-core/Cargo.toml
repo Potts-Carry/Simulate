@@ -22,6 +22,10 @@ flightdeck-planning = { workspace = true }
 flightdeck-store = { workspace = true }
 icao-fpl = { workspace = true }
 glam = { workspace = true }
+geographiclib-rs = { version = "0.2.7", default-features = false }
+navigate-contract.workspace = true
+navigate-route.workspace = true
+great-circle = { workspace = true }
 indicate-instrument-descriptor = { workspace = true }
 indicate-instrument-glyphs = { workspace = true }
 indicate-instrument-hmd = { workspace = true }
@@ -34,6 +38,8 @@ indicate-interaction = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+time.workspace = true
+web-time = { workspace = true }
 world = { workspace = true }
 world-core = { workspace = true }
 world-geomag = { workspace = true }
@@ -45,3 +51,6 @@ flightdeck-store = { workspace = true, features = ["crdt-loro"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tempfile = { workspace = true }
+
+[features]
+staging-env = []

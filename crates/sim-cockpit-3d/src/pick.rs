@@ -48,6 +48,7 @@ pub struct PickHit {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PickDetail {
     pub(crate) hit: PickHit,
+    pub(crate) increases_down: bool,
     pub(crate) ctrl_idx: usize,
     pub(crate) touch_idx: Option<usize>,
 }
@@ -193,6 +194,9 @@ impl CockpitScene {
         let mut hits = HitCollector::new();
 
         for (ctrl_idx, ctrl) in self.controls.iter().enumerate() {
+            if poses.flight_controls_hidden && ctrl.on_flight_controls {
+                continue;
+            }
             let Some(standing) = positions.standing(ctrl.id) else {
                 continue;
             };
@@ -230,7 +234,9 @@ impl CockpitScene {
             );
         }
 
-        hits.select_winner().map(|hit| PickDetail {
+        let hit = hits.select_winner()?;
+        Some(PickDetail {
+            increases_down: self.controls.get(hit.ctrl_idx)?.increases_down,
             hit: PickHit {
                 control: hit.control,
                 target: hit.target,

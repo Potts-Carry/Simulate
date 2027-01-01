@@ -2,6 +2,7 @@
 //! Winds Aloft, PIREPs, SIGMETs/G-AIRMETs, NEXRAD mosaics, and FAA NOTAM FICONs.
 
 use glam::DVec3;
+use great_circle::{LatLon, Sphere};
 use sim_atmosphere::{
     CloudKind, CloudLayerSample, CloudSample, PrecipitationKind, RunwaySurfaceCondition,
 };
@@ -45,15 +46,13 @@ pub struct MetarAssimilation {
     pub precip: Option<(PrecipitationKind, f64)>,
 }
 
-/// Great-circle distance in metres, approximating Earth by its equatorial radius.
-/// The haversine remains well conditioned near a station, including across a pole.
+/// Great-circle distance in metres on the mean Earth.
 #[must_use]
 pub fn horizontal_distance_m(pos: &Geodetic, lat_deg: f64, lon_deg: f64) -> f64 {
-    let lat = lat_deg.to_radians();
-    let dlat = libm::sin((lat - pos.lat_rad) * 0.5);
-    let dlon = libm::sin((lon_deg.to_radians() - pos.lon_rad) * 0.5);
-    let hav = dlat * dlat + libm::cos(pos.lat_rad) * libm::cos(lat) * dlon * dlon;
-    2.0 * sim_geo::WGS84_A * libm::asin(libm::sqrt(hav.clamp(0.0, 1.0)))
+    Sphere::EARTH.distance_m(
+        LatLon::new(pos.lat_deg(), pos.lon_deg()),
+        LatLon::new(lat_deg, lon_deg),
+    )
 }
 
 /// Point-in-polygon test on `(lat_deg, lon_deg)` vertices.

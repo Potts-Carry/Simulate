@@ -3,7 +3,7 @@
 //! a headless run sees the same ground a GPU frame would, without a device.
 
 use glam::{DQuat, DVec3};
-use sim_geo::{LocalFrame, SensorIntrinsics, WGS84_A, WGS84_E2, ecef_to_geodetic};
+use sim_geo::{BodyEllipsoid, LocalFrame, SensorIntrinsics, ecef_to_geodetic};
 
 use crate::{CatalogScenery, SceneryError};
 
@@ -125,11 +125,8 @@ pub fn render_luma_view(
     }
     let eye = ecef_to_geodetic(eye_ecef);
     let frame = LocalFrame::at(&eye);
-    let w2 = 1.0 - WGS84_E2 * eye.lat_rad.sin().powi(2);
-    let prime_vertical = WGS84_A / w2.sqrt();
-    let meridional = prime_vertical * (1.0 - WGS84_E2) / w2;
-    let east_radius = prime_vertical * eye.lat_rad.cos().max(1e-9);
-    let mean_radius = (prime_vertical * meridional).sqrt();
+    let (north_radius, east_radius) = BodyEllipsoid::WGS84.metres_per_radian(eye.lat_rad);
+    let mean_radius = BodyEllipsoid::WGS84.mean_radius_of_curvature_m(eye.lat_rad);
     let below_eye = scenery
         .ellipsoidal_ground_height_m(&eye)?
         .map_or(0.0, |height| height.0);
@@ -147,7 +144,7 @@ pub fn render_luma_view(
         for _ in 0..GROUND_PASSES {
             let reach = (eye.height_m - ground) / -up;
             let (d_east, d_north) = (east * reach, north * reach);
-            spot.lat_rad = eye.lat_rad + d_north / meridional;
+            spot.lat_rad = eye.lat_rad + d_north / north_radius;
             spot.lon_rad = eye.lon_rad + d_east / east_radius;
             let drop = (d_east * d_east + d_north * d_north) / (2.0 * mean_radius);
             if let Some(height) = scenery.ellipsoidal_ground_height_m(&spot)? {

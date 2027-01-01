@@ -1,5 +1,6 @@
 //! A geographic band is painted once even when multiple facilities publish it.
 
+pub(super) mod broadcast;
 use super::{Listing, TfrCatalog, schedule::Window, xml::Area};
 use crate::airspace::query::{
     InspectedAirspaceHit,

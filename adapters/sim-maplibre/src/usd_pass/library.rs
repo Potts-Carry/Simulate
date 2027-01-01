@@ -7,7 +7,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
-use crate::usd_aircraft::LiveFace;
+use crate::usd_aircraft::{Card, LiveFace};
 use crate::{BuiltinAirframe, MapAdapterError, UsdAircraftAsset};
 
 mod structural;
@@ -108,6 +108,19 @@ fn ownship_airframe(
     }
 }
 
+/// The airframe under `key` of those built so far. It takes the fields of the library apart, for
+/// one that changes another field with it.
+fn built<'a>(
+    scene: &'a UsdAircraftAsset,
+    procedural: &'a BTreeMap<AssetKey, Arc<UsdAircraftAsset>>,
+    key: AssetKey,
+) -> Option<(AssetKey, &'a UsdAircraftAsset)> {
+    match key {
+        AssetKey::Scene => Some((key, scene)),
+        other => Some((key, procedural.get(&other)?.as_ref())),
+    }
+}
+
 /// Every airframe built so far and the current ownship selection.
 pub(crate) struct AircraftLibrary {
     scene: Arc<UsdAircraftAsset>,
@@ -118,6 +131,7 @@ pub(crate) struct AircraftLibrary {
     next_traffic_id: u32,
     live_faces: BTreeMap<String, LiveFace>,
     cockpit_poses: super::cockpit_poses::OwnshipCockpitPoses,
+    panel_lamps: super::panel_lamps::OwnshipLamps,
 }
 
 /// The library shared between a scene and its render-graph prepare system.
@@ -135,6 +149,7 @@ impl AircraftLibrary {
             next_traffic_id: 0,
             live_faces: BTreeMap::new(),
             cockpit_poses: super::cockpit_poses::OwnshipCockpitPoses::default(),
+            panel_lamps: super::panel_lamps::OwnshipLamps::default(),
         }
     }
 
@@ -152,6 +167,12 @@ impl AircraftLibrary {
         face.redraw(first_row, rgba)?;
         self.live_faces.insert(name.to_owned(), face);
         Ok(())
+    }
+
+    /// Has the face `name` show `card` as it is drawn now.
+    pub(crate) fn show_live_card(&mut self, name: String, card: Card) {
+        let face = self.live_faces.entry(name);
+        face.or_insert_with(LiveFace::dark).show(card);
     }
 
     /// The pictures drawn by the host, by the name of the face they replace.
@@ -178,7 +199,7 @@ impl AircraftLibrary {
         }
         self.ownship = kind;
         self.custom_ownship_key = None;
-        self.rebind_cockpit_poses();
+        self.rebind_cockpit();
         Ok(())
     }
 
@@ -203,19 +224,15 @@ impl AircraftLibrary {
         let key = AssetKey::CustomOwnship(self.next_custom_gen);
         self.procedural.insert(key, asset);
         self.custom_ownship_key = Some(key);
-        self.rebind_cockpit_poses();
+        self.rebind_cockpit();
     }
 
-    fn rebind_cockpit_poses(&mut self) {
+    /// Finds the parts that move and glow in the airframe that is ownship now.
+    fn rebind_cockpit(&mut self) {
         let key = self.asset_for(true).map(|(key, _)| key);
-        let asset = key.and_then(|key| match key {
-            AssetKey::Scene => Some((key, self.scene.as_ref())),
-            other => self
-                .procedural
-                .get(&other)
-                .map(|asset| (key, asset.as_ref())),
-        });
+        let asset = key.and_then(|key| built(&self.scene, &self.procedural, key));
         self.cockpit_poses.rebind(asset);
+        self.panel_lamps.rebind(asset);
     }
 
     /// Updates per-prim ownship cockpit-control delta transforms without rebuilding meshes.
@@ -225,14 +242,15 @@ impl AircraftLibrary {
         transforms: &[glam::DMat4],
     ) {
         let key = self.asset_for(true).map(|(key, _)| key);
-        let asset = key.and_then(|key| match key {
-            AssetKey::Scene => Some((key, self.scene.as_ref())),
-            other => self
-                .procedural
-                .get(&other)
-                .map(|asset| (key, asset.as_ref())),
-        });
+        let asset = key.and_then(|key| built(&self.scene, &self.procedural, key));
         self.cockpit_poses.set_poses(asset, prim_paths, transforms);
+    }
+
+    /// Lights ownship's panel lamps at `prim_paths` as `light` says and no others.
+    pub(crate) fn light_ownship_lamps(&mut self, prim_paths: &[String], light: &[[f32; 3]]) {
+        let key = self.asset_for(true).map(|(key, _)| key);
+        let asset = key.and_then(|key| built(&self.scene, &self.procedural, key));
+        self.panel_lamps.set(asset, prim_paths, light);
     }
 
     /// Clears all ownship cockpit-control pose overrides.
@@ -249,7 +267,8 @@ impl AircraftLibrary {
         self.cockpit_poses.delta_for_part(asset_key, part_index)
     }
 
-    /// Evaluates draws for one aircraft instance, applying ownship 3D cockpit pose overrides.
+    /// Evaluates draws for one aircraft instance, applying ownship 3D cockpit pose overrides
+    /// and the light of its panel lamps.
     pub(crate) fn evaluate_instance_draws(
         &self,
         asset_key: AssetKey,
@@ -259,9 +278,13 @@ impl AircraftLibrary {
         shutter_s: f64,
     ) -> Vec<crate::UsdPartDraw> {
         if instance.ownship {
-            asset.evaluate_draws_with_poses(&instance.articulation, role, shutter_s, |idx| {
-                self.ownship_cockpit_delta(asset_key, idx)
-            })
+            asset.evaluate_draws_with_poses(
+                &instance.articulation,
+                role,
+                shutter_s,
+                |idx| self.ownship_cockpit_delta(asset_key, idx),
+                |idx| self.panel_lamps.of_part(asset_key, idx),
+            )
         } else {
             asset.evaluate_draws_exposed(&instance.articulation, role, shutter_s)
         }
@@ -339,10 +362,7 @@ impl AircraftLibrary {
 
     /// The asset uploaded under `key`, once built.
     pub(crate) fn get(&self, key: AssetKey) -> Option<&UsdAircraftAsset> {
-        match key {
-            AssetKey::Scene => Some(&self.scene),
-            other => self.procedural.get(&other).map(Arc::as_ref),
-        }
+        built(&self.scene, &self.procedural, key).map(|(_, asset)| asset)
     }
 
     /// Every asset built so far, for lazy GPU upload.

@@ -24,7 +24,7 @@ extension MaplibreCoverageMetalView.Coordinator: MTKViewDelegate {
         let stillLoading = hasReadyWork || maplibre_visionos_needs_redraw(mapPtr)
         let stateChanged = lastRenderedMapPtr != mapPtr
             || lastRenderedCamera != parent.camera
-            || lastRenderedGeoJson != lastGeoJson
+            || lastRenderedContent != contentRevision
             || abs(lastRenderedDrawableSize.width - view.drawableSize.width) > 0.5
             || abs(lastRenderedDrawableSize.height - view.drawableSize.height) > 0.5
             || abs(lastRenderedPixelRatio - mapPixelRatio) > 0.005
@@ -97,7 +97,7 @@ extension MaplibreCoverageMetalView.Coordinator: MTKViewDelegate {
 
         lastRenderedMapPtr = mapPtr
         lastRenderedCamera = parent.camera
-        lastRenderedGeoJson = lastGeoJson
+        lastRenderedContent = contentRevision
         lastRenderedDrawableSize = view.drawableSize
         lastRenderedPixelRatio = mapPixelRatio
     }

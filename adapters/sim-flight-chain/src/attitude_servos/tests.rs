@@ -7,7 +7,10 @@ use sim_core::ControlInputs;
 use sim_geo::{Geodetic, LocalFrame, UtcTime, ecef_to_geodetic};
 
 use super::*;
-use crate::{C172_RATE_HZ, C172Setup, SharedAir, VehicleId, c172_board, c172_sensor_suite};
+use crate::{
+    C172_PITCH_SERVO_HOLDS, C172_RATE_HZ, C172Setup, SharedAir, VehicleId, c172_board,
+    c172_sensor_suite,
+};
 
 /// Cycles of the flight controller between two demands.
 const CYCLES: u64 = 5;
@@ -164,7 +167,8 @@ fn the_trim_motor_takes_the_load_off_the_pitch_servo() {
         (held, pitch.and_then(|servo| servo.effort).unwrap())
     };
     let (untrimmed, _) = slowed_down(false);
-    assert!(untrimmed > TRIM_FROM, "{untrimmed} of the servo's limit");
+    let load = untrimmed / C172_PITCH_SERVO_HOLDS;
+    assert!(load > TRIM_FROM, "{load} of the servo's limit");
     let (trimmed, reported) = slowed_down(true);
     assert!(trimmed.abs() < 0.5 * untrimmed, "{trimmed} is still held");
     assert!(reported.abs() < TRIM_FROM, "{reported} is reported");
@@ -187,7 +191,8 @@ fn the_pitch_servo_tells_its_effort_while_nobody_trims() {
     flown.fly(60.0, &untrimmed);
     let (told, held) = (flown.effort(), flown.elevator());
     assert!(told > TRIM_FROM, "{told} is told");
-    assert!((told - held).abs() < 0.02, "{told} is told of {held}");
+    let borne = told * C172_PITCH_SERVO_HOLDS;
+    assert!((borne - held).abs() < 0.02, "{borne} is told of {held}");
     let moved = flown.elevator_trim() - in_trim;
     assert!(moved.abs() < 1e-12, "the motor ran by {moved}");
 
@@ -204,15 +209,17 @@ fn the_effort_told_is_the_servos_own_share() {
     flown.hands.throttle = 0.0;
     let push = ServoDemand {
         pitch: Some(AxisDemand {
-            attitude_deg: 10.0,
+            attitude_deg: 2.0,
             share: 0.4,
         }),
         ..ServoDemand::default()
     };
-    flown.fly(20.0, &push);
-    let (told, asked) = (flown.effort(), flown.elevator());
-    assert!(asked > TRIM_FROM, "{asked} is asked of the elevator");
-    assert!((told - 0.4 * asked).abs() < 0.02, "{told} of {asked}");
+    // Long enough to load the servo, and short of its limit.
+    flown.fly(15.0, &push);
+    let (borne, asked) = (flown.effort() * C172_PITCH_SERVO_HOLDS, flown.elevator());
+    let load = asked / C172_PITCH_SERVO_HOLDS;
+    assert!(load > TRIM_FROM, "{load} is asked of the elevator");
+    assert!((borne - 0.4 * asked).abs() < 0.02, "{borne} of {asked}");
 
     let roll_alone = ServoDemand {
         pitch: None,
@@ -318,4 +325,74 @@ fn the_held_disconnect_button_takes_the_power_from_the_servos_and_the_trim() {
     flown.fly(1.0, &asked);
     assert!(flown.board.airframe().servos().connected());
     assert!(flown.elevator_trim() < before, "the switch works again");
+}
+
+/// An autopilot that holds an aircraft out of trim tells a load that grows until the servo
+/// holds all it can, which is one, so that avionics can call for trim by hand on the way.
+#[test]
+fn the_load_told_out_of_trim_grows_to_one_at_the_servos_limit() {
+    let every_second = |flown: &mut Flown, seconds: usize, asked: &ServoDemand| -> Vec<f64> {
+        let told = |_| {
+            flown.fly(1.0, asked);
+            flown.effort()
+        };
+        (0..seconds).map(told).collect()
+    };
+    let grows_to_one = |told: &[f64], side: f64| {
+        let grows = |pair: &[f64]| side * (pair[1] - pair[0]) > -0.01;
+        assert!(told.windows(2).all(grows), "{told:?} does not grow");
+        assert!(side * told[0] < 0.5, "{told:?} starts with a load");
+        let last = side * told[told.len() - 1];
+        assert!((0.99..=1.0).contains(&last), "{told:?} does not end at one");
+    };
+    let untrimmed = ServoDemand {
+        auto_trim: false,
+        ..both(0.0, 4.0)
+    };
+
+    // It slows down without power, and the servo holds the nose up.
+    let mut slowing = Flown::new();
+    slowing.hands.throttle = 0.0;
+    grows_to_one(&every_second(&mut slowing, 60, &untrimmed), 1.0);
+
+    // Somebody runs the trim nose up, and the servo holds against it.
+    let mut mistrimmed = Flown::new();
+    let running = ServoDemand {
+        yoke: YokeButtons {
+            trim: TrimSwitch::NoseUp,
+            ..YokeButtons::default()
+        },
+        ..untrimmed
+    };
+    let mut told = every_second(&mut mistrimmed, 5, &running);
+    told.extend(every_second(&mut mistrimmed, 10, &untrimmed));
+    grows_to_one(&told, -1.0);
+
+    for mut flown in [slowing, mistrimmed] {
+        flown.fly(30.0, &both(0.0, 0.0));
+        let left = flown.effort();
+        assert!(left.abs() < TRIM_FROM, "{left} once the motor may run");
+    }
+}
+
+/// While the trim motor may run, no change of attitude or power loads the servo near its
+/// limit for longer than the motor needs: nobody is called to trim by hand.
+#[test]
+fn the_trim_motor_keeps_the_load_far_from_the_servos_limit() {
+    let mut flown = Flown::new();
+    let level = flown.hands.throttle;
+    for (throttle, bank, pitch) in [
+        (1.0, 0.0, 8.0),
+        (level, 25.0, 2.0),
+        (0.3, -25.0, -4.0),
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, -6.0),
+    ] {
+        flown.hands.throttle = throttle;
+        for _ in 0..30 {
+            flown.fly(1.0, &both(bank, pitch));
+            let told = flown.effort();
+            assert!(told.abs() < 0.7, "{told} at {pitch} degrees");
+        }
+    }
 }

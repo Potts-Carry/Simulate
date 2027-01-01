@@ -538,6 +538,9 @@ public struct RemoteAeroManifestEntry: Codable, Equatable, Sendable {
     public let coverage: [[Double]]?
     /// Set when the pack replaces a faulty one of the same cycle.
     public internal(set) var correction: AeroPackCorrection?
+    /// Start and end of the edition, read once: views compare editions on every redraw.
+    let effectiveFrom: Date?
+    let effectiveUntil: Date?
     /// Whether it was read from the publisher just now, not from a fixed or kept copy of a list.
     var isFromLiveList = false
 
@@ -589,6 +592,10 @@ public struct RemoteAeroManifestEntry: Codable, Equatable, Sendable {
         }
         self.effectiveFromUtc = try c.decodeIfPresent(String.self, forKey: .effectiveFromUtc)
         self.effectiveUntilUtc = try c.decodeIfPresent(String.self, forKey: .effectiveUntilUtc)
+        self.effectiveFrom = effectiveFromUtc.flatMap(AiracCycleGrid.parseIso8601Utc)
+            ?? AiracCycleGrid.parseIso8601Utc(effectiveOn)
+        self.effectiveUntil = effectiveUntilUtc.flatMap(AiracCycleGrid.parseIso8601Utc)
+            ?? AiracCycleGrid.parseIso8601Utc(nextEffectiveOn)
         self.file = try c.decodeIfPresent(String.self, forKey: .file)
         self.url = try c.decode(String.self, forKey: .url)
         if let v = try c.decodeIfPresent(String.self, forKey: .sha256) {
@@ -679,17 +686,25 @@ public final class AeroDataPackStore {
     /// Monotonic counter incremented whenever pack installation, eviction, or clock override changes.
     public private(set) var storeRevision: UInt64 = 1
     /// Published cycle catalog discovered from the remote manifest for each authority (current & upcoming cycles).
-    public private(set) var availableRemoteEntries: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:]
-    /// Timestamp of the last successful remote manifest catalog inspection.
+    public private(set) var availableRemoteEntries: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:] {
+        didSet { catalogRevision &+= 1 }
+    }
+    /// When the publisher last answered since the app was started.
     public private(set) var lastCatalogCheckUtc: Date?
+    /// When the publisher gave the lists that are used now, which can be before the app was started.
+    public private(set) var listsReadAtUtc: Date?
     /// Changes whenever a Sectional sheet is installed or removed, so the map redraws its set.
     public internal(set) var sectionalSheetRevision: UInt64 = 0
     /// Changes whenever a d-TPP volume is installed or removed, so plate lookups refresh.
     public internal(set) var dtppVolumeRevision: UInt64 = 0
-    /// Members of each chart set in effect now, as the manifest lists them.
-    public internal(set) var listedChartSetMembers: [ChartSet: [ChartSheets.Sheet]] = [:]
-    /// Members of each chart set's next edition, listed ahead of its effective date.
-    public internal(set) var upcomingChartSetMembers: [ChartSet: [ChartSheets.Sheet]] = [:]
+    /// Members of each chart set, as the manifest lists them.
+    public internal(set) var chartSetListings: [ChartSet: ChartSetListing] = [:] {
+        didSet { catalogRevision &+= 1 }
+    }
+    /// The terrain of the pilot's areas.
+    var areaTerrain: AreaTerrain?
+    /// Changes whenever the lists of published editions do.
+    private(set) var catalogRevision: UInt64 = 0
     /// Changes whenever a member of a set is installed or removed.
     public internal(set) var chartSetRevisions: [ChartSet: UInt64] = [:]
     /// What the user keeps on the device; each subscribed item is kept current.
@@ -716,7 +731,7 @@ public final class AeroDataPackStore {
     struct CachedChartSetSnapshot {
         let storeRevision: UInt64
         let diskMutationRevision: UInt64
-        let entries: [ChartSheets.InstalledEntry]
+        let members: ChartSheets.InstalledMembers
     }
     /// In-memory snapshots of installed chart-set entries keyed by `(set, rootPath)`, preventing
     /// repeated synchronous `FileManager` directory scans inside SwiftUI `body` evaluations.
@@ -746,11 +761,37 @@ public final class AeroDataPackStore {
     @ObservationIgnored var publicIpfsGatewayBaseUrls = AeroDataPackStore.defaultIpfsGatewayBaseUrls
     @ObservationIgnored private let storeRootDirectory: URL
     @ObservationIgnored let cachesDirectoryUrl: URL
+    /// Holds the folder of every chart set, when that is not the usual place.
+    @ObservationIgnored let chartSetsDirectory: URL?
     var fplSubdirectoryPath: String {
         storeRootDirectory.appendingPathComponent("fpl", isDirectory: true).path
     }
     @ObservationIgnored private let indexFileUrl: URL
-    @ObservationIgnored private var didAttemptLaunchSync: Bool = false
+    /// Where the lists of published editions are.
+    @ObservationIgnored var listUrls = (
+        primary: AeroDataPackStore.defaultPrimaryManifestUrl, fallback: AeroDataPackStore.defaultFallbackManifestUrl
+    )
+    /// Downloads the pilot wants now, over whatever connection there is.
+    @ObservationIgnored var askedDownloads: Set<AeroDownloadItem> = []
+    /// Downloads the pilot stopped. They come back with the next launch, or when asked for.
+    @ObservationIgnored var stoppedDownloads: Set<AeroDownloadItem> = []
+    /// The connection as the system last described it.
+    public internal(set) var connection: AeroNetwork?
+    @ObservationIgnored var offlineStateCache: OfflineState?
+    @ObservationIgnored var areaTerrainTask: Task<Void, Never>?
+    /// What the archive will hold that is being made.
+    @ObservationIgnored var areaTerrainUnderWay: AreaTerrain.Contents?
+    /// Bytes that can still be stored, when the system says so.
+    @ObservationIgnored var freeRoom: () -> Int64? = AeroDataPackStore.freeRoomOnDevice
+    /// Tells when an area ends. Unlike ``effectiveReferenceUtc`` it cannot be set to another day,
+    /// which would delete the files of a flight that is still ahead.
+    @ObservationIgnored var realClock: () -> Date = { Date() }
+    /// Whether new editions are out that the app does not fetch by itself over this connection.
+    public internal(set) var isWaitingForWiFi = false
+    /// The check for new editions that runs now, for everyone who asks while it does.
+    @ObservationIgnored private var catalogCheck: Task<Void, Never>?
+    /// Reads the lists of the last time, right after the start.
+    @ObservationIgnored private(set) var keptCatalogRead: Task<Void, Never>?
 
     public init(
         storeDirectory: URL? = nil,
@@ -774,6 +815,7 @@ public final class AeroDataPackStore {
         try? FileManager.default.createDirectory(at: cachesUrl, withIntermediateDirectories: true)
         AeroChartTileProxy.markExcludedFromBackup(root)
         self.storeRootDirectory = root
+        self.chartSetsDirectory = storeDirectory
         self.cachesDirectoryUrl = cachesUrl
         self.indexFileUrl = root.appendingPathComponent("store_index.json")
         self.customIpfsGatewayBaseUrl = Self.normalizeGatewayBaseUrl(
@@ -800,6 +842,30 @@ public final class AeroDataPackStore {
         self.referenceUtcOverride = referenceUtcOverride
         _ = pruneExpiredCycles()
         seedSubscriptionsIfNeeded()
+        areaTerrain = AreaTerrain.find(in: areaTerrainDirectory)
+        keptCatalogRead = Task { [weak self] in await self?.readKeptCatalog() }
+    }
+
+    private var keptCatalogFile: URL { storeRootDirectory.appendingPathComponent("published-lists.json") }
+
+    /// Until the publisher answers, the lists of the last time tell what there is and what is missing.
+    private func readKeptCatalog() async {
+        guard let kept = await AeroCatalog.Kept.read(from: keptCatalogFile),
+              let catalog = await kept.catalog(at: effectiveReferenceUtc), availableRemoteEntries.isEmpty else { return }
+        show(catalog)
+        listsReadAtUtc = kept.readAt
+    }
+
+    /// An answer like the last one must not redraw every screen that shows the lists.
+    private func show(_ catalog: AeroCatalog) {
+        if chartSetListings != catalog.chartSets { chartSetListings = catalog.chartSets }
+        if availableRemoteEntries != catalog.editions { availableRemoteEntries = catalog.editions }
+    }
+
+    private nonisolated static func freeRoomOnDevice() -> Int64? {
+        let values = try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // Zero is what the Simulator says.
+        return values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// Ordered, deduplicated IPFS gateway base URLs (custom user override first, then the public defaults).
@@ -982,7 +1048,7 @@ public final class AeroDataPackStore {
     public func removeOrOffloadPack(for authority: AeroDataAuthority) {
         let downloaded = installedPacks.filter { $0.authority == authority && !$0.isBundledSeed }
         for pack in downloaded {
-            try? FileManager.default.removeItem(atPath: pack.filePath)
+            try? AeroRemoval.remove(URL(fileURLWithPath: pack.filePath))
         }
         installedPacks.removeAll { $0.authority == authority && !$0.isBundledSeed }
         if installedPacks.contains(where: { $0.authority == authority && $0.isBundledSeed }) {
@@ -1013,7 +1079,7 @@ public final class AeroDataPackStore {
         var retained: [InstalledAeroPack] = []
         for pack in installedPacks {
             if !pack.isBundledSeed && refUtc >= pack.effectiveUntilUtc {
-                try? FileManager.default.removeItem(atPath: pack.filePath)
+                try? AeroRemoval.remove(URL(fileURLWithPath: pack.filePath))
                 removedCount += 1
             } else {
                 retained.append(pack)
@@ -1033,17 +1099,19 @@ public final class AeroDataPackStore {
         return removedCount
     }
 
-    /// Triggers a single-authority manifest sync (e.g. from a per-pack `Download` button).
-    public func syncAuthority(_ authority: AeroDataAuthority) async {
-        await syncFromManifest(onlyAuthorities: [authority])
-    }
-
     /// Fetches the remote publishing manifest (without downloading cycle blobs) to update `availableRemoteEntries`.
     public func refreshRemoteCatalog(
         primaryUrl: URL? = AeroDataPackStore.defaultPrimaryManifestUrl,
         fallbackUrl: URL? = AeroDataPackStore.defaultFallbackManifestUrl
     ) async {
-        _ = await fetchRemoteManifestCatalog(primaryUrl: primaryUrl, fallbackUrl: fallbackUrl)
+        if let catalogCheck {
+            await catalogCheck.value
+            return
+        }
+        let check = Task { _ = await fetchRemoteManifestCatalog(primaryUrl: primaryUrl, fallbackUrl: fallbackUrl) }
+        catalogCheck = check
+        await check.value
+        catalogCheck = nil
     }
 
     /// Downloads a verified offline region of FAA 56-day chart tiles (`VFR Sectional`, `VFR TAC`,
@@ -1181,21 +1249,6 @@ public final class AeroDataPackStore {
         }
     }
 
-    /// Once per app launch, quietly brings every subscription up to date: products missing,
-    /// expired, or expiring within 7 days, and subscribed Sectional sheets of the current and the
-    /// next edition.
-    public func syncIfNeededInBackground() async {
-        guard !didAttemptLaunchSync else { return }
-        didAttemptLaunchSync = true
-        await refreshRemoteCatalog()
-        startSheetQueue(for: subscribedSheetsMissing())
-        let refUtc = effectiveReferenceUtc
-        let subscribed = subscriptions.products
-        let needsSync = subscribed.contains { isSyncDue(for: $0, at: refUtc) }
-        guard needsSync else { return }
-        await syncFromManifest(onlyAuthorities: subscribed)
-    }
-
     /// Whether the lists offer something for `authority` that the device should not wait for.
     func isSyncDue(for authority: AeroDataAuthority, at refUtc: Date) -> Bool {
         switch validity(for: authority, at: refUtc) {
@@ -1226,7 +1279,7 @@ public final class AeroDataPackStore {
             return ([], "No manifest URL configured.")
         }
 
-        var mergedEntries: [RemoteAeroManifestEntry] = []
+        var lists: [[RemoteAeroManifestEntry]] = []
         var lastError: String = "Manifest unreachable"
         var ipnsNames = Self.productIpnsNames
 
@@ -1258,13 +1311,10 @@ public final class AeroDataPackStore {
                         continue
                     }
                 }
-                var decoded = Self.parseRemoteManifestEntries(data)
-                if url == primaryUrl || url == fallbackUrl {
-                    for index in decoded.indices { decoded[index].isFromLiveList = true }
-                }
-                ipnsNames.merge(Self.parseIpnsNames(data)) { _, published in published }
-                if !decoded.isEmpty {
-                    Self.mergeManifestEntries(&mergedEntries, incoming: decoded)
+                let list = await AeroCatalog.List.read(data, isLive: url == primaryUrl || url == fallbackUrl)
+                ipnsNames.merge(list.ipnsNames) { _, published in published }
+                if !list.entries.isEmpty {
+                    lists.append(list.entries)
                     if isIpfsUrl { fetchedIpfs = true } else { fetchedPrimary = true }
                     if fetchedPrimary && fetchedIpfs { break }
                 }
@@ -1273,31 +1323,28 @@ public final class AeroDataPackStore {
             }
         }
 
-        let ipnsEntries = await fetchIpnsProductManifests(
+        let named = await fetchIpnsProductManifests(
             names: ipnsNames,
             gateways: activeIpfsGatewayBaseUrls,
             cacheDirectory: storeRootDirectory.appendingPathComponent("ipns-cache", isDirectory: true)
         )
-        Self.mergeManifestEntries(&mergedEntries, incoming: ipnsEntries)
-
-        if !mergedEntries.isEmpty {
-            for set in ChartSet.all {
-                listedChartSetMembers[set] = ChartSheets.sheets(in: mergedEntries, at: effectiveReferenceUtc, set: set)
-                upcomingChartSetMembers[set] = ChartSheets.upcomingSheets(in: mergedEntries, at: effectiveReferenceUtc, set: set)
-            }
-            var grouped: [AeroDataAuthority: [RemoteAeroManifestEntry]] = [:]
-            for entry in mergedEntries {
-                guard let auth = AeroDataAuthority.fromManifestSlug(entry.authority, fileName: entry.file ?? entry.url) else {
-                    continue
-                }
-                grouped[auth, default: []].append(entry)
-            }
-            for auth in grouped.keys {
-                grouped[auth]?.sort { $0.effectiveOn > $1.effectiveOn }
-            }
-            availableRemoteEntries = grouped
-            lastCatalogCheckUtc = Date()
-            return (mergedEntries, nil)
+        guard !lists.isEmpty else {
+            // Nobody answered, so these are copies from the device. They are better than nothing, but
+            // neither news from the publisher nor a reason to forget what else is known.
+            await keptCatalogRead?.value
+            if !hasPublishedLists { show(await AeroCatalog.merging([named], at: effectiveReferenceUtc)) }
+            return ([], lastError)
+        }
+        lists.append(named)
+        let catalog = await AeroCatalog.merging(lists, at: effectiveReferenceUtc)
+        if !catalog.entries.isEmpty {
+            show(catalog)
+            let now = Date()
+            lastCatalogCheckUtc = now
+            listsReadAtUtc = now
+            await AeroCatalog.Kept(readAt: now, referenceDate: effectiveReferenceUtc, entries: catalog.entries)
+                .write(to: keptCatalogFile)
+            return (catalog.entries, nil)
         }
         return ([], lastError)
     }
@@ -1321,7 +1368,7 @@ public final class AeroDataPackStore {
             for auth in targetAuthorities {
                 activity.cancelEntry(id: Self.productEntryId(auth))
                 if activity.phase(of: .product(auth))?.isActive == true {
-                    activity.phases[.product(auth)] = nil
+                    activity[.product(auth)] = nil
                 }
             }
             productQueuePending.removeAll { targetAuthorities.contains($0) }
@@ -1334,9 +1381,9 @@ public final class AeroDataPackStore {
             for auth in targetAuthorities {
                 activity.finishEntry(id: Self.productEntryId(auth))
                 if onlyAuthorities != nil {
-                    activity.phases[.product(auth)] = .failed(errText)
+                    activity[.product(auth)] = .failed(errText)
                 } else {
-                    activity.phases[.product(auth)] = nil
+                    activity[.product(auth)] = nil
                 }
             }
             productQueuePending.removeAll { targetAuthorities.contains($0) }
@@ -1367,7 +1414,7 @@ public final class AeroDataPackStore {
             guard !matching.isEmpty else {
                 missingRemoteAuthorities.append(authority)
                 if activity.phase(of: .product(authority)) == .queued {
-                    activity.phases[.product(authority)] = nil
+                    activity[.product(authority)] = nil
                 }
                 continue
             }
@@ -1381,8 +1428,8 @@ public final class AeroDataPackStore {
                     continue
                 }
                 let remote = edition[place]
-                guard let effFrom = Self.resolveEffectiveFrom(remote),
-                      let effUntil = Self.resolveEffectiveUntil(remote) else {
+                guard let effFrom = remote.effectiveFrom,
+                      let effUntil = remote.effectiveUntil else {
                     continue
                 }
                 let entryId = Self.productEntryId(authority, edition: remote.effectiveOn)
@@ -1399,10 +1446,10 @@ public final class AeroDataPackStore {
 
             if pendingRemotes.isEmpty {
                 if activity.phase(of: .product(authority))?.isActive == true {
-                    activity.phases[.product(authority)] = nil
+                    activity[.product(authority)] = nil
                 }
             } else {
-                activity.phases[.product(authority)] = .queued
+                activity[.product(authority)] = .queued
                 for planned in pendingRemotes {
                     activity.enqueueEntry(AeroDownloadQueueEntry(
                         id: planned.entryId,
@@ -1423,7 +1470,7 @@ public final class AeroDataPackStore {
             for planned in plansByAuthority.flatMap(\.remotes) {
                 activity.cancelEntry(id: planned.entryId)
                 if activity.phase(of: .product(planned.authority))?.isActive == true {
-                    activity.phases[.product(planned.authority)] = nil
+                    activity[.product(planned.authority)] = nil
                 }
             }
             productQueuePending.removeAll { targetAuthorities.contains($0) }
@@ -1442,7 +1489,7 @@ public final class AeroDataPackStore {
                 }
                 do {
                     syncState = .downloading(authority: authority, fraction: 0.02)
-                    activity.phases[.product(authority)] = .downloading(0)
+                    activity[.product(authority)] = .downloading(0)
                     activity.updateEntryProgress(id: itemPlan.entryId, fraction: 0)
                     let installed = try await downloadAndVerifyPack(
                         remote: itemPlan.remote,
@@ -1463,14 +1510,16 @@ public final class AeroDataPackStore {
                     installedPacks.append(installed)
                     disabledSeedAuthorities.remove(authority)
                     downloadedCount += 1
-                    activity.phases[.product(authority)] = (idx + 1 < plan.remotes.count) ? .queued : nil
+                    activity[.product(authority)] = (idx + 1 < plan.remotes.count) ? .queued : nil
                     activity.finishEntry(id: itemPlan.entryId)
                 } catch is CancellationError {
                     endCancelledSync()
                     return
+                } catch where AeroTransferCause.isHeldBack(error) {
+                    holdBack(.product(authority), entryId: itemPlan.entryId)
                 } catch {
                     authorityErrors.append("\(authority.title): \(error.localizedDescription)")
-                    activity.phases[.product(authority)] = .failed(error.localizedDescription)
+                    activity[.product(authority)] = .failed(error.localizedDescription)
                     activity.finishEntry(id: itemPlan.entryId)
                 }
             }
@@ -1515,7 +1564,7 @@ public final class AeroDataPackStore {
         storeRevision &+= 1
     }
 
-    static func mergeManifestEntries(
+    nonisolated static func mergeManifestEntries(
         _ base: inout [RemoteAeroManifestEntry],
         incoming: [RemoteAeroManifestEntry]
     ) {
@@ -1611,24 +1660,23 @@ public final class AeroDataPackStore {
             try Task.checkCancellation()
             do {
                 let isPrivate = Self.isLocalOrPrivateUrl(candidateUrl)
-                let config = URLSessionConfiguration.ephemeral
-                config.timeoutIntervalForRequest = isPrivate ? 15.0 : 30.0
-                config.timeoutIntervalForResource = 3600.0
+                let config = cause(of: .product(authority)).configuration(requestTimeout: isPrivate ? 15 : 30)
                 let tempDownloadedUrl = try await AeroPackStreamDownloader.download(
                     from: candidateUrl,
                     configuration: config,
                     expectedBytes: remote.bytes
                 ) { [weak self] fraction in
                     Task { @MainActor [weak self] in
-                        self?.syncState = .downloading(authority: authority, fraction: 0.02 + fraction * 0.84)
-                        self?.activity.phases[.product(authority)] = .downloading(fraction)
+                        guard let self, self.activity.phase(of: .product(authority))?.isActive == true else { return }
+                        self.syncState = .downloading(authority: authority, fraction: 0.02 + fraction * 0.84)
+                        self.activity[.product(authority)] = .downloading(fraction)
                         if let entryId {
-                            self?.activity.updateEntryProgress(id: entryId, fraction: fraction)
+                            self.activity.updateEntryProgress(id: entryId, fraction: fraction)
                         }
                     }
                 }
                 syncState = .downloading(authority: authority, fraction: 0.90)
-                activity.phases[.product(authority)] = .verifying
+                activity[.product(authority)] = .verifying
                 if let entryId {
                     activity.markEntryVerifying(id: entryId)
                 }
@@ -1638,10 +1686,12 @@ public final class AeroDataPackStore {
                 try FileManager.default.moveItem(at: tempDownloadedUrl, to: tmpUrl)
 
                 let expectsPmtiles = authority.isPmtilesArchive
-                let (computedSha, validArchive) = try await Task.detached(priority: .utility) { () -> (String, Bool) in
+                let (computedSha, validArchive, hasDatums) = try await Task.detached(priority: .utility) {
                     let sha = try AeroDataPackStore.computeFileSha256Hex(at: tmpUrl)
                     let ok = expectsPmtiles ? (PmtilesArchiveReader(filePath: tmpUrl.path) != nil) : true
-                    return (sha, ok)
+                    let hasDatums = authority != .faaNasrAirspace
+                        || PmtilesArchiveReader.preservesAirspaceDatums(atPath: tmpUrl.path)
+                    return (sha, ok, hasDatums)
                 }.value
 
                 guard computedSha.caseInsensitiveCompare(remote.sha256) == .orderedSame else {
@@ -1664,7 +1714,7 @@ public final class AeroDataPackStore {
                         ]
                     )
                 }
-                if authority == .faaNasrAirspace && !PmtilesArchiveReader.preservesAirspaceDatums(atPath: tmpUrl.path) {
+                guard hasDatums else {
                     try? FileManager.default.removeItem(at: tmpUrl)
                     throw NSError(
                         domain: "AeroDataStore",
@@ -1791,20 +1841,6 @@ public final class AeroDataPackStore {
             guard let itemData = try? JSONSerialization.data(withJSONObject: item) else { return nil }
             return try? decoder.decode(RemoteAeroManifestEntry.self, from: itemData)
         }
-    }
-
-    static func resolveEffectiveFrom(_ entry: RemoteAeroManifestEntry) -> Date? {
-        if let utc = entry.effectiveFromUtc, let parsed = AiracCycleGrid.parseIso8601Utc(utc) {
-            return parsed
-        }
-        return AiracCycleGrid.parseIso8601Utc(entry.effectiveOn)
-    }
-
-    static func resolveEffectiveUntil(_ entry: RemoteAeroManifestEntry) -> Date? {
-        if let utc = entry.effectiveUntilUtc, let parsed = AiracCycleGrid.parseIso8601Utc(utc) {
-            return parsed
-        }
-        return AiracCycleGrid.parseIso8601Utc(entry.nextEffectiveOn)
     }
 
     // MARK: - Bundled `Flightbag` Cycle Seed Loader

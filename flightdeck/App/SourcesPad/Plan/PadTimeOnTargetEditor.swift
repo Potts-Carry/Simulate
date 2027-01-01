@@ -110,7 +110,7 @@ private struct PadFittedSheet: ViewModifier {
         content
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .presentationCompactAdaptation(.sheet)
-            .presentationDetents([.height(height)])
+            .padSheetHeights([.height(height)])
     }
 }
 

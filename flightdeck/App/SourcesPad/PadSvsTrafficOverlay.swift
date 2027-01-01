@@ -13,6 +13,18 @@ struct SvsRenderedCamera {
     let ownLon: Double
     let ownAltM: Double
     let ownDemM: Double?
+
+    /// A place in metres east, north and up of the eye, lowered by the curvature of the body.
+    func enuFromEye(latDeg: Double, lonDeg: Double, altM: Double, bodyRadiusM: Double) -> SIMD3<Float> {
+        let radiusM = max(bodyRadiusM, 1_000.0)
+        let leg = RouteLegMetrics.between(
+            lat1Deg: ownLat, lon1Deg: ownLon, lat2Deg: latDeg, lon2Deg: lonDeg, radiusMeters: radiusM
+        )
+        let bearing = leg.initialBearingTrueDeg * .pi / 180
+        let distM = leg.distanceMeters
+        let up = altM - distM * distM / (2 * radiusM) - ownAltM
+        return SIMD3<Float>(Float(distM * sin(bearing)), Float(distM * cos(bearing)), Float(up)) - eyeOffsetFromOwnEnu
+    }
 }
 
 /// Active flight-plan waypoint marker rendered synchronously on map/SVS in the exact Metal frame.
@@ -26,6 +38,7 @@ struct PadWaypointOverlayItem {
     let isAirport: Bool
     let isFlyOver: Bool
     let hasNavdataSymbol: Bool
+    let isFix: Bool
     let turnBadge: String
     let altitudeTag: String
     /// Time on target, and how early or late the aircraft will be; empty without one.
@@ -55,7 +68,6 @@ struct PadRubberBandPreview: Equatable {
     let dragLatDeg: Double
     let dragLonDeg: Double
     let dragElevationM: Double?
-    let screenPoint: CGPoint
 }
 
 /// Deterministic airport/runway or planetary surface label rendered synchronously without collision flicker.
@@ -90,8 +102,11 @@ struct PadTrafficRenderSnapshot {
     let showTraffic: Bool
     let hideDistantOrGround: Bool
     let showRouteWaypoints: Bool
+    let panel: PanelMapDrawing
     let showAirportLabels: Bool
     let suppressCoalescedAirportLabels: Bool
+    /// The map has the names of fixes only when zoomed in; farther out the route writes its own.
+    let mapNamesFixes: Bool
     let activeWaypointIndex: Int
     let waypoints: [PadWaypointOverlayItem]
     let kmlTrackCoords: [PadRouteCoordinate]
@@ -103,6 +118,8 @@ struct PadTrafficRenderSnapshot {
     let scaleProfile: MapSymbologyScaleProfile
     /// Whether 3D DEM terrain displacement is currently active on the map/SVS surface.
     var terrain3DEnabled: Bool = true
+    /// Points from the middle of the map to the place it looks at, to the right and down.
+    var mapMiddleOffset = CGVector.zero
     /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
     var briefingBadges: [BriefingAirportBadge] = []
     /// Airport (badge key) of the item selected in the briefing panel, ringed in the SVS.
@@ -128,7 +145,7 @@ final class PadTrafficOverlayUIView: UIView {
     }
 
     private static let fgLabelFont = UIFont.monospacedSystemFont(ofSize: 10.0, weight: .bold)
-    private static let haloBgColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
+    private static let haloBgColor = PadTheme.uiBackground.withAlphaComponent(0.95)
     private static let cachedHaloOffsets: [(CGFloat, CGFloat)] = [
         (-1.3, 0.0), (1.3, 0.0), (0.0, -1.3), (0.0, 1.3), (-0.9, -0.9), (0.9, 0.9),
     ]
@@ -350,15 +367,7 @@ final class PadTrafficOverlayUIView: UIView {
     ) {
         let frame = snapshot.frame
         let projector = GlobeOrbitProjector(
-            viewport: size,
-            centerLatDeg: effOrbit.latitude,
-            centerLonDeg: effOrbit.longitude,
-            zoom: effOrbit.zoom,
-            pitchDeg: effOrbit.pitchDeg,
-            bearingDeg: effOrbit.bearingDeg,
-            centerElevationM: effOrbit.centerElevationMeters,
-            bodyRadiusM: snapshot.bodyRadiusM,
-            globePose: effOrbit.globePose
+            viewport: size, orbit: effOrbit, bodyRadiusM: snapshot.bodyRadiusM, middleOffset: snapshot.mapMiddleOffset
         )
         let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
@@ -400,9 +409,9 @@ final class PadTrafficOverlayUIView: UIView {
                         vec.lineCapStyle = .round
                         strokeWithHalo(
                             path: vec,
-                            fgColor: UIColor(PadTheme.plan).withAlphaComponent(0.95),
+                            fgColor: PadTheme.uiPlan.withAlphaComponent(0.95),
                             fgWidth: 2.1,
-                            haloColor: UIColor(PadTheme.background).withAlphaComponent(0.92),
+                            haloColor: PadTheme.uiBackground.withAlphaComponent(0.92),
                             haloWidth: 4.0,
                             dash: [6.0, 4.0]
                         )
@@ -511,7 +520,8 @@ final class PadTrafficOverlayUIView: UIView {
             bearingDeg: effOrbit.bearingDeg,
             centerElevationM: effOrbit.centerElevationMeters,
             bodyRadiusM: snapshot.bodyRadiusM,
-            globePose: effOrbit.globePose
+            globePose: effOrbit.globePose,
+            middleOffset: snapshot.mapMiddleOffset
         )
         let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
@@ -548,9 +558,9 @@ final class PadTrafficOverlayUIView: UIView {
                         vec.lineCapStyle = .round
                         strokeWithHalo(
                             path: vec,
-                            fgColor: UIColor(PadTheme.plan).withAlphaComponent(0.95),
+                            fgColor: PadTheme.uiPlan.withAlphaComponent(0.95),
                             fgWidth: 2.1,
-                            haloColor: UIColor(PadTheme.background).withAlphaComponent(0.90),
+                            haloColor: PadTheme.uiBackground.withAlphaComponent(0.90),
                             haloWidth: 4.0,
                             dash: [6.0, 4.0]
                         )
@@ -654,7 +664,7 @@ final class PadTrafficOverlayUIView: UIView {
         gnssValid: Bool,
         scaleProfile: MapSymbologyScaleProfile
     ) {
-        let halo = UIColor(PadTheme.background).withAlphaComponent(0.95)
+        let halo = PadTheme.uiBackground.withAlphaComponent(0.95)
         guard let headingRelRad else {
             // Honest orientation-neutral puck when aircraft position is known but heading is withheld.
             let r: CGFloat = 7.0 * CGFloat(scaleProfile.ownshipIconScale)
@@ -663,16 +673,16 @@ final class PadTrafficOverlayUIView: UIView {
                 halo.setStroke()
                 puck.lineWidth = 3.4
                 puck.stroke()
-                UIColor(PadTheme.value).setFill()
+                PadTheme.uiValue.setFill()
                 puck.fill()
-                UIColor(PadTheme.commanded).setStroke()
+                PadTheme.uiCommanded.setStroke()
                 puck.lineWidth = 1.6
                 puck.stroke()
             } else {
-                UIColor(PadTheme.label).withAlphaComponent(0.85).setStroke()
+                PadTheme.uiLabel.withAlphaComponent(0.85).setStroke()
                 puck.lineWidth = 1.8
                 puck.stroke()
-                drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: UIColor(PadTheme.caution))
+                drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: PadTheme.uiCaution)
             }
             return
         }
@@ -707,19 +717,19 @@ final class PadTrafficOverlayUIView: UIView {
             path.lineWidth = 3.6
             path.stroke()
 
-            UIColor(PadTheme.value).setFill()
+            PadTheme.uiValue.setFill()
             path.fill()
 
-            UIColor(PadTheme.commanded).setStroke()
+            PadTheme.uiCommanded.setStroke()
             path.lineWidth = 1.4
             path.stroke()
         } else {
             let dashPattern: [CGFloat] = [3.0, 2.0]
             path.setLineDash(dashPattern, count: dashPattern.count, phase: 0)
-            UIColor(PadTheme.label).withAlphaComponent(0.85).setStroke()
+            PadTheme.uiLabel.withAlphaComponent(0.85).setStroke()
             path.lineWidth = 1.8
             path.stroke()
-            drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: UIColor(PadTheme.caution))
+            drawHaloLabel(text: "NO FIX", at: CGPoint(x: pt.x, y: pt.y + 18), size: 9.0, color: PadTheme.uiCaution)
         }
     }
 
@@ -737,7 +747,7 @@ final class PadTrafficOverlayUIView: UIView {
         let adapt = CGFloat(scaleProfile.adaptiveScale)
         let r: CGFloat = (target.onGround ? 7.4 : 9.6) * adapt
         let fgColor = Self.threatColor(for: target, fadedOwnshipShadow: true)
-        let haloColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
+        let haloColor = PadTheme.uiBackground.withAlphaComponent(0.95)
 
         if let vTip = velocityTipPt, hypot(vTip.x - pt.x, vTip.y - pt.y) > r + 4.0 {
             let dx = vTip.x - pt.x
@@ -774,26 +784,18 @@ final class PadTrafficOverlayUIView: UIView {
         if !target.ownshipShadow, target.threat == .resolutionAdvisory {
             let sr = r * 1.45
             let box = UIBezierPath(rect: CGRect(x: pt.x - sr, y: pt.y - sr, width: sr * 2.0, height: sr * 2.0))
-            strokeWithHalo(path: box, fgColor: UIColor(PadTheme.warning), fgWidth: 1.8, haloColor: haloColor, haloWidth: 3.2)
+            strokeWithHalo(path: box, fgColor: PadTheme.uiWarning, fgWidth: 1.8, haloColor: haloColor, haloWidth: 3.2)
         } else if !target.ownshipShadow, target.threat == .trafficAdvisory || target.displayTier == .runwayOccupancyCandidate {
             let er = r * 1.48
             let ring = UIBezierPath(ovalIn: CGRect(x: pt.x - er, y: pt.y - er, width: er * 2.0, height: er * 2.0))
-            strokeWithHalo(path: ring, fgColor: UIColor(PadTheme.caution), fgWidth: 1.7, haloColor: haloColor, haloWidth: 3.2)
+            strokeWithHalo(path: ring, fgColor: PadTheme.uiCaution, fgWidth: 1.7, haloColor: haloColor, haloWidth: 3.2)
         }
 
         if isDesignated {
             drawDesignationBrackets(at: pt, bracketRadius: r * 1.75, legLength: r * 0.55, haloColor: haloColor, fgWidth: 1.8, haloWidth: 3.4)
         }
 
-        let arrow: String = switch target.verticalTrend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
-        }
-        let fallbackAltStr = target.relAltitudeHundredsFt == 0
-            ? "00\(arrow)"
-            : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
-        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
+        let altStr = target.altitudeTag
         let above = target.relAltitudeHundredsFt >= 0
         let showCs = !target.ownshipShadow
             && (isDesignated || target.threat >= .proximate || target.displayTier == .runwayOccupancyCandidate || zoom >= 9.0)
@@ -817,8 +819,8 @@ final class PadTrafficOverlayUIView: UIView {
         ownship: OwnshipSnapshot,
         callsign: String
     ) {
-        let halo = UIColor(PadTheme.background).withAlphaComponent(0.94)
-        let cmdColor = UIColor(PadTheme.commanded)
+        let halo = PadTheme.uiBackground.withAlphaComponent(0.94)
+        let cmdColor = PadTheme.uiCommanded
         if let gPt = groundPt, hypot(gPt.x - pt.x, gPt.y - pt.y) > 8.0 {
             let stem = UIBezierPath()
             stem.move(to: pt)
@@ -861,7 +863,7 @@ final class PadTrafficOverlayUIView: UIView {
         let rangeScale = CGFloat(min(max(3.2 / max(target.slantRangeNm, 0.8), 0.78), 1.42))
         let r: CGFloat = 9.0 * rangeScale
         let fgColor = Self.threatColor(for: target, fadedOwnshipShadow: false)
-        let haloColor = UIColor(PadTheme.background).withAlphaComponent(0.94)
+        let haloColor = PadTheme.uiBackground.withAlphaComponent(0.94)
 
         if let gPt = groundShadowPt, hypot(gPt.x - pt.x, gPt.y - pt.y) > r + 4.0 {
             let stem = UIBezierPath()
@@ -924,15 +926,7 @@ final class PadTrafficOverlayUIView: UIView {
             drawDesignationBrackets(at: pt, bracketRadius: r * 1.55, legLength: r * 0.55, haloColor: haloColor, fgWidth: 1.9, haloWidth: 3.6)
         }
 
-        let arrow: String = switch target.verticalTrend {
-        case .climbing: "↑"
-        case .descending: "↓"
-        case .level: ""
-        }
-        let fallbackAltStr = target.relAltitudeHundredsFt == 0
-            ? "00\(arrow)"
-            : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
-        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
+        let altStr = target.altitudeTag
         let above = target.relAltitudeHundredsFt > 0
         let altY = above ? (pt.y - r - 9.5) : (pt.y + r + 9.5)
         if !suppressLabels, (!target.onGround || target.displayTier == .runwayOccupancyCandidate) {
@@ -1002,7 +996,7 @@ final class PadTrafficOverlayUIView: UIView {
         }
         strokeWithHalo(
             path: lock,
-            fgColor: UIColor(PadTheme.active),
+            fgColor: PadTheme.uiActive,
             fgWidth: fgWidth,
             haloColor: haloColor,
             haloWidth: haloWidth
@@ -1105,7 +1099,7 @@ final class PadTrafficOverlayUIView: UIView {
             let rendered = UIGraphicsImageRenderer(size: logicalSize, format: format).image { _ in
                 if isOnPlate {
                     Self.haloBgColor.setFill()
-                    UIBezierPath(roundedRect: CGRect(origin: .zero, size: logicalSize), cornerRadius: 5.0).fill()
+                    UIBezierPath(roundedRect: CGRect(origin: .zero, size: logicalSize), cornerRadius: 4).fill()
                 }
                 for (dx, dy) in Self.cachedHaloOffsets {
                     haloStr.draw(at: CGPoint(x: pad.width + dx, y: pad.height + dy))
@@ -1130,23 +1124,41 @@ final class PadTrafficOverlayUIView: UIView {
 
     private static func threatColor(for target: TrafficTarget, fadedOwnshipShadow: Bool) -> UIColor {
         if fadedOwnshipShadow && target.ownshipShadow {
-            return UIColor(PadTheme.label).withAlphaComponent(0.65)
+            return PadTheme.uiLabel.withAlphaComponent(0.65)
         }
         if target.displayTier == .runwayOccupancyCandidate {
-            return UIColor(PadTheme.caution)
+            return PadTheme.uiCaution
         }
         if target.onGround {
-            return UIColor(PadTheme.label)
+            return PadTheme.uiLabel
         }
         return switch target.threat {
-        case .resolutionAdvisory: UIColor(PadTheme.warning)
-        case .trafficAdvisory: UIColor(PadTheme.caution)
-        case .proximate: UIColor(PadTheme.accent)
-        case .other: UIColor(PadTheme.value)
+        case .resolutionAdvisory: PadTheme.uiWarning
+        case .trafficAdvisory: PadTheme.uiCaution
+        case .proximate: PadTheme.uiAccent
+        case .other: PadTheme.uiValue
         }
     }
 
     // MARK: - Synchronous Map & SVS Waypoint, Airport, and Planetary Labels
+
+    private func drawPanelLabels(
+        _ panel: PanelMapDrawing, scale: CGFloat, placed: inout [CGRect],
+        project: (PanelGuidanceSummary.Point) -> CGPoint?
+    ) {
+        for label in panel.labels {
+            guard let anchor = project(label.fix) else { continue }
+            let size = 12.0 * scale
+            for offset in [36.0, 55.0, -36.0, -55.0] {
+                let pt = CGPoint(x: anchor.x, y: anchor.y - CGFloat(offset) * scale)
+                let rect = labelCollisionRect(text: label.text, at: pt, size: size, padX: 5, padY: 3)
+                guard bounds.contains(rect), !placed.contains(where: { $0.intersects(rect) }) else { continue }
+                drawHaloLabel(text: label.text, at: pt, size: size, color: label.stale ? PadTheme.uiDisabled : PadTheme.uiPlan)
+                placed.append(rect)
+                break
+            }
+        }
+    }
 
     private func drawOrbitLabels(
         in _: CGContext,
@@ -1158,13 +1170,17 @@ final class PadTrafficOverlayUIView: UIView {
         var placedLabelRects: [CGRect] = []
         var drawnRouteIdents = Set<String>()
 
+        drawPanelLabels(snapshot.panel, scale: CGFloat(snapshot.scaleProfile.adaptiveScale), placed: &placedLabelRects) { fix in
+            projector.project(latDeg: fix.lat, lonDeg: fix.lon, elevationM: groundRefM, margin: 14)
+        }
+
         if let leg = snapshot.crossingPreview,
            let start = projector.project(
                latDeg: leg.latitudeDeg, lonDeg: leg.longitudeDeg, elevationM: groundRefM, margin: 14.0
            ) {
             let adapt = CGFloat(snapshot.scaleProfile.adaptiveScale)
             let labelPt = CGPoint(x: start.x, y: start.y - 17.0 * adapt)
-            drawHaloLabel(text: leg.ident, at: labelPt, size: 12.0 * adapt, color: UIColor(PadTheme.commanded))
+            drawHaloLabel(text: leg.ident, at: labelPt, size: 12.0 * adapt, color: PadTheme.uiCommanded)
             placedLabelRects.append(labelCollisionRect(text: leg.ident, at: labelPt, size: 12.0 * adapt, padX: 6.0 * adapt, padY: 4.0 * adapt))
         }
 
@@ -1184,7 +1200,7 @@ final class PadTrafficOverlayUIView: UIView {
                 if let p0 = projector.project(latDeg: extLat, lonDeg: extLon, elevationM: groundRefM, margin: -240.0),
                    let p1 = projector.project(latDeg: vtf.fafLatDeg, lonDeg: vtf.fafLonDeg, elevationM: groundRefM, margin: -240.0) {
                     let mid = CGPoint(x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5)
-                    drawHaloLabel(text: "VTF \(String(format: "%03.0f°", vtf.inboundCourseTrueDeg))", at: CGPoint(x: mid.x, y: mid.y - 10), size: 9.5, color: UIColor(PadTheme.plan))
+                    drawHaloLabel(text: "VTF \(String(format: "%03.0f°", vtf.inboundCourseTrueDeg))", at: CGPoint(x: mid.x, y: mid.y - 10), size: 9.5, color: PadTheme.uiPlan)
                 }
             }
 
@@ -1206,7 +1222,7 @@ final class PadTrafficOverlayUIView: UIView {
                         radiusMeters: snapshot.bodyRadiusM
                     ).distanceNauticalMiles
                     let metricsLabel = String(format: "%.1f + %.1f NM", leg1Nm, leg2Nm)
-                    drawHaloLabel(text: metricsLabel, at: CGPoint(x: pD.x, y: pD.y - 22.0), size: 10.5, color: UIColor(PadTheme.commanded))
+                    drawHaloLabel(text: metricsLabel, at: CGPoint(x: pD.x, y: pD.y - 22.0), size: 10.5, color: PadTheme.uiCommanded)
                 }
             }
 
@@ -1222,18 +1238,23 @@ final class PadTrafficOverlayUIView: UIView {
                 }
                 let adapt = CGFloat(snapshot.scaleProfile.adaptiveScale)
 
-                let textColor: UIColor = wp.isActive
-                    ? UIColor(PadTheme.plan)
-                    : (wp.isPast ? UIColor(PadTheme.label) : UIColor(PadTheme.value))
+                let textColor: UIColor = snapshot.panel.paths.dimRoute ? PadTheme.uiDisabled : wp.isActive
+                    ? PadTheme.uiPlan
+                    : (wp.isPast ? PadTheme.uiLabel : PadTheme.uiValue)
                 let skipNativeNavLabel = snapshot.isEarthWgs84
                     && snapshot.suppressCoalescedAirportLabels
                     && wp.hasNavdataSymbol
                     && zoom >= 5.2
+                    && (!wp.isFix || snapshot.mapNamesFixes)
                 if !skipNativeNavLabel {
                     let labelSize = 12.0 * adapt
                     let labelPt = CGPoint(x: pt.x, y: pt.y - (wp.isFlyOver ? 20.0 : 17.0) * adapt)
-                    drawHaloLabel(text: wp.ident, at: labelPt, size: labelSize, color: textColor)
-                    placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: labelSize, padX: 6.0 * adapt, padY: 4.0 * adapt))
+                    let labelRect = labelCollisionRect(text: wp.ident, at: labelPt, size: labelSize, padX: 6.0 * adapt, padY: 4.0 * adapt)
+                    // The fixes of a procedure stand close together when the whole route is in view.
+                    if wp.isActive || !placedLabelRects.contains(where: { $0.intersects(labelRect) }) {
+                        drawHaloLabel(text: wp.ident, at: labelPt, size: labelSize, color: textColor)
+                        placedLabelRects.append(labelRect)
+                    }
                 }
                 drawnRouteIdents.insert(wp.ident)
 
@@ -1284,7 +1305,7 @@ final class PadTrafficOverlayUIView: UIView {
                 let fontSize: CGFloat = (anchor.isPriority && !coalesceAirportOnly) ? 12.5 : 11.0
                 let rect = labelCollisionRect(text: labelText, at: labelPt, size: fontSize, padX: 7.0, padY: 4.0)
                 guard !placedLabelRects.contains(where: { $0.intersects(rect) }) else { continue }
-                let color = anchor.isPriority ? UIColor(PadTheme.commanded) : UIColor(PadTheme.value)
+                let color = anchor.isPriority ? PadTheme.uiCommanded : PadTheme.uiValue
                 drawHaloLabel(text: labelText, at: labelPt, size: fontSize, color: color)
                 placedLabelRects.append(rect)
             }
@@ -1316,18 +1337,19 @@ final class PadTrafficOverlayUIView: UIView {
     ) {
         var placedLabelRects: [CGRect] = []
         var drawnRouteIdents = Set<String>()
-        let bodyR = max(snapshot.bodyRadiusM, 1_000.0)
-        let cosOwn = max(cos(cam.ownLat * .pi / 180.0), 0.1)
         let groundAltM = cam.ownDemM ?? 0.0
-        let haloColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
+        let haloColor = PadTheme.uiBackground.withAlphaComponent(0.95)
 
         func relEnu(lat: Double, lon: Double, altM: Double) -> SIMD3<Float> {
-            let dNorth = (lat - cam.ownLat) * (.pi / 180.0) * bodyR
-            let dEast = (lon - cam.ownLon) * (.pi / 180.0) * bodyR * cosOwn
-            let horizDistSq = dEast * dEast + dNorth * dNorth
-            let curvatureDropM = horizDistSq / (2.0 * bodyR)
-            let dUp = (altM - curvatureDropM) - cam.ownAltM
-            return SIMD3<Float>(Float(dEast), Float(dNorth), Float(dUp)) - cam.eyeOffsetFromOwnEnu
+            cam.enuFromEye(latDeg: lat, lonDeg: lon, altM: altM, bodyRadiusM: snapshot.bodyRadiusM)
+        }
+
+        drawPanelLabels(snapshot.panel, scale: 1, placed: &placedLabelRects) { fix in
+            Self.projectEnuToScreen(
+                enu: relEnu(lat: fix.lat, lon: fix.lon, altM: groundAltM),
+                eyeRot: cam.eyeRot, focalPx: focalPx, center: center, viewport: size,
+                minFwdMeters: 80, clampMargin: 24
+            )
         }
 
         if snapshot.showRouteWaypoints {
@@ -1347,9 +1369,9 @@ final class PadTrafficOverlayUIView: UIView {
                     continue
                 }
                 let radius: CGFloat = wp.isActive ? 4.8 : 4.0
-                let fillColor: UIColor = wp.isActive
-                    ? UIColor(PadTheme.plan)
-                    : (wp.isPast ? UIColor(PadTheme.disabled) : UIColor(PadTheme.commanded))
+                let fillColor: UIColor = snapshot.panel.paths.dimRoute ? PadTheme.uiDisabled : wp.isActive
+                    ? PadTheme.uiPlan
+                    : (wp.isPast ? PadTheme.uiDisabled : PadTheme.uiCommanded)
                 if wp.isFlyOver {
                     let overflyR = radius + 3.4
                     let outerRing = UIBezierPath(ovalIn: CGRect(x: pt.x - overflyR, y: pt.y - overflyR, width: overflyR * 2.0, height: overflyR * 2.0))
@@ -1363,7 +1385,7 @@ final class PadTrafficOverlayUIView: UIView {
                 dot.fill()
 
                 let labelPt = CGPoint(x: pt.x, y: pt.y - 13.5)
-                let textColor: UIColor = wp.isActive ? UIColor(PadTheme.plan) : UIColor(PadTheme.value)
+                let textColor: UIColor = snapshot.panel.paths.dimRoute ? PadTheme.uiDisabled : wp.isActive ? PadTheme.uiPlan : PadTheme.uiValue
                 drawHaloLabel(text: wp.ident, at: labelPt, size: 10.8, color: textColor)
                 placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: 10.8, padX: 6.0, padY: 4.0))
                 if !wp.timeTag.isEmpty {
@@ -1416,7 +1438,7 @@ final class PadTrafficOverlayUIView: UIView {
                 }
                 let rect = labelCollisionRect(text: labelText, at: pt, size: 11.0, padX: 7.0, padY: 4.0)
                 guard !placedLabelRects.contains(where: { $0.intersects(rect) }) else { continue }
-                let color = item.anchor.isPriority ? UIColor(PadTheme.commanded) : UIColor(PadTheme.value)
+                let color = item.anchor.isPriority ? PadTheme.uiCommanded : PadTheme.uiValue
                 drawHaloLabel(text: labelText, at: pt, size: 11.0, color: color)
                 placedLabelRects.append(rect)
             }
@@ -1438,8 +1460,6 @@ final class PadTrafficOverlayUIView: UIView {
     ) {
         briefingBadgeHitRects = []
         guard !badges.isEmpty else { return }
-        let bodyR = max(bodyRadiusM, 1_000.0)
-        let cosOwn = max(cos(cam.ownLat * .pi / 180.0), 0.1)
         let groundAltM = cam.ownDemM ?? 0.0
         let fullRangeM: Float = 15_000
         let tagRangeM: Float = 90_000
@@ -1447,11 +1467,11 @@ final class PadTrafficOverlayUIView: UIView {
 
         var placed: [(badge: BriefingAirportBadge, pt: CGPoint, dist: Float)] = []
         for badge in badges {
-            let dNorth = (badge.latitudeDeg - cam.ownLat) * (.pi / 180.0) * bodyR
-            let dEast = (badge.longitudeDeg - cam.ownLon) * (.pi / 180.0) * bodyR * cosOwn
             // The tag stands 60 m above the airport so it clears the runway labels.
-            let enu = SIMD3<Float>(Float(dEast), Float(dNorth), Float(groundAltM + 60.0 - cam.ownAltM))
-                - cam.eyeOffsetFromOwnEnu
+            let enu = cam.enuFromEye(
+                latDeg: badge.latitudeDeg, lonDeg: badge.longitudeDeg, altM: groundAltM + 60.0,
+                bodyRadiusM: bodyRadiusM
+            )
             let dist = (enu.x * enu.x + enu.y * enu.y).squareRoot()
             guard dist <= dotRangeM,
                   let pt = Self.projectEnuToScreen(
@@ -1479,7 +1499,7 @@ final class PadTrafficOverlayUIView: UIView {
             let color = Self.briefingColor(item.badge.severity)
             if item.dist > tagRangeM {
                 ctx.setFillColor(color.cgColor)
-                ctx.setStrokeColor(UIColor(PadTheme.background).cgColor)
+                ctx.setStrokeColor(PadTheme.uiBackground.cgColor)
                 ctx.setLineWidth(1.5)
                 let r: CGFloat = 4.5
                 let dot = CGRect(x: item.pt.x - r, y: item.pt.y - r, width: 2 * r, height: 2 * r)
@@ -1491,7 +1511,7 @@ final class PadTrafficOverlayUIView: UIView {
                 // Selection ring around the tag (screen space, so it never lies on the terrain).
                 let r: CGFloat = item.dist <= tagRangeM ? 26 : 12
                 let center = CGPoint(x: item.pt.x, y: item.pt.y - (item.dist <= tagRangeM ? 18 : 0))
-                ctx.setStrokeColor(UIColor(PadTheme.commanded).cgColor)
+                ctx.setStrokeColor(PadTheme.uiCommanded.cgColor)
                 ctx.setLineWidth(3)
                 ctx.strokeEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
             }
@@ -1509,8 +1529,8 @@ final class PadTrafficOverlayUIView: UIView {
 
     static func briefingColor(_ severity: BriefingSeverity) -> UIColor {
         switch severity {
-        case .warning: UIColor(PadTheme.warning)
-        case .caution: UIColor(PadTheme.caution)
+        case .warning: PadTheme.uiWarning
+        case .caution: PadTheme.uiCaution
         default: UIColor(red: 0.55, green: 0.60, blue: 0.68, alpha: 1)
         }
     }
@@ -1541,7 +1561,7 @@ final class PadTrafficOverlayUIView: UIView {
         let labelOrigin = CGPoint(x: body.maxX + 2 * k, y: body.midY - labelSize.height / 2)
         let halo: [NSAttributedString.Key: Any] = [
             .font: labelFont,
-            .strokeColor: UIColor(PadTheme.background),
+            .strokeColor: PadTheme.uiBackground,
             .strokeWidth: 8.0,
         ]
         (label as NSString).draw(at: labelOrigin, withAttributes: halo)
@@ -1631,13 +1651,27 @@ final class PadTrafficOverlayUIView: UIView {
         distanceM: Double,
         radiusM: Double
     ) -> (Double, Double) {
-        let brgRad = bearingDeg * .pi / 180.0
-        let cosLat = max(cos(latDeg * .pi / 180.0), 0.15)
-        let dNorth = distanceM * cos(brgRad)
-        let dEast = distanceM * sin(brgRad)
-        return (
-            latDeg + (dNorth / radiusM) * (180.0 / .pi),
-            lonDeg + (dEast / (radiusM * cosLat)) * (180.0 / .pi)
+        FlightPlanRustBridge.destination(
+            fromLatDeg: latDeg, fromLonDeg: lonDeg, bearingTrueDeg: bearingDeg,
+            distanceMeters: distanceM, radiusMeters: radiusM
+        )
+    }
+}
+
+extension GlobeOrbitProjector {
+    /// The projector of a camera as it stands.
+    init(viewport: CGSize, orbit: OrbitCameraState, bodyRadiusM: Double, middleOffset: CGVector) {
+        self.init(
+            viewport: viewport,
+            centerLatDeg: orbit.latitude,
+            centerLonDeg: orbit.longitude,
+            zoom: orbit.zoom,
+            pitchDeg: orbit.pitchDeg,
+            bearingDeg: orbit.bearingDeg,
+            centerElevationM: orbit.centerElevationMeters,
+            bodyRadiusM: bodyRadiusM,
+            globePose: orbit.globePose,
+            middleOffset: middleOffset
         )
     }
 }
@@ -1658,6 +1692,7 @@ struct GlobeOrbitProjector {
     let globeTarget: SIMD3<Double>
     let horizonNormal: SIMD3<Double>
     let horizonOffset: Double
+    let middleOffset: CGVector
 
     private static let fovyRad: Double = 0.6435011087932844 // 2 * atan(1/3)
     private static let focalScale: Double = 3.0 // 1 / tan(fovyRad / 2)
@@ -1672,8 +1707,10 @@ struct GlobeOrbitProjector {
         bearingDeg: Double,
         centerElevationM: Double,
         bodyRadiusM: Double,
-        globePose: GlobeCameraPose? = nil
+        globePose: GlobeCameraPose? = nil,
+        middleOffset: CGVector = .zero
     ) {
+        self.middleOffset = middleOffset
         self.width = max(Double(viewport.width), 1.0)
         self.height = max(Double(viewport.height), 1.0)
         self.bodyRadiusM = max(bodyRadiusM, 1_000.0)
@@ -1758,8 +1795,8 @@ struct GlobeOrbitProjector {
         let aspect = width / height
         let ndcX = (v.x * (Self.focalScale / aspect)) / negZ
         let ndcY = (v.y * Self.focalScale) / negZ
-        let sx = CGFloat((ndcX * 0.5 + 0.5) * width)
-        let sy = CGFloat((-ndcY * 0.5 + 0.5) * height)
+        let sx = CGFloat((ndcX * 0.5 + 0.5) * width) + middleOffset.dx
+        let sy = CGFloat((-ndcY * 0.5 + 0.5) * height) + middleOffset.dy
         guard sx >= margin, sx <= CGFloat(width) - margin,
               sy >= margin, sy <= CGFloat(height) - margin else {
             return nil

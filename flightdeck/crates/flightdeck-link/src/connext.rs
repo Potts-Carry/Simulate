@@ -3,10 +3,20 @@
 //! coordinator.
 
 pub mod auth;
+pub mod capabilities;
 pub mod codec;
+mod control;
 pub mod device;
+pub mod framing;
+mod gnss_epoch;
+pub mod inventory;
 pub mod nmea;
 pub mod plan;
+mod poll;
+#[cfg(test)]
+mod ramp_fixtures;
+mod reception;
+mod reports;
 pub mod telemetry_encode;
 
 #[cfg(test)]
@@ -15,24 +25,21 @@ pub use codec::{
     ConnextDiagnostics, apply_connext_event, decode_hex, encode_ahrs_record, encode_control_record,
     encode_data_record,
 };
-use plan::{encode_fpn_poll_pair, encode_fpn_ri_raw_record, encode_fpn_ri_record};
+use plan::{encode_fpn_ri_raw_record, encode_fpn_ri_record};
 
 use auth::{
-    CONTROLLER_COUNTER_BODY, ConnextAuthConfig, ConnextHandshakePhase, DEVICE_COUNTER_BODY,
-    DEVICE_START_BODY, GREETING_BODY, encode_authorization_material, encode_controller_open,
+    ConnextAuthConfig, ConnextHandshakePhase, DEVICE_START_BODY, encode_authorization_material,
     encode_service_registration,
 };
-use codec::{handle_fpl_service_payload, parse_device_fields};
+use codec::parse_device_fields;
 use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::telemetry::{OwnshipIdentity, RouteWaypoint};
 use nmea::{
     ConnextAttitude, ConnextGroundVector, ConnextPositionFix, ConnextTrafficTarget,
-    ConnextVelocity3d, decode_ahrs, decode_nmea_ground_vector, decode_nmea_position,
-    decode_nmea_velocity3d, decode_traffic_payload,
+    ConnextVelocity3d, decode_ahrs, decode_traffic_payload,
 };
 pub(crate) const MARKER: u8 = 0x01;
 pub(crate) const CONTROL_KIND: u8 = 0x02;
-pub(crate) const TRAFFIC_KIND: u8 = 0x04;
 pub(crate) const DATA_KIND: u8 = 0x0c;
 pub(crate) const CONTROL_HEADER: usize = 4;
 pub(crate) const DATA_HEADER: usize = 8;
@@ -60,15 +67,19 @@ pub enum ConnextEvent {
     Velocity3d(ConnextVelocity3d),
     /// AHRS attitude sample (`service 0x21`, `source 0`).
     Attitude(ConnextAttitude),
+    /// An unreadable panel attitude interrupts heading continuity.
+    AttitudeUnavailable,
     /// Barometric pressure altitude in feet (`service 0x22`, `subtype 0`).
     PressureAltitudeFeet(f64),
-    /// ADS-B ownship identity and position-valid traffic targets (`service 0x30`).
+    /// ADS-B ownship identity and position-valid traffic targets (`service 0x30`, `source 0x02`).
     Traffic {
         /// Optional slot-0 ownship identity (`mode_s_code` + `callsign`).
         ownship: Option<OwnshipIdentity>,
         /// Decoded traffic targets.
         targets: Vec<ConnextTrafficTarget>,
     },
+    /// Raw 432-byte UAT FIS-B weather uplink frame (`service 0x30`, `source 0x10`).
+    FisBUplink(Vec<u8>),
     /// Full flight plan route (`service 0x50`, `source 0x02`).
     Route(Vec<RouteWaypoint>),
     /// Optional Garmin GFP procedure tags (`:D:`/`:R:`, `:A:`, `:AP:`) from `service 0x50, source 0x02`.
@@ -82,6 +93,10 @@ pub enum ConnextEvent {
     },
     /// Active flight-plan leg (`service 0x50`, `source 0x10`).
     ActiveLeg(Vec<RouteWaypoint>),
+    /// Classified double-dot guidance. OBS has no synthetic origin.
+    Guidance(Box<flightdeck_ownship::guidance::PanelGuidance>),
+    /// Device restarted without a transport close.
+    Restart,
     /// Session control record (`kind 0x02`).
     Control(Vec<u8>),
 }
@@ -98,7 +113,12 @@ pub struct ConnextBatch {
 /// Streaming Connext inner-record decoder, CXP authenticator, and route-poll/write coordinator.
 #[derive(Clone, Debug, Default)]
 pub struct ConnextIngestor {
+    caps: capabilities::Capabilities,
+    issues: reception::Issues,
+    gps: gnss_epoch::Receiver,
+    fast_sent: bool,
     buffer: Vec<u8>,
+    fragments: framing::FragmentAssembler,
     phase: ConnextHandshakePhase,
     auth_config: Option<ConnextAuthConfig>,
     last_nonce: Option<[u8; 16]>,
@@ -106,29 +126,23 @@ pub struct ConnextIngestor {
     accepted: bool,
     registration_sent: bool,
     fpl_negotiation_sent: bool,
-    last_keepalive_ms: Option<u64>,
-    next_poll_ms: Option<u64>,
+    last_record_ms: Option<u64>,
+    record_start_ms: Option<u64>,
+    poll: poll::Poll,
     device_fields: Vec<String>,
+    inventory: inventory::Inventory,
     stats: ConnextDiagnostics,
 }
 
 impl ConnextIngestor {
     /// Creates an empty [`ConnextIngestor`].
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            buffer: Vec::new(),
-            phase: ConnextHandshakePhase::AwaitGreeting,
-            auth_config: None,
-            last_nonce: None,
             nonce_counter: 1,
-            accepted: false,
-            registration_sent: false,
-            fpl_negotiation_sent: false,
-            last_keepalive_ms: None,
-            next_poll_ms: None,
-            device_fields: Vec::new(),
-            stats: ConnextDiagnostics::new(),
+            fragments: framing::FragmentAssembler::new(),
+            inventory: inventory::Inventory::new(),
+            ..Self::default()
         }
     }
 
@@ -186,23 +200,22 @@ impl ConnextIngestor {
     }
 
     /// Resets per-connection framing and handshake state while retaining configured `auth_config`.
+    /// A disconnect cannot confirm removal of a previously reported hold.
     pub fn reset(&mut self) {
-        self.buffer.clear();
-        self.phase = ConnextHandshakePhase::AwaitGreeting;
-        self.last_nonce = None;
-        self.accepted = false;
-        self.registration_sent = false;
-        self.fpl_negotiation_sent = false;
-        self.last_keepalive_ms = None;
-        self.next_poll_ms = None;
-        self.device_fields.clear();
-        self.stats.reset();
+        self.fragments.clear();
+        *self = Self {
+            poll: self.poll.disconnected(),
+            auth_config: self.auth_config.take(),
+            nonce_counter: self.nonce_counter,
+            fragments: core::mem::take(&mut self.fragments),
+            ..Self::default()
+        };
     }
 
     /// Immediately builds the 26-byte `(0x5002, 0x1000)` + `(0x5010, 0x1000)` route/active-leg poll pair.
     #[must_use]
     pub fn request_flight_plan(&self) -> Vec<u8> {
-        encode_fpn_poll_pair()
+        self.poll.pair()
     }
 
     /// Encodes an `FPN/RI:F:...` flight-plan write record (`svc 0x50, src 0x01, sub 0x1000`) for `waypoints`.
@@ -240,54 +253,32 @@ impl ConnextIngestor {
     pub fn ingest(&mut self, bytes: &[u8], now_ms: u64) -> ConnextBatch {
         self.buffer.extend_from_slice(bytes);
         let mut batch = ConnextBatch::default();
-        while self.buffer.len() >= CONTROL_HEADER {
-            if self.buffer.first() != Some(&MARKER) {
-                self.buffer.remove(0);
-                continue;
-            }
-            let (Some(len_lo), Some(len_hi), Some(kind)) = (
-                self.buffer.get(1).copied(),
-                self.buffer.get(2).copied(),
-                self.buffer.get(3).copied(),
-            ) else {
-                break;
-            };
-            let total_len = usize::from(u16::from_le_bytes([len_lo, len_hi]));
-            let req_header = match kind {
-                CONTROL_KIND => CONTROL_HEADER,
-                DATA_KIND | TRAFFIC_KIND => DATA_HEADER,
-                _ => {
-                    self.buffer.remove(0);
-                    continue;
-                }
-            };
-            if total_len < req_header {
-                self.buffer.remove(0);
-                continue;
-            }
-            if self.buffer.len() < total_len {
-                break;
-            }
-            let frame: Vec<u8> = self.buffer.drain(..total_len).collect();
+        self.gps.drain(now_ms, &mut batch.events);
+        self.gps_reception();
+        while let Some(frame) = framing::pop_next_record(&mut self.buffer) {
             self.stats.decoded_records = self.stats.decoded_records.wrapping_add(1);
+            self.poll
+                .record(&frame, self.record_start_ms.unwrap_or(now_ms));
             self.decode_frame(&frame, now_ms, &mut batch);
+            self.last_record_ms = Some(now_ms);
+            self.record_start_ms = None;
         }
+        if !self.buffer.is_empty() {
+            self.poll.buffered();
+            self.record_start_ms.get_or_insert(now_ms);
+        }
+        self.gps.recover(now_ms, &mut batch.events);
+        self.poll.observe(&batch.events, now_ms);
         batch
     }
 
-    /// Emits periodic `5 s` route/active-leg poll control pairs **only** after full CXP activation.
+    /// After CXP activation, poll every 5 s and request the route after active changes.
     pub fn tick(&mut self, now_ms: u64) -> ConnextBatch {
-        let mut batch = ConnextBatch::default();
+        let mut batch = self.due_gps(now_ms);
         if self.phase != ConnextHandshakePhase::Authenticated {
             return batch;
         }
-        let Some(due) = self.next_poll_ms else {
-            return batch;
-        };
-        if now_ms >= due {
-            self.next_poll_ms = Some(now_ms.saturating_add(5_000));
-            batch.writes.push(encode_fpn_poll_pair());
-        }
+        self.poll.tick(now_ms, &mut batch);
         batch
     }
 
@@ -296,22 +287,7 @@ impl ConnextIngestor {
             return;
         };
         if kind == CONTROL_KIND {
-            let body = frame.get(CONTROL_HEADER..).unwrap_or(&[]).to_vec();
-            if self.phase == ConnextHandshakePhase::AwaitGreeting
-                && body.as_slice() == GREETING_BODY
-            {
-                self.phase = ConnextHandshakePhase::AwaitHandshake;
-                self.last_keepalive_ms = Some(now_ms);
-                batch.writes.push(encode_controller_open());
-            } else if self.phase == ConnextHandshakePhase::AwaitHandshake
-                && body.as_slice() == DEVICE_COUNTER_BODY
-            {
-                self.phase = ConnextHandshakePhase::AwaitAuthorization;
-                batch
-                    .writes
-                    .push(encode_control_record(CONTROLLER_COUNTER_BODY));
-            }
-            batch.events.push(ConnextEvent::Control(body));
+            self.decode_control(frame, now_ms, batch);
             return;
         }
         let (Some(&source), Some(&service), Some(&sub_lo), Some(&sub_hi)) =
@@ -320,18 +296,43 @@ impl ConnextIngestor {
             return;
         };
         let subtype = u16::from_le_bytes([sub_lo, sub_hi]);
-        let body = frame.get(DATA_HEADER..).unwrap_or(&[]);
-        if self.handle_auth_and_session(source, service, subtype, body, now_ms, batch) {
+        let raw_body = frame.get(DATA_HEADER..).unwrap_or(&[]);
+        let Some(body) = self
+            .fragments
+            .push(kind, source, service, subtype, raw_body)
+        else {
+            return;
+        };
+        if (source, service, subtype) == (0, 0, 0) && body != DEVICE_START_BODY {
+            let mut caps = capabilities::Capabilities::parse(&body).unwrap_or_default();
+            if !caps.valid() {
+                self.issue("Invalid capability list");
+            }
+            caps.retain_rates(&self.caps, now_ms);
+            self.caps = caps;
+            if !self.caps.fast_gps() {
+                self.gps.disable_fast();
+            }
+            self.subscribe_fast(&mut batch.writes);
+        }
+        let id = u16::from_le_bytes([source, service]);
+        if service == 0x20 && subtype == 0 && self.gps.is_nmea(source, &body) {
+            self.stats.nmea_rx_count = self.stats.nmea_rx_count.wrapping_add(1);
+            if body.is_empty() {
+                self.reception(id, 0, now_ms, Err("Empty report"));
+            } else if source % 2 == 0 || self.caps.fast_gps() {
+                self.gps.push(source, &body, now_ms, &mut batch.events);
+                self.gps_reception();
+            } else {
+                self.reception(id, 0, now_ms, Err("Fast GPS set incomplete"));
+            }
             return;
         }
-        self.decode_service_payload(
-            source,
-            service,
-            subtype,
-            body,
-            &mut batch.events,
-            &mut batch.writes,
-        );
+        if self.handle_auth_and_session(source, service, subtype, &body, now_ms, batch) {
+            self.poll_inventory(false, &mut batch.writes);
+            return;
+        }
+        self.receive_service(id, subtype, &body, now_ms, batch);
     }
 
     fn handle_auth_and_session(
@@ -379,9 +380,8 @@ impl ConnextIngestor {
         }
         if source == 0x00
             && subtype == 0x0000
-            && body.len() >= 32
             && body != DEVICE_START_BODY
-            && body.len().is_multiple_of(4)
+            && self.caps.valid()
             && matches!(
                 self.phase,
                 ConnextHandshakePhase::AwaitCapabilities
@@ -403,7 +403,7 @@ impl ConnextIngestor {
                 };
                 batch.writes.push(encode_authorization_material(blob));
                 self.phase = ConnextHandshakePhase::Authenticated;
-                self.next_poll_ms = Some(now_ms.saturating_add(5_000));
+                self.poll.start(now_ms);
             }
             return true;
         }
@@ -420,77 +420,5 @@ impl ConnextIngestor {
             hi.copy_from_slice(&self.nonce_counter.to_le_bytes());
         }
         auth::md5(&seed)
-    }
-
-    fn decode_service_payload(
-        &mut self,
-        source: u8,
-        service: u8,
-        subtype: u16,
-        body: &[u8],
-        events: &mut Vec<ConnextEvent>,
-        writes: &mut Vec<Vec<u8>>,
-    ) {
-        match (service, subtype) {
-            (0x10, _) => {
-                if self.authenticated() && !self.registration_sent {
-                    for reg_pkt in encode_service_registration() {
-                        writes.push(reg_pkt);
-                    }
-                    self.registration_sent = true;
-                }
-                let fields = parse_device_fields(body);
-                if fields.len() >= 3 {
-                    self.device_fields.clone_from(&fields);
-                }
-                events.push(ConnextEvent::DeviceInfo(fields));
-            }
-            (0x20, _) => {
-                self.stats.nmea_rx_count = self.stats.nmea_rx_count.wrapping_add(1);
-                if let Some(pos) = decode_nmea_position(body) {
-                    events.push(ConnextEvent::Position(pos));
-                }
-                if let Some(vec) = decode_nmea_ground_vector(body) {
-                    events.push(ConnextEvent::GroundVector(vec));
-                }
-                if let Some(vel) = decode_nmea_velocity3d(body) {
-                    events.push(ConnextEvent::Velocity3d(vel));
-                }
-            }
-            (0x21, _) => {
-                self.stats.ahrs_rx_count = self.stats.ahrs_rx_count.wrapping_add(1);
-                if let Some(att) = decode_ahrs(source, body) {
-                    self.stats.last_ahrs_format = att.format;
-                    events.push(ConnextEvent::Attitude(att));
-                }
-            }
-            (0x22, 0) => {
-                if let Some(bytes) = body.get(0..4)
-                    && let Ok(arr) = <[u8; 4]>::try_from(bytes)
-                {
-                    events.push(ConnextEvent::PressureAltitudeFeet(f64::from(
-                        f32::from_le_bytes(arr),
-                    )));
-                }
-            }
-            (0x30, _) => {
-                self.stats.traffic_rx_count = self.stats.traffic_rx_count.wrapping_add(1);
-                let (ownship, targets) = decode_traffic_payload(source, body);
-                events.push(ConnextEvent::Traffic { ownship, targets });
-            }
-            (0x50, 0x1000) => {
-                let auth_ok = self.authenticated();
-                handle_fpl_service_payload(
-                    &mut self.stats,
-                    auth_ok,
-                    &mut self.fpl_negotiation_sent,
-                    source,
-                    body,
-                    events,
-                    writes,
-                );
-            }
-            _ => {}
-        }
     }
 }

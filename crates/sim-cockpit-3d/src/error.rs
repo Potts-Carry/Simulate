@@ -11,9 +11,20 @@ pub enum Cockpit3dError {
     /// The manifest schema version is not supported.
     #[error("unsupported cockpit controls schema version {0}; expected 1")]
     UnsupportedSchema(u32),
-    /// Two entries in the manifest share the same control identifier.
-    #[error("duplicate cockpit control `{0}`")]
+    /// Two entries in the manifest, controls or carriers, share the same identifier.
+    #[error("duplicate cockpit control or carrier `{0}`")]
     DuplicateControl(String),
+    /// Two lamps in the manifest have the same name.
+    #[error("duplicate cockpit lamp `{0}`")]
+    DuplicateLamp(String),
+    /// A lamp in the manifest has a part that is another's already.
+    #[error("cockpit lamp `{lamp}` has the part `{prim}` of a lamp before it")]
+    SharedLampPart {
+        /// The later of the two lamps.
+        lamp: String,
+        /// The USD prim path of the part.
+        prim: String,
+    },
     /// A manifest control identifier does not exist in the cockpit inventory.
     #[error("cockpit control `{0}` is not present in the inventory")]
     UnknownControl(String),
@@ -60,13 +71,21 @@ pub enum Cockpit3dError {
         /// Specific validation failure.
         detail: &'static str,
     },
-    /// A `carried_by` entry names a control absent from the manifest.
-    #[error("control `{control}` is carried by unknown control `{carrier}`")]
+    /// A `carried_by` entry names neither a control nor a carrier of the manifest.
+    #[error("control `{control}` is carried by unknown `{carrier}`")]
     UnknownCarrier {
         /// Child control identifier.
         control: String,
-        /// Missing parent control identifier.
+        /// Missing parent identifier.
         carrier: String,
+    },
+    /// A joint of a carrier follows something that is no flight control.
+    #[error("carrier `{carrier}` follows `{channel}`; expected `pitch` or `roll`")]
+    UnknownChannel {
+        /// Carrier identifier.
+        carrier: String,
+        /// What the joint names.
+        channel: String,
     },
     /// The `carried_by` graph contains a cycle.
     #[error("carried_by cycle involving control `{0}`")]

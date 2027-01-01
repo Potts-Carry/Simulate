@@ -9,6 +9,10 @@ mod traffic;
 #[path = "panel_bridge_roundtrip/pairing.rs"]
 mod pairing;
 
+#[cfg(test)]
+#[path = "panel_bridge_roundtrip/fragments.rs"]
+mod fragments;
+
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, UdpSocket};
@@ -149,6 +153,13 @@ fn connext_open_simulator_telemetry_and_route_roundtrip() -> Result<(), Box<dyn 
     let mut telemetry = encode_nmea_gga_record(39.1300, -75.4660, 762.0, 11, 43_215);
     telemetry.extend_from_slice(&encode_nmea_rmc_record(
         39.1300, -75.4660, 118.5, 42.0, -11.8, 43_215,
+    ));
+    telemetry.extend(flightdeck_link::connext::encode_data_record(
+        12,
+        4,
+        32,
+        0,
+        b"$GPGSA,A,3,01,02,03,04,,,,,,,,,1.0,1.0,1.0\r\n",
     ));
     let gs_mps = 120.0 * KNOTS_TO_MPS;
     let trk_rad = 45.0_f64.to_radians();
@@ -409,6 +420,7 @@ fn discovery_beacon_and_multi_ipad_route_fanout() -> Result<(), Box<dyn Error>> 
 
     let mut server = PanelBridgeServer::bind(cfg)?;
     let tcp_addr = server.local_tcp_addr().ok_or("missing bound tcp addr")?;
+    let http_port = server.local_http_addr().ok_or("missing page")?.port();
     pairing::pair(&mut server)?;
     let mut ipad1 = TcpStream::connect(tcp_addr)?;
     ipad1.set_nonblocking(true)?;
@@ -456,9 +468,10 @@ fn discovery_beacon_and_multi_ipad_route_fanout() -> Result<(), Box<dyn Error>> 
         (
             beacon.host.as_str(),
             beacon.vehicle.as_str(),
-            beacon.connext_port
+            beacon.connext_port,
+            beacon.pairing_port
         ),
-        ("TestSimMac", "C-172P", tcp_addr.port())
+        ("TestSimMac", "C-172P", tcp_addr.port(), http_port)
     );
     Ok(())
 }

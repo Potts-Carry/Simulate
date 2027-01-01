@@ -102,7 +102,7 @@ fn a_hand_reaches_each_key_and_knob_and_no_other_in_its_place() {
     let scene = CockpitScene::from_json(&json, &cockpit).unwrap();
     let positions = cockpit.at_rest();
     let mut poses = PoseBuffer::default();
-    scene.evaluate(&positions, &mut poses);
+    scene.evaluate(&positions, &Default::default(), &mut poses);
     for (id, front, out) in fronts(&entries) {
         // From straight ahead, and from the eye of the pilot on that side.
         let seen_from = [front + out * 0.3, pilot_beside(front)];

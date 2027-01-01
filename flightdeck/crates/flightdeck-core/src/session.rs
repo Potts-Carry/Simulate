@@ -2,14 +2,18 @@
 //! telemetry links (`Garmin Connext` + `GDL-90` + `Internet ADS-B`), Digital Crown passthrough blend,
 //! 3D terrain, 3D airspace, `world-surveillance` traffic fusion, and `Indicate` instruments.
 
+mod altimetry;
 mod cockpit_feed;
 mod doc_sync;
 mod external_sim;
+mod fisb;
 mod layers_airmass;
 mod map_advisories;
 mod navdata;
 mod notices;
 mod panel;
+mod panel_link;
+pub(crate) mod panel_motion;
 mod planning;
 pub mod route_data;
 mod sensors;
@@ -17,6 +21,7 @@ mod user_state;
 mod view;
 mod weather_cache;
 
+pub use self::{navdata::AeroPoints, planning::PlanningSnapshot};
 use crate::blend::{BlendWeights, CrownBlend};
 use crate::flight::FlightStore;
 use crate::fusion::OwnshipSensorFusion;
@@ -24,7 +29,7 @@ use crate::instruments::{CameraViewPose, HeadPose, InstrumentScenes, InstrumentS
 use crate::kml::{KmlFlightTrack, KmlReplayPlayer};
 use crate::layers::LayerConfiguration;
 use flightdeck_link::airmass::AirmassCoordinator;
-use flightdeck_link::connext::{ConnextEvent, ConnextIngestor, apply_connext_event};
+use flightdeck_link::connext::ConnextIngestor;
 use flightdeck_link::fisb::FisBUplinkDecoder;
 use flightdeck_link::gdl90::Gdl90Decoder;
 use flightdeck_link::sky::{SkyEvaluator, SkySnapshot};
@@ -36,12 +41,11 @@ use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye_and_approach};
 use flightdeck_notam::NotamCoordinator;
 use flightdeck_ownship::error::FlightDeckError;
 use flightdeck_ownship::planet::PlanetaryReference;
-use flightdeck_ownship::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState};
-use flightdeck_planning::desk::PlanningDesk;
+use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState};
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::E2eeKeyMaterial;
 use flightdeck_store::{CacheStore, DocSyncPlanner, UserStore};
-use world::surveillance::DeliveryPath;
+
 use world_core::DecimalYear;
 
 /// Primary ownship kinematics source driving the flight deck while `world-surveillance` aggregates all enabled traffic feeds.
@@ -138,9 +142,16 @@ pub struct FlightDeckSession {
     last_render_ms: u64,
     ownship: OwnshipState,
     last_fused_ownship: Option<OwnshipState>,
+    motion: panel_motion::Motion,
+    panel_link: panel_link::Link,
     fusion: OwnshipSensorFusion,
     panel_ownship: Option<OwnshipIdentity>,
-    panel_route: ActiveRoute,
+    panel_state: OwnshipState,
+    guidance_revision: u64,
+    guidance_cache: std::cell::RefCell<panel::Cache>,
+    barometer: altimetry::Barometer,
+    flight: flightdeck_ownship::flight_phase::Detector,
+    panel_sync: panel::PanelSyncGate,
     gdl90_ownship: Option<OwnshipIdentity>,
     manual_ownship: Option<OwnshipIdentity>,
     internet_adsb_epoch: u32,
@@ -150,12 +161,13 @@ pub struct FlightDeckSession {
     kml_raw_bytes: Option<Vec<u8>>,
     gdl90: Gdl90Decoder,
     fisb: FisBUplinkDecoder,
+    restrictions: fisb::Restrictions,
     external_sim_name: Option<String>,
     external_sim_packets: u64,
     traffic: TrafficCoordinator,
     airspace: AirspaceCoordinator,
     airspace_index: std::sync::Mutex<Option<AirspacePmTilesIndex>>,
-    notam: NotamCoordinator,
+    notam: std::sync::Arc<NotamCoordinator>,
     cache_store: Option<CacheStore>,
     user_store: Option<UserStore>,
     doc_sync: DocSyncPlanner,
@@ -171,7 +183,7 @@ pub struct FlightDeckSession {
     layers: LayerConfiguration,
     flights: FlightStore,
     airmass: AirmassCoordinator,
-    planning: PlanningDesk,
+    planning: planning::PlanningState,
     map_viewport_zoom: f32,
 }
 
@@ -199,9 +211,16 @@ impl FlightDeckSession {
             last_render_ms: 0,
             ownship: OwnshipState::default(),
             last_fused_ownship: None,
+            motion: Default::default(),
+            panel_link: Default::default(),
             fusion: OwnshipSensorFusion::new(),
             panel_ownship: None,
-            panel_route: ActiveRoute::default(),
+            panel_state: OwnshipState::default(),
+            guidance_revision: 0,
+            guidance_cache: Default::default(),
+            barometer: Default::default(),
+            flight: Default::default(),
+            panel_sync: panel::PanelSyncGate::default(),
             gdl90_ownship: None,
             manual_ownship: None,
             internet_adsb_epoch: 1,
@@ -211,12 +230,13 @@ impl FlightDeckSession {
             kml_raw_bytes: None,
             gdl90: Gdl90Decoder::new(),
             fisb: FisBUplinkDecoder::new(),
+            restrictions: Default::default(),
             external_sim_name: None,
             external_sim_packets: 0,
             traffic: TrafficCoordinator::new()?,
             airspace: AirspaceCoordinator::new(),
             airspace_index: std::sync::Mutex::new(None),
-            notam: NotamCoordinator::new(),
+            notam: std::sync::Arc::default(),
             cache_store: None,
             user_store: None,
             doc_sync: DocSyncPlanner::new(),
@@ -232,7 +252,7 @@ impl FlightDeckSession {
             layers: LayerConfiguration::default(),
             flights: FlightStore::default(),
             airmass: AirmassCoordinator::new(),
-            planning: PlanningDesk::default(),
+            planning: planning::PlanningState::default(),
             map_viewport_zoom: 10.0,
         })
     }
@@ -252,6 +272,8 @@ impl FlightDeckSession {
         self.mode_started_ms = None;
         self.ownship = OwnshipState::default();
         self.last_fused_ownship = None;
+        self.motion.interrupt();
+        self.panel_link = Default::default();
         self.fusion.reset_kinematics();
         self.traffic.clear();
         if let Some(bytes) = self.kml_raw_bytes.clone()
@@ -322,7 +344,13 @@ impl FlightDeckSession {
         self.source_mode = mode;
         self.mode_started_ms = None;
         self.ownship = OwnshipState::default();
+        if mode != TelemetrySourceMode::KmlReplay && self.planet.is_earth_wgs84() {
+            self.ownship.route.clone_from(&self.panel_state.route);
+            self.ownship.panel_variation_deg_east = self.panel_state.panel_variation_deg_east;
+        }
         self.last_fused_ownship = None;
+        self.motion.interrupt();
+        self.panel_link = Default::default();
         self.fusion.reset_kinematics();
     }
 
@@ -359,61 +387,6 @@ impl FlightDeckSession {
         &mut self.airspace
     }
 
-    /// Ingests raw Connext bytes from an `ExternalAccessory` or TCP panel link at `now_ms`,
-    /// always updating panel ownship identity, `FPN/RP` route state, and `world-surveillance` traffic.
-    pub fn ingest_connext_bytes(&mut self, bytes: &[u8], now_ms: u64) -> Vec<Vec<u8>> {
-        let batch = self.connext.ingest(bytes, now_ms);
-        let drive_ownship = matches!(
-            self.source_mode,
-            TelemetrySourceMode::ConnextLive | TelemetrySourceMode::Gdl90Live
-        );
-        let mut scratch = OwnshipState::default();
-        for ev in &batch.events {
-            match ev {
-                ConnextEvent::Traffic {
-                    ownship: Some(id), ..
-                } => self.panel_ownship = Some(id.clone()),
-                ConnextEvent::Route(wps) => self.panel_route.waypoints.clone_from(wps),
-                ConnextEvent::RouteProcedures {
-                    departure_tag,
-                    arrival_tag,
-                    approach_tag,
-                } => {
-                    self.panel_route.departure_tag.clone_from(departure_tag);
-                    self.panel_route.arrival_tag.clone_from(arrival_tag);
-                    self.panel_route.approach_tag.clone_from(approach_tag);
-                }
-                ConnextEvent::ActiveLeg(wps) => self.panel_route.apply_active_leg_waypoints(wps),
-                _ => {}
-            }
-            let target_own = if drive_ownship {
-                &mut self.ownship
-            } else {
-                &mut scratch
-            };
-            let targets = apply_connext_event(target_own, ev, now_ms);
-            if self.planet.is_earth_wgs84() {
-                for t in &targets {
-                    self.traffic
-                        .ingest_connext_target(t, DeliveryPath::InstalledAvionics, now_ms)
-                        .ok();
-                }
-            }
-        }
-        if drive_ownship {
-            self.ownship.refresh_geomag_on(self.epoch, &self.planet);
-            self.cockpit_feed.note_connext_update(&self.ownship, now_ms);
-            self.fusion
-                .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
-        }
-        batch.writes
-    }
-
-    /// Runs the periodic Connext `FPN/RP` route-poll timer at `now_ms`.
-    pub fn tick_connext(&mut self, now_ms: u64) -> Vec<Vec<u8>> {
-        self.connext.tick(now_ms).writes
-    }
-
     /// Advances active scenario or capture replay to monotonic `now_ms` and produces a full [`FlightDeckFrameSnapshot`].
     ///
     /// # Errors
@@ -424,29 +397,26 @@ impl FlightDeckSession {
         now_ms: u64,
     ) -> Result<FlightDeckFrameSnapshot, FlightDeckError> {
         self.last_render_ms = now_ms;
+        self.apply_due_gps(now_ms);
         let start_ms = *self.mode_started_ms.get_or_insert(now_ms);
         let elapsed_ms = now_ms.saturating_sub(start_ms);
         self.advance_primary_source(elapsed_ms, now_ms)?;
         if self.ownship.identity.is_none() {
             self.ownship.identity = self.resolved_ownship_identity().0;
         }
-        let fused_own = self
-            .resolve_cockpit_feed_if_fresh(now_ms)
-            .unwrap_or_else(|| {
-                self.fusion.resolve_ownship(
-                    &self.ownship,
-                    self.source_mode,
-                    self.epoch,
-                    &self.planet,
-                    now_ms,
-                )
-            });
-
+        let fused_own = if let Some(remote) = self.resolve_cockpit_feed_if_fresh(now_ms) {
+            self.motion.interrupt();
+            self.observe_flight(&remote, now_ms);
+            remote
+        } else {
+            self.local_ownship(now_ms)
+        };
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
         let eye_override = self.active_eye_override_for(&fused_own);
+        let aircraft = self.terrain_ownship(&fused_own);
         let (terrain_mesh, approach_sel) = build_mesh_with_eye_and_approach(
-            &fused_own,
+            &aircraft,
             &self.planet,
             eye_override,
             route_label.as_deref(),
@@ -479,7 +449,7 @@ impl FlightDeckSession {
             terrain_mesh.ground_elevation_msl_m,
             now_ms,
         )?;
-        self.last_fused_ownship = Some(fused_own.clone());
+        self.publish_ownship(&fused_own);
 
         Ok(FlightDeckFrameSnapshot {
             planet: self.planet,
@@ -498,3 +468,6 @@ impl FlightDeckSession {
         })
     }
 }
+
+#[cfg(test)]
+mod panel_readings;

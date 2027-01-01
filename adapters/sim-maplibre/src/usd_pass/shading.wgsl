@@ -147,6 +147,10 @@ fn paint(albedo_in: vec3<f32>, roughness_in: f32, local: vec3<f32>, local_normal
 
 // A part's finished surface: what the BRDF lights.
 struct Finish {
+    // Direct irradiance reaching the visible surface through the nap.
+    beam_access: f32,
+    // Change in projected fibre area at opposition, relative to the mean tuft.
+    fibre_return: f32,
     albedo: vec3<f32>,
     roughness: f32,
     metallic: f32,
@@ -162,7 +166,9 @@ struct Finish {
 // the handedness in `w`. The branch is on a uniform, so sampling and derivatives stay legal.
 fn surface_finish(albedo_in: vec3<f32>, n: vec3<f32>, local: vec3<f32>, local_normal: vec3<f32>, occlusion: f32, uv: vec2<f32>, tangent: vec4<f32>) -> Finish {
     var out: Finish;
-    if (draw.params.w > 4.5) {
+    out.beam_access = 1.0;
+    out.fibre_return = 0.0;
+    if (draw.params.w > 4.5 && draw.params.w < 5.5) {
         let orm = textureSample(skin_orm, skin_sampler, uv);
         let bump = textureSample(skin_normal, skin_sampler, uv).rg * 2.0 - vec2<f32>(1.0);
         let t = normalize(tangent.xyz - n * dot(n, tangent.xyz) + vec3<f32>(1e-6, 0.0, 0.0));
@@ -173,7 +179,7 @@ fn surface_finish(albedo_in: vec3<f32>, n: vec3<f32>, local: vec3<f32>, local_no
         out.roughness = clamp(orm.g, 0.04, 1.0);
         out.metallic = orm.b;
         out.normal = normalize(t * bump.x + b * bump.y + n * z);
-    } else if (all(draw.detail == vec4<f32>(0.0)) && draw.soot.w == 0.0) {
+    } else if (draw.params.w > 5.5 || (all(draw.detail == vec4<f32>(0.0)) && draw.soot.w == 0.0)) {
         // No seams, weathering or exhaust on this material. Preserve the
         // vertex AO and finish without evaluating any procedural noise.
         out.albedo = albedo_in;

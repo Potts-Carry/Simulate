@@ -19,8 +19,10 @@ struct PadVehicleEditorSheet: View {
                     Color.clear
                 }
             }
+            .padReadableGrey()
             .navigationTitle("Aircraft")
             .navigationBarTitleDisplayMode(.inline)
+            .padFormBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

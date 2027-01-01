@@ -57,6 +57,19 @@ public struct CoverageBox: Sendable, Equatable, Hashable {
     }
 }
 
+/// Lines of longitudes and latitudes in degrees that show a place, as in GeoJSON.
+public struct CoverageOutline: Decodable, Sendable, Equatable, Hashable {
+    /// Polygons of closed rings.
+    public let edge: [[[[Double]]]]
+    /// The way of a route; empty for other places.
+    public let path: [[Double]]
+
+    public init(edge: [[[[Double]]]] = [], path: [[Double]] = []) {
+        self.edge = edge
+        self.path = path
+    }
+}
+
 /// Where a published item is, for drawing it on a map and finding it under a tap.
 public struct CoverageArea: Sendable, Equatable, Hashable, Identifiable {
     public let id: String
@@ -74,6 +87,19 @@ public struct CoverageArea: Sendable, Equatable, Hashable, Identifiable {
         let boxes = fine.isEmpty ? CoverageBox.boxes(from: bounds ?? []) : fine
         guard !boxes.isEmpty else { return nil }
         self.init(id: id, boxes: boxes)
+    }
+
+    /// The area of a drawing, for finding and framing it.
+    public init(id: String, outline: CoverageOutline) {
+        func wrapped(_ longitude: Double) -> Double {
+            longitude > 180 ? longitude - 360 : (longitude < -180 ? longitude + 360 : longitude)
+        }
+        self.init(id: id, boxes: outline.edge.compactMap(\.first).flatMap { ring in
+            let longitudes = ring.compactMap(\.first), latitudes = ring.compactMap(\.last)
+            guard let west = longitudes.min(), let east = longitudes.max(),
+                  let south = latitudes.min(), let north = latitudes.max() else { return [CoverageBox]() }
+            return CoverageBox.boxes(from: [wrapped(west), south, wrapped(east), north])
+        })
     }
 
     /// Whether the area says where the item is, rather than "everywhere".

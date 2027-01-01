@@ -39,7 +39,7 @@ struct FlightDeckAuthTests {
     }
 }
 
-private final class InMemoryRefreshTokenStore: OidcRefreshTokenStore, OidcTokenSnapshotStore, @unchecked Sendable {
+final class InMemoryRefreshTokenStore: OidcRefreshTokenStore, OidcTokenSnapshotStore, @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
     private var snapshot: OidcTokenSnapshot?

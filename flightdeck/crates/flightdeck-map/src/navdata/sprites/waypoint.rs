@@ -13,6 +13,7 @@ const VFR_MAGENTA_DARK: Rgba = Rgba(232.0 / 255.0, 74.0 / 255.0, 168.0 / 255.0, 
 const CNF_SLATE: Rgba = Rgba(203.0 / 255.0, 213.0 / 255.0, 225.0 / 255.0, 1.0);
 const CNF_DARK: Rgba = Rgba(71.0 / 255.0, 85.0 / 255.0, 105.0 / 255.0, 1.0);
 const PLANET_GOLD: Rgba = Rgba(234.0 / 255.0, 179.0 / 255.0, 8.0 / 255.0, 1.0);
+const PLANET_GOLD_LIGHT: Rgba = Rgba(150.0 / 255.0, 98.0 / 255.0, 0.0, 1.0);
 
 const WAYPOINT_HOLE_R_RATIO: f32 = 0.455;
 
@@ -108,8 +109,13 @@ impl WaypointSpriteSpec {
                 let rx = (x + y) * core::f32::consts::FRAC_1_SQRT_2;
                 let ry = (y - x) * core::f32::consts::FRAC_1_SQRT_2;
                 let d = (sd_box(rx, ry, 6.6, 6.6).abs() - 1.25).min(sd_circle(x, y, 1.9));
+                let ink = if light_chart {
+                    PLANET_GOLD_LIGHT
+                } else {
+                    PLANET_GOLD
+                };
                 blend_sdf(acc, d - halo_w, aa, halo);
-                blend_sdf(acc, d, aa, PLANET_GOLD);
+                blend_sdf(acc, d, aa, ink);
             }
         }
     }

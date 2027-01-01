@@ -100,7 +100,7 @@ fn frd_prefers_navaid_disambiguates_by_near_and_preserves_token() -> Result<(), 
     assert_eq!(jfk.ident, "JFK180020");
     assert_eq!(jfk.tag_label, "JFK180020");
     assert_eq!(jfk.region, "FRD");
-    assert!(jfk.name.starts_with("JFK R-180° · 20 NM ("));
+    assert_eq!(jfk.name, "20 NM on the 180° radial of JFK");
     // True bearing = 180 + (-13) = 167 deg -> slightly east of due south (lon > -73.7714, lat < 40.6329)
     assert!(jfk.lat_deg < 40.6329 - 0.28 && jfk.lat_deg > 40.6329 - 0.36);
     assert!(jfk.lon_deg > -73.7714);
@@ -110,7 +110,7 @@ fn frd_prefers_navaid_disambiguates_by_near_and_preserves_token() -> Result<(), 
     let tst = parse_coordinate_or_pbd("TST000010", Some(&idx), db, &planet, Some((40.1, -75.1)))
         .ok_or_else(|| "TST000010".to_owned())?;
     assert_eq!(tst.ident, "TST000010");
-    assert!(tst.name.starts_with("TST R-360° · 10 NM ("));
+    assert_eq!(tst.name, "10 NM on the 360° radial of TST");
     assert!((tst.lat_deg - 40.1667).abs() < 0.02);
     assert!((tst.lon_deg + 75.0).abs() < 0.01);
 
@@ -142,7 +142,7 @@ fn crossing_radials_intersect_accurately_and_reject_invalid() -> Result<(), Stri
     assert_eq!(slash.ident, "ALP000/BET270");
     assert_eq!(slash.tag_label, "ALP000/BET270");
     assert_eq!(slash.region, "XRAD");
-    assert!(slash.name.starts_with("ALP R-360° × BET R-270° ("));
+    assert_eq!(slash.name, "360° radial of ALP and 270° radial of BET");
     assert!((slash.lat_deg - 1.0).abs() < 1e-3);
     assert!(slash.lon_deg.abs() < 1e-3);
 

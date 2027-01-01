@@ -41,6 +41,16 @@ if grep -iE 'staging|test|mode=developer' "${prod_entitlements}"; then
     fail "FlightDeckPad.Production.entitlements contains forbidden staging/test domain or developer mode"
 fi
 
+# iOS skips the developer entry unless "Associated Domains Development" is on in the settings of that
+# device, and the passkey sign-in then says that the app is not associated with the domain. The plain
+# entry works everywhere; the developer entry reads the server itself, before the copy at Apple follows.
+for staging_entitlements in SourcesPad/FlightDeckPad.Staging.entitlements Sources/FlightDeckXR.Staging.entitlements; do
+    for entry in 'webcredentials:auth-staging.sokoly.systems' 'webcredentials:auth-staging.sokoly.systems?mode=developer'; do
+        grep -qF "<string>${entry}</string>" "${repo_root}/flightdeck/App/${staging_entitlements}" \
+            || fail "${staging_entitlements} missing ${entry}"
+    done
+done
+
 if grep -iE 'api-test\.sokoly\.systems|auth-staging\.sokoly\.systems' "${base_xcconfig}"; then
     fail "Base.xcconfig must not hardcode staging hosts"
 fi
@@ -95,7 +105,7 @@ is_staging_only_file() {
         /^[[:space:]]*#else/ { if (depth == 1) bad = 1 }
         /^[[:space:]]*#endif/ { depth--; if (depth == 0) closed = 1; next }
         depth == 0 { bad = 1 }
-        END { exit (bad || !closed) }
+        END { exit (bad || !closed || depth != 0) }
     ' "$1"
 }
 
@@ -129,5 +139,14 @@ done < <(find "${app_dir}" -name 'PadTransmission*.swift' -o -name 'PadClearance
 if grep -rnE --include='*.swift' '(struct|class|actor|enum) Simulated[A-Za-z]*Clearance' "${kit_sources}"; then
     fail "FlightDeckKit/Sources must not define a simulated clearance provider"
 fi
+
+# Staging views can be renamed. Check both the filename and use sites.
+session_symbols='ConnextDevGroundProbeRunner|connextGroundProbe|ConnextDevProbeWire|PadConnextGroundProbePage|PadConnextDevLogPage|ConnextDevWireLogger|connextDevLogger|PadFlightReportPage|ConnextFlightReport|flightReport|flightdeck_flight_reports?_json|flightdeck_flight_report_(begin|cancel)|sendDevProbePackets|runAutoCapsSweep|PadConnextDevLogSection|FlightRecordingShare|refreshReport'
+while IFS= read -r source_file; do
+    is_staging_only_file "$source_file" \
+        || fail "$source_file exposes panel diagnostics outside a whole-file #if FLIGHTDECK_STAGING"
+done < <(find "$app_dir" -name 'PadConnext*.swift'
+         grep -rlwE --include='*.swift' --include='*.m' --include='*.mm' --include='*.h' \
+             "$session_symbols" "$app_dir" || true)
 
 echo "check-release-env-gate: ok"

@@ -1,6 +1,7 @@
 //! Curated weather visualization showcase presets for distant thunderstorm towers,
 //! hurricane eye interiors, and Day/Night IFR snow approaches and breakouts.
 
+use great_circle::{LatLon, METRES_PER_NM, Sphere};
 use sim_atmosphere::{
     CloudKind, CloudLayerSample, CloudSample, PrecipitationKind, RunwaySurfaceCondition,
 };
@@ -17,9 +18,6 @@ use crate::supervisor_rig::{
     DELAWARE_RUNWAY_BEARING_RAD, DELAWARE_RUNWAY_HEIGHT_M, DELAWARE_RUNWAY_LAT_DEG,
     DELAWARE_RUNWAY_LON_DEG,
 };
-
-const METRES_PER_DEG_LAT: f64 = 111_320.0;
-const NAUTICAL_MILE_M: f64 = 1_852.0;
 
 /// Curated visual showcase scenes selectable via `--weather-showcase <slug>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,16 +187,15 @@ pub(crate) const PENETRATION_START_M: f64 = 96_000.0;
 
 fn penetration_cfg(showcase: WeatherShowcaseCase) -> StartupWeatherConfig {
     let [eye_lat, eye_lon] = PENETRATION_EYE_DEG;
-    let (sin_c, cos_c) = PENETRATION_COURSE_RAD.sin_cos();
-    let cos_lat = eye_lat.to_radians().cos().max(0.1);
+    let start = Sphere::EARTH.destination(
+        LatLon::new(eye_lat, eye_lon),
+        PENETRATION_COURSE_RAD.to_degrees(),
+        -PENETRATION_START_M,
+    );
     StartupWeatherConfig {
         preset: WeatherPreset::ClearIsa,
         spawn: Some(StartupSpawnOverride::Airborne {
-            spawn: Geodetic::from_degrees(
-                eye_lat - cos_c * PENETRATION_START_M / METRES_PER_DEG_LAT,
-                eye_lon - sin_c * PENETRATION_START_M / (METRES_PER_DEG_LAT * cos_lat),
-                PENETRATION_ALTITUDE_M,
-            ),
+            spawn: Geodetic::from_degrees(start.lat_deg, start.lon_deg, PENETRATION_ALTITUDE_M),
             heading_rad: PENETRATION_COURSE_RAD,
             field_elev_m: 0.0,
         }),
@@ -273,11 +270,12 @@ fn snow_approach_cfg(
     in_cloud: bool,
 ) -> StartupWeatherConfig {
     let (rwy_lat_deg, rwy_lon_deg, rwy_elev_m, rwy_bearing_rad) = kdov_active_runway();
-    let dist_m = dist_nm * NAUTICAL_MILE_M;
-    let cos_lat = rwy_lat_deg.to_radians().cos().max(0.1);
-    let (sin_b, cos_b) = rwy_bearing_rad.sin_cos();
-    let lat = rwy_lat_deg - (cos_b * dist_m) / METRES_PER_DEG_LAT;
-    let lon = rwy_lon_deg - (sin_b * dist_m) / (METRES_PER_DEG_LAT * cos_lat);
+    let dist_m = dist_nm * METRES_PER_NM;
+    let start = Sphere::EARTH.destination(
+        LatLon::new(rwy_lat_deg, rwy_lon_deg),
+        rwy_bearing_rad.to_degrees(),
+        -dist_m,
+    );
     let gs_rad = 3.0_f64.to_radians();
     // Aim directly at PAPI / touchdown point 300 m past threshold.
     let height_m = rwy_elev_m + (dist_m + 300.0) * gs_rad.tan();
@@ -325,7 +323,7 @@ fn snow_approach_cfg(
         },
         windshield_wetness: if in_cloud { 0.42 } else { 0.28 },
         spawn: Some(StartupSpawnOverride::Airborne {
-            spawn: Geodetic::from_degrees(lat, lon, height_m),
+            spawn: Geodetic::from_degrees(start.lat_deg, start.lon_deg, height_m),
             heading_rad: rwy_bearing_rad,
             field_elev_m: rwy_elev_m,
         }),
@@ -345,7 +343,6 @@ pub(super) fn apply_showcase_world(
     utc: UtcTime,
 ) -> WeatherWorld {
     let t0 = utc.unix_seconds();
-    let cos_lat = anchor.lat_rad.cos().abs().max(0.1);
     let lat_deg = anchor.lat_rad.to_degrees();
     let lon_deg = anchor.lon_rad.to_degrees();
     match showcase {
@@ -365,10 +362,10 @@ pub(super) fn apply_showcase_world(
                 top_m: 2_800.0,
                 kind: CloudKind::Cumuliform,
             })];
-            // The storm centre is 38 km away on a bearing of 66 degrees.
+            let storm = Sphere::EARTH.destination(LatLon::new(lat_deg, lon_deg), 66.0, 38_000.0);
             world.phenomena = vec![WeatherPhenomenon::ConvectiveCell(ConvectiveCell {
-                center_lat_deg: lat_deg + 15_450.0 / METRES_PER_DEG_LAT,
-                center_lon_deg: lon_deg + 34_700.0 / (METRES_PER_DEG_LAT * cos_lat),
+                center_lat_deg: storm.lat_deg,
+                center_lon_deg: storm.lon_deg,
                 reference_utc_s: t0,
                 velocity_ned_m_s: [5.0, 12.5, 0.0],
                 core_radius_m: 4_800.0,

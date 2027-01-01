@@ -18,8 +18,10 @@ mod chain_start;
 mod flight_run;
 pub mod hangar_fetch;
 mod host;
+mod kept_files;
 mod link_start;
 mod monitor_view;
+mod navdata_fetch;
 mod package_run;
 mod progress_surface;
 mod route_editor;
@@ -28,6 +30,7 @@ mod touch_controls;
 
 pub use hangar_fetch::{PackFetchState, WebHangarLoader};
 pub use host::{Host, PageView};
+pub use navdata_fetch::load_route_data;
 use progress_surface::ProgressSurface;
 pub use touch_controls::TouchCockpit;
 

@@ -27,6 +27,13 @@ enum EarthStyleBuilder {
         }
     }
 
+    /// The Sectional sheets draped over the terrain. A new sheet replaces only this source on a running map.
+    static let drapedSectionalSourceId = "vfr_sectional"
+
+    static func drapedSectionalSource(manifestUrl: String) -> [String: Any] {
+        ["type": "raster", "url": manifestUrl, "tileSize": 256]
+    }
+
     /// Style layer id of the GPU-drawn Sectional chart pack.
     static let nativeSectionalLayerId = "vfr-sectional-native"
     /// Dedicated SVS terrain color-relief, hillshade, and water layers (toggled in-place in `.svs`).
@@ -41,6 +48,8 @@ enum EarthStyleBuilder {
     static let graphicTfrSourceId = "graphic_tfr"
     /// GeoJSON source highlighting a tapped or searched airspace polygon boundary.
     static let inspectedAirspaceSourceId = "inspected_airspace_highlight"
+    /// GeoJSON source with the place that a card is about.
+    static let selectedPlaceSourceId = "selected_place"
     /// SVS keeps the forward view clear of chart callouts and selection footprints.
     static let airspaceMapOnlyLayerIds = [
         "airspace-label-class-b", "airspace-label-class-c", "airspace-label-class-d", "airspace-label-sua",
@@ -347,11 +356,7 @@ enum EarthStyleBuilder {
             if let secPack = resolvedPacks.vfrSectional, !nativeSectional {
                 sources["vfr_sectional"] = chartRasterSourceConfig(for: secPack, terrain3D: config.terrain3D)
             } else if !nativeSectional, let manifestUrl = drapedSectionalManifestUrl {
-                sources["vfr_sectional"] = [
-                    "type": "raster",
-                    "url": manifestUrl,
-                    "tileSize": 256,
-                ]
+                sources[drapedSectionalSourceId] = drapedSectionalSource(manifestUrl: manifestUrl)
             }
             if let tacPack = resolvedPacks.vfrTerminal {
                 sources["vfr_terminal"] = chartRasterSourceConfig(for: tacPack, terrain3D: config.terrain3D)
@@ -452,6 +457,8 @@ enum EarthStyleBuilder {
             "buffer": 64,
             "data": ["type": "FeatureCollection", "features": []],
         ]
+
+        sources[selectedPlaceSourceId] = selectedPlaceSource
 
         // Live Airmass station METAR/PIREP rings and altitude-filtered AIRMET/SIGMET advisories.
         let weatherStationsObj = (weatherStationsGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
@@ -784,6 +791,8 @@ enum EarthStyleBuilder {
                 onPaperChart: chartRendered,
                 scaleProfile: scaleProfile
             ))
+        }
+        if hasAeroWaypoints {
             var navLayers = buildAeroNavStratifiedLayers(
                 sourceName: "aero_nav_points",
                 sourceLayer: nil,
@@ -808,6 +817,8 @@ enum EarthStyleBuilder {
             }
             out.append(contentsOf: navLayers)
         }
+        // The last layer is placed first, and the names and symbols of all others make room for it.
+        out.append(contentsOf: FlightDeckAeroStyleLayers.selectedPlace(sourceName: selectedPlaceSourceId))
 
         // 5b. Ownship & traffic are rendered synchronously at 60 Hz by `PadSvsTrafficOverlay`.
 
@@ -2306,6 +2317,7 @@ enum EarthStyleBuilder {
                 "buffer": 128,
                 "data": aeroNavObj,
             ],
+            selectedPlaceSourceId: selectedPlaceSource,
         ]
 
         var layers: [[String: Any]] = [
@@ -2339,6 +2351,7 @@ enum EarthStyleBuilder {
             onPaperChart: false,
             scaleProfile: scaleProfile
         ))
+        layers.append(contentsOf: FlightDeckAeroStyleLayers.selectedPlace(sourceName: selectedPlaceSourceId))
 
         let root: [String: Any] = [
             "version": 8,
@@ -2359,6 +2372,11 @@ enum EarthStyleBuilder {
             return fallbackEmptyStyle
         }
         return str
+    }
+
+    /// Empty until a card is open. The map view fills it in place.
+    private static var selectedPlaceSource: [String: Any] {
+        ["type": "geojson", "maxzoom": 16, "buffer": 128, "data": ["type": "FeatureCollection", "features": []]]
     }
 
     private static let fallbackEmptyStyle =

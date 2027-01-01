@@ -244,4 +244,48 @@ struct FlightPlanSearchTests {
         let decodedFir = try JSONDecoder().decode([InspectedAirspace].self, from: Data(firJson.utf8))
         #expect(decodedFir.first?.cruiseTable?.bands.count == 1)
     }
+
+    /// A navigation database of fixes, in the layout that `NavigationDatabaseIndex` maps.
+    private func fixDatabase(_ fixes: [(ident: String, latDeg: Double, lonDeg: Double)]) throws -> URL {
+        let bytes = { (value: UInt32) in withUnsafeBytes(of: value.littleEndian) { Array($0) } }
+        let microdegrees = { (deg: Double) in
+            bytes(UInt32(bitPattern: Int32((deg * 1_000_000.0).rounded())))
+        }
+        var file = Data("SIMWPT01".utf8)
+        file += bytes(1) + bytes(UInt32(fixes.count))
+        for fix in fixes {
+            let ident = Array(fix.ident.utf8)
+            file += ident + Array(repeating: 0, count: 8 - ident.count)
+            // Kind 6 is a fix. It has no name and no state.
+            file += [6, 0, 0, 0]
+            file += microdegrees(fix.latDeg) + microdegrees(fix.lonDeg) + bytes(0)
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fixes-\(UUID().uuidString).bin")
+        try file.write(to: url)
+        return url
+    }
+
+    @Test("A touch finds the fixes around it, also across the 180° meridian, nearest first")
+    func touchFindsFixesAcrossTheDateline() throws {
+        let url = try fixDatabase([
+            ("EASTT", 52.0, -179.95), ("WESTT", 52.0, 179.9), ("FARRR", 52.0, -179.0),
+            ("NORTH", 53.0, 179.98), ("OTHER", 52.0, 0.0),
+        ])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let database = NavigationDatabaseIndex(bundleUrl: url)
+        #expect(database.recordCount == 5)
+
+        let near = database.nearbyPoints(
+            latitudeDeg: 52.0,
+            longitudeDeg: 179.98,
+            primaryBody: .earth,
+            maxRadiusMeters: 20_000,
+            bodyRadiusMeters: RouteLegMetrics.earthRadiusMeters,
+            airportLookup: { _ in nil }
+        ).filter { !$0.isUserWaypoint }
+        #expect(near.map(\.point.identifier) == ["EASTT", "WESTT"])
+        // 0.07° of longitude at 52° north.
+        #expect(abs(try #require(near.first).distanceMeters - 4_792) < 5)
+    }
 }

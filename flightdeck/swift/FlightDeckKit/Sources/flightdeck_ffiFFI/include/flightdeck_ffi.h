@@ -10,6 +10,8 @@ extern "C" {
 #endif
 
 typedef struct FlightDeckSession FlightDeckSession;
+typedef struct FlightDeckPlanningSnapshot FlightDeckPlanningSnapshot;
+typedef struct FlightDeckAeroPoints FlightDeckAeroPoints;
 
 typedef struct FlightDeckByteBuffer {
     uint8_t *ptr;
@@ -144,6 +146,9 @@ void flightdeck_session_ingest_gdl90(
     size_t len,
     uint64_t now_ms
 );
+uint64_t flightdeck_session_guidance_revision(const FlightDeckSession *session);
+uint64_t flightdeck_session_fisb_revision(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_fisb_status_json(const FlightDeckSession *session, int64_t now_utc_s);
 void flightdeck_session_reset_connext(FlightDeckSession *session);
 void flightdeck_session_configure_connext_auth(
     FlightDeckSession *session,
@@ -154,6 +159,11 @@ void flightdeck_session_configure_connext_auth(
     size_t blob_len
 );
 FlightDeckByteBuffer flightdeck_session_request_panel_fpl(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_panel_sync_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len
+);
 FlightDeckByteBuffer flightdeck_session_write_panel_fpl_json(
     FlightDeckSession *session,
     const uint8_t *json_utf8,
@@ -171,6 +181,7 @@ void flightdeck_session_set_ownship_filter(
     const uint8_t *query_utf8,
     size_t query_len
 );
+FlightDeckByteBuffer flightdeck_session_panel_surveillance_json_at(const FlightDeckSession *session, uint64_t now_ms);
 FlightDeckByteBuffer flightdeck_session_panel_surveillance_json(const FlightDeckSession *session);
 uint16_t flightdeck_discovery_beacon_port(void);
 bool flightdeck_session_ingest_discovery_beacon(
@@ -218,6 +229,16 @@ void flightdeck_session_ingest_device_imu(
     double mag_hdg_deg,
     uint64_t now_ms
 );
+/* 1 hundredths inHg, 2 hPa, 3 STD, 4/5 relative steps, 6 clear. STD and clear take zero. */
+bool flightdeck_session_dial_altimeter(FlightDeckSession *session, uint8_t unit, int32_t value);
+uint64_t flightdeck_session_altimetry_revision(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_altimetry_json(const FlightDeckSession *session);
+void flightdeck_session_ingest_device_pressure(FlightDeckSession *session, double hpa, uint64_t time_ms);
+bool flightdeck_session_probes_allowed(const FlightDeckSession *session, uint64_t now_ms);
+uint64_t flightdeck_flight_report_begin(void);
+void flightdeck_flight_report_cancel(uint64_t token);
+FlightDeckByteBuffer flightdeck_flight_reports_json(const char *request, bool active, uint64_t token);
+FlightDeckByteBuffer flightdeck_flight_report_json(const char *path);
 /* alt_msl_m is NaN for a horizontal-only GNSS fix. */
 void flightdeck_session_ingest_device_gnss(
     FlightDeckSession *session,
@@ -285,8 +306,10 @@ void flightdeck_session_set_navdata_clock(
     bool has_override,
     double utc_s
 );
-FlightDeckByteBuffer flightdeck_session_aero_points_geojson(
-    const FlightDeckSession *session,
+FlightDeckAeroPoints *flightdeck_aero_points(const FlightDeckSession *session);
+void flightdeck_aero_points_free(FlightDeckAeroPoints *points);
+FlightDeckByteBuffer flightdeck_aero_points_geojson(
+    const FlightDeckAeroPoints *points,
     double min_lat_deg,
     double min_lon_deg,
     double max_lat_deg,
@@ -295,6 +318,14 @@ FlightDeckByteBuffer flightdeck_session_aero_points_geojson(
     uint32_t category_mask,
     uint8_t chart_style_code,
     bool opaque_paper_chart,
+    double now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_selected_place_geojson(
+    const FlightDeckSession *session,
+    const uint8_t *ident_utf8,
+    size_t ident_len,
+    double lat_deg,
+    double lon_deg,
     double now_utc_s
 );
 FlightDeckByteBuffer flightdeck_session_pick_nav_point_json(
@@ -474,13 +505,22 @@ FlightDeckByteBuffer flightdeck_planning_ingest_json(
     const uint8_t *bytes,
     size_t len
 );
+FlightDeckPlanningSnapshot *flightdeck_planning_snapshot(const FlightDeckSession *session);
+void flightdeck_planning_snapshot_free(FlightDeckPlanningSnapshot *snapshot);
 FlightDeckByteBuffer flightdeck_planning_evaluate_json(
-    const FlightDeckSession *session,
+    const FlightDeckPlanningSnapshot *snapshot,
     const char *input_json
 );
 FlightDeckByteBuffer flightdeck_planning_wind_barbs_geojson(
-    const FlightDeckSession *session,
+    const FlightDeckPlanningSnapshot *snapshot,
     const char *query_json
+);
+FlightDeckByteBuffer flightdeck_session_spot_airspace_json(
+    const FlightDeckSession *session,
+    int64_t now_utc_s,
+    double lat_deg,
+    double lon_deg,
+    bool is_ifr
 );
 FlightDeckByteBuffer flightdeck_radar_frames_request_json(const char *origin_json);
 FlightDeckByteBuffer flightdeck_radar_frames_json(const uint8_t *bytes, size_t len);
@@ -630,6 +670,24 @@ FlightDeckByteBuffer flightdeck_airac_code_at_unix(int64_t unix_secs);
 FlightDeckByteBuffer flightdeck_chart_56day_cycle_json(int64_t unix_secs);
 /* {"installed": [..], "listed": [..]} of one product and cycle -> {"installed", "fetch", "conflict"}. */
 FlightDeckByteBuffer flightdeck_choose_pack_json(const char *request_json);
+/* {"choice": {"products", "areas", "kept"}, "published": [..], "nowS"} -> {"files", "areas", "unneeded",
+ * "bytes", "missingBytes"}. */
+FlightDeckByteBuffer flightdeck_offline_plan_json(const char *request_json);
+/* {"text"} -> [{"id", "title", "group", "states", "boxes"}]; an empty text finds every area. */
+FlightDeckByteBuffer flightdeck_offline_areas_json(const char *request_json);
+/* {"place"} -> {"edge", "path"}: the coordinates of a GeoJSON MultiPolygon and of a LineString. */
+FlightDeckByteBuffer flightdeck_offline_outline_json(const char *request_json);
+/* The first 127 bytes of a tile archive -> [{"offset", "length"}, {"offset", "length"}], its index. */
+FlightDeckByteBuffer flightdeck_tile_archive_parts_json(const uint8_t *header_ptr, size_t header_len);
+/* `plan_json` is {"reads": [{"source", "offset", "length"}], "tiles", "bytes"}; the new archive is
+ * `start` followed by the answers of the reads. Free both buffers. */
+typedef struct FlightDeckTerrainCut {
+    FlightDeckByteBuffer plan_json;
+    FlightDeckByteBuffer start;
+} FlightDeckTerrainCut;
+/* {"places": [..], "published": [{"root", "leaves"}], "held": [..]}; `index` holds the header and
+ * the two index parts of each archive behind each other. */
+FlightDeckTerrainCut flightdeck_terrain_cut(const char *request_json, const uint8_t *index_ptr, size_t index_len);
 
 /* ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels,
  * briefing request payloads, .fpl/.gpx exchange, and Connext FPN/RI.
@@ -660,6 +718,7 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
 FlightDeckByteBuffer flightdeck_fpl_read_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_show_form_text_json(const char *form_text_json);
 FlightDeckByteBuffer flightdeck_fpl_form_text_unit_json(const char *form_text_json);
+FlightDeckByteBuffer flightdeck_fpl_type_colors_json(const char *colors_json);
 FlightDeckByteBuffer flightdeck_fpl_planned_cruise_json(const char *written_json);
 FlightDeckByteBuffer flightdeck_fpl_write_cruise_json(const char *replanned_json);
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
@@ -755,6 +814,53 @@ FlightDeckRouteLegMetrics flightdeck_route_leg_metrics(
     double lon2_deg,
     double radius_meters
 );
+typedef struct FlightDeckLatLon {
+    double latitude_deg;
+    double longitude_deg;
+} FlightDeckLatLon;
+
+FlightDeckLatLon flightdeck_great_circle_destination(
+    double from_lat_deg,
+    double from_lon_deg,
+    double initial_bearing_true_deg,
+    double distance_meters,
+    double radius_meters
+);
+FlightDeckLatLon flightdeck_courses_meet(
+    double lat1_deg,
+    double lon1_deg,
+    double bearing1_true_deg,
+    double lat2_deg,
+    double lon2_deg,
+    double bearing2_true_deg,
+    double within_deg
+);
+typedef struct FlightDeckLatLonBounds {
+    double south_deg;
+    double west_deg;
+    double north_deg;
+    double east_deg;
+} FlightDeckLatLonBounds;
+
+FlightDeckLatLonBounds flightdeck_circle_bounds(
+    double lat_deg,
+    double lon_deg,
+    double distance_meters,
+    double radius_meters
+);
+typedef struct FlightDeckEnu {
+    double east_m;
+    double north_m;
+    double up_m;
+} FlightDeckEnu;
+
+FlightDeckLatLon flightdeck_ray_meets_ground(
+    double anchor_lat_deg,
+    double anchor_lon_deg,
+    double anchor_height_m,
+    FlightDeckEnu origin,
+    FlightDeckEnu direction
+);
 double flightdeck_compute_cross_track_nm(
     double from_lat_deg,
     double from_lon_deg,
@@ -839,6 +945,67 @@ FlightDeckByteBuffer flightdeck_daylight_json(double lat_deg, double lon_deg, in
 /// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows the leg of a `LegFraming` where an
 /// overlay leaves the map free, or JSON `null` when it cannot be shown.
 FlightDeckByteBuffer flightdeck_frame_leg_json(const char *framing_json);
+
+/// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows all places of a `PlacesFraming`, or
+/// JSON `null` when the map can stay where it is or has nothing to show.
+FlightDeckByteBuffer flightdeck_frame_places_json(const char *framing_json);
+
+/// The map shows a button that lays it flat, one that leans it over, and a compass.
+#define FLIGHTDECK_MAP_BUTTON_LAY_FLAT 1u
+#define FLIGHTDECK_MAP_BUTTON_LEAN 2u
+#define FLIGHTDECK_MAP_BUTTON_COMPASS 4u
+
+/// The buttons that a map shows below the ones that are always there, as a sum of
+/// `FLIGHTDECK_MAP_BUTTON_*`. `pitch_deg` is the lean that the map has or is on its way to,
+/// `bearing_deg` the true bearing that points up on the screen now.
+uint32_t flightdeck_map_buttons(double pitch_deg, double bearing_deg, double zoom, bool turns_with_aircraft);
+
+/// Degrees that a map leans before it counts as leaning. One that leans less is laid flat when the
+/// fingers leave it.
+double flightdeck_map_least_lean_deg(void);
+
+/// The lean in degrees that a tap on the button gives a map that leans by `pitch_deg`, or is on its
+/// way to that lean.
+double flightdeck_map_lean_after_tap_deg(double pitch_deg);
+
+/// How the map goes with the aircraft: not at all, in the middle with north at the top, or in the
+/// middle with its track up.
+#define FLIGHTDECK_MAP_FOLLOW_FREE 0u
+#define FLIGHTDECK_MAP_FOLLOW_NORTH_UP 1u
+#define FLIGHTDECK_MAP_FOLLOW_TRACK_UP 2u
+
+/// The `FLIGHTDECK_MAP_FOLLOW_*` after a tap on the button that finds the aircraft, and after one on
+/// the compass.
+uint32_t flightdeck_map_follow_after_tap(uint32_t code);
+uint32_t flightdeck_map_follow_after_compass_tap(uint32_t code);
+
+/// What the map is drawn on: the plain dark map, shaded relief, pictures from above, a chart as it is
+/// printed, another planet, or the view from the aircraft.
+#define FLIGHTDECK_MAP_GROUND_DARK 0u
+#define FLIGHTDECK_MAP_GROUND_RELIEF 1u
+#define FLIGHTDECK_MAP_GROUND_PHOTO 2u
+#define FLIGHTDECK_MAP_GROUND_CHART 3u
+#define FLIGHTDECK_MAP_GROUND_PLANET 4u
+#define FLIGHTDECK_MAP_GROUND_OUTLOOK 5u
+
+/// What the map of the Earth is drawn on, for a `base_surface` and a `chart_overlay` as
+/// `flightdeck_set_layers_json` takes them.
+uint32_t flightdeck_map_ground(const char *base_surface, const char *chart_overlay);
+
+/// Clear, with white signs.
+#define FLIGHTDECK_MAP_TONE_DARK 0u
+/// Clear and shaded, with white signs.
+#define FLIGHTDECK_MAP_TONE_SHADED 1u
+/// Light, with dark signs.
+#define FLIGHTDECK_MAP_TONE_LIGHT 2u
+
+/// How the controls look over a map on `FLIGHTDECK_MAP_GROUND_*`, as `FLIGHTDECK_MAP_TONE_*`. `brightness` is
+/// how bright the drawn map is where controls stand, from 0 to 1. They keep how they look `now` while the map
+/// is neither light nor dark.
+uint32_t flightdeck_map_controls_tone(uint32_t ground, double brightness, uint32_t now);
+
+/// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.
+FlightDeckByteBuffer flightdeck_route_edit_focus_json(const char *edit_json);
 FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);
 double flightdeck_magnetic_to_true_deg(double magnetic_deg, double lat_deg, double lon_deg);
 double flightdeck_true_to_magnetic_deg(double true_deg, double lat_deg, double lon_deg);
@@ -1035,6 +1202,11 @@ FlightDeckByteBuffer flightdeck_session_notices_advance_time_json(
 );
 FlightDeckByteBuffer flightdeck_session_notices_status_json(
     const FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_flight_as_of_json(
+    const FlightDeckSession *session,
+    const char *flight_json,
     int64_t now_utc_s
 );
 FlightDeckByteBuffer flightdeck_session_notices_tfr_overlay_json(

@@ -67,6 +67,7 @@ extension FlightDeckController {
 
     /// Leaves no plan open. Undo cannot bring the closed one back into the store.
     func closeOpenPlan() {
+        endPanelPlan()
         authoritativePlanRecord = nil
         activeFlightPlanRecordId = nil
         compiledFlightPlan = nil

@@ -1,5 +1,6 @@
 //! Shot definitions for `--render-weather-showcase`.
 
+use great_circle::{LatLon, Sphere};
 use sim_atmosphere::PrecipitationKind;
 use sim_core::ControlInputs;
 use sim_geo::Geodetic;
@@ -238,10 +239,11 @@ fn airborne_rain_shot(
     } else {
         (DELAWARE_RUNWAY_BEARING_RAD.to_degrees() + 180.0).rem_euclid(360.0)
     };
-    let (sin_b, cos_b) = DELAWARE_RUNWAY_BEARING_RAD.sin_cos();
-    let lat = DELAWARE_RUNWAY_LAT_DEG - (cos_b * 1_150.0) / 111_320.0;
-    let lon = DELAWARE_RUNWAY_LON_DEG
-        - (sin_b * 1_150.0) / (111_320.0 * DELAWARE_RUNWAY_LAT_DEG.to_radians().cos());
+    let start = Sphere::EARTH.destination(
+        LatLon::new(DELAWARE_RUNWAY_LAT_DEG, DELAWARE_RUNWAY_LON_DEG),
+        DELAWARE_RUNWAY_BEARING_RAD.to_degrees(),
+        -1_150.0,
+    );
     let cfg = StartupWeatherConfig {
         vehicle: Some(StartupVehicle::C172s),
         preset: WeatherPreset::Custom,
@@ -257,7 +259,11 @@ fn airborne_rain_shot(
         }),
         windshield_wetness: 0.96,
         spawn: Some(StartupSpawnOverride::Airborne {
-            spawn: Geodetic::from_degrees(lat, lon, DELAWARE_RUNWAY_HEIGHT_M + agl_m),
+            spawn: Geodetic::from_degrees(
+                start.lat_deg,
+                start.lon_deg,
+                DELAWARE_RUNWAY_HEIGHT_M + agl_m,
+            ),
             heading_rad: DELAWARE_RUNWAY_BEARING_RAD,
             field_elev_m: DELAWARE_RUNWAY_HEIGHT_M,
         }),

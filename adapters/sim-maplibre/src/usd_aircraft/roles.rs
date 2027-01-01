@@ -124,11 +124,16 @@ pub enum PartRole {
     InstrumentPlate(sim_indicate::analog::Link),
     /// Frequency, station identifier and course for a physical NAV radio.
     NavReadout(sim_indicate::analog::Input),
+    /// Clock, mechanical hour window or annunciator on a conventional panel.
+    EngineWindow(sim_indicate::analog::auxiliary::Window),
     /// A cockpit control (wheel, lever, pedal, trim wheel) moving on its
     /// [`UsdMeshPart::control_joints`].
     ///
     /// [`UsdMeshPart::control_joints`]: super::UsdMeshPart::control_joints
     CockpitControl,
+    /// A lamp on a panel, which the avionics aboard light: its material gives off what it does
+    /// at full brightness, and nothing while no avionics light it.
+    PanelLamp,
 }
 
 impl PartRole {
@@ -136,7 +141,7 @@ impl PartRole {
     pub(crate) fn is_cabin(self) -> bool {
         matches!(
             self,
-            Self::CabinInterior | Self::CockpitControl | Self::DisplaySurface
+            Self::CabinInterior | Self::CockpitControl | Self::DisplaySurface | Self::PanelLamp
         ) || self.is_dial_detail()
     }
 
@@ -149,6 +154,7 @@ impl PartRole {
                 | Self::InstrumentCard
                 | Self::InstrumentPlate(_)
                 | Self::NavReadout(_)
+                | Self::EngineWindow(_)
                 | Self::InstrumentDrum
                 | Self::InstrumentFlag
         )
@@ -190,6 +196,7 @@ impl PartRole {
             "instrument_drum" => Self::InstrumentDrum,
             "instrument_flag" => Self::InstrumentFlag,
             "cockpit_control" => Self::CockpitControl,
+            "panel_lamp" => Self::PanelLamp,
             "instrument_card" => Self::InstrumentCard,
             _ => Self::CabinExterior,
         }

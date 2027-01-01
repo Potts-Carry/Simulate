@@ -32,8 +32,8 @@ fn only_incremental_radio_controls_repeat() {
         (KeyCode::F11, Command::Loc),
         (KeyCode::F12, Command::Direct),
     ] {
-        assert_eq!(radio_key(key, false), Some(action));
-        assert_eq!(radio_key(key, true), None);
+        assert_eq!(radio::command(key, false), Some(action));
+        assert_eq!(radio::command(key, true), None);
     }
     for (key, steps) in [
         (KeyCode::F1, -20),
@@ -41,9 +41,12 @@ fn only_incremental_radio_controls_repeat() {
         (KeyCode::PageDown, -1),
         (KeyCode::PageUp, 1),
     ] {
-        assert_eq!(radio_key(key, true), Some(Command::Tune(steps)));
+        assert_eq!(radio::command(key, true), Some(Command::Tune(steps)));
     }
-    assert_eq!(radio_key(KeyCode::F4, true), Some(Command::Course(10)));
-    assert_eq!(radio_key(KeyCode::Home, true), Some(Command::Course(-1)));
-    assert_eq!(radio_key(KeyCode::F8, false), None);
+    assert_eq!(radio::command(KeyCode::F4, true), Some(Command::Course(10)));
+    assert_eq!(
+        radio::command(KeyCode::Home, true),
+        Some(Command::Course(-1))
+    );
+    assert_eq!(radio::command(KeyCode::F8, false), None);
 }

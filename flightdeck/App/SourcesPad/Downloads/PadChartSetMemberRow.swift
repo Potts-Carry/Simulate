@@ -10,6 +10,8 @@ struct PadChartSetMemberRow: View {
     let onSelect: () -> Void
     let onShowOnMap: (CoverageArea) -> Void
 
+    private var phase: AeroDownloadPhase? { store.activity.phase(of: member.item) }
+
     var body: some View {
         HStack(spacing: PadStyle.Space.medium) {
             if let isSelected {
@@ -29,16 +31,14 @@ struct PadChartSetMemberRow: View {
                 label
             }
             PadDownloadControl(
-                name: member.title, phase: member.phase, isInstalled: member.isComplete, download: download,
+                name: member.title, phase: phase, isInstalled: member.isComplete, download: download,
                 cancel: { store.stopSheetDownload(id: member.id, in: member.set) }
             )
         }
         .padding(.horizontal, PadStyle.Space.large)
         .padding(.vertical, PadStyle.Space.small)
         .padListRow(padded: false)
-        .swipeActions(edge: .trailing) {
-            if member.isKept { Button("Remove", role: .destructive, action: remove) }
-        }
+        .padSwipeToRemove(isOn: member.isOwn, action: remove)
         .contextMenu {
             if let isSelected {
                 Button(
@@ -49,16 +49,16 @@ struct PadChartSetMemberRow: View {
             if let area = member.area, area.isLocalized {
                 Button("Show on map", systemImage: "scope") { onShowOnMap(area) }
             }
-            if member.isKept {
+            if member.isOwn {
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-            } else {
+            } else if !member.isKept {
                 Button("Download", systemImage: "arrow.down.circle", action: download)
             }
         }
     }
 
     private var label: some View {
-        let status = member.status
+        let status = member.status(phase)
         return VStack(alignment: .leading, spacing: 2) {
             Text(member.title).font(.padBody)
             if !member.places.isEmpty {

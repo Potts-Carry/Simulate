@@ -211,3 +211,128 @@ fn a_bake_is_the_same_however_many_cores_share_it() {
     assert_eq!(table(Some(7)), alone);
     assert_eq!(table(None), alone);
 }
+
+#[test]
+fn the_screen_is_absent_from_both_bakes_but_ink_and_placards_remain() {
+    use crate::usd_aircraft::{PartSurface, cabin_light};
+
+    let mut face = part_from(&[[Vec3::ZERO, Vec3::X, Vec3::Y]], Vec3::Z);
+    face.role = PartRole::DisplaySurface;
+    face.material.opacity = 1.;
+    for path in ["/Instruments/top_left/airspeed", "/Placards/Registration"] {
+        face.prim_path = path.into();
+        face.surface = PartSurface::Display {
+            uv_rect: [0., 0., 1., 1.],
+            glow_rgb: [0.; 3],
+        };
+        assert!(super::occludes(&face) && super::receives(&face) && cabin_light::receives(&face));
+    }
+    let mut screen = face.clone();
+    screen.prim_path = "/Avionics/MainDisplay/Screen".into();
+    screen.surface = PartSurface::Material;
+    for live in [false, true] {
+        if live {
+            screen.surface = PartSurface::Screen {
+                uv_rect: [0., 0., 1., 1.],
+            };
+        }
+        assert!(!super::receives(&screen) && !cabin_light::receives(&screen));
+        let parts = [face.clone(), screen.clone()];
+        assert_eq!(super::occluders(&parts).len(), 1);
+        assert_eq!(
+            baked_table_compact(&parts),
+            baked_table_compact(std::slice::from_ref(&face))
+        );
+        assert_eq!(
+            cabin_light::bake::table(&parts),
+            cabin_light::bake::table(std::slice::from_ref(&face))
+        );
+    }
+}
+
+#[test]
+fn fine_hardware_still_casts_a_shadow_without_a_light_sample() {
+    use crate::usd_aircraft::cabin_light;
+
+    let mut screw = part_from(&[[Vec3::ZERO, Vec3::X, Vec3::Y]], Vec3::Z);
+    screw.role = PartRole::CabinInterior;
+    screw.material.opacity = 1.;
+    assert!(cabin_light::receives(&screw));
+    screw.detail.omit_cabin_light = true;
+    assert!(!cabin_light::receives(&screw));
+    assert!(super::occludes(&screw));
+}
+
+/// Whether a lamp on a panel is lit changes from one moment to the next, so the light that is
+/// baked for good knows it as a dark lens. The lights of the cabin's ceiling are baked.
+#[test]
+fn a_lamp_of_the_panel_lights_nothing_around_it() {
+    use crate::usd_aircraft::cabin_light;
+
+    let quad = |z: f32, normal| {
+        let at = |x: f32, y: f32| Vec3::new(x, y, z);
+        let [a, mut b, c, mut d] = [at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)];
+        if normal == Vec3::NEG_Z {
+            std::mem::swap(&mut b, &mut d);
+        }
+        part_from(&[[a, b, c], [a, c, d]], normal)
+    };
+    let mut floor = quad(0.0, Vec3::Z);
+    floor.role = PartRole::CabinInterior;
+    floor.material.opacity = 1.0;
+    let table = |role, glow: f32| {
+        let mut over = quad(0.3, Vec3::NEG_Z);
+        over.role = role;
+        over.material.opacity = 1.0;
+        over.material.diffuse_rgb = [0.9; 3];
+        over.material.emissive_rgb = [glow; 3];
+        assert!(super::receives(&over) && cabin_light::receives(&over));
+        cabin_light::bake::table(&[floor.clone(), over])
+    };
+    let dark = table(PartRole::CabinInterior, 0.0);
+    assert_ne!(table(PartRole::CabinInterior, 1.0), dark);
+    assert_eq!(table(PartRole::PanelLamp, 1.0), dark);
+}
+
+#[test]
+fn repaint_reuses_only_coincident_receivers() -> Result<(), Box<dyn std::error::Error>> {
+    let mut source = part_from(&[[Vec3::ZERO, Vec3::X, Vec3::Y]], Vec3::Z);
+    for vertex in &mut source.vertices {
+        vertex.occlusion = 0.25;
+    }
+    let donor = crate::UsdAircraftAsset::from_parts(vec![source.clone()]);
+    let mut candidate = source;
+    candidate.material.diffuse_rgb = [0.77; 3];
+    for vertex in &mut candidate.vertices {
+        vertex.occlusion = 1.;
+    }
+    let apply = |a: &mut UsdMeshPart| super::reuse_baked_by_path(std::slice::from_mut(a), &donor);
+    let mut paint = candidate.clone();
+    assert!(apply(&mut paint));
+    assert!(paint.vertices.iter().all(|v| v.occlusion == 0.25));
+    let mut shifted = candidate.clone();
+    shifted.rest_to_aircraft = DMat4::from_translation(glam::DVec3::Y * 0.002);
+    assert!(!apply(&mut shifted));
+    let mut reversed = candidate.clone();
+    reversed.indices.reverse();
+    assert!(!apply(&mut reversed));
+    let mut bent = candidate.clone();
+    bent.vertices.first_mut().ok_or("no corner")?.normal = Vec3::X.to_array();
+    assert!(!apply(&mut bent));
+    let mut moved = candidate.clone();
+    moved.vertices.first_mut().ok_or("no corner")?.position = [0., 0., 0.001];
+    assert!(!apply(&mut moved));
+
+    // One of two matches is below the reuse floor. The caller may
+    // subsequently bake without any light from this donor.
+    moved.prim_path.push_str("/new");
+    let mut parts = [candidate, moved];
+    assert!(!super::reuse_baked_by_path(&mut parts, &donor));
+    assert!(
+        parts
+            .iter()
+            .flat_map(|p| &p.vertices)
+            .all(|v| v.occlusion == 1.)
+    );
+    Ok(())
+}

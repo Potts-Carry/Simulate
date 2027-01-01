@@ -2,7 +2,7 @@
 
 use glam::{DMat4, DVec3};
 use sim_core::{
-    AirframeArticulation, CockpitControls, FlapSelector,
+    AirframeArticulation, CockpitControls,
     analog::{Receiver, Sense},
 };
 use sim_indicate::analog::Input;
@@ -13,7 +13,7 @@ use super::{
 
 type TestError = Box<dyn std::error::Error>;
 
-pub(super) fn check_panel(asset: &UsdAircraftAsset) {
+pub(super) fn check_panel(asset: &UsdAircraftAsset, dials: usize) {
     assert!(asset.display_atlas().is_some());
     let surfaces: Vec<_> = asset
         .parts()
@@ -25,7 +25,21 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
             .iter()
             .filter(|p| p.prim_path.contains("/Instruments/"))
             .count(),
-        15
+        dials
+    );
+    assert_eq!(
+        asset
+            .parts()
+            .iter()
+            .filter(|p| matches!(p.role, PartRole::NavReadout(_)))
+            .count(),
+        5
+    );
+    assert!(
+        !asset
+            .parts()
+            .iter()
+            .any(|p| p.prim_path.contains("/Avionics/"))
     );
     for input in [
         Input::Nav1,
@@ -70,6 +84,10 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
             .iter()
             .any(|p| { p.prim_path.ends_with("/InstrumentInsert") && p.detail.grain_pitch_m > 0. })
     );
+    check_window(asset);
+}
+
+fn check_window(asset: &UsdAircraftAsset) {
     let art = AirframeArticulation::default();
     let window = asset.evaluate_draws(&art, SlotCameraRole::LeftCabinWindow);
     assert!(window.iter().all(|d| {
@@ -92,7 +110,11 @@ fn only_the_enclosed_cabin_receives_daytime_adaptation() -> Result<(), TestError
     let eye = SlotCameraRole::PilotEye;
     for enclosed in [BuiltinAirframe::N642sp, BuiltinAirframe::DEcjb] {
         let asset = UsdAircraftAsset::builtin(enclosed)?;
-        check_panel(&asset);
+        if enclosed == BuiltinAirframe::DEcjb {
+            check_panel(&asset, 15);
+        } else {
+            check_window(&asset);
+        }
         assert_eq!(asset.cabin_daylight(part, eye, 0.8), 0.8);
         assert_eq!(asset.cabin_daylight(part, eye, 0.), 0.);
         assert_eq!(asset.cabin_daylight(PartRole::NoseCowling, eye, 1.), 0.);
@@ -101,6 +123,21 @@ fn only_the_enclosed_cabin_receives_daytime_adaptation() -> Result<(), TestError
     let open = UsdAircraftAsset::builtin(BuiltinAirframe::C172)?;
     assert_eq!(open.cabin_daylight(part, eye, 1.), 0.);
     assert!(open.display_atlas().is_none());
+    Ok(())
+}
+
+#[test]
+fn imported_172s_paint_keeps_the_trainer_panel() -> Result<(), TestError> {
+    let pack = sim_pack::builtin_c172s_package()?;
+    let spec = pack
+        .asset("usd/n172sp_livery.json")
+        .ok_or("missing paint spec")?;
+    let overlay = pack
+        .asset("usd/n172sp_livery.usda")
+        .ok_or("missing paint layer")?;
+    let bundle = sim_pack::ExternalLiveryBundle::from_spec_and_usda_bytes(spec, overlay)?;
+    let asset = UsdAircraftAsset::from_external_livery(&pack, &bundle)?;
+    check_panel(&asset, 11);
     Ok(())
 }
 
@@ -123,7 +160,7 @@ fn pose(
 
 #[test]
 fn drum_roll_and_pitch_compose_behind_fixed_gyro_and_warning() -> Result<(), TestError> {
-    let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
+    let asset = UsdAircraftAsset::embedded_c172s_n172sp()?;
     let mut art = AirframeArticulation::default();
     let drum = "/attitude/Plate1";
     let fixed = "/attitude/Plate4/0";
@@ -146,7 +183,7 @@ fn drum_roll_and_pitch_compose_behind_fixed_gyro_and_warning() -> Result<(), Tes
 
 #[test]
 fn two_heads_share_nav_one_while_nav_two_holds_its_own_course() -> Result<(), TestError> {
-    let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
+    let asset = UsdAircraftAsset::embedded_c172s_n172sp()?;
     let mut art = AirframeArticulation::default();
     let lateral = "/nav_1/indicator/Plate4/0";
     let glide = "/nav_1/indicator/Plate5/0";
@@ -188,6 +225,10 @@ fn two_heads_share_nav_one_while_nav_two_holds_its_own_course() -> Result<(), Te
     Ok(())
 }
 
+// Survey basis installed by cabin_stations.py for the controls and flap gate.
+const FORWARD: DVec3 = DVec3::new(0., 0.999_928_144, -0.011_987_791);
+const UP: DVec3 = DVec3::new(0., 0.011_987_791, 0.999_928_144);
+
 #[test]
 fn both_seats_and_the_engine_controls_follow_their_commands() -> Result<(), TestError> {
     let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
@@ -200,30 +241,36 @@ fn both_seats_and_the_engine_controls_follow_their_commands() -> Result<(), Test
                 yaw_norm: sign,
                 throttle_norm: [power, 0.],
                 mixture_norm: [1. - power, 0.],
-                trim_norm: [0., sign, 0.],
-                flap_selector: FlapSelector::Down,
                 ..CockpitControls::default()
             },
             ..AirframeArticulation::default()
         };
-        for (seat, x) in [("Pilot", -0.232), ("Copilot", 0.268)] {
-            let pivot = DVec3::new(x, 0.365, 0.049);
+        for (seat, x) in [("Pilot", -0.232), ("Copilot", 0.231)] {
+            let pivot = DVec3::new(x, 0.474_348_951, 0.215_559_937);
             let wheel = pose(&asset, &art, &format!("/{seat}/ControlWheel"))?;
-            let rotated = wheel.transform_vector3(DVec3::Z);
+            let rotated = wheel.transform_vector3(UP);
             assert!(rotated.x * sign > 0.98);
             assert!(
                 wheel
                     .transform_point3(pivot)
-                    .abs_diff_eq(pivot - sign * DVec3::Y * 0.069, 1e-6)
+                    .abs_diff_eq(pivot - sign * FORWARD * 0.069, 1e-6)
             );
         }
+        // panel_controls.py keeps the torque tubes on the airframe at both stops.
+        for (side, y, sense) in [("Left", 0.92818, 1.), ("Right", 0.96818, -1.)] {
+            let pivot = DVec3::new(0., y, -0.438);
+            let pedal = pose(&asset, &art, &format!("/{side}Pedals/Charcoal"))?;
+            let angle = sense * sign * (0.048_f64 / 0.194).asin();
+            let expected = DMat4::from_translation(pivot)
+                * DMat4::from_rotation_x(angle)
+                * DMat4::from_translation(-pivot);
+            assert!(pedal.abs_diff_eq(expected, 1e-6));
+        }
+        // The lower fascia rises 51 mm for a 7.5 mm forward offset.
+        let push = (FORWARD * 51. - UP * 7.5).normalize();
         for (suffix, expected) in [
-            ("/LeftPedals/Charcoal", -DVec3::Y * sign * 0.048),
-            ("/RightPedals/Charcoal", DVec3::Y * sign * 0.048),
-            ("/throttle_left/Yoke", DVec3::Y * power * 0.062),
-            ("/mixture_left/Red", DVec3::Y * (1. - power) * 0.062),
-            ("/Flap/Selector", -DVec3::Z * 0.066),
-            ("/TrimPointer/Selector", -DVec3::Z * sign * 0.055),
+            ("/throttle_left/Yoke", push * power * 0.062),
+            ("/mixture_left/Red", push * (1. - power) * 0.062),
         ] {
             let shift = pose(&asset, &art, suffix)?.transform_point3(DVec3::ZERO);
             assert!(
@@ -234,6 +281,50 @@ fn both_seats_and_the_engine_controls_follow_their_commands() -> Result<(), Test
     }
     Ok(())
 }
+
+#[test]
+fn pedestal_pointer_wheel_and_tab_agree_on_nose_down() -> Result<(), TestError> {
+    // MM 27-31-00 Fig 204. At nose down the wheel crown rolls
+    // forward, the pointer climbs its inclined scale and the tab rises.
+    let slide = (UP + 0.182 * FORWARD).normalize();
+    for frame in [BuiltinAirframe::N642sp, BuiltinAirframe::N172sp] {
+        let asset = UsdAircraftAsset::builtin(frame)?;
+        for command in [-1., -0.25, 0., 0.25, 1.] {
+            let art = AirframeArticulation {
+                cockpit: CockpitControls {
+                    trim_norm: [0., command, 0.],
+                    ..CockpitControls::default()
+                },
+                trim_tab_rad: [0., command * 0.18, 0.],
+                ..AirframeArticulation::default()
+            };
+            for piece in ["Selector", "Carriage", "Tab"] {
+                let shift = pose(&asset, &art, &format!("/TrimPointer/{piece}"))?
+                    .transform_point3(DVec3::ZERO);
+                assert!(shift.abs_diff_eq(slide * command * 0.0275, 1e-6));
+                // Carriage and opening span 8.4 and 68.4 mm respectively.
+                assert!(shift.dot(UP).abs() + 0.0042 < 0.0342);
+            }
+            let crown = pose(&asset, &art, "/Trim/Yoke")?.transform_vector3(UP);
+            let stop = if command > 0. { 22. } else { 19. };
+            let phase = std::f64::consts::TAU * command * stop * 3. / 41.;
+            assert!((crown.dot(FORWARD) - phase.sin()).abs() < 1e-6);
+            assert!((crown.dot(UP) - phase.cos()).abs() < 1e-6);
+            let tab = pose(&asset, &art, "/Elevator/TrimTab/Surface")?;
+            let aft = tab.transform_vector3(-DVec3::Y);
+            assert!((aft.z - (command * 0.18).sin()).abs() < 0.002);
+        }
+    }
+    Ok(())
+}
+
+mod closeout;
+mod flaps;
+mod lettering;
+mod scoop;
+mod screens;
+mod switchgear;
+mod trim;
 
 #[test]
 fn struts_and_brakes_follow_their_wheel_centres_without_spinning() -> Result<(), TestError> {
@@ -252,9 +343,9 @@ fn struts_and_brakes_follow_their_wheel_centres_without_spinning() -> Result<(),
         ..art
     };
     for (wheel, finish, travel) in [
-        ("NoseWheel", "WhitePaint", 0.043),
-        ("WheelLeft", "Forging", 0.027),
-        ("WheelRight", "Forging", 0.033),
+        ("NoseWheel", "WhitePaint", 0.043 * 53.0 / 75.0),
+        ("WheelLeft", "Forging", 0.027 * 0.6),
+        ("WheelRight", "Forging", 0.033 * 0.6),
     ] {
         let carrier = format!("/{wheel}/Carrier/{finish}");
         let tire = format!("/{wheel}/Tire");
@@ -279,28 +370,7 @@ fn struts_and_brakes_follow_their_wheel_centres_without_spinning() -> Result<(),
     Ok(())
 }
 
-#[test]
-fn the_spring_ends_follow_the_axles_and_stay_in_the_sill() -> Result<(), TestError> {
-    let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
-    let art = AirframeArticulation {
-        gear_compression_m: [0.06, 0.052, 0.028],
-        wheel_phase_rad: [0.7, 0.8, 0.9],
-        ..AirframeArticulation::default()
-    };
-    for (hand, side) in [("Left", -1.), ("Right", 1.)] {
-        let name = format!("/MainGearLeg{hand}");
-        let spring = pose(&asset, &art, &name)?;
-        let wheel = pose(&asset, &art, &format!("/Wheel{hand}/Tire"))?;
-        let boss = wheel.transform_point3(-DVec3::X * side * 0.132);
-        assert!(spring.transform_point3(DVec3::ZERO).abs_diff_eq(boss, 1e-6));
-        let sill = DVec3::new(side * 0.486, -0.418, -0.654);
-        let neutral = pose(&asset, &AirframeArticulation::default(), &name)?;
-        let loaded = spring.transform_point3(neutral.inverse().transform_point3(sill));
-        assert!((loaded.z - sill.z).abs() < 0.005);
-        assert!(loaded.x.abs() < sill.x.abs());
-    }
-    Ok(())
-}
+mod springs;
 
 #[test]
 fn right_elevator_trim_tab_articulates_in_the_elevator_frame() -> Result<(), TestError> {

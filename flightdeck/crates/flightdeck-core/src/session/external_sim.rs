@@ -8,6 +8,7 @@ use flightdeck_link::xplane_udp::{
     XPlaneUdpMessage, apply_xplane_message, parse_xplane_udp_datagram,
 };
 use flightdeck_ownship::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 impl FlightDeckSession {
     /// Active external simulator label reported by incoming `XGPS`/`XATT`/`XTRA` UDP `:49002` packets.
@@ -34,10 +35,11 @@ impl FlightDeckSession {
         let drive_ownship = self.external_udp_drives_ownship(now_ms);
         let mut scratch = OwnshipState::default();
         for msg in &msgs {
+            if drive_ownship && matches!(msg, Gdl90Message::Ahrs(_)) {
+                self.motion.interrupt();
+            }
             if let Gdl90Message::UatUplink(uplink) = msg {
-                let events = self.fisb.ingest_uplink(uplink);
-                self.seed_fisb_station_positions(&events);
-                let _ = self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
+                self.receive_fisb(uplink, now_utc_s, now_ms);
             }
             if let Gdl90Message::Ownship(rep) = msg {
                 self.gdl90_ownship = Some(OwnshipIdentity {
@@ -75,13 +77,46 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.refresh_panel_state(now_ms);
             self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
         }
     }
 
-    fn seed_fisb_station_positions(&mut self, events: &[FisBDecodedEvent]) {
+    pub(super) fn ingest_connext_fisb_uplink(&mut self, uplink: &[u8], now_ms: u64) {
+        if !self.planet.is_earth_wgs84() {
+            return;
+        }
+        let now_utc_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        self.receive_fisb(uplink, now_utc_s, now_ms);
+    }
+
+    pub(super) fn apply_connext_session_event(
+        &mut self,
+        ev: &flightdeck_link::connext::ConnextEvent,
+        now_ms: u64,
+    ) {
+        use flightdeck_link::connext::ConnextEvent;
+        match ev {
+            ConnextEvent::Attitude(att) => self.panel_attitude(att, now_ms),
+            ConnextEvent::AttitudeUnavailable => self.motion.interrupt(),
+            ConnextEvent::PressureAltitudeFeet(ft)
+                if ft.is_finite() && self.barometer.panel.is_none_or(|(t, _)| now_ms >= t) =>
+            {
+                self.barometer.panel = Some((now_ms, *ft));
+            }
+            ConnextEvent::Traffic {
+                ownship: Some(id), ..
+            } => self.panel_ownship = Some(id.clone()),
+            ConnextEvent::FisBUplink(uplink) => self.ingest_connext_fisb_uplink(uplink, now_ms),
+            _ => {}
+        }
+    }
+
+    pub(super) fn seed_fisb_station_positions(&mut self, events: &[FisBDecodedEvent]) {
         for ev in events {
             if let FisBDecodedEvent::TextReports { reports, .. } = ev {
                 for rep in reports {
@@ -106,6 +141,9 @@ impl FlightDeckSession {
         let mut scratch = OwnshipState::default();
         let mut accepted = 0u32;
         for msg in &msgs {
+            if drive_ownship && matches!(msg, XPlaneUdpMessage::Attitude(_)) {
+                self.motion.interrupt();
+            }
             let sim_name = match msg {
                 XPlaneUdpMessage::Gps(gps) => &gps.sim_name,
                 XPlaneUdpMessage::Attitude(att) => &att.sim_name,
@@ -131,6 +169,7 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.refresh_panel_state(now_ms);
             self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);

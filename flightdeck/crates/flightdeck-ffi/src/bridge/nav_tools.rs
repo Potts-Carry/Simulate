@@ -10,14 +10,15 @@ use flightdeck_map::cross_bearing::{
     cross_bearing_leg,
 };
 use flightdeck_map::flight_plan::{
-    FlightPlanWaypoint, SequencingAction, SequencingInput, SequencingPoint,
-    approx_magnetic_variation_deg, decide_sequencing, format_icao_coordinate, magnetic_to_true_deg,
-    true_to_magnetic_deg,
+    FlightPlanWaypoint, RouteEdit, SequencingAction, SequencingInput,
+    approx_magnetic_variation_deg, decide_sequencing, edit_focus, format_icao_coordinate,
+    magnetic_to_true_deg, true_to_magnetic_deg,
 };
-use flightdeck_map::map_framing::{LegFraming, frame_leg};
+use flightdeck_map::map_framing::{LegFraming, PlacesFraming, frame_leg, frame_places};
 use flightdeck_map::navdata::search::parse_typed_coordinate;
 use flightdeck_map::tot::{TotInput, format_clock, parse_tot_entry, solve_tot};
 use flightdeck_planning::daylight::Daylight;
+use great_circle::LatLon;
 use icao_fpl::WaypointNavOverride;
 use serde_json::json;
 
@@ -99,6 +100,39 @@ pub unsafe extern "C" fn flightdeck_frame_leg_json(
     // SAFETY: Same contract as this function.
     match unsafe { read_json::<LegFraming>(framing_json, "framing_json") } {
         Ok(framing) => json_ok(&frame_leg(&framing)),
+        Err(reply) => reply,
+    }
+}
+
+/// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows all places of a `PlacesFraming`, or
+/// JSON `null` when the map can stay where it is or has nothing to show.
+///
+/// # Safety
+///
+/// `framing_json` must be null or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_frame_places_json(
+    framing_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<PlacesFraming>(framing_json, "framing_json") } {
+        Ok(framing) => json_ok(&frame_places(&framing)),
+        Err(reply) => reply,
+    }
+}
+
+/// The points that a map shows for a `RouteEdit`, as a JSON list, empty when no point moved.
+///
+/// # Safety
+///
+/// `edit_json` must be null or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_route_edit_focus_json(
+    edit_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<RouteEdit>(edit_json, "edit_json") } {
+        Ok(edit) => json_ok(&edit_focus(&edit)),
         Err(reply) => reply,
     }
 }
@@ -262,11 +296,9 @@ pub struct FlightDeckOptionalPoint {
 }
 
 impl FlightDeckOptionalPoint {
-    fn get(self) -> Option<SequencingPoint> {
-        self.is_set.then_some(SequencingPoint {
-            latitude_deg: self.latitude_deg,
-            longitude_deg: self.longitude_deg,
-        })
+    fn get(self) -> Option<LatLon> {
+        self.is_set
+            .then_some(LatLon::new(self.latitude_deg, self.longitude_deg))
     }
 }
 

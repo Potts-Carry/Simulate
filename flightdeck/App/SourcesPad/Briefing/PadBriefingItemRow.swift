@@ -16,11 +16,13 @@ struct PadBriefingItemRow: View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onTap) {
                 HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.medium) {
-                    Image(systemName: item.severity.status.symbol)
-                        .foregroundStyle(item.severity.status.tint)
-                        .frame(width: PadPlanFindingRow.symbolWidth)
-                        .accessibilityLabel(item.severity.status.spoken)
-                    text
+                    PadSymbolLabel {
+                        Image(systemName: item.severity.status.symbol)
+                            .foregroundStyle(item.severity.status.tint)
+                            .accessibilityLabel(item.severity.status.spoken)
+                    } words: {
+                        text
+                    }
                     Spacer(minLength: PadStyle.Space.small)
                     PadDisclosure(isOpen: isOpen)
                 }

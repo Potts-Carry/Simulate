@@ -122,6 +122,38 @@ they keep the selected course and drop the deviation bar. Many runways
 have no localizer, and there `F5` guides you instead. Radio tuning does
 not change the flight plan or steer the autopilot.
 
+These keys work the switches of either 172S that feed its electric
+instruments and its avionics:
+
+| Keys | Function |
+|---|---|
+| `Shift` + `6` | Master switch, with the alternator |
+| `Shift` + `7` | Alternator switch, with the master on |
+| `Shift` + `8` | Avionics switch |
+
+A click works them on the drawn panel too: on the upper half of a rocker for
+on, on the lower half for off. The master is a split rocker with the
+alternator to the left of the battery. The alternator goes off with the
+battery and does not go on without it. A flight that begins cold on a ramp
+begins with all three off. In the built-in 172S without a separate systems
+installation, switch on the master with `Shift` + `6` before holding `E` to
+crank. With the battery switch off, the flap handle still moves but the
+motor stops. The flaps resume travel from their actual position when power
+returns.
+
+The tail N172SP has the whole mechanical panel. These keys work its clock,
+annunciators and failures:
+
+| Keys | Function |
+|---|---|
+| `Shift` + `1` | Upper button of the clock: outside temperature or voltage |
+| `Shift` + `2` / `3` | Select and control buttons of the clock |
+| `Shift` + `4` / `5` | Dim the annunciators, or test them while held |
+| `Shift` + `9` / `0` | Fail or restore the left or right vacuum pump |
+| `Shift` + `[` / `]` | Lower or raise the reference mark of the exhaust temperature |
+
+In either 172S, `Shift` + `O` opens and closes the glove box.
+
 For a simulator check, put an airborne 172S northeast of Newark on
 the front course of runway 22L. Select NAV1, tune 108.70 MHz and press
 `F12`. The snapshot identifies ILSQ and selects 219°. Watch the vertical

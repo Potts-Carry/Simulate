@@ -59,6 +59,15 @@ public struct WeatherProductStatus: Equatable, Sendable, Identifiable {
     public var id: PlanningProduct { product }
 }
 
+/// The weather for the planned routes that is on the device.
+public struct WeatherHoldings: Equatable, Sendable {
+    /// When it was asked for, by the product that was asked for longest ago. Winds do not count,
+    /// because a forecast hour is fetched once and stays the newest there is.
+    public let asOf: Date?
+    /// Products of which a part is not here.
+    public let missing: [PlanningProduct]
+}
+
 /// Evaluates the planned routes against weather, terrain and airspace whenever one of them changes.
 ///
 /// Every screen reads the same ``evaluations``, so trip times and fuel agree everywhere.
@@ -95,6 +104,8 @@ public final class FlightPlanningModel {
     @ObservationIgnored private var terrainGaps: Set<PlanSlotId> = []
     /// What the core holds for the present routes: address and time asked.
     @ObservationIgnored private var held: [String: Date] = [:]
+    /// What was last asked for.
+    @ObservationIgnored private var downloads: [WeatherDownload] = []
     /// Products of which some part is missing from the present download. The parts that did arrive
     /// must not make the product look complete.
     @ObservationIgnored private var failedParts: Set<PlanningProduct> = []
@@ -132,6 +143,20 @@ public final class FlightPlanningModel {
 
     public func status(of product: PlanningProduct) -> WeatherProductStatus {
         weather.first { $0.product == product } ?? WeatherProductStatus(product: product)
+    }
+
+    /// What is here of the weather that was last asked for.
+    public var holdings: WeatherHoldings {
+        // A receipt says little here: it can be of another route, or of one part of a product.
+        var ages: [PlanningProduct: [Date?]] = [:]
+        for download in downloads {
+            ages[download.product, default: []].append(download.attempts.compactMap { held[$0.url] }.max())
+        }
+        let isMissing = { (product: PlanningProduct) in ages[product].map { $0.contains(nil) } ?? true }
+        return WeatherHoldings(
+            asOf: ages.filter { $0.key != .windsAloft && !isMissing($0.key) }.values.joined().compactMap { $0 }.min(),
+            missing: weather.map(\.product).filter(isMissing)
+        )
     }
 
     /// Takes the routes as they are now and brings everything derived from them up to date.
@@ -173,7 +198,10 @@ public final class FlightPlanningModel {
                 }
                 let session = self.session
                 let results = await Task.detached(priority: .userInitiated) {
-                    inputs.map { slot, input in (slot, Result { try PlanningBridge.evaluate(input, in: session) }) }
+                    let snapshot = PlanningSnapshot(of: session)
+                    return inputs.map { slot, input in
+                        (slot, Result { try PlanningBridge.evaluate(input, against: snapshot) })
+                    }
                 }.value
                 for (slot, result) in results where self.requests[slot] != nil { self.publish(result, for: slot) }
             }
@@ -243,8 +271,10 @@ public final class FlightPlanningModel {
             for product in PlanningProduct.allCases {
                 set(product) { $0.failure = "The route is too long for one weather request." }
             }
+            self.downloads = []
             return
         }
+        self.downloads = downloads
         let addresses = Set(downloads.flatMap(\.attempts).map(\.url))
         // Weather of another area replaces this area's in the core, so it no longer counts as held.
         held = held.filter { addresses.contains($0.key) }
@@ -336,7 +366,7 @@ public final class FlightPlanningModel {
     public func windBarbs(_ query: WindBarbQuery) async -> String? {
         let session = session
         return await Task.detached(priority: .userInitiated) {
-            try? PlanningBridge.windBarbs(query, in: session)
+            try? PlanningBridge.windBarbs(query, from: PlanningSnapshot(of: session))
         }.value
     }
 }

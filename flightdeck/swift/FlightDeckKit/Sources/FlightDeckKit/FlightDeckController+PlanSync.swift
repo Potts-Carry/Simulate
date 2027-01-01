@@ -156,6 +156,7 @@ extension FlightDeckController {
         precompiledActiveState: FlightPlanState? = nil
     ) {
         if recordUndo, !isApplyingFlightPlanUndoRedo, let prev = authoritativePlanRecord, prev != updated {
+            panelTransfer.clear = nil
             authoritativeUndoStack.append(prev)
             if authoritativeUndoStack.count > 50 {
                 authoritativeUndoStack.removeFirst(authoritativeUndoStack.count - 50)
@@ -163,14 +164,20 @@ extension FlightDeckController {
             authoritativeRedoStack.removeAll()
         }
 
+        // Changes that come from the panel, from another device or from planning have no undo step.
+        let routesBefore = recordUndo || isApplyingFlightPlanUndoRedo ? editableRoutes : nil
         let previousRecord = authoritativePlanRecord
         let isSameRecord = previousRecord?.id == updated.id
+        if !isSameRecord, previousRecord != nil { endPanelPlan() }
         let previousRouteSummary = flightPlanRouteSummary
 
         authoritativePlanRecord = updated
         activeFlightPlanRecordId = updated.id
+        if previousRecord == nil, !updated.isFlightOver { restoreSetAside(for: updated.id) }
+        if updated.isFlightOver, previousRecord?.isFlightOver != true { endPanelPlan() }
         try? saveFlightPlanRecord(updated)
         if !isSameRecord { rememberOpenPlan(id: updated.id) }
+        if previousRecord?.aircraftId != updated.aircraftId { selectAircraft(of: updated) }
 
         let compiledRaw = compileFlightPlan(record: updated)
         let activeRoute: CompiledRoute
@@ -276,12 +283,13 @@ extension FlightDeckController {
         standbyPreviewWaypoints = compiledRaw.standby?.waypoints ?? []
         applyCruiseFromIcaoPlan(updated.plan)
         syncFlightPlanToSession()
-        if flightPlanRouteSummary != previousRouteSummary {
+        if recordingRouteCause == "local", flightPlanRouteSummary != previousRouteSummary {
             evaluatePanelRouteChangePrompt()
         }
         if activePlanHasUnfiledLocalChanges || activeCockpitFplPrompt != nil {
             evaluateCockpitFplPhasePrompts()
         }
+        if let routesBefore { noteRouteEdit(since: routesBefore) }
     }
 
     /// Where the active point is in `waypoints`, or the next point after it that is still there.
@@ -478,7 +486,9 @@ extension FlightDeckController {
 
     /// True when `record` is filed and carries unfiled local operational changes vs. its synced snapshot.
     public func hasUnfiledLocalChanges(for record: FlightPlanRecord) -> Bool {
-        (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.hasUnfiledLocalChanges ?? false
+        // Views ask while they are drawn, and the form reads the keychain.
+        guard record.filing != .draft else { return false }
+        return (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.hasUnfiledLocalChanges ?? false
     }
 
     /// True when the active flight plan record is filed and has unfiled local operational changes.
@@ -489,7 +499,7 @@ extension FlightDeckController {
 
     /// Concise diff summary between the active plan's last synced filed snapshot and current local edits.
     public var activePlanFiledDiffSummary: [String] {
-        guard let record = activeFlightPlanRecord else { return [] }
+        guard let record = activeFlightPlanRecord, record.filing != .draft else { return [] }
         return (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.filedDiffSummary ?? []
     }
 
@@ -508,6 +518,9 @@ extension FlightDeckController {
     /// Sets or clears the active holding pattern guidance overlay.
     public func setHoldPattern(_ hold: ActiveHoldPattern?) {
         _ = applyFlightPlanAction(.setHoldPattern(hold), recordUndo: false)
+        if let hold {
+            noteWayToFly(to: MapPlace(latitudeDeg: hold.latitudeDeg, longitudeDeg: hold.longitudeDeg))
+        }
     }
 
     /// Sets the lateral parallel offset in nautical miles (`-20.0...20.0`; `0.0` disables offset).
@@ -550,6 +563,7 @@ extension FlightDeckController {
     /// Binds and loads `record` through the single commit funnel.
     public func activateFlightPlanRecord(_ record: FlightPlanRecord) {
         commitAuthoritativePlan(record, recordUndo: false, preserveRuntimeActiveId: false)
+        noteOpenedRoute()
     }
 
     /// Updates cruise speed, level, and EET on `authoritativePlanRecord`. A level of `VFR` gives way
@@ -742,7 +756,7 @@ extension FlightDeckController {
 
     /// Files speed and level as planned. The time en route is estimated again when the flight has
     /// changed, and is otherwise left as it is, because the pilot may have entered it.
-    private func applyCruisePerf(
+    func applyCruisePerf(
         into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double, isAltitudeChosen: Bool = false
     ) {
         PlannedCruise(knots: plannedCruiseKtas, altitudeFt: plannedCruiseAltitudeFt)

@@ -8,6 +8,19 @@ public struct PlanningError: Error, Equatable, Decodable, LocalizedError, Sendab
     public var errorDescription: String? { message }
 }
 
+/// What plans are evaluated against, taken from the session in an instant. An evaluation is slow, and the
+/// screen and the position reports need the session meanwhile.
+final class PlanningSnapshot: @unchecked Sendable {
+    // Only read from here on.
+    fileprivate let pointer: OpaquePointer?
+
+    init(of session: FfiSessionHandle) {
+        pointer = session.withSession { flightdeck_planning_snapshot($0) } ?? nil
+    }
+
+    deinit { flightdeck_planning_snapshot_free(pointer) }
+}
+
 /// Calls into the Rust planning core. All parsing and arithmetic is behind these functions.
 enum PlanningBridge {
     private struct Failure: Decodable { let error: PlanningError }
@@ -32,20 +45,14 @@ enum PlanningBridge {
         return receipt.records
     }
 
-    static func evaluate(_ input: PlanInput, in session: FfiSessionHandle) throws -> PlanEvaluation {
+    static func evaluate(_ input: PlanInput, against snapshot: PlanningSnapshot) throws -> PlanEvaluation {
         let text = try json(input)
-        let result = session.withSession { pointer in
-            text.withCString { flightdeck_planning_evaluate_json(pointer, $0) }
-        }
-        return try decode(open(result))
+        return try decode(text.withCString { flightdeck_planning_evaluate_json(snapshot.pointer, $0) })
     }
 
-    static func windBarbs(_ query: WindBarbQuery, in session: FfiSessionHandle) throws -> String {
+    static func windBarbs(_ query: WindBarbQuery, from snapshot: PlanningSnapshot) throws -> String {
         let text = try json(query)
-        let result = session.withSession { pointer in
-            text.withCString { flightdeck_planning_wind_barbs_geojson(pointer, $0) }
-        }
-        let data = try take(open(result))
+        let data = try take(text.withCString { flightdeck_planning_wind_barbs_geojson(snapshot.pointer, $0) })
         guard let geoJson = String(data: data, encoding: .utf8) else { throw unreadable }
         return geoJson
     }

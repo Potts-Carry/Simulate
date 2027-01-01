@@ -6,9 +6,11 @@ import SwiftUI
 @MainActor
 @Observable
 final class PadPointTools {
-    struct Crossing: Identifiable, Equatable {
+    struct Crossing: Identifiable, Hashable {
         let id = UUID()
         let target: FlightPlanWaypoint
+
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
     /// The point to cross on a bearing.

@@ -36,7 +36,7 @@ struct PadFlightPlanListSheet: View {
                         }
                             .buttonStyle(.plain)
                             .padListRow()
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) { removeButton(for: item) }
+                            .padSwipeToRemove(isOn: item.canRemove) { remove(item) }
                             .contextMenu { removeButton(for: item) }
                     }
                 }
@@ -89,9 +89,6 @@ struct PadFlightPlanListSheet: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            Button("Done") { dismiss() }
-        }
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 Task { await sync(includingFinished: true) }
@@ -116,6 +113,7 @@ struct PadFlightPlanListSheet: View {
                 }
             }
         }
+        PadCloseItem { dismiss() }
     }
 
     @ViewBuilder

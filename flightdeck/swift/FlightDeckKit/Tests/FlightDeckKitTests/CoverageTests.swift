@@ -70,6 +70,56 @@ struct CoverageTests {
         #expect(abs(conus.longitude - (-95.5)) < 1e-9 && abs(conus.longitudeSpan - 59) < 1e-9)
     }
 
+    @Test("A planned route is drawn as its corridor and its line, and framed by them")
+    func aRouteOnTheMap() throws {
+        let (kewr, kbos) = ([40.6925, -74.1687], [42.3629, -71.0064])
+        let area = OfflineArea(
+            id: "route/KEWR KBOS", title: "KEWR → KBOS", place: .route(places: [kewr, kbos], airports: [kewr, kbos])
+        )
+        let item = CoverageMapItem(area, state: .available)
+        let box = try #require(item.area.envelope)
+        // 50 NM is 0.83 degrees of latitude.
+        #expect(abs(box.south - (40.6925 - 0.833)) < 0.01 && abs(box.north - (42.3629 + 0.833)) < 0.01)
+        let json = CoverageMapModel.geoJson(items: [item], selectedIds: [item.id])
+        let parsed = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let shapes = try #require(parsed["features"] as? [[String: Any]]).compactMap { $0["geometry"] as? [String: Any] }
+        #expect(shapes.compactMap { $0["type"] as? String } == ["Polygon", "LineString", "Point"])
+        let line = try #require(shapes[1]["coordinates"] as? [[Double]])
+        #expect(abs(line[0][0] - kewr[1]) < 1e-9 && abs(line[0][1] - kewr[0]) < 1e-9)
+    }
+
+    @Test("Areas fit into a view of any shape", arguments: [
+        CGSize(width: 358, height: 240), CGSize(width: 640, height: 380), CGSize(width: 240, height: 600),
+    ])
+    func framing(size: CGSize) throws {
+        let (kewr, kbos) = ([40.6925, -74.1687], [42.3629, -71.0064])
+        let area = CoverageArea(
+            id: "route", outline: OfflinePlace.route(places: [kewr, kbos], airports: [kewr, kbos]).outline()
+        )
+        let box = try #require(area.envelope)
+        let camera = CoverageMapModel.orbitCamera(fitting: [area], in: size)
+        let pointsPerDegree = 512 * pow(2, camera.zoom) / 360
+        let width = (box.east - box.west) * pointsPerDegree
+        let height = (box.north - box.south) * pointsPerDegree / cos(camera.latitude * .pi / 180)
+        #expect(width < size.width * 0.9 && height < size.height * 0.9)
+        #expect(width > size.width * 0.8 || height > size.height * 0.8, "and they are not lost in it")
+    }
+
+    @Test("What reaches around the world fills the view with the globe")
+    func framingTheWorld() {
+        let world = CoverageArea(id: "world", boxes: [CoverageBox(west: -170, south: -10, east: 10, north: 10)])
+        let camera = CoverageMapModel.orbitCamera(fitting: [world], in: CGSize(width: 358, height: 358))
+        let globe = 512 * pow(2, camera.zoom) / .pi
+        #expect(abs(globe - 0.86 * 358) < 1)
+    }
+
+    @Test("An area over the antimeridian is framed on both sides of it")
+    func anAreaOverTheAntimeridian() {
+        let area = OfflineArea(id: "fiji", title: "Fiji", place: .around(centre: [-17.8, 179.5], radiusNm: 100))
+        let item = CoverageMapItem(area, state: .available)
+        #expect(item.area.boxes.count == 2 && item.area.boxes.allSatisfy { $0.east - $0.west < 5 })
+    }
+
     @Test("CoverageMapModel emits closed GeoJSON polygons, centroid labels, orbit camera, and MapLibre style")
     func coverageMapModelBuilders() throws {
         let dc = CoverageArea(id: "washington", boxes: [CoverageBox(west: -79, south: 36, east: -72, north: 40)])

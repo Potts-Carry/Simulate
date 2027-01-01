@@ -16,8 +16,8 @@ enum PadPasskeyLaunchOutcome: Equatable {
     case showSignInScreen(initialError: String? = nil, showBrowserFallback: Bool = false)
 }
 
-/// Platform `ASAuthorizationController` bridge for WebAuthn assertion (platform passkey
-/// or cross-device QR) and platform passkey registration.
+/// Lets the pilot use or create a passkey in the sheet of the system: on this device, on another one
+/// by a QR code, or on a security key.
 @MainActor
 final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private enum PendingOperation {
@@ -27,6 +27,12 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
 
     private var pending: PendingOperation?
     private var activeController: ASAuthorizationController?
+    /// Takes what a passkey gives for the key of the synced data.
+    private let syncMaterial: PasskeyPrfHandoffStore
+
+    init(syncMaterial: PasskeyPrfHandoffStore = .shared) {
+        self.syncMaterial = syncMaterial
+    }
 
     func performAssertion(
         options: WebAuthnRequestOptions,
@@ -36,34 +42,21 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
             throw AuthorizationChallengeError.invalidResponse("Server returned invalid base64url challenge.")
         }
 
-        let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: options.rpId)
-        let req = provider.createCredentialAssertionRequest(challenge: challengeData)
-        if !options.allowCredentials.isEmpty {
-            let descriptors = options.allowCredentials.compactMap { cred -> ASAuthorizationPlatformPublicKeyCredentialDescriptor? in
-                guard let idData = AuthorizationChallengeBase64URL.decode(cred.id) else { return nil }
-                return ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: idData)
-            }
-            if !descriptors.isEmpty {
-                req.allowedCredentials = descriptors
-            }
-        }
-        if let uv = Self.userVerificationPreference(from: options.userVerification) {
-            req.userVerificationPreference = uv
-        }
-        if #available(iOS 18.0, visionOS 2.0, macOS 15.0, *) {
-            let salt = DocSyncCrypto.globalPrfSalt()
-            if salt.count == 32 {
-                req.prf = .inputValues(
-                    ASAuthorizationPublicKeyCredentialPRFAssertionInput.InputValues(saltInput1: salt)
-                )
-            }
+        // A security key always shows a sheet, so it is not asked when only a silent answer is wanted.
+        let requests: [ASAuthorizationRequest] = switch mode {
+        case .immediatelyAvailable: [PadPasskeyRequests.passkey(options, challenge: challengeData)]
+        case .interactive:
+            [
+                PadPasskeyRequests.passkey(options, challenge: challengeData),
+                PadPasskeyRequests.securityKey(options, challenge: challengeData),
+            ]
         }
         let requestOptions: ASAuthorizationController.RequestOptions =
             (mode == .immediatelyAvailable) ? [.preferImmediatelyAvailableCredentials] : []
 
         return try await withCheckedThrowingContinuation { cont in
             self.pending = .assertion(cont)
-            let controller = ASAuthorizationController(authorizationRequests: [req])
+            let controller = ASAuthorizationController(authorizationRequests: requests)
             controller.delegate = self
             controller.presentationContextProvider = self
             self.activeController = controller
@@ -78,30 +71,14 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
             throw AuthorizationChallengeError.invalidResponse("Server returned invalid registration challenge or user id.")
         }
 
-        let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: options.rp.id)
-        let req = provider.createCredentialRegistrationRequest(
-            challenge: challengeData,
-            name: options.user.name,
-            userID: userIdData
-        )
-        if let uv = Self.userVerificationPreference(from: options.authenticatorSelection?.userVerification) {
-            req.userVerificationPreference = uv
-        }
-        if let attestation = Self.attestationPreference(from: options.attestation) {
-            req.attestationPreference = attestation
-        }
-        if #available(iOS 18.0, visionOS 2.0, macOS 15.0, *) {
-            let salt = DocSyncCrypto.globalPrfSalt()
-            if salt.count == 32 {
-                req.prf = .inputValues(
-                    ASAuthorizationPublicKeyCredentialPRFRegistrationInput.InputValues(saltInput1: salt)
-                )
-            }
-        }
+        let requests: [ASAuthorizationRequest] = [
+            PadPasskeyRequests.newPasskey(options, challenge: challengeData, userID: userIdData),
+            PadPasskeyRequests.newSecurityKey(options, challenge: challengeData, userID: userIdData),
+        ]
 
         return try await withCheckedThrowingContinuation { cont in
             self.pending = .registration(cont)
-            let controller = ASAuthorizationController(authorizationRequests: [req])
+            let controller = ASAuthorizationController(authorizationRequests: requests)
             controller.delegate = self
             controller.presentationContextProvider = self
             self.activeController = controller
@@ -144,18 +121,7 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
                     cont.resume(throwing: ASAuthorizationError(.invalidResponse))
                     return
                 }
-                if #available(iOS 18.0, visionOS 2.0, macOS 15.0, *),
-                   let platform = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion,
-                   let first = platform.prf?.first {
-                    let secret = first.withUnsafeBytes { Data($0) }
-                    let salt = DocSyncCrypto.globalPrfSalt()
-                    if secret.count == 32, salt.count == 32 {
-                        let credId = Self.base64UrlEncode(platform.credentialID)
-                        PasskeyPrfHandoffStore.shared.store(
-                            PasskeyPrfAssertionMaterial(credentialId: credId, prfSecret: secret, prfSalt: salt)
-                        )
-                    }
-                }
+                keepSyncSecret(PadPasskeyRequests.syncSecret(of: assertion), of: assertion.credentialID)
                 let rawUserID: Data? = assertion.userID
                 cont.resume(
                     returning: WebAuthnAssertionPayload(
@@ -168,23 +134,13 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
                 )
 
             case let .registration(cont):
-                guard let reg = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration,
+                guard let reg = authorization.credential as? any ASAuthorizationPublicKeyCredentialRegistration,
                       let attestation = reg.rawAttestationObject
                 else {
                     cont.resume(throwing: ASAuthorizationError(.invalidResponse))
                     return
                 }
-                if #available(iOS 18.0, visionOS 2.0, macOS 15.0, *),
-                   let first = reg.prf?.first {
-                    let secret = first.withUnsafeBytes { Data($0) }
-                    let salt = DocSyncCrypto.globalPrfSalt()
-                    if secret.count == 32, salt.count == 32 {
-                        let credId = Self.base64UrlEncode(reg.credentialID)
-                        PasskeyPrfHandoffStore.shared.store(
-                            PasskeyPrfAssertionMaterial(credentialId: credId, prfSecret: secret, prfSalt: salt)
-                        )
-                    }
-                }
+                keepSyncSecret(PadPasskeyRequests.syncSecret(of: reg), of: reg.credentialID)
                 cont.resume(
                     returning: WebAuthnRegistrationPayload(
                         credentialID: reg.credentialID,
@@ -213,39 +169,14 @@ final class PadPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate
         }
     }
 
-    private static func userVerificationPreference(from raw: String?) -> ASAuthorizationPublicKeyCredentialUserVerificationPreference? {
-        switch raw?.lowercased() {
-        case "required":
-            return .required
-        case "preferred":
-            return .preferred
-        case "discouraged":
-            return .discouraged
-        default:
-            return nil
-        }
-    }
-
-    private static func attestationPreference(from raw: String?) -> ASAuthorizationPublicKeyCredentialAttestationKind? {
-        switch raw?.lowercased() {
-        case "none":
-            return .none
-        case "indirect":
-            return .indirect
-        case "direct":
-            return .direct
-        case "enterprise":
-            return .enterprise
-        default:
-            return nil
-        }
-    }
-
-    private static func base64UrlEncode(_ data: Data) -> String {
-        data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
+    private func keepSyncSecret(_ secret: Data?, of credentialID: Data) {
+        let salt = DocSyncCrypto.globalPrfSalt()
+        guard let secret, secret.count == 32, salt.count == 32 else { return }
+        syncMaterial.store(
+            PasskeyPrfAssertionMaterial(
+                credentialId: AuthorizationChallengeBase64URL.encode(credentialID), prfSecret: secret, prfSalt: salt
+            )
+        )
     }
 }
 
@@ -257,15 +188,18 @@ final class PadPasskeyAuthCoordinator {
     private let webSignIn = AuthgateWebSignIn()
     private let stateStore = OidcSignInStateStore()
 
+    /// With `subject`, only a passkey of that account is accepted.
     func signIn(
         settings: OidcSettings,
         relyingPartyId: String?,
         into oidc: OidcSession,
-        mode: PadPasskeyAssertionMode
+        mode: PadPasskeyAssertionMode,
+        subject: String? = nil
     ) async throws {
         let client = AuthorizationChallengeClient(settings: settings, relyingPartyId: relyingPartyId)
         do {
             let tokens = try await client.signIn(
+                subject: subject,
                 reportUnknownCredential: { rpId, credentialID in
                     await PadPasskeyAuthenticator.reportUnknownPublicKeyCredential(
                         relyingPartyIdentifier: rpId,
@@ -277,7 +211,7 @@ final class PadPasskeyAuthCoordinator {
                 }
             )
             await completeSignIn(tokens: tokens, settings: settings, into: oidc)
-        } catch AuthorizationChallengeError.redirectToWeb {
+        } catch AuthorizationChallengeError.redirectToWeb where subject == nil {
             PasskeyPrfHandoffStore.shared.clear()
             try await signInInBrowser(settings: settings, into: oidc)
         } catch {
@@ -286,18 +220,14 @@ final class PadPasskeyAuthCoordinator {
         }
     }
 
-    /// Re-runs an interactive Passkey assertion strictly to unlock E2EE sync when a device lacks
-    /// both iCloud Keychain SMK and pending PRF material.
-    func unlockSyncWithPasskey(
-        settings: OidcSettings,
-        relyingPartyId: String?,
-        into oidc: OidcSession
-    ) async throws {
+    /// Signs in again to the account that is signed in: to unlock its synced data on this device, or
+    /// because the server wants a fresh sign-in for what comes next.
+    func confirmAccount(settings: OidcSettings, relyingPartyId: String?, into oidc: OidcSession) async throws {
+        let token = try await oidc.accessToken()
+        let account = OidcJwtDecoder.decodeClaims(from: token, fallbackIssuer: settings.issuer.absoluteString)
+        guard let account else { throw OidcError.notSignedIn }
         try await signIn(
-            settings: settings,
-            relyingPartyId: relyingPartyId,
-            into: oidc,
-            mode: .interactive
+            settings: settings, relyingPartyId: relyingPartyId, into: oidc, mode: .interactive, subject: account.subject
         )
     }
 

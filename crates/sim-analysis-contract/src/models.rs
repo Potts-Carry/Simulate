@@ -226,13 +226,13 @@ impl OccultationEnvironmentModel {
                 OccultingBodySpec {
                     body: NaifId::EARTH,
                     shape: OccultingShape::Sphere {
-                        radius_m: 6_378_137.0,
+                        radius_m: BodyEllipsoid::WGS84.semi_major_m,
                     },
                 },
                 OccultingBodySpec {
                     body: NaifId::MOON,
                     shape: OccultingShape::Sphere {
-                        radius_m: 1_737_400.0,
+                        radius_m: BodyEllipsoid::MOON_IAU.semi_major_m,
                     },
                 },
             ],
@@ -251,7 +251,7 @@ impl OccultationEnvironmentModel {
                 OccultingBodySpec {
                     body: NaifId::MOON,
                     shape: OccultingShape::Sphere {
-                        radius_m: 1_737_400.0,
+                        radius_m: BodyEllipsoid::MOON_IAU.semi_major_m,
                     },
                 },
             ],
